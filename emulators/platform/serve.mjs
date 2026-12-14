@@ -52,7 +52,7 @@ function localGithubJson(bytes, origin) {
 async function answer(res, response, origin, localize) {
   const headers = {}
   for (const [key, value] of response.headers) {
-    if (/^(?:x-ratelimit-\w+|x-request-id|x-si-[a-z-]+|x-github-[a-z-]+|retry-after|etag|last-modified|link|content-type)$/.test(key)) headers[key] = value
+    if (/^(?:x-ratelimit-\w+|x-request-id|x-si-[a-z-]+|x-github-[a-z-]+|retry-after|etag|last-modified|link|content-type|content-disposition|content-security-policy)$/.test(key)) headers[key] = value
     if (key === "location" && URL.parse(value, origin)?.origin === origin) headers.location = value
   }
   const raw = Buffer.from(await response.arrayBuffer())
@@ -79,6 +79,12 @@ function controls(service, namespace, run, req, body, path, reset) {
   if (path === "/__control/seed" && github) {
     const result = seedGithubWorld(github,data)
     return Response.json({ ...result,seeded:{ ...result.seeded,projects:0 } })
+  }
+  if (path === "/__control/clock" && github) {
+    const seconds = data.advanceSeconds
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 31536000) return reject("Advance the clock by 1 to 31536000 whole seconds")
+    run.offset += seconds * 1000
+    return Response.json({ ok:true,now:new Date(Date.now() + run.offset).toISOString() })
   }
   if (path === "/__control/reply" && provider)
     return Response.json({ ok:true,scripted:registerProviderReply(provider,data) })
@@ -107,7 +113,7 @@ export async function startPlatform(service, port = 0) {
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(namespace) || names.length > 1 || names.length && namespace !== names[0])
         return await send(reject("Invalid namespace"))
       url.searchParams.delete("run")
-      if (path.startsWith("/login/") || path === "/__control/webhook") return await send(reject("Unsupported route",404))
+      if (path.startsWith("/login/") && !["/login/device","/login/device/code","/login/oauth/access_token"].includes(path) || path === "/__control/webhook") return await send(reject("Unsupported route",404))
       const bytes = await readBody(req)
       if (!bytes) {
         req.resume()
@@ -115,7 +121,10 @@ export async function startPlatform(service, port = 0) {
       }
       if (!worlds.has(namespace)) {
         if (worlds.size >= 64) return await send(reject("Reset a run before starting another",429))
-        worlds.set(namespace,github ? { github:githubFake({authority:origin}),requests:0 } : { provider:providerFake(),requests:0 })
+        const run = { requests:0,offset:0 }
+        worlds.set(namespace,Object.assign(run,github
+          ? { github:githubFake({ authority:origin,webAuthority:origin,
+            deviceVerificationUri:origin + "/login/device" + (namespace === "default" ? "" : "?run=" + namespace),now:() => Date.now() + run.offset }) } : { provider:providerFake() }))
       }
       const run = worlds.get(namespace)
       if (path.startsWith("/__control/"))

@@ -2,12 +2,12 @@ import assert from "node:assert/strict"
 import { startPlatform, platformServices } from "../emulators/platform/serve.mjs"
 
 function client(origin) {
-  const request = async (path, data, status = 200, headers = {}) => {
+  const request = async (path, data, status = 200, headers = {}, method = data === undefined ? "GET" : "POST") => {
     const target = new URL(path,origin)
     assert.equal(target.origin,origin)
     const response = await fetch(target, {
-      redirect:"manual", headers:{ "content-type":"application/json", ...headers },
-      ...(data === undefined ? {} : { method:"POST",body:JSON.stringify(data) })
+      method, redirect:"manual", headers:{ "content-type":"application/json", ...headers },
+      ...(data === undefined ? {} : { body:typeof data === "string" ? data : JSON.stringify(data) })
     })
     assert.equal(response.status,status,path)
     return response
@@ -55,12 +55,143 @@ async function repository({ origin, api, request }, service) {
     await request("/user",undefined,401,{authorization:"Bearer synthetic-invalid"})
     await request("/login/oauth/authorize",undefined,404)
     await request("/__control/webhook",{event:"push",payload:{}},404)
+    const issued = await githubPlatform({ origin, api, request },seeded)
     const calls = await api("/__control/calls")
     assert.ok(calls.githubRequests.length > 0)
     assert.ok(!JSON.stringify(calls).includes(seeded.tokens.fixture))
+    assert.ok(!JSON.stringify(calls).includes(issued))
   }
   await api("/__control/reset",{})
   await request(path+"intro.txt",undefined,404)
+}
+
+async function githubPlatform({ origin, api, request }, seeded) {
+  const owner = {authorization:"Bearer " + seeded.tokens.fixture}
+  const more = await api("/__control/seed",{users:[{id:23,login:"reader"},{id:29,login:"outsider"}],
+    permissions:[{repo:"fixture/books",login:"reader",permission:"write"}],
+    artifacts:[{repo:"fixture/books",name:"coverage",files:{"report.txt":"All covered"}}]})
+  const reader = {authorization:"Bearer " + more.tokens.reader}, outsider = {authorization:"Bearer " + more.tokens.outsider}
+  const byId = await request("/repositories/19")
+  assert.match(byId.headers.get("x-github-request-id"),/^[0-9A-F]{4}:[0-9A-F]{4}:[0-9A-F]{6}:[0-9A-F]{8}:[0-9A-F]{8}$/)
+  assert.equal(byId.headers.get("x-github-api-version-selected"),"2022-11-28")
+  assert.equal(byId.headers.get("x-ratelimit-resource"),"core")
+  assert.equal((await byId.json()).full_name,"fixture/books")
+  assert.equal((await api("/repositories/19/pulls/1")).title,"Index the library")
+  assert.match((await request("/repositories/404",undefined,404)).headers.get("x-github-request-id"),/:/)
+
+  await request("/repos/fixture/books/assignees/reader",undefined,204)
+  await request("/repos/fixture/books/assignees/outsider",undefined,404)
+  const assigned = await api("/repos/fixture/books/issues/1/assignees",{assignees:["reader","outsider"]},201,owner)
+  assert.deepEqual(assigned.assignees.map(user => user.login),["reader"])
+  assert.deepEqual((await api("/repos/fixture/books/issues/1/assignees",{assignees:["fixture"]},201,outsider)).assignees.map(user => user.login),["reader"])
+  await request("/repos/fixture/books/issues/1/assignees/reader",undefined,204)
+  await request("/repos/fixture/books/issues/1/assignees/outsider",undefined,404)
+
+  const self = await api("/repos/fixture/books/pulls/1/reviews",{event:"APPROVE"},422,owner)
+  assert.deepEqual(self.errors,["Can not approve your own pull request"])
+  assert.equal((await api("/repos/fixture/books/pulls/1/reviews",{event:"APPROVE"},200,reader)).state,"APPROVED")
+  await api("/repos/fixture/books/issues/1/comments",{body:"Thanks @fixture"},201,reader)
+
+  await request("/notifications",undefined,401)
+  const [assignment] = await api("/notifications",undefined,200,reader)
+  assert.equal(assignment.reason,"assign")
+  assert.equal(assignment.subject.type,"PullRequest")
+  const inbox = await api("/notifications",undefined,200,owner)
+  assert.equal(inbox.length,1)
+  assert.equal(inbox[0].reason,"mention")
+  assert.equal(inbox[0].unread,true)
+  assert.equal(new URL(inbox[0].subject.latest_comment_url).origin,origin)
+  assert.equal((await api("/repos/fixture/books/notifications",undefined,200,owner))[0].id,inbox[0].id)
+  await request("/notifications/threads/" + inbox[0].id,undefined,401)
+  await request("/notifications/threads/" + inbox[0].id,undefined,404,outsider)
+  assert.equal((await api("/notifications/threads/" + inbox[0].id,undefined,200,owner)).reason,"mention")
+  await request("/notifications/threads/" + inbox[0].id,{},205,owner,"PATCH")
+  assert.deepEqual(await api("/notifications",undefined,200,owner),[])
+  assert.equal((await api("/notifications?all=true",undefined,200,owner))[0].unread,false)
+  await request("/notifications",{},205,reader,"PUT")
+  assert.deepEqual(await api("/notifications",undefined,200,reader),[])
+  await request("/notifications/threads/" + inbox[0].id,undefined,204,owner,"DELETE")
+  assert.deepEqual(await api("/notifications?all=true",undefined,200,owner),[])
+  assert.deepEqual((await api("/repos/fixture/books/issues/1/assignees",{assignees:["reader"]},200,owner,"DELETE")).assignees,[])
+
+  const people = await api("/search/users?q=read")
+  assert.deepEqual([people.total_count,people.items[0].login],[1,"reader"])
+  assert.equal((await api("/search/users?q=read+type:org")).total_count,0)
+  assert.equal((await api("/search/users",undefined,422)).errors[0].code,"missing")
+  assert.equal((await api("/users/nobody",undefined,404)).message,"Not Found")
+
+  const [made] = more.artifacts
+  const listed = await api("/repos/fixture/books/actions/artifacts")
+  assert.deepEqual([listed.total_count,listed.artifacts[0].name,listed.artifacts[0].expired],[1,"coverage",false])
+  assert.equal(new URL(listed.artifacts[0].archive_download_url).origin,origin)
+  assert.equal((await api("/repos/fixture/books/actions/runs/" + made.runId + "/artifacts")).artifacts[0].id,made.id)
+  await request("/repos/fixture/books/actions/runs/404/artifacts",undefined,404)
+  const zip = "/repos/fixture/books/actions/artifacts/" + made.id + "/zip"
+  await request(zip,undefined,401)
+  await request(zip.replace(/zip$/,"tar"),undefined,404,owner)
+  const link = (await request(zip,undefined,302,owner)).headers.get("location")
+  const archive = Buffer.from(await (await request(link)).arrayBuffer())
+  assert.equal(archive.subarray(0,4).toString("hex"),"504b0304")
+  assert.ok(archive.includes("All covered"))
+  assert.equal((await api("/repos/fixture/books/actions/artifacts/" + made.id)).size_in_bytes,archive.length)
+
+  const form = {"content-type":"application/x-www-form-urlencoded"}, json = {accept:"application/json"}
+  const grant = "urn:ietf:params:oauth:grant-type:device_code"
+  const start = async () => api("/login/device/code",{client_id:seeded.app.clientId},200,json)
+  const poll = async device_code => api("/login/oauth/access_token",{client_id:seeded.app.clientId,device_code,grant_type:grant},200,json)
+  assert.equal((await api("/login/device/code",{client_id:"Iv1.unknown"},200,json)).error,"incorrect_client_credentials")
+  const device = await start()
+  assert.match(device.device_code,/^[0-9a-f]{40}$/)
+  assert.match(device.user_code,/^[A-Z]{4}-[A-Z]{4}$/)
+  assert.deepEqual([device.verification_uri,device.expires_in,device.interval],[origin + "/login/device",900,5])
+  const encoded = new URLSearchParams(await (await request("/login/device/code","client_id=" + seeded.app.clientId,200,form)).text())
+  assert.match(encoded.get("device_code"),/^[0-9a-f]{40}$/)
+  assert.equal((await poll(device.device_code)).error,"authorization_pending")
+  assert.deepEqual([(await poll(device.device_code)).error,(await poll(device.device_code)).interval],["slow_down",15])
+  assert.equal((await api("/login/oauth/access_token",{client_id:seeded.app.clientId,device_code:device.device_code},200,json)).error,"unsupported_grant_type")
+  assert.equal((await poll("0".repeat(40))).error,"incorrect_device_code")
+  const activation = await request("/login/device?user_code=" + device.user_code)
+  assert.match(activation.headers.get("content-security-policy"),/allow-forms/)
+  assert.match(await activation.text(),/Device Activation/)
+  await request("/login/device","user_code=ZZZZ-ZZZZ&login=reader&decision=authorize",422,form)
+  await request("/login/device","user_code=" + device.user_code + "&login=fixture-org&decision=authorize",422,form)
+  assert.match(await (await request("/login/device","user_code=" + device.user_code.toLowerCase() + "&login=reader&decision=authorize",200,form)).text(),/all set/)
+  await api("/__control/clock",{advanceSeconds:0},400)
+  await api("/__control/clock",{advanceSeconds:15})
+  const issued = await poll(device.device_code)
+  assert.match(issued.access_token,/^local_ghu_/)
+  assert.equal(issued.token_type,"bearer")
+  assert.equal((await api("/user",undefined,200,{authorization:"Bearer " + issued.access_token})).login,"reader")
+  assert.equal((await poll(device.device_code)).error,"incorrect_device_code")
+  const denied = await start()
+  await request("/login/device","user_code=" + denied.user_code + "&login=reader&decision=cancel",200,form)
+  assert.equal((await poll(denied.device_code)).error,"access_denied")
+  const late = await start()
+  await api("/__control/clock",{advanceSeconds:901})
+  assert.equal((await poll(late.device_code)).error,"expired_token")
+  const run = {"x-vibestack-namespace":"device-run"}
+  const elsewhere = await api("/__control/seed",{users:[{id:31,login:"visitor"}]},200,run)
+  const remote = await api("/login/device/code",{client_id:elsewhere.app.clientId},200,{...json,...run})
+  assert.equal(remote.verification_uri,origin + "/login/device?run=device-run")
+  const visit = new URL(remote.verification_uri)
+  visit.searchParams.set("user_code",remote.user_code)
+  const html = await (await request(visit.href)).text()
+  const action = new URL(/<form\b[^>]*\baction="([^"]*)"/.exec(html)?.[1] ?? "",visit)
+  assert.equal(action.searchParams.get("run"),"device-run")
+  await request("/login/device","user_code=" + remote.user_code + "&login=visitor&decision=authorize",422,form)
+  assert.match(await (await request(action.href,"user_code=" + remote.user_code + "&login=visitor&decision=authorize",200,form)).text(),/all set/)
+  const visitor = await api("/login/oauth/access_token",{client_id:elsewhere.app.clientId,device_code:remote.device_code,grant_type:grant},200,{...json,...run})
+  assert.equal((await api("/user",undefined,200,{authorization:"Bearer " + visitor.access_token,...run})).login,"visitor")
+  await request("/user",undefined,401,{authorization:"Bearer " + visitor.access_token})
+  await api("/__control/reset",{},200,run)
+
+  await request("/repos/fixture/books/actions/artifacts/" + made.id,undefined,403,outsider,"DELETE")
+  await api("/__control/clock",{advanceSeconds:90 * 86400})
+  assert.equal((await api("/repos/fixture/books/actions/artifacts/" + made.id)).expired,true)
+  assert.equal((await api(zip,undefined,410,owner)).message,"Artifact has expired")
+  await request("/repos/fixture/books/actions/artifacts/" + made.id,undefined,204,reader,"DELETE")
+  await request("/repos/fixture/books/actions/artifacts/" + made.id,undefined,404)
+  return issued.access_token
 }
 
 async function provider({api,request},service) {

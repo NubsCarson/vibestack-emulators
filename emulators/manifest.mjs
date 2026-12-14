@@ -56,7 +56,7 @@ const entries = [{
 }, ...Object.entries(platformServices).map(([service,baseUrlEnv],index) => ({
   service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,
   healthPath:"/__control/state",files:platformFiles,startCommand:"node emulators/platform/serve.mjs --service " + service,
-  notes:"Synthetic fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace."
+  notes:"Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace; browser pages such as the device verification_uri carry it as ?run=."
 })), ...Object.entries(dataServices).map(([service,[kind,baseUrlEnv,notes]],index) => ({
   service,kind,baseUrlEnv,port:4334 + index,healthPath:"/__control/state",files:dataFiles,
   startCommand:"node emulators/providers.ts " + service,

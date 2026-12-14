@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { changes, lineDiff } from "./diff.ts";
 import { type Credential, type Credentials, granted } from "./oauth.ts";
 import {
-  type Access, type Account, type Advisory, type App, type ChangedFile, type CheckRun, type Comment, type Commit, type CommitStatus, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
-  type Permission, type Pull, type Repository, type Review, type TimelineEvent, blobSha, bytesOf, permissionRank, sortedByTime, treeOf,
+  type Access, type Account, type Advisory, type App, type Artifact, type ChangedFile, type CheckRun, type Comment, type Commit, type CommitStatus, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
+  type Permission, type Pull, type Repository, type Review, type Thread, type TimelineEvent, blobSha, bytesOf, permissionRank, sortedByTime, treeOf,
 } from "./world.ts";
 
 export { lineDiff };
@@ -704,6 +705,114 @@ function created(ctx: Context): string {
   return new Date(ctx.world.now()).toISOString();
 }
 
+function threadJson(authority: string, thread: Thread) {
+  const { item } = thread, repo = item.repository;
+  const subject = `${authority}/repos/${fullName(repo)}/${item.kind === "pull" ? "pulls" : "issues"}/${item.number}`;
+  const latest = item.comments.at(-1);
+  return {
+    id: String(thread.id),
+    repository: repositoryJson(authority, repo),
+    subject: { title: item.title, url: subject, latest_comment_url: latest === undefined ? subject : `${authority}/repos/${fullName(repo)}/issues/comments/${latest.id}`, type: item.kind === "pull" ? "PullRequest" : "Issue" },
+    reason: thread.reason,
+    unread: thread.unread,
+    updated_at: thread.updatedAt,
+    last_read_at: thread.lastReadAt,
+    url: `${authority}/notifications/threads/${thread.id}`,
+    subscription_url: `${authority}/notifications/threads/${thread.id}/subscription`,
+  };
+}
+
+function withViewer(ctx: Context, run: (viewer: Account) => Answer): Answer {
+  if (ctx.credential.kind === "user") return run(ctx.credential.account);
+  return ctx.credential.kind === "anonymous" ? failure(401, "Requires authentication") : failure(403, "Resource not accessible by integration");
+}
+
+function notifications(ctx: Context, repo?: Repository): Answer {
+  return withViewer(ctx, (viewer) => {
+    const query = ctx.url.searchParams;
+    const since = Date.parse(query.get("since") ?? ""), before = Date.parse(query.get("before") ?? "");
+    const list = ctx.world.threads(viewer).filter((thread) => (repo === undefined || thread.item.repository === repo) && effective(ctx, thread.item.repository) !== "none" &&
+      (query.get("all") === "true" || thread.unread) && (query.get("participating") !== "true" || thread.reason !== "subscribed") &&
+      !(Date.parse(thread.updatedAt) < since) && !(Date.parse(thread.updatedAt) >= before))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id);
+    return page(ctx, list, (thread) => threadJson(ctx.authority, thread), undefined, 50);
+  });
+}
+
+function markRead(ctx: Context, repo?: Repository): Answer {
+  return withViewer(ctx, (viewer) => {
+    const body = fields(ctx.body);
+    const last = typeof body.last_read_at === "string" && !Number.isNaN(Date.parse(body.last_read_at)) ? body.last_read_at : created(ctx);
+    for (const thread of ctx.world.threads(viewer)) {
+      if ((repo !== undefined && thread.item.repository !== repo) || Date.parse(thread.updatedAt) > Date.parse(last)) continue;
+      thread.unread = body.read === false;
+      thread.lastReadAt = last;
+    }
+    return new Response(null, { status: 205 });
+  });
+}
+
+function withThread(ctx: Context, id: string, run: (thread: Thread) => Answer): Answer {
+  return withViewer(ctx, (viewer) => {
+    const thread = ctx.world.threads(viewer).find((candidate) => String(candidate.id) === id && effective(ctx, candidate.item.repository) !== "none");
+    return thread === undefined ? notFound() : run(thread);
+  });
+}
+
+function assignable(world: GitHubWorld, repo: Repository): Account[] {
+  const ids = new Set([...repo.permissions.keys(), ...(repo.owner.kind === "Organization" ? repo.owner.members.keys() : [])]);
+  return [...ids].flatMap((id) => world.accountById(id) ?? []).filter((account) => account.kind !== "Organization" && explicit(repo, account) !== "none").sort((a, b) => a.login.localeCompare(b.login));
+}
+
+function assign(ctx: Context, item: Item, add: boolean): Response {
+  const logins = fields(ctx.body).assignees;
+  const named = Array.isArray(logins) ? logins.filter((login): login is string => typeof login === "string").map((login) => login.toLowerCase()) : [];
+  const actor = actorOf(ctx);
+  if (canLabel(ctx, item)) {
+    const chosen = (add ? assignable(ctx.world, item.repository) : item.assignees).filter((account) => named.includes(account.login.toLowerCase()) && item.assignees.includes(account) !== add);
+    for (const account of add ? chosen.slice(0, Math.max(0, 10 - item.assignees.length)) : chosen) {
+      if (add) item.assignees.push(account);
+      else item.assignees.splice(item.assignees.indexOf(account), 1);
+      ctx.world.record(item, add ? "assigned" : "unassigned", actor, { assignee: userJson(ctx.authority, account), assigner: actor === undefined ? null : userJson(ctx.authority, actor) });
+      if (add) ctx.world.notify(item, actor, "", item.updatedAt, [account]);
+    }
+  }
+  return reply(add ? 201 : 200, issueJson(ctx.authority, item));
+}
+
+function artifactJson(ctx: Context, repo: Repository, artifact: Artifact) {
+  const url = `${ctx.authority}/repos/${fullName(repo)}/actions/artifacts/${artifact.id}`;
+  return {
+    id: artifact.id,
+    node_id: artifact.nodeId,
+    name: artifact.name,
+    size_in_bytes: artifact.archive.length,
+    url,
+    archive_download_url: `${url}/zip`,
+    expired: Date.parse(artifact.expiresAt) <= ctx.world.now(),
+    digest: `sha256:${createHash("sha256").update(artifact.archive).digest("hex")}`,
+    created_at: artifact.createdAt,
+    updated_at: artifact.createdAt,
+    expires_at: artifact.expiresAt,
+    workflow_run: { id: artifact.run.id, repository_id: repo.id, head_repository_id: repo.id, head_branch: artifact.run.headBranch, head_sha: artifact.run.headSha },
+  };
+}
+
+function artifacts(ctx: Context, repo: Repository, list: ReadonlyArray<Artifact>): Response {
+  const name = ctx.url.searchParams.get("name");
+  const found = list.filter((artifact) => name === null || artifact.name === name).toReversed();
+  return page(ctx, found, (artifact) => artifactJson(ctx, repo, artifact), (rendered) => ({ total_count: found.length, artifacts: rendered }));
+}
+
+function withArtifact(repo: Repository, id: string, run: (artifact: Artifact) => Answer): Answer {
+  const artifact = repo.artifacts.find((candidate) => String(candidate.id) === id);
+  return artifact === undefined ? notFound() : run(artifact);
+}
+
+function unprocessable(message: string, errors: ReadonlyArray<unknown>, path: string): Response {
+  return reply(422, { message, errors, documentation_url: `${docs}/${path}`, status: "422" });
+}
+
 const repoRoutes: ReadonlyArray<RepoRoute> = [
   { method: "GET", path: "", need: read("metadata"), run: (ctx, repo) => reply(200, repositoryJson(ctx.authority, repo)) },
   { method: "GET", path: "/branches", need: read("metadata"), run: (ctx, repo) => page(ctx, [...repo.branches].sort(([a], [b]) => a.localeCompare(b)), ([name, sha]) => ({ name, commit: { sha, url: `${ctx.authority}/repos/${fullName(repo)}/commits/${sha}` }, protected: false })) },
@@ -907,6 +1016,9 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       const body = fields(ctx.body);
       const event = typeof body.event === "string" ? body.event.toUpperCase() : undefined;
       const state = event === "APPROVE" ? "APPROVED" : event === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : event === "COMMENT" ? "COMMENTED" : "PENDING";
+      if (actor === pull.author && (state === "APPROVED" || state === "CHANGES_REQUESTED")) {
+        return unprocessable("Unprocessable Entity", [state === "APPROVED" ? "Can not approve your own pull request" : "Can not request changes on your own pull request"], "pulls/reviews#create-a-review-for-a-pull-request");
+      }
       const id = ctx.world.addReview(fullName(repo), pull.number, {
         author: actor.login,
         state,
@@ -1067,6 +1179,13 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       return reply(200, item.labels.map((kept) => labelJson(ctx.authority, repo, kept)));
     }),
   },
+  { method: "GET", path: "/issues/:number/assignees/:login", need: read(items), run: (ctx, repo, params) => withItem(repo, params, () => (assignable(ctx.world, repo).some((account) => account.login.toLowerCase() === (params.login ?? "").toLowerCase()) ? new Response(null, { status: 204 }) : notFound())) },
+  { method: "POST", path: "/issues/:number/assignees", need: write(items), run: (ctx, repo, params) => withItem(repo, params, (item) => assign(ctx, item, true)) },
+  { method: "DELETE", path: "/issues/:number/assignees", need: write(items), run: (ctx, repo, params) => withItem(repo, params, (item) => assign(ctx, item, false)) },
+  { method: "GET", path: "/assignees", need: read("metadata"), run: (ctx, repo) => page(ctx, assignable(ctx.world, repo), (account) => userJson(ctx.authority, account)) },
+  { method: "GET", path: "/assignees/:login", need: read("metadata"), run: (ctx, repo, { login = "" }) => (assignable(ctx.world, repo).some((account) => account.login.toLowerCase() === login.toLowerCase()) ? new Response(null, { status: 204 }) : notFound()) },
+  { method: "GET", path: "/notifications", need: read("metadata"), run: (ctx, repo) => notifications(ctx, repo) },
+  { method: "PUT", path: "/notifications", need: read("metadata"), run: (ctx, repo) => markRead(ctx, repo) },
   { method: "GET", path: "/labels", need: read("metadata"), run: (ctx, repo) => page(ctx, [...repo.labels.values()], (label) => labelJson(ctx.authority, repo, label)) },
   {
     method: "POST", path: "/labels", need: write(items),
@@ -1141,6 +1260,26 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         html_url: `https://github.com/${fullName(repo)}/actions/runs/${run.id}`,
       });
     },
+  },
+  { method: "GET", path: "/actions/runs/:id/artifacts", need: read("actions"), run: (ctx, repo, { id = "" }) => (repo.runs.has(Number(id)) ? artifacts(ctx, repo, repo.artifacts.filter((artifact) => String(artifact.run.id) === id)) : notFound()) },
+  { method: "GET", path: "/actions/artifacts", need: read("actions"), run: (ctx, repo) => artifacts(ctx, repo, repo.artifacts) },
+  { method: "GET", path: "/actions/artifacts/:id", need: read("actions"), run: (ctx, repo, { id = "" }) => withArtifact(repo, id, (artifact) => reply(200, artifactJson(ctx, repo, artifact))) },
+  {
+    method: "DELETE", path: "/actions/artifacts/:id", need: write("actions"),
+    run: (ctx, repo, { id = "" }) => withArtifact(repo, id, (artifact) => {
+      if (ctx.credential.kind === "user" && permissionRank[ctx.world.permission(repo, ctx.credential.account)] < permissionRank.write) return failure(403, "Must have admin rights to Repository.");
+      repo.artifacts.splice(repo.artifacts.indexOf(artifact), 1);
+      return new Response(null, { status: 204 });
+    }),
+  },
+  {
+    method: "GET", path: "/actions/artifacts/:id/:format", need: read("actions"),
+    run: (ctx, repo, { id = "", format = "" }) => withArtifact(repo, id, (artifact) => {
+      if (format !== "zip") return notFound();
+      if (ctx.credential.kind === "anonymous") return failure(401, "Requires authentication");
+      if (Date.parse(artifact.expiresAt) <= ctx.world.now()) return failure(410, "Artifact has expired");
+      return new Response(null, { status: 302, headers: { location: `${ctx.authority}/actions-results/${ctx.world.sign(artifact)}` } });
+    }),
   },
   { method: "GET", path: "/private-vulnerability-reporting", need: read("administration"), run: (_ctx, repo) => reply(200, { enabled: repo.privateReporting }) },
   {
@@ -1328,6 +1467,48 @@ const routes: ReadonlyArray<Route> = [
       if (credential.kind !== "installation") return failure(403, "You must authenticate with an installation access token in order to list repositories for an installation.");
       const list = ctx.world.repositories().filter((repo) => granted(credential, repo, ctx.world, "metadata", "read") === "granted" && (credential.repositories === "all" ? ctx.world.covers(credential.installation, repo) : credential.repositories.has(repo.id)));
       return page(ctx, list, (repo) => repositoryJson(ctx.authority, repo), (rendered) => ({ total_count: list.length, repository_selection: credential.installation.repositories === "all" ? "all" : "selected", repositories: rendered }));
+    },
+  },
+  { method: "GET", path: "/notifications", run: (ctx) => notifications(ctx) },
+  { method: "PUT", path: "/notifications", run: (ctx) => markRead(ctx) },
+  { method: "GET", path: "/notifications/threads/:id", run: (ctx, { id = "" }) => withThread(ctx, id, (thread) => reply(200, threadJson(ctx.authority, thread))) },
+  {
+    method: "PATCH", path: "/notifications/threads/:id",
+    run: (ctx, { id = "" }) => withThread(ctx, id, (thread) => {
+      thread.unread = false;
+      thread.lastReadAt = created(ctx);
+      return new Response(null, { status: 205 });
+    }),
+  },
+  {
+    method: "DELETE", path: "/notifications/threads/:id",
+    run: (ctx, { id = "" }) => withThread(ctx, id, (thread) => {
+      thread.done = true;
+      return new Response(null, { status: 204 });
+    }),
+  },
+  {
+    method: "GET", path: "/actions-results/:token",
+    run: (ctx, { token = "" }) => {
+      const artifact = ctx.world.signed(token);
+      if (artifact === undefined || artifact === "expired") {
+        return new Response('<?xml version="1.0" encoding="utf-8"?><Error><Code>AuthenticationFailed</Code><Message>Server failed to authenticate the request.</Message></Error>', { status: 403, headers: { "content-type": "application/xml" } });
+      }
+      return new Response(Buffer.from(artifact.archive), { headers: { "content-type": "application/zip", "content-disposition": `attachment; filename=${artifact.name}.zip; filename*=UTF-8''${encodeURIComponent(artifact.name)}.zip` } });
+    },
+  },
+  {
+    method: "GET", path: "/search/users",
+    run: (ctx) => {
+      const query = ctx.url.searchParams.get("q") ?? "";
+      if (query.trim() === "") return unprocessable("Validation Failed", [{ resource: "Search", field: "q", code: "missing" }], "search/search#search-users");
+      let found: Account[];
+      try {
+        found = ctx.world.searchUsers(query);
+      } catch (error) {
+        return failure(422, error instanceof Error ? error.message : "Validation Failed");
+      }
+      return page(ctx, found.slice(0, 1000), (account) => ({ ...userJson(ctx.authority, account), score: 1 }), (rendered) => ({ total_count: found.length, incomplete_results: false, items: rendered }));
     },
   },
   {
