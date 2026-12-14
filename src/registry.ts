@@ -1,0 +1,52 @@
+import { readFileSync } from "node:fs"
+import { documentPage, esc } from "./page.ts"
+
+type Project = { id: string, repo: string, revision: string }
+type Reference = { key: string, kind: string, provider: string, lifecycle: string, baseUrlEnv?: string, files: string[] }
+type Service = { service: string, kind: string, baseUrlEnv: string, port: number, healthPath: string }
+function read<T>(name: string): T {
+  return JSON.parse(readFileSync(new URL("../emulators/" + name + ".json", import.meta.url), "utf8"))
+}
+
+export const upstream = {
+  projects: read<Project[]>("projects"), entries: read<Reference[]>("upstream"),
+  sources: read<Record<string,string>>("sources")
+}
+const services = read<{entries: Service[]}>("manifest").entries.filter(s => s.service !== "websites")
+
+// spec/index.md, "Story: Find and select"
+export function registry(run: string, query: string) {
+  const terms = query.trim().toLowerCase().split(/\s+/)
+  const matches = upstream.entries.filter(entry => {
+    const target = [entry.key,entry.kind,entry.baseUrlEnv,entry.provider].join(" ").toLowerCase()
+    return terms.every(term => target.includes(term))
+  })
+  const card = (service: Service) => `<tr><th scope="row">${esc(service.service)}</th>
+    <td><code>pnpm provider ${esc(service.service)}</code></td><td><code>${esc(service.baseUrlEnv)}</code></td>
+    <td><code>${esc(service.healthPath)}</code></td></tr>`
+  function result(project: Project, entry: Reference) {
+    return `<details class="service"><summary><strong>${esc(entry.key)}</strong> · ${esc(entry.kind)} · ${entry.files.length} source file(s)</summary>
+    <p>${esc(project.repo)} at <code>${project.revision.slice(0,12)}</code> · ${esc(entry.provider)} · ${esc(entry.lifecycle)}</p>
+    <code>pnpm upstream ${esc(entry.key)} --github --export ./${esc(entry.key.replace("/","-"))}</code>
+    <ul>${entry.files.map(file => `<li><code>${esc(file)}</code></li>`).join("")}</ul></details>`
+  }
+  const groups = upstream.projects.map(project => {
+    const entries = matches.filter(e => e.key.startsWith(project.id + "/"))
+    return entries.length ? `<section><h3>${esc(project.repo)} · ${entries.length}</h3>${entries.map(e => result(project,e)).join("")}</section>` : ""
+  })
+  return documentPage("Emulator registry",run,`<main><a href="/?run=${run}">← All websites</a>
+    <h1>Emulator registry</h1>
+    <p>These commands run in a vibestack-emulators checkout with its dependencies installed.</p>
+    <h2>Local API servers</h2>
+    <p>Each server prints its own loopback URL. Set the matching variable in your app and pass
+    <code>x-vibestack-namespace</code> to keep clients separate. Each provider has its own state.
+    For the same data as your browser, use <code>/api/{site}/state?run=${run}</code> and the website actions endpoint.</p>
+    <div class="scroll"><table><thead><tr><th>Service</th><th>Start</th><th>App variable</th><th>Inspect</th></tr></thead>
+    <tbody>${services.map(card).join("")}</tbody></table></div>
+    <h2>Source index</h2>
+    <p>These entries point to the original projects. Exporting requires repository access through GitHub CLI, or omit <code>--github</code> to use a sibling checkout. Exports verify Git object IDs and never execute the source. Some modules depend on the original application.</p>
+    <form action="/registry" role="search" class="inline"><input type="hidden" name="run" value="${run}">
+    <label>Project, service or variable <input type="search" name="q" maxlength="100" value="${esc(query)}"></label>
+    <button>Filter sources</button><a href="/registry?run=${run}">Clear</a> <a href="/api/upstream">Index JSON</a></form>
+    <p role="status">${matches.length} of ${upstream.entries.length} entries</p>${groups.join("")}</main>`,"registry")
+}

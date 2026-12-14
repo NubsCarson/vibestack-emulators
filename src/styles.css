@@ -105,3 +105,13 @@ article:nth-child(3n) .art { background:linear-gradient(-135deg,#8f4872,#db726a 
 .mission { margin-top:1.5rem; color:#445369; }
 .mission summary { cursor:pointer; font-weight:600; }
 .mission p { margin-top:.75rem; max-width:64ch; }
+
+.registry h2 { margin-top:2rem; }
+.registry h3 { margin:1.8rem 0 .7rem; }
+.registry form { margin:1.5rem 0; align-items:end; }
+.registry table code { white-space:nowrap; }
+.registry p { max-width:75ch; }
+.service { padding:.9rem 1.2rem; background:white; border-bottom:1px solid #dde2e7; }
+.service summary { cursor:pointer; }
+.service[open] summary { margin-bottom:.8rem; }
+.service > code { display:block; padding:.6rem; background:#e4f0ec; }

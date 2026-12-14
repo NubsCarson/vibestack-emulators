@@ -12,11 +12,11 @@ try {
   mkdirSync(out,{recursive:true})
   for (const path of [
     "src","LICENSE","gen/_machine.ts","gen/index.ts","gen/index.store.ts",
-    "emulators/projects.json","emulators/upstream.json","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs"
+    "emulators/projects.json","emulators/manifest.json","emulators/sources.json","emulators/catalog.mjs","emulators/upstream.json","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs"
   ]) cpSync(join(root,path),join(stage,path),{ recursive:true })
   writeFileSync(join(stage,"package.json"),JSON.stringify({
     name:"vibestack-websites",private:true,type:"module",engines:{node:">=26"},
-    scripts:{start:"node src/cli.ts",twins:"node qa/consumer.mjs"}
+    scripts:{start:"node src/cli.ts",twins:"node qa/consumer.mjs",upstream:"node emulators/catalog.mjs"}
   },null,2) + "\n")
   const { startTwins } = await import(pathToFileURL(join(stage,"src/server.ts")).href)
   const { discoverWebsiteTwins } = await import(pathToFileURL(join(stage,"qa/consumer.mjs")).href)

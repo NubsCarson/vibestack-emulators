@@ -7,8 +7,8 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
   try {
     expect(await (await fetch(server.origin)).text()).toContain("/api/upstream")
     const response = await fetch(server.origin + "/api/upstream")
-    const { projects, entries } = await response.json() as {
-      projects: { id:string, revision:string }[], entries: { key:string, files:string[], missing?:string[] }[]
+    const { projects, entries, sources } = await response.json() as {
+      sources: Record<string,string>, projects: { id:string, revision:string }[], entries: { key:string, files:string[], missing?:string[] }[]
     }
     expect(projects.map(p => p.id).sort()).toEqual(["alpha","autogtm","billworld","eliza","grace","slop.tech","slopdotcash","thenetwork","vibestack"])
     for (const project of projects) {
@@ -19,7 +19,19 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     for (const entry of entries) {
       expect(entry.missing).toBeUndefined()
       expect(entry.files.length).toBeGreaterThan(0)
-      for (const path of entry.files) expect(path).not.toMatch(/(^\/|\.\.|\\|:)/)
+      for (const path of entry.files) {
+        expect(path).not.toMatch(/(^\/|\.\.|\\|:)/)
+        expect(sources[entry.key.split("/")[0] + "/" + path]).toMatch(/^[0-9a-f]{40}$/)
+      }
     }
+    const query = async (term: string) => (await fetch(server.origin + "/registry?run=sample&q=" + encodeURIComponent(term))).text()
+    const registry = await query("grace/grocery")
+    expect(registry).toContain("pnpm provider google")
+    expect(registry).toContain("pnpm upstream grace/grocery --github --export")
+    expect(registry).not.toContain("pnpm upstream alpha/")
+    expect(registry).toContain("/?run=sample")
+    const empty = await query("<h1>injected</h1>")
+    expect(empty).not.toContain("<h1>injected</h1>")
+    expect(empty).toContain("0 of " + entries.length + " entries")
   } finally { await server.close() }
 })

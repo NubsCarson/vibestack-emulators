@@ -6,10 +6,8 @@ import { taskFor } from "./tasks.ts"
 import { directory, page } from "./page.ts"
 import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 
-const upstream = {
-  projects: JSON.parse(readFileSync(new URL("../emulators/projects.json", import.meta.url), "utf8")),
-  entries: JSON.parse(readFileSync(new URL("../emulators/upstream.json", import.meta.url), "utf8"))
-}
+import { registry, upstream } from "./registry.ts"
+
 const css = readFileSync(new URL("./styles.css", import.meta.url))
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
 async function fields(req: IncomingMessage, html: boolean): Promise<Fields> {
@@ -71,6 +69,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         if (path === "/api/tasks") return send(res, 200, {
           version:1, run, tasks:sites.map(site => taskFor(site,run,runs.read(site.id + ":" + run).state))
         })
+        if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100)), "text/html")
         if (path === "/api/upstream") return send(res, 200, upstream)
         if (path === "/api/catalog") return send(res, 200, catalog)
         if (path === "/styles.css") return send(res, 200, css, "text/css")

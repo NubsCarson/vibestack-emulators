@@ -17,7 +17,7 @@ const input = (label: string, name: string, type = "text", value = "") =>
   `<label>${label}<input name="${name}" type="${type}" required maxlength="160" value="${esc(value)}"></label>`
 const textArea = (label: string, text = "") => `<label>${label}<textarea name="text" required maxlength="1500" rows="3">${esc(text)}</textarea></label>`
 const actionId = (item: string) => hidden("item", item)
-const documentPage = (title: string, run: string, content: string, id = "directory") =>
+export const documentPage = (title: string, run: string, content: string, id = "directory") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
   <body class="${id}"><header class="bar"><a href="/?run=${run}"><b>V</b> Vibestack</a><strong>Local simulation</strong><span>Synthetic data only · Nothing leaves this workspace</span><code>${run}</code></header>${content}</body></html>`
 
@@ -25,7 +25,7 @@ const documentPage = (title: string, run: string, content: string, id = "directo
 export function directory(run: string) {
   return documentPage("Website directory", run, `<main><span class="eyebrow">Browser lab / 17 sites</span>
   <h1>Choose a simulation</h1><p>Use the demo account to try a task. Your browser and the API share this run.</p>
-  <form class="inline" action="/"><label>Run name <input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button><a href="/api/catalog">JSON catalog</a><a href="/api/tasks?run=${run}">Agent tasks</a><a href="/api/upstream">Upstream sources</a></form>
+  <form class="inline" action="/"><label>Run name <input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button><a href="/api/catalog">JSON catalog</a><a href="/api/tasks?run=${run}">Agent tasks</a><a href="/registry?run=${run}">API servers and sources</a><a href="/api/upstream">Index JSON</a></form>
   <nav class="cards" aria-label="Simulations">${sites.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}"><span>${site.category}</span><h2>${site.title} ↗</h2><p>${site.heading}</p></a>`).join("")}</nav></main>`)
 }
 
