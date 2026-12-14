@@ -71,6 +71,7 @@
         "research/public-surfaces.json",
         "research/profiles.json",
         "research/control-paths.json",
+        "research/classified-directory.json",
         "src/page.ts",
         "src/tasks.ts",
         "src/buttons.html",
@@ -130,7 +131,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "380181217d5b2ac730cdf473d190404ef3f51db3d504d38ff6dd1f4b2f17b2b6"
+      "contractHash": "5ce75480c9d8c2c85e6f8e4606f91ad633949fdd65c8f249b01daccaf2dd90b6"
     },
     {
       "service": "google",
@@ -152,7 +153,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a04233cd5a803f5c8becd960e92b6823210db8c06f93b210039fc91690518d67"
+      "contractHash": "38f27d8c7c6b83dbdc1dde03824a56c6b0036697ea8f46b102283ac8aebb85ee"
     },
     {
       "service": "grocery",
@@ -172,7 +173,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "f2ef0b5eb1d3291578f15ca5991acb3e3d176264b1a54bbce9cc152b8e9ec75f"
+      "contractHash": "a351fc2c6a539c0fc279d1a498d794cbd028c09280661107f77b9a55e61a7747"
     },
     {
       "service": "rides",
@@ -190,7 +191,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "dd8ac84c89fb60194016c7ec647cf171001050fcf586fb2909a2cd23b8295b00"
+      "contractHash": "3084ba0dadd895620c912b6fa2d14421ff809d99444d0f836693bdc582b75be4"
     },
     {
       "service": "google-places",
@@ -208,7 +209,7 @@
       "notes": "POST /v1/places:searchText and GET /v1/places/{id} with X-Goog-Api-Key demo-only and an X-Goog-FieldMask. Synthetic places only.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "fb123404a74b58c86748d1ae8fc27b2299cf89fded65b0b9fe1a2c987036c644"
+      "contractHash": "817be54a0c2ac03b86848a615bc3990421ee8b4bc04ffd1d76863bda06302e73"
     },
     {
       "service": "cloudflare-ai",
@@ -227,7 +228,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "ca09d062f661a10342115f05f9a9e6d596d51e695fb787680baa38de3578bc77"
+      "contractHash": "f8ea8f00f6706019b1243f493e13910e769c4f94f9245106bc45f7bed9554994"
     },
     {
       "service": "cartesia",
@@ -246,7 +247,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "4bd8caab4d4e1a29077b67af40f69a44608c9ea9240fb7014873bc5c650574ab"
+      "contractHash": "7a3415436bc4a3cdd807fa5eb18511efd5dcf5c5a3481f37773415b133b2436e"
     },
     {
       "service": "openai",
@@ -265,7 +266,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "f35fe91351d6bd65b8472f2d98d5b82a22ef81d797fac26002031a8b178a3a7d"
+      "contractHash": "8541c78d92dd8532dcb75754ab154754b2a3933cd6db41db6a00327a5de1733f"
     },
     {
       "service": "cerebras",
@@ -284,7 +285,25 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8db474b3b37f908b53542bbf9f01d81cdb2ab38bbf5f3e6479da1d20c2d08730"
+      "contractHash": "892e0b76c7435ee16b937fa975a1190b572d5ac96df2231b40375255836ceee7"
+    },
+    {
+      "service": "jev",
+      "kind": "llm",
+      "baseUrlEnv": "TYPESAFE_BASE_URL",
+      "port": 4328,
+      "healthPath": "/__control/state",
+      "startCommand": "node emulators/providers.ts jev",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/environment.ts",
+        "emulators/data/fixture-server.ts",
+        "emulators/data/decision/index.ts"
+      ],
+      "notes": "Routing decision fixtures. POST /v1/systemone or the Clef path under /client/v4. Local script only.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "1d692a267a8cacddc0f9d3ada11d3f44f283739c3d9d524841009f1a0b3703fa"
     },
     {
       "service": "github",
@@ -387,6 +406,7 @@
       "files": [
         "emulators/providers.ts",
         "emulators/environment.ts",
+        "emulators/data/decision/index.ts",
         "emulators/data/discovery/cities.ts",
         "emulators/data/discovery/civic.ts",
         "emulators/data/discovery/discover-events.ts",
@@ -414,7 +434,7 @@
       "notes": "GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "15f27cbb7f8ade2e780b1aa019c6e2518587528a79dcf61beac0ee160b61e566"
+      "contractHash": "e0df2a6c31d3942b5540ee39b649eef726deac4d54f243de2b562a54cc60f8c1"
     },
     {
       "service": "connectivity-check",
@@ -425,6 +445,7 @@
       "files": [
         "emulators/providers.ts",
         "emulators/environment.ts",
+        "emulators/data/decision/index.ts",
         "emulators/data/discovery/cities.ts",
         "emulators/data/discovery/civic.ts",
         "emulators/data/discovery/discover-events.ts",
@@ -452,7 +473,7 @@
       "notes": "GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "15f27cbb7f8ade2e780b1aa019c6e2518587528a79dcf61beac0ee160b61e566"
+      "contractHash": "e0df2a6c31d3942b5540ee39b649eef726deac4d54f243de2b562a54cc60f8c1"
     },
     {
       "service": "redis-rest",
@@ -463,6 +484,7 @@
       "files": [
         "emulators/providers.ts",
         "emulators/environment.ts",
+        "emulators/data/decision/index.ts",
         "emulators/data/discovery/cities.ts",
         "emulators/data/discovery/civic.ts",
         "emulators/data/discovery/discover-events.ts",
@@ -490,7 +512,7 @@
       "notes": "POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts or credentials.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "15f27cbb7f8ade2e780b1aa019c6e2518587528a79dcf61beac0ee160b61e566"
+      "contractHash": "e0df2a6c31d3942b5540ee39b649eef726deac4d54f243de2b562a54cc60f8c1"
     },
     {
       "service": "open-meteo",
@@ -501,6 +523,7 @@
       "files": [
         "emulators/providers.ts",
         "emulators/environment.ts",
+        "emulators/data/decision/index.ts",
         "emulators/data/discovery/cities.ts",
         "emulators/data/discovery/civic.ts",
         "emulators/data/discovery/discover-events.ts",
@@ -528,7 +551,7 @@
       "notes": "GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "15f27cbb7f8ade2e780b1aa019c6e2518587528a79dcf61beac0ee160b61e566"
+      "contractHash": "e0df2a6c31d3942b5540ee39b649eef726deac4d54f243de2b562a54cc60f8c1"
     },
     {
       "service": "nominatim",
@@ -539,6 +562,7 @@
       "files": [
         "emulators/providers.ts",
         "emulators/environment.ts",
+        "emulators/data/decision/index.ts",
         "emulators/data/discovery/cities.ts",
         "emulators/data/discovery/civic.ts",
         "emulators/data/discovery/discover-events.ts",
@@ -566,7 +590,7 @@
       "notes": "GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "15f27cbb7f8ade2e780b1aa019c6e2518587528a79dcf61beac0ee160b61e566"
+      "contractHash": "e0df2a6c31d3942b5540ee39b649eef726deac4d54f243de2b562a54cc60f8c1"
     },
     {
       "service": "met",
@@ -577,6 +601,7 @@
       "files": [
         "emulators/providers.ts",
         "emulators/environment.ts",
+        "emulators/data/decision/index.ts",
         "emulators/data/discovery/cities.ts",
         "emulators/data/discovery/civic.ts",
         "emulators/data/discovery/discover-events.ts",
@@ -604,7 +629,7 @@
       "notes": "GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "15f27cbb7f8ade2e780b1aa019c6e2518587528a79dcf61beac0ee160b61e566"
+      "contractHash": "e0df2a6c31d3942b5540ee39b649eef726deac4d54f243de2b562a54cc60f8c1"
     },
     {
       "service": "google-maps",
@@ -615,6 +640,7 @@
       "files": [
         "emulators/providers.ts",
         "emulators/environment.ts",
+        "emulators/data/decision/index.ts",
         "emulators/data/discovery/cities.ts",
         "emulators/data/discovery/civic.ts",
         "emulators/data/discovery/discover-events.ts",
@@ -642,7 +668,7 @@
       "notes": "Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "15f27cbb7f8ade2e780b1aa019c6e2518587528a79dcf61beac0ee160b61e566"
+      "contractHash": "e0df2a6c31d3942b5540ee39b649eef726deac4d54f243de2b562a54cc60f8c1"
     },
     {
       "service": "discovery",
@@ -653,6 +679,7 @@
       "files": [
         "emulators/providers.ts",
         "emulators/environment.ts",
+        "emulators/data/decision/index.ts",
         "emulators/data/discovery/cities.ts",
         "emulators/data/discovery/civic.ts",
         "emulators/data/discovery/discover-events.ts",
@@ -680,7 +707,7 @@
       "notes": "GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "15f27cbb7f8ade2e780b1aa019c6e2518587528a79dcf61beac0ee160b61e566"
+      "contractHash": "e0df2a6c31d3942b5540ee39b649eef726deac4d54f243de2b562a54cc60f8c1"
     },
     {
       "service": "marketing",

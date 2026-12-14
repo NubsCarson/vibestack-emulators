@@ -65,7 +65,7 @@ function copy(path) {
 
 try {
   const files = new Set([
-    "qa/request-log.mjs",
+    "qa/request-log.mjs","qa/decisions.mjs",
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs",
     "qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/platform.mjs","qa/portable.mjs","qa/data.mjs","qa/discovery.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])

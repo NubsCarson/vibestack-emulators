@@ -13,9 +13,12 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     const initial = await guide()
     expect(initial).toContain("256 available site and action combinations")
     expect(initial).toContain("/references?run=sample")
+    expect(initial).toContain("pnpm gallery")
+    expect(initial).toContain("dist/gallery/index.html")
     const reference = (path: string) => fetch(server.origin + path)
     const page = await (await reference("/references?run=sample&site=facebook")).text()
     expect(page).toContain("/sites/facebook/?run=sample")
+    expect(page).toContain("<b>1</b> site</div>")
     expect(page).toContain("div.x1jx94hy.x1c9tyrk")
     expect(page).not.toContain("/sites/youtube/?run=sample")
     expect((await reference("/api/references?site=unknown")).status).toBe(404)
@@ -94,14 +97,19 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       baseUrlPaths: Record<string,Record<string,string>>
     }
     expect(launch.baseUrlAliases).toEqual({
+      jev:["TYPESAFE_API_BASE_URL"],
       "google-places":["GOOGLE_PLACES_API_URL"],"connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
       google:["VITE_GOOGLE_API_BASE_URL"],grocery:["INSTACART_BASE_URL"]
     })
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(30)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(31)
     expect(launch.services.find(row => row.service === "discovery")?.baseUrlEnv).toBe("DISCOVERY_BASE_URL")
+    expect(launch.baseUrlPaths.jev).toEqual({
+      CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",CLOUDFLARE_AI_BASE_URL:"/client/v4"
+    })
+    expect(registry).toContain("node emulators/providers.ts jev --json")
     expect(launch.baseUrlPaths.discovery.OBSERVATORY_TILE_URL).toBe("/tiles/{z}/{x}/{y}.png")
     expect(registry).toContain("node emulators/providers.ts discovery --json")
     for (const [name,path] of Object.entries(launch.baseUrlPaths.discovery)) {
