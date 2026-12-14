@@ -1,0 +1,95 @@
+{
+  "repo": "vibestack-emulators",
+  "revision": "64902a6b648cd5921d746881ae80ba7b5c1c0d8f",
+  "file": "research/public-surfaces.json",
+  "date": "2026-12-14",
+  "method": "Read-only Chrome visits in clean contexts. Observed element types and accessibility roles only. Authenticated workflows are synthetic. No signed-in DOM or private content was used.",
+  "sites": [
+    {
+      "id": "craigslist",
+      "url": "https://sfbay.craigslist.org",
+      "status": 200,
+      "scope": "Public city directory and search.",
+      "elements": [
+        "header",
+        "a",
+        "button",
+        "input[type=text]"
+      ]
+    },
+    {
+      "id": "facebook",
+      "url": "https://www.facebook.com",
+      "status": 200,
+      "scope": "Public sign-in page.",
+      "elements": []
+    },
+    {
+      "id": "gmail",
+      "url": "https://workspace.google.com/products/gmail/",
+      "status": 200,
+      "scope": "Public Workspace product page only.",
+      "elements": []
+    },
+    {
+      "id": "google",
+      "url": "https://www.google.com",
+      "status": 200,
+      "scope": "Public search page.",
+      "elements": [
+        "form[role=search]",
+        "textarea[role=combobox]",
+        "input[role=button][type=submit]"
+      ]
+    },
+    {
+      "id": "instagram",
+      "url": "https://www.instagram.com",
+      "status": 200,
+      "scope": "Public sign-in page.",
+      "elements": []
+    },
+    {
+      "id": "linkedin",
+      "url": "https://www.linkedin.com",
+      "status": 200,
+      "scope": "Public sign-in page and discovery links.",
+      "elements": [
+        "nav",
+        "form",
+        "section",
+        "header"
+      ]
+    },
+    {
+      "id": "tiktok",
+      "url": "https://www.tiktok.com",
+      "status": 200,
+      "scope": "Explore page and video controls.",
+      "elements": [
+        "button",
+        "a"
+      ]
+    },
+    {
+      "id": "x",
+      "url": "https://x.com",
+      "status": 403,
+      "scope": "Request refused. Workflow from help documentation.",
+      "elements": []
+    },
+    {
+      "id": "youtube",
+      "url": "https://www.youtube.com",
+      "status": 200,
+      "scope": "Public navigation and search.",
+      "elements": [
+        "ytd-masthead[role=banner]",
+        "yt-searchbox[role=search]",
+        "input[role=combobox][type=text]",
+        "form",
+        "button"
+      ]
+    }
+  ]
+}

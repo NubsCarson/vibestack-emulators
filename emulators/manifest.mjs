@@ -1,5 +1,5 @@
 import { computeContractHash } from "vibestack/emulate"
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync, readdirSync } from "node:fs"
 import { resolve } from "node:path"
 
 const root = resolve(import.meta.dirname, "..")
@@ -14,6 +14,16 @@ const catalog = [
   ["openai", "llm", "OPENAI_BASE_URL", ["openai",shared]],
   ["cerebras", "llm", "CEREBRAS_BASE_URL", ["cerebras",shared]]
 ]
+const gtm = [
+  ["marketing","MARKETING_BASE_URL",47833],["apollo","APOLLO_BASE_URL",47834],
+  ["social","SOCIAL_BASE_URL",47835],["boards","BOARDS_BASE_URL",47836],
+  ["community","COMMUNITY_BASE_URL",47837],["mail","MAIL_BASE_URL",47838],
+  ["page-reels","PAGE_REELS_BASE_URL",47839],["professional","PROFESSIONAL_BASE_URL",47840],
+  ["threads","THREADS_BASE_URL",47841],["pinterest","PINS_BASE_URL",47842]
+]
+const gtmFiles = readdirSync(resolve(root,"emulators/gtm"),{recursive:true,withFileTypes:true})
+  .filter(entry => entry.isFile())
+  .map(entry => resolve(entry.parentPath,entry.name).slice(root.length+1)).sort()
 const entries = [{
   service:"websites", kind:"http", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
@@ -22,6 +32,10 @@ const entries = [{
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
   files:["emulators/providers.ts",...modules.map(id => "emulators/grace/" + id + ".ts")],
   notes:"Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace."
+})), ...gtm.map(([service,baseUrlEnv,port]) => ({
+  service,kind:"http",baseUrlEnv,port,healthPath:"/health",files:gtmFiles,
+  startCommand:"node emulators/gtm/service.ts " + service,
+  notes:"AutoGTM loopback simulation. Start with pnpm gtm:provider " + service + ". Restart to clear state."
 }))].map(entry => ({...entry, provider:"vibestack-custom", status:"unverified", contractHash:computeContractHash(root,entry.files)}))
 const file = new URL("./manifest.json", import.meta.url)
 const output = JSON.stringify({version:1,entries}, null, 2) + "\n"

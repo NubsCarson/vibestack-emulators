@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
+import { linkedinExample, pinsExample, socialExamples, threadsExample } from "../emulators/gtm/api/social-fixtures.ts";
+
+const token = name => "Bearer rehearsal-" + name;
+const json = { "content-type": "application/json" };
+const send = body => ({ method: "POST", headers: json, body: JSON.stringify(body) });
+const form = fields => ({ method: "POST", body: new URLSearchParams(fields) });
+
+function client(origin) {
+  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+  async function request(path, options = {}, expected = 200) {
+    const url = new URL(path, origin);
+    assert.equal(url.origin, origin);
+    const response = await fetch(url, { ...options, redirect: "error", signal: AbortSignal.timeout(10000) });
+    assert.equal(response.status, expected, (options.method ?? "GET") + " " + path + " returned " + response.status);
+    return response;
+  }
+  const api = async (...args) => (await request(...args)).json();
+  const html = async (...args) => (await request(...args)).text();
+  const as = (name, headers) => async (path, options = {}, expected) =>
+    api(path, { ...options, headers: { authorization: token(name), ...headers, ...options.headers } }, expected);
+  const state = async () => (await api("/__control/state")).state;
+  return { origin, request, api, html, as, state };
+}
+
+async function apollo({ api, state }) {
+  const post = { method: "POST", headers: json };
+  const search = "/api/v1/mixed_people/api_search?person_titles%5B%5D=Founder";
+  const { people, total_entries } = await api(search, post);
+  assert.equal(total_entries, 1);
+  assert.equal(people[0].email, undefined);
+  const match = "/api/v1/people/match?id=" + people[0].id +
+    "&reveal_personal_emails=false&reveal_phone_number=false&run_waterfall_email=false&run_waterfall_phone=false";
+  await api(match.replace("emails=false", "emails=true"), post, 422);
+  assert.equal((await state()).credits, 0);
+  const { person, request_id_str } = await api(match, post);
+  assert.equal(person.id, people[0].id);
+  assert.equal(person.email, "avery@orbit.example");
+  assert.deepEqual((await state()).receipts, [{ request_id_str, id: person.id, credits: 1 }]);
+}
+
+async function boards({ api, state }) {
+  const greenhouse = await api("/v1/boards/open/jobs?content=true");
+  assert.equal(greenhouse.meta.total, 2);
+  const lever = await api("/v0/postings/paged?mode=json&skip=50&limit=50");
+  assert.equal(lever.length, 3);
+  const ashby = await api("/posting-api/job-board/example");
+  assert.deepEqual(ashby.jobs.map(job => job.isListed), [true, false]);
+  assert.equal((await state()).reads, 3);
+  await api("/__control/reset", send({}));
+  assert.equal((await state()).reads, 0);
+}
+
+async function community({ as }) {
+  const youtube = as("youtube");
+  const post = { channel: "youtube", receipt: "local_00001" };
+  assert.equal((await youtube("/__control/seed", send(post))).seeded, true);
+  assert.equal((await youtube("/__control/seed", send(post))).seeded, false);
+  const path = "/youtube/v3/commentThreads?videoId=" + post.receipt + "&part=snippet&order=time&textFormat=plainText&maxResults=10";
+  const { items } = await youtube(path);
+  const [question, stop] = items.map(row => row.snippet.topLevelComment);
+  assert.equal(stop.snippet.textDisplay, "STOP");
+  const reply = (parentId, code) => youtube("/youtube/v3/comments?part=snippet",
+    send({ snippet: { parentId, textOriginal: "The demo starts at noon." } }), code);
+  await reply(stop.id, 400);
+  await reply(question.id, 200);
+  await reply(question.id, 400);
+  assert.deepEqual((await youtube(path)).items.map(row => row.snippet.totalReplyCount), [1, 0]);
+}
+
+async function mail({ as }) {
+  const gmail = as("gmail");
+  const base = "/gmail/v1/users/me/";
+  const before = await gmail(base + "profile");
+  assert.equal(before.messagesTotal, 0);
+  const raw = Buffer.from("To: example@studio.example\r\nSubject: Workshop\r\n\r\nDraft for local review.").toString("base64url");
+  const draft = await gmail(base + "drafts", send({ message: { raw } }));
+  assert.deepEqual(draft.message.labelIds, ["DRAFT"]);
+  await gmail(base + "messages/send", send({ raw }), 404);
+  const after = await gmail(base + "profile");
+  assert.equal(after.threadsTotal, 1);
+  assert.equal(after.messagesTotal, 1);
+  assert.notEqual(after.historyId, before.historyId);
+}
+
+async function marketing({ html, state }) {
+  const path = "/action/email/message";
+  const action = {
+    productId: "demo", accountId: "operator", id: "first", target: "operator@studio.example",
+    subject: "Workshop", body: "Would you like a local preview?", amountCents: "0", scenario: "stop",
+  };
+  assert.match(await html(path, form(action)), /data-state="confirmed"/);
+  assert.match(await html(path, form(action)), /data-replayed="true"/);
+  assert.match(await html("/inbox"), /STOP\. Please unsubscribe/);
+  assert.match(await html(path, form({ ...action, id: "later" }), 403), /Recipient unsubscribed/);
+  const result = await state();
+  assert.equal(result.deliveries, 1);
+  assert.equal(result.replies, 1);
+}
+
+async function pageReels({ as, origin }) {
+  const page = as("page-reels");
+  const path = "/v27.0/me/video_reels";
+  const { video_id, upload_url } = await page(path, form({ upload_phase: "start" }));
+  assert.equal(upload_url, origin + "/video-upload/v27.0/" + video_id);
+  const body = Buffer.from(socialExamples.youtube.videoBase64, "base64");
+  const upload = {
+    method: "POST", body, headers: {
+      authorization: "OAuth rehearsal-page-reels", "content-type": "application/octet-stream",
+      offset: "0", file_size: String(body.length),
+    },
+  };
+  assert.equal((await page(upload_url, upload)).success, true);
+  const description = "Local workshop preview";
+  const finish = form({ upload_phase: "finish", video_state: "PUBLISHED", video_id, description });
+  assert.equal((await page(path, finish)).success, true);
+  const video = "/v27.0/" + video_id;
+  const result = await page(video + "?fields=status,created_time,from,id,description");
+  assert.equal(result.description, description);
+  assert.equal(result.status.publishing_phase.publish_status, "published");
+  assert.equal(result.rehearsal_video_sha256, createHash("sha256").update(body).digest("hex"));
+  const metrics = await page(video + "/video_insights?metric=blue_reels_play_count");
+  assert.equal(metrics.data[0].values[0].value, 83);
+}
+
+async function pinterest({ as }) {
+  const pins = as("pinterest");
+  const { boardId, title, text, altText, link, imageBase64 } = pinsExample;
+  const { id } = await pins("/v5/pins", send({
+    board_id: boardId, title, description: text, alt_text: altText, link,
+    media_source: { source_type: "image_base64", content_type: "image/png", data: imageBase64 },
+  }), 201);
+  const pin = await pins("/v5/pins/" + id + "?pin_metrics=true");
+  assert.equal(pin.title, title);
+  assert.equal(pin.board_id, boardId);
+  assert.equal(pin.pin_metrics.lifetime_metrics.comment, 3);
+}
+
+async function professional({ request, as }) {
+  const headers = {
+    authorization: token("linkedin"), "x-restli-protocol-version": "2.0.0", "linkedin-version": "202611",
+  };
+  const post = send({
+    author: "urn:li:person:" + linkedinExample.accountId, commentary: linkedinExample.text,
+    visibility: "PUBLIC", lifecycleState: "PUBLISHED", isReshareDisabledByAuthor: false,
+    distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+  });
+  const created = await request("/rest/posts", { ...post, headers: { ...headers, ...json } }, 201);
+  const id = created.headers.get("x-restli-id");
+  await created.body?.cancel();
+  assert.match(id, /^urn:li:share:\d+$/);
+  const linkedin = as("linkedin", headers);
+  const published = await linkedin("/rest/posts/" + encodeURIComponent(id) + "?viewContext=READER");
+  assert.equal(published.id, id);
+  assert.equal(published.commentary, linkedinExample.text);
+}
+
+async function social({ as, api }) {
+  const x = as("x");
+  const { accountId, text } = socialExamples.x;
+  await api("/2/tweets", send({ text }), 401);
+  const { data } = await x("/2/tweets", send({ text }), 201);
+  const post = await x("/2/tweets/" + data.id + "?tweet.fields=author_id,public_metrics");
+  assert.equal(post.data.text, text);
+  assert.equal(post.data.author_id, accountId);
+  assert.equal(post.data.public_metrics.impression_count, 83);
+}
+
+async function threads({ as }) {
+  const client = as("threads");
+  const { accountId, text } = threadsExample;
+  const path = "/v1.0/" + accountId + "/threads";
+  const container = await client(path, form({ media_type: "TEXT", text }));
+  const status = async () => (await client("/v1.0/" + container.id + "?fields=id,status")).status;
+  assert.equal(await status(), "FINISHED");
+  const post = await client(path + "_publish", form({ creation_id: container.id }));
+  assert.equal(await status(), "PUBLISHED");
+  const view = await client("/v1.0/" + post.id + "?fields=id,owner,text,media_type,timestamp");
+  assert.equal(view.text, text);
+  assert.equal(view.owner.id, accountId);
+}
+
+const scenarios = { apollo, boards, community, mail, marketing, "page-reels": pageReels, pinterest, professional, social, threads };
+
+export async function runGtmSmoke() {
+  assert.deepEqual(Object.keys(scenarios).sort(), [...gtmServiceNames].sort());
+  await assert.rejects(startGtmService("constructor"), /Choose a GTM service/);
+  await assert.rejects(startGtmService("boards", 443), /port/);
+  const passed = [];
+  for (const name of gtmServiceNames) {
+    const service = await startGtmService(name);
+    try {
+      const local = client(service.origin);
+      const health = await local.api("/health");
+      const identities = { marketing: "autogtm-rehearsal", pinterest: "pins" };
+      assert.equal(health.service, identities[name] ?? name);
+      await scenarios[name](local);
+      passed.push(name);
+    } catch (cause) {
+      throw new Error("GTM service smoke failed for " + name, { cause });
+    } finally {
+      await service.close();
+    }
+  }
+  return passed;
+}
+
+if (import.meta.main) {
+  const passed = await runGtmSmoke();
+  process.stdout.write("Verified " + passed.length + " local GTM services · " + passed.join(", ") + "\n");
+}

@@ -1,0 +1,18 @@
+{
+  "jobs": [
+    {
+      "title": "Release Manager",
+      "jobUrl": "https://board.example/tools/release",
+      "applyUrl": "https://board.example/tools/release/application",
+      "department": "Engineering",
+      "location": "Remote",
+      "isListed": true,
+      "publishedAt": "2026-04-03T10:00:00+02:00",
+      "descriptionPlain": "Coordinate release reviews."
+    },
+    {
+      "title": "Unpublished role",
+      "isListed": false
+    }
+  ]
+}

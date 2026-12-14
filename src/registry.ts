@@ -16,7 +16,7 @@ export const upstream = {
 const services = read<{entries: Service[]}>("manifest").entries.filter(s => s.service !== "websites")
 
 // spec/index.md, "Story: Find and select"
-export function registry(run: string, query: string) {
+export function registry(run: string, query: string, routes = apiRoutes) {
   const terms = query.trim().toLowerCase().split(/\s+/)
   const matches = upstream.entries.filter(entry => {
     const target = [entry.key,entry.kind,entry.baseUrlEnv,entry.provider].join(" ").toLowerCase()
@@ -40,8 +40,8 @@ export function registry(run: string, query: string) {
     <h2>Routes shared with a website</h2>
     <p>Sign in to a website and approve its demo challenge. Send requests to this origin with <code>x-vibestack-namespace: ${run}</code> or the same <code>run</code> query. Each route implements the listed subset on the local fixtures. Refresh the website after a write.</p>
     <div class="scroll"><table><thead><tr><th>Site</th><th>Base path</th><th>Operations</th></tr></thead>
-    <tbody>${apiRoutes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
-    <p><a href="/api/providers">Provider routes JSON</a></p>
+    <tbody>${routes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
+    <p><a href="/api/providers?run=${run}">Provider routes JSON</a></p>
     <h2>Local API servers</h2>
     <p>Use a checkout or the unpacked archive. With just Node 26, replace <code>pnpm provider</code> with <code>node emulators/providers.ts</code>. Each server prints its own loopback URL. Set the matching variable in your app and pass
     <code>x-vibestack-namespace</code> to keep clients separate. Each provider has its own state.

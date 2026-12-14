@@ -2,7 +2,7 @@
 export type Item = { id: string, title: string, author: string, body: string, cents: number }
 export type Site = {
   id: string, title: string, category: string, heading: string, prompt: string,
-  actions: string[], items: Item[], messages: Item[], path: string, apiPath: string
+  actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, readOnly?: true
 }
 
 const row = (id: string, title: string, author: string, body: string, cents = 0): Item =>
@@ -116,7 +116,16 @@ export const sites: Site[] = [
   ])
 ]
 
-export const catalog = {
-  version: 1, sites: sites.map(({ id, title, category, path, apiPath, actions }) =>
-    ({ id, title, category, path, apiPath, actions }))
+// spec/index.md, "Story: Find and select"
+const browsing = new Set(["signIn", "verify", "signOut", "reset", "search", "selectItem", "profile", "messages", "readMessage"])
+
+export function scopedSite(site: Site, readOnlySites?: ReadonlySet<string>): Site {
+  return readOnlySites?.has(site.id)
+    ? { ...site, readOnly: true, actions: site.actions.filter(action => browsing.has(action)) }
+    : site
+}
+
+export function catalog(available: Site[]) {
+  return { version: 1, sites: available.map(({ id, title, category, path, apiPath, actions, readOnly }) =>
+    ({ id, title, category, path, apiPath, actions, readOnly })) }
 }

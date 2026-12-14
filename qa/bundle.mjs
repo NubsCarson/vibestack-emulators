@@ -11,7 +11,8 @@ const out = join(root,"dist")
 const stage = mkdtempSync(join(tmpdir(),"vibestack-websites-"))
 try {
   mkdirSync(out,{recursive:true})
-  const {entries} = JSON.parse(readFileSync(join(root,"emulators/manifest.json"),"utf8"))
+  const manifest = JSON.parse(readFileSync(join(root,"emulators/manifest.json"),"utf8"))
+  const entries = manifest.entries.filter(entry => !entry.startCommand.startsWith("node emulators/gtm/"))
   const serviceFiles = entries.flatMap(entry => entry.files)
   const bundled = new Set([
     ...serviceFiles,"LICENSE","gen/_machine.ts","gen/index.ts","gen/index.store.ts",
@@ -27,6 +28,7 @@ try {
       writeFileSync(file,readFileSync(file,"utf8").replaceAll('"vibestack/emulate"','"../vibestack/index.mjs"'))
     }
   }
+  writeFileSync(join(stage,"emulators/manifest.json"),JSON.stringify({...manifest,entries},null,2)+"\n")
   const lib = import.meta.resolve("vibestack/emulate")
   const runtime = join(stage,"emulators/vibestack")
   mkdirSync(runtime)

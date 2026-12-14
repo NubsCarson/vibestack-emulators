@@ -8,13 +8,16 @@
     "postinstall": "vibestack link && spec gen",
     "start": "node src/cli.ts",
     "test": "vitest run",
-    "lint": "tsc --noEmit && eslint src test qa emulators/*.mjs emulators/*.ts --max-warnings 0",
+    "lint": "tsc --noEmit && eslint src test qa emulators/*.mjs emulators/*.ts emulators/gtm --max-warnings 0",
     "twins": "node qa/consumer.mjs",
     "test:browser": "vitest run test/browser.test.ts",
     "upstream": "node emulators/catalog.mjs",
     "provider": "node emulators/providers.ts",
     "manifest": "node emulators/manifest.mjs",
-    "bundle": "node qa/bundle.mjs"
+    "bundle": "node qa/bundle.mjs",
+    "gtm:provider": "node emulators/gtm/service.ts",
+    "gtm:test": "node qa/gtm.mjs",
+    "gtm:export": "node qa/gtm-export.mjs"
   },
   "packageManager": "pnpm@10.24.0",
   "engines": {
@@ -34,5 +37,8 @@
     "vitest": "5.1.0"
   },
   "private": true,
-  "description": "Local, resettable website and API emulators for Vibestack and browser agents"
+  "description": "Local, resettable website and API emulators for Vibestack and browser agents",
+  "dependencies": {
+    "effect": "4.1.1"
+  }
 }

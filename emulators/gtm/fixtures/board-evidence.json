@@ -1,0 +1,42 @@
+{
+  "scope": "Three anonymous GET response structures on public recruitment boards. The fixtures use invented roles. Job content, posting IDs, applicant data and response headers are excluded from the stored captures.",
+  "captureBase": "Paths are relative to this file. Explicit new recordings are staged under .cache/gtm/captures/ in the AutoGTM workspace.",
+  "commands": {
+    "offline": "node emulators/board-parity.mjs",
+    "verifyRegistry": "node emulators/verify-boards.mjs",
+    "refreshAll": "node emulators/board-parity.mjs --capture-public",
+    "refreshOne": "node emulators/board-parity.mjs --capture-public lever",
+    "refreshOptions": ["greenhouse", "lever", "ashbyhq"]
+  },
+  "evidence": {
+    "anonymous-public-get": "Fetch a fixed official URL without cookies, credentials, redirects or configurable targets. Compare the observed shape with the freshly started loopback service. Save the shape only after a successful match. No application links are visited.",
+    "offline-shape-replay": "Read a previously captured response shape and issue a new local GET. The capture timestamp identifies when the public endpoint was last observed. The comparison timestamp identifies this replay.",
+    "synthetic": "The local server produces independent fictional postings. Pagination, closures, hidden rows, errors and partial scans are exercised separately with synthetic data. These cases have no public parity claim.",
+    "credentialed": "No credentialed operation is exercised. Authentication, applications, emails, publication, spend, permissions and successful outcomes require separate evidence."
+  },
+  "interpretation": "Vibestack compares status, media type and JSON types with no allowance for extra keys. The runner rejects an empty jobs feed and reports empty nested arrays without certifying their item types. The normalized list records differences such as UUID classifications versus deterministic synthetic string IDs. Values, counts, identifiers and business semantics are outside the comparison.",
+  "registry": "The offline and capture runners leave the manifest untouched. The verification command checks all three response contracts on loopback before invoking Vibestack emulate verify for each individual capture and the exact local path below. A provider stamp covers that read alone. The aggregate boards service and other channels receive no evidence from this exercise.",
+  "routes": [
+    {
+      "service": "greenhouse",
+      "documentation": "https://docs.greenhouse.io/job-board.html",
+      "capture": "captures/greenhouse/public-jobs.json",
+      "local": "/v1/boards/open/jobs?content=true",
+      "boundary": "The open board mirrors the observed null application deadlines. The separate example board also includes an expired role for closure tests."
+    },
+    {
+      "service": "lever",
+      "documentation": "https://github.com/lever/postings-api",
+      "capture": "captures/lever/public-jobs.json",
+      "local": "/v0/postings/example?mode=json&skip=0&limit=2",
+      "boundary": "Two postings from the global endpoint. Further pages and the EU endpoint remain synthetic."
+    },
+    {
+      "service": "ashbyhq",
+      "documentation": "https://developers.ashbyhq.com/docs/public-job-posting-api",
+      "capture": "captures/ashbyhq/public-jobs.json",
+      "local": "/posting-api/job-board/example",
+      "boundary": "No compensation parameter. The synthetic unlisted item tests that private roles stay out of imported results."
+    }
+  ]
+}

@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-14T10:59:49.182Z",
+  "request": {
+    "method": "GET",
+    "url": "https://boards-api.greenhouse.io/v1/boards/stripe/jobs?content=true",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {}
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "jobs": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "absolute_url": {
+                "kind": "string"
+              },
+              "ai_disclaimer": {
+                "kind": "null"
+              },
+              "ai_opt_out_request_url": {
+                "kind": "string"
+              },
+              "application_deadline": {
+                "kind": "null"
+              },
+              "company_name": {
+                "kind": "string"
+              },
+              "content": {
+                "kind": "string"
+              },
+              "data_compliance": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "demographic_data_consent_applies": {
+                      "kind": "boolean"
+                    },
+                    "requires_consent": {
+                      "kind": "boolean"
+                    },
+                    "requires_processing_consent": {
+                      "kind": "boolean"
+                    },
+                    "requires_retention_consent": {
+                      "kind": "boolean"
+                    },
+                    "retention_period": {
+                      "kind": "null"
+                    },
+                    "type": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              },
+              "departments": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "child_ids": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "unknown"
+                      },
+                      "empty": true
+                    },
+                    "id": {
+                      "kind": "number"
+                    },
+                    "name": {
+                      "kind": "string"
+                    },
+                    "parent_id": {
+                      "kind": "number"
+                    }
+                  }
+                }
+              },
+              "education": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "null"
+                  }
+                ]
+              },
+              "first_published": {
+                "kind": "string",
+                "volatile": "iso-date"
+              },
+              "id": {
+                "kind": "number"
+              },
+              "include_ai_disclaimer": {
+                "kind": "boolean"
+              },
+              "internal_job_id": {
+                "kind": "number"
+              },
+              "language": {
+                "kind": "string"
+              },
+              "location": {
+                "kind": "object",
+                "fields": {
+                  "name": {
+                    "kind": "string"
+                  }
+                }
+              },
+              "metadata": {
+                "kind": "null"
+              },
+              "offices": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "child_ids": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "number"
+                      }
+                    },
+                    "id": {
+                      "kind": "number"
+                    },
+                    "location": {
+                      "kind": "union",
+                      "variants": [
+                        {
+                          "kind": "null"
+                        },
+                        {
+                          "kind": "string"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "kind": "string"
+                    },
+                    "parent_id": {
+                      "kind": "number"
+                    }
+                  }
+                }
+              },
+              "requisition_id": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "null"
+                  }
+                ]
+              },
+              "title": {
+                "kind": "string"
+              },
+              "updated_at": {
+                "kind": "string",
+                "volatile": "iso-date"
+              }
+            }
+          }
+        },
+        "meta": {
+          "kind": "object",
+          "fields": {
+            "total": {
+              "kind": "number"
+            }
+          }
+        }
+      }
+    }
+  }
+}

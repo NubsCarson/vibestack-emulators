@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { readFileSync } from "node:fs"
 import { once } from "node:events"
-import { sites, catalog } from "./catalog.ts"
+import { sites, catalog, scopedSite } from "./catalog.ts"
 import { preview } from "./illustrations.ts"
 import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
@@ -52,6 +52,7 @@ function send(res: ServerResponse, status: number, data: unknown, type = "applic
 // spec/index.md, "Story: Enter a simulation"
 export async function startTwins({ port = 4319 }: { port?: number } = {}) {
   const runs = new Workspaces()
+  const restrictions = new Map<string, Set<string>>()
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store")
     res.setHeader("X-Content-Type-Options", "nosniff")
@@ -74,15 +75,30 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       const run = url.searchParams.get("run") ?? scope ?? "default"
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(run) || url.searchParams.getAll("run").length > 1) throw new Refusal("Invalid run.")
       if (path.startsWith("/media/")) return serveMedia(req,res,path)
+      // spec/index.md, "Story: Participate on a site"
+      if (path === "/api/policy" && req.method === "POST") {
+        const input = jsonObject(await requestText(req,false))
+        const ids: unknown = input.readOnlySites
+        if (Object.keys(input).length !== 1 || !Array.isArray(ids) || !ids.length ||
+            !ids.every(id => sites.some(site => site.id === id))) throw new Refusal("Choose known read-only sites.")
+        if (!restrictions.has(run) && restrictions.size >= 4096) throw new Refusal("Too many restricted runs.",429)
+        const policy = new Set([...(restrictions.get(run) ?? []), ...ids])
+        restrictions.set(run, policy)
+        return send(res, 200, {version:1,run,readOnlySites:[...policy]})
+      }
       if (req.method === "GET") {
+        const policy = restrictions.get(run)
+        const available = () => sites.map(site => scopedSite(site,policy))
+        const routes = () => apiRoutes.map(route => policy?.has(route.id)
+          ? {...route,methods:route.methods.filter(method => method.startsWith("GET"))} : route)
         if (path === "/health") return send(res, 200, { ok: true, version: 1 })
         if (path === "/api/tasks") return send(res, 200, {
-          version:1, run, tasks:sites.map(site => taskFor(site,run,runs.read(site.id + ":" + run).state))
+          version:1, run, tasks:available().map(site => taskFor(site,run,runs.read(site.id + ":" + run).state))
         })
-        if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100)), "text/html")
+        if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
         if (path === "/api/upstream") return send(res, 200, upstream)
-        if (path === "/api/providers") return send(res, 200, {version:1,routes:apiRoutes})
-        if (path === "/api/catalog") return send(res, 200, catalog)
+        if (path === "/api/providers") return send(res, 200, {version:1,routes:routes()})
+        if (path === "/api/catalog") return send(res, 200, catalog(available()))
         if (path.startsWith("/previews/")) {
           const art = preview(path)
           if (!art) throw new Refusal("Unknown preview.",404)
@@ -90,23 +106,27 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         }
         if (path === "/styles.css") return send(res, 200, css, "text/css")
         if (path === "/favicon.ico") return send(res, 204, "")
-        if (path === "/") return send(res, 200, directory(run), "text/html")
+        if (path === "/") return send(res, 200, directory(run,available()), "text/html")
       }
-      if (apiRoutes.some(r => path === r.base || path.startsWith(r.base + "/"))) {
+      const provider = apiRoutes.find(r => path === r.base || path.startsWith(r.base + "/"))
+      if (provider) {
         const body = req.method === "POST" ? jsonObject(await requestText(req,false)) : {}
+        if (req.method !== "GET" && restrictions.get(run)?.has(provider.id))
+          throw new Refusal("This site is read-only in this run.",403)
         const {status,body:response} = providerRoute(url,req.method ?? "",run,runs,body)
         return send(res,status,response)
       }
       const match = /^\/(?:sites\/([a-z]+)\/?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
       const html = !!match?.[1]
-      const site = sites.find(s => s.id === (match?.[1] || match?.[2]))
-      if (!match || !site) throw new Refusal("Unknown simulation.", 404)
+      const target = sites.find(s => s.id === (match?.[1] || match?.[2]))
+      if (!match || !target) throw new Refusal("Unknown simulation.", 404)
+      const payload = req.method === "POST" && match[3] !== "state" ? await fields(req, html) : undefined
+      const site = scopedSite(target,restrictions.get(run))
       const key = site.id + ":" + run
       const current = () => runs.read(key)
       if (req.method === "GET" && html) return send(res, 200, page(site, run, current()), "text/html")
       if (req.method === "GET" && match[3] === "state") return send(res, 200, snapshot(site, run, current()))
-      if (req.method !== "POST" || match[3] === "state") throw new Refusal("Method not allowed.", 405)
-      const payload = await fields(req, html)
+      if (!payload) throw new Refusal("Method not allowed.", 405)
       if (match[3] === "reset") payload.action = "reset"
       try {
         runs.submit(key, site, payload)

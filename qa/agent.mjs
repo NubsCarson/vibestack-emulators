@@ -18,10 +18,10 @@ async function check(site, run, phase, query = "") {
   assert.deepEqual([state.site, state.run, state.phase, state.query], [site.id, run, phase, query]);
 }
 
-export async function rehearseWebsiteTwins({ baseUrl, sites, exercise }) {
+export async function rehearseWebsiteTwins({ baseUrl, sites, exercise, readOnlySites }) {
   if (typeof exercise !== "function") throw new TypeError("A browser exercise is required.");
   const run = "agent-" + randomUUID();
-  const catalog = await discoverWebsiteTwins({ baseUrl, sites, run });
+  const catalog = await discoverWebsiteTwins({ baseUrl, sites, run, readOnlySites });
   const verified = [];
   for (const site of catalog.sites) {
     const { id, title, url } = site;
@@ -154,14 +154,14 @@ async function drive(browser, driver, task) {
 const taskSetup = "Agent handoff needs /api/tasks. Update your vibestack-emulators checkout or bundle, restart the local server and retry.";
 
 async function agentLinks({ baseUrl, run, sites, readOnlySites }) {
-  const result = await websiteCommand({ baseUrl, run, sites, tasks: true }).catch((cause) => {
+  const result = await websiteCommand({ baseUrl, run, sites, tasks: true, readOnlySites }).catch((cause) => {
     if (cause instanceof Error && /practice tasks|unexpected task for/i.test(cause.message)) {
       throw new Error(taskSetup, { cause });
     }
     throw cause;
   });
   if (!Array.isArray(result.data.tasks)) throw new Error(taskSetup);
-  const restricted = new Set(readOnlySites);
+  const restricted = new Set(result.data.sites.filter(site => site.readOnly).map(site => site.id));
   const blocked = result.data.tasks.filter((task) => restricted.has(task.id));
   if (!blocked.length) return result;
   const readOnly = blocked.map(({ id, url }) => ({
@@ -173,6 +173,8 @@ async function agentLinks({ baseUrl, run, sites, readOnlySites }) {
   return { ok: true, data, lines: [...lines, ...readOnly.map((item) => "[read-only] " + item.prompt)] };
 }
 
+export const runPolicyVersion = 1;
+
 export async function websiteAgentCommand({ baseUrl, run, sites, driver, readOnlySites = [] }) {
   const result = await agentLinks({ baseUrl, run, sites, readOnlySites });
   if (!driver) return result;
@@ -181,6 +183,7 @@ export async function websiteAgentCommand({ baseUrl, run, sites, driver, readOnl
   try {
     const verified = await rehearseWebsiteTwins({
       baseUrl: result.data.origin, sites: result.data.sites.map((row) => row.id),
+      readOnlySites: result.data.sites.filter(site => site.readOnly).map(site => site.id),
       exercise: (task) => drive(browser, client, task),
     });
     return {

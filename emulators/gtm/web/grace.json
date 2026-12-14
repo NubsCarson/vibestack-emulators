@@ -1,0 +1,333 @@
+{
+  "source": "gracefultechnology/grace",
+  "revision": "c87fc83cee2efcd0914910287544f97d6b7e59fb",
+  "path": "apps/app/test/fixtures/twins",
+  "views": {
+    "instagram": {
+      "path": "sites/instagram/public/instagram.js",
+      "sha256": "b12cc1ccb01e013cb239b4eb0478803411b4422e35343d2b0fece4691585666d",
+      "selectors": [
+        "ig-post",
+        "ig-media-frame",
+        "ig-caption",
+        "ig-action-bar",
+        "ig-comments-list",
+        "ig-comment-textarea"
+      ]
+    },
+    "facebook": {
+      "path": "sites/facebook/public/facebook.js",
+      "sha256": "ed0d90ff04fecbfa8cfc88e87fc6c50668c756554e3d9f327bcee289b6c29f4c",
+      "selectors": [
+        "fb-card",
+        "fb-post-header",
+        "fb-post-body",
+        "fb-reactions-row",
+        "fb-action-bar",
+        "fb-comment-input-box"
+      ]
+    },
+    "youtube": {
+      "path": "sites/youtube/public/youtube.js",
+      "sha256": "fc11cb34e4f5749aa38db09517e8c3301b2e6e2223bb771d68837c96ff58bd7d",
+      "selectors": [
+        "ytd-browse",
+        "ytd-rich-grid-renderer",
+        "ytd-rich-item-renderer",
+        "ytd-watch-flexy",
+        "ytd-watch-metadata",
+        "ytd-comments"
+      ]
+    }
+  },
+  "feeds": {
+    "instagram": [
+      {
+        "id": "ig-sarah-pie",
+        "slug": "DgqPie2026A",
+        "author": "Sarah Holloway",
+        "title": "Warm golden apple galette resting on a wooden kitchen board",
+        "body": "Maya’s first homemade apple galette from Grandma Margaret’s recipe card! Cinnamon smell filled the whole kitchen.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20600%22%20width%3D%22600%22%20height%3D%22600%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22ig%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23B45309%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F59E0B%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22600%22%20fill%3D%22url(%23ig)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22300%22%20cy%3D%22255%22%20r%3D%22158%22%20fill%3D%22%23D97706%22%20stroke%3D%22%23FEF3C7%22%20stroke-width%3D%2214%22%2F%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22255%22%20r%3D%22120%22%20fill%3D%22%23FBBF24%22%2F%3E%3Ccircle%20cx%3D%22255%22%20cy%3D%22225%22%20r%3D%2234%22%20fill%3D%22%23FDE68A%22%20opacity%3D%220.85%22%2F%3E%3Ccircle%20cx%3D%22340%22%20cy%3D%22270%22%20r%3D%2238%22%20fill%3D%22%23FDE68A%22%20opacity%3D%220.85%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2232%22%20y%3D%22486%22%20width%3D%22536%22%20height%3D%2282%22%20rx%3D%2214%22%20fill%3D%22rgba(0%2C0%2C0%2C0.48)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2254%22%20y%3D%22522%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22-apple-system%2CBlinkMacSystemFont%2CSegoe%20UI%2CRoboto%2Csans-serif%22%20font-size%3D%2222%22%20font-weight%3D%22700%22%3EHomemade%20Apple%20Galette%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2254%22%20y%3D%22548%22%20fill%3D%22rgba(255%2C255%2C255%2C0.9)%22%20font-family%3D%22-apple-system%2CBlinkMacSystemFont%2CSegoe%20UI%2CRoboto%2Csans-serif%22%20font-size%3D%2215%22%3EBaked%20from%20Grandma%20Margaret%E2%80%99s%20recipe%20card%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "sarah.holloway",
+          "age": "2h",
+          "likes": 47,
+          "shares": 3,
+          "location": "Portland, Oregon"
+        },
+        "comments": [
+          "Save a slice for Sunday!"
+        ]
+      },
+      {
+        "id": "ig-nasa-nebula",
+        "slug": "DgqSvVqn29N",
+        "author": "NASA",
+        "title": "Deep space telescope view of glowing blue and gold stars in the Carina Nebula",
+        "body": "The Nancy Grace Roman Space Telescope’s first deep-field mosaic captures millions of sparkling stars across the Carina Nebula Complex.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20600%22%20width%3D%22600%22%20height%3D%22600%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22ig%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23090D2E%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231D3557%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22600%22%20fill%3D%22url(%23ig)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22240%22%20cy%3D%22230%22%20r%3D%22110%22%20fill%3D%22rgba(74%2C93%2C249%2C0.42)%22%2F%3E%3Ccircle%20cx%3D%22370%22%20cy%3D%22290%22%20r%3D%2295%22%20fill%3D%22rgba(237%2C73%2C86%2C0.34)%22%2F%3E%3Ccircle%20cx%3D%22170%22%20cy%3D%22140%22%20r%3D%224%22%20fill%3D%22%23FFF%22%2F%3E%3Ccircle%20cx%3D%22310%22%20cy%3D%22190%22%20r%3D%226%22%20fill%3D%22%23FFF9C4%22%2F%3E%3Ccircle%20cx%3D%22440%22%20cy%3D%22160%22%20r%3D%224%22%20fill%3D%22%23FFF%22%2F%3E%3Ccircle%20cx%3D%22260%22%20cy%3D%22340%22%20r%3D%225%22%20fill%3D%22%2390CAF9%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2232%22%20y%3D%22486%22%20width%3D%22536%22%20height%3D%2282%22%20rx%3D%2214%22%20fill%3D%22rgba(0%2C0%2C0%2C0.48)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2254%22%20y%3D%22522%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22-apple-system%2CBlinkMacSystemFont%2CSegoe%20UI%2CRoboto%2Csans-serif%22%20font-size%3D%2222%22%20font-weight%3D%22700%22%3ECarina%20Nebula%20Deep-Field%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2254%22%20y%3D%22548%22%20fill%3D%22rgba(255%2C255%2C255%2C0.9)%22%20font-family%3D%22-apple-system%2CBlinkMacSystemFont%2CSegoe%20UI%2CRoboto%2Csans-serif%22%20font-size%3D%2215%22%3ERoman%20Space%20Telescope%20%C2%B7%20First%20Light%20Mosaic%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "nasa",
+          "age": "6h",
+          "likes": 124800,
+          "shares": 5820,
+          "location": "Carina Nebula"
+        },
+        "comments": [
+          "Breathtaking colors!"
+        ]
+      },
+      {
+        "id": "ig-gardens-winter",
+        "slug": "DgqRoseCam26",
+        "author": "Portland Rose & Botanical Gardens",
+        "title": "Bright pink winter camellia blossoms surrounded by glossy green leaves",
+        "body": "Winter camellias are blooming along the South Terrace path — crisp air, quiet benches, and bright pink blossoms all week.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20600%22%20width%3D%22600%22%20height%3D%22600%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22ig%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231B4332%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%232D6A4F%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22600%22%20fill%3D%22url(%23ig)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22230%22%20cy%3D%22240%22%20r%3D%2278%22%20fill%3D%22%23ED4956%22%2F%3E%3Ccircle%20cx%3D%22230%22%20cy%3D%22240%22%20r%3D%2240%22%20fill%3D%22%23FF8FA3%22%2F%3E%3Ccircle%20cx%3D%22375%22%20cy%3D%22280%22%20r%3D%2268%22%20fill%3D%22%23F43F5E%22%2F%3E%3Ccircle%20cx%3D%22375%22%20cy%3D%22280%22%20r%3D%2232%22%20fill%3D%22%23FECDD3%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2232%22%20y%3D%22486%22%20width%3D%22536%22%20height%3D%2282%22%20rx%3D%2214%22%20fill%3D%22rgba(0%2C0%2C0%2C0.48)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2254%22%20y%3D%22522%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22-apple-system%2CBlinkMacSystemFont%2CSegoe%20UI%2CRoboto%2Csans-serif%22%20font-size%3D%2222%22%20font-weight%3D%22700%22%3EWinter%20Camellias%20in%20Bloom%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2254%22%20y%3D%22548%22%20fill%3D%22rgba(255%2C255%2C255%2C0.9)%22%20font-family%3D%22-apple-system%2CBlinkMacSystemFont%2CSegoe%20UI%2CRoboto%2Csans-serif%22%20font-size%3D%2215%22%3ESouth%20Terrace%20Path%20%C2%B7%20Washington%20Park%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "portland.gardens",
+          "age": "1d",
+          "likes": 892,
+          "shares": 64,
+          "location": "Washington Park"
+        },
+        "comments": []
+      }
+    ],
+    "facebook": [
+      {
+        "id": "post-sarah-garden",
+        "slug": "post-sarah-garden",
+        "author": "Sarah Holloway",
+        "title": "Sunlit backyard tomato garden with a wicker basket of red heirloom tomatoes",
+        "body": "Sunday afternoon in the backyard! Leo helped pick the first ripe heirloom tomatoes of the season and insisted we save a basket for Grandma Margaret.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20380%22%20width%3D%22600%22%20height%3D%22380%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%232E7D32%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2366BB6A%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22380%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22165%22%20cy%3D%22150%22%20r%3D%2268%22%20fill%3D%22%23E53935%22%2F%3E%3Ccircle%20cx%3D%22245%22%20cy%3D%22175%22%20r%3D%2256%22%20fill%3D%22%23EF5350%22%2F%3E%3Ccircle%20cx%3D%22330%22%20cy%3D%22145%22%20r%3D%2262%22%20fill%3D%22%23D32F2F%22%2F%3E%3Cellipse%20cx%3D%22455%22%20cy%3D%22160%22%20rx%3D%2276%22%20ry%3D%2254%22%20fill%3D%22%23FFE082%22%20opacity%3D%220.9%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2224%22%20y%3D%22294%22%20width%3D%22552%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22rgba(8%2C8%2C9%2C0.52)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2242%22%20y%3D%22324%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22system-ui%2C-apple-system%2Csans-serif%22%20font-size%3D%2220%22%20font-weight%3D%22700%22%3ESunday%20Backyard%20Tomato%20Harvest%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2242%22%20y%3D%22346%22%20fill%3D%22rgba(255%2C255%2C255%2C0.88)%22%20font-family%3D%22system-ui%2C-apple-system%2Csans-serif%22%20font-size%3D%2214%22%3EPicked%20fresh%20by%20Leo%20for%20Grandma%20Margaret%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Sarah Holloway",
+          "age": "2h",
+          "likes": 24,
+          "shares": 2,
+          "category": "friends"
+        },
+        "comments": [
+          "Save a few for Saturday dinner too! Leo looks so proud."
+        ]
+      },
+      {
+        "id": "post-nasa-meteor",
+        "slug": "post-nasa-meteor",
+        "author": "NASA - National Aeronautics and Space Administration",
+        "title": "Deep navy starry night sky with bright meteors streaking over pine trees",
+        "body": "Get ready for a show tonight! Step outside after dusk and look northeast for bright Geminid meteors streaking across clear December skies.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20380%22%20width%3D%22600%22%20height%3D%22380%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230A1931%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231B3A6B%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22380%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Cline%20x1%3D%22120%22%20y1%3D%2260%22%20x2%3D%22290%22%20y2%3D%22170%22%20stroke%3D%22%23FFF9C4%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%2F%3E%3Cline%20x1%3D%22360%22%20y1%3D%2245%22%20x2%3D%22510%22%20y2%3D%22145%22%20stroke%3D%22%23BBDEFB%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2295%22%20cy%3D%22120%22%20r%3D%223%22%20fill%3D%22%23FFF%22%2F%3E%3Ccircle%20cx%3D%22220%22%20cy%3D%2285%22%20r%3D%222.5%22%20fill%3D%22%23FFF%22%2F%3E%3Ccircle%20cx%3D%22470%22%20cy%3D%2270%22%20r%3D%223%22%20fill%3D%22%23FFF%22%2F%3E%3Ccircle%20cx%3D%22540%22%20cy%3D%22195%22%20r%3D%222.5%22%20fill%3D%22%23FFF%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2224%22%20y%3D%22294%22%20width%3D%22552%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22rgba(8%2C8%2C9%2C0.52)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2242%22%20y%3D%22324%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22system-ui%2C-apple-system%2Csans-serif%22%20font-size%3D%2220%22%20font-weight%3D%22700%22%3EGeminid%20Meteor%20Shower%20Tonight%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2242%22%20y%3D%22346%22%20fill%3D%22rgba(255%2C255%2C255%2C0.88)%22%20font-family%3D%22system-ui%2C-apple-system%2Csans-serif%22%20font-size%3D%2214%22%3EBest%20viewing%20after%209%20PM%20looking%20northeast%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "NASA - National Aeronautics and Space Administration",
+          "age": "5h",
+          "likes": 11420,
+          "shares": 1904,
+          "category": "pages"
+        },
+        "comments": [
+          "Bringing a warm thermos of tea onto the porch at 9 PM!"
+        ]
+      },
+      {
+        "id": "post-riverside-concert",
+        "slug": "post-riverside-concert",
+        "author": "Riverside Senior Community Center",
+        "title": "Warm concert hall poster for Winter String Quartet matinee on Thursday at 2 PM",
+        "body": "Join us this Thursday at 2:00 PM in the Magnolia Room for our Winter String Quartet matinee, followed by hot cider and ginger cookies. Free for all neighbors!",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20380%22%20width%3D%22600%22%20height%3D%22380%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%234A148C%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231565C0%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22380%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22150%22%20cy%3D%22140%22%20r%3D%2264%22%20fill%3D%22rgba(255%2C213%2C79%2C0.28)%22%2F%3E%3Ccircle%20cx%3D%22450%22%20cy%3D%22130%22%20r%3D%2282%22%20fill%3D%22rgba(255%2C255%2C255%2C0.12)%22%2F%3E%3Crect%20x%3D%22210%22%20y%3D%2295%22%20width%3D%22180%22%20height%3D%22120%22%20rx%3D%2216%22%20fill%3D%22rgba(255%2C255%2C255%2C0.16)%22%20stroke%3D%22%23FFD54F%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2224%22%20y%3D%22294%22%20width%3D%22552%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22rgba(8%2C8%2C9%2C0.52)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2242%22%20y%3D%22324%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22system-ui%2C-apple-system%2Csans-serif%22%20font-size%3D%2220%22%20font-weight%3D%22700%22%3EWinter%20String%20Quartet%20Matinee%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2242%22%20y%3D%22346%22%20fill%3D%22rgba(255%2C255%2C255%2C0.88)%22%20font-family%3D%22system-ui%2C-apple-system%2Csans-serif%22%20font-size%3D%2214%22%3EThursday%202%3A00%20PM%20%C2%B7%20Magnolia%20Room%20%C2%B7%20Hot%20Cider%20%26%20Cookies%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Riverside Senior Community Center",
+          "age": "1d",
+          "likes": 68,
+          "shares": 11,
+          "category": "groups"
+        },
+        "comments": []
+      },
+      {
+        "id": "post-elena-walk",
+        "slug": "post-elena-walk",
+        "author": "Elena Park",
+        "title": "Cedar Park tree-lined walking path in crisp morning sunshine",
+        "body": "Morning Walking Club clip from Cedar Park! Gentle flat 1-mile loop with benches every quarter mile. New walkers always welcome Tuesdays at 9:30 AM.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20380%22%20width%3D%22600%22%20height%3D%22380%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2300695C%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2326A69A%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22380%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M0%20260%20Q%20300%20180%20600%20240%20L%20600%20380%20L%200%20380%20Z%22%20fill%3D%22%23004D40%22%20opacity%3D%220.45%22%2F%3E%3Ccircle%20cx%3D%22495%22%20cy%3D%2295%22%20r%3D%2244%22%20fill%3D%22%23FFF176%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2224%22%20y%3D%22294%22%20width%3D%22552%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22rgba(8%2C8%2C9%2C0.52)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2242%22%20y%3D%22324%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22system-ui%2C-apple-system%2Csans-serif%22%20font-size%3D%2220%22%20font-weight%3D%22700%22%3ECedar%20Park%20Morning%20Walking%20Club%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2242%22%20y%3D%22346%22%20fill%3D%22rgba(255%2C255%2C255%2C0.88)%22%20font-family%3D%22system-ui%2C-apple-system%2Csans-serif%22%20font-size%3D%2214%22%3ETuesdays%209%3A30%20AM%20%C2%B7%20Flat%201-mile%20paved%20path%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Elena Park",
+          "age": "2d",
+          "likes": 41,
+          "shares": 5,
+          "category": "watch"
+        },
+        "comments": []
+      }
+    ],
+    "youtube": [
+      {
+        "id": "piano-rain-01",
+        "slug": "piano-rain-01",
+        "author": "Quiet Hearth Music",
+        "title": "Relaxing Piano Music & Gentle Rain Sounds for Peaceful Afternoon",
+        "body": "Soft acoustic solo piano paired with gentle afternoon rain for reading, tea time, and relaxing at home.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E3A5F%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F1F33%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%237BB3E0%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%237BB3E0%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3EPEACEFUL%20PIANO%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3ERelaxing%20Piano%20%26amp%3B%20Rain%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3EQuiet%20Hearth%20Music%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Quiet Hearth Music",
+          "age": "3 months ago",
+          "likes": 48200,
+          "duration": "12:40",
+          "views": "2.4M views",
+          "category": "Music"
+        },
+        "comments": [
+          "I put this on every afternoon while knitting by the window. So calm.",
+          "Wonderful recording quality — not too loud, just right."
+        ]
+      },
+      {
+        "id": "aqz-KE-bpKQ",
+        "slug": "aqz-KE-bpKQ",
+        "author": "Blender",
+        "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+        "body": "A sunny forest morning introduces Big Buck Bunny, a cheerful giant rabbit who enjoys butterflies and woodland calm.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%233A6B35%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231F3B1D%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%23E8B94A%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%23E8B94A%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3E4K%20SHORT%20FILM%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EBig%20Buck%20Bunny%204K%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3EBlender%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Blender",
+          "age": "1 year ago",
+          "likes": 110849,
+          "duration": "10:34",
+          "views": "14M views",
+          "category": "Nature"
+        },
+        "comments": [
+          "Still one of the sweetest animated short films ever made."
+        ]
+      },
+      {
+        "id": "mozart-classics-03",
+        "slug": "mozart-classics-03",
+        "author": "Symphony Hall Archive",
+        "title": "Classical Mozart & Beethoven Favorites — Calm Afternoon Concert",
+        "body": "Featuring Piano Sonata No. 11, Moonlight Sonata Adagio, and String Serenade No. 13 performed live in chamber acoustics.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%234A222D%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23211015%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%23E0B07B%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%23E0B07B%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3ECLASSICAL%20CONCERT%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EMozart%20%26amp%3B%20Beethoven%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3ESymphony%20Hall%20Archive%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Symphony Hall Archive",
+          "age": "2 weeks ago",
+          "likes": 29400,
+          "duration": "24:15",
+          "views": "920K views",
+          "category": "Classical music"
+        },
+        "comments": [
+          "The Moonlight Sonata brings back such fond memories."
+        ]
+      },
+      {
+        "id": "soup-recipe-04",
+        "slug": "soup-recipe-04",
+        "author": "Sunday Kitchen Table",
+        "title": "Easy Homemade Chicken Noodle Soup Recipe in 30 Minutes",
+        "body": "Step-by-step comforting chicken noodle soup with fresh carrots, celery, thyme, and tender egg noodles.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%238C4314%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2340200B%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%23F4C16C%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%23F4C16C%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3EHOME%20COOKING%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EChicken%20Noodle%20Soup%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3ESunday%20Kitchen%20Table%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Sunday Kitchen Table",
+          "age": "4 days ago",
+          "likes": 34120,
+          "duration": "8:18",
+          "views": "1.1M views",
+          "category": "Cooking"
+        },
+        "comments": [
+          "Made this last night for dinner and the whole house smelled amazing."
+        ]
+      },
+      {
+        "id": "kyoto-walk-05",
+        "slug": "kyoto-walk-05",
+        "author": "Slow Travel Walks",
+        "title": "Autumn Walk Through Kyoto Bamboo Forest & Temple Gardens 4K",
+        "body": "A quiet morning stroll through Arashiyama bamboo groves and red autumn maple gardens with natural ambient sound.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E4D40%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F2620%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%23D96B27%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%23D96B27%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3E4K%20TRAVEL%20WALK%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EKyoto%20Autumn%20Walk%204K%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3ESlow%20Travel%20Walks%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Slow Travel Walks",
+          "age": "1 day ago",
+          "likes": 19300,
+          "duration": "18:05",
+          "views": "640K views",
+          "category": "Nature"
+        },
+        "comments": []
+      },
+      {
+        "id": "chair-yoga-06",
+        "slug": "chair-yoga-06",
+        "author": "Graceful Movement Studio",
+        "title": "Gentle Morning Chair Yoga & Stretching for Seniors (15 Minutes)",
+        "body": "Easy seated stretches for shoulders, neck, back, and ankles using any sturdy dining chair.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%233F3268%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231F1836%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%23B39DDB%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%23B39DDB%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3E15%20MIN%20STRETCH%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EGentle%20Chair%20Yoga%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3EGraceful%20Movement%20Studio%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Graceful Movement Studio",
+          "age": "5 days ago",
+          "likes": 22100,
+          "duration": "15:10",
+          "views": "530K views",
+          "category": "Wellness"
+        },
+        "comments": []
+      },
+      {
+        "id": "tomato-garden-07",
+        "slug": "tomato-garden-07",
+        "author": "Backyard Harvest",
+        "title": "How to Grow Sweet Tomatoes in Patio Pots — Beginner Gardening Guide",
+        "body": "Choose the right 5-gallon pot, sunny spot, watering routine, and gentle staking for thriving patio tomatoes.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%236E1C1D%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23330E0E%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%2367A857%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%2367A857%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3EGARDEN%20TIPS%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EPatio%20Tomato%20Guide%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3EBackyard%20Harvest%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Backyard Harvest",
+          "age": "2 weeks ago",
+          "likes": 14800,
+          "duration": "3:45",
+          "views": "390K views",
+          "category": "Gardening"
+        },
+        "comments": []
+      },
+      {
+        "id": "evening-news-08",
+        "slug": "evening-news-08",
+        "author": "Civic Newsroom",
+        "title": "Evening Weather & Community Headlines — Calm Daily Briefing",
+        "body": "A clear, five-minute summary of today’s national weather outlook, local transit updates, and library events.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2313344A%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230A1C28%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%2362B6CB%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%2362B6CB%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3EDAILY%20BRIEFING%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EEvening%20Daily%20Briefing%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3ECivic%20Newsroom%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Civic Newsroom",
+          "age": "3 hours ago",
+          "likes": 5400,
+          "duration": "6:12",
+          "views": "185K views",
+          "category": "News"
+        },
+        "comments": []
+      },
+      {
+        "id": "jazz-fireplace-09",
+        "slug": "jazz-fireplace-09",
+        "author": "Quiet Hearth Music",
+        "title": "Warm Jazz Piano & Crackling Fireplace Ambience for Cozy Evenings",
+        "body": "Mellow acoustic jazz trio paired with warm hearth fire crackles.",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%235C2C16%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23261108%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%23F2A359%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%23F2A359%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3ECOZY%20JAZZ%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EJazz%20%26amp%3B%20Fireplace%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3EQuiet%20Hearth%20Music%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "info": {
+          "byline": "Quiet Hearth Music",
+          "age": "6 months ago",
+          "likes": 41000,
+          "duration": "28:00",
+          "views": "1.8M views",
+          "category": "Music"
+        },
+        "comments": []
+      }
+    ]
+  }
+}
