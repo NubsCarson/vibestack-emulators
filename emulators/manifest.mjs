@@ -114,6 +114,7 @@ const entries = [{
 })), ...mail.map(([service,baseUrlEnv,port,modules,notes]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...modules.map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), ...payments.map(([service,baseUrlEnv,port,notes]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"callbacks",...(service === "stripe" ? [shared] : [])].map(id => "emulators/services/" + id + ".ts")],
