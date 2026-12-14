@@ -1,4 +1,3 @@
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
 import { createHash } from "node:crypto";
 
 export type BrowserScenario = "positive" | "negative" | "stop" | "bounce" | "silent" | "timeout" | "takeover" | "reject";

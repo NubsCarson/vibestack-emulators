@@ -1,4 +1,3 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
 import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
 import { inboxFor, labStory, type Article, type Attachment, type Entry, type Packet, type Site } from "./lab-catalog.ts";

@@ -1,4 +1,3 @@
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
 import type { ServerResponse } from "node:http";
 import { createEmulatorServer, escapeHtml as html, sendHtml, sendJson, type ParsedRequest } from "vibestack/emulate";
 import {
