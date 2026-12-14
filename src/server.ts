@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog, scopedSite, type Site } from "./catalog.ts"
 import { portalAsset } from "../emulators/wikipedia/portal.mjs"
-import { guide } from "./guide.ts"
+import { guide, references, referencePage } from "./guide.ts"
 import { marketAsset } from "./market.ts"
 import { publicMark } from "./marks.ts"
 import { preview } from "./illustrations.ts"
@@ -104,6 +104,12 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         if (path === "/api/tasks") return send(res, 200, {
           version:1, run, tasks:available().map(site => taskFor(site,run,runs.read(site.id + ":" + run).state))
         })
+        if (path === "/references" || path === "/api/references") {
+          const selected = url.searchParams.get("site")
+          if (selected && !sites.some(s => s.id === selected)) throw new Refusal("Unknown site.",404)
+          return path === "/api/references" ? send(res,200,references(available(),selected)) :
+            send(res,200,referencePage(run,available(),selected),"text/html")
+        }
         if (path === "/guide") return send(res, 200, guide(run,available(),id => runs.read(id + ":" + run)), "text/html")
         if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
         if (path === "/api/emulators") return send(res, 200, serviceCatalog)

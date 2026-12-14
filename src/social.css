@@ -232,7 +232,7 @@ body:has(.viewing-profile) { font-family:-apple-system,BlinkMacSystemFont,"Segoe
 .fb-id p { line-height:24px; color:#65676b; margin-bottom:12px; }
 .fb-id .profile-actions form:not(:first-child) button,.fb-sections .profile-menu>[aria-controls] { background:#e4e6eb; color:#080809; }
 .fb-sections { display:flex; align-items:center; border-top:1px solid #dadde1; }
-.fb-sections [role=tablist] { display:flex; flex:1; }
+.fb-sections [role=tablist],.fb-sections .x1ey2m1c.x9f619 { display:flex; flex:1; }
 .fb-sections a[role=tab] { height:60px; display:grid; place-items:center; color:#65676b; padding:0 16px; font-weight:600; border-bottom:3px solid transparent; }
 .fb-sections a[aria-selected=true] { border-color:#0866ff; color:#0866ff; }
 .fb-sections .profile-menu>[aria-controls] { width:48px; height:36px; border-radius:8px; }

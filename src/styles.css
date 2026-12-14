@@ -383,3 +383,29 @@ form.search [data-suggestions] [aria-selected=true],form.search [data-suggestion
 :is(.spotify,.x) form.search [data-suggestions]:not([hidden]) { background:#171819; color:#f4f5f8; box-shadow:0 4px 13px #aabbcc45; }
 :is(.spotify,.x) form.search [data-suggestions] :is([aria-selected=true],[role=option]:hover) { background:#36393c; }
 .youtube form.search [data-suggestions] [role=option]:not([hidden]) { font-weight:600; border-radius:8px; }
+
+.references main { max-width:1060px; }
+.references h1 { margin:24px 0 8px; }
+.references p { max-width:80ch; }
+.references nav { gap:6px; margin:28px 0; }
+.references nav a { padding:6px 11px; line-height:1.45; color:#334654; text-decoration:none; border-radius:8px; font-size:14px; background:#e4e9f0; }
+.references nav a:hover,.references nav a[aria-current] { color:white; background:#14334b; }
+.references .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:20px; gap:8px; color:#495e6a; }
+.references .stats div { border-top:2px solid #25766b; padding:8px; }
+.references .stats b { display:block; font-size:1.9rem; color:#142537; }
+.references main section { border:1px solid #dae0e5; border-radius:16px; padding:22px 24px; background:white; margin:24px 0; }
+.reference-site { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+.reference-site h2 { margin:0; font-size:1.5rem; letter-spacing:-.025em; }
+.references :is(.source-note,small) { color:#536571; font-size:14px; }
+.references pre { overflow:auto; white-space:pre-wrap; padding:16px; background:#172939; color:#edfff6; border-radius:10px; }
+.references details { border-top:1px solid #dde2e7; }
+.references summary { cursor:pointer; padding:12px 0; font-weight:600; }
+.references summary:hover { color:#247263; }
+.references summary small { float:right; margin-left:8px; color:#5c6971; font-weight:400; }
+.references .adapted { background:#fff6da; color:#815321; border-left:3px solid #cb780b; padding:8px 14px; }
+.references .dom-path { color:#175f58; margin:12px 0; }
+@media(max-width:680px) {
+  .references .stats { grid-template-columns:1fr 1fr; }
+  .references main { padding:22px 16px; }
+  .references main section { padding:16px; }
+}

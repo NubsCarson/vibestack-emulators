@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve, join } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
-import { summarize } from "./observations.mjs"
+import { examples, summarize } from "./observations.mjs"
 
 const source = JSON.parse(readFileSync(new URL("../research/public-surfaces.json",import.meta.url),"utf8"))
 const approved = {
@@ -19,9 +19,17 @@ const json = (file,value) => writeFileSync(file,JSON.stringify(value,null,2) + "
 const screen = {width:1440,height:900,deviceScaleFactor:1}
 process.umask(0o077)
 const root = resolve(import.meta.dirname,"../.cache/public",new Date().toISOString().replace(/[:.]/g,"-"))
-const requested = process.argv.slice(2)
-const targets = requested.length ? [...new Set(requested)] : Object.keys(approved)
-if (targets.some(id => !Object.hasOwn(approved,id))) throw new Error("Choose IDs from the public website catalog.")
+const extended = process.argv[2] === "--examples"
+const requested = process.argv.slice(extended ? 3 : 2)
+const pages = extended ? examples : source.sites
+const allowed = extended ? new Map([
+  ["yt-public","www.youtube.com"],["yt-search","www.youtube.com"],["yt-watch","www.youtube.com"],
+  ["tt-public","www.tiktok.com"],["ig-public","www.instagram.com"],["fb-public","www.facebook.com"],
+  ["ln-public","www.linkedin.com"],["calendar-widget","calendar.google.com"],["wiki-solar","en.wikipedia.org"],
+  ["cf-public","developers.cloudflare.com"]
+]) : new Map()
+const targets = requested.length ? [...new Set(requested)] : pages.map(s => s.id)
+if (targets.some(id => extended ? !allowed.has(id) || !pages.some(p => p.id === id) : !Object.hasOwn(approved,id))) throw new Error("Choose IDs from the public website catalog.")
 mkdirSync(root,{recursive:true})
 process.stdout.write(root + "\n")
 
@@ -36,7 +44,7 @@ async function inspectDocument(page) {
       const item = {tag,parent}
       const index = nodes.push(item) - 1
       const sensitive = element.matches('input[type="password"],input[type="email"],input[type="tel"],input[autocomplete*="password"],input[autocomplete="one-time-code"]')
-      if (!sensitive && !["script","noscript","meta","style","link","base"].includes(tag) && element.type !== "hidden") {
+      if (!sensitive && !["script","noscript","meta","style","link","base"].includes(tag) && element.getAttribute("type") !== "hidden") {
         const attrs = {}
         for (const name of fields) {
           const v = element.getAttribute(name)
@@ -52,7 +60,8 @@ async function inspectDocument(page) {
             item.control = element.matches(interactive)
             if (item.control) {
               const by = (element.getAttribute("aria-labelledby") || "").split(" ").map(id => document.getElementById(id)?.textContent || "").join(" ").trim()
-              const native = Array.from(element.labels ?? []).map(el => el.textContent).join(" ")
+              const native = element.matches("input,textarea,select,button")
+                ? Array.from(element.labels ?? []).map(el => el.textContent).join(" ") : ""
               const alt = element.querySelector("img[alt]")?.getAttribute("alt")
               item.label = clean(by || attrs["aria-label"] || native || element.innerText || alt || attrs.alt || attrs.title || attrs.placeholder)
               if (item.label.includes("@") || item.label.includes("://")) item.label = "[omitted]"
@@ -67,7 +76,7 @@ async function inspectDocument(page) {
       }
     }
     visit(document.documentElement,-1)
-    const snapshot = document.documentElement.cloneNode(true)
+    const snapshot = document.implementation.createHTMLDocument("").importNode(document.documentElement,true)
     for (const el of snapshot.querySelectorAll("script,style,link,base,meta,noscript,iframe,object,embed,template,canvas,svg foreignObject,input[type=hidden]")) el.remove()
     for (const el of snapshot.querySelectorAll('input[type=password],input[type=email],input[type=tel],input[autocomplete*=password],input[autocomplete=one-time-code]')) (el.closest("form") ?? el).remove()
     const seen = [snapshot,...snapshot.querySelectorAll("*")]
@@ -88,9 +97,11 @@ async function inspectDocument(page) {
 const browser = await puppeteer.launch({...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:"chrome"}),timeout:150000,protocolTimeout:120000})
 try {
   for (const id of targets) {
-    const original = source.sites.find(r => r.id === id)
-    const target = approved[id]
-    if (original.url !== target) throw new Error("Public origin mismatch for " + id)
+    const original = pages.find(r => r.id === id)
+    const target = extended ? original.url : approved[id]
+    const url = new URL(target)
+    if (original.url !== target || url.protocol !== "https:" || url.port || url.username || url.password ||
+        (extended && url.hostname !== allowed.get(id))) throw new Error("Public origin mismatch for " + id)
     const folder = join(root,id)
     mkdirSync(folder)
     const context = await browser.createBrowserContext()
@@ -105,6 +116,8 @@ try {
         if (req.isInterceptResolutionHandled()) return
         const url = new URL(req.url())
         if (!["GET","HEAD","OPTIONS"].includes(req.method()) || !["https:","data:","blob:"].includes(url.protocol)) return req.abort()
+        if (extended && (req.resourceType() === "media" || req.isNavigationRequest() && url.origin !== new URL(target).origin))
+          return req.abort()
         if (req.isNavigationRequest() && req.frame() === page.mainFrame() &&
           !(url.origin === new URL(target).origin || (id === "craigslist" && url.hostname === "www.craigslist.org"))) return req.abort()
         return req.continue()
@@ -123,6 +136,23 @@ try {
       info.httpStatus = response?.status()
       if (!response?.ok()) { info.status = "blocked"; continue }
       await page.waitForNetworkIdle({idleTime:600,timeout:8000}).catch(()=>{})
+      if (extended) {
+        if (id === "yt-watch") await page.waitForSelector("#movie_player video",{visible:true,timeout:12000}).catch(() => {})
+        info.comparison = await page.evaluate(controls => controls.map(({selector,slot,tag,attrs}) => {
+          const visible = [...document.querySelectorAll(selector)].filter(el => {
+            const rect = el.getBoundingClientRect()
+            return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility === "visible"
+          })
+          const matches = visible.filter(el => el.localName === tag &&
+            Object.entries(attrs ?? {}).every(([name,value]) => el.getAttribute(name) === value))
+          const differences = visible.map(el => {
+            const changed = Object.keys(attrs ?? {}).filter(name => el.getAttribute(name) !== attrs[name])
+            if (el.localName !== tag) changed.unshift("tag")
+            return changed
+          }).sort((a,b) => a.length - b.length)
+          return {slot,selector,visible:visible.length,matches:matches.length,changed:differences[0] ?? ["missing"]}
+        }),original.selectors)
+      }
       const {publicHTML,...frame} = await inspectDocument(page)
       if (/<script[ >]|<input[^>]+type="(?:hidden|password|email)"| (?:value|href|src|srcset|on[a-z]+|action)="/i.test(publicHTML))
         throw new Error("Unexpected interactive content in public HTML.")

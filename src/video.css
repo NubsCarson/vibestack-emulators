@@ -89,7 +89,7 @@ ytd-app ytd-thumbnail button:hover { background:#f03; }
 ytd-app ytd-video-renderer h3 { font:500 18px/26px Roboto,Arial,sans-serif; margin:0; }
 ytd-app ytd-video-renderer a { text-decoration:none; }
 ytd-app ytd-video-renderer #video-title { display:inline-block; }
-ytd-app .player video { height:round(down,100%,1px); }
+ytd-app #movie_player .player video { height:round(down,100%,1px); }
 ytd-app tp-yt-paper-tabs { height:48px; }
 ytd-app tp-yt-paper-tabs [role=tab] { height:47px; }
 ytd-app ytd-video-renderer :is(#channel-info,#metadata-line,.metadata-snippet-text) { color:#606060; font-size:12px; line-height:18px; }

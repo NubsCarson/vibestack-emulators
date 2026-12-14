@@ -6,7 +6,7 @@ import { taskFor } from "./tasks.ts"
 import type { Workspace } from "./workspace.ts"
 
 type Surface = { id: string, url: string, publicPage?: string, scope: string }
-type PublicControl = { slot: string, selector: string, adapter?: { selector: string, reason: string } }
+type PublicControl = { slot: string, stage:string, source?:string, capture?:string, node?:number, selector: string, adapter?: { selector: string, reason: string } }
 type Observation = { id: string, at: string, httpStatus?: number, elements: number, controls: number, field?: unknown }
 
 function evidence<T>(name: string): T {
@@ -14,8 +14,90 @@ function evidence<T>(name: string): T {
 }
 const surfaces = evidence<{sites: Surface[]}>("public-surfaces").sites
 const observations = evidence<Observation[]>("observations")
-const profiles = evidence<{fields:Record<string,unknown>, controls:Record<string,PublicControl[]>}>("profiles")
+const profiles = evidence<{captures:Record<string,Capture>, fields:Record<string,unknown>, controls:Record<string,PublicControl[]>}>("profiles")
 const code = (s: string) => `<pre><code>${esc(s)}</code></pre>`
+
+type ControlPath = {
+  node: number, par: number, tag: string, ordinal: number, attributes: Record<string,string>,
+  size?: number[], label?: string, publicName?: string, visible: boolean
+}
+type Capture = {site:string,url:string,at:string,browser:string,viewport:number[],nodes:number,sha256:string,screen:string}
+type SourcePaths = {sha256:string,records:ControlPath[],observed:number[][]}
+const paths = evidence<Record<string,SourcePaths>>("control-paths")
+
+function publicData(site: Site) {
+  const publicPage = surfaces.find(ref => ref.id === site.id)!
+  const visit = observations.find(ref => ref.id === site.id)!
+  const controls = profiles.controls[site.id] ?? []
+  const captures = Object.entries(profiles.captures).filter(([,data]) => data.site === site.id)
+    .map(([key,data]) => ({key,...data,...paths[key]}))
+  return {
+    id:site.id,title:site.title,publicPage,visit,controls,fieldOverride:profiles.fields[site.id],captures,
+    localPath:site.path,wholePageParity:"unverified"
+  }
+}
+
+// spec/index.md, "Story: Find and select"
+export function references(sites: Site[], filter: string | null) {
+  const pages = sites.filter(site => !filter || site.id === filter).map(publicData)
+  return {version:1,sites:pages}
+}
+
+function chain(nodes: ControlPath[], index: number) {
+  const map = new Map(nodes.map(record => [record.node,record]))
+  const lineage: string[] = []
+  for (let current = map.get(index); current; current = map.get(current.par)) {
+    const name = current.attributes.id ? "#" + current.attributes.id : ""
+    lineage.push(current.tag + name)
+  }
+  return esc(lineage.reverse().join(" › "))
+}
+
+function showControl(control: PublicControl, captures: ReturnType<typeof publicData>["captures"]) {
+  const capture = captures.find(s => s.key === control.capture)
+  const target = capture?.records.find(s => s.node === control.node)
+  const observed = target && capture ? `<small>${esc(capture.key)} · node ${target.node} · ${target.size?.map(n => Math.round(n * 100) / 100).join(" × ")} px</small>
+    <p class="dom-path">${chain(capture.records,target.node)}</p>
+    ${code(JSON.stringify({tag:target.tag,...target.attributes},null,2))}
+    <p>Source <code>${esc(capture.url)}</code> · ${esc(capture.at.slice(0,10))} · ${esc(capture.browser)}</p>`
+    : `<p>${esc(control.source ?? "Public observation")}. The archived path is unavailable for this observation.</p>`
+  const exception = control.adapter ? `<p class="adapted">Local selector <code>${esc(control.adapter.selector)}</code>. ${esc(control.adapter.reason)}</p>` : ""
+  return `<details class="selector"><summary>${esc(control.slot)} <small>${esc(control.stage)}</small></summary>
+    <p><code>${esc(control.selector)}</code></p>${exception}${observed}</details>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function referencePage(run: string, sites: Site[], filter: string | null) {
+  const data = references(sites,filter)
+  const filterParam = filter ? "?site=" + encodeURIComponent(filter) : ""
+  const records = data.sites.flatMap(site => site.controls)
+  const samples = data.sites.flatMap(site => site.captures)
+  const buttons = [{id:"",title:"All sites"},...sites].map(site =>
+    `<a href="/references?run=${run}${site.id ? "&amp;site=" + site.id : ""}"${site.id === (filter ?? "") ? ' aria-current="page"' : ""}>${esc(site.title)}</a>`).join("")
+  const list = data.sites.map(page => {
+    const {id,visit,controls,captures,fieldOverride} = page
+    const field = visit.field || fieldOverride ? `<details class="selector"><summary>Search field</summary>
+        ${code(JSON.stringify({anonymous:visit.field,profile:fieldOverride},null,2))}</details>` : ""
+    const explanation = page.id === "gmail" || page.id === "chase"
+      ? "<p>Local practice uses Billworld selectors. The signed-in interface has no public reference here.</p>" : ""
+    return `<section id="${id}"><div class="reference-site"><h2>${esc(page.title)}</h2>
+      <a href="${page.localPath}?run=${run}">Open simulation</a></div>
+      <p>${esc(page.publicPage.scope)}</p>${explanation}
+      <p class="source-note">${esc(visit.at.slice(0,10))} · HTTP ${visit.httpStatus ?? "unavailable"} · ${visit.elements ?? 0} elements · ${visit.controls ?? 0} visible controls on the entry page</p>
+      ${field}${controls.map(control => showControl(control,captures)).join("")}</section>`
+  }).join("")
+  return documentPage("Public references",run,`<main>
+    <a href="/?run=${run}">← All websites</a><h1>Public references</h1>
+    <p>Open a control to inspect its public selector, HTML attributes and path through the page. The sample uses a public page and the simulation uses local data. Page layouts can vary by date, browser, region and account.</p>
+    <nav aria-label="Filter websites">${buttons}</nav>
+    <div class="stats"><div><b>${data.sites.length}</b> sites</div><div><b>${samples.length}</b> archived pages</div>
+      <div><b>${records.filter(c => c.capture).length}</b> archived selectors</div><div><b>${records.filter(c => c.adapter).length}</b> adapted selectors</div></div>
+    <p>Use <code>pnpm evidence</code> for the archived DOM and <code>pnpm fidelity</code> for the running simulations.
+      These checks cover individual controls. Whole-page parity is unverified.</p>
+    <p><a href="/api/references${filterParam}">Reference data as JSON</a> · <a href="/guide?run=${run}#qa">Verification guide</a></p>
+    ${list || "<p>No matching site.</p>"}
+  </main>`,"references")
+}
 
 const integrations = [
   ["Eliza", "pnpm -s --filter @elizaos/os qa:twins gmail gcal --run eliza-demo --browse --json", "Run from the Eliza checkout."],
@@ -37,7 +119,7 @@ function reference(id: string) {
     ${c.adapter ? `<p>Local selector <code>${esc(c.adapter.selector)}</code>. ${esc(c.adapter.reason)}</p>` : ""}</li>`)
   if (field) parts.unshift("<li>Search field tag, recorded attributes and measured dimensions</li>")
   return `<h3>Public reference</h3><p>${esc(ref.scope)}</p>
-    <p><code>${esc(ref.publicPage ?? ref.url)}</code></p>
+    <p><code>${esc(ref.publicPage ?? ref.url)}</code> · <a href="/references?site=${id}">Inspect public controls</a></p>
     <p>Anonymous visit to <code>${esc(ref.url)}</code> on ${esc(page.at.slice(0,10))} · HTTP ${page.httpStatus ?? "unavailable"} · ${page.elements ?? 0} elements · ${page.controls ?? 0} visible controls.</p>
     ${parts.length ? `<p>Selected checks in <code>pnpm fidelity</code></p><ul>${parts.join("")}</ul>` : "<p>No public in-app control comparison is available for this site.</p>"}`
 }
@@ -95,8 +177,9 @@ curl --fail-with-body --json '{}' "$base/reset?run=$run"`)}
     <p>To restrict a fresh run, POST <code>{"readOnlySites":["craigslist"]}</code> as JSON to <code>/api/policy?run=research</code>. Restrictions accumulate for the life of this server and survive resets.</p>
     <p>The <a href="/registry?run=${run}">registry</a> lists <a href="/api/providers?run=${run}">shared HTTP routes</a>, ${serviceCatalog.services.length} standalone API servers in this installation, and ${upstream.entries.length} source references. Standalone servers maintain their own data. Source exports need access to their pinned projects.</p></section>
     <section id="qa"><h2>Verify a checkout</h2>
-    ${code("pnpm test:browser\npnpm fidelity\npnpm check\npnpm lint\npnpm bundle\npnpm bundle:full")}
-    <p>Browser journeys check visible results and saved state. The public control report in <code>dist/fidelity.json</code> tests particular tags, labels, attributes and dimensions. Taskrabbit uses a native submit button for app confirmations. Private screens, sign-in, second factors and payments use independent fixtures. Whole-page equivalence and private application source are unverified.</p>
-    <p>For a new public reference, run <code>pnpm reference</code> in the source checkout. It visits public pages in a fresh Chrome profile and writes local screenshots and sanitized HTML under <code>.cache/public</code>. It never changes the approved comparison data. See <a href="/marks/index.json">directory artwork sources</a> for asset hashes.</p>
+    ${code("pnpm test:browser\npnpm evidence\npnpm fidelity\npnpm check\npnpm lint\npnpm bundle\npnpm bundle:full")}
+    <p>Visit <a href="/references?run=${run}">Public references</a> for the saved HTML structure of selected controls and <a href="/api/references">the machine-readable observations</a>. <code>pnpm evidence</code> checks those selectors directly in Chrome against the archived public DOM paths with networking blocked.</p>
+    <p>Browser journeys check visible results and saved state. The public control report in <code>dist/fidelity.json</code> tests particular tags, labels, attributes and dimensions. Taskrabbit uses a native submit button for app confirmations. The Cloudflare search shortcut uses its homepage label so it can coexist with a separate submit button. Private screens, sign-in, second factors and payments use independent fixtures. Whole-page equivalence and private application source are unverified.</p>
+    <p>For a new public reference, run <code>pnpm reference</code> in the source checkout. It visits public pages in a fresh Chrome profile and writes local screenshots and sanitized HTML under <code>.cache/public</code>. For additional public pages, run <code>pnpm reference:pages</code>. The gallery lists visible selector matches for those pages. Both commands leave the recorded references intact. See <a href="/marks/index.json">directory artwork sources</a> for asset hashes.</p>
     </section></main>`,"guide")
 }

@@ -12,6 +12,26 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     const guide = async () => (await fetch(server.origin + path)).text()
     const initial = await guide()
     expect(initial).toContain("256 available site and action combinations")
+    expect(initial).toContain("/references?run=sample")
+    const reference = (path: string) => fetch(server.origin + path)
+    const page = await (await reference("/references?run=sample&site=facebook")).text()
+    expect(page).toContain("/sites/facebook/?run=sample")
+    expect(page).toContain("div.x1jx94hy.x1c9tyrk")
+    expect(page).not.toContain("/sites/youtube/?run=sample")
+    expect((await reference("/api/references?site=unknown")).status).toBe(404)
+    const publicData = await (await reference("/api/references")).json() as {
+      sites: {id:string,wholePageParity:string,captures:{sha256:string,records:{attributes: Record<string,string>}[]}[]}[]
+    }
+    expect(publicData.sites).toHaveLength(17)
+    expect(publicData.sites.every(s => s.wholePageParity === "unverified")).toBe(true)
+    const captures = publicData.sites.flatMap(s => s.captures)
+    expect(captures.length).toBeGreaterThanOrEqual(10)
+    for (const capture of captures) {
+      expect(capture.sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(capture.records.length).toBeGreaterThan(0)
+      for (const row of capture.records)
+        expect(Object.keys(row.attributes).some(key => /^(?:src|value|href|style|action|on.*)$/i.test(key))).toBe(false)
+    }
     expect(initial).toContain("VIBESTACK_EMULATORS_DIR")
     expect(initial).toContain("pnpm twins --tasks --json")
     expect(initial).toContain("TRButton-Root[data-testid=searchButton][type=submit]")

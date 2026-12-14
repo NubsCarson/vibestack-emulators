@@ -5,7 +5,12 @@ import { resolve, join, relative, isAbsolute } from "node:path"
 import { gunzipSync } from "node:zlib"
 
 const base = resolve(import.meta.dirname,"../.cache/public")
-const sources = JSON.parse(readFileSync(new URL("../research/public-surfaces.json",import.meta.url),"utf8")).sites
+const profiles = JSON.parse(readFileSync(new URL("../research/profiles.json",import.meta.url),"utf8"))
+export const examples = Object.entries(profiles.captures).map(([id,page]) => ({
+  id,url:page.url,scope:"Additional public " + page.site + " page. Compare visible selectors to the recorded sample.",
+  selectors:profiles.controls[page.site].filter(c => c.capture === id).map(({selector,slot,attrs,tag}) => ({selector,slot,attrs,tag}))
+}))
+const sources = [...JSON.parse(readFileSync(new URL("../research/public-surfaces.json",import.meta.url),"utf8")).sites,...examples]
 const hash = data => createHash("sha256").update(data).digest("hex")
 const esc = text => String(text).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
 const selectors = {
@@ -66,6 +71,12 @@ export function summarize(folder) {
       preview = `<a href="${id}/screen.png"><img loading="lazy" alt="Public ${id} page in Chrome" src="${id}/screen.png"></a>
         <p>${summary.elements} elements · ${summary.controls} visible controls · ${summary.scripts} script hashes</p>
         <p class="links"><a href="${id}/rendered.html.txt">Sanitized HTML</a><a href="${id}/resources.json">Asset hashes</a><a href="${id}/elements.json.gz">DOM data</a></p>`
+    }
+    if (trace.comparison) {
+      summary.comparison = trace.comparison
+      const missing = trace.comparison.filter(c => !c.matches)
+      preview += `<p>${trace.comparison.length-missing.length} of ${trace.comparison.length} recorded selectors match visible elements and their recorded attributes.</p>`
+      if (missing.length) preview += `<ul>${missing.map(c => "<li>" + esc(c.slot) + (c.changed ? " · " + esc(c.changed.join(", ")) : "") + "</li>").join("")}</ul>`
     }
     evidence.push(summary)
     cards.push(`<article><h2>${id} <small>${esc(status)} · ${esc(httpStatus ?? "no HTTP status")}</small></h2>

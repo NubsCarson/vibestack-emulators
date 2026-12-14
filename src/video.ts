@@ -46,7 +46,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   const poster = (r: Item) => thumbnail(r) || `<div class="post-cover">${esc(r.body)}</div>`
   const creator = (r: Item) => `<div class="creator">${avatar(r)}${person(r)}</div>`
   const subscribe = (r: Item) => r.author === "You" ? "" : toggle(r,"follow",short ? "Follow" : "Subscribe",short ? "Unfollow" : "Unsubscribe",r.author)
-    .replace('<button type="submit"', short ? '<button type="button" data-submit="" data-e2e="follow-button" aria-expanded="false" class="tux-button__element__ZBq38f_v1_8_0" data-testid="tux-web-button"' :
+    .replace('<button type="submit"', short ? `<button type="button" data-submit="" aria-label="${active(r,"follow") ? "Unfollow" : "Follow"} ${esc(r.author)}" data-e2e="follow-button" aria-expanded="false" class="tux-button__element__ZBq38f_v1_8_0" data-testid="tux-web-button"` :
       '<button type="submit" class="yt-spec-button-shape-next yt-spec-button-shape-next--filled"')
   function anchor(action: string, id: string, attributes: string, label: string, body: string) {
     return localControl(action,label).replace('<button type="submit"',() => `<a href="#${id}" data-submit="${id}" ${attributes}`)
@@ -128,7 +128,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
             <ytw-player-with-controls><ytw-player class="ytwPlayerComponentHost"><div class="ytwPlayerComponentPlayerContainer">
               ${stage.replace('id="player"','id="movie_player" tabindex="-1" aria-label="YouTube Video Player"')
                 .replace("<video ", '<video class="video-stream html5-main-video" tabindex="-1" ')
-                .replace('<button type="submit"',() => `<button type="submit" class="ytp-play-button ytp-button" title="${now ? "Pause" : "Play"} (k)"`)
+                .replace('<button type="submit"',() => `<button type="submit" class="ytp-play-button ytp-button"${now ? ' aria-label="Pause (k)"' : ""} title="${now ? "Pause" : "Play"} (k)"`)
                 .replace('<button type="button" aria-label="Full screen"','<button type="button" class="ytp-fullscreen-button ytp-button" aria-label="Full screen (f)"')
                 .replace("<span data-elapsed>",'<span class="ytp-time-current" data-elapsed>')}
             </div></ytw-player></ytw-player-with-controls>
@@ -164,15 +164,16 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <div class="tt-tabs" role="tablist"><p data-e2e="videos-tab" class="css-1dcvgi9-7937d88b--PPost e10obkj21" tabindex="0" role="tab" aria-selected="true" data-filter="all">Videos</p>
         <p data-e2e="liked-tab" tabindex="-1" role="tab" aria-selected="false" data-filter="like">Liked</p></div>
         <div role="tabpanel">${gallery(videos)}</div></div>`
-    return `<ytd-browse class="video-channel"><yt-page-header-portal id="page-header-portal-channels" class="page-header-portal style-scope ytd-browse">
+    return `<ytd-browse class="video-channel"><div id="header" class="style-scope ytd-browse">
       <ytd-tabbed-page-header class="style-scope ytd-browse grid grid-6-columns">
-        <div id="page-header-banner-sizer" class="style-scope ytd-tabbed-page-header"><yt-image-banner-view-model class="ytImageBannerViewModelHost ytImageBannerViewModelInset ytImageBannerViewModelPositionAbsolute">${poster(row)}</yt-image-banner-view-model></div>
+        <tp-yt-app-header-layout class="style-scope ytd-tabbed-page-header"><div id="wrapper" class="style-scope tp-yt-app-header-layout"><tp-yt-app-header id="header" class="style-scope ytd-tabbed-page-header"><div id="contentContainer" class="style-scope tp-yt-app-header"><div id="page-header-container" class="style-scope ytd-tabbed-page-header"><div id="page-header-banner" class="style-scope ytd-tabbed-page-header">
+        <div id="page-header-banner-sizer" class="style-scope ytd-tabbed-page-header"><yt-image-banner-view-model class="ytImageBannerViewModelHost ytImageBannerViewModelInset ytImageBannerViewModelPositionAbsolute">${poster(row)}</yt-image-banner-view-model></div></div><div id="page-header" class="style-scope ytd-tabbed-page-header">
         <yt-page-header-renderer class="pageHeaderRendererHost style-scope ytd-tabbed-page-header"><yt-page-header-view-model class="ytPageHeaderViewModelHost ytPageHeaderViewModelNoPadding">
           ${avatar(row)}<section><h1>${name}</h1><p>@${handle(name)} · ${videos.length} videos</p>${subscribe(row)}</section>
-        </yt-page-header-view-model></yt-page-header-renderer>
+        </yt-page-header-view-model></yt-page-header-renderer></div></div><tp-yt-app-toolbar class="style-scope ytd-tabbed-page-header"><div id="tabs-container" class="style-scope ytd-tabbed-page-header"><div id="tabs-inner-container" class="style-scope ytd-tabbed-page-header">
         <tp-yt-paper-tabs role="tablist" id="tabs" class="style-scope ytd-tabbed-page-header" tabindex="0"><yt-tab-shape role="tab" tabindex="0" aria-selected="true" data-filter="all">Videos</yt-tab-shape>
         <yt-tab-shape role="tab" tabindex="-1" aria-selected="false" data-filter="like">Liked</yt-tab-shape></tp-yt-paper-tabs>
-      </ytd-tabbed-page-header></yt-page-header-portal>${films(videos)}</ytd-browse>`
+      </div></div></tp-yt-app-toolbar></div></tp-yt-app-header></div></tp-yt-app-header-layout></ytd-tabbed-page-header></div>${films(videos)}</ytd-browse>`
   }
   const composer = c.post ? `<div id="video-post"><h2>Create a post</h2>${c.post}</div>` : ""
   const empty = '<p hidden data-filter-empty>No videos in this collection yet.</p>'

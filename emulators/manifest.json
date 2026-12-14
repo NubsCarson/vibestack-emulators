@@ -72,6 +72,7 @@
         "research/observations.json",
         "research/public-surfaces.json",
         "research/profiles.json",
+        "research/control-paths.json",
         "src/page.ts",
         "src/tasks.ts",
         "src/buttons.html",
@@ -126,7 +127,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "059d363295036b14d23920409637b686513f66c120444a3f6b7521194ea2089e"
+      "contractHash": "43202aad66862417bfc5e619b8c3c1ea344d274f0230a652a9916ee53c6b656a"
     },
     {
       "service": "google",

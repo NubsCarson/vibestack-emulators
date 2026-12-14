@@ -66,7 +66,7 @@ function copy(path) {
 try {
   const files = new Set([
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs","emulators/grace/LICENSE",
-    "qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/slop.mjs","qa/portable.mjs","qa/data.mjs","qa/network.mjs",...(full ? ["qa/gtm.mjs"] : [])
+    "qa/evidence.mjs","qa/fidelity.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/slop.mjs","qa/portable.mjs","qa/data.mjs","qa/network.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])
   for (const path of files) copy(path)
   const lib = import.meta.resolve("vibestack/emulate")
@@ -88,7 +88,7 @@ try {
     devDependencies:{"puppeteer-core":JSON.parse(readFileSync(join(root,"package.json"),"utf8")).devDependencies["puppeteer-core"]},
     scripts:{
       start:"node src/cli.ts",test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
-      twins:"node qa/consumer.mjs",upstream:"node emulators/catalog.mjs",
+      twins:"node qa/consumer.mjs",evidence:"node qa/evidence.mjs",fidelity:"node qa/fidelity.mjs",upstream:"node emulators/catalog.mjs",
       "slop:provider":"node emulators/slop/serve.mjs --service","slop:test":"node qa/slop.mjs",
       ...(full ? {"gtm:provider":"node emulators/gtm/service.ts","gtm:test":"node qa/gtm.mjs"} : {})
     }

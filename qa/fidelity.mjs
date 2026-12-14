@@ -47,7 +47,7 @@ async function measure(page,selector,levels) {
     for (let n=0;n<levels && next;n++,next=next.parentElement) ancestors.push(element(next))
     const box = el.getBoundingClientRect()
     const css = getComputedStyle(el)
-    return {count:nodes.length,...element(el),ancestors,
+    return {count:nodes.length,...element(el),ancestors,controlText:el.localName === "button" ? el.innerText.trim() : undefined,
       label:el.getAttribute("aria-label") || el.innerText?.trim() || el.getAttribute("placeholder"),
       size:[box.width,box.height],fontSize:css.fontSize,lineHeight:css.lineHeight}
   },{selector,levels})
@@ -105,6 +105,14 @@ async function inspect(page,site,origin) {
     for (const anchor of profiles.controls[id] ?? []) {
       if (anchor.stage !== stage) continue
       const original = await measure(page,anchor.selector,0)
+      if (anchor.creatorLabel) {
+        assert.equal(id,"tiktok")
+        assert.equal(anchor.slot,"follow")
+        assert.equal(original.controlText,anchor.label)
+        const author = state.results[0].author
+        compare(row,anchor.slot,original,{...anchor,label:anchor.creatorLabel.replace("{creator}",author)})
+        continue
+      }
       if (!anchor.adapter) {
         compare(row,anchor.slot,original,anchor)
         continue

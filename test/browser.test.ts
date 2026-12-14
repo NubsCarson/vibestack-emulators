@@ -418,7 +418,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
         expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Videos")
       }
       if (supports("follow")) {
-        expect((await step(id === "youtube" ? "Subscribe" : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
+        if (id === "tiktok") expect(await page.$eval("[data-e2e=follow-button]",el => el.textContent)).toBe("Follow")
+        expect((await step(id === "youtube" ? "Subscribe" : id === "tiktok" ? "Follow " + row.author : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
         if (id === "x") {
           await home()
           await page.click('[role=tab][aria-selected=false]')
@@ -426,7 +427,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
           expect(shown).toEqual([row.id])
           await step(row.author,"profile")
         }
-        await step(id === "youtube" ? "Unsubscribe" : "Unfollow","unfollow")
+        await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : "Unfollow","unfollow")
       }
       if (supports("friend")) {
         await step(id === "linkedin" ? "Connect" : "Add friend","friend")
@@ -472,7 +473,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
         await page.waitForFunction(() => document.querySelector("video")!.currentTime >= 6)
         expect(await state()).toEqual(current)
       }
-      await step("Pause","pause")
+      if (id === "youtube") expect(await page.$eval("button.ytp-play-button",el => el.textContent)).toBe("Pause")
+      await step(id === "youtube" ? "Pause (k)" : "Pause","pause")
       expect(await page.$(element)).toBeNull()
     }
     if (supports("comment")) {

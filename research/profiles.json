@@ -1374,7 +1374,7 @@
       {
         "stage": "profile",
         "slot": "channel banner",
-        "selector": "ytd-tabbed-page-header > #page-header-banner-sizer",
+        "selector": "ytd-tabbed-page-header #page-header-container > #page-header-banner > #page-header-banner-sizer",
         "source": "Public Chrome https://www.youtube.com/@NASA/videos",
         "capture": "yt-public",
         "node": 927,
@@ -1407,7 +1407,7 @@
       {
         "stage": "profile",
         "slot": "channel header renderer",
-        "selector": "ytd-tabbed-page-header > yt-page-header-renderer",
+        "selector": "ytd-tabbed-page-header #page-header-container > #page-header > yt-page-header-renderer",
         "source": "Public Chrome https://www.youtube.com/@NASA/videos",
         "capture": "yt-public",
         "node": 932,
@@ -1630,7 +1630,8 @@
         "node": 1515,
         "tag": "button",
         "attrs": {
-          "class": "ytp-play-button ytp-button"
+          "class": "ytp-play-button ytp-button",
+          "aria-label": "Pause (k)"
         },
         "size": [
           40,
@@ -2237,7 +2238,8 @@
           108,
           44
         ],
-        "label": "Follow"
+        "label": "Follow",
+        "creatorLabel": "Follow {creator}"
       },
       {
         "stage": "profile",
@@ -2299,7 +2301,7 @@
       {
         "stage": "profile",
         "slot": "profile portrait",
-        "selector": ".fb-id > a[role=link]",
+        "selector": "div.x1jx94hy.x1c9tyrk > a[role=link]",
         "source": "Public Facebook profile",
         "capture": "fb-public",
         "node": 89,
@@ -2333,7 +2335,7 @@
       {
         "stage": "profile",
         "slot": "posts tab",
-        "selector": "div[role=tablist] a[role=tab]:nth-child(1)",
+        "selector": "div[role=tablist] div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(2)",
         "source": "Public Facebook profile",
         "capture": "fb-public",
         "node": 161,
@@ -2351,7 +2353,7 @@
       {
         "stage": "profile",
         "slot": "about tab",
-        "selector": "div[role=tablist] a[role=tab]:nth-child(2)",
+        "selector": "div[role=tablist] div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(3)",
         "source": "Public Facebook profile",
         "capture": "fb-public",
         "node": 165,
@@ -2368,7 +2370,7 @@
       {
         "stage": "profile",
         "slot": "photos tab",
-        "selector": "div[role=tablist] a[role=tab]:nth-child(3)",
+        "selector": "div[role=tablist] div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(4)",
         "source": "Public Facebook profile",
         "capture": "fb-public",
         "node": 170,
