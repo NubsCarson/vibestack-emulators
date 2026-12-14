@@ -111,7 +111,7 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
 
 const integrations: [string,IconName,string,string][] = [
   ["Node or TypeScript","code",'node "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" gmail gcal --run app-demo --browse --json',"Import discoverWebsiteTwins from qa/consumer.mjs to pass readOnlySites"],
-  ["Vibestack project","braces","pnpm exec vibestack emulate twins gmail gcal --run app-demo --browse --json","Needs a toolkit with website discovery; older releases use node qa/consumer.mjs"],
+  ["Vibestack project","braces","pnpm exec vibestack emulate twins gmail --run app-demo --json","Choose one site or omit its name for the entire catalog. On Vibestack 0.4.8 use the Node command."],
   ["Any language","globe",'curl --fail-with-body "$VIBESTACK_TWINS_URL/api/catalog?run=app-demo"',"POST actions to each site’s apiPath/actions with the same run"],
   ["Browser agent prompt","target",'pnpm twins --tasks --json\nnode "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" --run app-demo --tasks --json',"One practice task per site · Restrict the agent’s browser to the local origin"]
 ]

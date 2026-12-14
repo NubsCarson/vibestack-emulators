@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { startTwins } from "../src/server.ts";
 import { discoverWebsiteTwins, websiteCommand } from "./consumer.mjs";
@@ -21,6 +23,16 @@ test("a consumer can hand the same scoped website and API to a browser agent", a
     expect(mail.resetUrl).toBe(origin + "/api/gmail/reset?run=agent_1");
     expect((await fetch(mail.url)).headers.get("content-type")).toContain("text/html");
     expect(await (await fetch(mail.stateUrl)).json()).toMatchObject({ site: "gmail", run: "agent_1", phase: "guest" });
+    // spec/index.md, "Story: Find and select"
+    const restricted = await websiteCommand({ ...options, tasks: true, readOnlySites: ["gmail"] });
+    expect(restricted.lines[0]).toContain("[read-only]");
+    expect(restricted.lines[1]).not.toContain("[read-only]");
+    expect(restricted.data.sites[0].actions).not.toContain("reply");
+    expect(restricted.data.sites[1].actions).toContain("reply");
+    expect(restricted.data.tasks[0]).toMatchObject({requiresConfirmation:false,completed:false});
+    expect(restricted.data.tasks[0].prompt).toContain("read-only research");
+    expect(await websiteCommand({ ...options, tasks:true })).toEqual(restricted);
+    expect(await websiteCommand({ ...options, run:"independent" }).then(r => r.data.sites[0].actions)).toContain("reply");
     await expect(discoverWebsiteTwins({ baseUrl: origin, sites: ["missing"] })).rejects.toThrow(/Unknown website ID/);
     await expect(discoverWebsiteTwins({ baseUrl: origin, run: "path/escape" })).rejects.toThrow(/Invalid run/);
   } finally {
@@ -34,3 +46,24 @@ test("discovery refuses remote hosts, credentials and paths before sending reque
     await expect(discoverWebsiteTwins({ baseUrl })).rejects.toThrow(/loopback/);
   }
 })
+
+// spec/index.md, "Story: Find and select"
+test("discovery preserves explicit access metadata and refuses ambiguous catalogs", async () => {
+  let readOnly = false;
+  const gateway = createServer((_request, response) => {
+    response.end(JSON.stringify({ version:1,sites:[
+      { id:"example",title:"Example",path:"/sites/example/",apiPath:"/api/example",actions:["search"],readOnly }
+    ] }));
+  });
+  gateway.listen(0, "127.0.0.1");
+  await once(gateway,"listening");
+  try {
+    const options = {baseUrl:"http://127.0.0.1:" + gateway.address().port};
+    expect((await discoverWebsiteTwins(options)).sites[0]).toHaveProperty("readOnly",false);
+    for (readOnly of [0, "false", null, [], {}]) {
+      await expect(discoverWebsiteTwins(options)).rejects.toThrow(/Invalid website entry/);
+    }
+  } finally {
+    await new Promise(resolve => gateway.close(resolve));
+  }
+});

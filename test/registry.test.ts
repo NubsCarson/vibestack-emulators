@@ -44,6 +44,9 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     }
     expect(initial).toContain("VIBESTACK_EMULATORS_DIR")
     expect(initial).toContain("pnpm twins --tasks --json")
+    expect(initial).toContain("pnpm exec vibestack emulate twins gmail --run app-demo --json")
+    expect(initial).toContain("qa/consumer.mjs&quot; gmail gcal --run app-demo --browse --json")
+    expect(initial).not.toContain("vibestack emulate twins gmail gcal")
     expect(initial).toContain("TRButton-Root[data-testid=searchButton][type=submit]")
     const catalog = (await (await fetch(server.origin + "/api/catalog")).json()) as {sites: {id:string,actions:string[]}[]}
     for (const {id,actions} of catalog.sites) {

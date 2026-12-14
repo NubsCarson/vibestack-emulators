@@ -12,6 +12,7 @@ function endpoints(origin, site, run) {
     typeof title !== "string" || !title.trim() || /\p{Cc}/u.test(title) ||
     path !== "/sites/" + id + "/" ||
     (apiPath !== "/api/" + id && apiPath !== "/api/" + id + "/") ||
+    (readOnly !== undefined && typeof readOnly !== "boolean") ||
     !Array.isArray(actions) || !actions.length ||
     !actions.every((action) => typeof action === "string" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(action))
   ) throw new Error("Invalid website entry in /api/catalog.");
@@ -21,7 +22,7 @@ function endpoints(origin, site, run) {
   const scope = "?run=" + run;
   const api = origin + "/api/" + id + "/";
   return {
-    id, title, actions, search:{label,field}, ...(readOnly === true ? { readOnly } : {}),
+    id, title, actions, search:{label,field}, ...(readOnly === undefined ? {} : { readOnly }),
     url: origin + path + scope,
     stateUrl: api + "state" + scope,
     actionsUrl: api + "actions" + scope,
@@ -97,14 +98,18 @@ export async function practiceTasks(catalog) {
 
 export async function websiteCommand({ browse = false, tasks = false, ...options } = {}) {
   const catalog = await discoverWebsiteTwins(options);
-  const lines = catalog.sites.map(({ id, title, url }) => id + " (" + title + ")  " + url);
+  const lines = catalog.sites.map(({ id, title, url, readOnly }) => id + " (" + title + ")" + (readOnly ? " [read-only]" : "") + "  " + url);
   if (tasks) {
     catalog.tasks = await practiceTasks(catalog)
     for (const task of catalog.tasks) lines.push((task.completed ? "[done] " : "[open] ") + task.prompt)
   }
   if (!browse) return { ok: true, data: catalog, lines };
   const { verifyWebsites } = await import("./consumer-browser.mjs");
-  const isolated = await discoverWebsiteTwins({ ...options, run: "qa-" + randomUUID() });
+  const isolated = await discoverWebsiteTwins({
+    baseUrl: catalog.origin, run: "qa-" + randomUUID(),
+    sites: catalog.sites.map(site => site.id),
+    readOnlySites: catalog.sites.filter(site => site.readOnly).map(site => site.id),
+  });
   const verified = await verifyWebsites(isolated);
   lines.push("Verified sign-in, demo verification, search and reset for " + verified.join(", ") + ".");
   return { ok: true, data: { ...catalog, verified }, lines };

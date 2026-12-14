@@ -64,6 +64,39 @@ try {
     assert.equal(response.status,200)
     assert.match(await response.text(), /data-quint="signIn"/)
   }
+  // spec/index.md, "Story: Find and select"
+  const scoped = {baseUrl:server.origin,run:"research"}
+  const restricted = await discoverWebsiteTwins({...scoped,readOnlySites:sites.map(site => site.id)})
+  const actions = new Set(["signIn","verify","signOut","reset","search","selectItem","profile","messages","readMessage"])
+  let refused = 0
+  for (const site of restricted.sites) {
+    const plain = sites.find(entry => entry.id === site.id)
+    assert.equal(site.readOnly,true)
+    assert.deepEqual(site.search,plain.search)
+    assert.deepEqual(site.actions,plain.actions.filter(action => actions.has(action)))
+    const send = async (action,fields = {},status = 200) => {
+      const response = await fetch(site.actionsUrl, {method:"POST",redirect:"error",
+        headers:{"content-type":"application/json"},body:JSON.stringify({action,...fields})})
+      assert.equal(response.status,status,site.id + " " + action)
+      return response.json()
+    }
+    await send("signIn")
+    await send("verify",{approved:true})
+    const snapshot = await send("search",{q:"demo"})
+    assert.equal(snapshot.query,"demo")
+    assert.equal(snapshot.readOnly,true)
+    for (const action of plain.actions.filter(name => !actions.has(name))) {
+      const error = await send(action,{},403)
+      assert.match(error.error,/read-only/)
+      refused++
+    }
+    assert.deepEqual(JSON.parse(await get(site.stateUrl.slice(server.origin.length))),snapshot)
+    assert.equal((await send("reset")).readOnly,true)
+  }
+  assert.ok(refused >= 123)
+  assert.deepEqual(await discoverWebsiteTwins(scoped),restricted)
+  assert.deepEqual((await discoverWebsiteTwins({baseUrl:server.origin,run:"bundle"})).sites,sites)
+  process.stdout.write("Verified read-only browsing on " + restricted.sites.length + " sites and " + refused + " refused writes.\n")
   const blocked = await fetch(sites[0].resetUrl,{method:"POST",body:"{}",redirect:"error",
     headers:{"content-type":"application/json",origin:"https://outside.invalid"}})
   assert.equal(blocked.status,403)

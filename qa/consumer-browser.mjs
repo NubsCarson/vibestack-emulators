@@ -6,6 +6,8 @@ async function checkState(site, run, phase, query = "") {
   assert.equal(response.status, 200, site.id + " state");
   const state = await response.json();
   assert.deepEqual([state.site, state.run, state.phase, state.query], [site.id, run, phase, query]);
+  assert.equal(state.readOnly ?? false, site.readOnly ?? false, site.id + " browser run policy");
+  assert.deepEqual(state.actions, site.actions, site.id + " browser actions");
 }
 
 async function submit(page, name, action, story, scope = "") {
