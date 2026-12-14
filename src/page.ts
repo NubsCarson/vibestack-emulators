@@ -3,6 +3,7 @@ import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { classifiedDirectory, googleControls, googleLayout, searchIcon } from "./search.ts"
+import { taskMarket, rides, groceries } from "./market.ts"
 import { taskFor } from "./tasks.ts"
 import { social, socialSite } from "./social.ts"
 import { conversations } from "./conversations.ts"
@@ -173,6 +174,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
   const landing = !s.query && s.view === "home"
   const bar = site.id === "google" ? googleLayout(nav,search,form,landing,run)
+    : site.id === "taskrabbit" ? taskMarket(nav,search,shortcuts(),landing)
+    : site.id === "uber" ? rides(nav,search,landing,localControl)
+    : site.id === "instacart" ? groceries(nav,search,landing,s.cart.length,form,s.view === "cart" || s.view === "home")
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl)
     : `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`
   const matches = results(site,s)
@@ -210,7 +214,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       ${form("selectItem","Watch in full screen",actionId(row.id),"clip")
         .replace('<button type="submit"', '<div role="button" data-e2e="explore-item" tabindex="0" aria-label="Watch in full screen" class="css-199xmpd-7937d88b--DivContainer-7937d88b--StyledDivContainerV2 e1g2vm160" data-submit=""')
         .replace("Watch in full screen</button>",() => `<div><div class="css-8ibw6c-7937d88b--DivWrapper e1wv0r561"><div data-e2e="explore-waterfall-static-cover">${thumb || esc(row.title)}</div></div></div></div>`)}</div>` : thumb
-    const price = site.id === "instacart" ? button("addToCart","Add " + row.title,row.id) : ""
+    const price = site.id === "instacart" ? button("addToCart","Add " + row.title,row.id)
+      .replace(">Add " + esc(row.title) + "</button>",() => ` aria-label="Add ${esc(row.title)}">+ Add</button>`) : ""
     return `<article>${art}${stamp(row)}<h3>${button("selectItem",row.title,row.id)}</h3><p>${esc(row.body)}</p>${price}</article>`
   }
 
@@ -300,7 +305,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
 
   // spec/index.md, "Story: Review and confirm"
   function cart() {
-    return `<article><h2>Cart (${s.cart.length})</h2>
+    return `<article id="shopping-cart"><h2>Cart (${s.cart.length})</h2>
       ${basket(site,s).map((r,i) => `<div class="line"><span>${esc(r.title)} · ${money(r.cents)}</span>${form("removeFromCart","Remove " + r.title,hidden("position",String(i)))}</div>`).join("")}
       <strong>Subtotal ${money(cartTotal(site,s))}</strong>
       ${s.cart.length ? form("review","Check out",select("Delivery window","slot",windows),"stack") : "<p>Your cart is empty.</p>"}</article>`
@@ -357,11 +362,14 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
           <div data-e2e="explore-category-chip"><div data-testid="tux-web-interaction-container">${chip}</div></div></form>`
       }).join("")}</section>`
     }
-    if (site.id === "taskrabbit") return `<ul class="pills">${["Furniture Assembly","Moving","Cleaning"].map((name,i) => {
+    if (site.id === "taskrabbit") {
+      const links = landing ? ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"] : ["Furniture Assembly","Moving","Cleaning"]
+      return `<ul class="${landing ? "tr-hero-b__pills" : "pills"}">${links.map((name,i) => {
       const ref = "task-" + i
       const link = localControl("search",name).replace('<button type="submit"',`<a class="tr-hero-b__pill" data-submit="${ref}" href="#${ref}"`).replace("</button>","</a>")
       return `<li>${link}<form id="${ref}" method="post" action="${url}">${hidden("version",w.version)}${hidden("operation","search")}${hidden("q",name)}</form></li>`
     }).join("")}</ul>`
+    }
     return ""
   }
   function feed() {
@@ -370,8 +378,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       : form("post",site.id === "craigslist" ? "Post listing" : "Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
-    return `<h2>${site.heading}</h2>${site.id === "chase" ? `<p>Available demo balance · ${money(balance(s))}</p>` : ""}
-      ${shortcuts()}${query}${body}${site.id === "craigslist" && composer ? `<section id="post-ad">${composer}</section>` : composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
+    return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.heading}</h2>`}${site.id === "chase" ? `<p>Available demo balance · ${money(balance(s))}</p>` : ""}
+      ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${site.id === "craigslist" && composer ? `<section id="post-ad">${composer}</section>` : composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
   }
   function area() {
     const selected = pick(s.selected)

@@ -4,6 +4,7 @@ import { once } from "node:events"
 import { sites, catalog, scopedSite, type Site } from "./catalog.ts"
 import { portalAsset } from "../emulators/wikipedia/portal.mjs"
 import { guide } from "./guide.ts"
+import { marketAsset } from "./market.ts"
 import { publicMark } from "./marks.ts"
 import { preview } from "./illustrations.ts"
 import { serveMedia } from "./media.ts"
@@ -14,8 +15,8 @@ import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.ts"
 
-const css = Buffer.concat(["./styles.css","./conversations.css","./social.css","./search.css","./productivity.css"].map(file => readFileSync(new URL(file, import.meta.url))))
-const controls = ["./controls.js","./suggestions.js","./social.js","./tools.js","./productivity.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
+const css = Buffer.concat(["./styles.css","./conversations.css","./social.css","./search.css","./market.css","./productivity.css"].map(file => readFileSync(new URL(file, import.meta.url))))
+const controls = ["./controls.js","./suggestions.js","./social.js","./tools.js","./ride.js","./productivity.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
 async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
@@ -109,10 +110,10 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         if (path === "/api/upstream") return send(res, 200, upstream)
         if (path === "/api/providers") return send(res, 200, {version:1,routes:routes()})
         if (path === "/api/catalog") return send(res, 200, catalog(available()))
-        if (path.startsWith("/portal/") || path.startsWith("/marks/")) {
-          const resource = portalAsset(path) ?? publicMark(path)
+        if (path.startsWith("/portal/") || path.startsWith("/marks/") || path.startsWith("/art/")) {
+          const resource = portalAsset(path) ?? publicMark(path) ?? marketAsset(path)
           if (!resource) throw new Refusal("Unknown local asset.",404)
-          if (path.startsWith("/marks/")) res.setHeader("Content-Security-Policy","default-src 'none'; sandbox")
+          if (path.startsWith("/marks/") || path.startsWith("/art/")) res.setHeader("Content-Security-Policy","default-src 'none'; sandbox")
           res.writeHead(200,{"Content-Type":resource.type})
           res.end(resource.body)
           return
