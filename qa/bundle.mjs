@@ -17,7 +17,7 @@ try {
   const bundled = new Set([
     ...serviceFiles,"LICENSE","gen/_machine.ts","gen/index.ts","gen/index.store.ts",
     "emulators/manifest.json","emulators/catalog.mjs","emulators/grace/LICENSE",
-    "qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs"
+    "qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/slop.mjs"
   ])
   for (const path of bundled) {
     assert.match(path,/^(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+$/)
@@ -38,7 +38,7 @@ try {
   writeFileSync(join(stage,"package.json"),JSON.stringify({
     name:"vibestack-websites",private:true,type:"module",engines:{node:">=26"},
     devDependencies:{"puppeteer-core":JSON.parse(readFileSync(join(root,"package.json"),"utf8")).devDependencies["puppeteer-core"]},
-    scripts:{start:"node src/cli.ts",provider:"node emulators/providers.ts",twins:"node qa/consumer.mjs",upstream:"node emulators/catalog.mjs"}
+    scripts:{"slop:provider":"node emulators/slop/serve.mjs --service","slop:test":"node qa/slop.mjs",start:"node src/cli.ts",provider:"node emulators/providers.ts",twins:"node qa/consumer.mjs",upstream:"node emulators/catalog.mjs"}
   },null,2) + "\n")
   const { startTwins } = await import(pathToFileURL(join(stage,"src/server.ts")).href)
   const { discoverWebsiteTwins, practiceTasks } = await import(pathToFileURL(join(stage,"qa/consumer.mjs")).href)
@@ -59,7 +59,9 @@ try {
     }
   } finally { await server.close() }
   const {providers,startProvider} = await import(pathToFileURL(join(stage,"emulators/providers.ts")).href)
-  assert.deepEqual(Object.keys(providers).sort(),entries.map(e => e.service).filter(id => id !== "websites").sort())
+  const {runSlopSmoke} = await import(pathToFileURL(join(stage,"qa/slop.mjs")).href)
+  const portable = [...Object.keys(providers),...await runSlopSmoke()].sort()
+  assert.deepEqual(portable,entries.map(e => e.service).filter(id => id !== "websites").sort())
   for (const id of Object.keys(providers)) {
     const provider = await startProvider(id)
     try {
@@ -76,7 +78,7 @@ try {
   execFileSync("tar",[...(process.platform === "darwin" ? ["--no-xattrs"] : []),"-czf",archive,"-C",stage,"."],{env:{...process.env,COPYFILE_DISABLE:"1"}})
   const digest = createHash("sha256").update(readFileSync(archive)).digest("hex")
   writeFileSync(archive + ".sha256",digest + "  vibestack-websites.tar.gz\n")
-  process.stdout.write("Verified 17 websites and " + Object.keys(providers).length + " API servers at " + archive + "\n" + digest + "\n")
+  process.stdout.write("Verified 17 websites and " + portable.length + " API servers at " + archive + "\n" + digest + "\n")
 } finally {
   rmSync(stage,{force:true,recursive:true})
 }

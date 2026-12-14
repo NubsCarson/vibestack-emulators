@@ -45,7 +45,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "85454b1fcd935fa2b2d884973b492eaaec7f9a74ae532858482499a22e77592c"
+      "contractHash": "3a66afdd2bf6a0c428d05afe725493b7db63769e01237ce5b49d1445b6b633a9"
     },
     {
       "service": "google",
@@ -184,6 +184,106 @@
       "provider": "vibestack-custom",
       "status": "unverified",
       "contractHash": "8523f5ca5ab903b3205c09a73f231579ed83a58dfa83985c61a7db33e1baafc5"
+    },
+    {
+      "service": "github",
+      "kind": "http",
+      "baseUrlEnv": "GITHUB_API_BASE_URL",
+      "port": 4330,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/slop/LICENSE",
+        "emulators/slop/controls.ts",
+        "emulators/slop/github.ts",
+        "emulators/slop/github/diff.ts",
+        "emulators/slop/github/graphql.ts",
+        "emulators/slop/github/oauth.ts",
+        "emulators/slop/github/rest.ts",
+        "emulators/slop/github/world.ts",
+        "emulators/slop/providers.ts",
+        "emulators/slop/serve.mjs",
+        "emulators/slop/source.json"
+      ],
+      "startCommand": "node emulators/slop/serve.mjs --service github",
+      "notes": "Synthetic SlopDotCash fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "47ab8c13ac9cccdfb862908e0ff9a2694d5c0a2121c57eba14ec83aab88a5d5a"
+    },
+    {
+      "service": "githubusercontent",
+      "kind": "http",
+      "baseUrlEnv": "GITHUB_RAW_BASE_URL",
+      "port": 4331,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/slop/LICENSE",
+        "emulators/slop/controls.ts",
+        "emulators/slop/github.ts",
+        "emulators/slop/github/diff.ts",
+        "emulators/slop/github/graphql.ts",
+        "emulators/slop/github/oauth.ts",
+        "emulators/slop/github/rest.ts",
+        "emulators/slop/github/world.ts",
+        "emulators/slop/providers.ts",
+        "emulators/slop/serve.mjs",
+        "emulators/slop/source.json"
+      ],
+      "startCommand": "node emulators/slop/serve.mjs --service githubusercontent",
+      "notes": "Synthetic SlopDotCash fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "47ab8c13ac9cccdfb862908e0ff9a2694d5c0a2121c57eba14ec83aab88a5d5a"
+    },
+    {
+      "service": "orbio",
+      "kind": "llm",
+      "baseUrlEnv": "ORBIO_BASE_URL",
+      "port": 4332,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/slop/LICENSE",
+        "emulators/slop/controls.ts",
+        "emulators/slop/github.ts",
+        "emulators/slop/github/diff.ts",
+        "emulators/slop/github/graphql.ts",
+        "emulators/slop/github/oauth.ts",
+        "emulators/slop/github/rest.ts",
+        "emulators/slop/github/world.ts",
+        "emulators/slop/providers.ts",
+        "emulators/slop/serve.mjs",
+        "emulators/slop/source.json"
+      ],
+      "startCommand": "node emulators/slop/serve.mjs --service orbio",
+      "notes": "Synthetic SlopDotCash fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "47ab8c13ac9cccdfb862908e0ff9a2694d5c0a2121c57eba14ec83aab88a5d5a"
+    },
+    {
+      "service": "surplusintelligence",
+      "kind": "llm",
+      "baseUrlEnv": "SURPLUS_BASE_URL",
+      "port": 4333,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/slop/LICENSE",
+        "emulators/slop/controls.ts",
+        "emulators/slop/github.ts",
+        "emulators/slop/github/diff.ts",
+        "emulators/slop/github/graphql.ts",
+        "emulators/slop/github/oauth.ts",
+        "emulators/slop/github/rest.ts",
+        "emulators/slop/github/world.ts",
+        "emulators/slop/providers.ts",
+        "emulators/slop/serve.mjs",
+        "emulators/slop/source.json"
+      ],
+      "startCommand": "node emulators/slop/serve.mjs --service surplusintelligence",
+      "notes": "Synthetic SlopDotCash fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "47ab8c13ac9cccdfb862908e0ff9a2694d5c0a2121c57eba14ec83aab88a5d5a"
     },
     {
       "service": "marketing",

@@ -1,6 +1,7 @@
 import { computeContractHash } from "vibestack/emulate"
 import { readFileSync, writeFileSync, readdirSync } from "node:fs"
-import { resolve } from "node:path"
+import { resolve, relative, sep } from "node:path"
+import { slopServices } from "./slop/serve.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
@@ -21,9 +22,11 @@ const gtm = [
   ["page-reels","PAGE_REELS_BASE_URL",47839],["professional","PROFESSIONAL_BASE_URL",47840],
   ["threads","THREADS_BASE_URL",47841],["pinterest","PINS_BASE_URL",47842]
 ]
-const gtmFiles = readdirSync(resolve(root,"emulators/gtm"),{recursive:true,withFileTypes:true})
+const files = name => readdirSync(resolve(root,"emulators",name),{recursive:true,withFileTypes:true})
   .filter(entry => entry.isFile())
-  .map(entry => resolve(entry.parentPath,entry.name).slice(root.length+1)).sort()
+  .map(entry => relative(root, resolve(entry.parentPath,entry.name)).split(sep).join("/")).sort()
+const gtmFiles = files("gtm")
+const slopFiles = files("slop")
 const entries = [{
   service:"websites", kind:"http", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
@@ -34,6 +37,10 @@ const entries = [{
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
   files:["emulators/providers.ts",...modules.map(id => "emulators/grace/" + id + ".ts")],
   notes:"Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace."
+})), ...Object.entries(slopServices).map(([service,baseUrlEnv],index) => ({
+  service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,
+  healthPath:"/__control/state",files:slopFiles,startCommand:"node emulators/slop/serve.mjs --service " + service,
+  notes:"Synthetic SlopDotCash fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace."
 })), ...gtm.map(([service,baseUrlEnv,port]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/health",files:gtmFiles,
   startCommand:"node emulators/gtm/service.ts " + service,

@@ -10,7 +10,7 @@ import { taskFor } from "./tasks.ts"
 import { directory, page } from "./page.ts"
 import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 
-import { registry, upstream } from "./registry.ts"
+import { registry, serviceCatalog, upstream } from "./registry.ts"
 
 const css = readFileSync(new URL("./styles.css", import.meta.url))
 const controls = readFileSync(new URL("./controls.js", import.meta.url))
@@ -98,6 +98,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
           version:1, run, tasks:available().map(site => taskFor(site,run,runs.read(site.id + ":" + run).state))
         })
         if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
+        if (path === "/api/emulators") return send(res, 200, serviceCatalog)
         if (path === "/api/upstream") return send(res, 200, upstream)
         if (path === "/api/providers") return send(res, 200, {version:1,routes:routes()})
         if (path === "/api/catalog") return send(res, 200, catalog(available()))

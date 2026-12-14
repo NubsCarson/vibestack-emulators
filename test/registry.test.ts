@@ -32,6 +32,21 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(registry).toContain("node emulators/gtm/service.ts marketing")
     expect(registry).toContain("node emulators/providers.ts google")
     expect(registry).toContain("Restart the server")
+    expect(registry).toContain("pnpm slop:provider github")
+    expect(registry).toContain("pnpm slop:provider orbio")
+    expect(registry).not.toContain("pnpm provider orbio")
+    const launch = await (await fetch(server.origin + "/api/emulators")).json() as {
+      services: {service:string,startCommand:string,healthPath:string,baseUrlEnv:string}[]
+      ownerServices: {key:string,startCommand:string}[]
+    }
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(22)
+    for (const {startCommand,healthPath,baseUrlEnv} of launch.services) {
+      expect(registry).toContain(startCommand)
+      expect(registry).toContain(healthPath)
+      expect(registry).toContain(baseUrlEnv)
+    }
+    expect(launch.ownerServices.map(s => s.key)).toEqual(["slopdotcash/slopbot"])
+    expect(registry).toContain(launch.ownerServices[0].startCommand)
     expect(registry).toContain("pnpm upstream grace/grocery --github --export")
     expect(registry).not.toContain("pnpm upstream alpha/")
     expect(registry).toContain("/?run=sample")

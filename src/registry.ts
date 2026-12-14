@@ -14,6 +14,15 @@ export const upstream = {
   sources: read<Record<string,string>>("sources")
 }
 const services = read<{entries: Service[]}>("manifest").entries.filter(s => s.service !== "websites")
+const ownerServices = [{
+  key:"slopdotcash/slopbot",repo:"SlopDotCash/slopdotcash",healthPath:"/__control/state",
+  startCommand:"node packages/platform/src/testing/emulate/serve.ts --service slopbot --port 19105",
+  requires:"Use the SlopDotCash checkout with its dependencies, D1 migrations and built apps/slopbot/dist/slopbot.js. The Worker and bindings belong to that build."
+}]
+export const serviceCatalog = {
+  version:1, services:services.map(({service,kind,baseUrlEnv,port,healthPath,startCommand}) =>
+    ({service,kind,baseUrlEnv,port,healthPath,startCommand})),ownerServices
+}
 
 // spec/index.md, "Story: Find and select"
 export function registry(run: string, query: string, routes = apiRoutes) {
@@ -24,7 +33,8 @@ export function registry(run: string, query: string, routes = apiRoutes) {
   })
   const card = (service: Service) => {
     const gtm = service.startCommand.startsWith("node emulators/gtm/")
-    const command = gtm ? "pnpm gtm:provider " : "pnpm provider "
+    const slop = service.startCommand.startsWith("node emulators/slop/")
+    const command = gtm ? "pnpm gtm:provider " : slop ? "pnpm slop:provider " : "pnpm provider "
     return `<tr><th scope="row">${esc(service.service)}</th>
       <td><code>${command}${esc(service.service)}</code>
         <details><summary>Node command</summary><code>${esc(service.startCommand)}</code></details></td>
@@ -56,6 +66,11 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     For the same data as your browser, use <code>/api/{site}/state?run=${run}</code> and the website actions endpoint.</p>
     <div class="scroll"><table><thead><tr><th>Service</th><th>Start</th><th>App variable</th><th>Inspect</th><th>Reset</th></tr></thead>
     <tbody>${services.map(card).join("")}</tbody></table></div>
+    <p><a href="/api/emulators">Local launch commands as JSON</a>. For GitHub, seed synthetic repositories with <code>POST /__control/seed</code>.
+    For Orbio and Surplus Intelligence, queue scripted responses with <code>POST /__control/reply</code>. Inspect <code>GET /__control/calls</code> or run <code>pnpm slop:test</code> in the checkout for full examples.</p>
+    <h2>Services that need their application</h2>
+    ${ownerServices.map(svc => `<article><h3>${esc(svc.key)}</h3><p>${esc(svc.requires)}</p><code>${esc(svc.startCommand)}</code>
+      <p>Check <code>http://127.0.0.1:19105${svc.healthPath}</code> and stop with Control-C.</p></article>`).join("")}
     <h2>Source index</h2>
     <p>These entries point to the original projects. Exporting requires repository access through GitHub CLI, or omit <code>--github</code> to use a sibling checkout. Exports verify Git object IDs and never execute the source. Some modules depend on the original application.</p>
     <form action="/registry" role="search" class="inline"><input type="hidden" name="run" value="${run}">

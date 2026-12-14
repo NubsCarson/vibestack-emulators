@@ -32,6 +32,7 @@ jobs:
           name: website-control-evidence
           path: dist/fidelity.json
           if-no-files-found: error
+      - run: pnpm slop:test
       - run: pnpm gtm:test
       - run: pnpm gtm:export
       - run: pnpm bundle

@@ -8,7 +8,7 @@
     "postinstall": "vibestack link && spec gen",
     "start": "node src/cli.ts",
     "test": "vitest run",
-    "lint": "tsc --noEmit && eslint src test qa emulators/*.mjs emulators/*.ts emulators/gtm --max-warnings 0",
+    "lint": "tsc --noEmit && eslint src test qa emulators/*.mjs emulators/*.ts emulators/gtm emulators/slop --max-warnings 0",
     "reference": "node qa/reference.mjs",
     "fidelity": "node qa/fidelity.mjs",
     "twins": "node qa/consumer.mjs",
@@ -17,6 +17,8 @@
     "provider": "node emulators/providers.ts",
     "manifest": "node emulators/manifest.mjs",
     "bundle": "node qa/bundle.mjs",
+    "slop:provider": "node emulators/slop/serve.mjs --service",
+    "slop:test": "node qa/slop.mjs",
     "gtm:provider": "node emulators/gtm/service.ts",
     "gtm:test": "node qa/gtm.mjs",
     "gtm:export": "node qa/gtm-export.mjs"
