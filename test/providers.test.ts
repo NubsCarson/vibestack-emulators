@@ -57,4 +57,3 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
       expect(adapter.getState("desk")).toEqual(before)
     } finally { await adapter.stop() }
   },30000)
-

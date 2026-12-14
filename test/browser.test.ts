@@ -1,0 +1,243 @@
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Participate on a site"
+// spec/index.md, "Story: Review and confirm"
+import { afterAll, beforeAll, expect, test } from "vitest"
+import puppeteer, { type Browser, type Page } from "puppeteer-core"
+import { startTwins } from "../src/server.ts"
+
+let browser: Browser
+let server: Awaited<ReturnType<typeof startTwins>>
+type State = {
+  site: string, run: string, phase: string, query: string, history: { kind: string, target: string, text: string, detail: string }[],
+  selected: string, results: { id: string, author: string, title: string }[], cart: string[], totalCents?: number,
+  messages: { id: string, title: string }[], actions: string[], view: string, pending: string,
+  receipts: { title: string, description: string, total: number }[]
+}
+const scenarios = [
+  ["craigslist","bicycle"], ["linkedin","designer"], ["x","sky"], ["tiktok","sky"],
+  ["instagram","sunrise"], ["facebook","picnic"], ["chase","electric"], ["youtube","solar"],
+  ["spotify","moonlit"], ["instacart","apples"], ["uber","penn"], ["taskrabbit","assembly"],
+  ["wikipedia","solar"], ["google","visitor"], ["cloudflare","lantern"], ["gmail","observatory"],
+  ["gcal","planning"]
+]
+
+beforeAll(async () => {
+  server = await startTwins({ port: 0 })
+  browser = await puppeteer.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" })
+}, 120000)
+afterAll(async () => {
+  await browser?.close()
+  await server?.close()
+}, 60000)
+
+async function instrument(page: Page, origin: string) {
+  const problems: string[] = []
+  page.on("pageerror", error => problems.push(String(error)))
+  page.on("requestfailed", req => problems.push(req.url() + " " + req.failure()?.errorText))
+  await page.setRequestInterception(true)
+  page.on("request", req => {
+    if (new URL(req.url()).origin === origin || (req.resourceType() === "image" && req.url().startsWith("data:image/svg+xml"))) return req.continue()
+    problems.push(req.url())
+    return req.abort()
+  })
+  return problems
+}
+
+test.each(scenarios)("exercise every advertised control on %s", async (id, term) => {
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,server.origin)
+    const run = "browser-" + id
+    const root = server.origin + "/sites/" + id + "/?run=" + run
+    const state = async (): Promise<State> => {
+      const response = await fetch(server.origin + "/api/" + id + "/state?run=" + run)
+      expect(response.status).toBe(200)
+      return response.json() as Promise<State>
+    }
+    const body = () => page.$eval("main", el => el.innerText)
+    const covered = new Set<string>()
+    const fill = async (name: string, value: string) => {
+      await page.locator(`[name="${name}"]:not([type=hidden])`).fill(value)
+    }
+    const step = async (name: string, action: string, status = 200) => {
+      const story = ["signIn","verify","reset","signOut"].includes(action) ? "Enter a simulation"
+        : ["search","profile","selectItem"].includes(action) ? "Find and select"
+        : ["readMessage","reply","writeMessage","messages","compose"].includes(action) ? "Exchange messages"
+        : ["addToCart","removeFromCart","checkout","review"].includes(action) ? "Review and confirm" : "Participate on a site"
+      const quint = story === "Participate on a site" ? "participate" : action
+      const selector = `::-p-aria([role="button"][name="${name}"])`
+      const button = await page.$(selector)
+      if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
+      expect(await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual(["BUTTON",`spec/index.md, "Story: ${story}"`,quint,action])
+      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), button.click()])
+      expect(navigation?.status(), `${name} on ${id}`).toBe(status)
+      expect(page.url()).toBe(root)
+      if (status === 200) covered.add(action)
+      const current = await state()
+      expect(current.site).toBe(id)
+      expect(current.run).toBe(run)
+      return current
+    }
+    const home = () => step(id === "gmail" ? "Inbox" : "Home","search")
+    const open = async (row: State["results"][number]) => {
+      const next = await step(row.title, id === "gmail" ? "readMessage" : "selectItem")
+      expect(next.selected).toBe(row.id)
+      expect(await body()).toContain(row.title)
+    }
+    await page.goto(server.origin + "/?run=" + run)
+    const link = await page.$(`a[href="/sites/${id}/?run=${run}"]`)
+    expect(link).toBeTruthy()
+    await Promise.all([page.waitForNavigation({waitUntil:"load"}),link!.click()])
+    expect(page.url()).toBe(root)
+    expect(await page.$("input[type=password]")).toBeNull()
+    expect((await step("Sign in","signIn")).phase).toBe("challenge")
+    await page.click('input[value="false"]')
+    expect((await step("Verify","verify",409)).phase).toBe("challenge")
+    expect(await body()).toContain("declined")
+    await page.click('input[value="true"]')
+    const active = await step("Verify","verify")
+    expect(active.phase).toBe("active")
+    const supports = (a: string) => active.actions.includes(a)
+    const search = async (q: string) => {
+      await fill("q",q)
+      const response = await step("Search","search")
+      expect(response.query).toBe(q)
+      expect(await body()).toContain(q)
+      return response
+    }
+    expect((await search("unmatched123xyz")).results).toHaveLength(0)
+    const found = await search(term)
+    expect(found.results.length).toBeGreaterThan(0)
+    await page.reload({waitUntil:"load"})
+    expect(await body()).toContain(term)
+    const row = found.results[0]
+    await open(row)
+    if (id === "gmail") {
+      await step("Star","star")
+      await step("Unstar","unstar")
+      expect((await step("Archive","archive")).history.at(-1)?.target).toBe(row.id)
+      await step("View message details","selectItem")
+    }
+    if (supports("profile")) {
+      expect((await step(row.author,"profile")).view).toBe("profile")
+      if (supports("follow")) {
+        expect((await step(id === "youtube" ? "Subscribe" : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
+        await step(id === "youtube" ? "Unsubscribe" : "Unfollow","unfollow")
+      }
+      if (supports("friend")) {
+        await step(id === "linkedin" ? "Connect" : "Add friend","friend")
+        expect(await body()).toContain("Request sent")
+      }
+      await home()
+      if (id !== "gmail") await open(row)
+    }
+    if (supports("like")) {
+      await step("Like","like")
+      await step("Unlike","unlike")
+    }
+    if (supports("save")) {
+      expect((await step("Save","save")).history.at(-1)?.target).toBe(row.id)
+      await step("Unsave","unsave")
+    }
+    if (supports("play")) {
+      await step("Play","play")
+      expect(await body()).toContain("Now playing")
+      await step("Pause","pause")
+    }
+    if (supports("comment")) {
+      await page.locator('::-p-aria([name="Add a comment"])').setTimeout(30000).fill("Wonderful!")
+      expect((await step("Comment","comment")).history.at(-1)?.text).toBe("Wonderful!")
+      expect(await body()).toContain("Wonderful!")
+    }
+    if (id === "spotify") {
+      await fill("text","Late night")
+      await step("Add to playlist","playlist")
+      expect(await body()).toContain("In playlist · Late night")
+    }
+    if (id === "wikipedia") {
+      await page.locator('::-p-aria([name="Edit source"])').fill("An edited planetary system.")
+      await step("Publish changes","editArticle")
+      expect(await body()).toContain("An edited planetary system.")
+    }
+    if (id === "cloudflare") {
+      await fill("text","docs")
+      await step("Add record","addRecord")
+      expect(await body()).toContain("192.0.2.42")
+      await step("Delete record","deleteRecord")
+      expect(await body()).not.toContain("192.0.2.42")
+    }
+    if (id === "gcal") {
+      expect((await step("Save response","respond")).history.at(-1)?.text).toBe("Yes")
+      await home()
+      await fill("text","Team lunch")
+      await fill("detail","Garden room")
+      const created = await step("Create event","createEvent")
+      const event = created.results.find(r => r.title === "Team lunch")
+      expect(event).toBeDefined()
+      await open(event!)
+      expect((await step("Delete event","deleteEvent")).results.some(r => r.id === event!.id)).toBe(false)
+    }
+    if (supports("review")) {
+      if (id === "instacart") {
+        expect((await step("Add to cart","addToCart")).totalCents).toBe(329)
+        expect((await step("Remove Honeycrisp apples","removeFromCart")).cart).toEqual([])
+        await home()
+        await open(row)
+        await step("Add to cart","addToCart")
+      }
+      const flow: Record<string,[string,string,number]> = {
+        chase:["Review payment","Schedule payment",6420], instacart:["Check out","Place order",329],
+        taskrabbit:["Review booking","Confirm booking",4200], uber:["Review ride","Request ride",1625]
+      }
+      const [review,commit,cents] = flow[id]
+      const reviewed = await step(review,"review")
+      expect(reviewed.pending).toBeTruthy()
+      expect(reviewed.receipts).toHaveLength(0)
+      const paid = await step(commit,"checkout")
+      expect(paid.receipts).toHaveLength(1)
+      expect(paid.receipts[0].total).toBe(cents)
+      expect(paid.cart).toHaveLength(0)
+      expect(await body()).toContain("Receipt #1")
+      if (supports("cancelBooking")) {
+        await step("Cancel booking","cancelBooking")
+        expect(await body()).toContain("Booking cancelled")
+      }
+    }
+    if (supports("messages")) {
+      const inbox = await step(id === "gmail" ? "All mail" : "Messages","messages")
+      const message = inbox.messages[0]
+      expect((await step(message.title,"readMessage")).selected).toBe(message.id)
+      await fill("text","Friday works for me.")
+      const sent = await step("Reply","reply")
+      expect(sent.history.at(-1)).toMatchObject({target:message.id,text:"Friday works for me."})
+      await page.reload({waitUntil:"load"})
+      expect(await body()).toContain("Friday works for me.")
+      await step("Compose","compose")
+      await fill("detail","Plans")
+      await fill("text","Meet at the garden.")
+      expect((await step("Send","writeMessage")).history.at(-1)?.detail).toBe("Plans")
+      expect(await body()).toContain("Meet at the garden.")
+    }
+    if (supports("post")) {
+      await home()
+      await fill("detail","Community garden")
+      await fill("text","Join us this weekend!")
+      const published = await step(id === "craigslist" ? "Post listing" : "Post","post")
+      expect(published.results[0].title).toBe("Community garden")
+      expect(await body()).toContain("Join us this weekend!")
+    }
+    expect((await step("Sign out","signOut")).phase).toBe("guest")
+    await step("Sign in","signIn")
+    await step("Verify","verify")
+    const reset = await step("Reset run","reset")
+    expect(reset).toMatchObject({phase:"guest",query:"",history:[],cart:[]})
+    expect([...covered].sort()).toEqual(active.actions.toSorted())
+    expect(problems, problems.join(", ")).toEqual([])
+  } finally {
+    await context.close()
+  }
+}, 240000)
