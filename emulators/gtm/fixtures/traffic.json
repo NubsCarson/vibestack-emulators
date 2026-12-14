@@ -1658,7 +1658,7 @@
       "scenario": "match/invalid",
       "method": "POST",
       "path": "/api/v1/people/match",
-      "auth": false,
+      "auth": true,
       "headers": [
         "content-type=application/json"
       ],
@@ -1672,7 +1672,7 @@
       "scenario": "search",
       "method": "POST",
       "path": "/api/v1/mixed_people/api_search?page=<value>&per_page=<value>&person_titles[]=<value>&q_organization_domains_list[]=<value>",
-      "auth": false,
+      "auth": true,
       "headers": [
         "content-type=application/json"
       ],
@@ -1686,7 +1686,7 @@
       "scenario": "match",
       "method": "POST",
       "path": "/api/v1/people/match?id=<value>&reveal_personal_emails=false&reveal_phone_number=false&run_waterfall_email=false&run_waterfall_phone=false",
-      "auth": false,
+      "auth": true,
       "headers": [
         "content-type=application/json"
       ],

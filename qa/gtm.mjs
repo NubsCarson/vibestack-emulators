@@ -38,8 +38,16 @@ function client(origin) {
 }
 
 async function apollo({ api, state }) {
-  const post = { method: "POST", headers: json };
+  const apiKey = "sim-apollo-api-key";
+  const keyed = key => ({ method: "POST", headers: { ...json, "x-api-key": key } });
+  const post = keyed(apiKey);
   const search = "/api/v1/mixed_people/api_search?person_titles%5B%5D=Founder";
+  const keyless = await api(search, { method: "POST", headers: json }, 401);
+  assert.equal(keyless.error_details.code, "AUTH.AUTHENTICATION.CREDENTIALS_MISSING");
+  assert.equal((await api(search, { method: "POST", headers: { ...json, authorization: "Bearer test-token" } }, 401)).error_details.code,
+    "AUTH.AUTHENTICATION.ACCESS_TOKEN_INVALID");
+  assert.equal((await api("/api/v1/organizations/enrich?domain=orbit.example", {}, 401)).error_details.code, "AUTH.AUTHENTICATION.CREDENTIALS_MISSING");
+  assert.equal((await state()).searches, 0);
   const { people, total_entries } = await api(search, post);
   assert.equal(total_entries, 1);
   assert.equal(people[0].email, undefined);
@@ -52,8 +60,6 @@ async function apollo({ api, state }) {
   assert.equal(person.id, people[0].id);
   assert.equal(person.email, "avery@orbit.example");
   assert.deepEqual((await state()).receipts, [{ request_id_str, id: person.id, credits: 1 }]);
-  const keyed = key => ({ method: "POST", headers: { ...json, "x-api-key": key } });
-  const apiKey = "sim-apollo-api-key";
   const denied = await api("/api/v1/mixed_people/api_search", { ...keyed("live-key"), body: JSON.stringify({ person_titles: ["Founder"] }) }, 401);
   assert.equal(denied.error_details.code, "AUTH.AUTHENTICATION.API_KEY_INVALID");
   assert.doesNotMatch(JSON.stringify(denied), /live-key/);
@@ -120,6 +126,10 @@ async function community({ as }) {
   assert.deepEqual([unknown.type, unknown.code, unknown.error_subcode], ["GraphMethodException", 100, 33]);
   assert.equal((await instagram("/v99.0/me", {}, 400)).error.code, 2500);
   assert.equal((await instagram("/v22.0/me?fields=password", {}, 400)).error.type, "OAuthException");
+  const profile = await instagram("/v22.0/" + owner + "?fields=profile_picture_url,biography,website,ig_id");
+  assert.deepEqual(Object.keys(profile), ["profile_picture_url", "biography", "website", "ig_id"]);
+  assert.equal(typeof profile.ig_id, "number");
+  assert.match((await instagram("/v22.0/me?fields=id,favorite_color", {}, 400)).error.message, /nonexisting field \(favorite_color\) on node type/);
   const media = { channel: "instagram", receipt: "18000000000000001" };
   assert.equal((await instagram("/__control/seed", send(media))).seeded, true);
   const { data: comments } = await instagram("/v22.0/" + media.receipt + "/comments?fields=" +
@@ -248,6 +258,30 @@ async function professional({ request, as }) {
   assert.deepEqual([read.author, read.isReshareDisabledByAuthor], [organization, false]);
   const listing = "/rest/posts?author=" + encodeURIComponent(organization) + "&q=author&count=1&fields=id,author";
   assert.deepEqual((await linkedin(listing)).elements, [{ id: orgPost, author: organization }]);
+  const readBack = async body => {
+    const response = await write(body, 201);
+    await response.body?.cancel();
+    return linkedin("/rest/posts/" + encodeURIComponent(response.headers.get("x-restli-id")) + "?viewContext=READER");
+  };
+  const options = { container: "urn:li:group:5000001", contentLandingPage: "https://workshop.example/rsvp", contentCallToActionLabel: "REGISTER" };
+  const locked = await readBack({ ...minimal, visibility: "CONTAINER", isReshareDisabledByAuthor: true, ...options,
+    lifecycleStateInfo: { isEditedByAuthor: false } });
+  assert.deepEqual([locked.isReshareDisabledByAuthor, locked.visibility, locked.container, locked.contentLandingPage, locked.contentCallToActionLabel],
+    [true, "CONTAINER", ...Object.values(options)]);
+  const reshare = await readBack({ ...minimal, visibility: "CONNECTIONS", reshareContext: { parent: id } });
+  assert.deepEqual([reshare.visibility, reshare.reshareContext], ["CONNECTIONS", { parent: id, root: id }]);
+  assert.deepEqual((await readBack({ ...minimal, visibility: "LOGGED_IN", reshareContext: { parent: reshare.id } })).reshareContext,
+    { parent: reshare.id, root: id });
+  const refused = async (body, code) => (await write(body, code)).json();
+  const unpermitted = await refused({ ...minimal, mood: "happy", distribution: { feedDistribution: "MAIN_FEED", audience: [] } }, 403);
+  assert.deepEqual([unpermitted.status, unpermitted.serviceErrorCode], [403, 100]);
+  assert.match(unpermitted.message, /Unpermitted fields present in REQUEST_BODY: .*\[\/mood, \/distribution\/audience\]$/);
+  assert.equal((await refused({ ...minimal, visibility: "FRIENDS" }, 400)).code, "INVALID_VALUE_FOR_FIELD");
+  assert.equal((await refused({ ...minimal, visibility: undefined }, 400)).code, "MISSING_FIELD");
+  assert.equal((await refused({ ...minimal, commentary: "   " }, 400)).code, "INVALID_VALUE_BLANK_FIELD");
+  assert.equal((await refused({ ...minimal, lifecycleState: "DRAFT" }, 400)).code, "INVALID_VALUE_FOR_FIELD");
+  assert.equal((await refused({ ...minimal, visibility: "CONTAINER" }, 422)).code, "UNPROCESSABLE_ENTITY");
+  assert.equal((await refused({ ...minimal, content: { media: { id: "urn:li:image:C1" } } }, 422)).message, "/content is not simulated");
   const foreign = await write({ ...minimal, author: "urn:li:organization:2000002" }, 403);
   assert.equal((await foreign.json()).code, "ACCESS_DENIED");
   const sunset = await linkedin("/rest/posts/" + encodeURIComponent(id) + "?viewContext=READER", { headers: { "linkedin-version": "202001" } }, 426);

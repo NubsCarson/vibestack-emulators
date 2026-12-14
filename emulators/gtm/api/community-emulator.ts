@@ -291,7 +291,9 @@ function instagram(state: State, method: "GET" | "POST", url: URL, input: unknow
     if ([...params.keys()].some(key => key !== "fields") || params.getAll("fields").length > 1) throw invalidParameter();
     return pick({
       id: owner, user_id: owner, username: "workshop", name: "Workshop", account_type: "BUSINESS",
-      media_count: state.posts.instagram.size, followers_count: 0, follows_count: 0,
+      media_count: state.posts.instagram.size, followers_count: 0, follows_count: 0, ig_id: 1000000000 + Number(owner),
+      profile_picture_url: socialExamples.instagram.imageUrl, has_profile_pic: true, biography: "Hands-on workshops.",
+      website: "https://workshop.example",
     }, (fields ?? "id").split(","), "ShadowIGUser");
   }
   if (account && edge === "conversations") return conversations(state, params);

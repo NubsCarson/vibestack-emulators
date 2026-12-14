@@ -135,14 +135,14 @@ function personView(row: (typeof samples)[number], personal: boolean) {
 }
 
 const truthy = (value: unknown) => value === true || value === "true";
-const authFailure = { error_details: {
-  code: "AUTH.AUTHENTICATION.API_KEY_INVALID", message: "This API key is not valid.",
+const authFailure = (code: string, message: string) => ({ error_details: {
+  code: "AUTH.AUTHENTICATION." + code, message,
   suggestions: [
     { label: "Send a valid API key in the X-Api-Key header", header: "X-Api-Key" },
     { label: "Check how to create and send an Apollo API key", url: "https://docs.apollo.io/reference/authentication" },
   ],
   context: {},
-} };
+} });
 const failure = (code: string, message: string) => ({ error_details: { code, message, suggestions: [], context: {} } });
 
 function readOptions(values: Record<string, unknown>): { personal: boolean } | { status: number; body: object } {
@@ -194,7 +194,9 @@ export async function startApolloEmulator(port = 0): Promise<{ origin: string; c
         return sendJson(res, 400, { error: "Invalid test request" });
       }
       const key = req.headers["x-api-key"];
-      if ("authorization" in req.headers || (key !== undefined && key !== apolloApiKey)) return sendJson(res, 401, authFailure);
+      if ("authorization" in req.headers) return sendJson(res, 401, authFailure("ACCESS_TOKEN_INVALID", "This access token is not valid."));
+      if (key === undefined) return sendJson(res, 401, authFailure("CREDENTIALS_MISSING", "This request carried no credential to authenticate."));
+      if (key !== apolloApiKey) return sendJson(res, 401, authFailure("API_KEY_INVALID", "This API key is not valid."));
       let values: Record<string, unknown>;
       try {
         values = wireParams(req);
