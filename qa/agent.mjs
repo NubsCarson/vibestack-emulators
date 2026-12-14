@@ -151,8 +151,30 @@ async function drive(browser, driver, task) {
   }
 }
 
-export async function websiteAgentCommand({ baseUrl, run, sites, driver }) {
-  const result = await websiteCommand({ baseUrl, run, sites });
+const taskSetup = "Agent handoff needs /api/tasks. Update your vibestack-emulators checkout or bundle, restart the local server and retry.";
+
+async function agentLinks({ baseUrl, run, sites, readOnlySites }) {
+  const result = await websiteCommand({ baseUrl, run, sites, tasks: true }).catch((cause) => {
+    if (cause instanceof Error && /practice tasks|unexpected task for/i.test(cause.message)) {
+      throw new Error(taskSetup, { cause });
+    }
+    throw cause;
+  });
+  if (!Array.isArray(result.data.tasks)) throw new Error(taskSetup);
+  const restricted = new Set(readOnlySites);
+  const blocked = result.data.tasks.filter((task) => restricted.has(task.id));
+  if (!blocked.length) return result;
+  const readOnly = blocked.map(({ id, url }) => ({
+    id, url, prompt: "Open " + url + " in the local test browser for read-only research. Stay on " + result.data.origin +
+      ". Use only the demo account. Search and read. Do not publish, reply or contact anyone.",
+  }));
+  const data = { ...result.data, tasks: result.data.tasks.filter((task) => !restricted.has(task.id)), readOnly };
+  const lines = result.lines.filter((line) => !blocked.some((task) => line.includes(task.prompt)));
+  return { ok: true, data, lines: [...lines, ...readOnly.map((item) => "[read-only] " + item.prompt)] };
+}
+
+export async function websiteAgentCommand({ baseUrl, run, sites, driver, readOnlySites = [] }) {
+  const result = await agentLinks({ baseUrl, run, sites, readOnlySites });
   if (!driver) return result;
   const client = await driver();
   const browser = await client.chromium.launch({ headless: true });
