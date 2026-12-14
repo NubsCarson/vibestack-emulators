@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto"
 import { expect, test } from "vitest"
 import { startTwins } from "../src/server.ts"
+import { glyph } from "../src/ui.ts"
 
 test("the directory and API identify all nine pinned upstream catalogs", async () => {
   const server = await startTwins({port:0})
@@ -11,14 +12,14 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(await (await fetch(server.origin + "/?run=sample")).text()).toContain(path)
     const guide = async () => (await fetch(server.origin + path)).text()
     const initial = await guide()
-    expect(initial).toContain("256 available site and action combinations")
+    expect(initial).toContain(glyph("list","Site and action combinations") + "<b>256</b>")
     expect(initial).toContain("/references?run=sample")
     expect(initial).toContain("pnpm gallery")
     expect(initial).toContain("dist/gallery/index.html")
     const reference = (path: string) => fetch(server.origin + path)
     const page = await (await reference("/references?run=sample&site=facebook")).text()
     expect(page).toContain("/sites/facebook/?run=sample")
-    expect(page).toContain("<b>1</b> site</div>")
+    expect(page).toContain(glyph("globe","Sites") + "<b>1</b>")
     expect(page).toContain("div.x1jx94hy.x1c9tyrk")
     expect(page).not.toContain("/sites/youtube/?run=sample")
     const mail = await (await reference("/references?site=gmail")).text()
@@ -53,7 +54,7 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({readOnlySites:["craigslist"]})
     })).status).toBe(200)
     const limited = (await guide()).split('<details id="craigslist">')[1].split("</details>")[0]
-    expect(limited).toContain("Read only")
+    expect(limited).toContain(glyph("eye","Read-only"))
     expect(limited).not.toContain("<code>post</code>")
     expect(limited).toContain("Use search for read-only research.")
     const marks = await (await fetch(server.origin + "/marks/index.json")).json() as {id:string,format:string,url:string,sha256:string}[]
@@ -142,6 +143,6 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(registry).toContain("/?run=sample")
     const empty = await query("<h1>injected</h1>")
     expect(empty).not.toContain("<h1>injected</h1>")
-    expect(empty).toContain("0 of " + entries.length + " entries")
+    expect(empty).toContain('title="0 of ' + entries.length + ' entries">0</b>')
   } finally { await server.close() }
 })

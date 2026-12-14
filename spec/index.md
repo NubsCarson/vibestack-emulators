@@ -1,13 +1,14 @@
 # Shared website and API simulations
 
-A run names a synthetic workspace. Each site in a run has one state shared by
-browser forms, agents and the JSON API. No operation requires a real account,
-places an external order or sends a message outside the simulation.
+A run is a named, resettable workspace. Each site in a run keeps one state,
+shared by its pages, agents and the JSON API. No real account is needed, and no
+order, payment or message leaves the run.
 
 ## Story: Enter a simulation
 
-> I can pick a site from a directory, use a training account, complete a
-> simulated second factor, then sign out or restore the original fixtures.
+> I pick a site, sign in as the test user and approve the two-step prompt.
+> Denying it keeps me out. I can cancel or sign out at any time, and reset
+> the run to its original data.
 
 ### A fresh run has no activity
 
@@ -24,6 +25,9 @@ pure val detailValues = Set("detail")
 
 ### Only a guest can start sign-in and only a successful challenge opens a session
 
+Approve opens the session; Deny is refused and the prompt stays open. Signing
+out keeps the activity; reset clears it.
+
 ```quint
 pure def canSignIn(s: Session): bool = s.phase == Guest
 pure def signIn(s: Session): Session = { ...s, phase: Challenge }
@@ -38,8 +42,8 @@ pure def sometimesSignedIn(s: Session): bool = s.phase == Active
 
 ## Story: Find and select
 
-> I can search a site's own fixtures, open a result, inspect a profile and
-> return to the full list.
+> I search a site's own data, open a result or a profile, and go home to the
+> full list.
 
 ### Search and navigation require an active account and clear any pending review
 
@@ -58,8 +62,8 @@ pure def sometimesSelected(s: Session): bool = s.selected != ""
 
 ## Story: Exchange messages
 
-> I can list messages, open a thread, reply in that thread or compose a new
-> message addressed to a local recipient.
+> I list my messages, open a thread and reply in it, or write a new message
+> to a local contact.
 
 ### Replies belong to the open thread and outgoing messages have a recipient and body
 
@@ -86,21 +90,23 @@ pure def sometimesInThread(s: Session): bool = s.view == "thread"
 
 ## Story: Participate on a site
 
-> I can follow a creator, send a connection request, publish, comment, save,
-> play media, edit a page or manage calendar events and DNS records when the
-> site offers the corresponding action.
+> Where a site offers it, I follow or connect with people, post, comment,
+> like, save, play media, build a playlist, edit an article, star or archive
+> mail, answer an invitation, and manage calendar events or DNS records. I can
+> undo a follow, like, save or star, and cancel a booking.
 
 ### Only supported actions on valid local targets can be recorded
 
-The HTTP boundary resolves site-specific identifiers and validates fields.
-The machine keeps an ordered history so a later action can undo an earlier one.
+The server resolves each site's identifiers and validates fields. An open
+review must be confirmed or cancelled first. History is ordered, so a later
+entry can undo an earlier one.
 
 ```quint
 pure val kindValues = Set("follow", "post")
 pure def canParticipate(s: Session, kind: str, refId: str): bool =
-  s.phase == Active and kind != "" and refId != ""
+  s.phase == Active and s.pending == "" and kind != "" and refId != ""
 pure def participate(s: Session, kind: str, refId: str, text: str, detail: str): Session =
-  { ...s, pending: "", history: s.history.append(entry(kind, refId, text, detail)) }
+  { ...s, history: s.history.append(entry(kind, refId, text, detail)) }
 pure def stepOnlyActiveWrites(before: Session, after: Session): bool =
   after.history.length() > before.history.length() implies before.phase == Active
 pure def sometimesRecorded(s: Session): bool = s.history.length() > 0
@@ -108,10 +114,12 @@ pure def sometimesRecorded(s: Session): bool = s.history.length() > 0
 
 ## Story: Review and confirm
 
-> I can change a grocery cart, request a ride, book a task or simulate a
-> bill payment. I see the details before committing a local receipt.
+> I fill a grocery cart, request a ride, book a task or schedule a bill
+> payment. I see the total before I confirm, and I confirm it once.
 
 ### Cart edits invalidate a previous review
+
+Adding or removing an item drops the open quote. A cart holds at most 50 items.
 
 ```quint
 pure def canAddToCart(s: Session, refId: str): bool = canSelectItem(s, refId) and s.cart.length() < 50
@@ -126,15 +134,17 @@ pure def alwaysCartBounded(s: Session): bool = s.cart.length() <= 50
 
 ### Only the reviewed order can be confirmed and it can be committed once
 
-The server prepares the quote from local prices and validated options.
-A grocery review requires a nonempty cart. No client can submit a price.
+The server computes the quote from local prices and the chosen options; a
+client never sends a price. A grocery review needs a nonempty cart, any other
+review a selected item. An open review is always active and on screen, so a
+pending quote is all checkout needs.
 
 ```quint
 pure def canReview(s: Session, text: str, grocery: bool): bool =
   s.phase == Active and text != "" and (if (grocery) s.cart.length() > 0 else s.selected != "")
 pure def review(s: Session, text: str, grocery: bool): Session =
   { ...s, view: "review", pending: text }
-pure def canCheckout(s: Session): bool = s.phase == Active and s.view == "review" and s.pending != ""
+pure def canCheckout(s: Session): bool = s.pending != ""
 pure def checkout(s: Session): Session =
   { ...s, view: "receipt", pending: "", cart: List(), history: s.history.append(entry("checkout", s.selected, s.pending, "")) }
 pure def alwaysReviewIsActive(s: Session): bool =

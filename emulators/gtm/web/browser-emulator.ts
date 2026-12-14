@@ -1,10 +1,12 @@
 import { createFixtureServer } from "../../data/fixture-server.ts";
+import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { escapeHtml as html, sendHtml, sendJson, type ParsedRequest } from "vibestack/emulate";
 import {
   accountStates, actionDigest, digest, forms, scenarios, story, surfaces, validateAction,
   type AccountState, type BrowserAction, type BrowserOutcome, type BrowserReply,
 } from "./browser-surfaces.ts";
+import { icon, tip, type LabIcon } from "./lab-icons.ts";
 
 type Delivery = {
   scope: string;
@@ -31,16 +33,27 @@ function newState() {
 type State = ReturnType<typeof newState>;
 const demoScope = digest(["demo", "operator"]);
 const bind = `data-story="${html(story)}" data-quint="participate"`;
+const labStyles = readFileSync(new URL("./lab.css", import.meta.url), "utf8");
+const deskStyles = `*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.5 var(--font)}
+  main{max-width:48rem;margin:auto;padding:var(--space-5) var(--space-4)}a{color:var(--accent)}p{overflow-wrap:anywhere;white-space:pre-wrap}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:3px}h1{display:flex;align-items:center;margin:0 0 var(--space-4);font-size:var(--text-xl)}
+  .bar{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-1) 4vw;min-height:2.5rem;background:var(--chrome);color:var(--on-chrome);font-size:var(--text-sm)}
+  .bar strong{display:inline-flex;align-items:center;gap:.35rem;margin-right:auto;color:var(--chrome-accent);font-weight:600}.bar .icon-btn{color:var(--on-chrome)}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:var(--space-2)}
+  .tiles a{display:flex;align-items:center;padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);font-weight:600;text-decoration:none;box-shadow:var(--shadow-sm)}
+  .tiles a:hover{border-color:var(--accent)}.tiles .icon{color:var(--accent)}
+  form,article{background:var(--surface);padding:var(--space-5);border:1px solid var(--line);border-radius:var(--radius-lg);margin-top:var(--space-4)}
+  section>article h2{display:flex;align-items:center;margin:0;font-size:var(--text-md)}
+  label{display:grid;gap:var(--space-1);margin-bottom:var(--space-4);font-weight:600}
+  input,textarea,select{font:inherit;color:inherit;padding:.6rem .9rem;width:100%;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface)}
+  textarea{min-height:10rem}button{display:flex;align-items:center;justify-content:center;width:100%;font:inherit;padding:.6rem .9rem;border:0;border-radius:var(--radius);background:var(--accent);color:var(--on-accent);font-weight:600;cursor:pointer}
+  button:hover{filter:brightness(.86)}output{font:var(--text-xs)/1.4 var(--mono);color:var(--muted)}`;
 const page = (res: ServerResponse, status: number, content: string) => {
   sendHtml(res, status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Channel rehearsal</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1"><style>
-  :root{--background:#f6f7fb;--card:#fff;--foreground:#191b30;--quiet:#62677e;--border:#e3e5ee;--primary:#5044d9;--accent:#eeedff}
-  body{background:var(--background);color:var(--foreground);font:.9rem/1.5 ui-sans-serif,system-ui,sans-serif;margin:auto;max-width:48rem;padding:1.5rem}
-  nav,form,article{background:var(--card);padding:1.5rem;border:1px solid var(--border);border-radius:1rem;margin-top:1rem}
-  nav{display:flex;gap:.8rem;flex-wrap:wrap}label{display:block;margin-bottom:1rem;font-weight:600}button,input,textarea,select{box-sizing:border-box;font:inherit;padding:.55rem .75rem;width:100%;border:1px solid var(--border);border-radius:.6rem}
-  textarea{min-height:10rem}button{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600;cursor:pointer}a{color:var(--primary)}p{overflow-wrap:anywhere;white-space:pre-wrap}
-  header strong{font-size:1.25rem;letter-spacing:-.05em}.pill{display:inline-block;margin-left:.5rem;padding:.2rem .6rem;border-radius:2rem;background:var(--accent);color:var(--primary);font-size:.78rem;font-weight:600}
-  </style></head><body><header><strong>Channel desk</strong><span class="pill">Rehearsal</span></header><main ${bind}>${content}</main></body></html>`, {
+  <meta name="viewport" content="width=device-width, initial-scale=1"><style>${labStyles}${deskStyles}</style></head><body class="lab">
+  <header class="bar"><strong title="Synthetic data only">${icon("shield")}Channel desk</strong>
+  <a class="icon-btn" href="/"${tip("Channels")}>${icon("home")}</a><a class="icon-btn" href="/inbox"${tip("Open inbox")}>${icon("inbox")}</a></header>
+  <main ${bind}>${content}</main></body></html>`, {
     "cache-control": "no-store",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     "access-control-allow-origin": "http://127.0.0.1:" + String(res.socket?.localPort),
@@ -51,9 +64,12 @@ const page = (res: ServerResponse, status: number, content: string) => {
 
 function outcome(res: ServerResponse, state: BrowserOutcome["state"], text: string, delivery?: Delivery, replayed = false, status = 200) {
   const metrics = delivery?.metrics;
-  const stats = metrics ? `<p data-spend="${metrics.spentCents}" data-clicks="${metrics.clicks}" data-impressions="${metrics.impressions}">${metrics.impressions} impressions · ${metrics.clicks} clicks · ${metrics.spentCents} cents</p>` : "";
-  page(res, status, `<h1>${state}</h1><article role="status" data-state="${state}" data-hash="${delivery?.hash ?? ""}" data-replayed="${replayed}">
-    <p data-text>${html(text)}</p><output aria-label="Receipt">${delivery?.receipt ?? ""}</output>${stats}</article>`);
+  const figures = metrics ? [["Impressions", metrics.impressions], ["Clicks", metrics.clicks], ["Spend", metrics.spentCents + " cents"]] : [];
+  const stats = metrics ? `<dl class="metric" data-spend="${metrics.spentCents}" data-clicks="${metrics.clicks}" data-impressions="${metrics.impressions}">${figures.map(([name, value]) =>
+    `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>` : "";
+  const marks: Record<BrowserOutcome["state"], LabIcon> = { confirmed: "check", rejected: "close", uncertain: "alert", takeover: "lock" };
+  page(res, status, `<h1 class="state ${state}">${icon(marks[state])}${state}</h1><article role="status" data-state="${state}" data-hash="${delivery?.hash ?? ""}" data-replayed="${replayed}">
+    <p data-text>${html(text)}</p><output aria-label="Receipt" title="Receipt">${delivery?.receipt ?? ""}</output>${stats}</article>`);
 }
 
 function session(req: ParsedRequest, res: ServerResponse, state: State, key: string) {
@@ -63,15 +79,15 @@ function session(req: ParsedRequest, res: ServerResponse, state: State, key: str
     state.accounts.set(key, account);
   }
   const current = state.accounts.get(key) ?? "ready";
-  page(res, 200, `<h1>Test account</h1><p role="status">${current}</p><form method="post">
+  page(res, 200, `<h1>${icon("user")}Test account</h1><p role="status" class="state ${current === "ready" ? "confirmed" : "pending"}">${icon(current === "ready" ? "check" : "lock")}${current}</p><form method="post">
     <label>Session state<select name="status">${accountStates.map(value => `<option${value === current ? " selected" : ""}>${value}</option>`).join("")}</select></label>
-    <button ${bind}>Update test account</button></form>`);
+    <button ${bind}>${icon("check")}Update test account</button></form>`);
 }
 
 function inbox(res: ServerResponse, rows: BrowserReply[]) {
   const entries = rows.map(reply => `<article data-id="${html(reply.id)}" data-action="${html(reply.actionId)}">
-    <h2>${html(reply.from)}</h2><p>${html(reply.body)}</p></article>`).join("");
-  page(res, 200, `<h1>Inbox</h1><section aria-label="Responses">${entries || "<p>No responses yet.</p>"}</section>`);
+    <h2>${icon("user")}${html(reply.from)}</h2><p>${html(reply.body)}</p></article>`).join("");
+  page(res, 200, `<h1>${icon("inbox")}Inbox</h1><section aria-label="Responses">${entries || `<p class="empty">${icon("inbox")}No responses yet.</p>`}</section>`);
 }
 
 function samples(channel: string, kind: string, fields: string[], scope: string) {
@@ -87,7 +103,7 @@ function samples(channel: string, kind: string, fields: string[], scope: string)
       <label>${body}<textarea name="body" required></textarea></label>
       <label>Budget in cents<input name="amountCents" type="number" min="0" value="0"></label>
       <label>Test response<select name="scenario">${scenarios.map(value => `<option>${value}</option>`).join("")}</select></label>
-      <button type="submit" ${bind}>${submit}</button>
+      <button type="submit" ${bind}>${icon("send")}${submit}</button>
     </form>`;
 }
 
@@ -201,9 +217,10 @@ function serve(req: ParsedRequest, res: ServerResponse, state: State) {
       const kind = id.endsWith("-ads") ? "ad" : ["image", "video", "chatgpt"].includes(id) ? "generate" :
         ["research", "seo", "aeo", "craigslist", "hackernews"].includes(id) ? "research" : id === "crm" ? "record" :
         ["press", "directory", "newswire"].includes(id) ? "submit" : "message";
-      return `<a href="/action/${id}/${kind}">${html(info.label)}</a>`;
+      const marks: Record<string, LabIcon> = { ad: "tag", generate: "image", research: "search", record: "list", submit: "upload", message: "send" };
+      return `<a href="/action/${id}/${kind}" title="${html(forms.get(kind)?.[0] ?? kind)}">${icon(marks[kind])}${html(info.label)}</a>`;
     });
-    return page(res, 200, `<h1>Channel lab</h1><a href="/inbox">Open inbox</a><nav>${navigation.join("")}</nav>`);
+    return page(res, 200, `<h1>Channel lab</h1><nav class="tiles" aria-label="Channels">${navigation.join("")}</nav>`);
   }
   const scope = req.query.scope ?? demoScope;
   if (!/^[a-f0-9]{64}$/.test(scope)) return outcome(res, "rejected", "Invalid scope", undefined, false, 400);

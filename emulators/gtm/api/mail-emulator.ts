@@ -1,6 +1,5 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { type Duplex, duplexPair } from "node:stream";
 import { Schema as S } from "effect";
 import { fingerprint } from "./shared.ts";
 import { mailbox, messageId } from "./mail-address.ts";
@@ -28,11 +27,6 @@ type MailEmulator = {
 
 const base = "/gmail/v1/users/me/";
 export const demoSender = "studio@field-notes.example";
-const connections = new WeakMap<object, () => Duplex>();
-
-export function emulatorConnection(transport: object): (() => Duplex) | undefined {
-  return connections.get(transport);
-}
 
 const decodeDraft = S.decodeUnknownSync(S.Struct({
   message: S.Struct({ raw: S.NonEmptyString, threadId: S.optionalKey(S.NonEmptyString) }),
@@ -208,32 +202,8 @@ export async function startMailEmulator(sender = demoSender, port = 0): Promise<
     server.closeAllConnections();
   });
   const state: MailEmulator = { origin: "", close, calls: [], drafts: [], messages: [] };
-  try {
-    server.listen(port, "127.0.0.1");
-    await once(server, "listening");
-  } catch (error) {
-    if (port !== 0 || !(error instanceof Error && "code" in error && error.code === "EPERM")) throw error;
-    const sessions = new Set<Duplex>();
-    state.origin = "http://127.0.0.1:0";
-    connections.set(state, () => {
-      if (!connections.has(state)) throw new Error("Closed mail rehearsal");
-      const [client, service] = duplexPair();
-      sessions.add(service);
-      service.once("close", () => {
-        sessions.delete(service);
-        client.destroy();
-      });
-      client.once("close", () => service.destroy());
-      server.emit("connection", service);
-      return client;
-    });
-    state.close = () => {
-      connections.delete(state);
-      for (const session of sessions) session.destroy();
-      return Promise.resolve();
-    };
-    return state;
-  }
+  server.listen(port, "127.0.0.1");
+  await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing rehearsal address");
   state.origin = "http://127.0.0.1:" + address.port;

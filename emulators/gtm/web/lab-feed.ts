@@ -1,5 +1,6 @@
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory, type Article, type Entry, type Site } from "./lab-catalog.ts";
+import { icon } from "./lab-icons.ts";
 
 const binding = `data-story="${html(labStory)}" data-quint="participate"`;
 export function selected(entries: Entry[], target: string, kind: "like" | "save") {
@@ -54,7 +55,7 @@ function toggle(site: Site, entries: Entry[], item: Article, kind: "like" | "sav
   const style = site.id === "instagram" ? "ig-icon-btn" : site.id === "facebook" ? "fb-action-btn" : "yt-action-btn";
   return `<form method="post" action="/${site.id}/review/${kind}">
     <input type="hidden" name="target" value="${id}"><input type="hidden" name="body" value="${verb}">
-    <button class="${style}" data-action="${kind}" data-post-id="${id}" aria-label="${verb}" aria-pressed="${selected(entries, item.id, kind)}" ${binding}>${verb}</button></form>`;
+    <button class="${style}" data-action="${kind}" data-post-id="${id}" aria-label="${verb}" title="${verb}" aria-pressed="${selected(entries, item.id, kind)}" ${binding}>${icon(kind === "like" ? "heart" : "bookmark")}${site.id === "facebook" ? verb : ""}</button></form>`;
 }
 
 function discussion(site: Site, item: Article, comments: readonly string[]) {
@@ -86,7 +87,7 @@ export function feedCard(site: Site, item: Article, detail: boolean, entries: En
   const byline = `<a href="${profile}" data-nav="${profile}" ${binding}>${author}</a>`;
   const like = toggle(site, entries, item, "like");
   const save = toggle(site, entries, item, "save");
-  const comment = `<a class="pill" data-action="focus-comment" data-post-id="${id}" href="${base}compose/comment?target=${encodeURIComponent(item.id)}" ${binding}>Comment</a>`;
+  const comment = `<a class="${site.id === "facebook" ? "pill" : "icon-btn"}" data-action="focus-comment" data-post-id="${id}" href="${base}compose/comment?target=${encodeURIComponent(item.id)}" aria-label="Comment" title="Comment" ${binding}>${icon("comment")}${site.id === "facebook" ? "Comment" : ""}</a>`;
   const comments = [...item.comments, ...replies];
   const text = html(item.body);
   const thread = detail ? discussion(site, item, comments) : "";

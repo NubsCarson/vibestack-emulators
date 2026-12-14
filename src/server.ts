@@ -44,7 +44,7 @@ async function fields(req: IncomingMessage, html: boolean, site: Site): Promise<
       : (site.id === "linkedin" || site.id === "x") && name === "toHandle" ? "item"
       : site.id === "gmail" && name === "subjectbox" ? "detail" : name
     if (!allowed.has(key) || Object.hasOwn(result, key) || !["string", "number", "boolean"].includes(typeof value))
-      throw new Refusal("Unexpected field. Use synthetic data only.")
+      throw new Refusal("Unexpected field.")
     if (String(value).length > 1600 || String(value).includes("\u0000")) throw new Refusal("Invalid field length.")
     result[key] = String(value)
   }
@@ -118,7 +118,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         if (path === "/api/catalog") return send(res, 200, catalog(available()))
         if (path.startsWith("/portal/") || path.startsWith("/marks/") || path.startsWith("/art/")) {
           const resource = portalAsset(path) ?? publicMark(path) ?? marketAsset(path)
-          if (!resource) throw new Refusal("Unknown local asset.",404)
+          if (!resource) throw new Refusal("Unknown asset.",404)
           if (path.startsWith("/marks/") || path.startsWith("/art/")) res.setHeader("Content-Security-Policy","default-src 'none'; sandbox")
           res.writeHead(200,{"Content-Type":resource.type})
           res.end(resource.body)
@@ -145,7 +145,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       const match = /^\/(?:sites\/([a-z]+)\/?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
       const html = !!match?.[1]
       const target = sites.find(s => s.id === (match?.[1] || match?.[2]))
-      if (!match || !target) throw new Refusal("Unknown simulation.", 404)
+      if (!match || !target) throw new Refusal("Unknown site.", 404)
       const payload = req.method === "POST" && match[3] !== "state" ? await fields(req, html, target) : undefined
       const site = scopedSite(target,restrictions.get(run))
       const key = site.id + ":" + run
@@ -165,7 +165,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       res.end()
     } catch (error) {
       if (error instanceof Refusal) return send(res, error.status, { error: error.message })
-      send(res, 500, { error: "Internal simulation error." })
+      send(res, 500, { error: "Internal error." })
     }
   })
   server.listen(port, "127.0.0.1")

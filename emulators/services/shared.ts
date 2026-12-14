@@ -30,22 +30,6 @@ interface ChatCompletionPayload {
   readonly extraHeaders?: Readonly<Record<string, string>>;
 }
 
-export function requestOrigin(req: ParsedRequest): string {
-  const proto = req.headers["x-forwarded-proto"]?.split(",")[0]?.trim() || "http";
-  return req.headers.host ? `${proto}://${req.headers.host}` : req.url.origin;
-}
-
-export function requestCorsHeaders(req: ParsedRequest): Record<string, string> {
-  const origin = req.headers.origin;
-  if (!origin) return {};
-  return {
-    "access-control-allow-origin": origin,
-    "access-control-allow-credentials": "true",
-    "access-control-expose-headers": "Retry-After, Content-Type, ETag, X-Vibestack-Namespace",
-    vary: "Origin",
-  };
-}
-
 export function formatEmulatedReply(reply: string, responseFormat: unknown): string {
   const formatType = asString(asRecord(responseFormat)?.type);
   if (formatType !== "json_object") return reply;
@@ -544,22 +528,4 @@ export function stripWavHeaderToPcm(wavBytes: Buffer, alignEven = false): Buffer
     return payload.subarray(0, payload.byteLength - 1);
   }
   return payload;
-}
-
-export async function readResponseJsonOrText(
-  response: Response,
-): Promise<{ readonly status: number; readonly ok: boolean; readonly data: unknown }> {
-  if (response.status === 204) {
-    return { status: 204, ok: true, data: null };
-  }
-  const text = await response.text();
-  let data: unknown = null;
-  if (text.trim() !== "") {
-    try {
-      data = JSON.parse(text) as unknown;
-    } catch {
-      data = text;
-    }
-  }
-  return { status: response.status, ok: response.ok, data };
 }

@@ -20,8 +20,6 @@ export interface MapsSeed { readonly places: readonly SeededPlace[]; readonly ad
 
 export interface MapsAnswer { readonly status: number; readonly type: string; readonly body: Uint8Array }
 
-export const qaHere: LatLng = { latitude: 38.9072, longitude: -77.0369 };
-
 const coffee = ["coffee", "cafe", "café", "espresso"];
 
 export const qaMaps: MapsSeed = {

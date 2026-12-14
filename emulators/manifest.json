@@ -132,7 +132,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ac6715f88bbab504c3707f8b05bbc0ebba5c4f91bb776e6b9a3fba214bddd38"
+      "contractHash": "8e58477ba94a3e5f8cf0ece7f5b2599dfb2e327b9146cc3e0f169f630af8fae1"
     },
     {
       "service": "google",
@@ -154,7 +154,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "edbbd316c95ca394b09db6b63c79d0311b13506aa67b36a65b6ff74d04e77316"
+      "contractHash": "773e57a4e8a81d382ddb47b6fd85b1a472687dc30c82f20599162f77b5172d98"
     },
     {
       "service": "grocery",
@@ -174,7 +174,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c3d5240139bf1b4b586af88bece831e6bd461992f2d2fba55ae89c9353ebc1e5"
+      "contractHash": "6e9c1352b1079250785dc1bc886a7582b405e6c47f09b145b8cbb9b459af1873"
     },
     {
       "service": "rides",
@@ -192,7 +192,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b288aee66f93931bbfe50c80088dec2d3705cc1cf612137719e23539dac4d8d8"
+      "contractHash": "5bbf2bc8ce583aeaca385eacfff2768fe08ca92d24c16b8220373b2c6fc48825"
     },
     {
       "service": "google-places",
@@ -210,7 +210,7 @@
       "notes": "POST /v1/places:searchText and GET /v1/places/{id} with X-Goog-Api-Key demo-only and an X-Goog-FieldMask. Synthetic places only.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "12ebb67998bcbd3743f34097361b0b04093623a00c7e2793206e64dcfb0125c9"
+      "contractHash": "61a5caecec7d1aa35e1564fc89b5d8030e83143ca0634abc29072cb2b685b437"
     },
     {
       "service": "cloudflare-ai",
@@ -229,7 +229,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0934addd90b8f383e71a35b52d67b0b30bea90f6ea50eb2ec094bf82a98aa0cf"
+      "contractHash": "24538438872db6a4063b6cc4e244f0b67695c6dbcc7e0c9ce5f381e8f4119b50"
     },
     {
       "service": "cartesia",
@@ -248,7 +248,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "874819ea3ace27b2401efa13671c8502bb171dba40156648e5f5d96c7757e7bd"
+      "contractHash": "37312b3bcc386405ba858be6dba489b9c05c2a520ca38cf07d48802ea41e38d0"
     },
     {
       "service": "openai",
@@ -267,7 +267,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9597f244aca5de43407396c830421ba92be7f48eb5a1ed0949ba834e423350fe"
+      "contractHash": "2bead0ca66c4294b6f856c789f739ad272b7fff58c5cacb9f88a72ce06671855"
     },
     {
       "service": "cerebras",
@@ -286,7 +286,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9cca9800446ec6604576d7637b7c81efc240f268bd9684e3fb1355baa24b5ede"
+      "contractHash": "22dc8b120e1f70506d6c6e91d1ae8ff67865e73d858ae9a98d3e40441aa1f5e4"
     },
     {
       "service": "jev",
@@ -304,7 +304,7 @@
       "notes": "Routing decision fixtures. POST /v1/systemone or the Clef path under /client/v4. Local script only.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "327133ad88130d8d66c3cd96e268258e6e2323b86e109677ec660f7d0efdbc45"
+      "contractHash": "ade6579dc19b7833bf38edca50c536ef30bdc935e7623c37dcc9d02594551481"
     },
     {
       "service": "slack",
@@ -323,7 +323,7 @@
       "notes": "Messaging and team fixtures. Use SLACK_API_URL with the demo-only marker. No OAuth, uploads or event delivery.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "67a02d90b4ca67fd84c0756bb4535e70b8dc5b7c98cf9ef0b0275394a5d07a81"
+      "contractHash": "b1ae39b735fa5bd7859218aeed4dafc7551a3a6a06b8cd28931f19669bb349e7"
     },
     {
       "service": "github",
@@ -346,7 +346,7 @@
       "notes": "Synthetic fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "72652b4ca565410e9d405089a19966cc131ed52ed34dca4824b0c1069153ac17"
+      "contractHash": "a93012c6840118461341e978c34bee11096733f5fe0bcfe86cc2abfeae39411b"
     },
     {
       "service": "githubusercontent",
@@ -369,7 +369,7 @@
       "notes": "Synthetic fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "72652b4ca565410e9d405089a19966cc131ed52ed34dca4824b0c1069153ac17"
+      "contractHash": "a93012c6840118461341e978c34bee11096733f5fe0bcfe86cc2abfeae39411b"
     },
     {
       "service": "orbio",
@@ -392,7 +392,7 @@
       "notes": "Synthetic fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "72652b4ca565410e9d405089a19966cc131ed52ed34dca4824b0c1069153ac17"
+      "contractHash": "a93012c6840118461341e978c34bee11096733f5fe0bcfe86cc2abfeae39411b"
     },
     {
       "service": "surplusintelligence",
@@ -415,7 +415,7 @@
       "notes": "Synthetic fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "72652b4ca565410e9d405089a19966cc131ed52ed34dca4824b0c1069153ac17"
+      "contractHash": "a93012c6840118461341e978c34bee11096733f5fe0bcfe86cc2abfeae39411b"
     },
     {
       "service": "radio",
@@ -456,7 +456,7 @@
       "notes": "GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "07b4a2e2e89b58deadd8d4030b8f36640792e0eca9052ede58e294247d2d215b"
+      "contractHash": "6bd3b0d655ac76d75db3db639384e09bc36b57b2bd82fad717c06379f417904e"
     },
     {
       "service": "connectivity-check",
@@ -497,7 +497,7 @@
       "notes": "GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "07b4a2e2e89b58deadd8d4030b8f36640792e0eca9052ede58e294247d2d215b"
+      "contractHash": "6bd3b0d655ac76d75db3db639384e09bc36b57b2bd82fad717c06379f417904e"
     },
     {
       "service": "redis-rest",
@@ -538,7 +538,7 @@
       "notes": "POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts or credentials.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "07b4a2e2e89b58deadd8d4030b8f36640792e0eca9052ede58e294247d2d215b"
+      "contractHash": "6bd3b0d655ac76d75db3db639384e09bc36b57b2bd82fad717c06379f417904e"
     },
     {
       "service": "open-meteo",
@@ -579,7 +579,7 @@
       "notes": "GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "07b4a2e2e89b58deadd8d4030b8f36640792e0eca9052ede58e294247d2d215b"
+      "contractHash": "6bd3b0d655ac76d75db3db639384e09bc36b57b2bd82fad717c06379f417904e"
     },
     {
       "service": "nominatim",
@@ -620,7 +620,7 @@
       "notes": "GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "07b4a2e2e89b58deadd8d4030b8f36640792e0eca9052ede58e294247d2d215b"
+      "contractHash": "6bd3b0d655ac76d75db3db639384e09bc36b57b2bd82fad717c06379f417904e"
     },
     {
       "service": "met",
@@ -661,7 +661,7 @@
       "notes": "GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "07b4a2e2e89b58deadd8d4030b8f36640792e0eca9052ede58e294247d2d215b"
+      "contractHash": "6bd3b0d655ac76d75db3db639384e09bc36b57b2bd82fad717c06379f417904e"
     },
     {
       "service": "google-maps",
@@ -702,7 +702,7 @@
       "notes": "Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "07b4a2e2e89b58deadd8d4030b8f36640792e0eca9052ede58e294247d2d215b"
+      "contractHash": "6bd3b0d655ac76d75db3db639384e09bc36b57b2bd82fad717c06379f417904e"
     },
     {
       "service": "discovery",
@@ -743,7 +743,7 @@
       "notes": "GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "07b4a2e2e89b58deadd8d4030b8f36640792e0eca9052ede58e294247d2d215b"
+      "contractHash": "6bd3b0d655ac76d75db3db639384e09bc36b57b2bd82fad717c06379f417904e"
     },
     {
       "service": "marketing",
@@ -793,6 +793,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -805,7 +806,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "apollo",
@@ -855,6 +856,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -867,7 +869,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "social",
@@ -917,6 +919,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -929,7 +932,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "boards",
@@ -979,6 +982,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -991,7 +995,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "community",
@@ -1041,6 +1045,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -1053,7 +1058,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "mail",
@@ -1103,6 +1108,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -1115,7 +1121,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "page-reels",
@@ -1165,6 +1171,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -1177,7 +1184,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "professional",
@@ -1227,6 +1234,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -1239,7 +1247,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "threads",
@@ -1289,6 +1297,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -1301,7 +1310,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     },
     {
       "service": "pinterest",
@@ -1351,6 +1360,7 @@
         "emulators/gtm/web/lab-catalog.ts",
         "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
+        "emulators/gtm/web/lab-icons.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
         "emulators/gtm/web/lab-reference.ts",
@@ -1363,7 +1373,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
+      "contractHash": "64d69e32c9aae23ddc02329ada582e92c96649ed74176de73ade0e7790124fda"
     }
   ]
 }

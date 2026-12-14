@@ -20,7 +20,7 @@ export const providers = {
   grocery: createGroceryEmulator,
   "google-places": createGooglePlacesEmulator,
   rides: (options: { host: string, port: number }) => createRideDispatchEmulator({
-    label: "Demo rides", tripPrefix:"ride", defaultProvider:"Uber"
+    label: "Rides", tripPrefix:"ride", defaultProvider:"Uber"
   }, options),
   cartesia: createCartesiaEmulator,
   openai: createOpenAiEmulator,

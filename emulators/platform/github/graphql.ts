@@ -307,7 +307,7 @@ function actor(account: Account | undefined | null): Obj | null {
 
 const fullName = (repo: Repository) => `${repo.owner.login}/${repo.name}`;
 
-function association(world: GitHubWorld, repo: Repository, account: Account): string {
+function association(repo: Repository, account: Account): string {
   if (repo.owner === account) return "OWNER";
   if (repo.owner.members.has(account.id)) return "MEMBER";
   if (repo.permissions.has(account.id)) return "COLLABORATOR";
@@ -420,7 +420,7 @@ const itemFields = {
   lastEditedAt: scalar<Item>("DateTime", () => null),
   editor: { type: "Actor", resolve: () => null },
   author: { type: "Actor", resolve: (item: Item) => actor(item.author) },
-  authorAssociation: scalar<Item>("CommentAuthorAssociation", (item, _args, ctx) => association(ctx.world, item.repository, item.author)),
+  authorAssociation: scalar<Item>("CommentAuthorAssociation", (item) => association(item.repository, item.author)),
   repository: { type: "Repository", resolve: (item: Item) => new Obj("Repository", item.repository) },
   labels: { type: "LabelConnection", resolve: (item: Item, args: Args) => connection("Label", item.labels.map((label) => new Obj("Label", { label, repo: item.repository })), args) },
   assignees: { type: "UserConnection", resolve: (item: Item, args: Args) => connection("User", item.assignees.map(actor), args) },
@@ -892,7 +892,7 @@ const types: Record<string, ObjectType> = {
       url: scalar("URI", ({ comment, item }) => `${github}/${fullName(item.repository)}/${item.kind === "pull" ? "pull" : "issues"}/${item.number}#issuecomment-${comment.id}`),
       author: { type: "Actor", resolve: ({ comment }) => actor(comment.author) },
       editor: { type: "Actor", resolve: () => null },
-      authorAssociation: scalar("CommentAuthorAssociation", ({ comment, item }, _args, ctx) => association(ctx.world, item.repository, comment.author)),
+      authorAssociation: scalar("CommentAuthorAssociation", ({ comment, item }) => association(item.repository, comment.author)),
     }),
   },
   PullRequestReview: {
@@ -908,7 +908,7 @@ const types: Record<string, ObjectType> = {
       updatedAt: scalar("DateTime", ({ review }) => review.submittedAt),
       url: scalar("URI", ({ review, pull }) => `${github}/${fullName(pull.repository)}/pull/${pull.number}#pullrequestreview-${review.id}`),
       author: { type: "Actor", resolve: ({ review }) => actor(review.author) },
-      authorAssociation: scalar("CommentAuthorAssociation", ({ review, pull }, _args, ctx) => association(ctx.world, pull.repository, review.author)),
+      authorAssociation: scalar("CommentAuthorAssociation", ({ review, pull }) => association(pull.repository, review.author)),
       commit: { type: "Commit", resolve: ({ review, pull }) => commitObj(pull.repository, review.commitId) },
       comments: { type: "PullRequestReviewCommentConnection", resolve: ({ review, pull }, args) => connection("PullRequestReviewComment", pull.reviewComments.filter((comment) => comment.reviewId === review.id).map((comment) => new Obj("PullRequestReviewComment", { comment, pull })), args) },
     }),
@@ -925,7 +925,7 @@ const types: Record<string, ObjectType> = {
       updatedAt: scalar("DateTime", ({ comment }) => comment.updatedAt),
       url: scalar("URI", ({ comment, pull }) => `${github}/${fullName(pull.repository)}/pull/${pull.number}#discussion_r${comment.id}`),
       author: { type: "Actor", resolve: ({ comment }) => actor(comment.author) },
-      authorAssociation: scalar("CommentAuthorAssociation", ({ comment, pull }, _args, ctx) => association(ctx.world, pull.repository, comment.author)),
+      authorAssociation: scalar("CommentAuthorAssociation", ({ comment, pull }) => association(pull.repository, comment.author)),
     }),
   },
   PullRequestReviewThread: {

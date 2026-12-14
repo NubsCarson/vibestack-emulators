@@ -263,8 +263,8 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
     represent: {
       user: (login) => userJson(authority, world.account(login), true),
       repository: (fullName) => repositoryJson(authority, world.repo(fullName)),
-      issue: (fullName, number) => issueJson(authority, world, world.item(fullName, number)),
-      pull: (fullName, number) => pullJson(authority, world, world.pull(fullName, number)),
+      issue: (fullName, number) => issueJson(authority, world.item(fullName, number)),
+      pull: (fullName, number) => pullJson(authority, world.pull(fullName, number)),
       installation: (id) => installationJson(authority, required(world.installation(id), `installation ${id}`)),
     },
     failNext: (match, scriptedFailure) => {

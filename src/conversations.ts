@@ -1,4 +1,6 @@
 import type { Item, Site } from "./catalog.ts"
+import { avatar } from "./social.ts"
+import { glyph, icon, tip, withIcon } from "./ui.ts"
 import { handle, latest, mailAddress, marked, recipients, type Workspace } from "./workspace.ts"
 
 type Controls = {
@@ -11,20 +13,22 @@ type Controls = {
 export function conversations(site: Site, s: Workspace["state"], {esc,form,button}: Controls) {
   const professional = site.id === "linkedin" || site.id === "x"
   const number = (row: Item) => site.messages.findIndex(m => m.id === row.id) + 1
+  const send = (control: string, label: string) => control.replace(">" + esc(label) + "</button>",() =>
+    ` class="send"${tip(label)}>${icon("send")}</button>`)
 
   // spec/index.md, "Story: Participate on a site"
   function star(row: Item) {
     const active = marked(s,row.id,"star")
     const label = (active ? "Unstar " : "Star ") + row.title
-    const symbol = active ? "★" : "☆"
-    const control = button(active ? "unstar" : "star",symbol,row.id)
-    if (!control) return `<span aria-label="${active ? "Starred" : "Not starred"}">${symbol}</span>`
-    return control.replace("<button ", () => `<button class="email-star${active ? " starred" : ""}" data-email-id="${number(row)}" data-testid="email-star-${number(row)}" aria-pressed="${active}" aria-label="${esc(label)}" `)
+    const control = button(active ? "unstar" : "star",label,row.id)
+    if (!control) return glyph("star",active ? "Starred" : "Not starred")
+    return control.replace("<button ", () => `<button class="email-star${active ? " starred" : ""}" data-email-id="${number(row)}" data-testid="email-star-${number(row)}" aria-pressed="${active}"${tip(label)} `)
+      .replace(">" + esc(label) + "</button>",() => `>${icon("star",active)}</button>`)
   }
 
   function mailbox(rows: Item[], empty: string) {
     return `<section class="mailbox" aria-label="Message list">
-      <div class="mailbar">${rows.length} messages</div>
+      ${rows.length ? `<div class="mailbar" title="Messages">1–${rows.length} of ${rows.length}</div>` : ""}
       <div class="scroll"><table class="F cf zt" role="grid" id="results" aria-label="Messages"><tbody class="email-list">
       ${rows.map(r => {
         const read = !!latest(s,r.id,"readMessage")
@@ -35,7 +39,7 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
           <td class="apU" role="gridcell">${star(r)}</td>
           <td class="yX xY email-sender" role="gridcell"><div class="yW"><span class="bA4" email="${esc(mailAddress(r.author))}">${esc(r.author)}</span></div></td>
           <td class="xY a4W" role="gridcell"><div class="xS"><div class="xT"><div class="y6 email-content">${open}</div></div></div></td>
-          <td class="xW" role="gridcell">${read ? "Read" : "Unread"}${latest(s,r.id,"archive") ? " · Archived" : ""}</td>
+          <td class="xW" role="gridcell">${read ? "" : `<i class="dot" role="img"${tip("Unread")}></i>`}${latest(s,r.id,"archive") ? glyph("archive","Archived") : ""}</td>
         </tr>`
       }).join("")}</tbody></table></div>${rows.length ? "" : empty}</section>`
   }
@@ -66,18 +70,18 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
     const editor = `<input name="subjectbox" id="composeSubject" data-testid="compose-subject" placeholder="Subject" aria-label="Subject" maxlength="160" required>
       <div id="composeBody" data-testid="compose-body" role="textbox" contenteditable="true" aria-label="Message Body" aria-multiline="true"></div><input type="hidden" name="text" value="">`
     return `<article class="compose compose-modal" data-testid="compose-modal" role="dialog" aria-label="New Message"><h2 class="compose-header">New Message</h2>
-      ${form("writeMessage","Send",address + editor,"stack")}
-      <p class="note">Choose a local recipient. Type a new name or address to replace the selection.</p>${form("messages","Discard draft")}</article>`
+      ${form("writeMessage","Send",address + editor,"stack")}${form("messages","Discard draft").replace(">Discard draft</button>",() => ` class="icon-btn"${tip("Discard draft")}>${icon("trash")}</button>`)}</article>`
   }
 
   function direct() {
     if (!professional || !site.actions.includes("writeMessage")) return ""
     const linkedin = site.id === "linkedin"
+    const label = linkedin ? "Send Message" : "Send DM"
     const choices = recipients(site).map(name => `<option value="${esc(handle(name))}" label="${esc(name)}"></option>`)
-    const fields = `<label>${linkedin ? "Recipient handle" : "To handle"}<input name="toHandle" list="handles" autocomplete="off" placeholder="maya_chen" required></label>
+    const fields = `<label class="chat-to">${icon("user")}<input name="toHandle" list="handles" autocomplete="off" placeholder="maya_chen" required aria-label="${linkedin ? "Recipient handle" : "To handle"}"></label>
       <datalist id="handles">${choices.join("")}</datalist>
-      <label>Message<textarea name="text" rows="3" maxlength="1500" required></textarea></label>`
-    return form("writeMessage",linkedin ? "Send Message" : "Send DM",fields,"stack panel")
+      <textarea name="text" rows="1" maxlength="1500" required aria-label="Message" placeholder="Message"></textarea>`
+    return send(form("writeMessage",label,fields,"chat-reply chat-direct"),label)
       .replace("<form ",`<form aria-label="${linkedin ? "Compose message" : "Send DM"}" `)
   }
 
@@ -86,7 +90,32 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
       ? [`<article${professional ? ` data-dm-id="sent-${i}"` : ""}><strong>To ${esc(e.target)}</strong>${e.detail ? `<h3>${esc(e.detail)}</h3>` : ""}<p>${esc(e.text)}</p></article>`] : [])
     const receipt = site.id === "gmail" && s.history.at(-1)?.kind === "writeMessage"
       ? `<div id="toast-host"><div class="toast" role="alert" data-sent-toast="1" data-sent-thread-id="sent-${s.history.length-1}">Message sent</div></div>` : ""
-    return `${receipt}<section aria-label="${site.id === "x" ? "DM history" : "Sent messages"}"><h2>Sent</h2>${history.reverse().join("") || "<p>No sent messages.</p>"}</section>`
+    const section = history.length ? `<section aria-label="${site.id === "x" ? "DM history" : "Sent messages"}" class="sent"><h2>${icon("send")}Sent</h2>${history.reverse().join("")}</section>` : ""
+    return receipt + section
   }
-  return {mailbox,mailThread,draft,direct,sent}
+
+  function inbox() {
+    const rows = site.messages.map(row => {
+      const unread = !latest(s,row.id,"readMessage")
+      return `<li class="chat-item${unread ? " unread" : ""}">${avatar(row.author)}<div><strong>${esc(row.author)}</strong>${button("readMessage",row.title,row.id)}
+        <small>${esc(row.body)}</small></div>${unread ? `<i class="dot" role="img"${tip("Unread")}></i>` : ""}</li>`
+    })
+    return `<section class="chats" aria-label="Conversations"><h2>Messages</h2><ul class="chat-list">${rows.join("")}</ul>${direct()}</section>${sent()}`
+  }
+
+  function conversation(row: Item, sender: string) {
+    const replies = s.history.filter(e => e.kind === "reply" && e.target === row.id)
+    const field = `<textarea name="text" aria-label="Your reply" placeholder="Message" required maxlength="1500" rows="1"></textarea>`
+    return `<article class="chat-thread"><header>${avatar(row.author)}<div><h2>${esc(row.title)}</h2>${sender}</div></header>
+      <div class="bubbles"><p class="in">${esc(row.body)}</p>${replies.map(e => `<p class="out">${esc(e.text)}</p>`).join("")}</div>
+      ${send(form("reply","Reply",field,"chat-reply"),"Reply")}</article>`
+  }
+
+  function newMessage(options: string[]) {
+    const fields = `<label class="chat-to">${icon("user")}<select name="item" aria-label="To" required>${options.map(name => `<option>${esc(name)}</option>`).join("")}</select></label>
+      <input name="detail" aria-label="Subject" placeholder="Subject" maxlength="160">
+      <textarea name="text" aria-label="Message" placeholder="Message" required maxlength="1500" rows="4"></textarea>`
+    return `<article class="chat-compose"><h2>New message</h2>${withIcon(form("writeMessage","Send",fields,"stack"),"Send","send")}</article>`
+  }
+  return {mailbox,mailThread,draft,direct,sent,inbox,conversation,newMessage}
 }

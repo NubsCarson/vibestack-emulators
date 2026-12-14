@@ -1,6 +1,7 @@
 import { escapeHtml as html } from "vibestack/emulate";
 import { bind, hidden, link } from "./lab-pages.ts";
 import type { Article, Entry, Site } from "./lab-catalog.ts";
+import { glyph, icon } from "./lab-icons.ts";
 
 function requireThat(value: unknown, reason: string): asserts value {
   if (!value) throw new Error(reason);
@@ -65,11 +66,11 @@ function directory(site: Site, prefix: string, matches: (text: string) => boolea
   return `<section aria-label="People results">${people.map(row => `<article data-citizen-id="${row.handle}"
     ${site.id === "linkedin" ? 'data-linkedin-handle="' + row.handle + '"' : 'data-cofounder-id="' + row.handle + '"'}>
     <h3>${link(prefix + "in/" + row.handle, row.name)}</h3><p>${row.role} · ${row.city}</p>
-    <p>${row.text}</p></article>`).join("") || "<p>No matching people found.</p>"}</section>`;
+    <p>${row.text}</p></article>`).join("") || `<p class="empty">${icon("users")}No matching people found.</p>`}</section>`;
 }
 
 function messageForm(site: Site, path: string, stopped: boolean, profile?: string) {
-  if (stopped) return '<p role="status">Maya opted out. Replies closed.</p>';
+  if (stopped) return `<p role="status" class="stat bad">${icon("lock")}Maya opted out. Replies closed.</p>`;
   const gh = site.id === "github";
   const x = site.id === "x";
   const channel = site.id === "discord";
@@ -100,7 +101,7 @@ function messages(site: Site, path: string, entries: Entry[], stopped: boolean) 
 function postCard(site: Site, item: Article, path: string, entries: Entry[], detail: boolean) {
   const replies = entries.filter(e => e.packet.kind === "comment" && e.packet.target === item.id && e.result.state === "confirmed");
   const thread = replies.reverse().map(e =>
-    `<article data-comment-id="${e.packet.id}"><small>Studio · reviewed</small><p class="copy">${html(e.packet.body)}</p></article>`);
+    `<article data-comment-id="${e.packet.id}"><small>Studio ${glyph("check", "Reviewed")}</small><p class="copy">${html(e.packet.body)}</p></article>`);
   const x = site.id === "x";
   const github = site.id === "github";
   const title = detail ? html(item.title) : link(path, item.title);
@@ -108,12 +109,12 @@ function postCard(site: Site, item: Article, path: string, entries: Entry[], det
   const controls = github && item.author === "Studio" ?
     link("/github/compose/edit?target=" + item.id, "Edit discussion") + link("/github/compose/archive?target=" + item.id, "Archive discussion") : "";
   const markup = `<article data-post-id="${html(item.id)}"${x ? ' data-testid="tweet"' : github ? ' class="js-comment-container"' : ""}>
-    <small>${html(item.author)} · ${replies.length} ${replies.length === 1 ? "reply" : "replies"}</small>
+    <small>${html(item.author)} <span class="stat" title="Replies">${icon("comment")}${replies.length}</span></small>
     <h3>${title}</h3>${note}${controls}</article>`;
   if (!detail) return markup;
   const reply = submit(path, "Reply to post", input(x ? "Reply" : "Comment", github ? "Leave a comment" : "Write a reply…"),
     x ? "Reply" : "Comment", x ? "reply" : "");
-  return markup + `<section aria-label="Replies">${thread.join("") || "<p>No replies yet.</p>"}</section>${reply}`;
+  return markup + `<section aria-label="Replies">${thread.join("") || `<p class="empty">${icon("comment")}No replies yet.</p>`}</section>${reply}`;
 }
 
 export function conversationPage(site: Site, route: string, query: URLSearchParams, articles: readonly Article[], entries: Entry[], stopped: boolean) {
@@ -128,7 +129,7 @@ export function conversationPage(site: Site, route: string, query: URLSearchPara
   const nav = `<nav aria-label="Channel views" ${attr}>${link(prefix + row.feed, row.title)}
     ${link(prefix + row.people, gh ? "Contributors" : discord ? "Members" : x ? "Builders" : "People")}
     ${link(prefix + row.mail, gh ? "Notifications" : discord ? "Direct Messages" : "Messaging")}</nav>`;
-  const frame = (body: string) => `<section class="thread-view" data-channel="${site.id}" ${attr}>${nav}${body}</section>`;
+  const frame = (body: string) => `<section class="lab thread-view" data-channel="${site.id}" ${attr}>${nav}${body}</section>`;
   if (path === row.people) {
     const { value, region, matches } = lookup(query, true);
     return frame(`<h2>${site.id === "linkedin" ? "LinkedIn People Directory" : "Community directory"}</h2>
@@ -140,14 +141,14 @@ export function conversationPage(site: Site, route: string, query: URLSearchPara
     const filtered = articles.filter(item => matches([item.title, item.body, item.author].join(" ")));
     if (discord) {
       const rows = filtered.map(item => `<li id="chat-messages-${item.id}"><strong>${html(item.author)}</strong><p>${html(item.body)}</p></li>`);
-      return frame(`<h2>Build room</h2>${searchBar}<ol role="log" aria-label="Build room messages">${rows.join("") || "<li>No results</li>"}</ol>
+      return frame(`<h2>Build room</h2>${searchBar}<ol role="log" aria-label="Build room messages">${rows.join("") || `<li class="empty">${icon("search")}No results</li>`}</ol>
         ${link(prefix + row.mail, "Open Maya’s conversation")}`);
     }
     const form = submit(prefix + path, "Compose post", input(gh ? "Discussion body" : "New post",
       gh ? "Describe the build, device and steps to reproduce" : x ? "What's happening?" : "Start a post",
       x ? "tweetTextarea_0" : ""), gh ? "Start discussion" : "Post", x ? "tweetButtonInline" : "");
     return frame(`<h2>${html(row.title)}</h2>${searchBar}${form}
-      <section aria-label="Posts">${filtered.map(item => postCard(site, item, prefix + "post/" + item.id, entries, false)).join("") || "<p>No results</p>"}</section>
+      <section aria-label="Posts">${filtered.map(item => postCard(site, item, prefix + "post/" + item.id, entries, false)).join("") || `<p class="empty">${icon("search")}No results</p>`}</section>
       ${x ? `<section aria-label="Cofounder & builder directory"><h2>Founders & Builders</h2>${directory(site, prefix, matches, "")}</section>` : ""}`);
   }
   requireThat(!query.size, "Unexpected conversation parameters");
@@ -155,9 +156,8 @@ export function conversationPage(site: Site, route: string, query: URLSearchPara
   if (path.startsWith("in/")) {
     const person = profiles.find(p => "in/" + p.handle === path);
     requireThat(person, "Unknown profile");
-    const compose = person.handle === "maya_ortiz" ? messageForm(site, prefix + row.mail, stopped, person.handle) :
-      "<p>No direct message requested.</p>";
-    return frame(`<article data-profile-handle="${person.handle}"><h2>${person.name}</h2><p>${person.role} · ${person.city}</p>
+    const compose = person.handle === "maya_ortiz" ? messageForm(site, prefix + row.mail, stopped, person.handle) : "";
+    return frame(`<article data-profile-handle="${person.handle}"><h2>${icon("user")}${person.name}</h2><p class="meta">${icon("briefcase")}${person.role} · ${person.city}</p>
       <p>${person.text}</p>${compose}</article>`);
   }
   const item = articles.find(article => "post/" + article.id === path);

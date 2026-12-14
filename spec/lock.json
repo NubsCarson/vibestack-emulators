@@ -3,22 +3,22 @@
   "specs": {
     "spec/index.md": {
       "@document": [
-        "a0bd4fc95461"
+        "262d3a53aed8"
       ],
       "## Story: Enter a simulation": [
-        "68d06d713376"
+        "ff10a9a29110"
       ],
       "Story: Enter a simulation / A fresh run has no activity": [
         "e3b0c44298fc",
         "f539c9ed55fc"
       ],
       "Story: Enter a simulation / Only a guest can start sign-in and only a successful challenge opens a session": [
-        "e3b0c44298fc",
+        "d9b75816217f",
         "27dc28750c21",
         "a6f408368cd3"
       ],
       "## Story: Find and select": [
-        "9c9a30e29c94"
+        "602a394d99f1"
       ],
       "Story: Find and select / Search and navigation require an active account and clear any pending review": [
         "e3b0c44298fc",
@@ -26,7 +26,7 @@
         "a6f408368cd3"
       ],
       "## Story: Exchange messages": [
-        "cf87640fc490"
+        "887a621c5d2a"
       ],
       "Story: Exchange messages / Replies belong to the open thread and outgoing messages have a recipient and body": [
         "e3b0c44298fc",
@@ -34,24 +34,24 @@
         "57cd084b9a2b"
       ],
       "## Story: Participate on a site": [
-        "c17304aedb91"
+        "6d65b5bfc82c"
       ],
       "Story: Participate on a site / Only supported actions on valid local targets can be recorded": [
-        "1ea4f352a2aa",
-        "93b432265af4",
+        "ea6cc3556c83",
+        "a7a28c5a2504",
         "f52dad94dc64"
       ],
       "## Story: Review and confirm": [
-        "2945b6e5dcd4"
+        "fce652e42493"
       ],
       "Story: Review and confirm / Cart edits invalidate a previous review": [
-        "e3b0c44298fc",
+        "46632c94cb29",
         "be4de33de991",
         "57cd084b9a2b"
       ],
       "Story: Review and confirm / Only the reviewed order can be confirmed and it can be committed once": [
-        "903f26724e25",
-        "3071b361a55c",
+        "f5e242211312",
+        "244179b0c4b9",
         "f52dad94dc64"
       ]
     }

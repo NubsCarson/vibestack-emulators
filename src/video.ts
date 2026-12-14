@@ -1,6 +1,7 @@
 import type { Item, Site } from "./catalog.ts"
 import { handle, marked, playing, type Workspace } from "./workspace.ts"
 import { graphic } from "./search.ts"
+import { icon, tip, type IconName } from "./ui.ts"
 
 type VideoControls = {
   esc(value: string): string
@@ -18,20 +19,6 @@ type VideoControls = {
   post: string, all: Item[], matches: Item[], query: string, search: string, nav: string
 }
 
-const icons = {
-  menu:"M3 5h18M3 12h18M3 19h18",
-  home:"M3 10 12 3l9 7v11h-6v-7H9v7H3z",
-  explore:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM15.5 8.5l-2 5-5 2 2-5Z",
-  following:"M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 21a7 6 0 0 1 14 0m-1-10 2 2 5-6",
-  upload:"M4 4h16v16H4zM7 12h10M12 7v10",
-  saved:"M5 3h14v18l-7-5-7 5Z",
-  messages:"M3 5h18v13H8l-5 4ZM3 6l9 7 9-7",
-  search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6",
-  fullscreen:"M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5"
-}
-const icon = (key: keyof typeof icons) =>
-  `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[key]}"/></svg>`
-
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Participate on a site"
 // spec/index.md, "Story: Exchange messages"
@@ -39,7 +26,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   const { all, matches, esc, button, form, localControl, toggle, hidden, thumbnail, person, search, nav } = c
   const short = site.id === "tiktok"
   const selected = all.find(r => r.id === s.selected)
-  const fallback = "<p>No matches. Try another search.</p>"
+  const fallback = `<p class="empty">${icon("search")}No matches</p>`
   const active = (r: Item,k: string) => marked(s,k === "follow" ? r.author : r.id,k)
   const attributes = (r: Item) => ["follow","like","save"].map(k => `data-${k}="${active(r,k)}"`).join(" ")
   const avatar = (r: Item) => `<span aria-hidden="true" class="clip-avatar clip-${handle(esc(r.author))}">${esc(r.author[0])}</span>`
@@ -72,7 +59,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const title = esc(row.title)
     const holder = button("selectItem",row.title,row.id)
       .replace("<form ",`<form id="${id}" `).replace('<button type="submit"',() => `<button type="submit" aria-label="${title}" title="${title}"`)
-      .replace(">" + title + "</button>",'>▶</button>')
+      .replace(">" + title + "</button>",() => `>${icon("play")}</button>`)
     const thumb = anchor("selectItem",id,'id="thumbnail" class="yt-simple-endpoint inline-block style-scope ytd-thumbnail" tabindex="-1"',row.title,
       `<yt-image class="style-scope ytd-thumbnail">${poster(row)}</yt-image>
         <ytd-thumbnail-overlay-time-status-renderer class="ytdThumbnailOverlayTimeStatusRendererHost style-scope ytd-thumbnail"><span class="ytBadgeShapeText">0:15</span></ytd-thumbnail-overlay-time-status-renderer>`)
@@ -83,9 +70,13 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <div class="text-wrapper style-scope ytd-video-renderer">
           <div id="meta" class="style-scope ytd-video-renderer">
             <div id="title-wrapper" class="style-scope ytd-video-renderer"><h3 class="title-and-badge style-scope ytd-video-renderer">${heading}</h3></div>
-            <ytd-video-meta-block class="style-scope ytd-video-renderer"><div id="metadata" class="style-scope ytd-video-meta-block"><div id="metadata-line" class="style-scope ytd-video-meta-block">${s.history.filter(e => e.target === row.id && e.kind === "play").length} views · 15 sec</div></div></ytd-video-meta-block>
+            <ytd-video-meta-block class="style-scope ytd-video-renderer"><div id="metadata" class="style-scope ytd-video-meta-block"><div id="metadata-line" class="style-scope ytd-video-meta-block">${views(row)} · 15 sec</div></div></ytd-video-meta-block>
           </div><div id="channel-info" class="style-scope ytd-video-renderer">${avatar(row)}<ytd-channel-name id="channel-name" class="long-byline style-scope ytd-video-renderer">${person(row)}</ytd-channel-name></div>
           <p class="metadata-snippet-text style-scope ytd-video-renderer">${esc(row.body)}</p></div></div></ytd-video-renderer>`
+  }
+  function views(row: Item) {
+    const count = s.history.filter(e => e.target === row.id && e.kind === "play").length
+    return count + (count === 1 ? " view" : " views")
   }
   function films(rows: Item[]) {
     return `<ytd-two-column-search-results-renderer class="style-scope ytd-search"><ytd-section-list-renderer id="primary" class="style-scope ytd-two-column-search-results-renderer">
@@ -99,7 +90,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       <select aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
     ` : ""
     const tools = `<div class="video-tools">${timeline}
-      <button type="button" aria-label="Full screen" data-full>${icon("fullscreen")}<span>Full screen</span></button>
+      <button type="button"${tip("Full screen")} data-full>${icon("fullscreen")}</button>
     </div>`
     const stage = short ? `<div id="player" class="html5-video-player" data-playing="${now}">${now ? "" : poster(row)}${c.media(row)}${now ? tools : ""}</div>` : ""
     const reactions = c.socialTools(row).replace('<textarea name="text"',short ? '<textarea data-e2e="comment-input" name="text"' : '<textarea id="contenteditable-root" name="text"')
@@ -123,18 +114,18 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         </ytd-subscribe-button-renderer>
       </div></div>`
     const label = now ? "Pause" : "Play"
-    const glyph = now ? '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="white" d="M5 3h5v18H5Zm9 0h5v18h-5Z"/></svg>' : graphic("youtube-play")
+    const glyph = now ? icon("pause") : graphic("youtube-play")
     const play = localControl(now ? "pause" : "play",label)
       .replace('<button type="submit"',`<button type="submit" form="yt-operation" class="ytp-play-button ytp-button" aria-label="${label} (k)" title="${label} (k)"`)
       .replace(">" + label + "</button>",() => `>${glyph}<span class="only-at">${label}</span></button>`)
     const media = c.media(row).replace("<form ",'<form hidden id="yt-operation" ')
-      .replace(localControl(now ? "pause" : "play",label),"")
+      .replace(/<button[^>]*>[^]*?<\/button>/,"")
       .replace("<video ", '<video class="video-stream html5-main-video" tabindex="-1" ')
     const bar = `<div class="ytp-chrome-bottom"><div class="ytp-chrome-controls">
       <div class="ytp-left-controls">${play}</div>
       ${timeline.replace("<span data-elapsed>",'<span class="ytp-time-current" data-elapsed>')}
       <div class="ytp-right-controls"><div class="ytp-right-controls-right">
-        <button type="button" class="ytp-fullscreen-button ytp-button" aria-label="Full screen (f)" title="Full screen (f)" data-full>${graphic("youtube-full")}<span>Full screen</span></button>
+        <button type="button" class="ytp-fullscreen-button ytp-button" aria-label="Full screen (f)" title="Full screen (f)" data-full>${graphic("youtube-full")}</button>
       </div></div>
     </div></div>`
     const player = `<div id="movie_player" class="html5-video-player" tabindex="-1" aria-label="YouTube Video Player" data-playing="${now}">${now ? "" : poster(row)}${media}${bar}</div>`
@@ -186,8 +177,8 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <yt-tab-shape role="tab" tabindex="-1" aria-selected="false" data-filter="like">Liked</yt-tab-shape></tp-yt-paper-tabs>
       </div></div></tp-yt-app-toolbar></div></tp-yt-app-header></div></tp-yt-app-header-layout></ytd-tabbed-page-header></div>${films(videos)}</ytd-browse>`
   }
-  const composer = c.post ? `<div id="video-post"><h2>Create a post</h2>${c.post}</div>` : ""
-  const empty = '<p hidden data-filter-empty>No videos in this collection yet.</p>'
+  const composer = c.post ? `<section id="video-post" aria-label="Create a post">${c.post}</section>` : ""
+  const empty = `<p hidden data-filter-empty class="empty">${icon("video")}No videos</p>`
   function panel() {
     if (s.view === "profile" && selected) return profile(selected) + empty
     if (s.view === "item" && selected) return watch(selected)
@@ -195,8 +186,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     if (short) return `${c.shortcuts()}${c.query}${gallery(matches)}${empty}${composer}`
     const filters = [["all","All"],["follow","Subscriptions"],["save","Watch later"],["like","Liked videos"]].map(([key,label]) =>
       `<yt-chip-cloud-chip-renderer class="style-scope yt-chip-cloud-renderer"><button type="button" data-filter="${key}" aria-pressed="${key === "all"}">${label}</button></yt-chip-cloud-chip-renderer>`).join("")
-    const prompt = !s.query && !s.history.length ? '<div class="yt-try"><h2>Try searching to get started</h2><p>Start watching videos to help us build a feed of videos you’ll love.</p></div>' : ""
-    return `<ytd-search><div id="container" class="style-scope ytd-search">${prompt}
+    return `<ytd-search><div id="container" class="style-scope ytd-search">
       <yt-chip-cloud-renderer class="style-scope ytd-search-header-renderer">${filters}${c.query}</yt-chip-cloud-renderer>
       ${films(matches)}${empty}${composer}</div></ytd-search>`
   }
@@ -204,20 +194,18 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     'id="logo" class="yt-simple-endpoint style-scope ytd-topbar-logo-renderer" title="YouTube Home" aria-label="YouTube Home"', "Home",
   short ? '<span aria-hidden="true">▶</span>TikTok' : `<ytd-logo class="style-scope ytd-topbar-logo-renderer"><yt-icon id="logo-icon" class="style-scope ytd-logo">${graphic("youtube")}</yt-icon></ytd-logo>`)
   const back = form("search","Home",hidden("q","")).replace("<form ",'<form id="video-home" hidden ')
-  const create = s.view === "home" && composer ? `<a href="#video-post" data-post>${icon("upload")}${short ? "Upload" : "Create"}</a>` : ""
+  const create = s.view === "home" && composer ? `<a href="#video-post" data-post>${icon(short ? "upload" : "plus")}${short ? "Upload" : "Create"}</a>` : ""
   if (short) {
-    const tab = (filter: string,key: keyof typeof icons,label: string) =>
+    const tab = (filter: string,key: IconName,label: string) =>
       `<button type="button" data-filter="${filter}" aria-pressed="${filter === "all"}">${icon(key)}${label}</button>`
-    const tabs = s.view === "home" ? tab("all","explore","Explore") + tab("follow","following","Following") + tab("save","saved","Saved") : ""
+    const tabs = s.view === "home" ? tab("all","explore","Explore") + tab("follow","users","Following") + tab("save","bookmark","Saved") : ""
     const rail = nav.replace('<button type="button" role="searchbox"', '<button class="TUXButton TUXButton--capsule TUXButton--medium TUXButton--secondary css-1p0b3zq-7937d88b--StyledTUXSearchButton eymxom411" type="button" role="searchbox"')
       .replace('data-focus="search">Search',() => `data-focus="search">${icon("search")}Search`)
-      .replace(">Home</button>",() => `>${icon("home")}Home</button>`)
-      .replace(">Messages</button>",() => `>${icon("messages")}Messages</button>`)
       .replace("</form>",() => "</form>" + tabs + create)
     return `<div class="short-app"><div class="tt-main">${search}${panel()}</div>
       <div class="tt-rail">${destination}${back}${rail}</div></div>`
   }
-  const logo = `<div id="start"><button aria-label="Guide" type="button" aria-expanded="false" data-video-guide>${icon("menu")}<span>Guide</span></button>
+  const logo = `<div id="start"><button${tip("Guide")} type="button" aria-expanded="false" data-video-guide>${icon("menu")}</button>
     <ytd-topbar-logo-renderer id="logo" class="style-scope ytd-masthead">${destination}</ytd-topbar-logo-renderer>${back}</div>`
   const bar = search.replace('<ytd-masthead role="banner">',() => `<ytd-masthead role="banner"><div id="container" class="style-scope ytd-masthead">${logo}`)
     .replace("</ytd-masthead>",() => `<div id="end">${create}${nav}</div></div></ytd-masthead>`)

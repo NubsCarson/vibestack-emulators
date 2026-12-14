@@ -137,7 +137,7 @@ export function discoverEvents(method:string, url:URL, body:Record<string,unknow
     if (!event || event.site !== "partiful") return jsonResponse({ error:"event_not_found" },404)
     const title = escapeXml(event.title)
     const schema = JSON.stringify(eventToJsonLd(event)).replaceAll("<","\\u003c")
-    const page = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title><main><p>Local demo event</p><h1>${title}</h1><p>${escapeXml(event.description)}</p><time>${new Date(event.startsAtMs).toISOString()}</time><p>${escapeXml(event.venueName)}</p></main><script type="application/ld+json">${schema}</script></html>`
+    const page = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title><main><h1>${title}</h1><p>${escapeXml(event.description)}</p><time>${new Date(event.startsAtMs).toISOString()}</time><p>${escapeXml(event.venueName)}</p></main><script type="application/ld+json">${schema}</script></html>`
     return new Response(page,{headers:{"content-type":"text/html; charset=utf-8"}})
   }
   return null

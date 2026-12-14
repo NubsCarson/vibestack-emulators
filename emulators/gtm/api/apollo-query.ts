@@ -52,12 +52,3 @@ export function apolloFilters(query: unknown) {
   if (criteria.q_keywords && !safeTerm(criteria.q_keywords)) throw invalid();
   return { ...criteria, page, per_page };
 }
-
-export function searchQuery(input: ReturnType<typeof apolloFilters>) {
-  const params = new URLSearchParams();
-  for (const key of arrays) for (const value of input[key] ?? []) params.append(key + "[]", value);
-  if (input.q_keywords) params.set("q_keywords", input.q_keywords);
-  params.set("page", String(input.page));
-  params.set("per_page", String(input.per_page));
-  return params;
-}

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory } from "./lab-catalog.ts";
+import { icon, tip } from "./lab-icons.ts";
 
 function requireThat(value: unknown, reason: string): asserts value {
   if (!value) throw new Error(reason);
@@ -64,17 +65,21 @@ export function referenceCapture(data: unknown, scenes: URL) {
     const root = "/" + id + "/";
     const controls = `<form action="${root}reference" id="lab-sections" method="get"></form>
       <div id="qa-tools" role="region" aria-label="Offline reference" data-reference="${row.hash}" ${bind}>
-        <strong>Offline reference · ${html(source.label)}</strong>
-        <a href="${root}home" ${bind}>Return to workspace</a>
+        <strong title="Offline reference">${icon("shield")}${html(source.label)}</strong>
+        <a class="icon-btn" href="${root}home"${tip("Return to workspace")} ${bind}>${icon("back")}</a>
       </div>`;
     const style = `<meta name="robots" content="noindex,nofollow">
       <style>${source.style}
       *,*::before,*::after{animation:none!important;transition:none!important}
-      #qa-tools{display:flex;position:fixed;left:50%;bottom:6px;transform:translateX(-50%);width:max-content;
-        z-index:20000;gap:.6rem;align-items:center;max-width:98vw;border-radius:7px;padding:.45rem .75rem;
-        color:white;background:#102e30;font:12px/1.4 system-ui,sans-serif;box-shadow:0 2px 12px #162c3826}
-      #qa-tools a,#qa-continue{font-weight:650;text-decoration:underline;text-underline-offset:2px}
-      #qa-tools a{color:#d5f6c0}#contact form button[disabled]{display:none}
+      #qa-tools{--chrome:#142537;--on-chrome:#fff;--chrome-accent:#ade3ca;--radius-pill:999px;--shadow:0 4px 14px #1d28331f;
+        display:flex;position:fixed;left:50%;bottom:6px;transform:translateX(-50%);width:max-content;
+        z-index:20000;gap:.5rem;align-items:center;max-width:98vw;border-radius:var(--radius-pill);padding:.2rem .3rem .2rem .85rem;
+        color:var(--on-chrome);background:var(--chrome);font:600 12px/1.4 system-ui,sans-serif;box-shadow:var(--shadow)}
+      #qa-tools strong{display:inline-flex;align-items:center;gap:.35rem;color:var(--chrome-accent)}
+      #qa-tools .icon{width:16px;height:16px;flex:none}
+      #qa-tools .icon-btn{display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:var(--radius-pill);color:var(--on-chrome)}
+      #qa-tools .icon-btn:hover{background:#ffffff26}
+      #qa-continue{font-weight:650;text-decoration:underline;text-underline-offset:2px}#contact form button[disabled]{display:none}
       dialog[open]{display:block;position:fixed;z-index:10000;inset:0;margin:auto;max-height:85svh;overflow:auto}
       body:has(dialog[open])::before{content:"";position:fixed;inset:0;z-index:9999;background:#05103975}
       @media(max-width:600px){#qa-tools{font-size:10px;bottom:0}.foot{bottom:34px!important}}
@@ -84,7 +89,7 @@ export function referenceCapture(data: unknown, scenes: URL) {
       body = body.replace(/<p class="destination">.*?<\/p>/, () =>
         `<p class="destination"><a id="qa-continue" href="${root}compose/${source.inquiry}" ${bind}>Review fictional inquiry</a></p>`);
     }
-    if (source.notice) body = body.replace(source.notice, () => "These sample fields are locked. No email will be sent.");
+    if (source.notice) body = body.replace(source.notice, () => "No email will be sent.");
     body = body.replace("</head>", () => style + "</head>").replace("</body>", () => controls + "</body>");
     if (overlay?.open === "navigation") {
       body = body.replace('<nav id="navigation"', '<nav class="open" id="navigation"')

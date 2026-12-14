@@ -1,5 +1,11 @@
 import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
+import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.ts";
+import { channelActions, channelSites } from "../emulators/gtm/web/lab-catalog.ts";
+import { workspaceExamples } from "../emulators/gtm/web/lab-listings.ts";
+import { createLabPages } from "../emulators/gtm/web/lab-pages.ts";
+import { conversationPage } from "../emulators/gtm/web/lab-conversations.ts";
+import { icon as sharedIcon } from "../src/ui.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
@@ -231,6 +237,44 @@ function references() {
   assert.throws(() => referencePage("sample-launch", new URLSearchParams({ view: "home", extra: "1" })), /one reference view/u);
 }
 
+function labPages() {
+  for (const name of Object.keys(labIconPaths)) assert.equal(labIcon(name), sharedIcon(name), "lab icon " + name + " matches the shared set");
+  const sites = channelSites();
+  const pages = createLabPages({
+    documentPage: (title, content) => content, actions: channelActions, charged: entry => entry.packet.amountCents ?? 0,
+    paid: () => false, billing: () => true, outcome: () => "", pinAlt: "Pin",
+  });
+  const packet = { id: "first", productId: "demo", accountId: "operator", channel: "email", kind: "message", target: "maya@example.test", subject: "Workshop", body: "Saturday at 10." };
+  const entry = { packet, result: { state: "confirmed", text: "Accepted", receipt: "sim-1", reply: "STOP", metrics: { impressions: 5, clicks: 1 } }, refunded: false };
+  const email = sites.get("email");
+  const linkedin = sites.get("linkedin");
+  const rendered = [
+    ...["out", "challenge", "consent"].map(phase => pages.accessPage(email, phase, phase === "challenge")),
+    pages.workspacePage(email, [entry], pages.feedPage(email, workspaceExamples(email), [entry], "", false)),
+    pages.composePage(email, "message", "maya@example.test"), pages.reviewPage(email, { ...packet, amountCents: 300 }),
+    pages.resultPage(email, entry, [entry]), pages.inboxPage(email, [entry], true),
+    conversationPage(linkedin, "web/linkedin/feed", new URLSearchParams(), workspaceExamples(linkedin), [], false),
+  ];
+  for (const html of rendered) {
+    for (const [control, label, title] of html.matchAll(/<(?:a|button)[^>]*class="icon-btn"[^>]*?aria-label="([^"]*)" title="([^"]*)"[^>]*>/g)) {
+      assert.equal(label, title, "tooltip equals the accessible name");
+      assert.match(control, /data-story="spec\/index\.md, &quot;Story: [^"]+" data-quint="\w+"/);
+    }
+    assert.equal(html.match(/class="icon-btn"/g)?.length ?? 0, [...html.matchAll(/class="icon-btn"[^>]*aria-label=/g)].length, "every icon-only control has a name");
+    assert.doesNotMatch(html, /class="pill (?:ok|warn|bad)"|No money moves|history retained|No password needed|Measures<\/h3>|Start again/);
+    for (const svg of html.match(/<svg\b[^>]*>/g) ?? []) assert.match(svg, /class="icon"[^>]*aria-hidden="true"/);
+  }
+  const workspace = rendered[3];
+  for (const name of ["Home", "Inbox", "Activity", "Billing", "Sign out"]) assert.match(workspace, new RegExp(`aria-label="${name}" title="${name}"`));
+  assert.match(workspace, /<button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out" data-story="[^"]+" data-quint="signOut">/);
+  assert.match(workspace, /<span class="stat" title="Recorded attempts">.*1<span class="sr-only"> attempts<\/span>/);
+  assert.match(rendered[1], /role="alert">.*Access denied or expired<\/p>/);
+  assert.match(rendered[5], /class="stat warn" title="Test balance">.*300 USD cents/);
+  assert.match(rendered[6], /class="state confirmed">.*confirmed · Accepted/);
+  assert.match(rendered[6], /<dl class="metric" data-metrics="[^"]+"><div><dt>impressions<\/dt><dd>5<\/dd>/);
+  assert.match(rendered[7], /class="stat bad">.*Replies closed/);
+}
+
 const scenarios = { apollo, boards, community, mail, marketing, "page-reels": pageReels, pinterest, professional, social, threads };
 
 export async function runGtmSmoke() {
@@ -238,6 +282,7 @@ export async function runGtmSmoke() {
   await assert.rejects(startGtmService("constructor"), /Choose a GTM service/);
   await assert.rejects(startGtmService("boards", 443), /port/);
   references();
+  labPages();
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);

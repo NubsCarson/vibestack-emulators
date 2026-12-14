@@ -19,7 +19,7 @@ function enableMonthWidget(widget) {
     const button = record.querySelector("button")
     button.form.id = "event-select-" + i
     return {record,button,id:record.dataset.eventid,day:record.closest("td").getAttribute("aria-label"),
-      time:record.querySelector("time").textContent,response:record.querySelector("small")?.textContent}
+      time:record.querySelector("time").textContent,response:record.dataset.going}
   })
   const dateFormat = options => new Intl.DateTimeFormat("en-US",{timeZone:"UTC",...options})
   const monthName = dateFormat({month:"long",year:"numeric"})
@@ -28,7 +28,7 @@ function enableMonthWidget(widget) {
   const today = "2026-12-14"
   const current = events.find(e => e.id.startsWith("local-"))?.day ?? events[0]?.day ?? today
   const cursor = new Date(current.slice(0,7)+"-01T00:00:00Z")
-  let schedule = !!find("form[role=search] [name=q]").value || matchMedia("(max-width:640px)").matches
+  let schedule = !!document.querySelector("form[role=search] [name=q]")?.value || matchMedia("(max-width:640px)").matches
   let enabled = true
 
   function chip(entry) {
@@ -37,10 +37,11 @@ function enableMonthWidget(widget) {
     const control = element("div","KF4T6b jKgTF QGRmIf","button")
     control.tabIndex = 0
     control.dataset.eventid = id
+    if (response) control.dataset.going = response
     control.dataset.submit = button.form.id
     for (const name of ["story","quint","action"]) control.dataset[name] = button.dataset[name]
     control.setAttribute("aria-label",button.textContent)
-    control.title = [time,button.textContent,response].filter(Boolean).join(" · ")
+    control.title = [time,button.textContent,response && "Going: " + response].filter(Boolean).join(" · ")
     const title = element("span","nHqeVd")
     title.append(element("span","WBi6vc",null,button.textContent))
     control.append(title,element("span","XuJrye",null,control.title))
@@ -58,7 +59,6 @@ function enableMonthWidget(widget) {
     view.textContent = schedule ? "Schedule" : "Month"
     month.hidden = schedule
     agenda.hidden = !schedule || !enabled
-    find(".calendar-hidden").hidden = enabled
     calendar.setAttribute("aria-selected",String(enabled))
     weeks.replaceChildren()
     for (const {record,id} of events) {

@@ -7,3 +7,39 @@
 .gmail #recipient-chip:not(:empty) { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; max-width:100%; border:1px solid #c4c7c5; border-radius:16px; overflow-wrap:anywhere; }
 .gmail #recipient-chip button { padding:0 4px; color:#444746; font-size:16px; background:none; }
 .gmail #toast-host .toast { display:inline-block; margin-top:14px; padding:10px 18px; background:#303134; color:white; border-radius:6px; }
+.gmail .email-star .icon { width:20px; height:20px; margin:0; }
+.chats h2,.chats + .sent h2,.chat-compose h2 { display:flex; align-items:center; gap:var(--space-2); margin:0 0 var(--space-3); font-size:var(--text-lg); }
+.chat-list { margin:0; padding:0; list-style:none; overflow:hidden; border:1px solid var(--line); border-radius:var(--radius-lg); background:var(--surface); }
+.chat-item { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3) var(--space-4); }
+.chat-item + .chat-item { border-top:1px solid var(--line); }
+.chat-item:hover { background:color-mix(in srgb,currentColor 5%,transparent); }
+:is(.chat-item,.chat-thread header) .portrait { flex:none; width:48px; height:48px; border-radius:50%; }
+.chat-item > div { display:grid; flex:1; min-width:0; }
+.chat-item small { display:block; overflow:hidden; color:var(--muted); font-size:var(--text-sm); white-space:nowrap; text-overflow:ellipsis; }
+.chats .chat-item button[data-action=readMessage] { justify-self:start; padding:0; color:inherit; background:none; font-size:var(--text-sm); font-weight:400; text-align:left; }
+.chats .chat-item.unread button[data-action=readMessage] { font-weight:700; }
+.chat-item .dot { flex:none; width:.6rem; height:.6rem; border-radius:50%; background:var(--accent); }
+article.chat-thread > header { display:flex; align-items:center; gap:var(--space-3); padding-bottom:var(--space-3); border-bottom:1px solid var(--line); }
+.chat-thread h2 { margin:0; font-size:var(--text-lg); }
+article.chat-thread > header button { padding:0; color:var(--muted); background:none; font-size:var(--text-sm); font-weight:400; }
+.bubbles { display:flex; flex-direction:column; gap:var(--space-2); padding:var(--space-5) 0; }
+.bubbles p { max-width:78%; margin:0; padding:var(--space-2) var(--space-4); border-radius:var(--radius-lg); white-space:pre-wrap; }
+.bubbles .in { align-self:start; border-bottom-left-radius:var(--radius-sm); background:color-mix(in srgb,currentColor 9%,transparent); }
+.bubbles .out { align-self:end; border-bottom-right-radius:var(--radius-sm); color:var(--on-accent); background:var(--accent); }
+.chat-reply { display:flex; align-items:center; gap:var(--space-2); margin:0; }
+.chat-reply textarea { flex:1; min-width:0; min-height:var(--hit); padding:.5rem 1rem; border-radius:var(--radius-pill); resize:none; }
+:is(.chat-reply,.chats) button.send { display:grid; flex:none; place-items:center; width:var(--hit); height:var(--hit); padding:0; border-radius:50%; color:var(--on-accent); background:var(--accent); }
+:is(.chat-reply,.chats) button.send .icon { margin:0; }
+.chat-direct { flex-wrap:wrap; margin-top:var(--space-4); padding:var(--space-3); border:1px solid var(--line); border-radius:var(--radius-lg); }
+.chat-to { display:flex; align-items:center; gap:var(--space-2); color:var(--muted); }
+.chat-direct .chat-to { flex:1 0 100%; }
+.chat-to :is(input,select) { flex:1; min-width:0; }
+.chat-compose .stack { margin-bottom:0; }
+.chat-compose .stack > button { justify-self:end; }
+.chats + .sent { display:grid; gap:var(--space-2); margin-top:var(--space-5); }
+.chats + .sent article { justify-self:end; max-width:80%; padding:var(--space-2) var(--space-4); border:0; border-radius:var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg); color:var(--on-accent); background:var(--accent); }
+.chats + .sent :is(strong,h3,p) { margin:0; color:inherit; font-size:var(--text-sm); }
+.chats + .sent strong { opacity:.8; font-weight:600; }
+.chats + .sent h3 { font-size:var(--text-md); }
+.video-mail .chat-list { background:color-mix(in srgb,currentColor 7%,transparent); }
+.video-mail :is(.chat-list,.chat-item,.chat-thread > header,.chat-direct) { border-color:color-mix(in srgb,currentColor 16%,transparent); }

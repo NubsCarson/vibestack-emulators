@@ -98,7 +98,7 @@ export async function startPlatform(service, port = 0) {
     const send = (response,localize = false) => answer(res,response,origin,localize)
     try {
       const url = requestTarget(req,origin)
-      if (!url) return await send(reject("Only local requests are accepted",403))
+      if (!url) return await send(reject("Local requests only",403))
       const path = url.pathname
       if (req.method === "GET" && path === "/health") return await send(Response.json({ok:true,service}))
       const header = req.headers["x-vibestack-namespace"]

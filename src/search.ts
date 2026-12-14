@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { esc, glyph, icon, tip } from "./ui.ts"
 
 type Graphic = { key: string, file: string, sha256: string }
 const base = new URL("../emulators/controls/",import.meta.url)
@@ -43,10 +44,10 @@ export function googleControls(input: string, control: string, select: string) {
 }
 
 export function googleLayout(nav: string, search: string, form: Form, home: boolean, run: string) {
-  const dialog = (id: string,title: string,words: string,note: string) =>
-    `<dialog id="${id}" aria-label="${title}"><h2>${title}</h2><p>${note}</p>
-      <button type="button" data-example="${words}">Use “${words}”</button>
-      <button type="button" data-close-dialog="">Cancel</button></dialog>`
+  const dialog = (id: string,title: string,words: string) =>
+    `<dialog id="${id}" aria-label="${title}"><span class="google-art">${graphic("google-" + (id === "voice" ? "voice" : "image"))}</span><h2>${title}</h2>
+      <button type="button" class="secondary" data-example="${words}">Use “${words}”</button>
+      <button type="button" data-close-dialog="" class="icon-btn"${tip("Cancel")}>${icon("close")}</button></dialog>`
   const go = form("selectItem","Open first matching result",'<input type="hidden" name="item">',"first-hit")
   const brand = `<h1 id="sI1XGe" class="acUsEb lGdWHf L2xtTc sI1XGe"><span class="naW5gc uZekje">${graphic("google")}</span></h1>`
   const top = `<div class="acUsEb Qi40Vc CoM3Df" role="navigation">
@@ -54,8 +55,16 @@ export function googleLayout(nav: string, search: string, form: Form, home: bool
     <a href="/sites/gmail/?run=${run}" class="gb_X">Gmail</a>${nav}</div>`
   return `<section class="mast plsC5e RqyYHe ${home ? "google-landing" : "google-results"}">
     ${top}${brand}${search}<div hidden>${go}</div></section>
-    ${dialog("voice","Search by voice","Lantern Observatory","Practice with a sample transcript. The microphone stays off.")}
-    ${dialog("lens","Search by image","Solar System","Practice with the planets example. No file is uploaded.")}`
+    ${dialog("voice","Search by voice","Lantern Observatory")}
+    ${dialog("lens","Search by image","Solar System")}`
+}
+
+// spec/index.md, "Story: Find and select"
+export function googleSource(domain: string) {
+  const name = domain.split(".")[0] ?? domain
+  const tone = [...domain].reduce((sum,c) => sum + c.charCodeAt(0),0) % 6
+  return `<div class="byline"><span class="favicon" aria-hidden="true" data-tone="${tone}">${esc(name.charAt(0).toUpperCase())}</span>
+    <span class="source"><span>${esc(name.charAt(0).toUpperCase() + name.slice(1))}</span><cite>https://${esc(domain)}</cite></span></div>`
 }
 
 type Section = { node:number, icon:string, title:string, heading:string, links:string[][] }
@@ -63,7 +72,7 @@ type Directory = { source:string, areas:string[], nearby:string[], sections:Sect
 const directory: Directory = JSON.parse(readFileSync(new URL("../research/classified-directory.json",import.meta.url),"utf8"))
 
 // spec/index.md, "Story: Find and select"
-export function classifiedDirectory(nav: string, search: string, post: boolean, form: Form, control: Control, esc:(s:string)=>string, run:string) {
+export function classifiedDirectory(nav: string, search: string, post: boolean, form: Form, control: Control, run:string) {
   const holder = form("search","Browse",'<input type="hidden" name="q">')
     .replace("<form ",'<form id="cl-browse" hidden ').replace(control("search","Browse"),"")
   const labels:Record<string,string> = {bikes:"bicycle",furniture:"desk",sporting:"camp", "apts / housing":"housing", "cars + trucks":"autos",
@@ -115,17 +124,17 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
       <div class="left">
         <div class="logo-post-group">
           <div class="cl-goto-home" role="heading" aria-level="1"><span aria-hidden="true" class="icon icom-">☮</span> craigslist</div>
-          ${post ? '<a tabindex="0" class="cl-app-anchor cl-goto-post" data-focus="listing" href="#post-ad"><span class="icon icom-" aria-hidden="true">✎</span><span class="label">post an ad</span></a>' : '<p>Read-only research</p>'}
+          ${post ? '<a tabindex="0" class="cl-app-anchor cl-goto-post" data-focus="listing" href="#post-ad"><span class="icon icom-" aria-hidden="true">✎</span><span class="label">post an ad</span></a>' : glyph("eye","Read-only research")}
         </div>${search}${calendar}
         <div class="link-group-1"><a href="/guide?run=${run}#websites">help, faq</a>
-          <a href="/guide?run=${run}#qa">simulation details</a><a href="/references?run=${run}&amp;site=craigslist">about craigslist</a></div>
+          <a href="/references?run=${run}&amp;site=craigslist">about craigslist</a></div>
         <div id="cl-account" tabindex="-1">${nav}</div>
       </div>
       <div class="center">${mast}<div class="categories cl-groups">${index}</div></div>
       <div class="right"><div class="language-picker bd-combo-box static bd-vStat-valid">
         <div class="bd-posit-box"><button tabindex="0" type="button" class="bd-button en" popovertarget="cl-language"><span class="label">english</span></button></div>
         <span class="icon icom- arrow bd-arrow-down" aria-hidden="true"></span>
-        <div id="cl-language" popover>English is the available language for this practice run.</div>
+        <div id="cl-language" popover>${icon("check")}english</div>
       </div><div class="cl-link-expando-group expanded">
         <button tabindex="0" type="button" class="bd-button text-only" aria-expanded="true" aria-controls="nearby"><span>nearby cl</span></button>
         <div class="list" id="nearby">${directory.nearby.map(name=>link(name)).join("")}</div></div>

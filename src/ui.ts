@@ -61,6 +61,10 @@ const paths = {
   pin:"M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12Zm3-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   clock:ring(9) + "M12 7v5l3 2",
   card:"M3 6h18v12H3ZM3 10h18M7 15h3",
+  receipt:"M5 21V3h14v18l-3-2-4 2-4-2ZM9 8h6m-6 4h4",
+  bolt:"M13 2 4 14h7l-1 8 9-12h-7Z",
+  wifi:"M2 9q10-9 20 0M5.5 12.5q6.5-6 13 0M9 16q3-3 6 0M12 20v.01",
+  drop:"M12 3Q4 13 5 16a7 7 0 0 0 14 0Q20 13 12 3Z",
   music:"M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   video:"M3 6h13v12H3ZM16 10l5-3v10l-5-3",
   image:"M3 4h18v16H3ZM3 16l5-5 5 5 3-3 5 5M17 8.5v.01",
@@ -71,7 +75,9 @@ const paths = {
   queue:"M4 4h16M4 10h16M4 16h8m3-2 6 4-6 4Z",
   library:"M4 3v18M9 3v18m5-17 6 16",
   bell:"M6 16V11a6 6 0 0 1 12 0v5l2 2H4ZM10 21h4",
-  settings:ring(3) + "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"
+  settings:ring(3) + "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1",
+  unread:"M21 11v8H3V5h10M3 6l9 7 3-2.3M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  help:ring(9) + "M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.01"
 }
 export type IconName = keyof typeof paths
 const solid = new Set<IconName>(["play","pause","next","previous"])

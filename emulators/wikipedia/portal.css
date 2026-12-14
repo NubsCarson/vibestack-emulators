@@ -10,6 +10,5 @@
 :scope h1 { letter-spacing:normal; }
 :scope button:hover { filter:none; }
 :scope .styled-select select { border:0; border-radius:0; }
-:scope .portal-credit, :scope #portal-language-note { text-align:center; font-size:.8rem; color:var(--color-subtle); margin:.75rem auto; }
-:scope #portal-language-note:not(:target) { display:none; }
+:scope .portal-credit { text-align:center; font-size:.75rem; margin:.75rem auto; }
 }

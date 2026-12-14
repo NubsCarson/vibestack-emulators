@@ -69,7 +69,7 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     expect(await page.$$eval('#sp-browse [role=row]',rows => rows.map(row => row.getAttribute("data-song"))))
       .toEqual(["moon","summer","blue"])
     await (await find("Saved songs")).click()
-    expect(await page.$eval("#sp-liked",node => node.textContent)).toContain("Save a song")
+    expect(await page.$eval("#sp-liked .empty",node => node.textContent)).toBe("No liked songs")
     const podcasts = await page.$('::-p-aria([role="link"][name="Browse podcasts"])')
     expect(podcasts).toBeTruthy()
     await podcasts!.press("Enter")

@@ -94,16 +94,16 @@ function effective(ctx: Context, repo: Repository): Permission | "none" {
   return access(ctx.world, ctx.credential, repo);
 }
 
-function explicit(world: GitHubWorld, repo: Repository, account: Account): Permission | "none" {
+function explicit(repo: Repository, account: Account): Permission | "none" {
   const org = repo.owner.kind === "Organization" && repo.owner.members.get(account.id) === "admin" ? "admin" : "none";
   const direct = repo.permissions.get(account.id) ?? "none";
   return permissionRank[org] > permissionRank[direct] ? org : direct;
 }
 
-function association(world: GitHubWorld, repo: Repository, account: Account): string {
+function association(repo: Repository, account: Account): string {
   if (repo.owner === account) return "OWNER";
   if (repo.owner.members.has(account.id)) return "MEMBER";
-  if (explicit(world, repo, account) !== "none") return "COLLABORATOR";
+  if (explicit(repo, account) !== "none") return "COLLABORATOR";
   const merged = [...repo.items.values()].some((item) => item.kind === "pull" && item.mergedAt !== null && item.author === account);
   return merged ? "CONTRIBUTOR" : "NONE";
 }
@@ -177,7 +177,7 @@ function closedBy(authority: string, item: Item) {
 }
 
 /** @throws {never} */
-export function issueJson(authority: string, world: GitHubWorld, item: Item) {
+export function issueJson(authority: string, item: Item) {
   const repo = item.repository;
   const path = `${fullName(repo)}/${item.kind === "pull" ? "pull" : "issues"}/${item.number}`;
   return {
@@ -201,7 +201,7 @@ export function issueJson(authority: string, world: GitHubWorld, item: Item) {
     updated_at: item.updatedAt,
     closed_at: item.closedAt,
     closed_by: closedBy(authority, item),
-    author_association: association(world, repo, item.author),
+    author_association: association(repo, item.author),
     ...(item.kind === "pull"
       ? { draft: item.draft, pull_request: { url: `${authority}/repos/${fullName(repo)}/pulls/${item.number}`, html_url: `https://github.com/${path}`, merged_at: item.mergedAt } }
       : {}),
@@ -209,7 +209,7 @@ export function issueJson(authority: string, world: GitHubWorld, item: Item) {
 }
 
 /** @throws {never} */
-export function pullJson(authority: string, world: GitHubWorld, pull: Pull) {
+export function pullJson(authority: string, pull: Pull) {
   const repo = pull.repository;
   const baseSide = { label: `${repo.owner.login}:${pull.baseRef}`, ref: pull.baseRef, sha: pull.baseSha, user: userJson(authority, repo.owner), repo: repositoryJson(authority, repo) };
   const headOwner = pull.headOwner ?? (pull.headRepo === undefined ? repo.owner : pull.headRepo === null ? pull.author : pull.headRepo.owner);
@@ -248,7 +248,7 @@ export function pullJson(authority: string, world: GitHubWorld, pull: Pull) {
     merged_by: pull.mergedBy === null ? null : userJson(authority, pull.mergedBy),
     head: headSide,
     base: baseSide,
-    author_association: association(world, repo, pull.author),
+    author_association: association(repo, pull.author),
     comments: pull.comments.length,
     review_comments: pull.reviewComments.length,
     commits: pull.commits.length,
@@ -258,7 +258,7 @@ export function pullJson(authority: string, world: GitHubWorld, pull: Pull) {
   };
 }
 
-function commentJson(authority: string, world: GitHubWorld, item: Item, comment: Comment) {
+function commentJson(authority: string, item: Item, comment: Comment) {
   const repo = item.repository;
   const inline = comment.path !== undefined;
   return {
@@ -270,14 +270,14 @@ function commentJson(authority: string, world: GitHubWorld, item: Item, comment:
     body: comment.body,
     created_at: comment.createdAt,
     updated_at: comment.updatedAt,
-    author_association: association(world, repo, comment.author),
+    author_association: association(repo, comment.author),
     ...(inline
       ? { path: comment.path, line: comment.line, pull_request_review_id: comment.reviewId ?? null, pull_request_url: `${authority}/repos/${fullName(repo)}/pulls/${item.number}` }
       : { issue_url: `${authority}/repos/${fullName(repo)}/issues/${item.number}` }),
   };
 }
 
-function reviewJson(authority: string, world: GitHubWorld, pull: Pull, review: Review) {
+function reviewJson(authority: string, pull: Pull, review: Review) {
   return {
     id: review.id,
     node_id: review.nodeId,
@@ -286,7 +286,7 @@ function reviewJson(authority: string, world: GitHubWorld, pull: Pull, review: R
     state: review.state,
     submitted_at: review.submittedAt,
     commit_id: review.commitId,
-    author_association: association(world, pull.repository, review.author),
+    author_association: association(pull.repository, review.author),
     html_url: `https://github.com/${fullName(pull.repository)}/pull/${pull.number}#pullrequestreview-${review.id}`,
     pull_request_url: `${authority}/repos/${fullName(pull.repository)}/pulls/${pull.number}`,
   };
@@ -302,15 +302,15 @@ function eventJson(authority: string, world: GitHubWorld, event: TimelineEvent) 
     actor: event.actor === undefined ? null : userJson(authority, event.actor),
     created_at: event.createdAt,
     ...event.details,
-    ...(referenced === undefined ? {} : { source: { type: "issue", issue: issueJson(authority, world, referenced) } }),
+    ...(referenced === undefined ? {} : { source: { type: "issue", issue: issueJson(authority, referenced) } }),
   };
 }
 
 function timeline(authority: string, world: GitHubWorld, item: Item) {
   const entries: Array<{ readonly createdAt: string; readonly id: number; readonly json: unknown }> = [
     ...item.timeline.map((event) => ({ createdAt: event.createdAt, id: event.id, json: eventJson(authority, world, event) })),
-    ...item.comments.map((comment) => ({ createdAt: comment.createdAt, id: comment.id, json: { event: "commented", actor: userJson(authority, comment.author), ...commentJson(authority, world, item, comment) } })),
-    ...(item.kind === "pull" ? item.reviews.map((review) => ({ createdAt: review.submittedAt, id: review.id, json: { event: "reviewed", ...reviewJson(authority, world, item, review) } })) : []),
+    ...item.comments.map((comment) => ({ createdAt: comment.createdAt, id: comment.id, json: { event: "commented", actor: userJson(authority, comment.author), ...commentJson(authority, item, comment) } })),
+    ...(item.kind === "pull" ? item.reviews.map((review) => ({ createdAt: review.submittedAt, id: review.id, json: { event: "reviewed", ...reviewJson(authority, item, review) } })) : []),
   ];
   return sortedByTime(entries).map((entry) => entry.json);
 }
@@ -363,7 +363,7 @@ function appJson(authority: string, app: App) {
   return { id: Number(app.id), slug: app.slug, client_id: app.clientId, name: app.slug, owner: null, html_url: `https://github.com/apps/${app.slug}`, permissions: {}, events: [], installations_count: 0, url: `${authority}/app` };
 }
 
-function commitJson(authority: string, world: GitHubWorld, repo: Repository, commit: Commit, detailed: boolean) {
+function commitJson(authority: string, repo: Repository, commit: Commit, detailed: boolean) {
   const person = { name: commit.authorName, email: commit.authorEmail, date: commit.date };
   const base = {
     sha: commit.sha,
@@ -653,14 +653,14 @@ function compare(ctx: Context, repo: Repository, spec: string): Response {
   const diffFrom = threeDot ? baseCommit : baseHead;
   const files = changes(diffFrom?.files ?? new Map(), commitOf(head)?.files ?? new Map()).slice(0, compareFileLimit);
   const commits = ahead.flatMap((sha) => commitOf(sha) ?? []).sort((a, b) => a.date.localeCompare(b.date));
-  const rendered = (commit: Commit) => commitJson(ctx.authority, ctx.world, repo, commit, false);
+  const rendered = (commit: Commit) => commitJson(ctx.authority, repo, commit, false);
   const comparison = (listed: unknown[], withFiles: boolean) => ({
     status,
     ahead_by: ahead.length,
     behind_by: behind.length,
     total_commits: ahead.length,
-    base_commit: commitJson(ctx.authority, ctx.world, repo, baseHead, false),
-    merge_base_commit: baseCommit === undefined ? null : commitJson(ctx.authority, ctx.world, repo, baseCommit, false),
+    base_commit: commitJson(ctx.authority, repo, baseHead, false),
+    merge_base_commit: baseCommit === undefined ? null : commitJson(ctx.authority, repo, baseCommit, false),
     commits: listed,
     files: withFiles ? files : [],
   });
@@ -711,7 +711,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
     method: "GET", path: "/branches/:branch", need: read("metadata"),
     run: (ctx, repo, { branch = "" }) => {
       const sha = repo.branches.get(branch), commit = sha === undefined ? undefined : repo.commits.get(sha);
-      return commit === undefined ? failure(404, "Branch not found") : reply(200, { name: branch, commit: commitJson(ctx.authority, ctx.world, repo, commit, false), protected: false });
+      return commit === undefined ? failure(404, "Branch not found") : reply(200, { name: branch, commit: commitJson(ctx.authority, repo, commit, false), protected: false });
     },
   },
   {
@@ -732,7 +732,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         (path === null || blobOf(commit, path) !== blobOf(repo.commits.get(commit.parents[0] ?? ""), path)) &&
         (author === undefined || commit.author?.login.toLowerCase() === author) &&
         (since === null || commit.date >= since) && (until === null || commit.date <= until));
-      return page(ctx, list, (commit) => commitJson(ctx.authority, ctx.world, repo, commit, false));
+      return page(ctx, list, (commit) => commitJson(ctx.authority, repo, commit, false));
     },
   },
   {
@@ -743,7 +743,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       const pulls = [...repo.items.values()]
         .filter((item): item is Pull => item.kind === "pull" && (item.commits.includes(resolved) || item.headSha === resolved || item.mergeCommit === resolved))
         .sort((a, b) => a.number - b.number);
-      return page(ctx, pulls, (pull) => pullJson(ctx.authority, ctx.world, pull));
+      return page(ctx, pulls, (pull) => pullJson(ctx.authority, pull));
     },
   },
   {
@@ -790,7 +790,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       const sha = resolveRef(repo, ref), commit = sha === undefined ? undefined : repo.commits.get(sha);
       if (commit === undefined) return failure(422, `No commit found for SHA: ${ref}`);
       if (ctx.accept.includes("vnd.github.sha")) return new Response(commit.sha, { headers: { "content-type": "application/vnd.github.sha; charset=utf-8" } });
-      return reply(200, commitJson(ctx.authority, ctx.world, repo, commit, true));
+      return reply(200, commitJson(ctx.authority, repo, commit, true));
     },
   },
   { method: "GET", path: "/compare/:spec", need: read("contents"), run: (ctx, repo, { spec = "" }) => compare(ctx, repo, spec) },
@@ -819,7 +819,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
   },
   {
     method: "GET", path: "/git/commits/:sha", need: read("contents"),
-    run: (ctx, repo, { sha = "" }) => {
+    run: (_ctx, repo, { sha = "" }) => {
       const commit = repo.commits.get(sha);
       if (commit === undefined) return notFound();
       const person = { name: commit.authorName, email: commit.authorEmail, date: commit.date };
@@ -840,7 +840,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
             (head === null || `${headOwner.login}:${pull.headRef}` === head || `${repo.owner.login}:${pull.headRef}` === head);
         })
         .sort((a, b) => (direction === "asc" ? 1 : -1) * (a[key].localeCompare(b[key]) || a.number - b.number));
-      return page(ctx, pulls, (pull) => pullJson(ctx.authority, ctx.world, pull));
+      return page(ctx, pulls, (pull) => pullJson(ctx.authority, pull));
     },
   },
   {
@@ -893,12 +893,12 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         ...(files === undefined ? {} : { files }),
         ...(commits === undefined ? {} : { commits }),
       });
-      return reply(201, pullJson(ctx.authority, ctx.world, ctx.world.pull(fullName(repo), number)));
+      return reply(201, pullJson(ctx.authority, ctx.world.pull(fullName(repo), number)));
     },
   },
-  { method: "GET", path: "/pulls/:number", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => reply(200, pullJson(ctx.authority, ctx.world, pull))) },
+  { method: "GET", path: "/pulls/:number", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => reply(200, pullJson(ctx.authority, pull))) },
   { method: "GET", path: "/pulls/:number/files", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, pull.files.slice(0, 3000), (file) => ({ sha: null, filename: file.path, status: file.status, additions: file.additions, deletions: file.deletions, changes: file.additions + file.deletions, ...(file.patch === undefined ? {} : { patch: file.patch }), ...(file.previousPath === undefined ? {} : { previous_filename: file.previousPath }) }))) },
-  { method: "GET", path: "/pulls/:number/reviews", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, sortedByTime(pull.reviews.map((review) => ({ ...review, createdAt: review.submittedAt }))), (review) => reviewJson(ctx.authority, ctx.world, pull, review))) },
+  { method: "GET", path: "/pulls/:number/reviews", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, sortedByTime(pull.reviews.map((review) => ({ ...review, createdAt: review.submittedAt }))), (review) => reviewJson(ctx.authority, pull, review))) },
   {
     method: "POST", path: "/pulls/:number/reviews", need: write("pull_requests"),
     run: (ctx, repo, params) => withPull(repo, params, (pull) => {
@@ -928,10 +928,10 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         }
       }
       const review = pull.reviews.find((candidate) => candidate.id === id);
-      return review === undefined ? notFound() : reply(200, reviewJson(ctx.authority, ctx.world, pull, review));
+      return review === undefined ? notFound() : reply(200, reviewJson(ctx.authority, pull, review));
     }),
   },
-  { method: "GET", path: "/pulls/:number/comments", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, sortedByTime(pull.reviewComments), (comment) => commentJson(ctx.authority, ctx.world, pull, comment))) },
+  { method: "GET", path: "/pulls/:number/comments", need: read("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, sortedByTime(pull.reviewComments), (comment) => commentJson(ctx.authority, pull, comment))) },
   {
     method: "POST", path: "/pulls/:number/comments", need: write("pull_requests"),
     run: (ctx, repo, params) => withPull(repo, params, (pull) => {
@@ -947,10 +947,10 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         line: typeof body.line === "number" ? body.line : typeof body.position === "number" ? body.position : 1,
       });
       const comment = pull.reviewComments.find((candidate) => candidate.id === id);
-      return comment === undefined ? notFound() : reply(201, commentJson(ctx.authority, ctx.world, pull, comment));
+      return comment === undefined ? notFound() : reply(201, commentJson(ctx.authority, pull, comment));
     }),
   },
-  { method: "GET", path: "/pulls/:number/commits", need: read(["contents", "pull_requests"]), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, pull.commits.flatMap((sha) => repo.commits.get(sha) ?? (pull.headRepo ? pull.headRepo.commits.get(sha) : undefined) ?? []), (commit) => commitJson(ctx.authority, ctx.world, repo, commit, false), undefined, 250)) },
+  { method: "GET", path: "/pulls/:number/commits", need: read(["contents", "pull_requests"]), run: (ctx, repo, params) => withPull(repo, params, (pull) => page(ctx, pull.commits.flatMap((sha) => repo.commits.get(sha) ?? (pull.headRepo ? pull.headRepo.commits.get(sha) : undefined) ?? []), (commit) => commitJson(ctx.authority, repo, commit, false), undefined, 250)) },
   { method: "GET", path: "/pulls/:number/merge", need: read("pull_requests"), run: (_ctx, repo, params) => withPull(repo, params, (pull) => (pull.mergedAt === null ? notFound() : new Response(null, { status: 204 }))) },
   {
     method: "PUT", path: "/pulls/:number/merge", need: write("pull_requests"),
@@ -975,7 +975,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       return reply(200, { sha, merged: true, message: "Pull Request successfully merged" });
     }),
   },
-  { method: "PATCH", path: "/pulls/:number", need: write("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => setState(ctx, pull, fields(ctx.body)) ?? reply(200, pullJson(ctx.authority, ctx.world, pull))) },
+  { method: "PATCH", path: "/pulls/:number", need: write("pull_requests"), run: (ctx, repo, params) => withPull(repo, params, (pull) => setState(ctx, pull, fields(ctx.body)) ?? reply(200, pullJson(ctx.authority, pull))) },
   {
     method: "GET", path: "/issues", need: read("issues"),
     run: (ctx, repo) => {
@@ -987,7 +987,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         .filter((item) => (state === "all" || item.state === state) && (creator === undefined || item.author.login.toLowerCase() === creator) &&
           labels.every((name) => item.labels.some((label) => label.name.toLowerCase() === name)) && (since === null || item.updatedAt >= since))
         .sort((a, b) => (direction === "asc" ? 1 : -1) * (a[key].localeCompare(b[key]) || a.number - b.number));
-      return page(ctx, list, (item) => issueJson(ctx.authority, ctx.world, item));
+      return page(ctx, list, (item) => issueJson(ctx.authority, item));
     },
   },
   {
@@ -1006,10 +1006,10 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         ...(labels === undefined ? {} : { labels }),
         ...(assignees === undefined ? {} : { assignees }),
       });
-      return reply(201, issueJson(ctx.authority, ctx.world, ctx.world.item(fullName(repo), number)));
+      return reply(201, issueJson(ctx.authority, ctx.world.item(fullName(repo), number)));
     },
   },
-  { method: "GET", path: "/issues/comments/:id", need: read(items), run: (ctx, repo, { id = "" }) => withComment(repo, id, (item, comment) => reply(200, commentJson(ctx.authority, ctx.world, item, comment))) },
+  { method: "GET", path: "/issues/comments/:id", need: read(items), run: (ctx, repo, { id = "" }) => withComment(repo, id, (item, comment) => reply(200, commentJson(ctx.authority, item, comment))) },
   {
     method: "PATCH", path: "/issues/comments/:id", need: write(items),
     run: (ctx, repo, { id = "" }) => withComment(repo, id, (item, comment) => {
@@ -1019,7 +1019,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       if (ctx.credential.kind === "installation" && comment.author !== ctx.credential.installation.app.bot) return failure(403, "Resource not accessible by integration");
       comment.body = body;
       comment.updatedAt = created(ctx);
-      return reply(200, commentJson(ctx.authority, ctx.world, item, comment));
+      return reply(200, commentJson(ctx.authority, item, comment));
     }),
   },
   {
@@ -1033,9 +1033,9 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       return new Response(null, { status: 204 });
     }),
   },
-  { method: "GET", path: "/issues/:number", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => reply(200, issueJson(ctx.authority, ctx.world, item))) },
-  { method: "PATCH", path: "/issues/:number", need: write(items), run: (ctx, repo, params) => withItem(repo, params, (item) => setState(ctx, item, fields(ctx.body)) ?? reply(200, issueJson(ctx.authority, ctx.world, item))) },
-  { method: "GET", path: "/issues/:number/comments", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, sortedByTime(item.comments).filter((comment) => comment.createdAt >= (ctx.url.searchParams.get("since") ?? "")), (comment) => commentJson(ctx.authority, ctx.world, item, comment))) },
+  { method: "GET", path: "/issues/:number", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => reply(200, issueJson(ctx.authority, item))) },
+  { method: "PATCH", path: "/issues/:number", need: write(items), run: (ctx, repo, params) => withItem(repo, params, (item) => setState(ctx, item, fields(ctx.body)) ?? reply(200, issueJson(ctx.authority, item))) },
+  { method: "GET", path: "/issues/:number/comments", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, sortedByTime(item.comments).filter((comment) => comment.createdAt >= (ctx.url.searchParams.get("since") ?? "")), (comment) => commentJson(ctx.authority, item, comment))) },
   {
     method: "POST", path: "/issues/:number/comments", need: write(items),
     run: (ctx, repo, params) => withItem(repo, params, (item) => {
@@ -1044,7 +1044,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       if (typeof body !== "string" || body === "" || author === undefined) return failure(422, "Validation Failed");
       const id = ctx.world.addComment(fullName(repo), item.number, { author: author.login, body });
       const comment = item.comments.find((candidate) => candidate.id === id);
-      return comment === undefined ? notFound() : reply(201, commentJson(ctx.authority, ctx.world, item, comment));
+      return comment === undefined ? notFound() : reply(201, commentJson(ctx.authority, item, comment));
     }),
   },
   { method: "GET", path: "/issues/:number/timeline", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, timeline(ctx.authority, ctx.world, item), (entry) => entry)) },
@@ -1095,7 +1095,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
     method: "GET", path: "/collaborators/:login/permission", need: read("metadata"),
     run: (ctx, repo, { login = "" }) => {
       const account = ctx.world.findAccount(login);
-      const level = account === undefined ? "none" : explicit(ctx.world, repo, account);
+      const level = account === undefined ? "none" : explicit(repo, account);
       if (account === undefined || level === "none") return notFound();
       const legacy = level === "maintain" ? "write" : level === "triage" ? "read" : level;
       return reply(200, { permission: legacy, role_name: level, user: { ...userJson(ctx.authority, account), permissions: { admin: level === "admin", maintain: permissionRank[level] >= permissionRank.maintain, push: permissionRank[level] >= permissionRank.write, triage: permissionRank[level] >= permissionRank.triage, pull: true } } });
@@ -1127,7 +1127,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
   },
   {
     method: "GET", path: "/actions/runs/:id", need: read("actions"),
-    run: (ctx, repo, { id = "" }) => {
+    run: (_ctx, repo, { id = "" }) => {
       const run = repo.runs.get(Number(id));
       return run === undefined ? notFound() : reply(200, {
         id: run.id,
@@ -1341,7 +1341,7 @@ const routes: ReadonlyArray<Route> = [
       } catch (error) {
         return failure(422, error instanceof Error ? error.message : "Validation Failed");
       }
-      return page(ctx, found.slice(0, 1000), (item) => issueJson(ctx.authority, ctx.world, item), (rendered) => ({ total_count: found.length, incomplete_results: false, items: rendered }));
+      return page(ctx, found.slice(0, 1000), (item) => issueJson(ctx.authority, item), (rendered) => ({ total_count: found.length, incomplete_results: false, items: rendered }));
     },
   },
 ];

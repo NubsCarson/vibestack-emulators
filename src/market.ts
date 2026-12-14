@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { graphic } from "./search.ts"
 import { routes } from "./workspace.ts"
+import { icon, tip } from "./ui.ts"
 
 type Asset = {file:string,sha256:string}
 const types = {svg:"image/svg+xml",jpg:"image/jpeg",png:"image/png"}
@@ -40,21 +41,22 @@ export function taskMarket(nav:string,search:string,shortcuts:string,landing:boo
 
 export function groceries(nav:string,search:string,landing:boolean,count:number,form:Form,showCart:boolean) {
   const logo = siteLogo("ic",'<img width="150" height="24" alt="Instacart home" class="e-1uj57i3" src="/art/instacart-0.svg">')
+  const cart = `${icon("cart")}<span class="sr-only">Cart</span>${count}`
   const filters = ["All","Produce","Dairy","Bakery","Pantry"].map(text =>
     form("search",text,`<input type="hidden" name="q" value="${text === "All" ? "" : text}">`,"filter"))
   return `<section class="mast ic-market">
     <div class="ic-top"><h1 class="e-v0y5ct">${logo}</h1>${search}
-      <div class="tray">${count && showCart ? `<a href="#shopping-cart">Cart (${count})</a>` : `<span>Cart (${count})</span>`}</div></div>
+      <div class="tray">${count && showCart ? `<a href="#shopping-cart" title="Cart">${cart}</a>` : `<span title="Cart">${cart}</span>`}</div></div>
     ${linkHome(nav,"ic")}
     ${landing ? `<div class="e-1bacjr1"><div class="e-1jb18bj">
-      <div><h1 class="e-gbgzrx" id="homepage-hero-heading">Order groceries for delivery or pickup today</h1><p>Harbor Market · New York City</p></div>
+      <div><h1 class="e-gbgzrx" id="homepage-hero-heading">Order groceries for delivery or pickup today</h1></div>
       <img src="/art/grocery-0.jpg" alt="Avocados, grapes and fresh produce"></div></div>` : ""}
     <div class="ic-filters" aria-label="Departments">${filters.join("")}</div>
   </section>`
 }
 
 function rideMap() {
-  return `<svg class="route-map" role="img" aria-label="Simulated route to Penn Station" viewBox="0 0 576 576">
+  return `<svg class="route-map" role="img" aria-label="Route to Penn Station" viewBox="0 0 576 576">
     <defs><pattern id="blocks" width="77" height="27" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)">
     <rect width="77" height="27" fill="#fff"/><rect x="4" y="2" width="70" height="23" rx="3" fill="#eae7e1"/></pattern></defs>
     <rect width="576" height="576" fill="#a8d6eb"/>
@@ -69,7 +71,7 @@ function rideMap() {
     <g font-family="Arial,sans-serif" font-size="17" text-anchor="middle">
       <rect x="175" y="395" height="36" width="84" fill="white" rx="6"/><text x="217" y="418">Home</text>
       <rect x="307" y="48" height="36" width="136" fill="white" rx="6"/><text x="375" y="71">Penn Station</text>
-    </g><rect x="12" y="534" width="145" height="30" rx="6" fill="white"/><text x="24" y="554" font-family="Arial" font-size="14">Example route</text>
+    </g>
   </svg>`
 }
 
@@ -84,7 +86,7 @@ export function rides(nav:string,search:string,landing:boolean,control:Control) 
           aria-autocomplete="list" aria-controls="ride-origins" data-testid="dotcom-ui.pickup-destination.input.pickup" tabindex="0"
           placeholder="Pickup location" autocomplete="off"></div>
         <label for="rv-pudo-select-pickup" data-testid="dotcom-ui.pickup-destination.placeholder.pickup" class="css-haBitS">Pickup location</label>
-      </div><button type="button" aria-label="Auto-fill my location" data-home=""><span class="only-at">Use demo home</span>➤</button></div>
+      </div><button type="button"${tip("Auto-fill my location")} data-home="">${icon("send")}</button></div>
     </div>
     <div id="ride-origins" data-suggestions="" role="listbox" aria-label="Pickup locations" hidden>
       ${routes.map((place,i) => `<div id="origin-${i}" role="option" aria-selected="false" data-search="${place}">${place}</div>`).join("")}
@@ -94,10 +96,9 @@ export function rides(nav:string,search:string,landing:boolean,control:Control) 
     .replace('<div class="css-ShtPf">',() => `<div class="css-ShtPf">${graphic("dropoff")}`)
     .replace(">Enter destination</label>",">Dropoff location</label>")
   const planner = `<section class="ride-planner">
-    <div><p class="city">● &nbsp; New York City, US</p><h1 class="css-bIdYaZ">Request a ride</h1>
+    <div><p class="city">${icon("pin")}New York City, US</p><h1 class="css-bIdYaZ">Request a ride</h1>
       <div class="ride-fields">${pickup}${destination}</div>
       <div class="ride-now"><div>Date<strong>Today</strong></div><div>Time<strong>Now</strong></div></div>
-      <p>Choose a demo pickup or leave it blank for Home. Compare rides before confirming.</p>
       <div data-testid="cta-group-container" class="css-MloVC">${see}</div>
     </div>${rideMap()}</section>`
   return `<section class="mast ride-mast">${top}${landing ? planner : `<div class="route-search">${search}</div>`}</section>`

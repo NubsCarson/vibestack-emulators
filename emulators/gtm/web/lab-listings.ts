@@ -1,5 +1,6 @@
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory, type Article, type Entry, type Site } from "./lab-catalog.ts";
+import { icon } from "./lab-icons.ts";
 
 const examples = new Map<string, [string, string, string]>([
   ["email", ["Mira Demo", "Saturday market pilot", "Can you share a walk sample and confirm the workshop time? Please reply to this thread."]],
@@ -82,7 +83,7 @@ export function mailFolder(site: Site, bucket: "inbox" | "sent" | "drafts", entr
     <td><a href="${root + row.route}" ${binding}><span class="bog">${html(row.subject)}</span></a>
     <span class="y2"> - ${html(row.body.slice(0, 72))}</span></td><td class="xW"><span title="This session">Now</span></td></tr>`);
   return `<div class="mail-card"><table id="mail-rows" aria-label="${bucket} threads"><tbody>${messages.join("")}</tbody></table>
-    ${messages.length ? "" : "<p>No conversations in this folder.</p>"}</div>`;
+    ${messages.length ? "" : `<p class="empty">${icon("inbox")}No conversations in this folder.</p>`}</div>`;
 }
 
 export function booking(entries: Entry[], target: string) {
@@ -107,10 +108,10 @@ export function eventCard(site: Site, item: Article, entries: Entry[], detail: b
   }).replaceAll("<", "\\u003c");
   return `<article data-event-id="${id}" data-audience="adult" data-vetted-all-ages="false" data-post-id="${id}">
     <script type="application/ld+json">${schema}</script>${heading}
-    <p class="meta">${venue} · ${street}, ${locality} · Free · Adults</p><time datetime="${day}T15:00:00Z">${day} at 10 a.m. ET</time>
-    <p>${html(item.body)}</p><p class="meta">Guests registered · ${registered ? 9 : 8} of 12</p>${discussion}
+    <p class="meta">${icon("pin")}${venue} · ${street}, ${locality} · Free · Adults</p><time datetime="${day}T15:00:00Z">${icon("calendar")}${day} at 10 a.m. ET</time>
+    <p>${html(item.body)}</p><p class="meta" title="Guests registered">${icon("users")}<meter min="0" max="12" value="${registered ? 9 : 8}"></meter>${registered ? 9 : 8} of 12</p>${discussion}
     ${detail ? `<form method="post" action="/${site.id}/review/rsvp">
     <input type="hidden" name="target" value="${id}"><input type="hidden" name="body" value="${action}">
-    <p class="pill${registered ? " ok" : ""}" title="Invited guest">${registered ? "Going" : "Not registered"}</p>
+    <p class="stat${registered ? " ok" : ""}" title="Invited guest">${icon(registered ? "check" : "user")}${registered ? "Going" : "Not registered"}</p>
     <button type="submit" ${binding}>${action}</button></form>` : ""}</article>`;
 }

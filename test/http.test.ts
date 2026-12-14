@@ -160,6 +160,25 @@ test("no reply without an open thread, no payment without review, no repeat chec
   expect((await read("instacart","basket")).receipts).toMatchObject([{total:778}])
 }, 30000)
 
+// spec/index.md, "Story: Participate on a site / Only supported actions on valid local targets can be recorded"
+test("nothing is recorded while a review is open", async () => {
+  await login("uber","rides")
+  const call = (data:unknown) => post("uber","rides",data)
+  const ride = {action:"review",pickup:"Home",tier:"UberX"}
+  expect((await call({action:"selectItem",item:"station"})).status).toBe(200)
+  expect((await call(ride)).status).toBe(200)
+  expect((await call({action:"checkout"})).status).toBe(200)
+  expect((await call({action:"selectItem",item:"park"})).status).toBe(200)
+  expect((await call(ride)).status).toBe(200)
+  const held = await call({action:"cancelBooking"})
+  expect(held.status).toBe(409)
+  expect(await held.json()).toEqual({error:"Finish the current review first."})
+  expect((await read("uber","rides")).history).toHaveLength(1)
+  expect((await call({action:"search",q:""})).status).toBe(200)
+  expect((await call({action:"cancelBooking"})).status).toBe(200)
+  expect((await read("uber","rides")).history).toHaveLength(2)
+}, 30000)
+
 test("malformed requests, ambiguous scopes and oversized inputs are refused",async () => {
   for (const scope of ["bad/name","a&run=b","%00","x".repeat(65)])
     expect((await post("google",scope,{action:"signIn"})).status).toBe(400)

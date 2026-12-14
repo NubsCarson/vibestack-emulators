@@ -32,7 +32,15 @@
 .mediawiki #searchform input { color:var(--ink); background:var(--paper); height:32px; width:100%; border:1px solid #72777d; }
 .mediawiki #searchform button { margin-left:-1px; padding-inline:11px; }
 .mediawiki .vector-user-links button,.mediawiki #overview button { padding:0; border-radius:0; background:transparent; color:var(--accent); font-weight:400; }
-.mediawiki .vector-user-links { gap:16px; justify-content:flex-end; }
+.mediawiki .vector-user-links { gap:4px; justify-content:flex-end; flex-wrap:nowrap; }
+.mediawiki .vector-user-links .icon-btn { width:32px; height:32px; color:var(--ink); }
+.mediawiki #right-navigation { display:flex; align-items:center; gap:8px; }
+.mediawiki #ca-watch .icon-btn { width:32px; height:32px; color:var(--muted); background:none; }
+.mediawiki #ca-watch .watched { color:var(--accent); }
+.mediawiki #history ol { list-style:none; padding:0; margin:0; border-left:2px solid var(--rule); }
+.mediawiki #history li { position:relative; padding:0 0 12px 18px; }
+.mediawiki #history li::before { content:""; position:absolute; left:-7px; top:.5em; width:12px; height:12px; border-radius:50%; background:var(--paper); border:2px solid var(--line); box-sizing:border-box; }
+.mediawiki #history li:last-child::before { background:var(--accent); border-color:var(--accent); }
 .mediawiki .mw-page-container-inner { display:grid; grid-template-columns:180px minmax(0,1fr) 180px; gap:40px; padding-top:34px; padding-bottom:64px; }
 .mediawiki :is(.vector-column-start,.vector-column-end) { padding:46px 0 0 16px; min-width:0; }
 .mediawiki :is(.vector-toc-landmark,.vector-appearance-landmark) { display:block; }
@@ -43,7 +51,6 @@
 .mediawiki :is(.vector-toc,.vector-appearance) summary::-webkit-details-marker { display:none; }
 .mediawiki :is(.vector-toc,.vector-appearance) summary::after { content:"show"; margin-left:10px; font-size:12px; font-weight:400; padding:4px 8px; background:var(--rule); }
 .mediawiki :is(.vector-toc,.vector-appearance) [open] summary::after { content:"hide"; }
-.mediawiki .mission { margin:22px 0 0; white-space:normal; font-size:13px; color:var(--muted); }
 .mediawiki .mw-body { max-width:none; padding:0; margin:0; }
 .mediawiki .firstHeading { font:normal 29px/38px Georgia,serif; letter-spacing:normal; border-bottom:1px solid var(--line); margin:0; }
 .mediawiki .vector-page-toolbar-container { justify-content:space-between; gap:12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
@@ -81,7 +88,9 @@ body:has(> .cf-reference) { background:#141414; }
 .cf-reference .cf-logo span { padding:0 5px; font-size:10px; line-height:16px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:var(--muted); border:1px solid #454240; border-radius:5px; }
 .cf-reference nav[aria-label="Sections"] { border-left:1px solid var(--line); padding-left:24px; gap:24px; color:var(--muted); }
 .cf-reference nav button { background:transparent; font-weight:500; padding:0; color:var(--text); }
-.cf-reference nav[aria-label="Practice account"] form:last-child button { background:#ff641f; border-radius:22px; color:#150900; font-weight:600; padding:7px 14px; }
+.cf-reference nav[aria-label="Account"] { gap:4px; flex-wrap:nowrap; }
+.cf-reference nav[aria-label="Account"] .icon-btn { color:var(--text); }
+.cf-reference nav[aria-label="Account"] form:last-child .icon-btn { background:#ff641f; color:#150900; }
 .cf-reference cfdocs-search { display:flex; align-items:center; gap:12px; min-width:0; margin-left:auto; }
 .cf-reference .zone-search { display:flex; align-items:center; width:fit-content; max-width:100%; border:1px solid #514d49; border-radius:8px; min-width:0; background:#101010; font-size:14px; }
 .cf-reference .zone-search input { min-width:0; }
@@ -117,7 +126,6 @@ body:has(> .cf-reference) { background:#141414; }
 .cf-reference :is(#desktop-sidebar,.cf-toc) li a { padding:6px 12px; display:block; font-size:13px; }
 .cf-reference #desktop-sidebar li a { border-radius:7px; }
 .cf-reference #desktop-sidebar li:first-child a,.cf-reference #desktop-sidebar li a:hover { background:#272626; }
-.cf-reference .mission { margin:24px 12px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); white-space:normal; }
 .cf-reference main { max-width:none; margin:0; padding:0; min-width:0; }
 .cf-reference main > .mx-auto { width:min(100%,696px); margin:0 auto; padding:24px; }
 .cf-reference nav[aria-label="Breadcrumb"] { color:var(--muted); gap:6px; font-weight:500; font-size:12px; line-height:16px; padding-bottom:8px; }
@@ -133,6 +141,15 @@ body:has(> .cf-reference) { background:#141414; }
 .cf-reference :is(td,th) { color:var(--text); border-color:#353433; padding:10px 12px; text-align:left; background:none; }
 .cf-reference th { background:#212020; color:var(--muted); font-weight:500; }
 .cf-reference td button { color:var(--accent); font-weight:500; padding:0; }
+.cf-reference td .icon-btn { width:32px; height:32px; color:var(--muted); background:none; }
+.cf-reference td .icon-btn:hover { color:#ff8a80; background:#ff8a8018; }
+.cf-reference td .glyph { width:32px; color:var(--muted); }
+.cf-reference td code { font:13px var(--mono); color:var(--text); background:none; padding:0; }
+.cf-reference .dns-type { display:inline-block; min-width:2.4em; padding:1px 8px; border-radius:var(--radius-pill); text-align:center; font:600 12px/18px var(--mono); color:#c4b5fd; background:#7c3aed33; }
+.cf-reference .dns-records th:last-child,.cf-reference .dns-records td:last-child { width:56px; text-align:center; }
+.cf-reference #_top > div:first-of-type { display:flex; align-items:center; gap:12px; }
+.cf-reference #_top > div:first-of-type .glyph { color:var(--muted); margin-top:12px; }
+.cf-reference .empty { padding:12px 0; color:var(--muted); }
 .cf-reference .zone-state { color:#9cddb7; }
 .cf-reference .zone-state::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#52af83; margin-right:6px; }
 .cf-reference .stack { grid-template-columns:repeat(2,minmax(0,1fr)) auto; gap:12px; align-items:end; font-size:14px; }
@@ -163,7 +180,6 @@ body:has(> .cf-reference) { background:#141414; }
   .mediawiki :is(.vector-column-start,.vector-column-end) { padding:0; }
   .mediawiki .vector-column-start { display:flex; flex-wrap:wrap; gap:12px; align-items:start; }
   .mediawiki .vector-toc-list { display:flex; flex-wrap:wrap; gap:0 12px; }
-  .mediawiki .mission { margin:0; }
   .mediawiki #vector-appearance [open] { display:flex; flex-wrap:wrap; gap:16px; }
 }
 @media (max-width:760px) {
@@ -186,15 +202,19 @@ body:has(> .cf-reference) { background:#141414; }
   .cf-reference .zone-search { width:100%; }
   .cf-reference .zone-search .search { flex:1; }
   .cf-reference .zone-search input { flex:1; }
-  .cf-reference nav[aria-label="Practice account"] { font-size:12px; gap:8px; }
   .cf-reference .cf-doc-layout { display:flex; flex-direction:column; }
   .cf-reference #desktop-sidebar { border-right:0; border-bottom:1px solid var(--line); padding:8px 16px; }
   .cf-reference #desktop-sidebar .bg-background,.cf-reference #desktop-sidebar input { display:none; }
   .cf-reference #desktop-sidebar ul { display:flex; gap:4px; flex-wrap:wrap; }
   .cf-reference #desktop-sidebar li a { padding:6px 8px; }
-  .cf-reference .mission { padding-top:6px; margin:6px 0; font-size:12px; }
   .cf-reference main > .mx-auto { padding:20px 16px; }
   .cf-reference .stack { grid-template-columns:minmax(0,1fr); }
   .cf-reference .docs-content table { font-size:13px; }
   .cf-reference :is(td,th) { padding:7px 6px; }
 }
+.wikipedia .workspace section > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.wikipedia .feed article { display:flex; flex-direction:column; max-width:740px; margin:0; padding:0 0 20px; border:0; border-radius:0; background:none; font:14px/1.5 Arial,sans-serif; color:#202122; }
+.wikipedia .feed article .byline { order:3; margin:2px 0 0; color:#72777d; font:400 13px Arial,sans-serif; }
+.wikipedia .feed article h3 { margin:0; }
+.wikipedia .feed article h3 button { padding:0; color:#36c; font:400 18px/1.4 Arial,sans-serif; }
+.wikipedia .feed article p { margin:2px 0 0; }

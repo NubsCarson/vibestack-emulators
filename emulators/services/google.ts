@@ -410,7 +410,7 @@ function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state: Googl
       sendRedirect(res, target.toString());
       return true;
     }
-    sendHtml(res, 200, `<html><body><h1>Google OAuth</h1><p>code=${code}</p></body></html>`);
+    sendHtml(res, 200, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Google OAuth</title><h1>Google OAuth</h1><p><code>code=${code}</code></p></html>`);
     return true;
   }
 

@@ -57,9 +57,9 @@ function enableVideoPage(app) {
   if (document.fullscreenEnabled) {
     full.addEventListener("click",expand)
     document.addEventListener("fullscreenchange",() => {
-      const label = document.fullscreenElement ? "Exit full screen" : "Full screen"
-      full.setAttribute("aria-label",label + (full.classList.contains("ytp-button") ? " (f)" : ""))
-      full.querySelector("span").textContent = label
+      const label = (document.fullscreenElement ? "Exit full screen" : "Full screen") + (full.classList.contains("ytp-button") ? " (f)" : "")
+      full.setAttribute("aria-label",label)
+      full.title = label
     })
   } else full.hidden = true
   if (!video) {

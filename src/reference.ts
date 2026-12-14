@@ -1,7 +1,8 @@
 import type { Item } from "./catalog.ts"
+import { glyph, icon, iconize, tip } from "./ui.ts"
 
 type Shared = {
-  search: string, home: string, session: string, exercise: string, flash: string,
+  search: string, home: string, session: string, flash: string,
   esc(text: string): string, button(action: string, label: string, id: string): string
 }
 
@@ -53,7 +54,7 @@ type Article = Shared & {
 
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Participate on a site"
-export function article({row,tools,revisions,topics,discussion,editable,search,home,session,exercise,flash,esc,button}: Article) {
+export function article({row,tools,revisions,topics,discussion,editable,search,home,session,flash,esc,button}: Article) {
   const title = esc(row.title)
   const menus = [["nstab-main","Article","mw-content-text"]]
   if (discussion) menus.push(["talk","Talk","talk"])
@@ -63,8 +64,12 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
   const links = contents.map(([id,label]) => `<li class="vector-toc-list-item"><a class="vector-toc-link" href="#${id}">${label}</a></li>`).join("")
   const source = editable ? "" : `<pre>${esc(row.body)}</pre>`
   const history = revisions.map(text => `<li>${esc(text)}</li>`).join("")
+  const actions = /<div class="tools">([\s\S]*?)<\/div>/.exec(tools)
+  const watch = actions?.[1].includes(">Unsave</button>")
+    ? actions[1].replace(">Unsave</button>",() => ` class="icon-btn watched"${tip("Unsave")}>${icon("star",true)}</button>`)
+    : iconize(actions?.[1] ?? "","Save","star")
   const table = `<table class="infobox" id="mwEQ"><caption class="infobox-title">${title}</caption><tbody>
-    ${row.id === "solar" ? `<tr><td colspan="2">${diagram}The Sun and its eight planets. Sizes and distances are illustrative.</td></tr>` : ""}
+    ${row.id === "solar" ? `<tr><td colspan="2">${diagram}The Sun and its eight planets</td></tr>` : ""}
     <tr><th scope="row">Topic</th><td>${esc(row.author)}</td></tr>
     <tr><th scope="row">Revisions</th><td><a href="#history">${revisions.length}</a></td></tr>
   </tbody></table>`
@@ -84,7 +89,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
         <div class="vector-search-box-vue vector-search-box-collapses" id="p-search" role="search">
           <div class="vector-typeahead-search-container"><div class="cdx-typeahead-search cdx-typeahead-search--show-thumbnail cdx-typeahead-search--auto-expand-width">${search}</div></div>
         </div>
-        <nav class="vector-user-links vector-user-links-wide" aria-label="Personal tools">${home}${session}</nav>
+        <nav class="vector-user-links vector-user-links-wide" aria-label="Personal tools">${iconize(home,"Home","home")}${session}</nav>
       </div>
     </header>
   </div>
@@ -96,7 +101,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
             <details open><summary>Contents</summary><ul class="vector-toc-list">${links}</ul></details>
           </div>
         </div>
-      </nav>${exercise}
+      </nav>
     </div>
     <div class="mw-content-container">
       <main class="mw-body" id="content">${flash}
@@ -105,19 +110,19 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
         </header>
         <div class="vector-page-toolbar"><div class="vector-page-toolbar-container">
           <div id="left-navigation"><nav aria-label="Namespaces">${tabs("p-associated-pages",menus)}</nav></div>
-          <div id="right-navigation"><nav aria-label="Views">${tabs("p-views",views)}</nav></div>
+          <div id="right-navigation"><nav aria-label="Views">${tabs("p-views",views)}</nav>${watch ? `<div id="ca-watch" class="mw-watchlink">${watch}</div>` : ""}</div>
         </div></div>
         <div class="vector-body ve-init-mw-desktopArticleTarget-targetContainer" id="bodyContent">
           <div class="vector-body-before-content"><div class="noprint" id="siteSub">From Wikipedia, the free encyclopedia</div></div>
           <div class="mw-body-content" id="mw-content-text">
             <div class="mw-content-ltr mw-parser-output">
               <section id="overview">
-                <div class="hatnote navigation-not-searchable" role="note">Local practice article. See <a href="#history">page history</a> for changes in this run.</div>
+                <div class="hatnote navigation-not-searchable" role="note">For related articles, see <a href="#see-also">See also</a>.</div>
                 ${table}<p>${esc(row.body)}</p>
                 <h2 id="see-also">See also</h2>
                 <ul>${topics.filter(t => t.id !== row.id).map(t => `<li>${button("selectItem",t.title,t.id)}</li>`).join("")}</ul>
               </section>
-              <section id="source"><h2>Source</h2>${source}${tools.replace("<h3>Talk</h3>",'<h2 id="talk">Talk</h2>')}</section>
+              <section id="source"><h2>Source</h2>${source}${tools.replace(actions?.[0] ?? "","").replace("<h3>Talk</h3>",'<h2 id="talk">Talk</h2>')}</section>
               <section id="history"><h2>Page history</h2><ol>${history}</ol></section>
             </div>
           </div>
@@ -134,16 +139,15 @@ type Dns = Shared & {
 
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Participate on a site"
-export function dnsDocs({row,zones,query,records,readOnly,search,home,session,exercise,flash,esc,button}: Dns) {
-  const sections = [["overview","Overview"],["dns-records",row ? "DNS records" : "Websites"],["reference","Reference"],["faq","FAQ"]]
+export function dnsDocs({row,zones,query,records,readOnly,search,home,session,flash,esc,button}: Dns) {
+  const sections = [["dns-records",row ? "DNS records" : "Websites"],["reference","Reference"]]
   const links = sections.map(([id,label]) => `<li><a href="#${id}">${label}</a></li>`).join("")
   const title = row ? esc(row.title) : "Cloudflare DNS"
   const body = row ? records : `<h2>Websites</h2>${query}
     ${zones.length ? `<div class="scroll"><table aria-label="Websites">
       <thead><tr><th>Website</th><th>Status</th><th>www</th></tr></thead>
-      <tbody>${zones.map(zone => `<tr><td>${button("selectItem",zone.title,zone.id)}</td><td><span class="zone-state">${esc(zone.author)}</span></td><td>${esc(zone.body.split(" · ").at(-1) ?? "")}</td></tr>`).join("")}</tbody>
-    </table></div>` : "<p>No websites found. Try lantern or harbor.</p>"}`
-  const hint = row ? `Records for <strong>${title}</strong> only affect this local workspace.` : "Choose a practice website to inspect its DNS records."
+      <tbody>${zones.map(zone => `<tr><td>${button("selectItem",zone.title,zone.id)}</td><td><span class="zone-state">${esc(zone.author)}</span></td><td><code>${esc(zone.body.split(" · ").at(-1) ?? "")}</code></td></tr>`).join("")}</tbody>
+    </table></div>` : `<p class="empty">${icon("search")}No matches</p>`}`
   return `<div class="cf-reference">
     <a class="skip-dns" href="#main-content">Skip to content</a>
     <header class="border-border sticky top-0 z-30 border-b">
@@ -164,31 +168,29 @@ export function dnsDocs({row,zones,query,records,readOnly,search,home,session,ex
           </dialog>
           <div class="zone-search" role="group" aria-label="Website search">${search}</div>
         </cfdocs-search>
-        <nav aria-label="Practice account">${session}</nav>
+        <nav aria-label="Account">${session}</nav>
       </div>
     </header>
     <div class="cf-doc-layout">
       <aside class="border-border relative sticky top-14" id="desktop-sidebar"><div class="flex-1">
         <nav class="flex-1 pb-12 max-lg:pb-8" aria-label="DNS">
-          <div class="bg-background"><a href="#overview"><span>DNS</span></a></div>
+          <div class="bg-background"><a href="#_top"><span>DNS</span></a></div>
           <input type="search" aria-label="Filter navigation" placeholder="Filter sidebar">
           <ul>${links}</ul><p role="status" hidden>No sections found</p>
-        </nav>${exercise}
+        </nav>
       </div></aside>
       <main class="min-w-0 flex-1" id="main-content"><div class="mx-auto px-4 pt-6 pb-12 lg:px-6">
-        <nav class="min-w-0 text-xs font-medium pb-2" aria-label="Breadcrumb">${home}<span>/</span><a href="#overview">DNS</a></nav>
+        <nav class="min-w-0 text-xs font-medium pb-2" aria-label="Breadcrumb">${home}<span>/</span><a href="#_top">DNS</a></nav>
         <div id="_top">${flash}
-          <div class="mt-6 flex flex-wrap items-center gap-3"><h1 class="text-foreground mb-0 leading-tight">${title}</h1></div>
+          <div class="mt-6 flex flex-wrap items-center gap-3"><h1 class="text-foreground mb-0 leading-tight">${title}</h1>${readOnly ? glyph("eye","Read-only research") : ""}</div>
           <nav class="not-prose" aria-label="Page actions">
-            <a href="#dns-records">${row ? "Manage DNS" : "View websites"}</a><a href="#reference">API</a><a href="#faq">Help</a>
+            <a href="#dns-records">${row ? "Manage DNS" : "View websites"}</a><a href="#reference">API</a>
           </nav>
-          <article class="docs-content max-w-none"><section id="overview"><p>${hint}</p>${readOnly ? "<p>Read-only research</p>" : ""}</section>
-            <section id="dns-records">${body}</section>
+          <article class="docs-content max-w-none"><section id="dns-records">${body}</section>
             <section id="reference"><h2>Reference</h2>
-              <p>An A record maps a host name to an IPv4 address. The practice zones use <code>.test</code> domains and addresses from <code>192.0.2.1</code> to <code>192.0.2.254</code>.</p>
+              <p>An A record maps a host name to an IPv4 address.</p>
               <code class="cf-endpoint">GET /client/v4/zones${row ? "/" + esc(row.id) + "/dns_records" : ""}</code>
             </section>
-            <section id="faq"><h2>FAQ</h2><details><summary>Can I change the www record?</summary><p>The initial www record stays in place. You can remove records you added in this run.</p></details></section>
           </article>
         </div>
       </div></main>

@@ -17,7 +17,7 @@ function musicViews(root) {
     const label = (now.hidden ? "Show" : "Hide")+" Now Playing view"
     expand.setAttribute("aria-label",label)
     expand.setAttribute("aria-expanded",String(!now.hidden))
-    expand.querySelector(".sp-sr").textContent = label
+    expand.title = label
   })
   for (const button of buttons) {
     button.addEventListener("click",event => {
@@ -102,7 +102,7 @@ function musicPlayer(root) {
     volume.value = String(quiet ? 0 : Math.round(audio.volume*100))
     const label = quiet ? "Unmute" : "Mute"
     mute.setAttribute("aria-label",label)
-    mute.querySelector("span").textContent = label
+    mute.title = label
   }
   audio.addEventListener("volumechange",syncVolume)
   mute.addEventListener("click",() => {

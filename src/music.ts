@@ -3,42 +3,23 @@
 import type { Item } from "./catalog.ts"
 import { graphic } from "./search.ts"
 import { marked, playing, type Workspace } from "./workspace.ts"
+import { icon, iconize, tip, type IconName } from "./ui.ts"
 
 type MusicPage = {
-  state: Workspace["state"], tracks: Item[], results: Item[], search: string, home: string, readOnly: boolean
+  state: Workspace["state"], tracks: Item[], results: Item[], search: string, home: string, query: string, readOnly: boolean
   form: (action: string, label: string, fields?: string, style?: string) => string
   thumbnail: (row: Item) => string
   esc: (text: string) => string
 }
 
-const icons = {
-  browse:"M5 8V3h14v5M2 11h20l-2 10H4ZM10 15h4",
-  expand:"M15 4 7 12l8 8",
-  create:"M4 12h16M12 4v16",
-  close:"M5 5l14 14M5 19 19 5",
-  play:"M6 3v18l14-9Z",
-  pause:"M5 4h5v16H5ZM14 4h5v16h-5Z",
-  next:"M4 4v16l12-8Zm13 0h3v16h-3Z",
-  previous:"M20 4v16L8 12ZM4 4h3v16H4Z",
-  muted:"M2 9h4l5-4v14l-5-4H2Zm14 0 6 6m0-6-6 6",
-  volume:"M2 9h4l5-4v14l-5-4H2Zm14-1q4 4 0 8m3-11q7 7 0 14",
-  heart:"M12 21 3 12C-2 4 8 0 12 7c4-7 14-3 9 5Z",
-  queue:"M4 4h16M4 10h16M4 16h8m3-2 6 4-6 4Z",
-}
-type Icon = keyof typeof icons
-function icon(name: Icon) {
-  const fill = ["heart","play","pause","next","previous"].includes(name)
-  return '<svg role="presentation" aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path fill="' +
-    (fill ? "currentColor" : "none") + '" stroke="currentColor" stroke-width="' + (fill ? "0" : "2") +
-    '" stroke-linejoin="round" stroke-linecap="round" d="' + icons[name] + '"/></svg>'
-}
-const glyphIcon = (name:Icon) => icon(name).replace('role="presentation"','class="e-101111-icon" role="img"')
-const actionIcon = (name:Icon, label:string) => '<span class="e-101111-button__icon-wrapper">'+glyphIcon(name)+'</span><span class="sp-sr">'+label+'</span>'
-const symbol = (markup: string, glyph: Icon, testId = "") => markup
+const svg = (name: IconName) => icon(name).replace('class="icon"','class="e-101111-icon" role="img"')
+const wrapped = (name: IconName) => '<span class="e-101111-button__icon-wrapper">'+svg(name)+'</span>'
+const named = (tag: string, label: string) => tag.includes("aria-label=") ? tag.slice(0,-1)+' title="'+label+'">' : tag.slice(0,-1)+' aria-label="'+label+'" title="'+label+'">'
+const symbol = (markup: string, glyph: IconName, testId = "") => markup
   .replace("<button ",testId ? '<button data-testid="' + testId + '" ' : "<button ")
-  .replace(/(<button [^>]*>)([^<]*)<\/button>/,(_,tag,text) => (tag.includes("aria-label=") ? tag : tag.slice(0,-1)+' aria-label="'+text+'">') + actionIcon(glyph,text) + "</button>")
+  .replace(/(<button [^>]*>)([^<]*)<\/button>/,(_,tag,text) => named(tag,text) + wrapped(glyph) + "</button>")
 
-export function music({ state:s, tracks, results, search, home, form, thumbnail, esc, readOnly }: MusicPage) {
+export function music({ state:s, tracks, results, search, home, query, form, thumbnail, esc, readOnly }: MusicPage) {
   const hidden = (name: string, value: string) => '<input type="hidden" name="' + name + '" value="' + esc(value) + '">'
   const id = (row: Item) => hidden("item",row.id)
   const cover = (row: Item) => thumbnail(row).replace('class="art"','class="sp-art"')
@@ -66,19 +47,18 @@ export function music({ state:s, tracks, results, search, home, form, thumbnail,
   }
   const title = (row: Item) => '<div class="sp-track-id">'+open(row)+artist(row)+"</div>"
   function rows(items: Item[], name: string) {
-    if (!items.length) return '<p class="sp-hint">No matches. Try another search.</p>'
+    if (!items.length) return '<p class="empty">'+icon("search")+'No matches</p>'
     return '<div class="sp-songs" role="grid" aria-label="'+esc(name)+'"><div role="presentation">'+items.map(row =>
-      '<div role="row" data-testid="tracklist-row" data-song="'+esc(row.id)+'"><div role="gridcell">'+play(row)+'</div>'+
+      '<div role="row" data-testid="tracklist-row" data-song="'+esc(row.id)+'"'+(active === row.id ? ' data-active=""' : "")+'><div role="gridcell">'+play(row)+'</div>'+
       '<div role="gridcell">'+cover(row)+title(row)+'</div><div role="gridcell">'+esc(row.body.split(" · ")[0])+'</div>'+
       '<div role="gridcell">'+saved(row)+'</div><div role="gridcell">'+esc(row.body.split(" · ")[1])+'</div></div>'
     ).join("")+'</div></div>'
   }
   const heading = (label: string) => '<h2>'+esc(label)+'</h2>'
-  const caption = s.query ? '<p class="sp-hint" role="status">'+(results.length || "No")+(results.length === 1 ? ' result for “' : ' results for “')+esc(s.query)+'”</p>' : ""
   const primary = "encore-text-body-small-bold e-101111-legacy-button-primary e-101111-legacy-button"
   const label = (text:string) => '<span class="e-101111-button-primary__inner encore-inverted-light-set">'+text+'</span>'
   const create = 'type="button" data-local-dialog="new-playlist" aria-haspopup="dialog"'
-  const launch = readOnly ? "" : '<button '+create+' class="sp-create" aria-label="Create">'+glyphIcon("create")+'<span class="sp-sr">Create</span></button>'
+  const launch = readOnly ? "" : '<button '+create+' class="sp-create"'+tip("Create")+'>'+svg("plus")+'</button>'
   const prompt = (title:string,description:string,action:string) =>
     '<section class="sp-prompt EbBfzmYEum9xEhH6q866"><div class="EaIdz8ZYv8opTmtxwP8x"><strong>'+title+'</strong><p>'+description+'</p></div>'+
     '<div class="U0Y62T7gqlhDF6jtZOfC">'+action+'</div></section>'
@@ -93,18 +73,18 @@ export function music({ state:s, tracks, results, search, home, form, thumbnail,
     prompt("Browse music podcasts","Read the story behind a song.",
       '<a href="#sp-podcasts" data-view="podcasts" class="'+primary+'">'+label("Browse podcasts")+'</a>')+
     '</div></div></div></div></div>'+
-    '<div class="sp-library-items"><button type="button" data-view="liked" aria-label="Liked Songs"><span class="sp-heart">'+icon("heart")+'</span>'+
+    '<div class="sp-library-items"><button type="button" data-view="liked" aria-label="Liked Songs"><span class="sp-heart">'+icon("heart",true)+'</span>'+
     '<span>Liked Songs<small>Playlist · '+liked.length+(liked.length === 1 ? " song" : " songs")+'</small></span></button>'+
     [...playlists].map(([name,items]) => {
       const first = tracks.find(row => items.has(row.id))!
       return form("search","Open playlist "+name,hidden("q",name),"sp-playlist").replace(/(<button [^>]*>)([^<]*)<\/button>/,(_,tag,label) =>
-        tag.slice(0,-1)+' aria-label="'+label+'">'+cover(first)+'<span>'+esc(name)+'<small>Playlist · '+items.size+(items.size === 1 ? " song" : " songs")+'</small></span></button>')
+        named(tag,label)+cover(first)+'<span>'+esc(name)+'<small>Playlist · '+items.size+(items.size === 1 ? " song" : " songs")+'</small></span></button>')
     }).join("")+'</div>'+
     tracks.filter(row => marked(s,row.author,"follow")).map(row => '<div class="sp-followed">'+cover(row)+artist(row)+'</div>').join("")+'</nav></div>'
 
   function artwork(row: Item) {
     return form("selectItem","Open "+row.title,id(row),"sp-open").replace(/(<button [^>]*>)([^<]*)<\/button>/,
-      (_,tag,label) => tag+thumbnail(row)+'<span class="sp-sr">'+label+'</span></button>')
+      (_,tag,label) => named(tag,label)+thumbnail(row)+'</button>')
   }
   function cards() {
     return heading("Made for you")+'<div class="sp-grid" role="grid" aria-label="Made for you"><div role="row">'+results.map(row =>
@@ -119,13 +99,14 @@ export function music({ state:s, tracks, results, search, home, form, thumbnail,
     const follow = marked(s,row.author,"follow")
     const actions = profile ? form(follow ? "unfollow" : "follow",follow ? "Unfollow" : "Follow",id(row),"sp-save") : saved(row)
     const containing = [...playlists].filter(([,items]) => items.has(row.id))
-    const add = form("playlist","Add to playlist",id(row)+'<label>Playlist name<input name="text" list="sp-names" maxlength="160" required placeholder="Enter a name"></label>'+
+    const add = form("playlist","Add to playlist",id(row)+'<label><span class="sr-only">Playlist name</span><input name="text" list="sp-names" maxlength="160" required placeholder="Playlist name"></label>'+
       '<datalist id="sp-names">'+[...playlists.keys()].map(name => '<option value="'+esc(name)+'"></option>').join("")+'</datalist>',"sp-add")
     return '<section class="sp-detail" data-song="'+esc(row.id)+'">'+thumbnail(row)+'<div><small>'+(profile ? "Artist" : "Song")+
       '</small><h1>'+esc(profile ? row.author : row.title)+'</h1>'+(profile ? "" : artist(row)+'<p>'+esc(row.body)+'</p>')+
       '<div class="sp-actions">'+play(row,"detail")+actions+'</div></div></section>'+
       (profile ? heading("Popular")+rows(tracks.filter(item => item.author === row.author),"Popular songs")
-        : containing.map(([name]) => '<p>In playlist · '+esc(name)+'</p>').join("")+add+
+        : (containing.length ? '<div class="sp-in">'+containing.map(([name]) => form("search","Open playlist "+name,hidden("q",name)).replace(/(<button [^>]*>)([^<]*)<\/button>/,
+            (_,tag,label) => named(tag,label)+icon("list")+esc(name)+'</button>')).join("")+'</div>' : "")+add+
           heading("More songs")+rows(tracks.filter(item => item.id !== row.id),"More songs"))
   }
   const playlist = playlists.get(s.query)
@@ -144,48 +125,48 @@ export function music({ state:s, tracks, results, search, home, form, thumbnail,
     summer:"I wrote the chorus in a parked car. Every time a wave broke on the shore I left a beat of silence.",
     blue:"There was a loose board in the porch. I kept its creak in the recording and played a bass line around it."
   }
-  const podcasts = heading("Podcasts")+'<p class="sp-hint">Behind the track · Episode transcripts and 8-second song previews</p>'+
+  const podcasts = heading("Podcasts")+
     tracks.map((row,i) => '<details class="sp-episode"><summary>Episode '+(i+1)+' · '+esc(row.title)+'</summary>'+
       '<p>'+esc(row.author)+' said, “'+esc(notes[row.id] ?? row.body)+'”</p><div class="sp-actions">'+play(row)+artist(row)+'</div></details>').join("")
   const index = tracks.indexOf(current)
   const jump = (offset: number, name: "previous" | "next") => symbol(form("play",name === "next" ? "Next" : "Previous",
     id(tracks[(index+offset+tracks.length)%tracks.length]),"sp-skip"),name,"control-button-skip-"+(offset < 0 ? "back" : "forward"))
   const player = readOnly ? "" : '<section class="sp-rail" aria-label="Media player" data-testid="now-playing-bar" data-track="'+esc(current.id)+'" data-started="'+Boolean(playback)+'">'+
-    '<div class="sp-now">'+cover(current)+'<div><span role="status">'+(active ? "Now playing" : playback ? "Paused" : "Ready to play")+
-    '</span>'+title(current)+'</div></div><div class="sp-center" aria-label="Player controls" data-testid="player-controls"><div class="sp-transport" data-testid="general-controls">'+jump(-1,"previous")+play(current,"rail")+jump(1,"next")+
+    '<div class="sp-now">'+cover(current)+'<div>'+title(current)+'</div><span role="status" class="sp-state"'+(active ? ' data-playing=""' : "")+'><span class="sr-only">'+
+    (active ? "Now playing" : playback ? "Paused" : "Ready to play")+'</span>'+(active ? "<i></i><i></i><i></i>" : "")+'</span></div><div class="sp-center" aria-label="Player controls" data-testid="player-controls"><div class="sp-transport" data-testid="general-controls">'+jump(-1,"previous")+play(current,"rail")+jump(1,"next")+
     '</div><div class="sp-time"><output data-clock>0:00</output><input type="range" aria-label="Playback position" min="0" max="8" step="0.01" value="0"'+
     (active ? "" : " disabled")+'><span>0:08</span></div></div><div class="sp-output">'+
-    '<button type="button" aria-label="Queue" data-view="queue">'+icon("queue")+'<span class="sp-sr">Queue</span></button>'+
+    '<button type="button"'+tip("Queue")+' data-view="queue">'+icon("queue")+'</button>'+
     (active ? '<audio autoplay muted loop preload="auto" aria-label="Local audio preview" src="/media/'+esc(active)+'.ogg"></audio>'+
-      '<button type="button" data-mute aria-label="Unmute" data-testid="volume-bar-toggle-mute-button">'+icon("muted")+icon("volume")+'<span class="sp-sr">Unmute</span></button>'+
-      '<input type="range" min="0" max="100" value="0" aria-label="Volume">' : '<span>8s preview</span>')+'</div></section>'
+      '<button type="button" data-mute'+tip("Unmute")+' data-testid="volume-bar-toggle-mute-button">'+icon("muted")+icon("volume")+'</button>'+
+      '<input type="range" min="0" max="100" value="0" aria-label="Volume">' : "")+'</div></section>'
   const start = selected ?? current
   const dialog = readOnly ? "" : '<dialog class="sp-dialog" id="new-playlist" aria-labelledby="sp-create-heading"><header><h2 id="sp-create-heading">Create playlist</h2>'+
-    '<button type="button" data-close-dialog aria-label="Close">'+icon("close")+'<span class="sp-sr">Close</span></button></header>'+
+    '<button type="button" data-close-dialog'+tip("Close")+'>'+icon("close")+'</button></header>'+
     form("playlist","Create playlist",'<label>Playlist name<input name="text" maxlength="160" required placeholder="My playlist"></label>'+
       '<label>First song<select name="item">'+tracks.map(row =>
         '<option value="'+esc(row.id)+'"'+(row.id === start.id ? " selected" : "")+'>'+esc(row.title)+'</option>').join("")+'</select></label>',"sp-create-form")+'</dialog>'
   const mark = (name: string) => '<span class="e-101111-button__icon-wrapper">'+graphic("spotify-"+name)+'</span>'
   const homeButton = home.slice(home.indexOf("<button"),home.indexOf("</button>")+9)
   const homeCommand = home.replace("<form ",'<form hidden id="sp-home" ').replace(homeButton,"")
-  const shortcut = homeButton.replace("<button ",'<button form="sp-home" ').replace(">Home</button>",() => ">"+mark("home")+'<span class="sp-sr">Home</span></button>')
-  const side = '<div class="sp-side"><div class="L7axY6UmnjtUGsVK5bn0"><button class="sp-expand" type="button" aria-controls="sp-now-panel" aria-expanded="false" aria-label="Show Now Playing view">'+
-    actionIcon("expand","Show Now Playing view")+'</button></div>'+
-    '<section id="sp-now-panel" hidden><h2>Now Playing</h2>'+cover(current)+title(current)+'<p class="sp-hint">'+esc(current.body)+'</p>'+
+  const shortcut = homeButton.replace("<button ",'<button form="sp-home" ').replace(">Home</button>",() => ' title="Home">'+mark("home")+'</button>')
+  const side = '<div class="sp-side"><div class="L7axY6UmnjtUGsVK5bn0"><button class="sp-expand" type="button" aria-controls="sp-now-panel" aria-expanded="false"'+tip("Show Now Playing view")+'>'+
+    wrapped("back")+'</button></div>'+
+    '<section id="sp-now-panel" hidden><h2>Now Playing</h2>'+cover(current)+title(current)+'<p>'+esc(current.body)+'</p>'+
     '<div class="sp-actions">'+play(current)+saved(current)+'</div></section></div>'
   const trailing = '<div class="e-101111-form-input-icon__icon e-101111-form-input-icon__icon--trailing">'+
-    '<button type="button" data-testid="clear-button" aria-label="Clear search field"'+(s.query ? "" : " hidden")+'>'+actionIcon("close","Clear search field")+'</button>'+
-    '<div class="IRoFtQPfYybnsl5DpVjw"><button type="button" aria-label="Browse" data-testid="browse-button" data-view="browse" aria-controls="sp-browse">'+
-    actionIcon("browse","Browse")+'</button></div></div>'
-  const find = search.replace("</form>",trailing+"</form>").replace(">Search</button>",() => ">"+mark("search")+'<span class="sp-sr">Search</span></button>')
+    '<button type="button" data-testid="clear-button"'+tip("Clear search field")+(s.query ? "" : " hidden")+'>'+wrapped("close")+'</button>'+
+    '<div class="IRoFtQPfYybnsl5DpVjw"><button type="button"'+tip("Browse")+' data-testid="browse-button" data-view="browse" aria-controls="sp-browse">'+
+    wrapped("grid")+'</button></div></div>'
+  const find = search.replace("</form>",trailing+"</form>").replace(">Search</button>",() => ' title="Search">'+mark("search")+'</button>')
   return '<div id="main" class="sp-app"><div class="Root global-nav centered-layout" data-testid="root"><div class="PbMBx95owTmQYYdfnp3j">'+
     '<div id="global-nav-bar" data-testid="global-nav-bar" class="sp-header EmXZMILXH0bP7U461Va6 _DcYszEgDV5s7JPGo0gQ NwW7HCOazJ4_FZbHInHd FyyrQRrOaAFNukXPE6sg">'+
     '<a href="#results" class="e-101111-skip-link encore-inverted-set"><div class="e-101111-skip-link__text">Skip to main content</div></a>'+
     '<div class="JY1SfrZ5HSbcPdHjWdF3"><a class="q0FidAZWryX6_3wcKwT4" href="#results" aria-label="Spotify" title="Jump to music">'+graphic("spotify")+'</a></div>'+homeCommand+
     '<div role="navigation" aria-label="Workspace" class="gfH6yDykeeiL1y60Qzof"><div class="q6Ktr6tnG7LD6lULs88i">'+shortcut+
-    '<div class="wk0RNS94VA7q0Pp4Y55Z">'+find+'</div></div></div><div class="sp-account">'+form("signOut","Sign out")+form("reset","Reset run")+'</div></div>'+
-    '<div class="sp-layout">'+library+'<div class="sp-content" tabindex="-1" id="results">'+filters+caption+
-    panel("discover",discover)+panel("liked",heading("Liked Songs")+(liked.length ? rows(liked,"Liked Songs") : '<p class="sp-hint">Save a song to find it here.</p>'))+
+    '<div class="wk0RNS94VA7q0Pp4Y55Z">'+find+'</div></div></div><div class="sp-account">'+iconize(form("signOut","Sign out"),"Sign out","signOut")+iconize(form("reset","Reset run"),"Reset run","reset")+'</div></div>'+
+    '<div class="sp-layout">'+library+'<div class="sp-content" tabindex="-1" id="results">'+filters+(selected || playlist ? "" : query)+
+    panel("discover",discover)+panel("liked",heading("Liked Songs")+(liked.length ? rows(liked,"Liked Songs") : '<p class="empty">'+icon("heart")+'No liked songs</p>'))+
     panel("queue",heading("Queue")+rows(tracks.slice(index).concat(tracks.slice(0,index)),"Play queue"))+
     (selected ? "" : panel("songs",heading("Songs")+rows(results,"Songs"))+panel("artists",heading("Artists")+artists))+
     panel("browse",browse)+panel("podcasts",podcasts)+'</div>'+side+'</div>'+player+dialog+'</div></div></div>'

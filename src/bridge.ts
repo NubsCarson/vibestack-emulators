@@ -21,7 +21,7 @@ const ok = (body: unknown, status = 200): Response => ({ status,body })
 const dns = (result: unknown) => ok({ success:true,result,errors:[],messages:[] })
 function required(v: unknown): string {
   if (typeof v !== "string" || !v.trim() || v.length > 1500 || v.includes("\0"))
-    throw new Refusal("Expected a nonempty text field of up to 1500 characters.")
+    throw new Refusal("Expected text of up to 1500 characters.")
   return v.trim()
 }
 function object(v: unknown): Body {
@@ -32,7 +32,7 @@ function dateTime(field: unknown) {
   const value = required(object(field).dateTime)
   const stamp = new Date(value)
   if (!/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d(?::00)?Z$/.test(value) ||
-      !Number.isFinite(+stamp) || stamp.toISOString().slice(0,16) !== value.slice(0,16)) throw new Refusal("Use a valid UTC minute aligned date and time.")
+      !Number.isFinite(+stamp) || stamp.toISOString().slice(0,16) !== value.slice(0,16)) throw new Refusal("Use a UTC date and time on the minute.")
   return stamp
 }
 const encode = (value: string) => Buffer.from(value).toString("base64url")
@@ -68,11 +68,11 @@ function messageFields(raw: unknown, rows: Item[]): Fields {
     const match = /^(to|subject|mime-version|content-type):\s*(.*)$/i.exec(line)
     const key = match?.[1].toLowerCase()
     if (!key || headers.has(key) || !match || (key === "content-type" && !/^text\/plain\b/i.test(match[2])))
-      throw new Refusal("Use a single demo recipient and plain text.")
+      throw new Refusal("Use one recipient and plain text.")
     headers.set(key,match[2].trim())
   }
   const target = rows.find(row => address(row.author) === headers.get("to")?.toLowerCase())
-  if (!target) throw new Refusal("Use a synthetic sender address from the local mailbox.")
+  if (!target) throw new Refusal("Use an address from the mailbox.")
   return { action:"writeMessage",item:target.author,detail:required(headers.get("subject")),text:required(text.slice(split + 2)) }
 }
 
@@ -94,7 +94,7 @@ function event(s: Session, row: Item) {
 export function providerRoute(url: URL, method: string, run: string, work: Workspaces, body: Body): Response {
   const route = apiRoutes.find(r => url.pathname === r.base || url.pathname.startsWith(r.base + "/"))
   const site = sites.find(item => item.id === route?.id)
-  if (!route || !site) throw new Refusal("Unknown local provider route.",404)
+  if (!route || !site) throw new Refusal("Unknown route.",404)
   const key = site.id + ":" + run
   const s = work.read(key).state
   if (s.phase !== "Active") throw new Refusal("Complete simulated sign-in first.",403)
@@ -124,7 +124,7 @@ export function providerRoute(url: URL, method: string, run: string, work: Works
       if (body.threadId !== undefined) {
         const original = byId(rows,required(body.threadId))
         if (original.author !== fields.item || s.view !== "thread" || s.selected !== original.id)
-          throw new Refusal("Open the matching local thread before replying.",409)
+          throw new Refusal("Open the thread before replying.",409)
         submit({action:"reply",text:fields.text})
       } else submit(fields)
       const id = "sent-" + s.history.length
@@ -144,7 +144,7 @@ export function providerRoute(url: URL, method: string, run: string, work: Works
     if (method === "POST" && !tail) {
       const start = dateTime(body.start)
       const end = dateTime(body.end)
-      if (+end - +start !== 3600000) throw new Refusal("The demo calendar supports one-hour events.")
+      if (+end - +start !== 3600000) throw new Refusal("Events must last one hour.")
       const stamp = start.toISOString()
       submit({ action:"createEvent",text:required(body.summary),detail:required(body.location),
         date:stamp.slice(0,10),time:stamp.slice(11,16) })
@@ -164,7 +164,7 @@ export function providerRoute(url: URL, method: string, run: string, work: Works
         ...current.map(r => record(r.id,r.name,r.address))].filter(r => !query("name") || r.name === query("name")))
       if (method === "POST" && !match[2]) {
         if (body.type !== "A" || (body.ttl !== undefined && body.ttl !== 1) || (body.proxied !== undefined && body.proxied !== false))
-          throw new Refusal("Only unproxied demo A records with automatic TTL are supported.")
+          throw new Refusal("Use an unproxied A record with automatic TTL.")
         const host = required(body.name).toLowerCase()
         const name = host.endsWith("." + zone.title) ? host.slice(0,-1-zone.title.length) : host
         const content = required(body.content)
@@ -185,7 +185,7 @@ export function providerRoute(url: URL, method: string, run: string, work: Works
     }
     if (method === "POST" && !tail) {
       const text = required(body.text)
-      if (text.length > 280) throw new Refusal("Use up to 280 characters for this demo post.")
+      if (text.length > 280) throw new Refusal("Use up to 280 characters.")
       submit({action:"post",text})
       return ok({data:{id:"local-" + s.history.length,text}},201)
     }
@@ -205,5 +205,5 @@ export function providerRoute(url: URL, method: string, run: string, work: Works
       return ok({query:{searchinfo:{totalhits:hits.length},search:hits}})
     }
   }
-  throw new Refusal("Unsupported local provider operation.",405)
+  throw new Refusal("Unsupported operation.",405)
 }
