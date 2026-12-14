@@ -10,11 +10,11 @@ import {
   type RunningEmulator,
 } from "vibestack/emulate";
 import {
-  formatEmulatedReply,
+  chatPrompt,
   handleModelsList,
   handleScriptControl,
   requireBearerAuth,
-  sendChatCompletionResponse,
+  sendChatCompletion,
 } from "./shared.ts";
 
 export interface CerebrasMessage {
@@ -39,6 +39,8 @@ export interface CerebrasEmulatorOptions extends EmulatorOptions {
   readonly defaultModel?: string;
   readonly cannedRules?: readonly CannedRule<CerebrasCompletionRequest, string>[];
 }
+
+const REASONING_MODEL = /gpt-oss|thinking|zai-glm|qwen-3(?!.*instruct)/;
 
 function extractLastUserMessage(messages: readonly CerebrasMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -106,24 +108,17 @@ export async function createCerebrasEmulator(
         const stream = asBoolean(body?.stream) ?? false;
         const state = ctx.getState();
         state.completions += 1;
-        const prompt = extractLastUserMessage(messages);
-        state.lastPrompt = prompt;
-        const rawReply =
-          state.scriptedReplies.shift() ??
-          (matcher ? matcher.match({ model, messages, stream }) : `I heard you say: ${prompt} What would you like to do next?`);
-        const reply = formatEmulatedReply(rawReply, body?.response_format);
+        state.lastPrompt = chatPrompt(body?.messages);
         const created = 1764000000 + state.completions;
-        await sendChatCompletionResponse(res, {
+        await sendChatCompletion(res, body, {
           id: `chatcmpl-cerebras-${String(state.completions)}`,
           model,
-          reply,
           created,
-          stream,
-          prompt,
-          extraUsage: {
-            completion_tokens_details: { reasoning_tokens: 0 },
-            prompt_tokens_details: { cached_tokens: 0, image_tokens: 0 },
-          },
+          scriptedReplies: state.scriptedReplies,
+          reply: (prompt) => (matcher ? matcher.match({ model, messages, stream }) : `I heard you say: ${prompt} What would you like to do next?`),
+          reasoning: REASONING_MODEL.test(model),
+          errorBody: (message, param, code) => ({ message, type: "invalid_request_error", param: param ?? "", code: code ?? "wrong_api_format" }),
+          extraUsage: { prompt_tokens_details: { cached_tokens: 0, image_tokens: 0 } },
           extraFields: {
             system_fingerprint: "fp_emu_cerebras",
             time_info: {

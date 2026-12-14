@@ -128,6 +128,7 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
       } else {
         const route = id === "cloudflare-ai" ? "/client/v4/accounts/demo/ai/v1/chat/completions" : "/v1/chat/completions"
         expect(await json(route,{model:"demo",messages:[{role:"user",content:"Hello"}]})).toHaveProperty("choices")
+        await inferenceJourney(id,route,call,json)
       }
       const history = await json("/__control/requests")
       expect(history).toMatchObject({requests:expect.arrayContaining([expect.objectContaining({namespace:"desk"})])})
@@ -261,6 +262,158 @@ test("Gmail search understands dates, OR and grouping, and history expires past 
     expect((await history(String(Number(latest) + 1))).status).toBe(404)
   } finally { await google.stop() }
 },60000)
+
+type Call = (path:string,data?:object) => Promise<Response>
+type Json = (path:string,data?:object) => ReturnType<Response["json"]>
+type ToolCall = {id:string,type:string,function:{name:string,arguments:string}}
+type ToolDelta = {index:number,id?:string,function:{name?:string,arguments:string}}
+type LinkedNode = {value:number,next:LinkedNode|null}
+
+const weather = {type:"function",function:{name:"get_weather",strict:true,parameters:{
+  type:"object",additionalProperties:false,required:["location","unit","days","hourly"],
+  properties:{location:{type:"string",minLength:2},unit:{type:"string",enum:["celsius","fahrenheit"]},
+    days:{type:"integer",minimum:1,maximum:7},hourly:{type:"array",items:{type:"object",additionalProperties:false,
+      required:["hour"],properties:{hour:{type:"integer",minimum:0}}}}}
+}}}
+const reminder = {type:"function",function:{name:"create_reminder",parameters:{type:"object",properties:{at:{type:"string",format:"date-time"}},required:["at"]}}}
+
+async function events(response:Response) {
+  expect(response.status).toBe(200)
+  expect(response.headers.get("content-type")).toContain("text/event-stream")
+  const frames = (await response.text()).split("\n").filter(line => line.startsWith("data: ")).map(line => line.slice(6))
+  expect(frames.at(-1)).toBe("[DONE]")
+  return frames.slice(0,-1).map(frame => JSON.parse(frame))
+}
+
+async function inferenceJourney(id:string,route:string,call:Call,json:Json) {
+  const refused = async (data:object) => {
+    const response = await call(route,data)
+    const body = await response.json()
+    expect(response.status,JSON.stringify(body)).toBe(400)
+    return id === "cerebras" ? body : body.error
+  }
+  const ask = (content:string,extra:object = {}) => json(route,{model:"llama-3.3-70b",messages:[{role:"user",content}],...extra})
+  const required = await ask("Plan my week",{tools:[weather,reminder],tool_choice:"required"})
+  expect(required.choices[0]).toMatchObject({finish_reason:"tool_calls",message:{role:"assistant",content:null,
+    tool_calls:[{id:expect.stringMatching(/^call_/),type:"function",function:{name:"get_weather"}}]}})
+  const call0 = required.choices[0].message.tool_calls[0]
+  expect(JSON.parse(call0.function.arguments)).toEqual({location:"Plan my week",unit:"celsius",days:1,hourly:[{hour:0}]})
+  const named = await ask("Plan my week",{tools:[weather,reminder],tool_choice:{type:"function",function:{name:"create_reminder"}}})
+  expect(named.choices[0].message.tool_calls.map((c:ToolCall) => [c.function.name,JSON.parse(c.function.arguments)]))
+    .toEqual([["create_reminder",{at:"2025-01-01T00:00:00Z"}]])
+  const auto = await ask("What is the weather in Paris?",{tools:[weather,reminder]})
+  expect(auto.choices[0].message.tool_calls.map((c:ToolCall) => c.function.name)).toEqual(["get_weather"])
+  const chat = await ask("Hello there",{tools:[weather,reminder]})
+  expect(chat.choices[0]).toMatchObject({finish_reason:"stop",message:{content:expect.stringContaining("Hello there")}})
+  expect(chat.choices[0].message).not.toHaveProperty("tool_calls")
+  expect((await ask("What is the weather in Paris?",{tools:[weather],tool_choice:"none"})).choices[0].finish_reason).toBe("stop")
+  const turn = [{role:"user",content:"What is the weather in Paris?"},{role:"assistant",content:null,tool_calls:[call0]}]
+  const answered = await json(route,{model:"llama-3.3-70b",tools:[weather],messages:[...turn,{role:"tool",tool_call_id:call0.id,content:"18C and sunny"}]})
+  expect(answered.choices[0]).toMatchObject({finish_reason:"stop",message:{content:"The get_weather tool returned: 18C and sunny"}})
+  expect(await refused({model:"m",tools:[weather],messages:[turn[0],{role:"tool",tool_call_id:"call_unknown",content:"x"}]}))
+    .toMatchObject({message:expect.stringContaining("must be a response to a preceeding message with 'tool_calls'"),param:"messages.[1].role"})
+  expect(await refused({model:"m",tools:[weather],messages:turn})).toMatchObject({message:expect.stringContaining(call0.id)})
+  expect(await refused({model:"m",messages:turn.slice(0,1),tool_choice:"required"})).toMatchObject({param:"tool_choice"})
+  expect(await refused({model:"m",messages:turn.slice(0,1),tools:[weather],tool_choice:{type:"function",function:{name:"absent"}}}))
+    .toMatchObject({param:"tool_choice"})
+  const loose = {...weather,function:{...weather.function,parameters:{type:"object",properties:{location:{type:"string"}}}}}
+  expect(await refused({model:"m",messages:turn.slice(0,1),tools:[loose]}))
+    .toMatchObject({message:expect.stringContaining("'additionalProperties' is required to be supplied and to be false"),param:"tools[0].function.parameters"})
+
+  const streamed = await events(await call(route,{model:"llama-3.3-70b",stream:true,stream_options:{include_usage:true},
+    messages:turn.slice(0,1),tools:[weather]}))
+  const toolDeltas = streamed.flatMap(chunk => chunk.choices.flatMap((c:{delta:{tool_calls?:ToolDelta[]}}) => c.delta.tool_calls ?? []))
+  expect(toolDeltas[0]).toMatchObject({index:0,id:expect.stringMatching(/^call_/),type:"function",function:{name:"get_weather",arguments:""}})
+  expect(JSON.parse(toolDeltas.map((d:ToolDelta) => d.function.arguments).join(""))).toMatchObject({unit:"celsius",days:1})
+  expect(streamed.at(-2).choices[0].finish_reason).toBe("tool_calls")
+  expect(streamed.at(-1)).toMatchObject({choices:[],usage:{total_tokens:expect.any(Number)}})
+  expect(streamed.slice(0,-1).every(chunk => chunk.usage === null)).toBe(true)
+  const plain = await events(await call(route,{model:"llama-3.3-70b",stream:true,messages:[{role:"user",content:"Hi"}]}))
+  expect(plain.at(-1).choices[0].finish_reason).toBe("stop")
+  expect(plain.some(chunk => "usage" in chunk)).toBe(false)
+  expect(plain.map(chunk => chunk.choices[0].delta.content ?? "").join("")).toContain("Hi")
+  expect(await refused({model:"m",messages:turn.slice(0,1),stream_options:{include_usage:true}})).toMatchObject({param:"stream_options"})
+
+  const contact = {type:"object",additionalProperties:false,required:["name","tier","age","tags","address","note"],properties:{
+    name:{type:"string"},tier:{type:"string",enum:["gold","silver"]},age:{type:"integer",exclusiveMinimum:17},
+    tags:{type:"array",items:{type:"string"},minItems:2},note:{anyOf:[{type:"null"},{type:"string",maxLength:4}]},
+    address:{$ref:"#/$defs/address"}},$defs:{address:{type:"object",additionalProperties:false,required:["zip"],properties:{zip:{type:"string",format:"uuid"}}}}}
+  const structured = await ask("Extract the contact",{response_format:{type:"json_schema",json_schema:{name:"contact",strict:true,schema:contact}}})
+  const extracted = JSON.parse(structured.choices[0].message.content)
+  expect(extracted).toMatchObject({tier:"gold",age:18,tags:[expect.any(String),expect.any(String)],address:{zip:expect.any(String)}})
+  expect(extracted.note).toHaveLength(4)
+  expect(Object.keys(extracted).sort()).toEqual([...contact.required].sort())
+  const lax = {...contact,additionalProperties:true}
+  expect(await refused({model:"m",messages:turn.slice(0,1),response_format:{type:"json_schema",json_schema:{name:"contact",strict:true,schema:lax}}}))
+    .toMatchObject({message:expect.stringContaining("Invalid schema for response_format 'contact'"),param:"response_format"})
+  expect(await refused({model:"m",messages:turn.slice(0,1),response_format:{type:"json_schema"}})).toMatchObject({param:"response_format.json_schema"})
+  const shaped = await json(route,{model:"llama-3.3-70b",response_format:{type:"json_object"},messages:[
+    {role:"system",content:'Answer only with JSON like {"answer": "...", "confidence": 0.5, "sources": ["..."]}'},{role:"user",content:"Is it raining?"}]})
+  expect(Object.keys(JSON.parse(shaped.choices[0].message.content))).toEqual(["answer","confidence","sources"])
+  expect(JSON.parse((await ask("Is it raining? Reply in JSON.",{response_format:{type:"json_object"}})).choices[0].message.content))
+    .toEqual({text:expect.stringContaining("Is it raining?")})
+  if (id === "openai") expect(await refused({model:"m",messages:[{role:"user",content:"Is it raining?"}],response_format:{type:"json_object"}}))
+    .toEqual({message:"'messages' must contain the word 'json' in some form, to use 'response_format' of type 'json_object'.",type:"invalid_request_error",param:"messages",code:null})
+  const linked = {type:"object",properties:{linked_list:{$ref:"#/$defs/linked_list_node"}},$defs:{linked_list_node:{type:"object",
+    properties:{value:{type:"number"},next:{anyOf:[{$ref:"#/$defs/linked_list_node"},{type:"null"}]}},additionalProperties:false,required:["next","value"]}},
+    additionalProperties:false,required:["linked_list"]}
+  const walk = (list:{linked_list:LinkedNode}) => {
+    const values:number[] = []
+    for (let node:LinkedNode|null = list.linked_list; node; node = node.next) values.push(node.value)
+    return values
+  }
+  const listed = await ask("Build a list",{response_format:{type:"json_schema",json_schema:{name:"linked_list",strict:true,schema:linked}}})
+  expect(walk(JSON.parse(listed.choices[0].message.content)).length).toBeGreaterThan(0)
+  const saved = await ask("Save a list",{tools:[{type:"function",function:{name:"save_list",strict:true,parameters:linked}}],tool_choice:"required"})
+  expect(walk(JSON.parse(saved.choices[0].message.tool_calls[0].function.arguments)).length).toBeGreaterThan(0)
+  const fields = {score:{type:"number",exclusiveMinimum:0,exclusiveMaximum:1},share:{type:"number",minimum:0,exclusiveMaximum:0.5},
+    below:{type:"integer",exclusiveMaximum:-5},code:{type:"string",pattern:"^[A-Z]{3}$"},sku:{type:"string",pattern:"^SKU-\\d{4}$"},
+    answer:{type:"string",pattern:"^(yes|no)$"},email:{type:"string",format:"email",maxLength:5},short:{type:"string",maxLength:4}}
+  const bounded = {type:"object",additionalProperties:false,required:Object.keys(fields),properties:fields}
+  const sampled = JSON.parse((await ask("Score it",{response_format:{type:"json_schema",json_schema:{name:"bounded",strict:true,schema:bounded}}})).choices[0].message.content)
+  expect(sampled.score > 0 && sampled.score < 1 && sampled.share >= 0 && sampled.share < 0.5 && sampled.below < -5).toBe(true)
+  expect(sampled).toMatchObject({code:expect.stringMatching(/^[A-Z]{3}$/),sku:expect.stringMatching(/^SKU-\d{4}$/),answer:expect.stringMatching(/^(yes|no)$/),
+    email:expect.stringMatching(/^[^@\s]+@[^@\s]+\.[a-z]+$/),short:expect.stringMatching(/^.{1,4}$/)})
+
+  if (id === "openai") {
+    const embed = async (data:object) => (await json("/v1/embeddings",{input:["alpha","beta"],...data})).data.map((d:{embedding:number[]}) => d.embedding)
+    const norm = (v:number[]) => Math.hypot(...v)
+    const [small,other] = await embed({model:"text-embedding-3-small"})
+    expect(small).toHaveLength(1536)
+    expect(norm(small)).toBeCloseTo(1,6)
+    expect(other).not.toEqual(small)
+    expect((await embed({model:"text-embedding-3-small"}))[0]).toEqual(small)
+    expect((await embed({model:"text-embedding-3-large"}))[0]).toHaveLength(3072)
+    expect((await embed({model:"text-embedding-ada-002"}))[0]).toHaveLength(1536)
+    const [short] = await embed({model:"text-embedding-3-small",dimensions:256})
+    expect(short).toHaveLength(256)
+    expect(norm(short)).toBeCloseTo(1,6)
+    expect(Math.sign(short[0])).toBe(Math.sign(small[0]))
+    const [encoded] = await embed({model:"text-embedding-3-small",encoding_format:"base64"})
+    expect(Array.from(new Float32Array(new Uint8Array(Buffer.from(encoded,"base64")).buffer))[0]).toBeCloseTo(small[0],6)
+    for (const [model,dimensions,code] of [["text-embedding-3-small",0,"integer_below_min_value"],["text-embedding-3-small",2000,"integer_above_max_value"],
+      ["text-embedding-3-small",1.5,"invalid_type"],["text-embedding-ada-002",256,null]] as const) {
+      const response = await call("/v1/embeddings",{model,input:"alpha",dimensions})
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({error:{message:expect.any(String),type:"invalid_request_error",param:code ? "dimensions" : null,code}})
+    }
+  } else if (id === "cerebras") {
+    const thought = await json(route,{model:"gpt-oss-120b",messages:[{role:"user",content:"Hi"}]})
+    expect(thought.choices[0].message).toMatchObject({content:expect.any(String),reasoning:expect.stringContaining("Hi")})
+    expect(thought.usage.completion_tokens_details.reasoning_tokens).toBe(thought.choices[0].message.reasoning.length)
+    expect((await ask("Hi")).choices[0].message).not.toHaveProperty("reasoning")
+    expect((await json(route,{model:"gpt-oss-120b",reasoning_format:"hidden",messages:[{role:"user",content:"Hi"}]})).choices[0].message)
+      .not.toHaveProperty("reasoning")
+    const reasoned = await events(await call(route,{model:"gpt-oss-120b",stream:true,messages:[{role:"user",content:"Hi"}]}))
+    expect(reasoned.map(chunk => chunk.choices[0]?.delta.reasoning ?? "").join("")).toBe(thought.choices[0].message.reasoning)
+  } else {
+    const result = async (model:string) => (await json("/client/v4/accounts/demo/ai/run/"+model,{text:["alpha"]})).result
+    expect(await result("@cf/baai/bge-base-en-v1.5")).toMatchObject({shape:[1,768]})
+    const small = await result("@cf/baai/bge-small-en-v1.5")
+    expect(small.shape).toEqual([1,384])
+    expect(Math.hypot(...small.data[0])).toBeCloseTo(1,6)
+  }
+}
 
 type Launch = {service:string,origin:string,environment:Record<string,string>}
 
