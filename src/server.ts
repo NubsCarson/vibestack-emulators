@@ -45,7 +45,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store")
     res.setHeader("X-Content-Type-Options", "nosniff")
-    res.setHeader("Referrer-Policy", "no-referrer")
+    res.setHeader("Referrer-Policy", "same-origin")
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
     res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     try {
