@@ -7,6 +7,11 @@ const assets = new Map([
   ["/portal/Wikipedia-logo-v2.png", { body: read("assets/Wikipedia-logo-v2.png"), type: "image/png" }],
   ["/portal/Wikipedia-logo-v2@2x.png", { body: read("assets/Wikipedia-logo-v2-2x.png"), type: "image/png" }],
   ["/portal/sprite-e49fbf32.svg", { body: read("assets/sprite-e49fbf32.svg"), type: "image/svg+xml" }],
+  ["/portal/wikipedia-wordmark-en-25.svg", { body: read("assets/wikipedia-wordmark-en-25.svg"), type: "image/svg+xml" }],
+  ["/portal/wikipedia-tagline-en-25.svg", { body: read("assets/wikipedia-tagline-en-25.svg"), type: "image/svg+xml" }],
+  ["/portal/enwiki-25.svg", { body: read("assets/enwiki-25.svg"), type: "image/svg+xml" }],
+  ["/portal/Solar_System_True_Color_EN.png", { body: read("assets/Solar_System_True_Color_EN.png"), type: "image/png" }],
+  ["/portal/Solar_System_True_Color_EN-960.png", { body: read("assets/Solar_System_True_Color_EN-960.png"), type: "image/png" }],
   ["/portal/NOTICE", { body: read("NOTICE"), type: "text/plain" }],
   ["/portal/LICENSE", { body: read("LICENSE"), type: "text/plain" }]
 ])

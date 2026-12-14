@@ -67,3 +67,73 @@ if (dnsMenu) {
     }
   })
 }
+
+const wikiList = document.getElementById("mw-panel-toc-list")
+if (wikiList) {
+  const header = wikiList.previousElementSibling
+  const hide = header.querySelector(".vector-pinnable-header-unpin-button")
+  const pin = header.querySelector(".vector-pinnable-header-pin-button")
+  function contents(visible) {
+    wikiList.hidden = hide.hidden = !visible
+    pin.hidden = visible
+    const active = visible ? hide : pin
+    active.focus()
+  }
+  hide.addEventListener("click",() => contents(false))
+  pin.addEventListener("click",() => contents(true))
+  for (const button of wikiList.querySelectorAll("button.vector-toc-toggle")) {
+    button.addEventListener("click",() => {
+      const list = document.getElementById(button.getAttribute("aria-controls"))
+      list.hidden = !list.hidden
+      button.setAttribute("aria-expanded",String(!list.hidden))
+    })
+  }
+  function currentSection() {
+    const entry = document.getElementById("toc-" + location.hash.slice(1))
+    if (!entry || !wikiList.contains(entry)) return
+    for (const active of wikiList.querySelectorAll(".vector-toc-list-item-active,.vector-toc-level-1-active")) {
+      active.classList.remove("vector-toc-list-item-active","vector-toc-level-1-active")
+      active.firstElementChild.removeAttribute("aria-current")
+    }
+    entry.classList.add("vector-toc-list-item-active")
+    entry.firstElementChild.setAttribute("aria-current","location")
+    const top = entry.closest(".vector-toc-level-1")
+    top.classList.add("vector-toc-level-1-active")
+    if (top !== entry) top.querySelector("button[aria-expanded=false]")?.click()
+  }
+  window.addEventListener("hashchange",currentSection)
+  currentSection()
+  const image = document.querySelector("#mwEQ .mw-file-description")
+  const viewer = document.querySelector("#mw-image-viewer")
+  image.addEventListener("click",event => {
+    event.preventDefault()
+    viewer.showModal()
+  })
+  const language = document.getElementById("p-lang-btn-checkbox")
+  const selector = language.parentElement
+  function showLanguages(open) {
+    language.checked = open
+    language.setAttribute("aria-expanded",String(open))
+    if (!open) language.focus()
+  }
+  language.addEventListener("change",() => showLanguages(language.checked))
+  selector.addEventListener("keydown",event => {
+    if (event.key === "Escape") showLanguages(false)
+    if (event.key === "Enter" && event.target === language) {
+      event.preventDefault()
+      showLanguages(!language.checked)
+    }
+  })
+  document.addEventListener("click",event => {
+    if (!selector.contains(event.target) && language.checked) {
+      language.checked = false
+      language.setAttribute("aria-expanded","false")
+    }
+  })
+  for (const option of selector.querySelectorAll("button[lang]")) {
+    option.addEventListener("click",() => {
+      for (const summary of document.querySelectorAll("#overview p[lang]")) summary.hidden = summary.lang !== option.lang
+      showLanguages(false)
+    })
+  }
+}

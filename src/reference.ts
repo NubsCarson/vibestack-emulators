@@ -1,3 +1,4 @@
+import { illustration, languages, lead, solarContents, solarSections, summaries, viewer } from "./solar.ts"
 import type { Item } from "./catalog.ts"
 import { glyph, icon, iconize, tip } from "./ui.ts"
 
@@ -29,25 +30,6 @@ const appearance = `<nav class="vector-appearance-landmark" aria-label="Appearan
     </details>
   </div></nav>`
 
-const planets = [
-  ["Mercury",44,3,"#a9a49d"],["Venus",75,5,"#f9da96"],["Earth",104,6,"#5aade0"],
-  ["Mars",132,4,"#d6895f"],["Jupiter",178,20,"#e7c5a5"],["Saturn",233,16,"#e3c894"],
-  ["Uranus",277,9,"#a9d7e2"],["Neptune",310,8,"#5f88cc"]
-] as const
-
-const diagram = `<svg viewBox="0 0 330 184" role="img" aria-label="The Sun and eight planets, not to scale">
-  <rect width="330" height="184" fill="#080b14"/>
-  <g font-family="Arial,sans-serif" fill="#eef3ff">
-    <text x="12" y="21" font-size="15">Solar System</text>
-    <circle cx="-34" cy="98" r="60" fill="#ffba56"/><circle cx="-36" cy="98" r="58" fill="#ffe69b"/>
-    ${planets.map(([name,x,r,color],i) => `<g>
-      <path d="M${x} 98V${i%2 ? 140 : 56}" stroke="#788090" stroke-width=".75"/>
-      <text x="${x}" y="${i%2 ? 152 : 50}" text-anchor="middle" font-size="8.5">${name}</text>
-      <circle cx="${x}" cy="98" r="${r}" fill="${color}"/>
-      ${name === "Saturn" ? '<ellipse cx="233" cy="98" rx="27" ry="6" fill="none" stroke="#c1b291" stroke-width="3" transform="rotate(-22 233 98)"/>' : ""}
-    </g>`).join("")}
-  </g></svg>`
-
 type Article = Shared & {
   row: Item, tools: string, revisions: string[], topics: Item[], discussion: boolean, editable: boolean
 }
@@ -59,9 +41,14 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
   const menus = [["nstab-main","Article","mw-content-text"]]
   if (discussion) menus.push(["talk","Talk","talk"])
   const views = [["view","Read","mw-content-text"],["viewsource","View source","source"],["history","View history","history"]]
-  const contents = [["content","(Top)"],["overview","Overview"],["see-also","See also"],["source","Source"],["history","Page history"]]
+  const contents = [["content","(Top)"],["overview","Overview"],[row.id === "solar" ? "See_also" : "see-also","See also"],["source","Source"],["history","Page history"]]
   if (discussion) contents.push(["talk","Talk"])
   const links = contents.map(([id,label]) => `<li class="vector-toc-list-item"><a class="vector-toc-link" href="#${id}">${label}</a></li>`).join("")
+  const solar = row.id === "solar"
+  const related = `<ul>${topics.filter(t => t.id !== row.id).map(t => `<li>${button("selectItem",t.title,t.id)}</li>`).join("")}</ul>`
+  const opening = solar && revisions.length === 1
+    ? esc(row.body).replace("Solar System","<b>Solar System</b>").replace("the Sun",'the <a href="#Sun">Sun</a>').replace("eight planets",'<a href="#General_characteristics">eight planets</a>').replace("Earth",'<a href="#Inner_planets">Earth</a>')
+    : esc(row.body)
   const source = editable ? "" : `<pre>${esc(row.body)}</pre>`
   const history = revisions.map(text => `<li>${esc(text)}</li>`).join("")
   const actions = /<div class="tools">([\s\S]*?)<\/div>/.exec(tools)
@@ -70,7 +57,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
     : iconize(actions?.[1] ?? "","Save","star")
   const [editor = "", talk = ""] = tools.replace(actions?.[0] ?? "","").split("<h3>Talk</h3>")
   const table = `<table class="infobox" id="mwEQ"><caption class="infobox-title">${title}</caption><tbody>
-    ${row.id === "solar" ? `<tr><td colspan="2">${diagram}The Sun and its eight planets</td></tr>` : ""}
+    ${solar ? illustration : ""}
     <tr><th scope="row">Topic</th><td>${esc(row.author)}</td></tr>
     <tr><th scope="row">Revisions</th><td><a href="#history">${revisions.length}</a></td></tr>
   </tbody></table>`
@@ -83,8 +70,13 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
             <label class="vector-dropdown-label cdx-button" for="vector-main-menu-dropdown-checkbox" aria-hidden="true">☰</label>
             <div class="vector-dropdown-content"><ul>${links}</ul></div>
           </div></nav>
-        <a class="mw-logo" href="#content"><span class="mw-logo-container"><span class="mw-logo-wordmark">Wikipedia</span>
-          <span class="mw-logo-tagline">The Free Encyclopedia</span></span></a>
+        <a class="mw-logo" href="#content">
+          <img class="mw-logo-icon" src="/portal/enwiki-25.svg" width="50" height="50" alt="" hidden>
+          <span class="mw-logo-container skin-invert">
+            <img class="mw-logo-wordmark" width="140" height="22" alt="Wikipedia" src="/portal/wikipedia-wordmark-en-25.svg">
+            <img class="mw-logo-tagline" width="140" height="11" alt="25 years of the free encyclopedia" src="/portal/wikipedia-tagline-en-25.svg">
+          </span>
+        </a>
       </div>
       <div class="vector-header-end">
         <div class="vector-search-box-vue vector-search-box-collapses" id="p-search" role="search">
@@ -99,7 +91,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
       <nav class="mw-table-of-contents-container vector-toc-landmark" id="mw-panel-toc" aria-label="Contents">
         <div id="vector-toc-pinned-container" class="vector-pinned-container">
           <div id="vector-toc" class="vector-toc vector-pinnable-element">
-            <details open><summary>Contents</summary><ul class="vector-toc-list">${links}</ul></details>
+            ${solar ? solarContents : `<details open><summary>Contents</summary><ul class="vector-toc-list">${links}</ul></details>`}
           </div>
         </div>
       </nav>
@@ -107,7 +99,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
     <div class="mw-content-container">
       <main class="mw-body" id="content">${flash}
         <header class="mw-body-header vector-page-titlebar no-font-mode-scale">
-          <h1 class="firstHeading mw-first-heading" id="firstHeading"><span class="mw-page-title-main">${title}</span></h1>
+          <h1 class="firstHeading mw-first-heading" id="firstHeading"><span class="mw-page-title-main">${title}</span></h1>${solar ? languages : ""}
         </header>
         <div class="vector-page-toolbar"><div class="vector-page-toolbar-container">
           <div id="left-navigation"><nav aria-label="Namespaces">${tabs("p-associated-pages",menus)}</nav></div>
@@ -118,11 +110,11 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
           <div class="mw-body-content" id="mw-content-text">
             <div class="mw-content-ltr mw-parser-output">
               <section id="overview">
-                <div class="hatnote navigation-not-searchable" role="note">For related articles, see <a href="#see-also">See also</a>.</div>
-                ${table}<p>${esc(row.body)}</p>
-                <h2 id="see-also">See also</h2>
-                <ul>${topics.filter(t => t.id !== row.id).map(t => `<li>${button("selectItem",t.title,t.id)}</li>`).join("")}</ul>
+                <div class="hatnote navigation-not-searchable" role="note">For related articles, visit <a href="#${solar ? "See_also" : "see-also"}">See also</a>.</div>
+                ${table}<p lang="en">${opening}</p>
+                ${solar ? summaries + lead + viewer : `<h2 id="see-also">See also</h2>${related}`}
               </section>
+              ${solar ? solarSections(related) : ""}
               <section id="source"><h2>Source</h2>${source}${editor}</section>
               ${discussion ? `<section id="talk"><h2>Talk</h2>${talk}</section>` : ""}
               <section id="history"><h2>Page history</h2><ol>${history}</ol></section>

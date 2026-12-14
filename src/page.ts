@@ -107,7 +107,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const task = `<details class="mission${mission.completed ? " done" : ""}"><summary title="${esc(mission.instruction)}">${icon(mission.completed ? "check" : "target")}<span class="sr-only">${progress}</span></summary>
     <p>${mission.requiresConfirmation ? glyph("lock","Ask for confirmation before committing the action.") : ""}<span>${esc(mission.instruction)}</span></p></details>`
   const flash = error ? `<p role="alert">${icon("alert")}${esc(error)}</p>` : ""
-  const controls = s.phase === "Active" && (site.id === "facebook" && s.view === "profile" || ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber"].includes(site.id))
+  const controls = s.phase === "Active" && (site.id === "facebook" && s.view === "profile" || ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber","wikipedia"].includes(site.id))
     ? '<script src="/controls.js" defer></script>' : ""
   const shell = (body: string, alert = flash) => documentPage(site.title, run, `${controls}<main>${alert}${body}</main>`, site.id, task)
   const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}`
@@ -454,7 +454,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       const revisions = [initial,...s.history.filter(e => e.target === selected.id && e.kind === "editArticle").map(e => e.text)]
       const body = article({...shared,row:selected,tools:socialTools(selected),topics:all,revisions,
         discussion:supports("comment"),editable:supports("editArticle")})
-      return documentPage(site.title,run,body,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 skin--responsive skin-vector",task)
+      return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 skin--responsive skin-vector",task)
     }
     const body = dnsDocs({...shared,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
     return documentPage(site.title,run,controls + body,site.id,task)

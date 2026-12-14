@@ -48,11 +48,17 @@
         "emulators/wikipedia/assets/Wikipedia-logo-v2.png",
         "emulators/wikipedia/assets/Wikipedia-logo-v2-2x.png",
         "emulators/wikipedia/assets/sprite-e49fbf32.svg",
+        "emulators/wikipedia/assets/wikipedia-wordmark-en-25.svg",
+        "emulators/wikipedia/assets/wikipedia-tagline-en-25.svg",
+        "emulators/wikipedia/assets/enwiki-25.svg",
+        "emulators/wikipedia/assets/Solar_System_True_Color_EN.png",
+        "emulators/wikipedia/assets/Solar_System_True_Color_EN-960.png",
         "src/music.ts",
         "src/music.css",
         "src/music.js",
         "src/billdesk.ts",
         "src/billdesk.css",
+        "src/solar.ts",
         "src/reference.ts",
         "src/reference.css",
         "src/reference.js",
@@ -132,7 +138,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e267daa0937c15610ae4d540dcf1ec57ae4de88d40829b6d985aab8aeff9294d"
+      "contractHash": "97588aef52a57c41e7880634c79442eccf17b3a498947bf85e21a3a25ca06093"
     },
     {
       "service": "google",

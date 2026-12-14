@@ -1554,6 +1554,1281 @@
           345.625,
           27.265625
         ]
+      },
+      {
+        "stage": "item",
+        "slot": "article logo",
+        "selector": ".vector-header-start > a.mw-logo",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 66,
+        "tag": "a",
+        "attrs": {
+          "class": "mw-logo"
+        },
+        "size": [
+          140,
+          38
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "logo container",
+        "selector": ".vector-header-start > a.mw-logo > span.mw-logo-container.skin-invert",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 68,
+        "tag": "span",
+        "attrs": {
+          "class": "mw-logo-container skin-invert"
+        },
+        "size": [
+          140,
+          38
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article wordmark",
+        "selector": ".vector-header-start > a.mw-logo .mw-logo-container > img.mw-logo-wordmark",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 69,
+        "tag": "img",
+        "attrs": {
+          "class": "mw-logo-wordmark"
+        },
+        "size": [
+          140,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article tagline",
+        "selector": ".vector-header-start > a.mw-logo .mw-logo-container > img.mw-logo-tagline",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 70,
+        "tag": "img",
+        "attrs": {
+          "class": "mw-logo-tagline"
+        },
+        "size": [
+          140,
+          11
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "pinned contents",
+        "selector": "#mw-panel-toc > #vector-toc-pinned-container",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 158,
+        "tag": "div",
+        "attrs": {
+          "class": "vector-pinned-container",
+          "id": "vector-toc-pinned-container"
+        },
+        "size": [
+          208,
+          544.53125
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents panel",
+        "selector": "#vector-toc-pinned-container > #vector-toc",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 159,
+        "tag": "div",
+        "attrs": {
+          "class": "vector-toc vector-pinnable-element",
+          "id": "vector-toc"
+        },
+        "size": [
+          176,
+          544.53125
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents heading group",
+        "selector": "#vector-toc > .vector-pinnable-header",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 160,
+        "tag": "div",
+        "attrs": {
+          "class": "vector-pinnable-header vector-toc-pinnable-header vector-pinnable-header-pinned"
+        },
+        "size": [
+          164,
+          30.53125
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents label",
+        "selector": "#vector-toc .vector-pinnable-header > h2.vector-pinnable-header-label",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 161,
+        "tag": "h2",
+        "attrs": {
+          "class": "vector-pinnable-header-label"
+        },
+        "label": "Contents",
+        "size": [
+          60.671875,
+          22.390625
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "hide contents",
+        "selector": "#vector-toc .vector-pinnable-header > button.vector-pinnable-header-unpin-button",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 163,
+        "tag": "button",
+        "attrs": {
+          "class": "vector-pinnable-header-toggle-button vector-pinnable-header-unpin-button",
+          "aria-label": "Hide Contents"
+        },
+        "label": "Hide Contents",
+        "size": [
+          38.6875,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents list",
+        "selector": "#vector-toc > ul#mw-panel-toc-list.vector-toc-contents",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 164,
+        "tag": "ul",
+        "attrs": {
+          "class": "vector-toc-contents",
+          "id": "mw-panel-toc-list"
+        },
+        "size": [
+          176,
+          508
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "top of article",
+        "selector": "#toc-mw-content-text > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 166,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "label": "(Top)",
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "definition link",
+        "selector": "#toc-Definition > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 169,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "expand Formation and evolution",
+        "selector": "#toc-Formation_and_evolution > button.vector-toc-toggle",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 179,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "label": "Toggle Formation and evolution subsection",
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "expand General characteristics",
+        "selector": "#toc-General_characteristics > button.vector-toc-toggle",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 200,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "label": "Toggle General characteristics subsection",
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "expand Inner Solar System",
+        "selector": "#toc-Inner_Solar_System > button.vector-toc-toggle",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 245,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "label": "Toggle Inner Solar System subsection",
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "expand Outer Solar System",
+        "selector": "#toc-Outer_Solar_System > button.vector-toc-toggle",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 272,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "label": "Toggle Outer Solar System subsection",
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "expand Trans-Neptunian region",
+        "selector": "#toc-Trans-Neptunian_region > button.vector-toc-toggle",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 293,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "label": "Toggle Trans-Neptunian region subsection",
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "expand Gravitationally unstable populations",
+        "selector": "#toc-Gravitationally_unstable_populations > button.vector-toc-toggle",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 326,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "expand Boundary region and uncertainties",
+        "selector": "#toc-Boundary_region_and_uncertainties > button.vector-toc-toggle",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 347,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "label": "Toggle Boundary region and uncertainties subsection",
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "expand References",
+        "selector": "#toc-References > button.vector-toc-toggle",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 392,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "label": "Toggle References subsection",
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "language menu",
+        "selector": "header.mw-body-header #p-lang-btn.mw-portlet-lang",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 428,
+        "tag": "div",
+        "attrs": {
+          "class": "vector-dropdown mw-portlet mw-portlet-lang",
+          "id": "p-lang-btn"
+        },
+        "size": [
+          164.5,
+          32
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "image cell",
+        "selector": "table.infobox > tbody > tr > td.infobox-image",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1438,
+        "tag": "td",
+        "attrs": {
+          "class": "infobox-image"
+        },
+        "size": [
+          332,
+          229.46875
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "infobox image",
+        "selector": "td.infobox-image > span.mw-default-size > a.mw-file-description > img.mw-file-element",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1441,
+        "tag": "img",
+        "attrs": {
+          "class": "mw-file-element mw-file-upright"
+        },
+        "size": [
+          330,
+          186
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "image caption",
+        "selector": "td.infobox-image > .infobox-caption",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1442,
+        "tag": "div",
+        "attrs": {
+          "class": "infobox-caption"
+        },
+        "size": [
+          330,
+          41.46875
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Definition",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Definition",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1846,
+        "tag": "h2",
+        "attrs": {
+          "id": "Definition"
+        },
+        "label": "Definition",
+        "size": [
+          108.0625,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Formation and evolution",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Formation_and_evolution",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1893,
+        "tag": "h2",
+        "attrs": {
+          "id": "Formation_and_evolution"
+        },
+        "label": "Formation and evolution",
+        "size": [
+          264.015625,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading General characteristics",
+        "selector": ".mw-parser-output .mw-heading2 > h2#General_characteristics",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2145,
+        "tag": "h2",
+        "attrs": {
+          "id": "General_characteristics"
+        },
+        "label": "General characteristics",
+        "size": [
+          242.859375,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Sun",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Sun",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2692,
+        "tag": "h2",
+        "attrs": {
+          "id": "Sun"
+        },
+        "label": "Sun",
+        "size": [
+          41.453125,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Inner Solar System",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Inner_Solar_System",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2821,
+        "tag": "h2",
+        "attrs": {
+          "id": "Inner_Solar_System"
+        },
+        "label": "Inner Solar System",
+        "size": [
+          202.59375,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Outer Solar System",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Outer_Solar_System",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 3551,
+        "tag": "h2",
+        "attrs": {
+          "id": "Outer_Solar_System"
+        },
+        "label": "Outer Solar System",
+        "size": [
+          204.84375,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Trans-Neptunian region",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Trans-Neptunian_region",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 3921,
+        "tag": "h2",
+        "attrs": {
+          "id": "Trans-Neptunian_region"
+        },
+        "label": "Trans-Neptunian region",
+        "size": [
+          257.203125,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Gravitationally unstable populations",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Gravitationally_unstable_populations",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4395,
+        "tag": "h2",
+        "attrs": {
+          "id": "Gravitationally_unstable_populations"
+        },
+        "label": "Gravitationally unstable populations",
+        "size": [
+          386.890625,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Boundary region and uncertainties",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Boundary_region_and_uncertainties",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4506,
+        "tag": "h2",
+        "attrs": {
+          "id": "Boundary_region_and_uncertainties"
+        },
+        "label": "Boundary region and uncertainties",
+        "size": [
+          368.5625,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Celestial neighborhood",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Celestial_neighborhood",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4650,
+        "tag": "h2",
+        "attrs": {
+          "id": "Celestial_neighborhood"
+        },
+        "label": "Celestial neighborhood",
+        "size": [
+          244.765625,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Galactic position",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Galactic_position",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4774,
+        "tag": "h2",
+        "attrs": {
+          "id": "Galactic_position"
+        },
+        "label": "Galactic position",
+        "size": [
+          177.84375,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Discovery and exploration",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Discovery_and_exploration",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4884,
+        "tag": "h2",
+        "attrs": {
+          "id": "Discovery_and_exploration"
+        },
+        "label": "Discovery and exploration",
+        "size": [
+          277.609375,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading See also",
+        "selector": ".mw-parser-output .mw-heading2 > h2#See_also",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 5125,
+        "tag": "h2",
+        "attrs": {
+          "id": "See_also"
+        },
+        "label": "See also",
+        "size": [
+          84.734375,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading Notes",
+        "selector": ".mw-parser-output .mw-heading2 > h2#Notes",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 5151,
+        "tag": "h2",
+        "attrs": {
+          "id": "Notes"
+        },
+        "label": "Notes",
+        "size": [
+          61.609375,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading References",
+        "selector": ".mw-parser-output .mw-heading2 > h2#References",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 5356,
+        "tag": "h2",
+        "attrs": {
+          "id": "References"
+        },
+        "label": "References",
+        "size": [
+          116.34375,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "heading External links",
+        "selector": ".mw-parser-output .mw-heading2 > h2#External_links",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 11226,
+        "tag": "h2",
+        "attrs": {
+          "id": "External_links"
+        },
+        "label": "External links",
+        "size": [
+          147.75,
+          27
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Formation and evolution",
+        "selector": "#toc-Formation_and_evolution > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 175,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents General characteristics",
+        "selector": "#toc-General_characteristics > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 196,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Sun",
+        "selector": "#toc-Sun > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 235,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Inner Solar System",
+        "selector": "#toc-Inner_Solar_System > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 241,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Outer Solar System",
+        "selector": "#toc-Outer_Solar_System > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 268,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Trans-Neptunian region",
+        "selector": "#toc-Trans-Neptunian_region > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 289,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Gravitationally unstable populations",
+        "selector": "#toc-Gravitationally_unstable_populations > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 322,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          44
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Boundary region and uncertainties",
+        "selector": "#toc-Boundary_region_and_uncertainties > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 343,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          44
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Celestial neighborhood",
+        "selector": "#toc-Celestial_neighborhood > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 358,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Galactic position",
+        "selector": "#toc-Galactic_position > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 364,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Discovery and exploration",
+        "selector": "#toc-Discovery_and_exploration > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 370,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents See also",
+        "selector": "#toc-See_also > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 376,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents Notes",
+        "selector": "#toc-Notes > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 382,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents References",
+        "selector": "#toc-References > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 388,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents External links",
+        "selector": "#toc-External_links > a.vector-toc-link",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 409,
+        "tag": "a",
+        "attrs": {
+          "class": "vector-toc-link"
+        },
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Past",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Past\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1899,
+        "tag": "h3",
+        "attrs": {
+          "id": "Past"
+        },
+        "label": "Past",
+        "size": [
+          40.5625,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Present and future",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Present_and_future\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2062,
+        "tag": "h3",
+        "attrs": {
+          "id": "Present_and_future"
+        },
+        "label": "Present and future",
+        "size": [
+          169.640625,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Composition",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Composition\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2175,
+        "tag": "h3",
+        "attrs": {
+          "id": "Composition"
+        },
+        "label": "Composition",
+        "size": [
+          117.328125,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Orbits",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Orbits\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2223,
+        "tag": "h3",
+        "attrs": {
+          "id": "Orbits"
+        },
+        "label": "Orbits",
+        "size": [
+          56.546875,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Distances and scales",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Distances_and_scales\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2410,
+        "tag": "h3",
+        "attrs": {
+          "id": "Distances_and_scales"
+        },
+        "label": "Distances and scales",
+        "size": [
+          194.25,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Habitability",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Habitability\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2552,
+        "tag": "h3",
+        "attrs": {
+          "id": "Habitability"
+        },
+        "label": "Habitability",
+        "size": [
+          103.484375,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Comparison with extrasolar systems",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Comparison_with_extrasolar_systems\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2611,
+        "tag": "h3",
+        "attrs": {
+          "id": "Comparison_with_extrasolar_systems"
+        },
+        "label": "Comparison with extrasolar systems",
+        "size": [
+          335.0625,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Inner planets",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Inner_planets\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 2847,
+        "tag": "h3",
+        "attrs": {
+          "id": "Inner_planets"
+        },
+        "label": "Inner planets",
+        "size": [
+          119.5,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Asteroids",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Asteroids\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 3207,
+        "tag": "h3",
+        "attrs": {
+          "id": "Asteroids"
+        },
+        "label": "Asteroids",
+        "size": [
+          88.5625,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Asteroid belt",
+        "selector": ".mw-parser-output .mw-heading4 > h4[id=\"Asteroid_belt\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 3341,
+        "tag": "h4",
+        "attrs": {
+          "id": "Asteroid_belt"
+        },
+        "size": [
+          97.796875,
+          18
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Outer planets",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Outer_planets\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 3564,
+        "tag": "h3",
+        "attrs": {
+          "id": "Outer_planets"
+        },
+        "label": "Outer planets",
+        "size": [
+          123.765625,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Centaurs",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Centaurs\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 3883,
+        "tag": "h3",
+        "attrs": {
+          "id": "Centaurs"
+        },
+        "label": "Centaurs",
+        "size": [
+          83.234375,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Kuiper belt",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Kuiper_belt\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 3939,
+        "tag": "h3",
+        "attrs": {
+          "id": "Kuiper_belt"
+        },
+        "label": "Kuiper belt",
+        "size": [
+          100.28125,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Scattered disc",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Scattered_disc\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4145,
+        "tag": "h3",
+        "attrs": {
+          "id": "Scattered_disc"
+        },
+        "label": "Scattered disc",
+        "size": [
+          131.265625,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Extreme trans-Neptunian objects",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Extreme_trans-Neptunian_objects\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4208,
+        "tag": "h3",
+        "attrs": {
+          "id": "Extreme_trans-Neptunian_objects"
+        },
+        "label": "Extreme trans-Neptunian objects",
+        "size": [
+          300.875,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Oort cloud",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Oort_cloud\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4313,
+        "tag": "h3",
+        "attrs": {
+          "id": "Oort_cloud"
+        },
+        "label": "Oort cloud",
+        "size": [
+          97.0625,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Meteoroids, meteors and dust",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Meteoroids,_meteors_and_dust\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4398,
+        "tag": "h3",
+        "attrs": {
+          "id": "Meteoroids,_meteors_and_dust"
+        },
+        "label": "Meteoroids, meteors and dust",
+        "size": [
+          273.125,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Comets",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Comets\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4465,
+        "tag": "h3",
+        "attrs": {
+          "id": "Comets"
+        },
+        "label": "Comets",
+        "size": [
+          70.421875,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Edge of the heliosphere",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Edge_of_the_heliosphere\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 4555,
+        "tag": "h3",
+        "attrs": {
+          "id": "Edge_of_the_heliosphere"
+        },
+        "label": "Edge of the heliosphere",
+        "size": [
+          217.640625,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Data sources",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Data_sources\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 5359,
+        "tag": "h3",
+        "attrs": {
+          "id": "Data_sources"
+        },
+        "label": "Data sources",
+        "size": [
+          120.59375,
+          22
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subsection Other sources",
+        "selector": ".mw-parser-output .mw-heading3 > h3[id=\"Other_sources\"]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 5523,
+        "tag": "h3",
+        "attrs": {
+          "id": "Other_sources"
+        },
+        "label": "Other sources",
+        "size": [
+          130.1875,
+          22
+        ]
       }
     ],
     "craigslist": [

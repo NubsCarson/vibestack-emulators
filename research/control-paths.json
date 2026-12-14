@@ -45,6 +45,72 @@
         ]
       },
       {
+        "node": 8,
+        "par": 7,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "vector-header-start"
+        },
+        "visible": true
+      },
+      {
+        "node": 66,
+        "par": 8,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "mw-logo"
+        },
+        "visible": true,
+        "size": [
+          140,
+          38
+        ]
+      },
+      {
+        "node": 68,
+        "par": 66,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "mw-logo-container skin-invert"
+        },
+        "visible": true,
+        "size": [
+          140,
+          38
+        ]
+      },
+      {
+        "node": 69,
+        "par": 68,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mw-logo-wordmark"
+        },
+        "visible": true,
+        "size": [
+          140,
+          22
+        ]
+      },
+      {
+        "node": 70,
+        "par": 68,
+        "ordinal": 1,
+        "tag": "img",
+        "attributes": {
+          "class": "mw-logo-tagline"
+        },
+        "visible": true,
+        "size": [
+          140,
+          11
+        ]
+      },
+      {
         "node": 71,
         "par": 7,
         "ordinal": 1,
@@ -210,6 +276,649 @@
         ]
       },
       {
+        "node": 158,
+        "par": 157,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "vector-pinned-container",
+          "id": "vector-toc-pinned-container"
+        },
+        "visible": true,
+        "size": [
+          208,
+          544.53125
+        ]
+      },
+      {
+        "node": 159,
+        "par": 158,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "vector-toc vector-pinnable-element",
+          "id": "vector-toc"
+        },
+        "visible": true,
+        "size": [
+          176,
+          544.53125
+        ]
+      },
+      {
+        "node": 160,
+        "par": 159,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "vector-pinnable-header vector-toc-pinnable-header vector-pinnable-header-pinned"
+        },
+        "visible": true,
+        "size": [
+          164,
+          30.53125
+        ]
+      },
+      {
+        "node": 161,
+        "par": 160,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "class": "vector-pinnable-header-label"
+        },
+        "visible": true,
+        "size": [
+          60.671875,
+          22.390625
+        ],
+        "label": "Contents"
+      },
+      {
+        "node": 163,
+        "par": 160,
+        "ordinal": 2,
+        "tag": "button",
+        "attributes": {
+          "class": "vector-pinnable-header-toggle-button vector-pinnable-header-unpin-button",
+          "aria-label": "Hide Contents"
+        },
+        "visible": true,
+        "size": [
+          38.6875,
+          22
+        ],
+        "label": "Hide Contents"
+      },
+      {
+        "node": 164,
+        "par": 159,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {
+          "class": "vector-toc-contents",
+          "id": "mw-panel-toc-list"
+        },
+        "visible": true,
+        "size": [
+          176,
+          508
+        ]
+      },
+      {
+        "node": 165,
+        "par": 164,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1 vector-toc-level-1-active vector-toc-list-item-active",
+          "id": "toc-mw-content-text"
+        },
+        "visible": true
+      },
+      {
+        "node": 166,
+        "par": 165,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ],
+        "label": "(Top)"
+      },
+      {
+        "node": 168,
+        "par": 164,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Definition"
+        },
+        "visible": true
+      },
+      {
+        "node": 169,
+        "par": 168,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 174,
+        "par": 164,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Formation_and_evolution"
+        },
+        "visible": true
+      },
+      {
+        "node": 175,
+        "par": 174,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 179,
+        "par": 174,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          22,
+          22
+        ],
+        "label": "Toggle Formation and evolution subsection"
+      },
+      {
+        "node": 195,
+        "par": 164,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-General_characteristics"
+        },
+        "visible": true
+      },
+      {
+        "node": 196,
+        "par": 195,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 200,
+        "par": 195,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          22,
+          22
+        ],
+        "label": "Toggle General characteristics subsection"
+      },
+      {
+        "node": 234,
+        "par": 164,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Sun"
+        },
+        "visible": true
+      },
+      {
+        "node": 235,
+        "par": 234,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 240,
+        "par": 164,
+        "ordinal": 5,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Inner_Solar_System"
+        },
+        "visible": true
+      },
+      {
+        "node": 241,
+        "par": 240,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 245,
+        "par": 240,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          22,
+          22
+        ],
+        "label": "Toggle Inner Solar System subsection"
+      },
+      {
+        "node": 267,
+        "par": 164,
+        "ordinal": 6,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Outer_Solar_System"
+        },
+        "visible": true
+      },
+      {
+        "node": 268,
+        "par": 267,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 272,
+        "par": 267,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          22,
+          22
+        ],
+        "label": "Toggle Outer Solar System subsection"
+      },
+      {
+        "node": 288,
+        "par": 164,
+        "ordinal": 7,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Trans-Neptunian_region"
+        },
+        "visible": true
+      },
+      {
+        "node": 289,
+        "par": 288,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 293,
+        "par": 288,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          22,
+          22
+        ],
+        "label": "Toggle Trans-Neptunian region subsection"
+      },
+      {
+        "node": 321,
+        "par": 164,
+        "ordinal": 8,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Gravitationally_unstable_populations"
+        },
+        "visible": true
+      },
+      {
+        "node": 322,
+        "par": 321,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          44
+        ]
+      },
+      {
+        "node": 326,
+        "par": 321,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          22,
+          22
+        ]
+      },
+      {
+        "node": 342,
+        "par": 164,
+        "ordinal": 9,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Boundary_region_and_uncertainties"
+        },
+        "visible": true
+      },
+      {
+        "node": 343,
+        "par": 342,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          44
+        ]
+      },
+      {
+        "node": 347,
+        "par": 342,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          22,
+          22
+        ],
+        "label": "Toggle Boundary region and uncertainties subsection"
+      },
+      {
+        "node": 357,
+        "par": 164,
+        "ordinal": 10,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Celestial_neighborhood"
+        },
+        "visible": true
+      },
+      {
+        "node": 358,
+        "par": 357,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 363,
+        "par": 164,
+        "ordinal": 11,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Galactic_position"
+        },
+        "visible": true
+      },
+      {
+        "node": 364,
+        "par": 363,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 369,
+        "par": 164,
+        "ordinal": 12,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Discovery_and_exploration"
+        },
+        "visible": true
+      },
+      {
+        "node": 370,
+        "par": 369,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 375,
+        "par": 164,
+        "ordinal": 13,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-See_also"
+        },
+        "visible": true
+      },
+      {
+        "node": 376,
+        "par": 375,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 381,
+        "par": 164,
+        "ordinal": 14,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-Notes"
+        },
+        "visible": true
+      },
+      {
+        "node": 382,
+        "par": 381,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 387,
+        "par": 164,
+        "ordinal": 15,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-References"
+        },
+        "visible": true
+      },
+      {
+        "node": 388,
+        "par": 387,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
+        "node": 392,
+        "par": 387,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-button--weight-quiet cdx-button--icon-only vector-toc-toggle",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          22,
+          22
+        ],
+        "label": "Toggle References subsection"
+      },
+      {
+        "node": 408,
+        "par": 164,
+        "ordinal": 16,
+        "tag": "li",
+        "attributes": {
+          "class": "vector-toc-list-item vector-toc-level-1",
+          "id": "toc-External_links"
+        },
+        "visible": true
+      },
+      {
+        "node": 409,
+        "par": 408,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "vector-toc-link"
+        },
+        "visible": true,
+        "size": [
+          164,
+          28
+        ]
+      },
+      {
         "node": 414,
         "par": 137,
         "ordinal": 2,
@@ -255,6 +964,21 @@
           39.59375
         ],
         "label": "Solar System"
+      },
+      {
+        "node": 428,
+        "par": 416,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "vector-dropdown mw-portlet mw-portlet-lang",
+          "id": "p-lang-btn"
+        },
+        "visible": true,
+        "size": [
+          164.5,
+          32
+        ]
       },
       {
         "node": 1183,
@@ -1054,6 +1778,1378 @@
           345.625,
           27.265625
         ]
+      },
+      {
+        "node": 1436,
+        "par": 1434,
+        "ordinal": 1,
+        "tag": "tbody",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 1437,
+        "par": 1436,
+        "ordinal": 0,
+        "tag": "tr",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 1438,
+        "par": 1437,
+        "ordinal": 0,
+        "tag": "td",
+        "attributes": {
+          "class": "infobox-image"
+        },
+        "visible": true,
+        "size": [
+          332,
+          229.46875
+        ]
+      },
+      {
+        "node": 1439,
+        "par": 1438,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "mw-default-size"
+        },
+        "visible": true
+      },
+      {
+        "node": 1440,
+        "par": 1439,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mw-file-description"
+        },
+        "visible": true
+      },
+      {
+        "node": 1441,
+        "par": 1440,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mw-file-element mw-file-upright"
+        },
+        "visible": true,
+        "size": [
+          330,
+          186
+        ]
+      },
+      {
+        "node": 1442,
+        "par": 1438,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "infobox-caption"
+        },
+        "visible": true,
+        "size": [
+          330,
+          41.46875
+        ]
+      },
+      {
+        "node": 1844,
+        "par": 1421,
+        "ordinal": 1,
+        "tag": "section",
+        "attributes": {
+          "id": "mw0A"
+        },
+        "visible": true
+      },
+      {
+        "node": 1845,
+        "par": 1844,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 1846,
+        "par": 1845,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Definition"
+        },
+        "visible": true,
+        "size": [
+          108.0625,
+          27
+        ],
+        "label": "Definition"
+      },
+      {
+        "node": 1891,
+        "par": 1421,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "id": "mw9g"
+        },
+        "visible": true
+      },
+      {
+        "node": 1892,
+        "par": 1891,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 1893,
+        "par": 1892,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Formation_and_evolution"
+        },
+        "visible": true,
+        "size": [
+          264.015625,
+          27
+        ],
+        "label": "Formation and evolution"
+      },
+      {
+        "node": 1897,
+        "par": 1891,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "id": "mw-Q"
+        },
+        "visible": true
+      },
+      {
+        "node": 1898,
+        "par": 1897,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 1899,
+        "par": 1898,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Past"
+        },
+        "visible": true,
+        "size": [
+          40.5625,
+          22
+        ],
+        "label": "Past"
+      },
+      {
+        "node": 2060,
+        "par": 1891,
+        "ordinal": 4,
+        "tag": "section",
+        "attributes": {
+          "id": "mwAX8"
+        },
+        "visible": true
+      },
+      {
+        "node": 2061,
+        "par": 2060,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 2062,
+        "par": 2061,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Present_and_future"
+        },
+        "visible": true,
+        "size": [
+          169.640625,
+          22
+        ],
+        "label": "Present and future"
+      },
+      {
+        "node": 2143,
+        "par": 1421,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "id": "mwAb4"
+        },
+        "visible": true
+      },
+      {
+        "node": 2144,
+        "par": 2143,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 2145,
+        "par": 2144,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "General_characteristics"
+        },
+        "visible": true,
+        "size": [
+          242.859375,
+          27
+        ],
+        "label": "General characteristics"
+      },
+      {
+        "node": 2173,
+        "par": 2143,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "id": "mwAdg"
+        },
+        "visible": true
+      },
+      {
+        "node": 2174,
+        "par": 2173,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 2175,
+        "par": 2174,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Composition"
+        },
+        "visible": true,
+        "size": [
+          117.328125,
+          22
+        ],
+        "label": "Composition"
+      },
+      {
+        "node": 2221,
+        "par": 2143,
+        "ordinal": 4,
+        "tag": "section",
+        "attributes": {
+          "id": "mwAf0"
+        },
+        "visible": true
+      },
+      {
+        "node": 2222,
+        "par": 2221,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 2223,
+        "par": 2222,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Orbits"
+        },
+        "visible": true,
+        "size": [
+          56.546875,
+          22
+        ],
+        "label": "Orbits"
+      },
+      {
+        "node": 2408,
+        "par": 2143,
+        "ordinal": 5,
+        "tag": "section",
+        "attributes": {
+          "id": "mwApc"
+        },
+        "visible": true
+      },
+      {
+        "node": 2409,
+        "par": 2408,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 2410,
+        "par": 2409,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Distances_and_scales"
+        },
+        "visible": true,
+        "size": [
+          194.25,
+          22
+        ],
+        "label": "Distances and scales"
+      },
+      {
+        "node": 2550,
+        "par": 2143,
+        "ordinal": 6,
+        "tag": "section",
+        "attributes": {
+          "id": "mwAus"
+        },
+        "visible": true
+      },
+      {
+        "node": 2551,
+        "par": 2550,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 2552,
+        "par": 2551,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Habitability"
+        },
+        "visible": true,
+        "size": [
+          103.484375,
+          22
+        ],
+        "label": "Habitability"
+      },
+      {
+        "node": 2609,
+        "par": 2143,
+        "ordinal": 7,
+        "tag": "section",
+        "attributes": {
+          "id": "mwAwc"
+        },
+        "visible": true
+      },
+      {
+        "node": 2610,
+        "par": 2609,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 2611,
+        "par": 2610,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Comparison_with_extrasolar_systems"
+        },
+        "visible": true,
+        "size": [
+          335.0625,
+          22
+        ],
+        "label": "Comparison with extrasolar systems"
+      },
+      {
+        "node": 2690,
+        "par": 1421,
+        "ordinal": 4,
+        "tag": "section",
+        "attributes": {
+          "id": "mwA0Y"
+        },
+        "visible": true
+      },
+      {
+        "node": 2691,
+        "par": 2690,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 2692,
+        "par": 2691,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Sun"
+        },
+        "visible": true,
+        "size": [
+          41.453125,
+          27
+        ],
+        "label": "Sun"
+      },
+      {
+        "node": 2819,
+        "par": 1421,
+        "ordinal": 5,
+        "tag": "section",
+        "attributes": {
+          "id": "mwA68"
+        },
+        "visible": true
+      },
+      {
+        "node": 2820,
+        "par": 2819,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 2821,
+        "par": 2820,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Inner_Solar_System"
+        },
+        "visible": true,
+        "size": [
+          202.59375,
+          27
+        ],
+        "label": "Inner Solar System"
+      },
+      {
+        "node": 2845,
+        "par": 2819,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "id": "mwA8I"
+        },
+        "visible": true
+      },
+      {
+        "node": 2846,
+        "par": 2845,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 2847,
+        "par": 2846,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Inner_planets"
+        },
+        "visible": true,
+        "size": [
+          119.5,
+          22
+        ],
+        "label": "Inner planets"
+      },
+      {
+        "node": 3205,
+        "par": 2819,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "id": "mwBNU"
+        },
+        "visible": true
+      },
+      {
+        "node": 3206,
+        "par": 3205,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 3207,
+        "par": 3206,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Asteroids"
+        },
+        "visible": true,
+        "size": [
+          88.5625,
+          22
+        ],
+        "label": "Asteroids"
+      },
+      {
+        "node": 3339,
+        "par": 3205,
+        "ordinal": 6,
+        "tag": "section",
+        "attributes": {
+          "id": "mwBTY"
+        },
+        "visible": true
+      },
+      {
+        "node": 3340,
+        "par": 3339,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading4"
+        },
+        "visible": true
+      },
+      {
+        "node": 3341,
+        "par": 3340,
+        "ordinal": 0,
+        "tag": "h4",
+        "attributes": {
+          "id": "Asteroid_belt"
+        },
+        "visible": true,
+        "size": [
+          97.796875,
+          18
+        ]
+      },
+      {
+        "node": 3549,
+        "par": 1421,
+        "ordinal": 6,
+        "tag": "section",
+        "attributes": {
+          "id": "mwBdw"
+        },
+        "visible": true
+      },
+      {
+        "node": 3550,
+        "par": 3549,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 3551,
+        "par": 3550,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Outer_Solar_System"
+        },
+        "visible": true,
+        "size": [
+          204.84375,
+          27
+        ],
+        "label": "Outer Solar System"
+      },
+      {
+        "node": 3562,
+        "par": 3549,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "id": "mwBeY"
+        },
+        "visible": true
+      },
+      {
+        "node": 3563,
+        "par": 3562,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 3564,
+        "par": 3563,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Outer_planets"
+        },
+        "visible": true,
+        "size": [
+          123.765625,
+          22
+        ],
+        "label": "Outer planets"
+      },
+      {
+        "node": 3881,
+        "par": 3549,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "id": "mwBuY"
+        },
+        "visible": true
+      },
+      {
+        "node": 3882,
+        "par": 3881,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 3883,
+        "par": 3882,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Centaurs"
+        },
+        "visible": true,
+        "size": [
+          83.234375,
+          22
+        ],
+        "label": "Centaurs"
+      },
+      {
+        "node": 3919,
+        "par": 1421,
+        "ordinal": 7,
+        "tag": "section",
+        "attributes": {
+          "id": "mwBwE"
+        },
+        "visible": true
+      },
+      {
+        "node": 3920,
+        "par": 3919,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 3921,
+        "par": 3920,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Trans-Neptunian_region"
+        },
+        "visible": true,
+        "size": [
+          257.203125,
+          27
+        ],
+        "label": "Trans-Neptunian region"
+      },
+      {
+        "node": 3937,
+        "par": 3919,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "id": "mwBww"
+        },
+        "visible": true
+      },
+      {
+        "node": 3938,
+        "par": 3937,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 3939,
+        "par": 3938,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Kuiper_belt"
+        },
+        "visible": true,
+        "size": [
+          100.28125,
+          22
+        ],
+        "label": "Kuiper belt"
+      },
+      {
+        "node": 4143,
+        "par": 3919,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "id": "mwB7Y"
+        },
+        "visible": true
+      },
+      {
+        "node": 4144,
+        "par": 4143,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 4145,
+        "par": 4144,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Scattered_disc"
+        },
+        "visible": true,
+        "size": [
+          131.265625,
+          22
+        ],
+        "label": "Scattered disc"
+      },
+      {
+        "node": 4206,
+        "par": 3919,
+        "ordinal": 4,
+        "tag": "section",
+        "attributes": {
+          "id": "mwB-o"
+        },
+        "visible": true
+      },
+      {
+        "node": 4207,
+        "par": 4206,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 4208,
+        "par": 4207,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Extreme_trans-Neptunian_objects"
+        },
+        "visible": true,
+        "size": [
+          300.875,
+          22
+        ],
+        "label": "Extreme trans-Neptunian objects"
+      },
+      {
+        "node": 4311,
+        "par": 3919,
+        "ordinal": 5,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCEM"
+        },
+        "visible": true
+      },
+      {
+        "node": 4312,
+        "par": 4311,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 4313,
+        "par": 4312,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Oort_cloud"
+        },
+        "visible": true,
+        "size": [
+          97.0625,
+          22
+        ],
+        "label": "Oort cloud"
+      },
+      {
+        "node": 4393,
+        "par": 1421,
+        "ordinal": 8,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCIM"
+        },
+        "visible": true
+      },
+      {
+        "node": 4394,
+        "par": 4393,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 4395,
+        "par": 4394,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Gravitationally_unstable_populations"
+        },
+        "visible": true,
+        "size": [
+          386.890625,
+          27
+        ],
+        "label": "Gravitationally unstable populations"
+      },
+      {
+        "node": 4396,
+        "par": 4393,
+        "ordinal": 1,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCIQ"
+        },
+        "visible": true
+      },
+      {
+        "node": 4397,
+        "par": 4396,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 4398,
+        "par": 4397,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Meteoroids,_meteors_and_dust"
+        },
+        "visible": true,
+        "size": [
+          273.125,
+          22
+        ],
+        "label": "Meteoroids, meteors and dust"
+      },
+      {
+        "node": 4463,
+        "par": 4393,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCLY"
+        },
+        "visible": true
+      },
+      {
+        "node": 4464,
+        "par": 4463,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 4465,
+        "par": 4464,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Comets"
+        },
+        "visible": true,
+        "size": [
+          70.421875,
+          22
+        ],
+        "label": "Comets"
+      },
+      {
+        "node": 4504,
+        "par": 1421,
+        "ordinal": 9,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCNg"
+        },
+        "visible": true
+      },
+      {
+        "node": 4505,
+        "par": 4504,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 4506,
+        "par": 4505,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Boundary_region_and_uncertainties"
+        },
+        "visible": true,
+        "size": [
+          368.5625,
+          27
+        ],
+        "label": "Boundary region and uncertainties"
+      },
+      {
+        "node": 4553,
+        "par": 4504,
+        "ordinal": 7,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCP8"
+        },
+        "visible": true
+      },
+      {
+        "node": 4554,
+        "par": 4553,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 4555,
+        "par": 4554,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Edge_of_the_heliosphere"
+        },
+        "visible": true,
+        "size": [
+          217.640625,
+          22
+        ],
+        "label": "Edge of the heliosphere"
+      },
+      {
+        "node": 4648,
+        "par": 1421,
+        "ordinal": 10,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCUo"
+        },
+        "visible": true
+      },
+      {
+        "node": 4649,
+        "par": 4648,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 4650,
+        "par": 4649,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Celestial_neighborhood"
+        },
+        "visible": true,
+        "size": [
+          244.765625,
+          27
+        ],
+        "label": "Celestial neighborhood"
+      },
+      {
+        "node": 4772,
+        "par": 1421,
+        "ordinal": 11,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCak"
+        },
+        "visible": true
+      },
+      {
+        "node": 4773,
+        "par": 4772,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 4774,
+        "par": 4773,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Galactic_position"
+        },
+        "visible": true,
+        "size": [
+          177.84375,
+          27
+        ],
+        "label": "Galactic position"
+      },
+      {
+        "node": 4882,
+        "par": 1421,
+        "ordinal": 12,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCgQ"
+        },
+        "visible": true
+      },
+      {
+        "node": 4883,
+        "par": 4882,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 4884,
+        "par": 4883,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Discovery_and_exploration"
+        },
+        "visible": true,
+        "size": [
+          277.609375,
+          27
+        ],
+        "label": "Discovery and exploration"
+      },
+      {
+        "node": 5123,
+        "par": 1421,
+        "ordinal": 13,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCs4"
+        },
+        "visible": true
+      },
+      {
+        "node": 5124,
+        "par": 5123,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 5125,
+        "par": 5124,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "See_also"
+        },
+        "visible": true,
+        "size": [
+          84.734375,
+          27
+        ],
+        "label": "See also"
+      },
+      {
+        "node": 5149,
+        "par": 1421,
+        "ordinal": 14,
+        "tag": "section",
+        "attributes": {
+          "id": "mwCuA"
+        },
+        "visible": true
+      },
+      {
+        "node": 5150,
+        "par": 5149,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 5151,
+        "par": 5150,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "Notes"
+        },
+        "visible": true,
+        "size": [
+          61.609375,
+          27
+        ],
+        "label": "Notes"
+      },
+      {
+        "node": 5354,
+        "par": 1421,
+        "ordinal": 15,
+        "tag": "section",
+        "attributes": {
+          "id": "mwC4E"
+        },
+        "visible": true
+      },
+      {
+        "node": 5355,
+        "par": 5354,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 5356,
+        "par": 5355,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "References"
+        },
+        "visible": true,
+        "size": [
+          116.34375,
+          27
+        ],
+        "label": "References"
+      },
+      {
+        "node": 5357,
+        "par": 5354,
+        "ordinal": 1,
+        "tag": "section",
+        "attributes": {
+          "id": "mwC4I"
+        },
+        "visible": true
+      },
+      {
+        "node": 5358,
+        "par": 5357,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 5359,
+        "par": 5358,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Data_sources"
+        },
+        "visible": true,
+        "size": [
+          120.59375,
+          22
+        ],
+        "label": "Data sources"
+      },
+      {
+        "node": 5521,
+        "par": 5354,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "id": "mwDBQ"
+        },
+        "visible": true
+      },
+      {
+        "node": 5522,
+        "par": 5521,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading3"
+        },
+        "visible": true
+      },
+      {
+        "node": 5523,
+        "par": 5522,
+        "ordinal": 0,
+        "tag": "h3",
+        "attributes": {
+          "id": "Other_sources"
+        },
+        "visible": true,
+        "size": [
+          130.1875,
+          22
+        ],
+        "label": "Other sources"
+      },
+      {
+        "node": 11224,
+        "par": 1421,
+        "ordinal": 16,
+        "tag": "section",
+        "attributes": {
+          "id": "mwH_Y"
+        },
+        "visible": true
+      },
+      {
+        "node": 11225,
+        "par": 11224,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-heading mw-heading2"
+        },
+        "visible": true
+      },
+      {
+        "node": 11226,
+        "par": 11225,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "External_links"
+        },
+        "visible": true,
+        "size": [
+          147.75,
+          27
+        ],
+        "label": "External links"
       }
     ],
     "observed": [
@@ -1125,6 +3221,234 @@
       ],
       [
         1435
+      ],
+      [
+        66
+      ],
+      [
+        68
+      ],
+      [
+        69
+      ],
+      [
+        70
+      ],
+      [
+        158
+      ],
+      [
+        159
+      ],
+      [
+        160
+      ],
+      [
+        161
+      ],
+      [
+        163
+      ],
+      [
+        164
+      ],
+      [
+        166
+      ],
+      [
+        169
+      ],
+      [
+        179
+      ],
+      [
+        200
+      ],
+      [
+        245
+      ],
+      [
+        272
+      ],
+      [
+        293
+      ],
+      [
+        326
+      ],
+      [
+        347
+      ],
+      [
+        392
+      ],
+      [
+        428
+      ],
+      [
+        1438
+      ],
+      [
+        1441
+      ],
+      [
+        1442
+      ],
+      [
+        1846
+      ],
+      [
+        1893
+      ],
+      [
+        2145
+      ],
+      [
+        2692
+      ],
+      [
+        2821
+      ],
+      [
+        3551
+      ],
+      [
+        3921
+      ],
+      [
+        4395
+      ],
+      [
+        4506
+      ],
+      [
+        4650
+      ],
+      [
+        4774
+      ],
+      [
+        4884
+      ],
+      [
+        5125
+      ],
+      [
+        5151
+      ],
+      [
+        5356
+      ],
+      [
+        11226
+      ],
+      [
+        175
+      ],
+      [
+        196
+      ],
+      [
+        235
+      ],
+      [
+        241
+      ],
+      [
+        268
+      ],
+      [
+        289
+      ],
+      [
+        322
+      ],
+      [
+        343
+      ],
+      [
+        358
+      ],
+      [
+        364
+      ],
+      [
+        370
+      ],
+      [
+        376
+      ],
+      [
+        382
+      ],
+      [
+        388
+      ],
+      [
+        409
+      ],
+      [
+        1899
+      ],
+      [
+        2062
+      ],
+      [
+        2175
+      ],
+      [
+        2223
+      ],
+      [
+        2410
+      ],
+      [
+        2552
+      ],
+      [
+        2611
+      ],
+      [
+        2847
+      ],
+      [
+        3207
+      ],
+      [
+        3341
+      ],
+      [
+        3564
+      ],
+      [
+        3883
+      ],
+      [
+        3939
+      ],
+      [
+        4145
+      ],
+      [
+        4208
+      ],
+      [
+        4313
+      ],
+      [
+        4398
+      ],
+      [
+        4465
+      ],
+      [
+        4555
+      ],
+      [
+        5359
+      ],
+      [
+        5523
       ]
     ]
   },
