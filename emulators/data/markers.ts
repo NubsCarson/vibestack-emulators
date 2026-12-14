@@ -52,6 +52,11 @@ export const markers: readonly Marker[] = [
   bearer("microsoft-graph", /^(?:GET|POST|PATCH|DELETE) \/v1\.0\//, "sim-graph-access-token"),
   { service: "microsoft-graph", route: /^POST \/[^/]+\/oauth2\/v2\.0\/token$/, name: "client_secret", values: ["sim-graph-client-secret"] },
   { service: "apollo", route: /^(?:GET|POST) \/api\/v1\//, name: "x-api-key", values: ["sim-apollo-api-key"] },
+  { service: "stripe", route: /^(?:GET|POST|DELETE) \/v1\//, name: "authorization", values: ["Bearer sk_test_sim_emulator_key", "Bearer rk_test_sim_emulator_key"] },
+  { service: "plaid", route: /^POST \//, name: "plaid-client-id", values: ["sim-plaid-client-id"] },
+  { service: "plaid", route: /^POST \//, name: "plaid-secret", values: ["sim-plaid-sandbox-secret"] },
+  { service: "checkbook", route: /^(?:GET|POST|DELETE) \/v3\//, name: "authorization", values: ["sim-checkbook-key:sim-checkbook-secret"] },
+  bearer("tremendous", /^(?:GET|POST) \/api\/v2\//, "TEST_sim-tremendous-api-key"),
 ]
 
 export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>
