@@ -129,6 +129,13 @@ test("Stripe: catalog, hosted Checkout, subscriptions, payments, Connect and sig
     expect(await refused(404, "GET", "/v1/customers/cus_missing")).toMatchObject({ code: "resource_missing", message: "No such customer: 'cus_missing'" })
     expect(await ok("POST", "/v1/customers/" + customers[0].id, { "metadata[tier]": "", phone: "+15550100" })).toMatchObject({ metadata: {}, phone: "+15550100" })
     expect((await signed(e => e.type === "customer.updated")).data.previous_attributes).toEqual({ metadata: { tier: "gold" }, phone: null })
+    const shipped = await ok("POST", "/v1/customers", { email: "fay@example.test", "address[line1]": "1 Example Way", "address[country]": "US", "shipping[name]": "Fay Example",
+      "shipping[address][city]": "Springfield", "preferred_locales[0]": "en", tax_exempt: "none", "tax_id_data[0][type]": "us_ein", "tax_id_data[0][value]": "00-0000000" })
+    expect(shipped).toMatchObject({ address: { line1: "1 Example Way", country: "US", city: null }, shipping: { name: "Fay Example", address: { city: "Springfield" } }, preferred_locales: ["en"] })
+    expect(await refused(400, "POST", "/v1/customers", { "shipping[name]": "Fay Example" })).toMatchObject({ code: "parameter_missing", param: "shipping[address]" })
+    expect(await ok("POST", "/v1/customers/" + shipped.id, { address: "" })).toMatchObject({ address: null })
+    expect(await ok("GET", "/v1/customers/" + shipped.id, { "expand[0]": "invoice_settings.default_payment_method" })).toMatchObject({ invoice_settings: { default_payment_method: null } })
+    await ok("DELETE", "/v1/customers/" + shipped.id)
     expect(await ok("DELETE", "/v1/customers/" + customers[2].id)).toEqual({ id: customers[2].id, object: "customer", deleted: true })
     expect(await ok("GET", "/v1/customers/" + customers[2].id)).toEqual({ id: customers[2].id, object: "customer", deleted: true })
     expect(await refused(404, "POST", "/v1/customers/" + customers[2].id, { name: "Gone" })).toMatchObject({ code: "resource_missing" })
@@ -180,6 +187,14 @@ test("Stripe: catalog, hosted Checkout, subscriptions, payments, Connect and sig
     expect(await ok("POST", "/v1/checkout/sessions/" + abandoned.id + "/expire")).toMatchObject({ status: "expired", url: null })
     expect(await signed(e => e.type === "checkout.session.expired")).toMatchObject({ data: { object: { id: abandoned.id } } })
     expect((await send(abandoned.url, {})).body).toContain("no longer available")
+    const taxed = await ok("POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, "line_items[0][price]": poster.id, "line_items[0][quantity]": "1",
+      "automatic_tax[enabled]": "true", "shipping_address_collection[allowed_countries][0]": "US", "phone_number_collection[enabled]": "true", "customer_update[address]": "auto",
+      "custom_fields[0][key]": "gift", "custom_fields[0][type]": "text", "custom_fields[0][label][type]": "custom", "custom_fields[0][label][custom]": "Gift note" })
+    expect(taxed.automatic_tax).toEqual({ enabled: true, liability: null, status: null })
+    expect(await refused(400, "POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, "line_items[0][price]": poster.id, "line_items[0][quantity]": "1", gift_wrap: "true" }))
+      .toMatchObject({ code: "parameter_unknown", param: "gift_wrap" })
+    expect(await refused(400, "POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, "line_items[0][price]": poster.id, "line_items[0][quantity]": "1", "automatic_tax[enabled]": "yes" }))
+      .toMatchObject({ param: "automatic_tax[enabled]" })
     expect((await send(stripe.origin + "/c/pay/cs_test_missing", {})).status).toBe(404)
 
     expect(await refused(400, "POST", "/v1/payment_intents", { amount: "20", currency: "usd" })).toMatchObject({ code: "amount_too_small", param: "amount" })
@@ -209,6 +224,19 @@ test("Stripe: catalog, hosted Checkout, subscriptions, payments, Connect and sig
     expect(await ok("POST", "/v1/invoices/" + pending.latest_invoice.id + "/pay", { payment_method: "pm_card_visa" })).toMatchObject({ status: "paid", amount_paid: 1500 })
     expect((await ok("GET", "/v1/subscriptions/" + pending.id)).status).toBe("active")
     expect(await refused(400, "POST", "/v1/invoices/" + pending.latest_invoice.id + "/pay")).toMatchObject({ code: "invoice_not_open" })
+    const guided = await ok("POST", "/v1/subscriptions", { customer: customers[1].id, "items[0][price]": monthly.id, payment_behavior: "default_incomplete",
+      "payment_settings[save_default_payment_method]": "on_subscription", "automatic_tax[enabled]": "true", "expand[0]": "latest_invoice.confirmation_secret" })
+    expect(guided).toMatchObject({ status: "incomplete", automatic_tax: { enabled: true }, payment_settings: { save_default_payment_method: "on_subscription" },
+      latest_invoice: { confirmation_secret: { type: "payment_intent", client_secret: expect.stringMatching(/^pi_\w+_secret_/) } } })
+    expect(await refused(400, "POST", "/v1/subscriptions", { customer: customers[1].id, "items[0][price]": monthly.id, payment_behavior: "default_incomplete", seats: "3" }))
+      .toMatchObject({ code: "parameter_unknown", param: "seats" })
+    expect(await refused(400, "POST", "/v1/subscriptions", { customer: customers[1].id, "items[0][price]": monthly.id, payment_behavior: "default_incomplete",
+      "payment_settings[save_default_payment_method]": "always" })).toMatchObject({ param: "payment_settings[save_default_payment_method]" })
+    const cutoff = guided.current_period_start + 86400
+    expect(await ok("POST", "/v1/subscriptions/" + guided.id, { cancel_at: String(cutoff), "pause_collection[behavior]": "void" }))
+      .toMatchObject({ cancel_at: cutoff, cancel_at_period_end: false, pause_collection: { behavior: "void", resumes_at: null } })
+    expect(await refused(400, "POST", "/v1/subscriptions/" + guided.id, { cancel_at: "1" })).toMatchObject({ param: "cancel_at" })
+    expect(await ok("POST", "/v1/subscriptions/" + guided.id, { pause_collection: "" })).toMatchObject({ pause_collection: null })
     const payer = await ok("POST", "/v1/customers", { email: "eve@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
     const plan = await ok("POST", "/v1/subscriptions", { customer: payer.id, "items[0][price]": monthly.id, "metadata[seat]": "1", "expand[0]": "latest_invoice" })
     expect(plan).toMatchObject({ status: "active", items: { data: [{ price: { id: monthly.id }, quantity: 1 }] }, latest_invoice: { status: "paid", amount_paid: 1500 } })
@@ -223,6 +251,10 @@ test("Stripe: catalog, hosted Checkout, subscriptions, payments, Connect and sig
     expect(await refused(400, "POST", "/v1/subscriptions/" + plan.id, { cancel_at_period_end: "false" })).toMatchObject({ message: expect.stringContaining("canceled subscription") })
     expect((await ok("GET", "/v1/subscriptions", { customer: payer.id })).data).toEqual([])
     expect((await ok("GET", "/v1/subscriptions", { customer: payer.id, status: "all" })).data.map((s: Parsed) => s.id)).toEqual([plan.id])
+    const dated = await ok("POST", "/v1/subscriptions", { customer: payer.id, "items[0][price]": monthly.id, cancel_at: String(plan.current_period_start + 86400) })
+    expect(dated).toMatchObject({ status: "active", cancel_at: plan.current_period_start + 86400, cancel_at_period_end: false })
+    const ended = await send(stripe.origin + "/__control/advance", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "shop" }, body: JSON.stringify({ subscription: dated.id }) })
+    expect(ended.body).toMatchObject({ ok: true, subscription: { status: "canceled", ended_at: dated.cancel_at } })
 
     const trial = await ok("POST", "/v1/subscriptions", { customer: payer.id, "items[0][price]": monthly.id, trial_period_days: "7" })
     expect(trial).toMatchObject({ status: "trialing", trial_end: trial.current_period_end })
@@ -384,6 +416,8 @@ test("Checkbook: digital checks are created, listed, read, moved on and voided",
     expect((await call("GET", "/v3/check?status=void")).body).toMatchObject({ checks: [{ id: second.id, status: "VOID" }], total: 1 })
     expect((await call("GET", "/v3/check?status=LOST")).status).toBe(400)
     expect((await call("GET", "/v3/check", undefined, "elsewhere")).body.total).toBe(0)
+    for (const amount of [19.99, 0.29, 4.35, 1.1, 0.01]) expect((await call("POST", "/v3/check/digital", { recipient: "lee@example.test", name: "Lee Example", amount }, "cents")).body).toMatchObject({ amount, status: "UNPAID" })
+    expect((await call("POST", "/v3/check/digital", { recipient: "lee@example.test", name: "Lee Example", amount: 19.999 }, "cents")).status).toBe(400)
     expect(await foreignHost(checkbook.origin, "/v3/check")).toBe(403)
     const log = await send(checkbook.origin + "/__control/requests?namespace=*", {})
     expect(JSON.stringify(log.body)).not.toContain("sim-checkbook-secret")

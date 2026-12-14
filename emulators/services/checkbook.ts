@@ -22,7 +22,7 @@ function newCheck(state: CheckbookEmulatorState, ns: string, body: Obj): Obj | s
   if (typeof body.recipient !== "string" || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.recipient)) return "Invalid recipient: expected an email address";
   if (typeof body.name !== "string" || !body.name.trim()) return "Invalid name";
   const amount = body.amount;
-  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) return "Invalid amount: expected a positive number with at most two decimals";
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) return "Invalid amount: expected a positive number with at most two decimals";
   if (amount > 1_000_000) return "Invalid amount: exceeds the account limit";
   if (body.number !== undefined && !Number.isInteger(body.number)) return "Invalid number";
   if (body.description !== undefined && typeof body.description !== "string") return "Invalid description";

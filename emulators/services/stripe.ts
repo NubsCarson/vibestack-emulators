@@ -58,7 +58,7 @@ const cards: Readonly<Record<string, { brand: string; last4: string; decline?: r
   pm_card_chargeDeclinedExpiredCard: { brand: "visa", last4: "0069", decline: ["expired_card", "expired_card", "Your card has expired."] },
   pm_card_chargeCustomerFail: { brand: "visa", last4: "0341", decline: ["card_declined", "generic_decline", "Your card was declined."] },
 };
-const expandable = new Set(["account", "balance_transaction", "charge", "customer", "default_payment_method", "default_price", "destination", "invoice", "latest_charge",
+const expandable = new Set(["account", "balance_transaction", "charge", "confirmation_secret", "customer", "default_payment_method", "default_price", "destination", "invoice", "latest_charge",
   "latest_invoice", "payment_intent", "payment_method", "price", "product", "setup_intent", "source_transaction", "subscription", "transfer"]);
 const checkoutCards = ["pm_card_visa", "pm_card_mastercard", "pm_card_chargeDeclined", "pm_card_chargeDeclinedInsufficientFunds"];
 
@@ -118,10 +118,10 @@ function int(p: Obj, key: string, param = key): number | undefined {
   if (!/^-?\d+$/.test(value)) throw invalid(`Invalid integer: ${value}`, param);
   return Number(value);
 }
-function flag(p: Obj, key: string): boolean | undefined {
-  const value = text(p, key);
+function flag(p: Obj, key: string, param = key): boolean | undefined {
+  const value = text(p, key, param);
   if (value === undefined) return undefined;
-  if (value !== "true" && value !== "false") throw invalid(`Invalid boolean: ${value}`, key);
+  if (value !== "true" && value !== "false") throw invalid(`Invalid boolean: ${value}`, param);
   return value === "true";
 }
 function hash(p: Obj, key: string): Obj | undefined {
@@ -162,6 +162,42 @@ function currencyOf(value: string, param = "currency"): string {
 }
 function allow(p: Obj, keys: readonly string[]) {
   for (const key of Object.keys(p)) if (key !== "expand" && !keys.includes(key)) throw invalid(`Received unknown parameter: ${key}`, key, "parameter_unknown");
+}
+function timestamp(p: Obj, key: string, param = key): number | undefined {
+  const value = int(p, key, param);
+  if (value !== undefined && value <= nowSeconds()) throw invalid("Invalid timestamp: must be an integer Unix timestamp in the future.", param);
+  return value;
+}
+function automaticTax(p: Obj): boolean | undefined {
+  const value = hash(p, "automatic_tax");
+  if (!value) return undefined;
+  const enabled = flag(value, "enabled", "automatic_tax[enabled]");
+  if (enabled === undefined) throw absent("automatic_tax[enabled]");
+  return enabled;
+}
+function saveMethod(p: Obj): string | undefined {
+  const settings = hash(p, "payment_settings");
+  return settings && oneOf(settings, "save_default_payment_method", ["off", "on_subscription"], "payment_settings[save_default_payment_method]");
+}
+function address(p: Obj, key: string, param = key): Obj | null | undefined {
+  const value = hash(p, key);
+  if (!value || p[key] === "") return value && null;
+  return Object.fromEntries(["city", "country", "line1", "line2", "postal_code", "state"].map((part) => [part, text(value, part, `${param}[${part}]`) ?? null]));
+}
+function customerFields(p: Obj): Obj {
+  const shipping = hash(p, "shipping");
+  if (shipping && p.shipping !== "" && !hash(shipping, "address")) throw absent("shipping[address]");
+  return Object.fromEntries(Object.entries({
+    address: address(p, "address"),
+    shipping: shipping && (p.shipping === "" ? null : {
+      address: address(shipping, "address", "shipping[address]"), name: need(shipping, "name", "shipping[name]"), phone: text(shipping, "phone", "shipping[phone]") ?? null,
+    }),
+    tax_exempt: oneOf(p, "tax_exempt", ["none", "exempt", "reverse"]),
+    preferred_locales: list(p, "preferred_locales")?.map((locale, i) => {
+      if (typeof locale !== "string") throw invalid("Invalid string", `preferred_locales[${String(i)}]`);
+      return locale;
+    }),
+  }).filter(([, value]) => value !== undefined));
 }
 function loopback(p: Obj, key: string, required: boolean): string | undefined {
   const value = required ? need(p, key) : text(p, key);
@@ -212,8 +248,10 @@ function expandPath(c: Call, value: unknown, path: readonly string[]): unknown {
   if (!node || head === undefined) return value;
   if (head === "data" && node.object === "list" && Array.isArray(node.data)) return { ...node, data: node.data.map((item) => expandPath(c, item, rest)) };
   if (head === "line_items" && node.object === "checkout.session") return { ...node, line_items: expandPath(c, lineItems(c, str(node, "id")), rest) };
-  if (!expandable.has(head)) throw invalid(`This property cannot be expanded (${head}).`, "expand");
   const field = node[head];
+  const nested = asRecord(field);
+  if (nested) return { ...node, [head]: expandPath(c, structuredClone(nested), rest) };
+  if (!expandable.has(head)) throw invalid(`This property cannot be expanded (${head}).`, "expand");
   const resolved = typeof field === "string" ? (c.state.objects[field] ?? paymentMethod(field)) : field;
   if (!(head in node) || resolved === undefined) throw invalid(`This property cannot be expanded (${head}).`, "expand");
   return { ...node, [head]: expandPath(c, structuredClone(resolved), rest) };
@@ -290,7 +328,7 @@ function createCustomer(c: Call, p = c.p): Obj {
     description: null, discount: null, email: null, invoice_prefix: token(id, 8, "0123456789ABCDEF"),
     invoice_settings: { custom_fields: null, default_payment_method: fallback ?? null, footer: null, rendering_options: null },
     livemode: false, metadata: metadata(p), name: null, next_invoice_sequence: 1, phone: null, preferred_locales: [], shipping: null,
-    tax_exempt: "none", test_clock: null, ...pick(p, ["description", "email", "name", "phone"]),
+    tax_exempt: "none", test_clock: null, ...pick(p, ["description", "email", "name", "phone"]), ...customerFields(p),
   });
   emit(c, "customer.created", customer);
   return customer;
@@ -301,7 +339,7 @@ function updateCustomer(c: Call, id: string): Obj {
   const fallback = settings && text(settings, "default_payment_method", "invoice_settings[default_payment_method]");
   if (fallback) methodRef(fallback, "invoice_settings[default_payment_method]");
   return change(c, customer, {
-    ...pick(c.p, ["description", "email", "name", "phone"]), metadata: metadata(c.p, rec(customer, "metadata")),
+    ...pick(c.p, ["description", "email", "name", "phone"]), ...customerFields(c.p), metadata: metadata(c.p, rec(customer, "metadata")),
     ...(fallback !== undefined ? { invoice_settings: { ...rec(customer, "invoice_settings"), default_payment_method: fallback || null } } : {}),
   }, "customer.updated");
 }
@@ -675,7 +713,7 @@ function createCheckoutSession(c: Call): Obj {
   };
   return put(c, {
     id, object: "checkout.session", after_expiration: null, allow_promotion_codes: flag(c.p, "allow_promotion_codes") ?? null, amount_subtotal: amount, amount_total: amount,
-    automatic_tax: { enabled: false, liability: null, status: null }, billing_address_collection: text(c.p, "billing_address_collection") ?? null, cancel_url: cancel ?? null,
+    automatic_tax: { enabled: automaticTax(c.p) ?? false, liability: null, status: null }, billing_address_collection: text(c.p, "billing_address_collection") ?? null, cancel_url: cancel ?? null,
     client_reference_id: text(c.p, "client_reference_id") ?? null, client_secret: null, created, currency, customer: customer ?? null,
     customer_creation: mode === "payment" ? (oneOf(c.p, "customer_creation", ["always", "if_required"]) ?? "if_required") : null, customer_details: null, customer_email: email ?? null,
     expires_at: expires, invoice: null, livemode: false, locale: text(c.p, "locale") ?? null, metadata: metadata(c.p), mode, payment_intent: null, payment_link: null,
@@ -809,7 +847,9 @@ function markPaid(c: Call, invoice: Obj) {
   emit(c, "invoice.payment_succeeded", invoice);
 }
 
-interface SubscribeOptions { method?: string; behavior: string; trialDays?: number; trialEnd?: number; metadata: Obj; description?: string; cancelAtPeriodEnd?: boolean }
+interface SubscribeOptions {
+  method?: string; behavior: string; trialDays?: number; trialEnd?: number; metadata: Obj; description?: string; cancelAtPeriodEnd?: boolean; cancelAt?: number; tax?: boolean; save?: string;
+}
 function subscribe(c: Call, customer: Obj, items: readonly Item[], o: SubscribeOptions): Obj {
   const first = items[0];
   if (!first) throw absent("items");
@@ -827,11 +867,12 @@ function subscribe(c: Call, customer: Obj, items: readonly Item[], o: SubscribeO
   const id = newId(c, "sub");
   const end = trialEnd ?? addInterval(created, rec(first.price, "recurring"));
   const subscription = put(c, {
-    id, object: "subscription", application: null, application_fee_percent: null, automatic_tax: { enabled: false, liability: null }, billing_cycle_anchor: trialEnd ?? created,
-    cancel_at: o.cancelAtPeriodEnd ? end : null, cancel_at_period_end: o.cancelAtPeriodEnd ?? false, canceled_at: null,
+    id, object: "subscription", application: null, application_fee_percent: null, automatic_tax: { enabled: o.tax ?? false, liability: null }, billing_cycle_anchor: trialEnd ?? created,
+    cancel_at: o.cancelAt ?? (o.cancelAtPeriodEnd ? end : null), cancel_at_period_end: o.cancelAt === undefined && (o.cancelAtPeriodEnd ?? false), canceled_at: null,
     cancellation_details: { comment: null, feedback: null, reason: null }, collection_method: "charge_automatically", created, currency: first.price.currency,
     current_period_end: end, current_period_start: created, customer: customer.id, days_until_due: null, default_payment_method: o.method ?? null, description: o.description ?? null,
-    discounts: [], ended_at: null, items: subscriptionItems(c, id, items, created, end), latest_invoice: null, livemode: false, metadata: o.metadata, pending_update: null,
+    discounts: [], ended_at: null, items: subscriptionItems(c, id, items, created, end), latest_invoice: null, livemode: false, metadata: o.metadata, pause_collection: null,
+    payment_settings: { payment_method_options: null, payment_method_types: null, save_default_payment_method: o.save ?? "off" }, pending_update: null,
     start_date: created, status: "incomplete", trial_end: trialEnd ?? null, trial_start: trialEnd ? created : null,
   });
   const invoice = bill(c, subscription, "subscription_create", Boolean(trialEnd), method);
@@ -849,7 +890,7 @@ function createSubscription(c: Call): Obj {
   return subscribe(c, customer, readItems(c, list(c.p, "items") ?? [], "items"), {
     method, behavior: oneOf(c.p, "payment_behavior", ["allow_incomplete", "default_incomplete", "error_if_incomplete", "pending_if_incomplete"]) ?? "allow_incomplete",
     trialDays: int(c.p, "trial_period_days"), trialEnd: trialEnd === undefined ? undefined : Number(trialEnd), metadata: metadata(c.p),
-    description: text(c.p, "description"), cancelAtPeriodEnd: flag(c.p, "cancel_at_period_end"),
+    description: text(c.p, "description"), cancelAtPeriodEnd: flag(c.p, "cancel_at_period_end"), cancelAt: timestamp(c.p, "cancel_at"), tax: automaticTax(c.p), save: saveMethod(c.p),
   });
 }
 function nextPeriod(c: Call, subscription: Obj, start: number): Obj {
@@ -871,6 +912,18 @@ function updateSubscription(c: Call, id: string): Obj {
   if (method) patch.default_payment_method = methodRef(method, "default_payment_method");
   const cancel = flag(c.p, "cancel_at_period_end");
   if (cancel !== undefined) Object.assign(patch, { cancel_at_period_end: cancel, cancel_at: cancel ? subscription.current_period_end : null, canceled_at: cancel ? nowSeconds() : null });
+  const cancelAt = c.p.cancel_at === "" ? null : timestamp(c.p, "cancel_at");
+  if (cancelAt !== undefined) Object.assign(patch, { cancel_at: cancelAt, cancel_at_period_end: false, canceled_at: cancelAt === null ? null : nowSeconds() });
+  const tax = automaticTax(c.p);
+  if (tax !== undefined) patch.automatic_tax = { ...rec(subscription, "automatic_tax"), enabled: tax };
+  const save = saveMethod(c.p);
+  if (save) patch.payment_settings = { ...rec(subscription, "payment_settings"), save_default_payment_method: save };
+  const pause = hash(c.p, "pause_collection");
+  if (pause) {
+    const behavior = c.p.pause_collection === "" ? undefined : oneOf(pause, "behavior", ["keep_as_draft", "mark_uncollectible", "void"], "pause_collection[behavior]");
+    if (c.p.pause_collection !== "" && !behavior) throw absent("pause_collection[behavior]");
+    patch.pause_collection = behavior ? { behavior, resumes_at: timestamp(pause, "resumes_at", "pause_collection[resumes_at]") ?? null } : null;
+  }
   const raw = list(c.p, "items");
   if (raw) {
     const current = itemsOf(subscription);
@@ -936,8 +989,8 @@ function advance(c: Call, subscription: Obj): Obj {
     subscription.status = "incomplete_expired";
     const invoice = c.state.objects[str(subscription, "latest_invoice")];
     if (invoice?.status === "open") Object.assign(invoice, { status: "void", status_transitions: { ...rec(invoice, "status_transitions"), voided_at: nowSeconds() } });
-  } else if (subscription.cancel_at_period_end === true) {
-    Object.assign(subscription, { status: "canceled", ended_at: end, cancellation_details: { ...rec(subscription, "cancellation_details"), reason: "cancellation_requested" } });
+  } else if (subscription.cancel_at_period_end === true || (typeof subscription.cancel_at === "number" && subscription.cancel_at <= end)) {
+    Object.assign(subscription, { status: "canceled", ended_at: subscription.cancel_at ?? end, cancellation_details: { ...rec(subscription, "cancellation_details"), reason: "cancellation_requested" } });
   } else {
     Object.assign(subscription, nextPeriod(c, subscription, end));
     subscription.status = bill(c, subscription, "subscription_cycle", false).status === "paid" ? "active" : "past_due";
@@ -972,7 +1025,18 @@ function createPortalSession(c: Call): Obj {
 }
 
 type Route = readonly [method: string, path: RegExp, params: readonly string[], run: (c: Call, id: string) => Obj];
-const customerParams = ["description", "email", "name", "phone", "metadata", "payment_method", "invoice_settings"];
+const ignored = {
+  customer: ["balance", "cash_balance", "coupon", "invoice_prefix", "next_invoice_sequence", "promotion_code", "source", "tax", "tax_id_data", "test_clock"],
+  checkout: ["adaptive_pricing", "consent_collection", "custom_fields", "custom_text", "customer_update", "discounts", "invoice_creation", "optional_items", "payment_method_collection",
+    "payment_method_configuration", "payment_method_options", "phone_number_collection", "saved_payment_method_options", "setup_intent_data", "shipping_address_collection",
+    "shipping_options", "tax_id_collection"],
+  subscription: ["add_invoice_items", "application_fee_percent", "billing_cycle_anchor", "billing_thresholds", "days_until_due", "default_source", "default_tax_rates", "discounts",
+    "off_session", "on_behalf_of", "pending_invoice_item_interval", "transfer_data", "trial_settings"],
+  intent: ["confirmation_method", "error_on_requires_action", "mandate_data", "on_behalf_of", "payment_method_configuration", "payment_method_options", "radar_options", "shipping",
+    "statement_descriptor_suffix", "use_stripe_sdk"],
+};
+const customerParams = ["description", "email", "name", "phone", "metadata", "payment_method", "invoice_settings", "address", "shipping", "tax_exempt", "preferred_locales", ...ignored.customer];
+const subscriptionParams = ["automatic_tax", "cancel_at", "payment_settings", ...ignored.subscription];
 const routes: readonly Route[] = [
   ["POST", /^\/v1\/customers$/, customerParams, (c) => createCustomer(c)],
   ["GET", /^\/v1\/customers$/, [...listParams, "email"], (c) => listing(c, "customer", "/v1/customers", ["email"])],
@@ -989,13 +1053,14 @@ const routes: readonly Route[] = [
   ["GET", /^\/v1\/prices\/([^/]+)$/, [], (c, id) => find(c, "price", id)],
   ["POST", /^\/v1\/prices\/([^/]+)$/, ["active", "metadata", "nickname", "lookup_key", "transfer_lookup_key"], updatePrice],
   ["POST", /^\/v1\/checkout\/sessions$/, ["mode", "ui_mode", "success_url", "cancel_url", "customer", "customer_email", "customer_creation", "client_reference_id", "line_items",
-    "metadata", "expires_at", "payment_method_types", "payment_intent_data", "subscription_data", "allow_promotion_codes", "billing_address_collection", "locale", "submit_type", "currency"], (c) => createCheckoutSession(c)],
+    "metadata", "expires_at", "payment_method_types", "payment_intent_data", "subscription_data", "allow_promotion_codes", "billing_address_collection", "locale", "submit_type", "currency", "automatic_tax", ...ignored.checkout],
+    (c) => createCheckoutSession(c)],
   ["GET", /^\/v1\/checkout\/sessions$/, [...listParams, "customer", "payment_intent", "subscription", "status"], (c) => listing(c, "checkout.session", "/v1/checkout/sessions", ["customer", "payment_intent", "subscription", "status"])],
   ["GET", /^\/v1\/checkout\/sessions\/([^/]+)$/, [], retrieveCheckout],
   ["GET", /^\/v1\/checkout\/sessions\/([^/]+)\/line_items$/, listParams, (c, id) => page(c, arr(lineItems(c, str(retrieveCheckout(c, id), "id")), "data"), `/v1/checkout/sessions/${id}/line_items`, "item")],
   ["POST", /^\/v1\/checkout\/sessions\/([^/]+)\/expire$/, [], (c, id) => expireCheckout(c, retrieveCheckout(c, id))],
   ["POST", /^\/v1\/billing_portal\/sessions$/, ["customer", "return_url", "configuration", "locale", "on_behalf_of"], (c) => createPortalSession(c)],
-  ["POST", /^\/v1\/subscriptions$/, ["customer", "items", "default_payment_method", "payment_behavior", "trial_period_days", "trial_end", "cancel_at_period_end", "metadata", "description", "collection_method", "proration_behavior"], (c) => createSubscription(c)],
+  ["POST", /^\/v1\/subscriptions$/, ["customer", "items", "default_payment_method", "payment_behavior", "trial_period_days", "trial_end", "cancel_at_period_end", "metadata", "description", "collection_method", "proration_behavior", ...subscriptionParams], (c) => createSubscription(c)],
   ["GET", /^\/v1\/subscriptions$/, [...listParams, "customer", "price", "status"], (c) => {
     const status = oneOf(c.p, "status", ["active", "all", "canceled", "ended", "incomplete", "incomplete_expired", "past_due", "paused", "trialing", "unpaid"]);
     return listing(c, "subscription", "/v1/subscriptions", ["customer"], (o) =>
@@ -1003,13 +1068,15 @@ const routes: readonly Route[] = [
       (c.p.price === undefined || itemsOf(o).some((item) => rec(item, "price").id === c.p.price)));
   }],
   ["GET", /^\/v1\/subscriptions\/([^/]+)$/, [], (c, id) => find(c, "subscription", id)],
-  ["POST", /^\/v1\/subscriptions\/([^/]+)$/, ["cancel_at_period_end", "metadata", "default_payment_method", "items", "proration_behavior", "trial_end", "description", "cancellation_details", "payment_behavior"], updateSubscription],
+  ["POST", /^\/v1\/subscriptions\/([^/]+)$/, ["cancel_at_period_end", "metadata", "default_payment_method", "items", "proration_behavior", "trial_end", "description", "cancellation_details", "payment_behavior",
+    "pause_collection", "proration_date", ...subscriptionParams], updateSubscription],
   ["DELETE", /^\/v1\/subscriptions\/([^/]+)$/, ["invoice_now", "prorate", "cancellation_details"], cancelSubscription],
   ["GET", /^\/v1\/invoices$/, [...listParams, "customer", "subscription", "status"], (c) => listing(c, "invoice", "/v1/invoices", ["customer", "subscription", "status"])],
   ["GET", /^\/v1\/invoices\/([^/]+)$/, [], (c, id) => find(c, "invoice", id)],
   ["POST", /^\/v1\/invoices\/([^/]+)\/pay$/, ["payment_method", "off_session"], payInvoice],
   ["POST", /^\/v1\/payment_intents$/, ["amount", "currency", "customer", "description", "metadata", "payment_method", "payment_method_types", "automatic_payment_methods", "confirm",
-    "receipt_email", "setup_future_usage", "transfer_data", "application_fee_amount", "transfer_group", "statement_descriptor", "capture_method", "off_session", "return_url"], (c) => createIntent(c)],
+    "receipt_email", "setup_future_usage", "transfer_data", "application_fee_amount", "transfer_group", "statement_descriptor", "capture_method", "off_session", "return_url", ...ignored.intent],
+    (c) => createIntent(c)],
   ["GET", /^\/v1\/payment_intents$/, [...listParams, "customer"], (c) => listing(c, "payment_intent", "/v1/payment_intents", ["customer"])],
   ["GET", /^\/v1\/payment_intents\/([^/]+)$/, ["client_secret"], (c, id) => find(c, "payment_intent", id)],
   ["POST", /^\/v1\/payment_intents\/([^/]+)$/, ["amount", "customer", "description", "metadata", "payment_method", "receipt_email"], updateIntent],
