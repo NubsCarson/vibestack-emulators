@@ -4,7 +4,8 @@ export const baseUrlAliases: Readonly<Record<string,readonly string[]>> = {
   "connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
   google:["VITE_GOOGLE_API_BASE_URL"],
   grocery:["INSTACART_BASE_URL"],
-  "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"]
+  "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],
+  reddit:["REDDIT_URL"]
 }
 
 export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:string}) {
@@ -23,6 +24,8 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   stripe:{ STRIPE_API_BASE:"" },
   checkbook:{ CHECKBOOK_API_URL:"/v3" },
   tremendous:{ TREMENDOUS_API_URL:"/api/v2" },
+  discord:{ DISCORD_API_URL:"/api" },
+  telegram:{ TELEGRAM_BOT_API_URL:"/bot", TELEGRAM_FILE_API_URL:"/file/bot" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"
