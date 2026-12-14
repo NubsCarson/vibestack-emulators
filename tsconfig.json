@@ -1,9 +1,25 @@
 {
   "compilerOptions": {
-    "target": "ES2024", "module": "NodeNext", "strict": true,
-    "noEmit": true, "allowImportingTsExtensions": true,
-    "types": ["node"], "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "skipLibCheck": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true
+    "target": "ES2024",
+    "module": "NodeNext",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": [
+      "node"
+    ],
+    "lib": [
+      "ES2024",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true
   },
-  "include": ["src", "test"]
+  "include": [
+    "src",
+    "test",
+    "emulators"
+  ]
 }

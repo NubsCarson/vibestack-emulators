@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "service": "websites",
+      "kind": "http",
+      "baseUrlEnv": "VIBESTACK_TWINS_URL",
+      "startCommand": "node src/cli.ts",
+      "port": 4319,
+      "healthPath": "/health",
+      "notes": "Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
+      "files": [
+        "spec/index.md",
+        "src/cli.ts",
+        "src/catalog.ts",
+        "src/server.ts",
+        "src/page.ts",
+        "src/styles.css",
+        "src/workspace.ts",
+        "emulators/projects.json",
+        "emulators/upstream.json"
+      ],
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "1b991bb91048a18eaa17507f91f0b70b3d291b57baed7dda4b4cc1137edd51b7"
+    },
+    {
+      "service": "google",
+      "kind": "http",
+      "baseUrlEnv": "GOOGLE_API_BASE_URL",
+      "startCommand": "node emulators/providers.ts google",
+      "port": 4320,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/grace/google.ts",
+        "emulators/grace/google-mime.ts",
+        "emulators/grace/calendar.ts",
+        "emulators/grace/seed-data.ts",
+        "emulators/grace/shared.ts"
+      ],
+      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "1cb46364ac4bbec94e7f63f1f4841043ae27d6b24715701c4236e15fd975cb06"
+    },
+    {
+      "service": "grocery",
+      "kind": "http",
+      "baseUrlEnv": "GROCERY_API_URL",
+      "startCommand": "node emulators/providers.ts grocery",
+      "port": 4321,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/grace/grocery.ts",
+        "emulators/grace/seed-data.ts",
+        "emulators/grace/shared.ts"
+      ],
+      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "9edd0c0c963ccb74aaf06dbc8bfac9d5f8f974f7b223b32148f68167ba408334"
+    },
+    {
+      "service": "rides",
+      "kind": "http",
+      "baseUrlEnv": "RIDES_API_URL",
+      "startCommand": "node emulators/providers.ts rides",
+      "port": 4322,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/grace/shared.ts"
+      ],
+      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "718188f7aef89916864cd390b3c8ae891b454bebf351342830042eaacd811f7f"
+    },
+    {
+      "service": "google-places",
+      "kind": "maps",
+      "baseUrlEnv": "GOOGLE_PLACES_BASE_URL",
+      "startCommand": "node emulators/providers.ts google-places",
+      "port": 4323,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/grace/google-places.ts"
+      ],
+      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "1bfa33bffede348b50a1e065cedab982cbf370bdaabcbedceeeaca88cf56b8fd"
+    },
+    {
+      "service": "cloudflare-ai",
+      "kind": "llm",
+      "baseUrlEnv": "CLOUDFLARE_AI_BASE_URL",
+      "startCommand": "node emulators/providers.ts cloudflare-ai",
+      "port": 4324,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/grace/cloudflare-ai.ts",
+        "emulators/grace/shared.ts"
+      ],
+      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "5d1420e8e1dc077e241a42c94cd90f2f8c4e74cf7ff85b18e9fab8a08da68cd1"
+    },
+    {
+      "service": "cartesia",
+      "kind": "voice",
+      "baseUrlEnv": "CARTESIA_BASE_URL",
+      "startCommand": "node emulators/providers.ts cartesia",
+      "port": 4325,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/grace/cartesia.ts",
+        "emulators/grace/shared.ts"
+      ],
+      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "153d43dab3b2b444a07306a1987d55f5e8d00d712bc2a38d76d863b2daf606e9"
+    },
+    {
+      "service": "openai",
+      "kind": "llm",
+      "baseUrlEnv": "OPENAI_BASE_URL",
+      "startCommand": "node emulators/providers.ts openai",
+      "port": 4326,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/grace/openai.ts",
+        "emulators/grace/shared.ts"
+      ],
+      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "d541851cc82c0a2662d3b621617684be533c900dabf2ed502b4d9719c90c40b8"
+    },
+    {
+      "service": "cerebras",
+      "kind": "llm",
+      "baseUrlEnv": "CEREBRAS_BASE_URL",
+      "startCommand": "node emulators/providers.ts cerebras",
+      "port": 4327,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/grace/cerebras.ts",
+        "emulators/grace/shared.ts"
+      ],
+      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "8523f5ca5ab903b3205c09a73f231579ed83a58dfa83985c61a7db33e1baafc5"
+    }
+  ]
+}

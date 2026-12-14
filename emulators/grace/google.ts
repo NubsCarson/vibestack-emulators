@@ -1,0 +1,1056 @@
+import type { ServerResponse } from "node:http";
+import {
+  asBoolean,
+  asNumber,
+  asRecord,
+  asString,
+  asStringArray,
+  bearerToken,
+  createEmulatorServer,
+  paginateSlice,
+  randomToken,
+  sendHtml,
+  sendJson,
+  sendRedirect,
+  verifyPkceS256,
+  type EmulatorContext,
+  type EmulatorOptions,
+  type ParsedRequest,
+  type RunningEmulator,
+} from "vibestack/emulate";
+import {
+  appendPortalUrlToHtml,
+  appendPortalUrlToText,
+  decodeBase64Flexible,
+  formatGmailMessage,
+  matchesGmailQuery,
+  parseRawRfc822,
+  type GoogleEmailMessage,
+  type GoogleMessageAttachment,
+  type GoogleMessageSuspicion,
+} from "./google-mime.ts";
+import {
+  createSeedGoogleDrafts,
+  createSeedGoogleEvents,
+  createSeedGoogleMessages,
+} from "./seed-data.ts";
+import { calendarItems, eventOverlapsWindow, parseReminders, resolveOccurrence, validCalendarEvent, validCalendarZone } from "./calendar.ts";
+import { readFormOrJson } from "./shared.ts";
+
+export type { GoogleEmailMessage, GoogleMessageAttachment, GoogleMessageSuspicion } from "./google-mime.ts";
+
+export interface GoogleInjectAttachmentInput {
+  readonly filename?: string;
+  readonly name?: string;
+  readonly mimeType?: string;
+  readonly contentType?: string;
+  readonly dataBase64?: string;
+  readonly data?: string;
+}
+
+export interface GoogleInjectEmailInput {
+  readonly to?: string | readonly string[];
+  readonly from: string;
+  readonly fromName?: string;
+  readonly replyTo?: string;
+  readonly cc?: string | readonly string[];
+  readonly bcc?: string | readonly string[];
+  readonly subject: string;
+  readonly text?: string;
+  readonly body?: string;
+  readonly html?: string;
+  readonly portalUrl?: string;
+  readonly attachments?: readonly GoogleInjectAttachmentInput[];
+  readonly labelIds?: readonly string[];
+  readonly labels?: readonly string[];
+  readonly threadId?: string;
+  readonly inReplyTo?: string;
+  readonly references?: string;
+  readonly episodeId?: string;
+  readonly receivedAt?: string | number;
+}
+
+export interface GoogleInjectEmailResult {
+  readonly ok: true;
+  readonly id: string;
+  readonly threadId: string;
+  readonly historyId: string;
+  readonly internalDate: string;
+  readonly labelIds: readonly string[];
+}
+
+export interface GoogleHistoryMessageRef {
+  readonly id: string;
+  readonly threadId: string;
+  readonly labelIds: readonly string[];
+}
+
+export interface GoogleHistoryRecord {
+  readonly id: string;
+  readonly messagesAdded?: readonly { readonly message: GoogleHistoryMessageRef }[];
+  readonly messagesDeleted?: readonly { readonly message: GoogleHistoryMessageRef }[];
+  readonly labelsAdded?: readonly { readonly message: GoogleHistoryMessageRef; readonly labelIds: readonly string[] }[];
+  readonly labelsRemoved?: readonly { readonly message: GoogleHistoryMessageRef; readonly labelIds: readonly string[] }[];
+}
+
+export interface GoogleDraftRecord {
+  readonly id: string;
+  readonly messageId: string;
+}
+
+export interface GoogleCalendarTime {
+  readonly dateTime?: string;
+  readonly date?: string;
+  readonly timeZone?: string;
+}
+
+export interface GoogleCalendarAttendee {
+  readonly email?: string;
+  readonly displayName?: string;
+  readonly responseStatus?: string;
+  readonly self?: boolean;
+  readonly organizer?: boolean;
+  readonly optional?: boolean;
+}
+
+export interface GoogleCalendarReminders {
+  readonly useDefault: boolean;
+  readonly overrides?: readonly { readonly method: string; readonly minutes: number }[];
+}
+
+export interface GoogleCalendarEvent {
+  readonly id: string;
+  readonly calendarId: string;
+  readonly summary: string;
+  readonly description?: string;
+  readonly location?: string;
+  readonly status: string;
+  readonly etag: string;
+  readonly eventType: string;
+  readonly start: GoogleCalendarTime;
+  readonly end: GoogleCalendarTime;
+  readonly organizer?: { readonly email: string; readonly displayName?: string; readonly self?: boolean };
+  readonly attendees?: readonly GoogleCalendarAttendee[];
+  readonly recurrence?: readonly string[];
+  readonly recurringEventId?: string;
+  readonly reminders?: GoogleCalendarReminders;
+  readonly created: string;
+  readonly updated: string;
+  readonly iCalUID: string;
+}
+
+export interface GoogleAuthCodeRecord {
+  readonly email: string;
+  readonly scope: string;
+  readonly redirectUri?: string;
+  readonly codeChallenge?: string;
+  readonly codeChallengeMethod?: string;
+}
+
+export interface GoogleTokenRecord {
+  readonly email: string;
+  readonly scope: string;
+  readonly revoked: boolean;
+}
+
+export interface GoogleEmulatorState {
+  seq: number;
+  historyId: number;
+  email: string;
+  name: string;
+  authCodes: Record<string, GoogleAuthCodeRecord>;
+  tokens: Record<string, GoogleTokenRecord>;
+  messages: GoogleEmailMessage[];
+  history: GoogleHistoryRecord[];
+  drafts: GoogleDraftRecord[];
+  events: GoogleCalendarEvent[];
+}
+
+export interface GoogleEmulatorOptions extends EmulatorOptions {
+  readonly defaultEmail?: string;
+  readonly defaultName?: string;
+  readonly seedDefaultMessages?: boolean;
+}
+
+const SYSTEM_LABELS = ["INBOX", "SENT", "DRAFT", "TRASH", "SPAM", "STARRED", "UNREAD", "IMPORTANT"] as const;
+const HISTORY_ID_RE = /^[1-9][0-9]{0,19}$/;
+
+function parseInternalDateMs(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.floor(value);
+  if (typeof value === "string" && value.trim() !== "") {
+    if (/^\d+$/.test(value.trim())) return Number(value.trim());
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return Date.now();
+}
+
+function joinAddressList(value: unknown, fallback: string): string {
+  if (typeof value === "string" && value.trim() !== "") return value.trim();
+  if (Array.isArray(value)) {
+    const joined = value.filter((item): item is string => typeof item === "string" && item.trim() !== "").join(", ");
+    if (joined !== "") return joined;
+  }
+  return fallback;
+}
+
+function normalizeAttachments(
+  raw: unknown,
+  msgId: string,
+): GoogleMessageAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GoogleMessageAttachment[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const rec = asRecord(raw[i]);
+    if (!rec) continue;
+    const filename = (asString(rec.filename) ?? asString(rec.name) ?? `attachment-${String(i + 1)}.bin`).trim();
+    const mimeType = (asString(rec.mimeType) ?? asString(rec.contentType) ?? "application/octet-stream").trim();
+    const encoded = asString(rec.dataBase64) ?? asString(rec.data) ?? "";
+    const bytes = decodeBase64Flexible(encoded);
+    out.push({
+      partId: String(i + 2),
+      attachmentId: `att-${msgId}-${String(i + 1)}`,
+      filename,
+      mimeType,
+      size: bytes.byteLength,
+      dataBase64Url: bytes.toString("base64url"),
+    });
+  }
+  return out;
+}
+
+function parseSuspicion(raw: unknown): GoogleMessageSuspicion | undefined {
+  const text = asString(raw)?.trim();
+  if (text) return text;
+  const rec = asRecord(raw);
+  if (!rec) return undefined;
+  const level = asString(rec.level);
+  const reasons = asStringArray(rec.reasons) ?? [];
+  if (!level && reasons.length === 0) return undefined;
+  return reasons.length > 0 ? `${level ?? "suspicious"}: ${reasons.join(", ")}` : (level ?? undefined);
+}
+
+function defaultGoogleState(options: GoogleEmulatorOptions): GoogleEmulatorState {
+  const email = options.defaultEmail ?? "riley@example.test";
+  const name = options.defaultName ?? "Riley Park";
+  const seedMessages = options.seedDefaultMessages !== false;
+  const messages: GoogleEmailMessage[] = seedMessages ? createSeedGoogleMessages(email) : [];
+  const drafts: GoogleDraftRecord[] = seedMessages ? createSeedGoogleDrafts() : [];
+  return {
+    seq: 20,
+    historyId: 100,
+    email,
+    name,
+    authCodes: {},
+    tokens: {
+      "ya29.emu-default-token": { email, scope: "openid email profile gmail calendar", revoked: false },
+    },
+    messages,
+    history: [],
+    drafts,
+    events: createSeedGoogleEvents(email, name),
+  };
+}
+
+function nextHistoryId(state: GoogleEmulatorState): string {
+  state.historyId += 1;
+  return String(state.historyId);
+}
+
+function historyRef(msg: GoogleEmailMessage): GoogleHistoryMessageRef {
+  return { id: msg.id, threadId: msg.threadId, labelIds: [...msg.labelIds] };
+}
+
+function insertEmailIntoState(
+  state: GoogleEmulatorState,
+  input: Record<string, unknown>,
+  defaultLabels: readonly string[],
+): GoogleEmailMessage {
+  state.seq += 1;
+  const id = `msg-${String(state.seq)}`;
+  const rawField = asString(input.raw);
+  const parsedRaw = rawField ? parseRawRfc822(rawField) : undefined;
+  const fromName = asString(input.fromName)?.trim();
+  const rawFrom = asString(input.from)?.trim() ?? parsedRaw?.from ?? "sender@example.invalid";
+  const from = fromName && !rawFrom.includes("<") ? `${fromName} <${rawFrom}>` : rawFrom;
+  const to = joinAddressList(input.to, parsedRaw?.to ?? state.email);
+  const cc = joinAddressList(input.cc, parsedRaw?.cc ?? "") || undefined;
+  const bcc = joinAddressList(input.bcc, parsedRaw?.bcc ?? "") || undefined;
+  const replyTo = asString(input.replyTo)?.trim() ?? parsedRaw?.replyTo;
+  const subject = asString(input.subject) ?? parsedRaw?.subject ?? "(no subject)";
+  const portalUrl = asString(input.portalUrl);
+  const rawBodyText = asString(input.text) ?? asString(input.body) ?? parsedRaw?.body ?? "";
+  const body = appendPortalUrlToText(rawBodyText, portalUrl);
+  const html = appendPortalUrlToHtml(asString(input.html) ?? parsedRaw?.html, portalUrl);
+  const inReplyTo = asString(input.inReplyTo)?.trim() ?? parsedRaw?.inReplyTo;
+  const references = asString(input.references)?.trim() ?? parsedRaw?.references;
+  const matchedParent = inReplyTo
+    ? state.messages.find((m) => m.messageIdHeader.toLowerCase() === inReplyTo.toLowerCase())
+    : undefined;
+  const threadId = asString(input.threadId)?.trim() || matchedParent?.threadId || `thr-${String(state.seq)}`;
+  const internalDateMs = parseInternalDateMs(input.receivedAt ?? input.internalDate);
+  const rawLabels = asStringArray(input.labelIds) ?? asStringArray(input.labels);
+  const labelIds = rawLabels && rawLabels.length > 0 ? [...new Set(rawLabels.map((l) => l.trim().toUpperCase()).filter(Boolean))] : [...defaultLabels];
+  const explicitAttachments = normalizeAttachments(input.attachments, id);
+  const attachments: GoogleMessageAttachment[] =
+    explicitAttachments.length > 0
+      ? explicitAttachments
+      : (parsedRaw?.attachments ?? []).map((att, idx) => ({
+          partId: String(idx + 2),
+          attachmentId: `att-${id}-${String(idx + 1)}`,
+          filename: att.filename,
+          mimeType: att.mimeType,
+          size: att.size,
+          dataBase64Url: att.dataBase64Url,
+        }));
+  const suspicion = parseSuspicion(input.suspicion);
+  const historyId = nextHistoryId(state);
+  const created: GoogleEmailMessage = {
+    id,
+    threadId,
+    historyId,
+    internalDate: String(internalDateMs),
+    from,
+    to,
+    ...(cc ? { cc } : {}),
+    ...(bcc ? { bcc } : {}),
+    ...(replyTo ? { replyTo } : {}),
+    subject,
+    dateHeader: parsedRaw?.dateHeader ?? new Date(internalDateMs).toUTCString(),
+    messageIdHeader: parsedRaw?.messageIdHeader ?? `<${id}@mail.google.emu>`,
+    ...(inReplyTo ? { inReplyTo } : {}),
+    ...(references ? { references } : {}),
+    snippet: body.replace(/\s+/g, " ").trim().slice(0, 140),
+    body,
+    ...(html ? { html } : {}),
+    labelIds,
+    attachments,
+    ...(parsedRaw?.rawMime ? { rawMime: parsedRaw.rawMime } : {}),
+    ...(suspicion ? { suspicion } : {}),
+  };
+  state.messages.push(created);
+  state.history.push({ id: historyId, messagesAdded: [{ message: historyRef(created) }] });
+  return created;
+}
+
+function updateMessageLabels(
+  state: GoogleEmulatorState,
+  msgIndex: number,
+  addIds: readonly string[],
+  removeIds: readonly string[],
+): GoogleEmailMessage {
+  const existing = state.messages[msgIndex];
+  const before = new Set(existing.labelIds.map((l) => l.toUpperCase()));
+  const next = new Set(before);
+  const added: string[] = [];
+  const removed: string[] = [];
+  for (const label of addIds) {
+    const upper = label.trim().toUpperCase();
+    if (upper && !next.has(upper)) {
+      next.add(upper);
+      added.push(upper);
+    }
+  }
+  for (const label of removeIds) {
+    const upper = label.trim().toUpperCase();
+    if (upper && next.has(upper)) {
+      next.delete(upper);
+      removed.push(upper);
+    }
+  }
+  const historyId = nextHistoryId(state);
+  const updated: GoogleEmailMessage = { ...existing, labelIds: [...next], historyId };
+  state.messages[msgIndex] = updated;
+  const ref = historyRef(updated);
+  if (added.length > 0 || removed.length > 0) {
+    state.history.push({
+      id: historyId,
+      ...(added.length > 0 ? { labelsAdded: [{ message: ref, labelIds: added }] } : {}),
+      ...(removed.length > 0 ? { labelsRemoved: [{ message: ref, labelIds: removed }] } : {}),
+    });
+  }
+  return updated;
+}
+
+function requireGoogleBearer(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): GoogleTokenRecord | undefined {
+  const tok = bearerToken(req.headers);
+  if (!tok) {
+    sendJson(res, 401, { error: { code: 401, message: "Request is missing required authentication credential.", status: "UNAUTHENTICATED" } });
+    return undefined;
+  }
+  const record = state.tokens[tok];
+  if (!record || record.revoked) {
+    sendJson(res, 401, { error: { code: 401, message: "Invalid Credentials", status: "UNAUTHENTICATED" } });
+    return undefined;
+  }
+  return record;
+}
+
+function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): boolean {
+  if (req.method === "GET" && req.pathname === "/o/oauth2/v2/auth") {
+    const redirectUri = req.query.redirect_uri;
+    if (redirectUri && !/^http:\/\/(127\.0\.0\.1|localhost):[0-9]{1,5}\//.test(redirectUri)) {
+      sendJson(res, 400, { error: "Loopback callback required" });
+      return true;
+    }
+    const oauthState = req.query.state ?? "";
+    const scope = req.query.scope ?? "openid email profile";
+    const code = randomToken("g_code", 12);
+    state.authCodes[code] = {
+      email: state.email,
+      scope,
+      ...(redirectUri ? { redirectUri } : {}),
+      ...(req.query.code_challenge ? { codeChallenge: req.query.code_challenge } : {}),
+      ...(req.query.code_challenge_method ? { codeChallengeMethod: req.query.code_challenge_method } : {}),
+    };
+    if (redirectUri) {
+      const target = new URL(redirectUri);
+      target.searchParams.set("code", code);
+      if (oauthState) target.searchParams.set("state", oauthState);
+      sendRedirect(res, target.toString());
+      return true;
+    }
+    sendHtml(res, 200, `<html><body><h1>Google OAuth</h1><p>code=${code}</p></body></html>`);
+    return true;
+  }
+
+  if (req.method === "POST" && req.pathname === "/token") {
+    const params = readFormOrJson(req.body, req.rawBody);
+    const code = params.code ?? "";
+    const grantType = params.grant_type ?? "authorization_code";
+    const codeEntry = code ? state.authCodes[code] : undefined;
+    if (grantType === "authorization_code" && code) {
+      if (!codeEntry) {
+        sendJson(res, 400, { error: "invalid_grant", error_description: "Unknown authorization code" });
+        return true;
+      }
+      if (codeEntry.codeChallenge) {
+        const verifier = params.code_verifier ?? "";
+        const method = (codeEntry.codeChallengeMethod ?? "S256").toUpperCase();
+        const ok = method === "S256" ? verifyPkceS256(verifier, codeEntry.codeChallenge) : verifier === codeEntry.codeChallenge;
+        if (!ok) {
+          sendJson(res, 400, { error: "invalid_grant", error_description: "PKCE code_verifier mismatch" });
+          return true;
+        }
+      }
+      delete state.authCodes[code];
+    }
+    const accessToken = randomToken("ya29.emu", 16);
+    const refreshToken = randomToken("1//emu", 16);
+    const scope = codeEntry?.scope ?? "openid email profile gmail calendar";
+    state.tokens[accessToken] = { email: codeEntry?.email ?? state.email, scope, revoked: false };
+    sendJson(res, 200, {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      token_type: "Bearer",
+      expires_in: 3600,
+      scope,
+      id_token: "emu.id.token",
+    });
+    return true;
+  }
+
+  if (req.method === "POST" && req.pathname === "/revoke") {
+    const params = readFormOrJson(req.body, req.rawBody);
+    const token = params.token ?? req.query.token ?? "";
+    const entry = state.tokens[token];
+    if (entry) state.tokens[token] = { ...entry, revoked: true };
+    sendJson(res, 200, { revoked: true });
+    return true;
+  }
+
+  if (req.method === "GET" && req.pathname === "/oauth2/v3/certs") {
+    sendJson(res, 200, { keys: [{ kty: "RSA", kid: "google-emu-key-1", use: "sig", alg: "RS256", n: "emu", e: "AQAB" }] });
+    return true;
+  }
+
+  if (req.method === "GET" && (req.pathname === "/oauth2/v3/userinfo" || req.pathname === "/v1/userinfo")) {
+    const tok = bearerToken(req.headers);
+    const record = tok ? state.tokens[tok] : undefined;
+    if (tok && record?.revoked) {
+      sendJson(res, 401, { error: "invalid_token" });
+      return true;
+    }
+    sendJson(res, 200, {
+      sub: "google-emu-sub-1",
+      email: record?.email ?? state.email,
+      email_verified: true,
+      name: state.name,
+    });
+    return true;
+  }
+
+  return false;
+}
+
+function buildLabelStats(state: GoogleEmulatorState, labelId: string) {
+  const upper = labelId.toUpperCase();
+  const matching = state.messages.filter((m) => m.labelIds.includes(upper));
+  const unread = matching.filter((m) => m.labelIds.includes("UNREAD"));
+  const threads = new Set(matching.map((m) => m.threadId));
+  const unreadThreads = new Set(unread.map((m) => m.threadId));
+  return {
+    id: upper,
+    name: upper,
+    type: "system",
+    messagesTotal: matching.length,
+    messagesUnread: unread.length,
+    threadsTotal: threads.size,
+    threadsUnread: unreadThreads.size,
+  };
+}
+
+function handleGmailHistory(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): void {
+  const startId = req.query.startHistoryId ?? "";
+  if (!HISTORY_ID_RE.test(startId)) {
+    sendJson(res, 400, { error: { code: 400, message: "Invalid startHistoryId" } });
+    return;
+  }
+  const startNum = BigInt(startId);
+  const currentNum = BigInt(state.historyId);
+  if (startNum > currentNum) {
+    sendJson(res, 404, { error: { code: 404, message: "Requested historyId not found" } });
+    return;
+  }
+  const rawTypes = req.url.searchParams
+    .getAll("historyTypes")
+    .flatMap((v) => v.split(","))
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const wantedTypes = new Set(rawTypes.length > 0 ? rawTypes : ["messageAdded", "messageDeleted", "labelAdded", "labelRemoved"]);
+  const labelFilter = req.query.labelId?.trim().toUpperCase();
+  const filtered: GoogleHistoryRecord[] = [];
+  for (const entry of state.history) {
+    if (BigInt(entry.id) <= startNum) continue;
+    const messagesAdded = wantedTypes.has("messageAdded")
+      ? (entry.messagesAdded ?? []).filter((e) => !labelFilter || e.message.labelIds.includes(labelFilter))
+      : [];
+    const messagesDeleted = wantedTypes.has("messageDeleted")
+      ? (entry.messagesDeleted ?? []).filter((e) => !labelFilter || e.message.labelIds.includes(labelFilter))
+      : [];
+    const labelsAdded = wantedTypes.has("labelAdded")
+      ? (entry.labelsAdded ?? []).filter((e) => !labelFilter || e.labelIds.includes(labelFilter) || e.message.labelIds.includes(labelFilter))
+      : [];
+    const labelsRemoved = wantedTypes.has("labelRemoved")
+      ? (entry.labelsRemoved ?? []).filter((e) => !labelFilter || e.labelIds.includes(labelFilter) || e.message.labelIds.includes(labelFilter))
+      : [];
+    if (messagesAdded.length === 0 && messagesDeleted.length === 0 && labelsAdded.length === 0 && labelsRemoved.length === 0) {
+      continue;
+    }
+    filtered.push({
+      id: entry.id,
+      ...(messagesAdded.length > 0 ? { messagesAdded } : {}),
+      ...(messagesDeleted.length > 0 ? { messagesDeleted } : {}),
+      ...(labelsAdded.length > 0 ? { labelsAdded } : {}),
+      ...(labelsRemoved.length > 0 ? { labelsRemoved } : {}),
+    });
+  }
+  const maxResults = asNumber(req.query.maxResults) ?? 100;
+  const page = paginateSlice(filtered, req.query.pageToken, maxResults);
+  sendJson(res, 200, {
+    historyId: String(state.historyId),
+    ...(page.items.length > 0 ? { history: page.items } : {}),
+    ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
+  });
+}
+
+function parseFormatParam(raw: string | undefined): "full" | "metadata" | "minimal" | "raw" {
+  if (raw === "metadata" || raw === "minimal" || raw === "raw") return raw;
+  return "full";
+}
+
+function findMessageIndexOr404(
+  state: GoogleEmulatorState,
+  rawId: string | undefined,
+  res: ServerResponse,
+): number | undefined {
+  const id = decodeURIComponent(rawId ?? "");
+  const idx = state.messages.findIndex((m) => m.id === id);
+  if (idx < 0) {
+    sendJson(res, 404, { error: { code: 404, message: "Message not found" } });
+    return undefined;
+  }
+  return idx;
+}
+
+function handleGmailMessageMutation(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): boolean {
+  const modifyMatch = /^\/gmail\/v1\/users\/me\/messages\/([^/]+)\/modify$/.exec(req.pathname);
+  if (req.method === "POST" && modifyMatch) {
+    const idx = findMessageIndexOr404(state, modifyMatch[1], res);
+    if (idx === undefined) return true;
+    const body = asRecord(req.body);
+    const updated = updateMessageLabels(state, idx, asStringArray(body?.addLabelIds) ?? [], asStringArray(body?.removeLabelIds) ?? []);
+    sendJson(res, 200, formatGmailMessage(updated, "full"));
+    return true;
+  }
+
+  const trashMatch = /^\/gmail\/v1\/users\/me\/messages\/([^/]+)\/(trash|untrash)$/.exec(req.pathname);
+  if (req.method === "POST" && trashMatch) {
+    const idx = findMessageIndexOr404(state, trashMatch[1], res);
+    if (idx === undefined) return true;
+    const action = trashMatch[2];
+    const updated =
+      action === "trash"
+        ? updateMessageLabels(state, idx, ["TRASH"], ["INBOX"])
+        : updateMessageLabels(state, idx, ["INBOX"], ["TRASH"]);
+    sendJson(res, 200, formatGmailMessage(updated, "full"));
+    return true;
+  }
+
+  const attMatch = /^\/gmail\/v1\/users\/me\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(req.pathname);
+  if (req.method === "GET" && attMatch) {
+    const msgId = decodeURIComponent(attMatch[1] ?? "");
+    const attId = decodeURIComponent(attMatch[2] ?? "");
+    const msg = state.messages.find((m) => m.id === msgId);
+    const att = msg?.attachments.find((a) => a.attachmentId === attId);
+    if (!msg || !att) {
+      sendJson(res, 404, { error: { code: 404, message: "Attachment not found" } });
+      return true;
+    }
+    sendJson(res, 200, { attachmentId: att.attachmentId, size: att.size, data: att.dataBase64Url });
+    return true;
+  }
+
+  const msgMatch = /^\/gmail\/v1\/users\/me\/messages\/([^/]+)$/.exec(req.pathname);
+  if (msgMatch) {
+    const idx = findMessageIndexOr404(state, msgMatch[1], res);
+    if (idx === undefined) return true;
+    if (req.method === "GET") {
+      const format = parseFormatParam(req.query.format);
+      const metadataHeaders = req.url.searchParams.getAll("metadataHeaders");
+      sendJson(res, 200, formatGmailMessage(state.messages[idx], format, metadataHeaders));
+      return true;
+    }
+    if (req.method === "DELETE") {
+      const removed = state.messages.splice(idx, 1)[0];
+      const historyId = nextHistoryId(state);
+      state.history.push({ id: historyId, messagesDeleted: [{ message: historyRef(removed) }] });
+      res.writeHead(204);
+      res.end();
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function handleGmailRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): boolean {
+  if (!req.pathname.startsWith("/gmail/v1/users/me")) return false;
+  if (!requireGoogleBearer(req, res, state)) return true;
+
+  if (req.method === "GET" && req.pathname === "/gmail/v1/users/me/profile") {
+    const threads = new Set(state.messages.map((m) => m.threadId));
+    sendJson(res, 200, {
+      emailAddress: state.email,
+      messagesTotal: state.messages.length,
+      threadsTotal: threads.size,
+      historyId: String(state.historyId),
+    });
+    return true;
+  }
+
+  if (req.method === "GET" && req.pathname === "/gmail/v1/users/me/history") {
+    handleGmailHistory(req, res, state);
+    return true;
+  }
+
+  if (req.method === "GET" && req.pathname === "/gmail/v1/users/me/labels") {
+    sendJson(res, 200, { labels: SYSTEM_LABELS.map((id) => buildLabelStats(state, id)) });
+    return true;
+  }
+
+  const labelMatch = /^\/gmail\/v1\/users\/me\/labels\/([^/]+)$/.exec(req.pathname);
+  if (req.method === "GET" && labelMatch) {
+    const labelId = decodeURIComponent(labelMatch[1] ?? "").toUpperCase();
+    sendJson(res, 200, buildLabelStats(state, labelId));
+    return true;
+  }
+
+  const threadMatch = /^\/gmail\/v1\/users\/me\/threads\/([^/]+)$/.exec(req.pathname);
+  if (req.method === "GET" && threadMatch) {
+    const threadId = decodeURIComponent(threadMatch[1] ?? "");
+    const msgs = state.messages
+      .filter((m) => m.threadId === threadId)
+      .sort((a, b) => Number(a.internalDate) - Number(b.internalDate));
+    if (msgs.length === 0) {
+      sendJson(res, 404, { error: { code: 404, message: "Thread not found" } });
+      return true;
+    }
+    const format = parseFormatParam(req.query.format);
+    const metadataHeaders = req.url.searchParams.getAll("metadataHeaders");
+    const maxHist = msgs.reduce((max, m) => (BigInt(m.historyId) > max ? BigInt(m.historyId) : max), 1n);
+    sendJson(res, 200, {
+      id: threadId,
+      historyId: String(maxHist),
+      messages: msgs.map((m) => formatGmailMessage(m, format, metadataHeaders)),
+    });
+    return true;
+  }
+
+  if (req.pathname === "/gmail/v1/users/me/messages") {
+    if (req.method === "GET") {
+      const q = req.query.q ?? "";
+      const labelFilter = req.url.searchParams
+        .getAll("labelIds")
+        .flatMap((v) => v.split(","))
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const includeSpamTrash = asBoolean(req.query.includeSpamTrash) ?? false;
+      const maxResults = asNumber(req.query.maxResults) ?? 100;
+      const visible = state.messages
+        .filter((m) => matchesGmailQuery(m, q, labelFilter, includeSpamTrash))
+        .sort((a, b) => Number(b.internalDate) - Number(a.internalDate));
+      const page = paginateSlice(visible, req.query.pageToken, maxResults);
+      sendJson(res, 200, {
+        messages: page.items.map((m) => ({ id: m.id, threadId: m.threadId })),
+        resultSizeEstimate: visible.length,
+        ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
+      });
+      return true;
+    }
+    if (req.method === "POST") {
+      const body = asRecord(req.body) ?? {};
+      const created = insertEmailIntoState(state, body, ["INBOX", "UNREAD"]);
+      sendJson(res, 200, formatGmailMessage(created, "full"));
+      return true;
+    }
+  }
+
+  if (req.method === "POST" && req.pathname === "/gmail/v1/users/me/messages/send") {
+    const body = asRecord(req.body) ?? {};
+    const created = insertEmailIntoState(state, { ...body, from: asString(body.from) ?? state.email }, ["SENT"]);
+    sendJson(res, 200, formatGmailMessage(created, "full"));
+    return true;
+  }
+
+  if (handleGmailMessageMutation(req, res, state)) return true;
+
+  return handleGmailDraftsRoutes(req, res, state);
+}
+
+function insertDraftMessage(state: GoogleEmulatorState, rawBody: unknown): GoogleEmailMessage {
+  const body = asRecord(rawBody) ?? {};
+  const msgBody = asRecord(body.message) ?? body;
+  const attachments = msgBody.attachments ?? body.attachments;
+  return insertEmailIntoState(
+    state,
+    {
+      ...msgBody,
+      from: asString(msgBody.from) ?? state.email,
+      ...(attachments !== undefined ? { attachments } : {}),
+    },
+    ["DRAFT"],
+  );
+}
+
+function handleGmailDraftsRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): boolean {
+  if (req.pathname === "/gmail/v1/users/me/drafts") {
+    if (req.method === "GET") {
+      const maxResults = asNumber(req.query.maxResults) ?? 100;
+      const page = paginateSlice(state.drafts, req.query.pageToken, maxResults);
+      sendJson(res, 200, {
+        drafts: page.items.map((d) => {
+          const msg = state.messages.find((m) => m.id === d.messageId);
+          return { id: d.id, message: { id: d.messageId, threadId: msg?.threadId ?? d.messageId } };
+        }),
+        resultSizeEstimate: state.drafts.length,
+        ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
+      });
+      return true;
+    }
+    if (req.method === "POST") {
+      const body = asRecord(req.body);
+      const requestedId = asString(body?.id)?.trim();
+      const created = insertDraftMessage(state, req.body);
+      if (requestedId) {
+        const existingIdx = state.drafts.findIndex((d) => d.id === requestedId);
+        if (existingIdx >= 0) {
+          const oldMsgId = state.drafts[existingIdx].messageId;
+          const oldIdx = state.messages.findIndex((m) => m.id === oldMsgId);
+          if (oldIdx >= 0) state.messages.splice(oldIdx, 1);
+          const draft: GoogleDraftRecord = { id: requestedId, messageId: created.id };
+          state.drafts[existingIdx] = draft;
+          sendJson(res, 200, { id: draft.id, message: formatGmailMessage(created, "full") });
+          return true;
+        }
+        const draft: GoogleDraftRecord = { id: requestedId, messageId: created.id };
+        state.drafts.push(draft);
+        sendJson(res, 200, { id: draft.id, message: formatGmailMessage(created, "full") });
+        return true;
+      }
+      state.seq += 1;
+      const draft: GoogleDraftRecord = { id: `r-${String(state.seq)}`, messageId: created.id };
+      state.drafts.push(draft);
+      sendJson(res, 200, { id: draft.id, message: formatGmailMessage(created, "full") });
+      return true;
+    }
+  }
+
+  const draftMatch = /^\/gmail\/v1\/users\/me\/drafts\/([^/]+)$/.exec(req.pathname);
+  if (draftMatch) {
+    const draftId = decodeURIComponent(draftMatch[1] ?? "");
+    const draftIdx = state.drafts.findIndex((d) => d.id === draftId);
+    if (draftIdx < 0) {
+      sendJson(res, 404, { error: { code: 404, message: "Draft not found" } });
+      return true;
+    }
+    const draft = state.drafts[draftIdx];
+    if (req.method === "GET") {
+      const msg = state.messages.find((m) => m.id === draft.messageId);
+      if (!msg) {
+        sendJson(res, 404, { error: { code: 404, message: "Draft message not found" } });
+        return true;
+      }
+      const format = parseFormatParam(req.query.format);
+      sendJson(res, 200, { id: draft.id, message: formatGmailMessage(msg, format) });
+      return true;
+    }
+    if (req.method === "PUT") {
+      const oldIdx = state.messages.findIndex((m) => m.id === draft.messageId);
+      if (oldIdx >= 0) state.messages.splice(oldIdx, 1);
+      const updated = insertDraftMessage(state, req.body);
+      state.drafts[draftIdx] = { id: draft.id, messageId: updated.id };
+      sendJson(res, 200, { id: draft.id, message: formatGmailMessage(updated, "full") });
+      return true;
+    }
+    if (req.method === "DELETE") {
+      state.drafts.splice(draftIdx, 1);
+      const oldIdx = state.messages.findIndex((m) => m.id === draft.messageId);
+      if (oldIdx >= 0) {
+        const removed = state.messages.splice(oldIdx, 1)[0];
+        const historyId = nextHistoryId(state);
+        state.history.push({ id: historyId, messagesDeleted: [{ message: historyRef(removed) }] });
+      }
+      res.writeHead(204);
+      res.end();
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function parseEventTime(raw: unknown, fallback: GoogleCalendarTime): GoogleCalendarTime {
+  const rec = asRecord(raw);
+  if (!rec) return fallback;
+  const dateTime = asString(rec.dateTime);
+  const date = asString(rec.date);
+  const timeZone = asString(rec.timeZone);
+  return {
+    ...(dateTime ? { dateTime } : {}),
+    ...(date ? { date } : {}),
+    ...(timeZone ? { timeZone } : {}),
+  };
+}
+
+function parseAttendees(raw: unknown): GoogleCalendarAttendee[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: GoogleCalendarAttendee[] = [];
+  for (const item of raw) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    out.push({
+      ...(asString(rec.email) ? { email: asString(rec.email) } : {}),
+      ...(asString(rec.displayName) ? { displayName: asString(rec.displayName) } : {}),
+      responseStatus: asString(rec.responseStatus) ?? "needsAction",
+      self: asBoolean(rec.self) ?? false,
+      organizer: asBoolean(rec.organizer) ?? false,
+      optional: asBoolean(rec.optional) ?? false,
+    });
+  }
+  return out;
+}
+
+function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): boolean {
+  if (!req.pathname.startsWith("/calendar/v3/calendars/")) return false;
+  if (!requireGoogleBearer(req, res, state)) return true;
+
+  const listMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(req.pathname);
+  if (listMatch) {
+    const calendarId = decodeURIComponent(listMatch[1] ?? "primary");
+    if (req.method === "GET") {
+      const until = req.query.timeMax ? Date.parse(req.query.timeMax) : Infinity;
+      const since = req.query.timeMin ? Date.parse(req.query.timeMin) : -Infinity;
+      if (!(since < until) || !validCalendarZone(req.query.timeZone)) {
+        sendJson(res, 400, { error: { code: 400, message: "Invalid calendar window" } });
+        return true;
+      }
+      const items = calendarItems(state, calendarId, req.query.singleEvents === "true", until, req.query.timeZone)
+        .filter((event) => eventOverlapsWindow(event, req.query.timeMin, req.query.timeMax, req.query.timeZone));
+      if (req.query.orderBy === "startTime") {
+        const at = (event: GoogleCalendarEvent) => Date.parse(event.start.dateTime ?? event.start.date ?? "");
+        items.sort((a, b) => at(a) - at(b) || a.id.localeCompare(b.id));
+      }
+      const maxResults = asNumber(req.query.maxResults) ?? 250;
+      const page = paginateSlice(items, req.query.pageToken, maxResults);
+      sendJson(res, 200, {
+        kind: "calendar#events",
+        summary: state.email,
+        timeZone: "UTC",
+        items: page.items,
+        ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
+      });
+      return true;
+    }
+    if (req.method === "POST") {
+      const body = asRecord(req.body);
+      state.seq += 1;
+      const id = asString(body?.id)?.trim() || `evt-${String(state.seq)}`;
+      if (state.events.some((event) => event.calendarId === calendarId && event.id === id)) {
+        sendJson(res, 409, { error: { code: 409, message: "Duplicate event ID" } });
+        return true;
+      }
+      const nowIso = new Date().toISOString();
+      const etag = `"${String(state.seq)}"`;
+      const attendees = parseAttendees(body?.attendees);
+      const recurrence = asStringArray(body?.recurrence);
+      const reminders = parseReminders(body?.reminders);
+      const created: GoogleCalendarEvent = {
+        id,
+        calendarId,
+        summary: asString(body?.summary) ?? "Untitled event",
+        ...(asString(body?.description) !== undefined ? { description: asString(body?.description) } : {}),
+        ...(asString(body?.location) !== undefined ? { location: asString(body?.location) } : {}),
+        status: asString(body?.status) ?? "confirmed",
+        etag,
+        eventType: "default",
+        start: parseEventTime(body?.start, { dateTime: "2026-12-11T15:00:00Z", timeZone: "UTC" }),
+        end: parseEventTime(body?.end, { dateTime: "2026-12-11T16:00:00Z", timeZone: "UTC" }),
+        organizer: { email: state.email, displayName: state.name, self: true },
+        ...(attendees ? { attendees } : {}),
+        ...(recurrence ? { recurrence } : {}),
+        ...(asString(body?.recurringEventId) ? { recurringEventId: asString(body?.recurringEventId) } : {}),
+        ...(reminders ? { reminders } : {}),
+        created: nowIso,
+        updated: nowIso,
+        iCalUID: `${id}@google.com`,
+      };
+      if (!validCalendarEvent(created)) {
+        sendJson(res, 400, { error: { code: 400, message: "Invalid event time or recurrence" } });
+        return true;
+      }
+      state.events.push(created);
+      sendJson(res, 200, created, { etag });
+      return true;
+    }
+  }
+
+  const evtMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/([^/]+)$/.exec(req.pathname);
+  if (evtMatch) {
+    const calendarId = decodeURIComponent(evtMatch[1] ?? "primary");
+    const id = decodeURIComponent(evtMatch[2] ?? "");
+    const idx = state.events.findIndex((e) => e.id === id && e.calendarId === calendarId);
+    const current = idx < 0 ? resolveOccurrence(state, calendarId, id) : state.events[idx];
+    if (!current || current.status === "cancelled") {
+      sendJson(res, 404, { error: { code: 404, message: "Event not found" } });
+      return true;
+    }
+    if (req.method === "GET") {
+      sendJson(res, 200, current, { etag: current.etag });
+      return true;
+    }
+    const ifMatch = req.headers["if-match"]?.trim();
+    if (ifMatch && ifMatch !== "*" && ifMatch !== current.etag) {
+      sendJson(res, 412, { error: { code: 412, message: "Precondition Failed" } });
+      return true;
+    }
+    if (req.method === "PATCH" || req.method === "PUT") {
+      const body = asRecord(req.body);
+      state.seq += 1;
+      const etag = `"${String(state.seq)}"`;
+      const updated: GoogleCalendarEvent = {
+        ...current,
+        summary: asString(body?.summary) ?? current.summary,
+        description: asString(body?.description) ?? current.description,
+        location: asString(body?.location) ?? current.location,
+        start: body?.start ? parseEventTime(body.start, current.start) : current.start,
+        end: body?.end ? parseEventTime(body.end, current.end) : current.end,
+        attendees: parseAttendees(body?.attendees) ?? current.attendees,
+        recurrence: asStringArray(body?.recurrence) ?? current.recurrence,
+        reminders: parseReminders(body?.reminders) ?? current.reminders,
+        etag,
+        updated: new Date().toISOString(),
+      };
+      if (!validCalendarEvent(updated)) {
+        sendJson(res, 400, { error: { code: 400, message: "Invalid event time or recurrence" } });
+        return true;
+      }
+      state.events[idx < 0 ? state.events.length : idx] = updated;
+      sendJson(res, 200, updated, { etag });
+      return true;
+    }
+    if (req.method === "DELETE") {
+      if (current.recurringEventId) {
+        state.events[idx < 0 ? state.events.length : idx] = { ...current, status: "cancelled" };
+      } else {
+        state.events = state.events.filter((item) => item.calendarId !== calendarId || (item.id !== id && item.recurringEventId !== id));
+      }
+      res.writeHead(204);
+      res.end();
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function handleGoogleControl(
+  req: ParsedRequest,
+  res: ServerResponse,
+  ctx: EmulatorContext<GoogleEmulatorState>,
+): boolean {
+  const state = ctx.getState();
+  if (req.method === "POST" && req.pathname === "/__control/inject") {
+    const body = asRecord(req.body);
+    if (!body) {
+      sendJson(res, 400, { ok: false, error: "invalid_inject_payload" });
+      return true;
+    }
+    const created = insertEmailIntoState(state, body, ["INBOX", "UNREAD"]);
+    const result: GoogleInjectEmailResult = {
+      ok: true,
+      id: created.id,
+      threadId: created.threadId,
+      historyId: created.historyId,
+      internalDate: created.internalDate,
+      labelIds: created.labelIds,
+    };
+    sendJson(res, 200, result);
+    return true;
+  }
+  if (req.method === "POST" && req.pathname === "/__control/profile") {
+    const body = asRecord(req.body);
+    const email = asString(body?.email)?.trim();
+    const name = asString(body?.name)?.trim();
+    if (email) state.email = email;
+    if (name) state.name = name;
+    sendJson(res, 200, { ok: true, email: state.email, name: state.name });
+    return true;
+  }
+  return false;
+}
+
+export async function createGoogleEmulator(
+  options: GoogleEmulatorOptions = {},
+): Promise<RunningEmulator<GoogleEmulatorState>> {
+  return createEmulatorServer<GoogleEmulatorState>({
+    options,
+    createInitial: () => defaultGoogleState(options),
+    onReset: (params, ctx) => {
+      if (asBoolean(params.clearMessages) === true || asBoolean(params.empty) === true) {
+        const state = ctx.getState();
+        state.messages = [];
+        state.history = [];
+        state.drafts = [];
+      }
+    },
+    onControl: handleGoogleControl,
+    onRequest: (req, res, ctx) => {
+      const state = ctx.getState();
+      if (handleOAuthRoutes(req, res, state)) return;
+      if (handleGmailRoutes(req, res, state)) return;
+      if (handleCalendarRoutes(req, res, state)) return;
+      sendJson(res, 404, { error: { code: 404, message: `Unhandled Google route: ${req.method} ${req.pathname}` } });
+    },
+  });
+}

@@ -8,10 +8,12 @@
     "postinstall": "vibestack link && spec gen",
     "start": "node src/cli.ts",
     "test": "vitest run",
-    "lint": "tsc --noEmit && eslint src test qa --max-warnings 0",
+    "lint": "tsc --noEmit && eslint src test qa emulators/*.mjs emulators/*.ts --max-warnings 0",
     "twins": "node qa/consumer.mjs",
     "test:browser": "vitest run test/browser.test.ts",
-    "upstream": "node emulators/catalog.mjs"
+    "upstream": "node emulators/catalog.mjs",
+    "provider": "node emulators/providers.ts",
+    "manifest": "node emulators/manifest.mjs"
   },
   "packageManager": "pnpm@10.24.0",
   "engines": {
