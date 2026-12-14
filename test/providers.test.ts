@@ -18,6 +18,7 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
           "x-vibestack-namespace":ns,
           "x-goog-fieldmask":"places.id,places.displayName",
           "x-goog-api-key":"demo-only",
+          "cartesia-version":"2026-08-14",
           authorization:id === "google" ? "Bearer ya29.emu-default-token" : "Bearer demo-only"
         },
         ...(data ? { body:JSON.stringify(data) } : {})
@@ -120,9 +121,11 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
         expect(await json("/v1/quotes",{pickup:{latitude:37,longitude:-122},dropoff:{latitude:38,longitude:-122}})).toMatchObject({fareCents:2450})
       } else if (id === "cartesia") {
         expect(await json("/voices")).toHaveProperty("data")
-        const wav = await call("/tts/bytes",{transcript:"Synthetic voice sample"})
+        const wav = await call("/tts/bytes",{model_id:"sonic-3.6",voice:{id:"voice-1"},transcript:"Synthetic voice sample",
+          output_format:{container:"wav"}})
         expect(wav.status).toBe(200)
         expect(Buffer.from(await wav.arrayBuffer()).subarray(0,4).toString()).toBe("RIFF")
+        await voiceJourney(adapter.origin,call)
       } else if (id === "google-places") {
         expect(await json("/v1/places:searchText",{textQuery:"plumber"})).toMatchObject({places:expect.arrayContaining([expect.objectContaining({id:"place-riverview-plumbing"})])})
       } else {
@@ -264,6 +267,7 @@ test("Gmail search understands dates, OR and grouping, and history expires past 
 },60000)
 
 type Call = (path:string,data?:object) => Promise<Response>
+type Message = Record<string,unknown> & {type:string}
 type Json = (path:string,data?:object) => ReturnType<Response["json"]>
 type ToolCall = {id:string,type:string,function:{name:string,arguments:string}}
 type ToolDelta = {index:number,id?:string,function:{name?:string,arguments:string}}
@@ -595,3 +599,170 @@ test("the decision launch maps the gateway and API-root clients to the same loca
     expect(gateway).toBe(environment.CLOUDFLARE_AI_BASE_URL+"/accounts/acct-1/ai/run/@cf/cloudflare/clef-2")
     expect(await (await fetch(gateway,options("clef-2","cf-tok"))).json()).toMatchObject({success:true,result:expected})
   }),60000)
+
+async function voiceJourney(origin:string,call:Call) {
+  const speech = {model_id:"sonic-3.6",voice:{id:"voice-1"},transcript:"Synthetic voice sample"}
+  const tts = async (output_format:object, path = "/tts/bytes", extra:object = {}) => call(path,{...speech,output_format,...extra})
+  const audio = async (output_format:object) => {
+    const response = await tts(output_format)
+    expect(response.status).toBe(200)
+    return {type:response.headers.get("content-type"),bytes:Buffer.from(await response.arrayBuffer())}
+  }
+  const refused = async (response:Response, status:number) => {
+    const body = await response.json()
+    expect(response.status,JSON.stringify(body)).toBe(status)
+    expect(body).toMatchObject({error_code:expect.toBeOneOf([null,expect.any(String)]),title:expect.any(String),
+      message:expect.any(String),request_id:expect.any(String)})
+    return body
+  }
+  const plain = await fetch(origin + "/voices",{headers:{authorization:"Bearer demo-only","x-vibestack-namespace":"desk"}})
+  expect(plain.status).toBe(400)
+  expect(await plain.text()).toMatch(/^Invalid API version: /)
+  const realKey = "sk_car_" + "A1b2C3d4E5f6G7h8"
+  const secret = await fetch(origin + "/voices",{headers:{authorization:"Bearer " + realKey,"cartesia-version":"2026-08-14"}})
+  expect(JSON.stringify(await refused(secret,401))).not.toContain(realKey)
+  expect((await fetch(origin + "/voices",{headers:{"cartesia-version":"2026-08-14"}})).status).toBe(401)
+  expect((await fetch(origin + "/voices",{headers:{"x-api-key":"sim-cartesia-api-key","cartesia-version":"2026-08-14"}})).status).toBe(200)
+
+  const wav = await audio({container:"wav",encoding:"pcm_mulaw",sample_rate:8000})
+  expect(wav.type).toBe("audio/wav")
+  expect([wav.bytes.toString("ascii",8,12),wav.bytes.readUInt16LE(20),wav.bytes.readUInt32LE(24)]).toEqual(["WAVE",7,8000])
+  const s16 = await audio({container:"raw",encoding:"pcm_s16le",sample_rate:24000})
+  expect(s16.type).toBe("application/octet-stream")
+  expect(s16.bytes.byteLength).toBe(1.3 * 24000 * 2)
+  expect(s16.bytes.subarray(0,4).toString("ascii")).not.toBe("RIFF")
+  expect((await audio({container:"raw",encoding:"pcm_f32le",sample_rate:24000})).bytes.byteLength).toBe(1.3 * 24000 * 4)
+  expect((await audio({container:"raw",encoding:"pcm_alaw",sample_rate:16000})).bytes.byteLength).toBe(1.3 * 16000)
+  const mp3 = await audio({container:"mp3",sample_rate:44100,bit_rate:128000})
+  expect(mp3.type).toBe("audio/mpeg")
+  expect([...mp3.bytes.subarray(0,4)]).toEqual([0xff,0xfb,0x90,0xc0])
+  expect(mp3.bytes.byteLength).toBe(50 * 417)
+  expect([...(await audio({container:"mp3",sample_rate:8000,bit_rate:32000})).bytes.subarray(0,3)]).toEqual([0xff,0xe3,0x48])
+  await refused(await tts({container:"raw",sample_rate:24000}),400)
+  await refused(await tts({container:"mp3",sample_rate:44100,bit_rate:100000}),400)
+  await refused(await tts({container:"wav"},"/tts/bytes",{voice:undefined}),400)
+  expect((await refused(await tts({container:"wav"},"/tts/bytes",{model_id:"other"}),400)).error_code).toBe("model_not_found")
+
+  const sse = await tts({container:"raw",encoding:"pcm_s16le",sample_rate:16000},"/tts/sse",
+    {add_timestamps:true,add_phoneme_timestamps:true,context_id:"sse-1"})
+  expect(sse.headers.get("content-type")).toContain("text/event-stream")
+  const events:Message[] = (await sse.text()).split("\n").filter(line => line.startsWith("data: ")).map(line => JSON.parse(line.slice(6)))
+  expect(events.map(event => event.type)).toEqual(["chunk","chunk","chunk","timestamps","phoneme_timestamps","done"])
+  expect(events[0]).toMatchObject({done:false,status_code:200,context_id:"sse-1",step_time:expect.any(Number)})
+  expect(Buffer.from(String(events[0].data),"base64").byteLength).toBe(0.55 * 16000 * 2)
+  expect(events[3]).toMatchObject({word_timestamps:{words:["Synthetic","voice","sample"],start:[0,0.55,0.9],end:[0.55,0.9,1.3]}})
+  expect(events[4]).toMatchObject({phoneme_timestamps:{phonemes:expect.arrayContaining(["s","y"]),start:expect.any(Array)}})
+  expect(events[5]).toMatchObject({type:"done",done:true,status_code:200,context_id:"sse-1"})
+  await refused(await tts({container:"wav"},"/tts/sse"),400)
+
+  const tagged = await audio({container:"wav",sample_rate:16000})
+  const transcribe = (parts:Record<string,string|Blob>, query = "") => {
+    const form = new FormData()
+    for (const [name,value] of Object.entries(parts)) form.append(name,value)
+    return fetch(origin + "/stt" + query,{method:"POST",body:form,
+      headers:{authorization:"Bearer demo-only","cartesia-version":"2026-08-14","x-vibestack-namespace":"desk"}})
+  }
+  const file = new Blob([tagged.bytes],{type:"audio/wav"})
+  const batch = await transcribe({file,model:"ink-whisper",language:"en","timestamp_granularities[]":"word"})
+  expect(await batch.json()).toEqual({type:"transcript",request_id:expect.any(String),text:"Synthetic voice sample",language:"en",
+    duration:1.3,words:[{word:"Synthetic",start:0,end:0.55},{word:"voice",start:0.55,end:0.9},{word:"sample",start:0.9,end:1.3}]})
+  const words = await (await transcribe({file:new Blob([s16.bytes]),model:"ink-whisper"},"?encoding=pcm_s16le&sample_rate=12000")).json()
+  expect(words).toMatchObject({text:"Hello there",duration:2.6})
+  expect(words).not.toHaveProperty("words")
+  await refused(await call("/stt",{file:"Synthetic voice sample",model:"ink-whisper"}),400)
+  await refused(await transcribe({model:"ink-whisper"}),400)
+  expect((await refused(await transcribe({file,model:"ink-2"}),400)).error_code).toBe("model_not_found")
+  await refused(await transcribe({file,model:"ink-whisper","timestamp_granularities[]":"segment"}),400)
+
+  const open = async (path:string) => {
+    const ws = new WebSocket(origin.replace("http","ws") + path,{headers:{"x-vibestack-namespace":"desk"}} as never)
+    const inbox:Message[] = []
+    const waiting:((message:Message) => void)[] = []
+    ws.addEventListener("message",event => {
+      const message = JSON.parse(String(event.data)) as Message
+      const wake = waiting.shift()
+      if (wake) wake(message)
+      else inbox.push(message)
+    })
+    const closed = new Promise(resolve => ws.addEventListener("close",resolve))
+    const opened = await new Promise<boolean>(resolve => {
+      ws.addEventListener("open",() => resolve(true))
+      ws.addEventListener("error",() => resolve(false))
+    })
+    const next = () => inbox.length ? Promise.resolve(inbox.shift() as Message) : new Promise<Message>(resolve => waiting.push(resolve))
+    const take = async (count:number) => { const list:Message[] = []; while (list.length < count) list.push(await next()); return list }
+    const send = (data:object|string|Uint8Array<ArrayBuffer>) => ws.send(data instanceof Uint8Array || typeof data === "string" ? data : JSON.stringify(data))
+    return {ws,opened,closed,next,take,send}
+  }
+  const auth = "cartesia_version=2026-08-14&api_key=demo-only"
+  expect((await open("/tts/websocket?cartesia_version=2026-08-14&api_key=" + realKey)).opened).toBe(false)
+  expect((await open("/tts/websocket?api_key=demo-only")).opened).toBe(false)
+  const voice = await open("/tts/websocket?" + auth)
+  expect(voice.opened).toBe(true)
+  const say = (context_id:string, transcript:string, extra:object = {}) => voice.send({...speech,transcript,context_id,
+    output_format:{container:"raw",encoding:"pcm_s16le",sample_rate:16000},add_timestamps:true,...extra})
+  say("ctx-1","Hello there. How ",{continue:true})
+  const first = await voice.take(3)
+  expect(first.map(event => event.type)).toEqual(["chunk","chunk","timestamps"])
+  expect(first[0]).toMatchObject({context_id:"ctx-1",flush_id:0,done:false})
+  expect(Buffer.from(String(first[0].data),"base64").byteLength).toBe(0.35 * 16000 * 2)
+  expect(first[2]).toMatchObject({word_timestamps:{words:["Hello","there."],start:[0,0.35],end:[0.35,0.75]}})
+  say("ctx-1","are you?",{continue:true,flush:true})
+  const flushed = await voice.take(5)
+  expect(flushed.map(event => event.type)).toEqual(["chunk","chunk","chunk","timestamps","flush_done"])
+  expect(flushed[3]).toMatchObject({word_timestamps:{words:["How","are","you?"],start:[0.75,1,1.25]}})
+  expect(flushed[4]).toMatchObject({type:"flush_done",flush_done:true,flush_id:0,context_id:"ctx-1"})
+  say("ctx-1","Fine.",{continue:true})
+  expect((await voice.take(2))[0]).toMatchObject({type:"chunk",flush_id:1})
+  say("ctx-1","",{continue:false})
+  expect(await voice.next()).toMatchObject({type:"done",done:true,status_code:200,context_id:"ctx-1"})
+  say("ctx-2","Wait for it",{continue:true})
+  voice.send({context_id:"ctx-2",cancel:true})
+  say("ctx-3","Done.")
+  expect((await voice.take(3)).map(event => [event.type,event.context_id])).toEqual([["chunk","ctx-3"],["timestamps","ctx-3"],["done","ctx-3"]])
+  voice.send({...speech,context_id:"ctx-4",output_format:{container:"wav"}})
+  expect(await voice.next()).toMatchObject({type:"error",status_code:400,context_id:"ctx-4"})
+  voice.send("not json")
+  expect(await voice.next()).toMatchObject({type:"error",status_code:400})
+  voice.ws.close()
+
+  await call("/__control/transcript",{transcripts:["Book a table for two"]})
+  const query = "&model=ink-whisper&encoding=pcm_s16le&sample_rate=16000"
+  expect((await open("/stt/websocket?" + auth + "&model=ink-whisper&sample_rate=16000")).opened).toBe(false)
+  const ear = await open("/stt/websocket?" + auth + query)
+  ear.send(new Uint8Array(tagged.bytes))
+  expect(await ear.next()).toMatchObject({type:"transcript",is_final:true,text:"Synthetic voice sample",request_id:expect.any(String),
+    words:[{word:"Synthetic",start:0},{word:"voice"},{word:"sample"}]})
+  ear.send(new Uint8Array(s16.bytes.subarray(0,3200)))
+  ear.send("finalize")
+  expect(await ear.take(2)).toMatchObject([{type:"transcript",is_final:true,text:"Book a table for two",duration:0.1},{type:"flush_done"}])
+  ear.send({type:"finalize"})
+  expect(await ear.next()).toMatchObject({type:"flush_done"})
+  ear.send("hello")
+  expect(await ear.next()).toMatchObject({type:"error",status_code:400})
+  ear.send(new Uint8Array(s16.bytes.subarray(0,3200)))
+  ear.send(new Uint8Array(3200))
+  expect(await ear.next()).toMatchObject({type:"transcript",is_final:true,text:"Hello there"})
+  ear.send({type:"close"})
+  expect(await ear.next()).toMatchObject({type:"done"})
+  await ear.closed
+
+  expect((await open("/stt/turns/websocket?" + auth + query)).opened).toBe(false)
+  const turns = await open("/stt/turns/websocket?" + auth + "&model=ink-2&encoding=pcm_s16le&sample_rate=16000")
+  expect(await turns.next()).toMatchObject({type:"connected",request_id:expect.any(String)})
+  turns.send(new Uint8Array(3200))
+  turns.send({type:"config",turn:{end_threshold:0.9}})
+  expect(await turns.next()).toMatchObject({type:"error",status_code:400})
+  turns.send({type:"config",turn:{end_threshold:0.2}})
+  turns.send(new Uint8Array(s16.bytes.subarray(0,3200)))
+  expect(await turns.next()).toMatchObject({type:"turn.start",turn_id:1})
+  turns.send(new Uint8Array(3200))
+  expect(await turns.take(2)).toMatchObject([{type:"turn.update",transcript:"Hello there",turn_id:1},
+    {type:"turn.end",transcript:"Hello there",turn_id:1,words:[{word:"Hello",start:0.1,end:0.15},{word:"there",start:0.15,end:0.2}],
+      languages:[{language:"en"}]}])
+  turns.send(new Uint8Array(s16.bytes.subarray(0,3200)))
+  expect(await turns.next()).toMatchObject({type:"turn.start",turn_id:2})
+  turns.send({type:"close"})
+  expect(await turns.take(2)).toMatchObject([{type:"turn.update",turn_id:2},{type:"turn.end",turn_id:2}])
+  await turns.closed
+}

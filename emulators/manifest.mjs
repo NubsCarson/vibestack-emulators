@@ -13,7 +13,7 @@ const catalog = [
   ["rides", "http", "RIDES_API_URL", [shared]],
   ["google-places", "maps", "GOOGLE_PLACES_BASE_URL", ["google-places"]],
   ["cloudflare-ai", "llm", "CLOUDFLARE_AI_BASE_URL", ["cloudflare-ai",shared]],
-  ["cartesia", "voice", "CARTESIA_BASE_URL", ["cartesia",shared]],
+  ["cartesia", "voice", "CARTESIA_BASE_URL", ["cartesia",shared,"data/markers"]],
   ["openai", "llm", "OPENAI_BASE_URL", ["openai",shared]],
   ["cerebras", "llm", "CEREBRAS_BASE_URL", ["cerebras",shared]]
 ]
@@ -41,10 +41,11 @@ const entries = [{
     "src/music.ts","src/music.css","src/music.js","src/billdesk.ts","src/billdesk.css","src/solar.ts","src/reference.ts","src/reference.css","src/reference.js","src/media.ts",...["solar.webm","sky.webm","eclipse.webm","meteor.webm","aurora.webm","lunar.webm","moon.ogg","summer.ogg","blue.ogg"].map(f => "src/media/" + f),"src/registry.ts","src/guide.ts","research/observations.json","research/public-surfaces.json","research/profiles.json","research/control-paths.json","research/classified-directory.json","src/page.ts","src/tasks.ts","src/buttons.html","src/controls.js","src/conversations.ts","src/conversations.css","src/social.ts","src/social.css","src/social.js","src/suggestions.js","src/styles.css","src/search.css","src/search.ts","src/tools.js",...files("controls"),"src/video.ts","src/video.css","src/video.js","src/market.ts","src/stores.ts","src/market.css","src/ride.js",...files("market"),"src/calendar.ts","src/calendar.css","src/calendar.js","src/productivity.ts","src/productivity.css","src/productivity.js","src/workspace.ts","emulators/projects.json","emulators/upstream.json","emulators/sources.json"]
 }, ...catalog.map(([service,kind,baseUrlEnv,modules],index) => ({
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
-  files:[...providerFiles,fixtureServer,...modules.map(id => "emulators/services/" + id + ".ts")],
+  files:[...providerFiles,fixtureServer,...modules.map(id => "emulators/" + (id.includes("/") ? id : "services/" + id) + ".ts")],
   notes:service === "google-places"
     ? "POST /v1/places:searchText and GET /v1/places/{id} with X-Goog-Api-Key demo-only and an X-Goog-FieldMask. Synthetic places only."
-    : "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace."
+    : ["Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      ...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"jev",kind:"llm",baseUrlEnv:"TYPESAFE_BASE_URL",port:4328,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts jev",files:[...providerFiles,fixtureServer,...files("data/decision")],
