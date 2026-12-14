@@ -545,6 +545,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -610,7 +611,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "apollo",
@@ -648,6 +649,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -713,7 +715,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "social",
@@ -751,6 +753,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -816,7 +819,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider social. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "boards",
@@ -854,6 +857,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -919,7 +923,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "community",
@@ -957,6 +961,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -1022,7 +1027,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "mail",
@@ -1060,6 +1065,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -1125,7 +1131,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "page-reels",
@@ -1163,6 +1169,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -1228,7 +1235,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "professional",
@@ -1266,6 +1273,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -1331,7 +1339,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "threads",
@@ -1369,6 +1377,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -1434,7 +1443,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     },
     {
       "service": "pinterest",
@@ -1472,6 +1481,7 @@
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
         "emulators/gtm/fixtures/launch-pages.json",
+        "emulators/gtm/fixtures/provider-responses.ts",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
@@ -1537,7 +1547,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2fff4dc63d33f7050598527dddd895064be95dff0a2e7eead5a4f3c7b726a5"
+      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
     }
   ]
 }
