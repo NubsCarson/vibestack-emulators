@@ -126,7 +126,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b1d77b12b1e70b54b61cca994527a1ffb628433fc1406cc7b04fe0cd1711d43"
+      "contractHash": "059d363295036b14d23920409637b686513f66c120444a3f6b7521194ea2089e"
     },
     {
       "service": "google",
@@ -147,7 +147,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9d82a7b1c48941e71691543431eaf6226e8febd440011f8598509169c4aa5373"
+      "contractHash": "6b4b1335d94cea5871e7919c0e62ec1522203404094e1da66a61743f0c46e0d7"
     },
     {
       "service": "grocery",
@@ -166,7 +166,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b3278b2275d0dcf22b8ee43757da064ec509049e286ab5e594782f39ecd35b4f"
+      "contractHash": "153381f0b92799a6a83768fd8ece9d3d2e1cfee5b1304d99f8a71bb17646f693"
     },
     {
       "service": "rides",
@@ -183,7 +183,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b931bee454e41b9ff820fa9960ad73829ccc748d1c0d7b725a70056697cb3823"
+      "contractHash": "a05b3d59e7fe3751f24f8d528253b3d4896ac73821e943d11ae16cac88eacb7f"
     },
     {
       "service": "google-places",
@@ -200,7 +200,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2899cfa7441c7f0c3d9dfc1bf131fc9895e4c63024cef3d9cf71c53d4b443528"
+      "contractHash": "d3183a4a4f7c9f0839c07b37f58808b8e89c536841d9a802ec07050065790599"
     },
     {
       "service": "cloudflare-ai",
@@ -218,7 +218,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "285bb85bc781684f0cf413c17c17c4a2a5f0d10de5007c767aa31318696c607e"
+      "contractHash": "5e9a87c7c6dd26163b67233d0e0fc5bf1844aaba5e2ea7be640606f46dc33409"
     },
     {
       "service": "cartesia",
@@ -236,7 +236,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c469b55aba9d76e786ff9e85e013f59d893fb5d8c2c7b982e7f70ca8eea798cb"
+      "contractHash": "1047a77e380b50351366161b23cf204c9e3b0154e2c0e62c145da34041de5402"
     },
     {
       "service": "openai",
@@ -254,7 +254,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0e86cbe70025b108566131c82c2fc78eb7d3ccfdbe0802ac328f21dee239f858"
+      "contractHash": "d269a9d5d880bc05080e469557d57fa422cb9e4a0b6651085cf382c276e54530"
     },
     {
       "service": "cerebras",
@@ -272,7 +272,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "fb7f519247f596fd31f03052b635a1438702cc95db88d351d82912a6e437bf44"
+      "contractHash": "29c5f2c9c8c1941fa9062312b43c0897daea1ff2da6bbfa28d72d65f132c1d95"
     },
     {
       "service": "github",
@@ -387,6 +387,21 @@
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
         "emulators/data/index.ts",
+        "emulators/data/network/LICENSE",
+        "emulators/data/network/cities.ts",
+        "emulators/data/network/civic.ts",
+        "emulators/data/network/discover-events.ts",
+        "emulators/data/network/events.ts",
+        "emulators/data/network/feeds.ts",
+        "emulators/data/network/fixtures.ts",
+        "emulators/data/network/freelance.ts",
+        "emulators/data/network/hn.ts",
+        "emulators/data/network/http.ts",
+        "emulators/data/network/index.ts",
+        "emulators/data/network/jobs.ts",
+        "emulators/data/network/source.json",
+        "emulators/data/network/tiles.ts",
+        "emulators/data/network/wire.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
         "emulators/data/source.json",
@@ -396,7 +411,7 @@
       "notes": "Grace. GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
+      "contractHash": "932ca60a6ec26187766a4bb91ffa8b17eeda7b2b38488493a90bbbf162466c7f"
     },
     {
       "service": "connectivity-check",
@@ -411,6 +426,21 @@
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
         "emulators/data/index.ts",
+        "emulators/data/network/LICENSE",
+        "emulators/data/network/cities.ts",
+        "emulators/data/network/civic.ts",
+        "emulators/data/network/discover-events.ts",
+        "emulators/data/network/events.ts",
+        "emulators/data/network/feeds.ts",
+        "emulators/data/network/fixtures.ts",
+        "emulators/data/network/freelance.ts",
+        "emulators/data/network/hn.ts",
+        "emulators/data/network/http.ts",
+        "emulators/data/network/index.ts",
+        "emulators/data/network/jobs.ts",
+        "emulators/data/network/source.json",
+        "emulators/data/network/tiles.ts",
+        "emulators/data/network/wire.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
         "emulators/data/source.json",
@@ -420,7 +450,7 @@
       "notes": "Grace. GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
+      "contractHash": "932ca60a6ec26187766a4bb91ffa8b17eeda7b2b38488493a90bbbf162466c7f"
     },
     {
       "service": "redis-rest",
@@ -435,6 +465,21 @@
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
         "emulators/data/index.ts",
+        "emulators/data/network/LICENSE",
+        "emulators/data/network/cities.ts",
+        "emulators/data/network/civic.ts",
+        "emulators/data/network/discover-events.ts",
+        "emulators/data/network/events.ts",
+        "emulators/data/network/feeds.ts",
+        "emulators/data/network/fixtures.ts",
+        "emulators/data/network/freelance.ts",
+        "emulators/data/network/hn.ts",
+        "emulators/data/network/http.ts",
+        "emulators/data/network/index.ts",
+        "emulators/data/network/jobs.ts",
+        "emulators/data/network/source.json",
+        "emulators/data/network/tiles.ts",
+        "emulators/data/network/wire.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
         "emulators/data/source.json",
@@ -444,7 +489,7 @@
       "notes": "Grace. POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts or credentials.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
+      "contractHash": "932ca60a6ec26187766a4bb91ffa8b17eeda7b2b38488493a90bbbf162466c7f"
     },
     {
       "service": "open-meteo",
@@ -459,6 +504,21 @@
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
         "emulators/data/index.ts",
+        "emulators/data/network/LICENSE",
+        "emulators/data/network/cities.ts",
+        "emulators/data/network/civic.ts",
+        "emulators/data/network/discover-events.ts",
+        "emulators/data/network/events.ts",
+        "emulators/data/network/feeds.ts",
+        "emulators/data/network/fixtures.ts",
+        "emulators/data/network/freelance.ts",
+        "emulators/data/network/hn.ts",
+        "emulators/data/network/http.ts",
+        "emulators/data/network/index.ts",
+        "emulators/data/network/jobs.ts",
+        "emulators/data/network/source.json",
+        "emulators/data/network/tiles.ts",
+        "emulators/data/network/wire.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
         "emulators/data/source.json",
@@ -468,7 +528,7 @@
       "notes": "Alpha. GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
+      "contractHash": "932ca60a6ec26187766a4bb91ffa8b17eeda7b2b38488493a90bbbf162466c7f"
     },
     {
       "service": "nominatim",
@@ -483,6 +543,21 @@
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
         "emulators/data/index.ts",
+        "emulators/data/network/LICENSE",
+        "emulators/data/network/cities.ts",
+        "emulators/data/network/civic.ts",
+        "emulators/data/network/discover-events.ts",
+        "emulators/data/network/events.ts",
+        "emulators/data/network/feeds.ts",
+        "emulators/data/network/fixtures.ts",
+        "emulators/data/network/freelance.ts",
+        "emulators/data/network/hn.ts",
+        "emulators/data/network/http.ts",
+        "emulators/data/network/index.ts",
+        "emulators/data/network/jobs.ts",
+        "emulators/data/network/source.json",
+        "emulators/data/network/tiles.ts",
+        "emulators/data/network/wire.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
         "emulators/data/source.json",
@@ -492,7 +567,7 @@
       "notes": "Alpha. GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
+      "contractHash": "932ca60a6ec26187766a4bb91ffa8b17eeda7b2b38488493a90bbbf162466c7f"
     },
     {
       "service": "met",
@@ -507,6 +582,21 @@
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
         "emulators/data/index.ts",
+        "emulators/data/network/LICENSE",
+        "emulators/data/network/cities.ts",
+        "emulators/data/network/civic.ts",
+        "emulators/data/network/discover-events.ts",
+        "emulators/data/network/events.ts",
+        "emulators/data/network/feeds.ts",
+        "emulators/data/network/fixtures.ts",
+        "emulators/data/network/freelance.ts",
+        "emulators/data/network/hn.ts",
+        "emulators/data/network/http.ts",
+        "emulators/data/network/index.ts",
+        "emulators/data/network/jobs.ts",
+        "emulators/data/network/source.json",
+        "emulators/data/network/tiles.ts",
+        "emulators/data/network/wire.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
         "emulators/data/source.json",
@@ -516,7 +606,7 @@
       "notes": "Alpha. GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
+      "contractHash": "932ca60a6ec26187766a4bb91ffa8b17eeda7b2b38488493a90bbbf162466c7f"
     },
     {
       "service": "google-maps",
@@ -531,6 +621,21 @@
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
         "emulators/data/index.ts",
+        "emulators/data/network/LICENSE",
+        "emulators/data/network/cities.ts",
+        "emulators/data/network/civic.ts",
+        "emulators/data/network/discover-events.ts",
+        "emulators/data/network/events.ts",
+        "emulators/data/network/feeds.ts",
+        "emulators/data/network/fixtures.ts",
+        "emulators/data/network/freelance.ts",
+        "emulators/data/network/hn.ts",
+        "emulators/data/network/http.ts",
+        "emulators/data/network/index.ts",
+        "emulators/data/network/jobs.ts",
+        "emulators/data/network/source.json",
+        "emulators/data/network/tiles.ts",
+        "emulators/data/network/wire.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
         "emulators/data/source.json",
@@ -540,7 +645,46 @@
       "notes": "Alpha. Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
+      "contractHash": "932ca60a6ec26187766a4bb91ffa8b17eeda7b2b38488493a90bbbf162466c7f"
+    },
+    {
+      "service": "network",
+      "kind": "http",
+      "baseUrlEnv": "MOCK_SERVICES_URL",
+      "port": 4341,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/environment.ts",
+        "emulators/data/LICENSE.alpha",
+        "emulators/data/LICENSE.grace",
+        "emulators/data/google-maps.ts",
+        "emulators/data/index.ts",
+        "emulators/data/network/LICENSE",
+        "emulators/data/network/cities.ts",
+        "emulators/data/network/civic.ts",
+        "emulators/data/network/discover-events.ts",
+        "emulators/data/network/events.ts",
+        "emulators/data/network/feeds.ts",
+        "emulators/data/network/fixtures.ts",
+        "emulators/data/network/freelance.ts",
+        "emulators/data/network/hn.ts",
+        "emulators/data/network/http.ts",
+        "emulators/data/network/index.ts",
+        "emulators/data/network/jobs.ts",
+        "emulators/data/network/source.json",
+        "emulators/data/network/tiles.ts",
+        "emulators/data/network/wire.ts",
+        "emulators/data/radio.ts",
+        "emulators/data/redis-rest.ts",
+        "emulators/data/source.json",
+        "emulators/data/weather.ts"
+      ],
+      "startCommand": "node emulators/providers.ts network",
+      "notes": "The Network. GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "932ca60a6ec26187766a4bb91ffa8b17eeda7b2b38488493a90bbbf162466c7f"
     },
     {
       "service": "marketing",

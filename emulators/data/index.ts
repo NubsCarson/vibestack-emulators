@@ -5,6 +5,7 @@ import { googleMaps } from "./google-maps.ts"
 import { radio } from "./radio.ts"
 import { cacheRequest, emptyCache } from "./redis-rest.ts"
 import { weather } from "./weather.ts"
+import { invalidNetworkInput, networkRequest } from "./network/index.ts"
 
 export const dataServices = {
   radio:["http","VITE_RADIO_STREAM_ORIGIN","Grace. GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges."],
@@ -14,6 +15,7 @@ export const dataServices = {
   nominatim:["http","NOMINATIM_BASE_URL","Alpha. GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0."],
   met:["http","MET_BASE_URL","Alpha. GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
   "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Alpha. Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys."],
+  network:["http","MOCK_SERVICES_URL","The Network. GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures."],
 } as const
 
 type Id = keyof typeof dataServices
@@ -59,6 +61,7 @@ async function startData(id: Id, { port }: { port: number }) {
         return sendJson(res,403,{error:"Local requests only"})
       }
       if (["authorization","proxy-authorization","x-goog-api-key","x-api-key"].some(h => headers[h] !== undefined)
+          || (id === "network" && invalidNetworkInput(url,headers))
           || [...url.searchParams.keys()].some(k => /^(?:key|api[_-]?key|token|access_token)$/i.test(k))) {
         return sendJson(res,400,{error:"Use synthetic fixtures without credentials"})
       }
@@ -86,6 +89,7 @@ async function startData(id: Id, { port }: { port: number }) {
       }
       if (path.startsWith("/__control/")) return sendJson(res,404,{error:"Unknown control"})
       state.requests++
+      if (id === "network") return await networkRequest(res,method,url,payload,headers)
       if (stream) return stream(res,method,path,headers.range,state.played)
       if (id === "connectivity-check") {
         if (!["GET","HEAD"].includes(method) || path !== "/generate_204") return sendJson(res,404,{error:"Unknown probe"})

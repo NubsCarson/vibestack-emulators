@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { dataProviders } from "./data/index.ts"
-import { baseUrlNames } from "./environment.ts"
+import { baseUrlNames, baseUrlPaths } from "./environment.ts"
 import { createGoogleEmulator } from "./grace/google.ts"
 import { createGroceryEmulator } from "./grace/grocery.ts"
 import { createGooglePlacesEmulator } from "./grace/google-places.ts"
@@ -43,7 +43,10 @@ if (import.meta.main) {
   const server = await startProvider(service,Number(process.env.PORT ?? 0))
   const { origin } = server
   for (const signal of ["SIGINT","SIGTERM"]) process.once(signal, () => { void server.stop() })
-  const line = names ? JSON.stringify({service,origin,environment:Object.fromEntries(names.map(name => [name,origin]))})
+  const paths = Object.entries(baseUrlPaths[service] ?? {})
+  const line = names ? JSON.stringify({service,origin,environment:Object.fromEntries([
+    ...names.map(name => [name,origin]), ...paths.map(([name,path]) => [name,origin+path])
+  ])})
     : `${service} · ${origin}`
   process.stdout.write(line + "\n")
 }

@@ -1,0 +1,363 @@
+import { seed, nowMs } from "./fixtures.ts"
+import { jsonResponse, escapeXml } from "./http.ts"
+import { inferDiscoveryCity, parsePaginationWindow, DISCOVERY_CITIES, DISCOVERY_CITY_BY_CODE } from "./cities.ts"
+
+const RESEARCHER_FIRST_NAMES = ["Maya", "Jordan", "Elena", "David", "Priya", "Marcus", "Hannah", "Omar", "Clara", "Kenji"] as const;
+const RESEARCHER_LAST_NAMES = ["Patel", "Kim", "Vance", "Okafor", "Chen", "Reyes", "Kowalski", "Sato", "Lindholm", "Alvarez"] as const;
+const ARXIV_TOPICS: ReadonlyArray<{
+  readonly category: string;
+  readonly topic: string;
+  readonly keywords: readonly string[];
+  readonly summary: string;
+}> = [
+  {
+    category: "cs.AI",
+    topic: "Consent-First Autonomous Agent Coordination",
+    keywords: ["autonomous", "agents", "coordination", "cs.ai", "llm"],
+    summary: "Evaluates double-opt-in autonomous agents orchestrating small-group real-world introductions under strict privacy constraints.",
+  },
+  {
+    category: "cs.SI",
+    topic: "Bipartite Social Matching Under Cold-Start Sparsity",
+    keywords: ["social", "matching", "graph", "cold-start", "cs.si"],
+    summary: "Analyzes Sinkhorn optimal transport and external-bridge fallback decay from N=1 to N=100 across dense urban neighborhoods.",
+  },
+  {
+    category: "cs.MA",
+    topic: "Multi-Agent Negotiation for Scheduling & Venue Selection",
+    keywords: ["multi-agent", "agents", "scheduling", "negotiation", "cs.ma"],
+    summary: "Formalizes multi-turn preference elicitation and real-time backup venue pivoting without disclosing private calendars.",
+  },
+  {
+    category: "cs.CR",
+    topic: "Fenced Prompt-Injection Defenses for Automated Review Judges",
+    keywords: ["security", "safety", "prompt", "judge", "cs.cr"],
+    summary: "Benchmarks multi-pass LLM safety review panels with cryptographic packet hashing and deterministic leak guards.",
+  },
+  {
+    category: "cs.LG",
+    topic: "Calibrated Small-Classifier Filtering for Private Message Relays",
+    keywords: ["ml", "classifier", "relay", "safety", "cs.lg"],
+    summary: "Studies low-latency text moderation classifiers balancing high scam/harassment recall with under-2% benign false-positive rates.",
+  },
+  {
+    category: "cs.HC",
+    topic: "Local Community Formation via Small-Table Introductions",
+    keywords: ["social", "community", "human", "friends", "cs.hc"],
+    summary: "Empirical study of neighborhood-scale group gatherings and day-30 retention in five metropolitan regions.",
+  },
+];
+const YOUTUBE_SERIES: ReadonlyArray<{
+  readonly titleTpl: string;
+  readonly descTpl: string;
+  readonly baseViews: number;
+}> = [
+  { titleTpl: "{city} Street Interview: Dating & Making Friends in {hood}", descTpl: "Candid sidewalk street interview asking locals in {hood} how they meet people offline.", baseViews: 32000 },
+  { titleTpl: "Ask {city}: Best Third Places & Coffee Spots in {hood}", descTpl: "Vox pop with neighborhood regulars comparing local cafes and supper clubs in {hood}.", baseViews: 26500 },
+  { titleTpl: "Founders & Builders on the Street ({city} — {hood})", descTpl: "Short interviews with engineers, designers, and indie founders around {hood}.", baseViews: 41000 },
+  { titleTpl: "{city} Night Out vs Coffee Walk: What Locals Prefer ({hood})", descTpl: "Street interview series exploring sober-friendly and small-group hangouts in {hood}.", baseViews: 29400 },
+  { titleTpl: "New to {city}? How People Actually Build a Crew in {hood}", descTpl: "Stories from recent transplants settling into {hood} and finding weekend run clubs.", baseViews: 53000 },
+  { titleTpl: "Sidetalk {city}: Honest Takes on Modern Dating Apps ({hood})", descTpl: "Unfiltered street reactions from {hood} singles tired of endless swiping.", baseViews: 68000 },
+  { titleTpl: "{city} Local Creators & Book Clubs Tour ({hood})", descTpl: "Visiting small bookstore salons, listening bars, and maker workshops across {hood}.", baseViews: 22100 },
+  { titleTpl: "Weekend Walk & Talk Across {city} ({hood} Edition)", descTpl: "Walking interviews with artists, founders, and runners throughout {hood}.", baseViews: 37800 },
+];
+
+export function feeds(url:URL):Response | null {
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const origin = url.origin;
+  const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit") ?? url.searchParams.get("$limit") ?? 10) || 10));
+
+  if (path === "/discovery/arxiv") {
+    const q = (url.searchParams.get("search_query") ?? url.searchParams.get("q") ?? "cs.AI").trim();
+    const paging = parsePaginationWindow(url, {
+      defaultLimit: Math.min(limit, 15),
+      zeroIndexedPage: false,
+      limitParams: ["max_results", "per_page", "limit"],
+      offsetParams: ["start", "offset"],
+      pageParams: ["page"],
+    });
+    const explicitCity = (url.searchParams.get("city") ?? "").trim().toLowerCase() || inferDiscoveryCity(q) || "";
+    const tokens = q
+      .toLowerCase()
+      .replace(/\b(?:all|ti|au|abs|cat):/g, " ")
+      .replace(/\b(?:or|and|andnot)\b/g, " ")
+      .split(/[\s,+()"]+/)
+      .filter((t) => t.length >= 2);
+
+    const catalog: Array<{
+      readonly idNum: string;
+      readonly title: string;
+      readonly author: string;
+      readonly summary: string;
+      readonly category: string;
+      readonly city: string;
+      readonly institution: string;
+      readonly publishedMs: number;
+      readonly keywords: readonly string[];
+    }> = [];
+    let seq = 0;
+    for (const city of DISCOVERY_CITIES) {
+      for (let i = 0; i < ARXIV_TOPICS.length; i += 1) {
+        seq += 1;
+        const t = ARXIV_TOPICS[i]!;
+        const inst = city.institutions[i % city.institutions.length]!;
+        const first = RESEARCHER_FIRST_NAMES[(seq + seed) % RESEARCHER_FIRST_NAMES.length]!;
+        const last = RESEARCHER_LAST_NAMES[(seq * 2 + seed) % RESEARCHER_LAST_NAMES.length]!;
+        catalog.push({
+          idNum: `2611.${String(1000 + seq).padStart(5, "0")}`,
+          title: `${t.topic}: ${city.label} Study #${seq}`,
+          author: `Demo Researcher ${first} ${last}`,
+          summary: `${t.summary} Conducted with ${inst.name} (${city.locationLabel}). Query context: ${q}.`,
+          category: t.category,
+          city: city.code,
+          institution: inst.name,
+          publishedMs: nowMs - seq * 21_600_000,
+          keywords: [...t.keywords, city.code, city.label.toLowerCase(), inst.name.toLowerCase()],
+        });
+      }
+    }
+    const cityScoped = explicitCity ? catalog.filter((p) => p.city === explicitCity) : catalog;
+    const basePool = cityScoped.length > 0 ? cityScoped : catalog;
+    const matched = basePool.filter((p) => {
+      if (tokens.length === 0) return true;
+      const hay = `${p.category} ${p.title} ${p.summary} ${p.author} ${p.institution} ${p.keywords.join(" ")}`.toLowerCase();
+      return tokens.some((tok) => hay.includes(tok));
+    });
+    const fullList = matched.length > 0 ? matched : basePool;
+    const slice = fullList.slice(paging.offset, paging.offset + paging.limit);
+    const feedUpdated = new Date(nowMs).toISOString();
+    const entries = slice.map((p) => {
+      const entryIso = new Date(p.publishedMs).toISOString();
+      const entryUrl = `${origin}/discovery/arxiv#${p.idNum}`;
+      const cat = escapeXml(p.category);
+      return `<entry><id>${entryUrl}</id><updated>${entryIso}</updated><published>${entryIso}</published><title>${escapeXml(p.title)}</title><author><name>${escapeXml(p.author)}</name></author><summary>${escapeXml(p.summary)}</summary><link href="${entryUrl}" rel="alternate" type="text/html"/><arxiv:primary_category xmlns:arxiv="http://arxiv.org/schemas/atom" term="${cat}" scheme="http://arxiv.org/schemas/atom"/><category term="${cat}" scheme="http://arxiv.org/schemas/atom"/></entry>`;
+    }).join("");
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom"><id>${origin}/discovery/arxiv</id><title>ArXiv Query: ${escapeXml(q)}</title><updated>${feedUpdated}</updated><opensearch:totalResults>${fullList.length}</opensearch:totalResults><opensearch:startIndex>${paging.offset}</opensearch:startIndex><opensearch:itemsPerPage>${paging.limit}</opensearch:itemsPerPage>${entries}</feed>`;
+    return new Response(xml, {
+      status: 200,
+      headers: { "content-type": "application/atom+xml; charset=utf-8" },
+    });
+  }
+
+  if (path === "/discovery/youtube" || path === "/discovery/youtube-rss") {
+    const channelId = url.searchParams.get("channel_id") ?? "UCmockstreet01";
+    const query = (url.searchParams.get("q") ?? url.searchParams.get("query") ?? "").trim().toLowerCase();
+    const paging = parsePaginationWindow(url, {
+      defaultLimit: Math.min(limit, 8),
+      zeroIndexedPage: false,
+      limitParams: ["per_page", "max_results", "limit"],
+      offsetParams: ["offset", "start"],
+      pageParams: ["page"],
+    });
+    const cityCode =
+      (url.searchParams.get("city") ?? "").trim().toLowerCase() ||
+      inferDiscoveryCity(`${channelId} ${query}`) ||
+      "nyc";
+    const cityMeta = DISCOVERY_CITY_BY_CODE.get(cityCode) ?? DISCOVERY_CITIES[0]!;
+    const channelLabel = `Demo StreetVox ${cityMeta.label}`;
+    const allVideos = YOUTUBE_SERIES.map((tpl, i) => {
+      const hood = cityMeta.neighborhoods[i % cityMeta.neighborhoods.length]!;
+      const title = tpl.titleTpl.replaceAll("{city}", cityMeta.label).replaceAll("{hood}", hood);
+      const description = tpl.descTpl.replaceAll("{city}", cityMeta.label).replaceAll("{hood}", hood);
+      const videoId = `vid_${cityMeta.code}_${seed}_${i + 1}`;
+      const publishedIso = new Date(nowMs - (i + 1) * 43_200_000).toISOString();
+      return {
+        videoId,
+        title,
+        description,
+        hood,
+        views: tpl.baseViews + ((seed * 1300 + i * 2700) % 15000),
+        publishedIso,
+      };
+    });
+    const matched = query
+      ? allVideos.filter((v) => `${v.title} ${v.description} ${v.hood}`.toLowerCase().includes(query))
+      : allVideos;
+    const fullList = matched.length > 0 ? matched : allVideos;
+    const slice = fullList.slice(paging.offset, paging.offset + paging.limit);
+    const entries = slice
+      .map(
+        (v) =>
+          `<entry><yt:videoId>${escapeXml(v.videoId)}</yt:videoId><yt:channelId>${escapeXml(channelId)}</yt:channelId><title>${escapeXml(v.title)}</title><author><name>${escapeXml(channelLabel)}</name></author><published>${v.publishedIso}</published><updated>${v.publishedIso}</updated><link rel="alternate" href="${origin}/discovery/youtube-rss#${encodeURIComponent(v.videoId)}"/><media:group><media:description>${escapeXml(v.description)}</media:description><media:community><media:statistics views="${v.views}"/></media:community></media:group></entry>`,
+      )
+      .join("");
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/"><title>${escapeXml(channelLabel)}</title><yt:channelId>${escapeXml(channelId)}</yt:channelId>${entries}</feed>`;
+    return new Response(xml, {
+      status: 200,
+      headers: { "content-type": "text/xml; charset=utf-8" },
+    });
+  }
+
+  if (path === "/discovery/openalex") {
+    const filterParam = (url.searchParams.get("filter") ?? "").trim();
+    const searchParam = (url.searchParams.get("search") ?? url.searchParams.get("q") ?? "").trim();
+    const effectiveSearch = searchParam || "jordan";
+    const today = new Date(nowMs).toISOString().slice(0, 10);
+    const updatedIso = new Date(nowMs).toISOString();
+    const paging = parsePaginationWindow(url, {
+      defaultLimit: Math.min(limit, 15),
+      zeroIndexedPage: false,
+      limitParams: ["per-page", "per_page", "limit"],
+      offsetParams: ["offset"],
+      pageParams: ["page"],
+    });
+    const instFilterMatch = /last_known_institutions\.id:([^,]+)/i.exec(filterParam);
+    const wantedInstIds = instFilterMatch
+      ? new Set(instFilterMatch[1]!.split("|").map((s) => (s.trim().split("#").at(-1) ?? "").replace(/^https?:\/\/openalex\.org\//i, "").toUpperCase()).filter(Boolean))
+      : null;
+    const explicitCity =
+      (url.searchParams.get("city") ?? "").trim().toLowerCase() ||
+      inferDiscoveryCity(`${filterParam} ${searchParam}`) ||
+      "";
+    const searchTokens = searchParam.toLowerCase().split(/[\s,+]+/).filter((t) => t.length >= 2);
+
+    const catalog: Array<{
+      readonly city: string;
+      readonly institutionId: string;
+      readonly works_count: number;
+      readonly cited_by_count: number;
+      readonly display_name: string;
+      readonly institutionName: string;
+      readonly record: Record<string, unknown>;
+    }> = [];
+    let seq = 0;
+    for (const city of DISCOVERY_CITIES) {
+      for (let i = 0; i < 6; i += 1) {
+        seq += 1;
+        const instMeta = city.institutions[i % city.institutions.length]!;
+        const first = RESEARCHER_FIRST_NAMES[(seq + seed) % RESEARCHER_FIRST_NAMES.length]!;
+        const last = RESEARCHER_LAST_NAMES[(seq * 3 + i) % RESEARCHER_LAST_NAMES.length]!;
+        const id = `${origin}/discovery/openalex#A${50000 + seq}`;
+        const authorShortId = `A${50000 + seq}`;
+        const orcid = null;
+        const displayName = `Demo Prof. ${first} ${last}`;
+        const worksCount = 34 + ((seq * 11 + i * 7) % 95);
+        const citedByCount = 1400 + ((seq * 521 + i * 313) % 8500);
+        const instUrl = `${origin}/discovery/openalex#${instMeta.id}`;
+        const inst = {
+          id: instUrl,
+          display_name: instMeta.name,
+          country_code: "US",
+          type: "education",
+          lineage: [instUrl],
+        };
+        catalog.push({
+          city: city.code,
+          institutionId: instMeta.id.toUpperCase(),
+          works_count: worksCount,
+          cited_by_count: citedByCount,
+          display_name: displayName,
+          institutionName: instMeta.name,
+          record: {
+            id,
+            orcid,
+            display_name: displayName,
+            full_name: displayName,
+            display_name_alternatives: [displayName],
+            raw_author_names: [displayName],
+            block_key: `${first.toLowerCase()}_${last.toLowerCase()}_${seq}`,
+            is_claimed: false,
+            relevance_score: Math.max(10, 100 - (i * 10)),
+            works_count: worksCount,
+            cited_by_count: citedByCount,
+            awards_count: 1,
+            summary_stats: {
+              "2yr_mean_citedness": 3.5,
+              h_index: 16 + (seq % 20),
+              i10_index: 22 + (seq % 30),
+            },
+            ids: {
+              openalex: id,
+              orcid,
+            },
+            affiliations: [{ institution: inst, years: [2025, 2026] }],
+            last_known_institutions: [inst],
+            topics: [
+              {
+                id: `${origin}/discovery/openalex#T10001`,
+                display_name: "Human-Computer Interaction",
+                count: 12,
+                subfield: { id: `${origin}/discovery/openalex#subfields/1709`, display_name: "Human-Computer Interaction" },
+                field: { id: `${origin}/discovery/openalex#fields/17`, display_name: "Computer Science" },
+                domain: { id: `${origin}/discovery/openalex#domains/3`, display_name: "Physical Sciences" },
+              },
+            ],
+            topic_share: [
+              {
+                id: `${origin}/discovery/openalex#T10001`,
+                display_name: "Human-Computer Interaction",
+                value: 0.25,
+                subfield: { id: `${origin}/discovery/openalex#subfields/1709`, display_name: "Human-Computer Interaction" },
+                field: { id: `${origin}/discovery/openalex#fields/17`, display_name: "Computer Science" },
+                domain: { id: `${origin}/discovery/openalex#domains/3`, display_name: "Physical Sciences" },
+              },
+            ],
+            x_concepts: [
+              {
+                id: `${origin}/discovery/openalex#C41008148`,
+                display_name: "Computer science",
+                score: 85.4,
+              },
+            ],
+            counts_by_year: [{ year: 2026, works_count: 5, oa_works_count: 4, cited_by_count: 120 }],
+            works_api_url: `${origin}/discovery/openalex#works-${authorShortId}`,
+            awards_api_url: `${origin}/discovery/openalex#awards-${authorShortId}`,
+            created_date: today,
+            updated_date: updatedIso,
+          },
+        });
+      }
+    }
+    let filtered = catalog;
+    if (wantedInstIds && wantedInstIds.size > 0) {
+      const byInst = filtered.filter((a) => wantedInstIds.has(a.institutionId));
+      if (byInst.length > 0) filtered = byInst;
+    } else if (explicitCity) {
+      const byCity = filtered.filter((a) => a.city === explicitCity);
+      if (byCity.length > 0) filtered = byCity;
+    }
+    if (searchTokens.length > 0) {
+      const bySearch = filtered.filter((a) => {
+        const hay = `${a.display_name} ${a.city} ${a.institutionName}`.toLowerCase();
+        return searchTokens.some((tok) => hay.includes(tok));
+      });
+      if (bySearch.length > 0) filtered = bySearch;
+    }
+    const sortParam = (url.searchParams.get("sort") ?? "").toLowerCase();
+    const sorted = [...filtered].sort((a, b) =>
+      sortParam.startsWith("works_count")
+        ? b.works_count - a.works_count
+        : b.cited_by_count - a.cited_by_count,
+    );
+    const results = sorted.slice(paging.offset, paging.offset + paging.limit).map((a) => a.record);
+    return jsonResponse(
+      {
+        meta: {
+          count: sorted.length,
+          db_response_time_ms: 8,
+          page: paging.page,
+          per_page: paging.limit,
+          groups_count: null,
+          cost_usd: 0,
+          notice: "OpenAlex API (local simulation)",
+          x_query: {
+            oql: `get authors where text has ${effectiveSearch}`,
+            x_new_oql: `get authors where text has ${effectiveSearch}`,
+            oqo: {
+              get_rows: "authors",
+              filter_rows: [{ column_id: "text.search", value: effectiveSearch, operator: "has" }],
+            },
+            url: `/discovery/openalex?filter=text.search%3A${encodeURIComponent(effectiveSearch)}&per_page=${paging.limit}`,
+            order: "best matches first",
+            order_default: true,
+          },
+        },
+        results,
+        group_by: [],
+      },
+      200,
+      { "x-ratelimit-cost-usd":"0" },
+    );
+  }
+  return null;
+}

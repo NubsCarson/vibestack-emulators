@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { baseUrlAliases, baseUrlNames } from "../emulators/environment.ts"
+import { baseUrlAliases, baseUrlNames, baseUrlPaths } from "../emulators/environment.ts"
 import { apiRoutes } from "./bridge.ts"
 import { documentPage, esc } from "./page.ts"
 
@@ -26,7 +26,7 @@ const ownerServices = [{
 }]
 export const serviceCatalog = {
   version:1, services:services.map(({service,kind,baseUrlEnv,port,healthPath,startCommand}) =>
-    ({service,kind,baseUrlEnv,port,healthPath,startCommand})),ownerServices,baseUrlAliases
+    ({service,kind,baseUrlEnv,port,healthPath,startCommand})),ownerServices,baseUrlAliases,baseUrlPaths
 }
 
 // spec/index.md, "Story: Find and select"
@@ -40,10 +40,13 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     const gtm = service.startCommand.startsWith("node emulators/gtm/")
     const slop = service.startCommand.startsWith("node emulators/slop/")
     const command = gtm ? "pnpm gtm:provider " : slop ? "pnpm slop:provider " : "pnpm provider "
+    const paths = Object.entries(baseUrlPaths[service.service] ?? {})
+    const clients = paths.length ? `<details><summary>Client URLs</summary>${paths.map(([name,path]) =>
+      `<p><code>${esc(name)}</code><br><code>{origin}${esc(path)}</code></p>`).join("")}</details>` : ""
     return `<tr><th scope="row">${esc(service.service)}</th>
       <td><code>${command}${esc(service.service)}</code>
         <details><summary>Node command</summary><code>${esc(service.startCommand)}</code></details></td>
-      <td>${baseUrlNames(service).map(name => `<code>${esc(name)}</code>`).join("<br>")}</td><td><code>${esc(service.healthPath)}</code></td>
+      <td>${baseUrlNames(service).map(name => `<code>${esc(name)}</code>`).join("<br>")}${clients}</td><td><code>${esc(service.healthPath)}</code></td>
       <td>${gtm ? "Restart the server" : "POST /__control/reset"}</td></tr>`
   }
   function result(project: Project, entry: Reference) {
@@ -64,6 +67,9 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <tbody>${routes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
     <p><a href="/api/providers?run=${run}">Provider routes JSON</a></p>
     <h2>Local API servers</h2>
+    <p>Run <code>node emulators/providers.ts network --json</code> for The Network. Open its printed origin for job searches, event listings, research feeds and map tile examples.
+    Use the full client URLs from <code>environment</code> for paths such as <code>/ats/greenhouse</code> and <code>/mcp/jobs</code>.
+    Only local fixture queries are supported. No applications, registrations or payments are submitted.</p>
     <p>Each command starts a server on an available local port and prints its URL. Set the listed variables in your test app to this URL.
     For <code>pnpm provider</code> commands, append <code>--json</code> to print a machine-readable <code>environment</code> map.
     For example, <code>node emulators/providers.ts google-places --json</code> includes both <code>GOOGLE_PLACES_BASE_URL</code> and Grace’s <code>GOOGLE_PLACES_API_URL</code>. Use synthetic test values only.

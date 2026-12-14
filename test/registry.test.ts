@@ -71,6 +71,7 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     const launch = await (await fetch(server.origin + "/api/emulators")).json() as {
       services: {service:string,startCommand:string,healthPath:string,baseUrlEnv:string}[]
       baseUrlAliases: Record<string,string[]>
+      baseUrlPaths: Record<string,Record<string,string>>
       ownerServices: {key:string,startCommand:string}[]
     }
     expect(launch.baseUrlAliases).toEqual({
@@ -80,7 +81,14 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(29)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(30)
+    expect(launch.services.find(row => row.service === "network")?.baseUrlEnv).toBe("MOCK_SERVICES_URL")
+    expect(launch.baseUrlPaths.network.OBSERVATORY_TILE_URL).toBe("/tiles/{z}/{x}/{y}.png")
+    expect(registry).toContain("node emulators/providers.ts network --json")
+    for (const [name,path] of Object.entries(launch.baseUrlPaths.network)) {
+      expect(registry).toContain("<code>"+name+"</code>")
+      expect(registry).toContain("<code>{origin}"+path+"</code>")
+    }
     for (const id of ["radio","connectivity-check","redis-rest","open-meteo","nominatim","met","google-maps"]) {
       expect(registry).toContain("pnpm provider " + id)
       expect(launch.services.find(row => row.service === id)?.startCommand).toBe("node emulators/providers.ts " + id)

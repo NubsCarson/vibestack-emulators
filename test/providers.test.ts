@@ -61,19 +61,33 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
     } finally { await adapter.stop() }
   },30000)
 
-test("the Google Places command gives Grace and the original client the same resettable server", async () => {
-  const child = spawn(process.execPath,["emulators/providers.ts","google-places","--json"],{
+type Launch = {service:string,origin:string,environment:Record<string,string>}
+
+async function withCommand(service:string,exercise:(launch:Launch)=>Promise<void>) {
+  const child = spawn(process.execPath,["emulators/providers.ts",service,"--json"],{
     cwd:new URL("../",import.meta.url),
-    env:{SystemRoot:process.env.SystemRoot,PORT:"0",GOOGLE_PLACES_API_URL:"https://outside.invalid",GOOGLE_PLACES_API_KEY:"never-emit"},
+    env:{SystemRoot:process.env.SystemRoot,PORT:"0",MOCK_SERVICES_URL:"https://outside.invalid",
+      GOOGLE_PLACES_API_URL:"https://outside.invalid",GOOGLE_PLACES_API_KEY:"never-emit"},
     stdio:["ignore","pipe","inherit"],timeout:45000
   })
   const closed = once(child,"close")
   const lines = createInterface({input:child.stdout})
   try {
     const [line] = await once(lines,"line",{signal:AbortSignal.timeout(30000)})
-    const launch: { origin:string, environment:Record<string,string> } = JSON.parse(line)
-    const { origin, environment } = launch
-    expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    const launch:Launch = JSON.parse(line)
+    expect(launch.service).toBe(service)
+    expect(launch.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    await exercise(launch)
+  } finally {
+    lines.close()
+    child.kill()
+    await closed
+  }
+}
+
+test("the Google Places command gives Grace and the original client the same resettable server", () =>
+  withCommand("google-places",async launch => {
+    const {origin,environment} = launch
     expect(launch).toEqual({service:"google-places",origin,environment:{
       GOOGLE_PLACES_BASE_URL:origin,GOOGLE_PLACES_API_URL:origin
     }})
@@ -94,9 +108,34 @@ test("the Google Places command gives Grace and the original client the same res
     expect(reset.status).toBe(200)
     await reset.body?.cancel()
     expect(await state()).toMatchObject({namespace:"grace",state:{searches:[]}})
-  } finally {
-    lines.close()
-    child.kill()
-    await closed
-  }
-},60000)
+  }),60000)
+
+test("the Network command exposes the exact prefixed URLs and serves scoped job results", () =>
+  withCommand("network",async ({origin,environment}) => {
+    expect(environment).toEqual({
+      MOCK_SERVICES_URL:origin, ATS_GREENHOUSE_BASE_URL:origin+"/ats/greenhouse",
+      ATS_LEVER_BASE_URL:origin+"/ats/lever", ATS_ASHBY_BASE_URL:origin+"/ats/ashby",
+      INDEED_MCP_URL:origin+"/mcp/jobs", ADZUNA_API_BASE_URL:origin+"/jobs/adzuna",
+      YC_API_BASE_URL:origin+"/jobs/yc", UPWORK_API_BASE_URL:origin+"/exchange/upwork",
+      TASKRABBIT_API_BASE_URL:origin+"/exchange/taskrabbit/v1", HN_ALGOLIA_BASE_URL:origin+"/discovery/hn",
+      PUBLIC_EVENTS_FEED_URL:origin+"/public-events/nyc-parks.json", MUNICIPAL_OPENDATA_BASE_URL:origin+"/municipal",
+      LUMA_API_BASE_URL:origin+"/events/luma", EVENTBRITE_API_BASE_URL:origin+"/events/eventbrite",
+      MEETUP_GRAPHQL_URL:origin+"/events/meetup/gql-ext", OBSERVATORY_TILE_URL:origin+"/tiles/{z}/{x}/{y}.png"
+    })
+    const headers = {"x-vibestack-namespace":"ats","content-type":"application/json"}
+    const list = await fetch(environment.ATS_GREENHOUSE_BASE_URL+"/v1/boards/willow/jobs",{headers,redirect:"error"})
+    expect(list.status).toBe(200)
+    const result = await list.json() as {jobs:{id:number,title:string}[]}
+    expect(result.jobs.length).toBeGreaterThan(0)
+    const rpc = await fetch(environment.INDEED_MCP_URL,{
+      method:"POST",headers,redirect:"error",body:JSON.stringify({id:42,method:"tools/call",jsonrpc:"2.0",
+        params:{name:"get_job",arguments:{jobId:"job-"+result.jobs[0].id}}})
+    })
+    expect(await rpc.json()).toMatchObject({id:42,result:{job:{title:result.jobs[0].title}}})
+    const denied = await fetch(environment.TASKRABBIT_API_BASE_URL+"/tasks",{method:"POST",headers,body:"{}",redirect:"error"})
+    expect(denied.status).toBe(405)
+    await denied.body?.cancel()
+    const state = async (run:string) => (await fetch(environment.MOCK_SERVICES_URL+"/__control/state?run="+run,{redirect:"error"})).json()
+    expect(await state("ats")).toEqual({ok:true,namespace:"ats",state:{requests:3}})
+    expect(await state("other")).toEqual({ok:true,namespace:"other",state:{requests:0}})
+  }),60000)

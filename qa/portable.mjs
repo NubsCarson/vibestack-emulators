@@ -11,7 +11,7 @@ const { name, scripts } = JSON.parse(readFileSync(file("package.json"),"utf8"))
 const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
-assert.equal(services.length,full ? 29 : 19)
+assert.equal(services.length,full ? 30 : 20)
 assert.equal(Boolean(scripts["gtm:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
 assert.equal(existsSync(file("emulators/effect")),full)
@@ -41,6 +41,12 @@ try {
   else assert.doesNotMatch(registry,/pnpm gtm:provider /)
   const launch = JSON.parse(await get("/api/emulators"))
   assert.deepEqual(launch.baseUrlAliases["google-places"],["GOOGLE_PLACES_API_URL"])
+  assert.equal(launch.baseUrlPaths.network.ATS_GREENHOUSE_BASE_URL,"/ats/greenhouse")
+  assert.equal(launch.baseUrlPaths.network.INDEED_MCP_URL,"/mcp/jobs")
+  for (const [key,path] of Object.entries(launch.baseUrlPaths.network)) {
+    assert.ok(registry.includes(key),key)
+    assert.ok(registry.includes("{origin}"+path),path)
+  }
   for (const [id,names] of Object.entries(launch.baseUrlAliases)) {
     assert.ok(Object.hasOwn(providers,id),id)
     for (const name of names) assert.ok(registry.includes(name),name)
