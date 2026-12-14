@@ -1,4 +1,7 @@
 // spec/index.md, "Story: Enter a simulation"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
+import { createInterface } from "node:readline"
 import { test, expect } from "vitest"
 import { startProvider } from "../emulators/providers.ts"
 
@@ -57,3 +60,43 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
       expect(adapter.getState("desk")).toEqual(before)
     } finally { await adapter.stop() }
   },30000)
+
+test("the Google Places command gives Grace and the original client the same resettable server", async () => {
+  const child = spawn(process.execPath,["emulators/providers.ts","google-places","--json"],{
+    cwd:new URL("../",import.meta.url),
+    env:{SystemRoot:process.env.SystemRoot,PORT:"0",GOOGLE_PLACES_API_URL:"https://outside.invalid",GOOGLE_PLACES_API_KEY:"never-emit"},
+    stdio:["ignore","pipe","inherit"],timeout:45000
+  })
+  const closed = once(child,"close")
+  const lines = createInterface({input:child.stdout})
+  try {
+    const [line] = await once(lines,"line",{signal:AbortSignal.timeout(30000)})
+    const launch: { origin:string, environment:Record<string,string> } = JSON.parse(line)
+    const { origin, environment } = launch
+    expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    expect(launch).toEqual({service:"google-places",origin,environment:{
+      GOOGLE_PLACES_BASE_URL:origin,GOOGLE_PLACES_API_URL:origin
+    }})
+    const headers = {"x-vibestack-namespace":"grace","content-type":"application/json"}
+    const search = (mask: string) => fetch(environment.GOOGLE_PLACES_API_URL+"/v1/places:searchText",{
+      method:"POST",body:JSON.stringify({textQuery:"plumber"}),redirect:"error",
+      headers:{...headers,"x-goog-api-key":"demo-only","x-goog-fieldmask":mask}
+    })
+    const missing = await search("")
+    expect(missing.status).toBe(400)
+    await missing.body?.cancel()
+    const found = await search("places.id")
+    expect(found.status).toBe(200)
+    expect(await found.json()).toEqual({places:expect.arrayContaining([{id:"place-riverview-plumbing"}])})
+    const state = async () => (await fetch(environment.GOOGLE_PLACES_BASE_URL+"/__control/state",{headers,redirect:"error"})).json()
+    expect(await state()).toMatchObject({namespace:"grace",state:{searches:["plumber"]}})
+    const reset = await fetch(environment.GOOGLE_PLACES_API_URL+"/__control/reset",{method:"POST",headers,body:"{}",redirect:"error"})
+    expect(reset.status).toBe(200)
+    await reset.body?.cancel()
+    expect(await state()).toMatchObject({namespace:"grace",state:{searches:[]}})
+  } finally {
+    lines.close()
+    child.kill()
+    await closed
+  }
+},60000)

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { baseUrlAliases, baseUrlNames } from "../emulators/environment.ts"
 import { apiRoutes } from "./bridge.ts"
 import { documentPage, esc } from "./page.ts"
 
@@ -25,7 +26,7 @@ const ownerServices = [{
 }]
 export const serviceCatalog = {
   version:1, services:services.map(({service,kind,baseUrlEnv,port,healthPath,startCommand}) =>
-    ({service,kind,baseUrlEnv,port,healthPath,startCommand})),ownerServices
+    ({service,kind,baseUrlEnv,port,healthPath,startCommand})),ownerServices,baseUrlAliases
 }
 
 // spec/index.md, "Story: Find and select"
@@ -42,7 +43,7 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     return `<tr><th scope="row">${esc(service.service)}</th>
       <td><code>${command}${esc(service.service)}</code>
         <details><summary>Node command</summary><code>${esc(service.startCommand)}</code></details></td>
-      <td><code>${esc(service.baseUrlEnv)}</code></td><td><code>${esc(service.healthPath)}</code></td>
+      <td>${baseUrlNames(service).map(name => `<code>${esc(name)}</code>`).join("<br>")}</td><td><code>${esc(service.healthPath)}</code></td>
       <td>${gtm ? "Restart the server" : "POST /__control/reset"}</td></tr>`
   }
   function result(project: Project, entry: Reference) {
@@ -63,7 +64,9 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <tbody>${routes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
     <p><a href="/api/providers?run=${run}">Provider routes JSON</a></p>
     <h2>Local API servers</h2>
-    <p>Each command starts a server on an available local port and prints its URL. Set the listed variable in your app to this URL.
+    <p>Each command starts a server on an available local port and prints its URL. Set the listed variables in your test app to this URL.
+    For <code>pnpm provider</code> commands, append <code>--json</code> to print a machine-readable <code>environment</code> map.
+    For example, <code>node emulators/providers.ts google-places --json</code> includes both <code>GOOGLE_PLACES_BASE_URL</code> and Grace’s <code>GOOGLE_PLACES_API_URL</code>. Use synthetic test values only.
     Use <code>x-vibestack-namespace</code> with the resettable providers. Start a separate AutoGTM process per isolated run.
     The full archive bundles the AutoGTM runtime. The smaller website archive omits those ten providers. This list shows the services installed here.
     Each provider has its own state.

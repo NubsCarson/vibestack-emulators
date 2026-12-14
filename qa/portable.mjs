@@ -40,6 +40,11 @@ try {
   if (full) assert.match(registry,/pnpm gtm:provider apollo/)
   else assert.doesNotMatch(registry,/pnpm gtm:provider /)
   const launch = JSON.parse(await get("/api/emulators"))
+  assert.deepEqual(launch.baseUrlAliases["google-places"],["GOOGLE_PLACES_API_URL"])
+  for (const [id,names] of Object.entries(launch.baseUrlAliases)) {
+    assert.ok(Object.hasOwn(providers,id),id)
+    for (const name of names) assert.ok(registry.includes(name),name)
+  }
   assert.deepEqual(launch.services,services.map(({service,kind,baseUrlEnv,port,healthPath,startCommand}) =>
     ({service,kind,baseUrlEnv,port,healthPath,startCommand})))
   for (const entry of [...services,...launch.ownerServices]) assert.ok(registry.includes(entry.startCommand),entry.startCommand)

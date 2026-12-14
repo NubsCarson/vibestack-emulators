@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs"
 import { dataProviders } from "./data/index.ts"
+import { baseUrlNames } from "./environment.ts"
 import { createGoogleEmulator } from "./grace/google.ts"
 import { createGroceryEmulator } from "./grace/grocery.ts"
 import { createGooglePlacesEmulator } from "./grace/google-places.ts"
@@ -29,7 +31,19 @@ export async function startProvider(id: string, port = 0) {
 }
 
 if (import.meta.main) {
-  const service = await startProvider(process.argv[2],Number(process.env.PORT ?? 0))
-  process.stdout.write(`${process.argv[2]} · ${service.origin}\n`)
-  for (const signal of ["SIGINT","SIGTERM"]) process.once(signal, () => { void service.stop() })
+  const service = process.argv[2]
+  let names: string[] | undefined
+  if (process.argv.slice(3).includes("--json")) {
+    type Entry = { service:string, baseUrlEnv:string }
+    const { entries }: { entries:Entry[] } = JSON.parse(readFileSync(new URL("./manifest.json",import.meta.url),"utf8"))
+    const entry = entries.find(e => e.service === service)
+    if (!entry) throw new Error("Unregistered provider")
+    names = baseUrlNames(entry)
+  }
+  const server = await startProvider(service,Number(process.env.PORT ?? 0))
+  const { origin } = server
+  for (const signal of ["SIGINT","SIGTERM"]) process.once(signal, () => { void server.stop() })
+  const line = names ? JSON.stringify({service,origin,environment:Object.fromEntries(names.map(name => [name,origin]))})
+    : `${service} · ${origin}`
+  process.stdout.write(line + "\n")
 }

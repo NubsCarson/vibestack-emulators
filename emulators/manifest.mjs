@@ -28,17 +28,18 @@ const files = name => readdirSync(resolve(root,"emulators",name),{recursive:true
   .map(entry => relative(root, resolve(entry.parentPath,entry.name)).split(sep).join("/")).sort()
 const gtmFiles = files("gtm")
 const slopFiles = files("slop")
-const dataFiles = ["emulators/providers.ts",...files("data")]
+const providerFiles = ["emulators/providers.ts","emulators/environment.ts"]
+const dataFiles = [...providerFiles,...files("data")]
 const entries = [{
   service:"websites", kind:"http", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
-  files:["spec/index.md","src/cli.ts","src/catalog.ts","src/surfaces.json","src/server.ts","src/bridge.ts","src/illustrations.ts","src/marks.ts",...files("marks"),
+  files:["emulators/environment.ts","spec/index.md","src/cli.ts","src/catalog.ts","src/surfaces.json","src/server.ts","src/bridge.ts","src/illustrations.ts","src/marks.ts",...files("marks"),
     ...["LICENSE.web-arena-x","LICENSE.thenetwork","LICENSE.billworld","NOTICE"].map(f => "emulators/productivity/" + f),
     ...["portal.mjs","portal.html","portal.css","NOTICE","LICENSE","assets/Wikipedia-logo-v2.png","assets/Wikipedia-logo-v2-2x.png","assets/sprite-e49fbf32.svg"].map(f => "emulators/wikipedia/" + f),
     "src/music.ts","src/music.css","src/music.js","src/billdesk.ts","src/billdesk.css","src/reference.ts","src/reference.css","src/reference.js","src/media.ts",...["solar.webm","sky.webm","eclipse.webm","meteor.webm","aurora.webm","lunar.webm","moon.ogg","summer.ogg","blue.ogg"].map(f => "src/media/" + f),"src/registry.ts","src/guide.ts","research/observations.json","research/public-surfaces.json","research/profiles.json","src/page.ts","src/tasks.ts","src/buttons.html","src/controls.js","src/conversations.ts","src/conversations.css","src/social.ts","src/social.css","src/social.js","src/suggestions.js","src/styles.css","src/search.css","src/search.ts","src/tools.js",...files("controls"),"src/market.ts","src/market.css","src/ride.js",...files("market"),"src/productivity.ts","src/productivity.css","src/productivity.js","src/workspace.ts","emulators/projects.json","emulators/upstream.json","emulators/sources.json"]
 }, ...catalog.map(([service,kind,baseUrlEnv,modules],index) => ({
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
-  files:["emulators/providers.ts",...modules.map(id => "emulators/grace/" + id + ".ts")],
+  files:[...providerFiles,...modules.map(id => "emulators/grace/" + id + ".ts")],
   notes:"Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace."
 })), ...Object.entries(slopServices).map(([service,baseUrlEnv],index) => ({
   service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,

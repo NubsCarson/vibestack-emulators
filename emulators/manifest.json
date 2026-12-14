@@ -10,6 +10,7 @@
       "healthPath": "/health",
       "notes": "Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
       "files": [
+        "emulators/environment.ts",
         "spec/index.md",
         "src/cli.ts",
         "src/catalog.ts",
@@ -119,7 +120,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "199301f71359be8272172e43ff4b9b5f710e09bf9fc5d9867f755a2182608034"
+      "contractHash": "c14482ba9b6f134c549f549d1d4e39462527b4add77c35d28db72611964e58e3"
     },
     {
       "service": "google",
@@ -130,6 +131,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/grace/google.ts",
         "emulators/grace/google-mime.ts",
         "emulators/grace/calendar.ts",
@@ -139,7 +141,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "ccfe2e9b5565aef2c7822c692cc52d51b9ec91f8e197063ea7faba36d6c3ad60"
+      "contractHash": "9d82a7b1c48941e71691543431eaf6226e8febd440011f8598509169c4aa5373"
     },
     {
       "service": "grocery",
@@ -150,6 +152,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/grace/grocery.ts",
         "emulators/grace/seed-data.ts",
         "emulators/grace/shared.ts"
@@ -157,7 +160,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2d2f3093e82ea0bb7dfe3527210ee107408caabbda228b7bcc405897c6634695"
+      "contractHash": "b3278b2275d0dcf22b8ee43757da064ec509049e286ab5e594782f39ecd35b4f"
     },
     {
       "service": "rides",
@@ -168,12 +171,13 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/grace/shared.ts"
       ],
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "7eee9707ac168da05d6dc8cae232b1bfe47d9ac6de23442522454f2451ddcdb9"
+      "contractHash": "b931bee454e41b9ff820fa9960ad73829ccc748d1c0d7b725a70056697cb3823"
     },
     {
       "service": "google-places",
@@ -184,12 +188,13 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/grace/google-places.ts"
       ],
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "7b5a2e183acd7b2326d4a5c125b44016a477df3ae6ed94020658e045cb41e3bf"
+      "contractHash": "2899cfa7441c7f0c3d9dfc1bf131fc9895e4c63024cef3d9cf71c53d4b443528"
     },
     {
       "service": "cloudflare-ai",
@@ -200,13 +205,14 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/grace/cloudflare-ai.ts",
         "emulators/grace/shared.ts"
       ],
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0aca1303f7b2de7f1eef36fc46cf67bc2590c0ec61f988ea09af2275711b064c"
+      "contractHash": "285bb85bc781684f0cf413c17c17c4a2a5f0d10de5007c767aa31318696c607e"
     },
     {
       "service": "cartesia",
@@ -217,13 +223,14 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/grace/cartesia.ts",
         "emulators/grace/shared.ts"
       ],
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "953c123707bab0e5b59da344a1584a7e4821435af7ac6ae24ebb4e15d654fb33"
+      "contractHash": "c469b55aba9d76e786ff9e85e013f59d893fb5d8c2c7b982e7f70ca8eea798cb"
     },
     {
       "service": "openai",
@@ -234,13 +241,14 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/grace/openai.ts",
         "emulators/grace/shared.ts"
       ],
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a46e1d3179cf8964b6a38e1782dd94dc768c82c68680f910adce75ff2365ebcf"
+      "contractHash": "0e86cbe70025b108566131c82c2fc78eb7d3ccfdbe0802ac328f21dee239f858"
     },
     {
       "service": "cerebras",
@@ -251,13 +259,14 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/grace/cerebras.ts",
         "emulators/grace/shared.ts"
       ],
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "1c7ca25fb3e4a4a0200d1267a1dd807ea1f2c2b9fae06a13324f2d149c18af63"
+      "contractHash": "fb7f519247f596fd31f03052b635a1438702cc95db88d351d82912a6e437bf44"
     },
     {
       "service": "github",
@@ -367,6 +376,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/data/LICENSE.alpha",
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
@@ -380,7 +390,7 @@
       "notes": "Grace. GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
     },
     {
       "service": "connectivity-check",
@@ -390,6 +400,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/data/LICENSE.alpha",
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
@@ -403,7 +414,7 @@
       "notes": "Grace. GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
     },
     {
       "service": "redis-rest",
@@ -413,6 +424,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/data/LICENSE.alpha",
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
@@ -426,7 +438,7 @@
       "notes": "Grace. POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts or credentials.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
     },
     {
       "service": "open-meteo",
@@ -436,6 +448,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/data/LICENSE.alpha",
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
@@ -449,7 +462,7 @@
       "notes": "Alpha. GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
     },
     {
       "service": "nominatim",
@@ -459,6 +472,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/data/LICENSE.alpha",
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
@@ -472,7 +486,7 @@
       "notes": "Alpha. GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
     },
     {
       "service": "met",
@@ -482,6 +496,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/data/LICENSE.alpha",
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
@@ -495,7 +510,7 @@
       "notes": "Alpha. GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
     },
     {
       "service": "google-maps",
@@ -505,6 +520,7 @@
       "healthPath": "/__control/state",
       "files": [
         "emulators/providers.ts",
+        "emulators/environment.ts",
         "emulators/data/LICENSE.alpha",
         "emulators/data/LICENSE.grace",
         "emulators/data/google-maps.ts",
@@ -518,7 +534,7 @@
       "notes": "Alpha. Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+      "contractHash": "9231d4c96d28f1fda531e34cf63abede87cb13457f5f5a2fe592d04ca65f1666"
     },
     {
       "service": "marketing",

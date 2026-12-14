@@ -70,8 +70,16 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(registry).not.toContain("pnpm provider orbio")
     const launch = await (await fetch(server.origin + "/api/emulators")).json() as {
       services: {service:string,startCommand:string,healthPath:string,baseUrlEnv:string}[]
+      baseUrlAliases: Record<string,string[]>
       ownerServices: {key:string,startCommand:string}[]
     }
+    expect(launch.baseUrlAliases).toEqual({
+      "google-places":["GOOGLE_PLACES_API_URL"],"connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
+      google:["VITE_GOOGLE_API_BASE_URL"],grocery:["INSTACART_BASE_URL"]
+    })
+    expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
+    expect(registry).toContain("node emulators/providers.ts google-places --json")
+    for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
     expect(new Set(launch.services.map(s => s.service)).size).toBe(29)
     for (const id of ["radio","connectivity-check","redis-rest","open-meteo","nominatim","met","google-maps"]) {
       expect(registry).toContain("pnpm provider " + id)
