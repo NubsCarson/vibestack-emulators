@@ -1,0 +1,1012 @@
+{
+  "scope": "Direct fixture probes from the baseline and additional client failure cases. Outcomes apply to the complete transaction.",
+  "probes": [
+    {
+      "service": "professional",
+      "scenario": "linkedin/denied"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/denied"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/denied"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/denied"
+    },
+    {
+      "service": "social",
+      "scenario": "x/denied"
+    },
+    {
+      "service": "social",
+      "scenario": "x/malformed"
+    },
+    {
+      "service": "community",
+      "scenario": "youtube/denied"
+    },
+    {
+      "service": "boards",
+      "scenario": "greenhouse/read-only"
+    },
+    {
+      "service": "boards",
+      "scenario": "ashby/missing"
+    },
+    {
+      "service": "apollo",
+      "scenario": "match/invalid"
+    },
+    {
+      "service": "mail",
+      "scenario": "denied"
+    }
+  ],
+  "records": [
+    {
+      "service": "professional",
+      "scenario": "linkedin/account-mismatch",
+      "method": "GET",
+      "path": "/v2/me?projection=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/read-denied",
+      "method": "GET",
+      "path": "/v2/me?projection=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/read-denied",
+      "method": "GET",
+      "path": "/rest/posts?author=<value>&count=<value>&fields=id,author&q=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 403,
+      "location": false,
+      "response": "{}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/write-denied",
+      "method": "GET",
+      "path": "/v2/me?projection=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/write-denied",
+      "method": "GET",
+      "path": "/rest/posts?author=<value>&count=<value>&fields=id,author&q=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"elements\":[]}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/write-denied",
+      "method": "POST",
+      "path": "/rest/posts",
+      "auth": true,
+      "headers": [
+        "content-type=application/json",
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": "{\"author\":string,\"commentary\":string,\"distribution\":{\"feedDistribution\":string,\"targetEntities\":[],\"thirdPartyDistributionChannels\":[]},\"isReshareDisabledByAuthor\":boolean,\"lifecycleState\":string,\"visibility\":string}",
+      "status": 403,
+      "location": false,
+      "response": "{}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/rate-limit",
+      "method": "GET",
+      "path": "/v2/me?projection=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/rate-limit",
+      "method": "GET",
+      "path": "/rest/posts?author=<value>&count=<value>&fields=id,author&q=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"elements\":[]}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/rate-limit",
+      "method": "POST",
+      "path": "/rest/posts",
+      "auth": true,
+      "headers": [
+        "content-type=application/json",
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": "{\"author\":string,\"commentary\":string,\"distribution\":{\"feedDistribution\":string,\"targetEntities\":[],\"thirdPartyDistributionChannels\":[]},\"isReshareDisabledByAuthor\":boolean,\"lifecycleState\":string,\"visibility\":string}",
+      "status": 429,
+      "location": false,
+      "response": "{}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/read-unavailable",
+      "method": "GET",
+      "path": "/v2/me?projection=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/read-unavailable",
+      "method": "GET",
+      "path": "/rest/posts?author=<value>&count=<value>&fields=id,author&q=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"elements\":[]}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/read-unavailable",
+      "method": "POST",
+      "path": "/rest/posts",
+      "auth": true,
+      "headers": [
+        "content-type=application/json",
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": "{\"author\":string,\"commentary\":string,\"distribution\":{\"feedDistribution\":string,\"targetEntities\":[],\"thirdPartyDistributionChannels\":[]},\"isReshareDisabledByAuthor\":boolean,\"lifecycleState\":string,\"visibility\":string}",
+      "status": 201,
+      "location": false,
+      "response": null,
+      "outcome": "uncertain"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/read-unavailable",
+      "method": "GET",
+      "path": "/rest/posts/urn%3Ali%3Ashare%3A{id}?viewContext=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 503,
+      "location": false,
+      "response": "{}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/pending",
+      "method": "GET",
+      "path": "/v1.0/me?fields=id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/pending",
+      "method": "POST",
+      "path": "/v1.0/{id}/threads",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded;charset=UTF-8"
+      ],
+      "request": "form {\"media_type\":string,\"text\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/pending",
+      "method": "GET",
+      "path": "/v1.0/{id}?fields=id,status",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"status\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/expired",
+      "method": "GET",
+      "path": "/v1.0/me?fields=id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/expired",
+      "method": "POST",
+      "path": "/v1.0/{id}/threads",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded;charset=UTF-8"
+      ],
+      "request": "form {\"media_type\":string,\"text\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/expired",
+      "method": "GET",
+      "path": "/v1.0/{id}?fields=id,status",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"status\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/rejected",
+      "method": "GET",
+      "path": "/v1.0/me?fields=id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/rejected",
+      "method": "POST",
+      "path": "/v1.0/{id}/threads",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded;charset=UTF-8"
+      ],
+      "request": "form {\"media_type\":string,\"text\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/rejected",
+      "method": "GET",
+      "path": "/v1.0/{id}?fields=id,status",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"status\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/wrong-owner",
+      "method": "GET",
+      "path": "/v5/user_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"username\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/wrong-owner",
+      "method": "GET",
+      "path": "/v5/boards/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"is_ads_only\":boolean,\"name\":string,\"owner\":{\"username\":string},\"privacy\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/rate-limit",
+      "method": "GET",
+      "path": "/v5/user_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"username\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/rate-limit",
+      "method": "GET",
+      "path": "/v5/boards/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"is_ads_only\":boolean,\"name\":string,\"owner\":{\"username\":string},\"privacy\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/rate-limit",
+      "method": "POST",
+      "path": "/v5/pins",
+      "auth": true,
+      "headers": [
+        "content-type=application/json"
+      ],
+      "request": "{\"alt_text\":string,\"board_id\":string,\"description\":string,\"link\":string,\"media_source\":{\"content_type\":string,\"data\":string,\"source_type\":string},\"title\":string}",
+      "status": 429,
+      "location": false,
+      "response": "{}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/wrong-image",
+      "method": "GET",
+      "path": "/v5/user_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"username\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/wrong-image",
+      "method": "GET",
+      "path": "/v5/boards/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"is_ads_only\":boolean,\"name\":string,\"owner\":{\"username\":string},\"privacy\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/wrong-image",
+      "method": "POST",
+      "path": "/v5/pins",
+      "auth": true,
+      "headers": [
+        "content-type=application/json"
+      ],
+      "request": "{\"alt_text\":string,\"board_id\":string,\"description\":string,\"link\":string,\"media_source\":{\"content_type\":string,\"data\":string,\"source_type\":string},\"title\":string}",
+      "status": 201,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/wrong-image",
+      "method": "GET",
+      "path": "/v5/user_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"username\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/wrong-image",
+      "method": "GET",
+      "path": "/v5/boards/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"is_ads_only\":boolean,\"name\":string,\"owner\":{\"username\":string},\"privacy\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/wrong-image",
+      "method": "GET",
+      "path": "/v5/pins/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"board_id\":string,\"board_owner\":{\"username\":string},\"created_at\":string,\"has_been_promoted\":boolean,\"id\":string,\"is_owner\":boolean,\"is_removable\":boolean,\"is_standard\":boolean,\"media\":{\"media_type\":string},\"parent_pin_id\":null,\"rehearsal_sha256\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-start",
+      "method": "GET",
+      "path": "/health",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"service\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-start",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-start",
+      "method": "POST",
+      "path": "/v27.0/me/video_reels",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded"
+      ],
+      "request": "form {\"upload_phase\":string}",
+      "status": 400,
+      "location": false,
+      "response": "{}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-upload",
+      "method": "GET",
+      "path": "/health",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"service\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-upload",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-upload",
+      "method": "POST",
+      "path": "/v27.0/me/video_reels",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded"
+      ],
+      "request": "form {\"upload_phase\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"upload_url\":string,\"video_id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-upload",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-upload",
+      "method": "POST",
+      "path": "/video-upload/v27.0/{id}",
+      "auth": true,
+      "headers": [
+        "content-type=application/octet-stream",
+        "offset=0",
+        "file_size=<value>"
+      ],
+      "request": "video/mp4",
+      "status": 400,
+      "location": false,
+      "response": "{}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-finish",
+      "method": "GET",
+      "path": "/health",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"service\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-finish",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-finish",
+      "method": "POST",
+      "path": "/v27.0/me/video_reels",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded"
+      ],
+      "request": "form {\"upload_phase\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"upload_url\":string,\"video_id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-finish",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-finish",
+      "method": "POST",
+      "path": "/video-upload/v27.0/{id}",
+      "auth": true,
+      "headers": [
+        "content-type=application/octet-stream",
+        "offset=0",
+        "file_size=<value>"
+      ],
+      "request": "video/mp4",
+      "status": 200,
+      "location": false,
+      "response": "{\"success\":boolean}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-finish",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/failed-finish",
+      "method": "POST",
+      "path": "/v27.0/me/video_reels",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded"
+      ],
+      "request": "form {\"description\":string,\"upload_phase\":string,\"video_id\":string,\"video_state\":string}",
+      "status": 400,
+      "location": false,
+      "response": "{}",
+      "outcome": "uncertain"
+    },
+    {
+      "service": "social",
+      "scenario": "x/failed",
+      "method": "GET",
+      "path": "/2/users/me?user.fields=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"id\":string,\"name\":string,\"protected\":boolean,\"username\":string}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/failed",
+      "method": "POST",
+      "path": "/2/media/upload/initialize",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"media_category\":string,\"media_type\":string,\"total_bytes\":number}",
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/failed",
+      "method": "POST",
+      "path": "/2/media/upload/{id}/append",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"media\":string,\"segment_index\":number}",
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_at\":number}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/failed",
+      "method": "POST",
+      "path": "/2/media/upload/{id}/finalize",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string,\"processing_info\":{\"check_after_secs\":number,\"state\":string},\"size\":number}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/pending",
+      "method": "GET",
+      "path": "/2/users/me?user.fields=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"id\":string,\"name\":string,\"protected\":boolean,\"username\":string}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/pending",
+      "method": "POST",
+      "path": "/2/media/upload/initialize",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"media_category\":string,\"media_type\":string,\"total_bytes\":number}",
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/pending",
+      "method": "POST",
+      "path": "/2/media/upload/{id}/append",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"media\":string,\"segment_index\":number}",
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_at\":number}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/pending",
+      "method": "POST",
+      "path": "/2/media/upload/{id}/finalize",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string,\"processing_info\":{\"check_after_secs\":number,\"state\":string},\"size\":number}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/pending",
+      "method": "GET",
+      "path": "/2/media/upload?command=<value>&media_id=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string,\"processing_info\":{\"check_after_secs\":number,\"state\":string},\"size\":number}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/pending",
+      "method": "GET",
+      "path": "/2/media/upload?command=<value>&media_id=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string,\"processing_info\":{\"check_after_secs\":number,\"state\":string},\"size\":number}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "x/pending",
+      "method": "GET",
+      "path": "/2/media/upload?command=<value>&media_id=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string,\"processing_info\":{\"check_after_secs\":number,\"state\":string},\"size\":number}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/pending",
+      "method": "GET",
+      "path": "/v27.0/me?fields=instagram_business_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"instagram_business_account\":{\"id\":string}}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/pending",
+      "method": "POST",
+      "path": "/v27.0/{id}/media",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"caption\":string,\"media_type\":string,\"share_to_feed\":boolean,\"video_url\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/pending",
+      "method": "GET",
+      "path": "/v27.0/{id}?fields=status_code",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"status_code\":string}",
+      "outcome": "takeover"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/expired",
+      "method": "GET",
+      "path": "/v27.0/me?fields=instagram_business_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"instagram_business_account\":{\"id\":string}}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/expired",
+      "method": "POST",
+      "path": "/v27.0/{id}/media",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"caption\":string,\"media_type\":string,\"share_to_feed\":boolean,\"video_url\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/expired",
+      "method": "GET",
+      "path": "/v27.0/{id}?fields=status_code",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"status_code\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/rejected",
+      "method": "GET",
+      "path": "/v27.0/me?fields=instagram_business_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"instagram_business_account\":{\"id\":string}}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/rejected",
+      "method": "POST",
+      "path": "/v27.0/{id}/media",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"caption\":string,\"media_type\":string,\"share_to_feed\":boolean,\"video_url\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}",
+      "outcome": "rejected"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/rejected",
+      "method": "GET",
+      "path": "/v27.0/{id}?fields=status_code",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"status_code\":string}",
+      "outcome": "rejected"
+    }
+  ]
+}
