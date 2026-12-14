@@ -6,7 +6,7 @@ const runId = /^[A-Za-z0-9_-]{1,64}$/;
 const local = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::[1-9]\d{0,4})?\/?$/;
 
 function endpoints(origin, site, run) {
-  const { id, title, path, apiPath, actions } = site ?? {};
+  const { id, title, path, apiPath, actions, readOnly } = site ?? {};
   if (
     typeof id !== "string" || !siteId.test(id) ||
     typeof title !== "string" || !title.trim() || /\p{Cc}/u.test(title) ||
@@ -18,7 +18,7 @@ function endpoints(origin, site, run) {
   const scope = "?run=" + run;
   const api = origin + "/api/" + id + "/";
   return {
-    id, title, actions,
+    id, title, actions, ...(readOnly === true ? { readOnly } : {}),
     url: origin + path + scope,
     stateUrl: api + "state" + scope,
     actionsUrl: api + "actions" + scope,
@@ -30,14 +30,29 @@ export async function discoverWebsiteTwins({
   baseUrl = process.env.VIBESTACK_TWINS_URL ?? "http://127.0.0.1:4319",
   run = "default",
   sites = [],
+  readOnlySites = [],
 } = {}) {
   if (typeof baseUrl !== "string" || !local.test(baseUrl)) {
     throw new Error("VIBESTACK_TWINS_URL must be a loopback HTTP origin without credentials, paths, queries or fragments.");
   }
   if (typeof run !== "string" || !runId.test(run)) throw new Error("Invalid run. Use up to 64 letters, digits, hyphens or underscores.");
-  if (!Array.isArray(sites) || !sites.every((id) => typeof id === "string" && siteId.test(id))) throw new Error("Invalid website ID.");
+  for (const list of [sites, readOnlySites]) {
+    if (!Array.isArray(list) || !list.every((id) => typeof id === "string" && siteId.test(id))) throw new Error("Invalid website ID.");
+  }
   const { origin } = new URL(baseUrl);
-  const response = await fetch(origin + "/api/catalog", { redirect: "error", signal: AbortSignal.timeout(10_000) })
+  if (readOnlySites.length) {
+    const configured = await fetch(origin + "/api/policy?run=" + run, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000),
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ readOnlySites }),
+    });
+    if (!configured.ok) throw new Error("Cannot set read-only sites. Check the site IDs and restart an updated local server.");
+    const policy = await configured.json();
+    if (policy.version !== 1 || policy.run !== run || !Array.isArray(policy.readOnlySites) ||
+      !readOnlySites.every(id => policy.readOnlySites.includes(id))) throw new Error("Missing read-only run policy.");
+  }
+  const response = await fetch(origin + "/api/catalog", {
+    redirect: "error", signal: AbortSignal.timeout(10_000), headers: { "x-vibestack-namespace": run },
+  })
     .catch((cause) => { throw new Error("Cannot load the local catalog at " + origin + ". Start vibestack-emulators with pnpm start.", { cause }); });
   if (!response.ok) throw new Error("Website catalog returned HTTP " + response.status + ".");
   const catalog = await response.json();
@@ -45,6 +60,7 @@ export async function discoverWebsiteTwins({
   const rows = catalog.sites.map((site) => endpoints(origin, site, run));
   const byId = new Map(rows.map((row) => [row.id, row]));
   if (byId.size !== rows.length) throw new Error("Duplicate website ID in catalog.");
+  if (!readOnlySites.every(id => byId.get(id)?.readOnly)) throw new Error("Catalog does not enforce the read-only run policy.");
   const selected = sites.length ? [...new Set(sites)].map((id) => {
     if (!byId.has(id)) throw new Error("Unknown website ID " + id + ". Available sites are " + [...byId.keys()].join(", ") + ".");
     return byId.get(id);

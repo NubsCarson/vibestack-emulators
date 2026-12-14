@@ -154,7 +154,10 @@ export function playing(s: Session) {
 // spec/index.md, "Story: Exchange messages"
 function decode(site: Site, s: Session, f: Fields): Event {
   const type = f.action
-  if (!site.actions.includes(type)) throw new Refusal("Unsupported action.", 422)
+  if (!site.actions.includes(type)) {
+    if (site.readOnly) throw new Refusal("This site is read-only in this run.", 403)
+    throw new Refusal("Unsupported action.", 422)
+  }
   if (s.phase !== "Active" && !["reset", "signIn", "verify", "signOut"].includes(type))
     throw new Refusal("Complete simulated sign-in first.", 403)
   switch (type) {
@@ -212,7 +215,7 @@ export function snapshot(site: Site, run: string, w: Workspace) {
   return { site: site.id, run, version: w.version, ...s, phase: s.phase.toLowerCase(),
     results: s.phase === "Active" ? results(site, s) : [],
     messages: s.phase === "Active" ? site.messages : [],
-    actions: site.actions, receipts: receipts(s).map(quote),
+    actions: site.actions, readOnly: site.readOnly, receipts: receipts(s).map(quote),
     ...(site.id === "instacart" ? { totalCents: cartTotal(site, s) } : {}),
     ...(site.id === "chase" ? { balanceCents: balance(s) } : {}) }
 }

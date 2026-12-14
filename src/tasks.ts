@@ -38,7 +38,9 @@ const missions: Record<string,Mission> = {
 }
 
 export function taskFor(site: Site, run: string, state: Session) {
-  const mission = missions[site.id]
+  const mission: Mission = site.readOnly
+    ? { task:"Use search for read-only research.", done:s => !!s.query }
+    : missions[site.id]
   return {
     id:site.id, title:site.title, startPath:site.path + "?run=" + run,
     instruction:mission.task, requiresConfirmation:mission.confirm ?? false,

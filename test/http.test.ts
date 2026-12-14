@@ -54,6 +54,58 @@ test("all 17 services hold sign-in, approval, history and reset in their own run
   }
 }, 90000)
 
+test("read-only runs keep browsing and reject writes from forms, JSON and provider APIs, even after reset", async () => {
+  const run = "restricted"
+  const request = (path: string, data?: object | "DELETE") => fetch(server.origin + path,{
+    method:data === "DELETE" ? "DELETE" : data ? "POST" : "GET",
+    headers:{"content-type":"application/json","x-vibestack-namespace":run},
+    ...(typeof data === "object" ? {body:JSON.stringify(data)} : {})
+  })
+  const policy = (readOnlySites: string[]) => request("/api/policy",{readOnlySites})
+  for (const sites of [[],["x","missing"]]) expect((await policy(sites)).status).toBe(400)
+  await login("craigslist",run)
+  const version = (await read("craigslist",run)).version
+  expect((await policy(["craigslist","x"])).status).toBe(200)
+  const extra = await policy(["gmail","gcal","cloudflare"])
+  expect(await extra.json()).toEqual({version:1,run,readOnlySites:["craigslist","x","gmail","gcal","cloudflare"]})
+  const html = async (id:string) => (await request("/sites/" + id + "/")).text()
+  expect(await html("craigslist")).not.toMatch(/Post listing|Publish a listing|Compose/)
+  const form = await fetch(server.origin + "/sites/craigslist/?run=" + run,{
+    method:"POST",body:new URLSearchParams({version,operation:"post",text:"Listing"})
+  })
+  expect(form.status).toBe(403)
+  expect(await form.text()).toContain("read-only")
+  expect((await post("craigslist",run,{action:"search",q:"bicycle"})).status).toBe(200)
+  expect(await html("craigslist")).toContain("City bicycle")
+  await post("craigslist",run,{action:"selectItem",item:"bike"})
+  expect(await html("craigslist")).not.toMatch(/Reply to listing|Save<\/button>/)
+  await post("craigslist",run,{action:"readMessage",item:"m1"})
+  expect(await html("craigslist")).not.toContain("Your reply")
+  const before = await read("craigslist",run)
+  for (const action of ["post","compose","writeMessage","reply","save"]) {
+    expect((await post("craigslist",run,{action,text:"Hi"})).status).toBe(403)
+  }
+  expect(await read("craigslist",run)).toEqual(before)
+  const providers = await (await request("/api/providers")).json() as {routes:{methods:string[]}[]}
+  expect(providers.routes.flatMap(route => route.methods).every(method => method.startsWith("GET"))).toBe(true)
+  for (const id of ["gmail","x","gcal","cloudflare"]) await login(id,run)
+  const raw = Buffer.from("To: maya.chen@example.test\r\nSubject: Test\r\n\r\nHello").toString("base64url")
+  expect((await request("/gmail/v1/users/me/messages/send",{raw})).status).toBe(403)
+  expect((await request("/2/tweets",{text:"News"})).status).toBe(403)
+  expect((await request("/calendar/v3/calendars/primary/events/planning","DELETE")).status).toBe(403)
+  expect((await request("/client/v4/zones/lantern/dns_records",{type:"A",name:"app",content:"192.0.2.4"})).status).toBe(403)
+  expect((await request("/2/tweets/search/recent?query=lantern")).status).toBe(200)
+  for (const id of ["gmail","x","gcal","cloudflare"]) expect((await read(id,run)).history).toEqual([])
+  await post("craigslist",run,{},"reset")
+  await login("craigslist",run)
+  expect((await post("craigslist",run,{action:"post",text:"Listing"})).status).toBe(403)
+  for (const [site,scope] of [["craigslist","unrestricted"],["linkedin",run]]) {
+    await login(site,scope)
+    expect((await post(site,scope,{action:"post",text:"Listing"})).status).toBe(200)
+    expect((await read(site,scope)).history).toHaveLength(1)
+  }
+},30000)
+
 test("concurrent edits and stale pages cannot resurrect a reset session", async () => {
   await login("x","race")
   const version = (await read("x","race")).version

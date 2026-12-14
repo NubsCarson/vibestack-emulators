@@ -47,8 +47,12 @@ try {
     });
   }
   const output = { source: "gracefultechnology/grace", revision, path: source, views, feeds };
-  await writeFile(new URL("grace.json", import.meta.url), JSON.stringify(output, null, 2) + "\n");
-  await writeFile(new URL("LICENSE.grace", import.meta.url), read("LICENSE"));
+  const cache = join(process.cwd(), ".cache", "gtm");
+  await mkdir(cache, { recursive: true });
+  const candidate = await mkdtemp(join(cache, "grace-"));
+  await writeFile(join(candidate, "grace.json"), JSON.stringify(output, null, 2) + "\n");
+  await writeFile(join(candidate, "LICENSE.grace"), read("LICENSE"));
+  process.stdout.write(candidate + "\n");
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

@@ -23,7 +23,7 @@ export const documentPage = (title: string, run: string, content: string, id = "
   <body class="${id}"><header class="bar"><a href="/?run=${run}"><b>V</b> Vibestack</a><strong>Local simulation</strong><span>Synthetic data only · Nothing leaves this workspace</span><code>${run}</code></header>${content}</body></html>`
 
 // spec/index.md, "Story: Enter a simulation"
-export function directory(run: string) {
+export function directory(run: string, available = sites) {
   const teaser: Record<string,string> = {
     craigslist:"Find a listing, contact a seller or post an ad.",
     linkedin:"Search the feed, connect and message a colleague.",
@@ -48,9 +48,9 @@ export function directory(run: string) {
   <h1>Choose a simulation</h1><p>Share a run across browsers and APIs, or give each agent its own name.</p></div>
   <form class="run" action="/"><label>Run name<input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button></form></div>
   <nav class="directory-tools" aria-label="Developer tools"><a href="/registry?run=${run}">API servers and sources</a>
-    <a href="/api/tasks?run=${run}">Agent tasks</a><a href="/api/catalog">JSON catalog</a><a href="/api/upstream">Source index JSON</a></nav>
-  <nav class="cards" aria-label="Simulations">${sites.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}">
-    <span>${site.category}</span><h2>${site.title} <span aria-hidden="true">→</span></h2><p>${teaser[site.id]}</p>
+    <a href="/api/tasks?run=${run}">Agent tasks</a><a href="/api/catalog?run=${run}">JSON catalog</a><a href="/api/upstream">Source index JSON</a></nav>
+  <nav class="cards" aria-label="Simulations">${available.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}">
+    <span>${site.category}</span><h2>${site.title} <span aria-hidden="true">→</span></h2><p>${site.readOnly ? "Search and read only." : teaser[site.id]}</p>
     <small>${site.actions.length} actions</small></a>`).join("")}</nav></main>`)
 }
 
@@ -71,7 +71,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const exercise = `<details class="mission"><summary>${mission.completed ? "✓ Task completed" : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
   const flash = error ? `<p role="alert">${esc(error)}</p>` : ""
   const shell = (body: string) => documentPage(site.title, run, `<main>${flash}${body}${exercise}</main>`, site.id)
-  const heading = `<span class="eyebrow">${site.category} simulation</span><h1>${site.title}</h1>`
+  const heading = `<span class="eyebrow">${site.category} simulation${site.readOnly ? " · Read-only research" : ""}</span><h1>${site.title}</h1>`
   if (s.phase === "Guest") return shell(`<section class="login">${heading}<p>Practice with the demo account.</p><article><strong>Riley Park</strong><p>riley@example.test</p>${form("signIn","Sign in")}</article><p>No real password or personal details are needed.</p></section>`)
   if (s.phase === "Challenge") return shell(`<section class="login">${heading}<h2>Two-step verification</h2><p>Choose the response from your simulated device.</p>
     ${form("verify","Verify",`<fieldset><legend>Demo approval</legend><label><input type="radio" name="approved" value="true" checked> Approve sign-in</label><label><input type="radio" name="approved" value="false"> Deny sign-in</label></fieldset>`,"stack")}

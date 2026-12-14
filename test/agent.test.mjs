@@ -16,7 +16,11 @@ test("agent handoffs include named prompts and enforce read-only research in bot
     expect(mail.prompt).toContain(normal.data.sites[1].url);
     expect(mail.prompt).toContain("Ask the user for approval");
     const restricted = await websiteAgentCommand({ ...options, readOnlySites: ["craigslist"] });
-    expect(restricted.data.sites).toEqual(normal.data.sites);
+    expect(restricted.data.sites).toEqual([
+      { ...normal.data.sites[0], readOnly: true, actions: ["signIn", "verify", "signOut", "reset", "search", "selectItem", "messages", "readMessage"] },
+      normal.data.sites[1],
+    ]);
+    expect(await websiteAgentCommand(options)).toEqual(restricted);
     expect(restricted.data.tasks).toEqual([mail]);
     expect(restricted.data.readOnly).toMatchObject([{ id: "craigslist", url: listing.url }]);
     const [research] = restricted.data.readOnly;
@@ -46,6 +50,7 @@ test("an older catalog gives an actionable error before launching a browser", as
   try {
     const baseUrl = "http://127.0.0.1:" + server.address().port;
     await expect(websiteAgentCommand({ baseUrl })).rejects.toThrow(/\/api\/tasks.*restart/);
+    await expect(websiteAgentCommand({ baseUrl, readOnlySites: ["gmail"] })).rejects.toThrow(/read-only.*restart/);
     await expect(websiteAgentCommand({ baseUrl: "https://example.invalid" })).rejects.toThrow(/loopback/);
   } finally {
     server.close();
@@ -60,13 +65,18 @@ test("an agent only sees a local task and its browser result must match the isol
   try {
     const baseUrl = server.origin;
     const verified = await rehearseWebsiteTwins({
-      sites, baseUrl,
+      sites, baseUrl, readOnlySites: ["wikipedia"],
       async exercise(task) {
         expect(Object.keys(task).sort()).toEqual(["id", "query", "title", "url"]);
         const target = new URL(task.url);
         expect(target.origin).toBe(baseUrl);
         expect(target.pathname).toBe("/sites/wikipedia/");
         states.add(baseUrl + "/api/wikipedia/state" + target.search);
+        const edit = await fetch(baseUrl + "/api/wikipedia/actions" + target.search, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "editArticle", item: "solar", text: "New article" }),
+        });
+        expect(edit.status).toBe(403);
         const res = await fetch(baseUrl + "/api/wikipedia/actions" + target.search, {
           method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify({ action: "search", q: task.query }),
