@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog } from "./catalog.ts"
+import { taskFor } from "./tasks.ts"
 import { directory, page } from "./page.ts"
 import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 
@@ -67,6 +68,9 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(run) || url.searchParams.getAll("run").length > 1) throw new Refusal("Invalid run.")
       if (req.method === "GET") {
         if (path === "/health") return send(res, 200, { ok: true, version: 1 })
+        if (path === "/api/tasks") return send(res, 200, {
+          version:1, run, tasks:sites.map(site => taskFor(site,run,runs.read(site.id + ":" + run).state))
+        })
         if (path === "/api/upstream") return send(res, 200, upstream)
         if (path === "/api/catalog") return send(res, 200, catalog)
         if (path === "/styles.css") return send(res, 200, css, "text/css")

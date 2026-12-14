@@ -1,5 +1,10 @@
+import { readFileSync } from "node:fs"
+import { taskFor } from "./tasks.ts"
 import { sites, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
+
+const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
+  .map(markup => [markup.match(/data-quint="([^"]+)"/)![1], markup]))
 
 export function esc(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -20,7 +25,7 @@ const documentPage = (title: string, run: string, content: string, id = "directo
 export function directory(run: string) {
   return documentPage("Website directory", run, `<main><span class="eyebrow">Browser lab / 17 sites</span>
   <h1>Choose a simulation</h1><p>Use the demo account to try a task. Your browser and the API share this run.</p>
-  <form class="inline" action="/"><label>Run name <input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button><a href="/api/catalog">JSON catalog</a><a href="/api/upstream">Upstream sources</a></form>
+  <form class="inline" action="/"><label>Run name <input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button><a href="/api/catalog">JSON catalog</a><a href="/api/tasks?run=${run}">Agent tasks</a><a href="/api/upstream">Upstream sources</a></form>
   <nav class="cards" aria-label="Simulations">${sites.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}"><span>${site.category}</span><h2>${site.title} ↗</h2><p>${site.heading}</p></a>`).join("")}</nav></main>`)
 }
 
@@ -30,20 +35,17 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const url = site.path + "?run=" + run
   function form(action: string, label: string, fields = "", style = "inline") {
     if (!supports(action)) return ""
-    const story = ["signIn", "verify", "signOut", "reset"].includes(action) ? "Enter a simulation"
-      : ["search", "selectItem", "profile"].includes(action) ? "Find and select"
-      : ["messages", "readMessage", "reply", "compose", "writeMessage"].includes(action) ? "Exchange messages"
-      : ["review", "checkout", "addToCart", "removeFromCart"].includes(action) ? "Review and confirm"
-      : "Participate on a site"
-    const quint = story === "Participate on a site" ? "participate" : action
-    const binding = `data-story='spec/index.md, "Story: ${story}"' data-quint="${quint}"`
+    const template = buttons.get(action) ?? buttons.get("participate")!
+    const control = template.replace("{action}", action).replace("{label}", () => esc(label))
     return `<form method="post" action="${url}" class="${style}" ${style === "search" ? 'role="search"' : ""}>
       ${hidden("version",w.version)}${hidden("operation",action)}${fields}
-      <button type="submit" data-action="${action}" ${binding}>${esc(label)}</button></form>`
+      ${control}</form>`
   }
   const button = (action: string, label: string, item: string) => form(action, label, actionId(item))
+  const mission = taskFor(site, run, s)
+  const exercise = `<details class="mission"><summary>${mission.completed ? "✓ Task completed" : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
   const flash = error ? `<p role="alert">${esc(error)}</p>` : ""
-  const shell = (body: string) => documentPage(site.title, run, `<main>${flash}${body}</main>`, site.id)
+  const shell = (body: string) => documentPage(site.title, run, `<main>${flash}${body}${exercise}</main>`, site.id)
   const heading = `<span class="eyebrow">${site.category} simulation</span><h1>${site.title}</h1>`
   if (s.phase === "Guest") return shell(`<section class="login">${heading}<p>Practice with the demo account.</p><article><strong>Riley Park</strong><p>riley@example.test</p>${form("signIn","Sign in")}</article><p>No real password or personal details are needed.</p></section>`)
   if (s.phase === "Challenge") return shell(`<section class="login">${heading}<h2>Two-step verification</h2><p>Choose the response from your simulated device.</p>

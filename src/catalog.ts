@@ -13,6 +13,10 @@ const inbox = [
   row("m2", "Revised itinerary", "Sam Rivera", "I moved our book club to the garden room on Thursday at 10 am."),
   row("m3", "Farmers market", "Alex Morgan", "I can pick up the apples on the way. Anything else?")
 ]
+const mail = [
+  ...inbox, row("m4", "Your order is ready", "Harbor Market", "Pickup is available at the front desk until 5 pm."),
+  row("m5", "Quarterly planning", "Lantern Labs", "Please share your priorities for next quarter.")
+]
 const messaging = "messages readMessage reply compose writeMessage"
 const social = `${messaging} profile follow unfollow post comment like unlike save unsave`
 const media = "play pause"
@@ -104,10 +108,7 @@ export const sites: Site[] = [
     row("lantern", "lantern.test", "Active", "DNS · A · www · 192.0.2.12"),
     row("harbor", "harbor.test", "Active", "DNS · A · www · 192.0.2.21")
   ]),
-  site("gmail", "Gmail", "Productivity", "Inbox", "Search mail", `${messaging} archive star unstar profile`, [
-    ...inbox, row("m4", "Your order is ready", "Harbor Market", "Pickup is available at the front desk until 5 pm."),
-    row("m5", "Quarterly planning", "Lantern Labs", "Please share your priorities for next quarter.")
-  ], [...inbox,row("m4","Your order is ready","Harbor Market","Pickup is available at the front desk until 5 pm."),row("m5","Quarterly planning","Lantern Labs","Please share your priorities for next quarter.")]),
+  site("gmail", "Gmail", "Productivity", "Inbox", "Search mail", `${messaging} archive star unstar profile`, mail, mail),
   site("gcal", "Google Calendar", "Productivity", "December 2026", "Search calendar", "createEvent deleteEvent respond", [
     row("planning", "Planning meeting", "Maya Chen", "2026-12-14 09:00 · Design studio"),
     row("club", "Book club", "Sam Rivera", "2026-12-17 10:00 · Garden room"),

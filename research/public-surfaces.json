@@ -1,0 +1,332 @@
+{
+  "date": "2026-12-14",
+  "method": "Read-only Chrome visits in clean contexts. Observed element types and accessibility roles only. Authenticated workflows are synthetic. No signed-in DOM or private content was used.",
+  "sites": [
+    {
+      "id": "chase",
+      "url": "https://www.chase.com",
+      "httpStatus": 200,
+      "scope": "Public product page only. No accounts or payments accessed.",
+      "observed": [
+        "div[role=region]",
+        "a",
+        "header",
+        "button",
+        "main",
+        "footer[role=contentinfo]",
+        "ul[role=list]",
+        "li[role=listitem]",
+        "div[role=dialog]"
+      ]
+    },
+    {
+      "id": "cloudflare",
+      "url": "https://www.cloudflare.com",
+      "httpStatus": 200,
+      "scope": "Public product page only.",
+      "observed": [
+        "header",
+        "a",
+        "button",
+        "main",
+        "section",
+        "div[role=region]",
+        "nav",
+        "div[role=tablist]",
+        "button[role=tab]",
+        "div[role=tabpanel]",
+        "svg[role=img]",
+        "div[role=dialog]"
+      ]
+    },
+    {
+      "id": "craigslist",
+      "url": "https://sfbay.craigslist.org",
+      "httpStatus": 200,
+      "scope": "Public city directory and search.",
+      "observed": [
+        "header",
+        "a",
+        "button",
+        "input[type=text]"
+      ],
+      "searchControl": "input[type=text]"
+    },
+    {
+      "id": "facebook",
+      "url": "https://www.facebook.com",
+      "httpStatus": 200,
+      "scope": "Public sign-in page.",
+      "observed": [
+        "div[role=banner]",
+        "div[role=main]",
+        "form",
+        "input[type=text]",
+        "input[type=password]",
+        "div[role=button]",
+        "div[role=none]",
+        "a[role=link]",
+        "svg[role=img]",
+        "div[role=contentinfo]",
+        "div[role=list]",
+        "div[role=listitem]"
+      ]
+    },
+    {
+      "id": "gcal",
+      "url": "https://workspace.google.com/products/calendar/",
+      "httpStatus": 200,
+      "scope": "Public Workspace product page only.",
+      "observed": [
+        "header",
+        "a",
+        "button",
+        "main",
+        "section",
+        "div[role=list]",
+        "div[role=listitem]",
+        "a[role=option]",
+        "form",
+        "input[type=text]"
+      ]
+    },
+    {
+      "id": "gmail",
+      "url": "https://workspace.google.com/products/gmail/",
+      "httpStatus": 200,
+      "scope": "Public Workspace product page only.",
+      "observed": [
+        "header",
+        "a",
+        "button",
+        "main",
+        "section",
+        "div[role=list]",
+        "div[role=listitem]",
+        "a[role=option]",
+        "form",
+        "input[type=text]"
+      ]
+    },
+    {
+      "id": "google",
+      "url": "https://www.google.com",
+      "httpStatus": 200,
+      "scope": "Public search page.",
+      "observed": [
+        "div[role=navigation]",
+        "a",
+        "header[role=none]",
+        "a[role=button]",
+        "svg[role=img]",
+        "form[role=search]",
+        "textarea[role=combobox]",
+        "div[role=button]",
+        "input[role=button][type=submit]",
+        "div[role=contentinfo]"
+      ],
+      "searchControl": "textarea[role=combobox]"
+    },
+    {
+      "id": "instacart",
+      "url": "https://www.instacart.com",
+      "httpStatus": 200,
+      "scope": "Public store directory and search.",
+      "observed": [
+        "header",
+        "nav",
+        "button",
+        "a",
+        "form[role=search]",
+        "svg[role=img]",
+        "p[role=presentation]",
+        "input[type=text]",
+        "main",
+        "span[role=button]",
+        "section",
+        "div[role=region]",
+        "input[role=switch][type=checkbox]"
+      ],
+      "searchControl": "input[type=text]"
+    },
+    {
+      "id": "instagram",
+      "url": "https://www.instagram.com",
+      "httpStatus": 200,
+      "scope": "Public sign-in page.",
+      "observed": [
+        "div[role=banner]",
+        "i[role=img]",
+        "div[role=main]",
+        "form",
+        "input[type=text]",
+        "input[type=password]",
+        "div[role=button]",
+        "div[role=none]",
+        "a[role=link]",
+        "svg[role=img]",
+        "footer[role=contentinfo]",
+        "a",
+        "select"
+      ]
+    },
+    {
+      "id": "linkedin",
+      "url": "https://www.linkedin.com",
+      "httpStatus": 200,
+      "scope": "Public sign-in page and discovery links.",
+      "observed": [
+        "a",
+        "form",
+        "nav",
+        "svg[role=none]",
+        "main[role=main]",
+        "section",
+        "div[role=button]",
+        "button",
+        "header",
+        "li[role=presentation]"
+      ]
+    },
+    {
+      "id": "spotify",
+      "url": "https://open.spotify.com",
+      "httpStatus": 200,
+      "scope": "Public web player and search.",
+      "observed": [
+        "a",
+        "svg[role=img]",
+        "button",
+        "form[role=search]",
+        "input[role=combobox][type=search]",
+        "div[role=status]",
+        "nav",
+        "header",
+        "section",
+        "div[role=grid]",
+        "div[role=presentation]",
+        "div[role=row]",
+        "ul[role=list]",
+        "input[type=range]",
+        "aside",
+        "button[role=checkbox]",
+        "svg[role=presentation]",
+        "main",
+        "div[role=group]",
+        "div[role=listitem]",
+        "div[role=button]",
+        "div[role=div]",
+        "span[role=img]"
+      ],
+      "searchControl": "input[role=combobox][type=search]"
+    },
+    {
+      "id": "taskrabbit",
+      "url": "https://www.taskrabbit.com",
+      "httpStatus": 200,
+      "scope": "Public service search.",
+      "observed": [
+        "header",
+        "a",
+        "svg[role=img]",
+        "button",
+        "main",
+        "section",
+        "input[role=combobox][type=text]",
+        "span[role=img]",
+        "div[role=separator]",
+        "p[role=alert]",
+        "svg[role=presentation]"
+      ],
+      "searchControl": "input[role=combobox][type=text]"
+    },
+    {
+      "id": "tiktok",
+      "url": "https://www.tiktok.com",
+      "httpStatus": 200,
+      "scope": "Explore page and video controls.",
+      "observed": [
+        "button",
+        "div[role=button]",
+        "a"
+      ]
+    },
+    {
+      "id": "uber",
+      "url": "https://www.uber.com/us/en/ride/",
+      "httpStatus": 200,
+      "scope": "Public ride planner.",
+      "observed": [
+        "a",
+        "nav[role=navigation]",
+        "button",
+        "main",
+        "section",
+        "div[role=presentation]",
+        "input[role=combobox][type=text]",
+        "svg[role=button]",
+        "input[type=text]",
+        "span[role=status]",
+        "img[role=presentation]",
+        "div[role=group]",
+        "button[role=checkbox]",
+        "form",
+        "div[role=region]",
+        "nav",
+        "div[role=status]",
+        "div[role=dialog]"
+      ],
+      "searchControl": "input[role=combobox][type=text]"
+    },
+    {
+      "id": "wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Main_Page",
+      "httpStatus": 200,
+      "scope": "English main page.",
+      "observed": [
+        "a",
+        "header",
+        "nav",
+        "input[role=button][type=checkbox]",
+        "div[role=search]",
+        "form",
+        "input[type=radio]",
+        "div[role=region]",
+        "button",
+        "svg[role=img]",
+        "main",
+        "section",
+        "div[role=figure]",
+        "table[role=presentation]",
+        "div[role=heading]"
+      ]
+    },
+    {
+      "id": "x",
+      "url": "https://x.com",
+      "httpStatus": 403,
+      "scope": "Request refused. Workflow from help documentation.",
+      "observed": []
+    },
+    {
+      "id": "youtube",
+      "url": "https://www.youtube.com",
+      "httpStatus": 200,
+      "scope": "Public navigation and search.",
+      "observed": [
+        "ytd-masthead[role=banner]",
+        "button",
+        "a",
+        "span[role=text]",
+        "yt-searchbox[role=search]",
+        "form",
+        "input[role=combobox][type=text]",
+        "tp-yt-paper-tooltip[role=tooltip]",
+        "tp-yt-app-drawer[role=navigation]",
+        "ytd-mini-guide-renderer[role=navigation]",
+        "ytd-browse[role=main]"
+      ],
+      "searchControl": "input[role=combobox][type=text]"
+    }
+  ]
+}

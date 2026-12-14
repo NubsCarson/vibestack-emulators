@@ -15,6 +15,8 @@
         "src/catalog.ts",
         "src/server.ts",
         "src/page.ts",
+        "src/tasks.ts",
+        "src/buttons.html",
         "src/styles.css",
         "src/workspace.ts",
         "emulators/projects.json",
@@ -22,7 +24,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "1b991bb91048a18eaa17507f91f0b70b3d291b57baed7dda4b4cc1137edd51b7"
+      "contractHash": "45a896443e6ccdb47bf256b81487efef03a32bd60bae5e14477fa68dfc47510d"
     },
     {
       "service": "google",

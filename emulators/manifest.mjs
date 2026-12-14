@@ -17,7 +17,7 @@ const catalog = [
 const entries = [{
   service:"websites", kind:"http", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
-  files:["spec/index.md","src/cli.ts","src/catalog.ts","src/server.ts","src/page.ts","src/styles.css","src/workspace.ts","emulators/projects.json","emulators/upstream.json"]
+  files:["spec/index.md","src/cli.ts","src/catalog.ts","src/server.ts","src/page.ts","src/tasks.ts","src/buttons.html","src/styles.css","src/workspace.ts","emulators/projects.json","emulators/upstream.json"]
 }, ...catalog.map(([service,kind,baseUrlEnv,modules],index) => ({
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
   files:["emulators/providers.ts",...modules.map(id => "emulators/grace/" + id + ".ts")],

@@ -13,7 +13,8 @@
     "test:browser": "vitest run test/browser.test.ts",
     "upstream": "node emulators/catalog.mjs",
     "provider": "node emulators/providers.ts",
-    "manifest": "node emulators/manifest.mjs"
+    "manifest": "node emulators/manifest.mjs",
+    "bundle": "node qa/bundle.mjs"
   },
   "packageManager": "pnpm@10.24.0",
   "engines": {

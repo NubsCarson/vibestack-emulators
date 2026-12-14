@@ -4,8 +4,12 @@
 // spec/index.md, "Story: Participate on a site"
 // spec/index.md, "Story: Review and confirm"
 import { afterAll, beforeAll, expect, test } from "vitest"
+import { readFileSync } from "node:fs"
 import puppeteer, { type Browser, type Page } from "puppeteer-core"
 import { startTwins } from "../src/server.ts"
+
+type Observation = { id: string, observed: string[], searchControl?: string }
+const observations: { sites: Observation[] } = JSON.parse(readFileSync(new URL("../research/public-surfaces.json", import.meta.url), "utf8"))
 
 let browser: Browser
 let server: Awaited<ReturnType<typeof startTwins>>
@@ -57,6 +61,17 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(response.status).toBe(200)
       return response.json() as Promise<State>
     }
+    const verifyTask = async (completed: boolean) => {
+      const response = await fetch(server.origin + "/api/tasks?run=" + run)
+      expect(response.status).toBe(200)
+      const results = await response.json() as { run: string, tasks: { id: string, completed: boolean, instruction: string }[] }
+      expect(results.run).toBe(run)
+      expect(results.tasks).toHaveLength(17)
+      const task = results.tasks.find(t => t.id === id)
+      expect(task).toMatchObject({ completed, startPath:new URL(root).pathname + "?run=" + run })
+      expect(await page.$eval(".mission p",el => el.textContent)).toContain(task!.instruction)
+      expect(await page.$eval(".mission summary",el => el.textContent)).toBe(completed ? "✓ Task completed" : "Practice task")
+    }
     const body = () => page.$eval("main", el => el.innerText)
     const covered = new Set<string>()
     const fill = async (name: string, value: string) => {
@@ -93,6 +108,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     expect(link).toBeTruthy()
     await Promise.all([page.waitForNavigation({waitUntil:"load"}),link!.click()])
     expect(page.url()).toBe(root)
+    await verifyTask(false)
     expect(await page.$("input[type=password]")).toBeNull()
     expect((await step("Sign in","signIn")).phase).toBe("challenge")
     await page.click('input[value="false"]')
@@ -101,6 +117,12 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     await page.click('input[value="true"]')
     const active = await step("Verify","verify")
     expect(active.phase).toBe("active")
+    const observed = observations.sites.find(site => site.id === id)
+    expect(observed).toBeDefined()
+    if (observed?.searchControl) {
+      expect(observed.observed).toContain(observed.searchControl)
+      expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="q"]')).toBeTruthy()
+    }
     const supports = (a: string) => active.actions.includes(a)
     const search = async (q: string) => {
       await fill("q",q)
@@ -167,7 +189,9 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       await fill("text","docs")
       await step("Add record","addRecord")
       expect(await body()).toContain("192.0.2.42")
+      await verifyTask(true)
       await step("Delete record","deleteRecord")
+      await verifyTask(false)
       expect(await body()).not.toContain("192.0.2.42")
     }
     if (id === "gcal") {
@@ -202,9 +226,11 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(paid.receipts[0].total).toBe(cents)
       expect(paid.cart).toHaveLength(0)
       expect(await body()).toContain("Receipt #1")
+      await verifyTask(true)
       if (supports("cancelBooking")) {
         await step("Cancel booking","cancelBooking")
         expect(await body()).toContain("Booking cancelled")
+        await verifyTask(false)
       }
     }
     if (supports("messages")) {
@@ -230,11 +256,13 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(published.results[0].title).toBe("Community garden")
       expect(await body()).toContain("Join us this weekend!")
     }
+    if (!supports("review") && id !== "cloudflare") await verifyTask(true)
     expect((await step("Sign out","signOut")).phase).toBe("guest")
     await step("Sign in","signIn")
     await step("Verify","verify")
     const reset = await step("Reset run","reset")
     expect(reset).toMatchObject({phase:"guest",query:"",history:[],cart:[]})
+    await verifyTask(false)
     expect([...covered].sort()).toEqual(active.actions.toSorted())
     expect(problems, problems.join(", ")).toEqual([])
   } finally {

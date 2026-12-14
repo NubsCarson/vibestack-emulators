@@ -26,3 +26,9 @@ jobs:
       - run: pnpm check
       - run: pnpm exec vibestack qa run --changed
       - run: pnpm exec vibestack qa trace --json
+      - run: pnpm bundle
+      - uses: actions/upload-artifact@v6
+        with:
+          name: vibestack-websites
+          path: dist/vibestack-websites.tar.gz
+          if-no-files-found: error

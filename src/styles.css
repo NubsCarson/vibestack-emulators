@@ -101,3 +101,7 @@ article:nth-child(3n) .art { background:linear-gradient(-135deg,#8f4872,#db726a 
   .stack { min-width:0; }
   .stack > label { min-width:0; }
 }
+
+.mission { margin-top:1.5rem; color:#445369; }
+.mission summary { cursor:pointer; font-weight:600; }
+.mission p { margin-top:.75rem; max-width:64ch; }
