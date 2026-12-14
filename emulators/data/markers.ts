@@ -44,6 +44,13 @@ export const markers: readonly Marker[] = [
     values: [twilioAccount.sid + ":" + twilioAccount.authToken, twilioAccount.apiKey + ":" + twilioAccount.apiSecret] },
   bearer("telnyx", /^(?:GET|POST|PATCH) \/v2\//, "KEYSIMTELNYX_sim-telnyx-api-key"),
   bearer("blooio", /^(?:GET|POST|DELETE) \/v4\//, "sim-blooio-api-key"),
+  bearer("resend", /^(?:GET|POST|PATCH|DELETE) \//, "re_sim_resend_api_key"),
+  bearer("resend", /^POST \/emails(?:\/batch)?$/, "re_sim_resend_sending_key"),
+  bearer("sendgrid", /^(?:GET|POST|PATCH) \/v3\//, "SG.sim-sendgrid.sim-sendgrid-api-key"),
+  { service: "postmark", route: /^(?:GET|POST|PUT|DELETE) \//, name: "x-postmark-server-token", values: ["sim-postmark-server-token", "POSTMARK_API_TEST"] },
+  bearer("agentmail", /^(?:GET|POST|PATCH|DELETE) \/v0\//, "am_sim_agentmail_api_key"),
+  bearer("microsoft-graph", /^(?:GET|POST|PATCH|DELETE) \/v1\.0\//, "sim-graph-access-token"),
+  { service: "microsoft-graph", route: /^POST \/[^/]+\/oauth2\/v2\.0\/token$/, name: "client_secret", values: ["sim-graph-client-secret"] },
   { service: "apollo", route: /^(?:GET|POST) \/api\/v1\//, name: "x-api-key", values: ["sim-apollo-api-key"] },
 ]
 

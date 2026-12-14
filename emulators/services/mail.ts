@@ -1,0 +1,177 @@
+import { createHmac, randomUUID } from "node:crypto";
+import type { ServerResponse } from "node:http";
+import { asRecord, asString, escapeHtml, sendJson, type EmulatorContext, type ParsedRequest } from "vibestack/emulate";
+
+export interface Delivery {
+  readonly event: string;
+  readonly url: string;
+  readonly status: number;
+}
+
+export interface Hook {
+  readonly event: string;
+  readonly url: string;
+  readonly body: string;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+export interface MailState {
+  messages: unknown[];
+  deliveries: Delivery[];
+}
+
+const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const address = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
+
+export const now = () => new Date().toISOString();
+
+export const isEmail = (value: unknown): value is string => typeof value === "string" && address.test(value);
+
+export function mailbox(value: unknown): { name?: string; email: string } | undefined {
+  const text = asString(value)?.trim() ?? "";
+  const named = /^(?:"?([^"<]*?)"?\s*)?<([^<>]+)>$/.exec(text);
+  const email = named?.[2]?.trim() ?? text;
+  if (!isEmail(email)) return undefined;
+  const name = named?.[1]?.trim();
+  return name ? { name, email } : { email };
+}
+
+export function addressList(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return [];
+  const list = typeof value === "string" ? value.split(",").map((part) => part.trim()).filter(Boolean) : value;
+  return Array.isArray(list) && list.every((item) => typeof item === "string") ? list : undefined;
+}
+
+export function loopbackUrl(value: unknown): string | undefined {
+  const text = asString(value) ?? "";
+  if (!URL.canParse(text)) return undefined;
+  const url = new URL(text);
+  return ["http:", "https:"].includes(url.protocol) && loopback.has(url.hostname) && !url.username && !url.password ? url.href : undefined;
+}
+
+export const localRequest = (req: ParsedRequest) => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(req.headers.host ?? "");
+
+export const requestOrigin = (req: ParsedRequest) => `http://${req.headers.host ?? "127.0.0.1"}`;
+
+export function svixHeaders(secret: string, body: string): Record<string, string> {
+  const id = `msg_${randomUUID().replaceAll("-", "")}`;
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const signature = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
+  return { "svix-id": id, "svix-timestamp": timestamp, "svix-signature": `v1,${signature}` };
+}
+
+export async function dispatch(state: MailState, hooks: readonly Hook[]): Promise<Delivery[]> {
+  const results: Delivery[] = [];
+  for (const hook of hooks) {
+    let status = 0;
+    try {
+      const response = await fetch(hook.url, { method: "POST", redirect: "manual", body: hook.body,
+        headers: { "content-type": "application/json", ...hook.headers } });
+      status = response.status;
+      await response.body?.cancel();
+    } catch {
+      status = 0;
+    }
+    const delivery = { event: hook.event, url: hook.url, status };
+    state.deliveries.push(delivery);
+    if (state.deliveries.length > 500) state.deliveries.shift();
+    results.push(delivery);
+  }
+  return results;
+}
+
+export async function mailControl<S extends MailState>(
+  req: ParsedRequest,
+  res: ServerResponse,
+  ctx: EmulatorContext<S>,
+  emit: (state: S, id: string, event: string) => Hook[] | string,
+): Promise<boolean> {
+  const state = ctx.getState();
+  if (req.method === "GET" && req.pathname === "/__control/messages") {
+    sendJson(res, 200, { ok: true, namespace: ctx.namespace, messages: state.messages });
+    return true;
+  }
+  if (req.method !== "POST" || req.pathname !== "/__control/events") return false;
+  const body = asRecord(req.body);
+  const hooks = emit(state, asString(body?.id) ?? "", asString(body?.event) ?? "");
+  if (typeof hooks === "string") {
+    sendJson(res, 400, { ok: false, error: hooks });
+    return true;
+  }
+  sendJson(res, 200, { ok: true, deliveries: await dispatch(state, hooks) });
+  return true;
+}
+
+type Node = string | { readonly variable: string; readonly raw: boolean } | Block;
+interface Block {
+  readonly block: string;
+  readonly name: string;
+  readonly body: Node[];
+  readonly alternate: Node[];
+}
+
+const tag = /\{\{\{\s*([\w.@]+)\s*\}\}\}|\{\{([#^/]?)\s*(else|[\w.@]+)(?:\s+([\w.@]+))?\s*\}\}/g;
+
+function parse(source: string): Node[] {
+  const root: Node[] = [];
+  const stack: { block: Block; target: Node[] }[] = [];
+  let target = root;
+  let last = 0;
+  for (const match of source.matchAll(tag)) {
+    if (match.index > last) target.push(source.slice(last, match.index));
+    last = match.index + match[0].length;
+    const [, triple, sigil, word = "", argument] = match;
+    if (triple) target.push({ variable: triple, raw: true });
+    else if (sigil === "/") target = stack.pop()?.target ?? root;
+    else if (sigil === "#" || sigil === "^") {
+      const helper = sigil === "#" && argument && ["if", "unless", "each", "with"].includes(word);
+      const block: Block = { block: sigil === "^" ? "inverted" : helper ? word : "section", name: helper ? argument : word, body: [], alternate: [] };
+      target.push(block);
+      stack.push({ block, target });
+      target = block.body;
+    } else if (word === "else" && stack.length > 0) target = stack.at(-1)?.block.alternate ?? target;
+    else target.push({ variable: word, raw: false });
+  }
+  if (last < source.length) target.push(source.slice(last));
+  return root;
+}
+
+function lookup(scopes: readonly unknown[], path: string): unknown {
+  if (path === "this" || path === ".") return scopes[0];
+  const keys = path.replace(/^this\./, "").split(".");
+  const first = keys[0] ?? "";
+  const scope = path.startsWith("this.") ? scopes[0] : scopes.find((item) => asRecord(item) && Object.hasOwn(asRecord(item) ?? {}, first));
+  return keys.reduce<unknown>((value, key) => (asRecord(value) && Object.hasOwn(asRecord(value) ?? {}, key) ? asRecord(value)?.[key] : undefined), scope);
+}
+
+const truthy = (value: unknown) => Boolean(value) && !(Array.isArray(value) && value.length === 0);
+
+function evaluate(nodes: readonly Node[], scopes: readonly unknown[], escape: boolean): string {
+  return nodes.map((node) => {
+    if (typeof node === "string") return node;
+    if ("variable" in node) {
+      const value = lookup(scopes, node.variable);
+      const text = value === undefined || value === null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value as string | number | boolean);
+      return escape && !node.raw ? escapeHtml(text) : text;
+    }
+    const value = lookup(scopes, node.name);
+    const run = (body: readonly Node[], scope?: unknown) => evaluate(body, scope === undefined ? scopes : [scope, ...scopes], escape);
+    switch (node.block) {
+      case "if": return run(truthy(value) ? node.body : node.alternate);
+      case "unless": return run(truthy(value) ? node.alternate : node.body);
+      case "inverted": return truthy(value) ? "" : run(node.body);
+      case "with": return truthy(value) ? run(node.body, value) : run(node.alternate);
+      default:
+        if (Array.isArray(value)) return value.length > 0 ? value.map((item) => run(node.body, item)).join("") : run(node.alternate);
+        if (node.block === "each") return run(node.alternate);
+        return truthy(value) ? run(node.body, asRecord(value) ? value : undefined) : run(node.alternate);
+    }
+  }).join("");
+}
+
+export const render = (template: string, data: unknown, escape: boolean) => evaluate(parse(template), [data ?? {}], escape);
+
+export const textOf = (html: string) => html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, " ")
+  .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+  .replace(/\s+/g, " ").trim();

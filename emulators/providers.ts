@@ -17,7 +17,13 @@ import { createOpenFdaEmulator, createRxNavEmulator } from "./services/drugs.ts"
 import { createVectorTileEmulator } from "./services/vector-tiles.ts"
 import { createTwilioEmulator } from "./services/twilio.ts"
 import { createTelnyxEmulator } from "./services/telnyx.ts"
-import { createBlooioEmulator } from "./services/blooio.ts"
+import { createBlooioEmulator } from "./services/blooio.ts",
+import { createResendEmulator } from "./services/resend.ts"
+import { createSendGridEmulator } from "./services/sendgrid.ts"
+import { createPostmarkEmulator } from "./services/postmark.ts"
+import { createAgentMailEmulator } from "./services/agentmail.ts"
+import { createMicrosoftGraphEmulator } from "./services/microsoft-graph.ts"
+import { createMailAutoconfigEmulator } from "./services/mail-autoconfig.ts"
 
 export const providers = {
   ...dataProviders,
@@ -40,7 +46,13 @@ export const providers = {
   openfreemap: createVectorTileEmulator,
   twilio: createTwilioEmulator,
   telnyx: createTelnyxEmulator,
-  blooio: createBlooioEmulator
+  blooio: createBlooioEmulator,
+  resend: createResendEmulator,
+  sendgrid: createSendGridEmulator,
+  postmark: createPostmarkEmulator,
+  agentmail: createAgentMailEmulator,
+  "microsoft-graph": createMicrosoftGraphEmulator,
+  "mail-autoconfig": createMailAutoconfigEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

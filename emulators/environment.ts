@@ -19,6 +19,7 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   openfreemap:{ MAP_STYLE_URL:"/styles/liberty", OPENMAPTILES_TILEJSON_URL:"/planet" },
   telnyx:{ TELNYX_BASE_URL:"/v2" },
   blooio:{ BLOOIO_BASE_URL:"/v4" },
+  "microsoft-graph":{ MICROSOFT_GRAPH_API_URL:"/v1.0", MICROSOFT_AUTHORITY_URL:"/common" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"

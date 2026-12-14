@@ -8,6 +8,10 @@ import { socialExamples } from "./gtm/api/social-fixtures.ts"
 import { telnyxPublicKey } from "./services/telnyx.ts"
 import { blooioSigningSecret } from "./services/blooio.ts"
 import { verifyTestCode } from "./services/twilio.ts"
+import { resendSigningSecret } from "./services/resend.ts"
+import { sendgridPublicKey } from "./services/sendgrid.ts"
+import { graphClients, graphTenantId } from "./services/microsoft-graph.ts"
+import { autoconfigServers } from "./services/mail-autoconfig.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
@@ -46,6 +50,14 @@ const gtm = [
 const files = name => readdirSync(resolve(root,"emulators",name),{recursive:true,withFileTypes:true})
   .filter(entry => entry.isFile())
   .map(entry => relative(root, resolve(entry.parentPath,entry.name)).split(sep).join("/")).sort()
+const mail = [
+  ["resend","RESEND_BASE_URL",4350,["resend","mail",shared],"POST /emails (Idempotency-Key), POST /emails/batch (x-batch-validation strict or permissive), GET /emails/{id}, /domains (list, create, get, POST /domains/{id}/verify) and /webhooks (create, list, get, delete; loopback endpoints only). The from domain must be verified: example.com is seeded and resend.dev is always allowed. Recipients delivered@, bounced@, complained@ and suppressed@resend.dev drive email.* webhooks signed with svix-id, svix-timestamp and svix-signature using signing secret " + resendSigningSecret + ". GET /__control/messages lists sent emails; POST /__control/events {id,event} emits another email.* event."],
+  ["sendgrid","SENDGRID_BASE_URL",4351,["sendgrid","mail"],"POST /v3/mail/send answers 202 with X-Message-Id (personalizations, content, categories, custom_args, mail_settings.sandbox_mode, dynamic template_id with dynamic_template_data). POST /v3/templates, GET /v3/templates/{id} and POST /v3/templates/{id}/versions. Event Webhook through GET|PATCH /v3/user/webhooks/event/settings (loopback url) and /v3/user/webhooks/event/settings/signed, signed with ECDSA P-256 public key " + sendgridPublicKey + ". Recipients named bounce@ bounce and are suppressed (later sends are dropped); spamreport@ also report spam. GET /__control/messages; POST /__control/events {id,event}. Set the client baseUrl to SENDGRID_BASE_URL."],
+  ["postmark","POSTMARK_BASE_URL",4352,["postmark","mail"],"POST /email, /email/batch, /email/withTemplate and /email/batchWithTemplates; /templates (create, list, get by id or alias); /webhooks (create, list, get, edit, delete; loopback Url with HttpAuth and HttpHeaders). Errors carry ErrorCode and Message. Delivery webhooks follow each send; hardbounce@, softbounce@ and bademailaddress@bounce-testing.postmarkapp.com bounce, and a hard bounce makes the recipient inactive (ErrorCode 406). POSTMARK_API_TEST validates without sending. GET /__control/messages; POST /__control/events {id,event} with Open, Click or SpamComplaint."],
+  ["agentmail","AGENTMAIL_BASE_URL",4353,["agentmail","mail"],"AgentMail v0: POST|GET /v0/inboxes, GET|DELETE /v0/inboxes/{inbox_id}, POST .../messages/send, GET .../messages, GET|PATCH .../messages/{message_id}, POST .../messages/{message_id}/reply, GET .../threads and .../threads/{thread_id} with limit and page_token. Mail between inboxes in one namespace arrives with labels received and unread. GET /__control/messages; POST /__control/messages {inbox_id,from,subject,text|html} delivers an outside message. Pass AGENTMAIL_BASE_URL as the SDK baseUrl."],
+  ["microsoft-graph","MICROSOFT_GRAPH_BASE_URL",4354,["microsoft-graph","mail"],"Local tenant " + graphTenantId + " (or common, organizations): /{tenant}/oauth2/v2.0/authorize (consent page, loopback redirect_uri, PKCE S256 or plain, response_mode query, fragment or form_post), POST /{tenant}/oauth2/v2.0/token (authorization_code, refresh_token with offline_access), /{tenant}/v2.0/.well-known/openid-configuration and /{tenant}/discovery/v2.0/keys. Public client " + graphClients.public + "; confidential client " + graphClients.confidential + ". Graph v1.0 for Avery Quinn: GET /me, GET /me/messages ($top, $skip, $select, $count, $orderby, $filter with eq, ne, gt, ge, lt, le, contains, startswith, endswith joined by and), GET|PATCH|DELETE /me/messages/{id}, POST /me/sendMail, /me/mailFolders[/{id}[/messages]], GET|POST /me/events and GET|DELETE /me/events/{id}. POST /__control/messages {from,subject,text|html} delivers to the inbox."],
+  ["mail-autoconfig","MAIL_AUTOCONFIG_BASE_URL",4355,["mail-autoconfig","mail"],"Thunderbird autoconfig: GET /.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=, /mail/config-v1.1.xml?emailaddress= and ISPDB /v1.1/{domain} for reserved example domains (example.com, example.net, example.org, *.example, *.test). Describes IMAP " + autoconfigServers.host + ":" + autoconfigServers.imap + " and SMTP " + autoconfigServers.host + ":" + autoconfigServers.smtp + " (plain, password-cleartext); those servers are not provided."]
+]
 const fixtureServer = "emulators/data/fixture-server.ts"
 const gtmFiles = [fixtureServer,...files("gtm")]
 const platformFiles = files("platform")
@@ -93,6 +105,10 @@ const entries = [{
   service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"webhooks",...modules].map(id => "emulators/services/" + id + ".ts")],
   notes:[...notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...mail.map(([service,baseUrlEnv,port,modules,notes]) => ({
+  service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...modules.map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts slack",files:[...providerFiles,fixtureServer,...files("data/slack")],
