@@ -95,14 +95,19 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       ownerServices: {key:string,startCommand:string}[]
     }
     expect(launch.baseUrlAliases).toEqual({
+      jev:["TYPESAFE_API_BASE_URL"],
       "google-places":["GOOGLE_PLACES_API_URL"],"connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
       google:["VITE_GOOGLE_API_BASE_URL"],grocery:["INSTACART_BASE_URL"]
     })
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(30)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(31)
     expect(launch.services.find(row => row.service === "network")?.baseUrlEnv).toBe("MOCK_SERVICES_URL")
+    expect(launch.baseUrlPaths.jev).toEqual({
+      CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",CLOUDFLARE_AI_BASE_URL:"/client/v4"
+    })
+    expect(registry).toContain("node emulators/providers.ts jev --json")
     expect(launch.baseUrlPaths.network.OBSERVATORY_TILE_URL).toBe("/tiles/{z}/{x}/{y}.png")
     expect(registry).toContain("node emulators/providers.ts network --json")
     for (const [name,path] of Object.entries(launch.baseUrlPaths.network)) {

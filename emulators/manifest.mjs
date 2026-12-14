@@ -44,7 +44,11 @@ const entries = [{
   notes:service === "google-places"
     ? "Grace. POST /v1/places:searchText and GET /v1/places/{id} use the fields from packages/concierge/src/providers/places.egress.vibe and providerHttp.ts. Use demo-only and X-Goog-FieldMask."
     : "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace."
-})), ...Object.entries(slopServices).map(([service,baseUrlEnv],index) => ({
+})), {
+  service:"jev",kind:"llm",baseUrlEnv:"TYPESAFE_BASE_URL",port:4328,healthPath:"/__control/state",
+  startCommand:"node emulators/providers.ts jev",files:[...providerFiles,fixtureServer,...files("data/decision")],
+  notes:"Alpha and Eliza decision fixtures. POST /v1/systemone or the Clef path under /client/v4. Local script only."
+}, ...Object.entries(slopServices).map(([service,baseUrlEnv],index) => ({
   service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,
   healthPath:"/__control/state",files:slopFiles,startCommand:"node emulators/slop/serve.mjs --service " + service,
   notes:"Synthetic SlopDotCash fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace."
