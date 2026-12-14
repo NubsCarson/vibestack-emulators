@@ -72,7 +72,8 @@ const entries = [{
 })), ...gtm.map(([service,baseUrlEnv,port]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/health",files:gtmFiles,
   startCommand:"node emulators/gtm/service.ts " + service,
-  notes:"Go-to-market loopback simulation. Start with pnpm gtm:provider " + service + ". Restart to clear state."
+  notes:["Go-to-market loopback simulation. Start with pnpm gtm:provider " + service + ". Restart to clear state.",
+    ...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 }))].map(entry => ({...entry, provider:"vibestack-custom", status:"unverified", contractHash:computeContractHash(root,entry.files)}))
 const file = new URL("./manifest.json", import.meta.url)
 const output = JSON.stringify({version:1,entries}, null, 2) + "\n"

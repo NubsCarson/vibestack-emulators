@@ -2,6 +2,9 @@ import { Schema as S } from "effect";
 
 export const searchPath = "/api/v1/mixed_people/api_search";
 export const matchPath = "/api/v1/people/match";
+export const bulkMatchPath = "/api/v1/people/bulk_match";
+export const enrichPath = "/api/v1/organizations/enrich";
+export const apolloApiKey = "sim-apollo-api-key";
 export const personIdSchema = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/));
 const domainPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 export const domainSchema = S.String.check(S.isMaxLength(253), S.isPattern(domainPattern));
@@ -51,6 +54,33 @@ export function apolloFilters(query: unknown) {
   }
   if (criteria.q_keywords && !safeTerm(criteria.q_keywords)) throw invalid();
   return { ...criteria, page, per_page };
+}
+
+const flag = S.Union([S.Boolean, S.Literals(["true", "false"])]);
+const person = S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(100));
+export const matchDetail = S.Struct({
+  id: S.optionalKey(personIdSchema),
+  email: S.optionalKey(S.String.check(S.isMaxLength(254), S.isPattern(/^[^\s@]+@(?:[a-z\d-]+\.)+[a-z]{2,63}$/i))),
+  hashed_email: S.optionalKey(S.String.check(S.isPattern(/^(?:[a-f\d]{32}|[a-f\d]{64})$/i))),
+  first_name: S.optionalKey(person), last_name: S.optionalKey(person), name: S.optionalKey(person.check(S.isMaxLength(200))),
+  organization_name: S.optionalKey(term), domain: S.optionalKey(domainSchema),
+  linkedin_url: S.optionalKey(S.String.check(S.isMaxLength(200),
+    S.isPattern(/^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[\w-]{3,100}\/?$/i))),
+});
+export const matchOptions = S.Struct({
+  reveal_personal_emails: S.optionalKey(flag), reveal_phone_number: S.optionalKey(flag),
+  run_waterfall_email: S.optionalKey(flag), run_waterfall_phone: S.optionalKey(flag), poll_only: S.optionalKey(flag),
+  webhook_url: S.optionalKey(S.String.check(S.isMaxLength(2048), S.isPattern(/^https:\/\/[^\s/?#]+\.[^\s]+$/))),
+});
+export type MatchDetail = typeof matchDetail.Type;
+
+export function apolloDetail(input: unknown): MatchDetail {
+  const decoded = S.decodeUnknownOption(matchDetail, { onExcessProperty: "error" })(input);
+  if (decoded._tag === "None") throw invalid();
+  const { id, first_name, last_name, name, organization_name } = decoded.value;
+  if ((id !== undefined && !validApolloId(id)) ||
+    [first_name, last_name, name, organization_name].some(value => value !== undefined && !safeTerm(value))) throw invalid();
+  return decoded.value;
 }
 
 export function searchQuery(input: ReturnType<typeof apolloFilters>) {
