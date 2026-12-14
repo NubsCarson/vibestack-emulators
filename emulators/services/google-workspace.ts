@@ -1,0 +1,882 @@
+import { createHash } from "node:crypto";
+import type { ServerResponse } from "node:http";
+import {
+  asBoolean,
+  asNumber,
+  asRecord,
+  asString,
+  CORS_HEADERS,
+  paginateSlice,
+  sendBytes,
+  sendJson,
+  type ParsedRequest,
+} from "vibestack/emulate";
+
+export interface DrivePermission {
+  readonly id: string;
+  readonly type: string;
+  role: string;
+  readonly emailAddress?: string;
+  readonly domain?: string;
+  readonly allowFileDiscovery?: boolean;
+  readonly displayName?: string;
+}
+
+export interface DriveFile {
+  readonly id: string;
+  name: string;
+  mimeType: string;
+  parents: string[];
+  description?: string;
+  starred: boolean;
+  trashed: boolean;
+  explicitlyTrashed: boolean;
+  properties: Record<string, string>;
+  appProperties: Record<string, string>;
+  readonly createdTime: string;
+  modifiedTime: string;
+  version: number;
+  content?: string;
+  originalFilename?: string;
+  permissions: DrivePermission[];
+}
+
+export interface DriveUpload {
+  readonly metadata: Record<string, unknown>;
+  readonly fileId?: string;
+  readonly mimeType?: string;
+  readonly fields?: string;
+  received: string;
+}
+
+export interface Contact {
+  readonly resourceName: string;
+  readonly givenName: string;
+  readonly familyName: string;
+  readonly emails: readonly string[];
+  readonly phones: readonly string[];
+  readonly organization?: string;
+  readonly title?: string;
+  readonly updateTime: string;
+}
+
+export interface MeetSpace {
+  readonly name: string;
+  readonly meetingCode: string;
+  accessType: string;
+  entryPointAccess: string;
+  activeConference?: string;
+}
+
+export interface ConferenceRecord {
+  readonly name: string;
+  readonly space: string;
+  readonly startTime: string;
+  endTime?: string;
+  readonly expireTime: string;
+}
+
+export interface GoogleWorkspaceState {
+  seq: number;
+  files: Record<string, DriveFile>;
+  uploads: Record<string, DriveUpload>;
+  contacts: Contact[];
+  otherContacts: Contact[];
+  spaces: Record<string, MeetSpace>;
+  records: Record<string, ConferenceRecord>;
+}
+
+interface Owner {
+  readonly email: string;
+  readonly name: string;
+  readonly workspace: GoogleWorkspaceState;
+}
+
+type Bearer = (req: ParsedRequest, res: ServerResponse) => { readonly scope: string } | undefined;
+
+const ROOT = "0AEmuRootFolderUk9PVA";
+const FOLDER = "application/vnd.google-apps.folder";
+const SCOPE = "https://www.googleapis.com/auth/";
+const DRIVE_READ = ["drive", "drive.readonly", "drive.file", "drive.metadata", "drive.metadata.readonly", "drive.appdata"];
+const DRIVE_WRITE = ["drive", "drive.file", "drive.appdata"];
+const FILE_FIELDS = ["kind", "id", "name", "mimeType", "description", "starred", "trashed", "explicitlyTrashed", "parents", "properties",
+  "appProperties", "spaces", "version", "webContentLink", "webViewLink", "iconLink", "hasThumbnail", "thumbnailVersion", "viewedByMe",
+  "createdTime", "modifiedTime", "modifiedByMeTime", "modifiedByMe", "owners", "lastModifyingUser", "shared", "ownedByMe", "capabilities",
+  "viewersCanCopyContent", "copyRequiresWriterPermission", "writersCanShare", "permissions", "permissionIds", "originalFilename",
+  "fullFileExtension", "fileExtension", "md5Checksum", "sha1Checksum", "sha256Checksum", "size", "quotaBytesUsed", "headRevisionId",
+  "isAppAuthorized", "resourceKey", "driveId", "teamDriveId"];
+const PERSON_FIELDS = ["addresses", "ageRanges", "biographies", "birthdays", "calendarUrls", "clientData", "coverPhotos", "emailAddresses",
+  "events", "externalIds", "genders", "imClients", "interests", "locales", "locations", "memberships", "metadata", "miscKeywords", "names",
+  "nicknames", "occupations", "organizations", "phoneNumbers", "photos", "relations", "sipAddresses", "skills", "urls", "userDefined"];
+const OTHER_FIELDS = ["emailAddresses", "metadata", "names", "phoneNumbers", "photos"];
+const ROLES = ["owner", "organizer", "fileOrganizer", "writer", "commenter", "reader"];
+const PERMISSION_TYPES = ["user", "group", "domain", "anyone"];
+
+const stamp = (n: number) => new Date(Date.UTC(2026, 0, 5, 9) + n * 3_600_000).toISOString();
+const md5 = (data: Buffer) => createHash("md5").update(data).digest("hex");
+const idOf = (seed: string, length = 33) => `1${createHash("sha256").update(seed).digest("base64url").replace(/[-_]/g, "x").slice(0, length - 1)}`;
+const numericId = (seed: string) => BigInt(`0x${createHash("sha256").update(seed).digest("hex").slice(0, 15)}`).toString().padStart(20, "0");
+
+function seedFile(id: string, name: string, mimeType: string, parent: string, n: number, extra: Partial<DriveFile> = {}): DriveFile {
+  return { id, name, mimeType, parents: parent ? [parent] : [], starred: false, trashed: false, explicitlyTrashed: false, properties: {},
+    appProperties: {}, createdTime: stamp(n), modifiedTime: stamp(n + 1), version: 1, permissions: [], ...extra };
+}
+
+function person(id: string, givenName: string, familyName: string, emails: string[], phones: string[], n: number, organization?: string, title?: string): Contact {
+  return { resourceName: id, givenName, familyName, emails, phones, updateTime: stamp(n), ...(organization ? { organization } : {}), ...(title ? { title } : {}) };
+}
+
+export function createWorkspaceState(): GoogleWorkspaceState {
+  const projects = "1EmuProjectsFolder0000000000000A";
+  const files = [
+    seedFile(ROOT, "My Drive", FOLDER, "", 0),
+    seedFile(projects, "Projects", FOLDER, ROOT, 1),
+    seedFile("1EmuQuarterlyPlanDoc000000000000B", "Quarterly plan", "application/vnd.google-apps.document", projects, 2, { starred: true }),
+    seedFile("1EmuBudgetSheet00000000000000000C", "Budget 2026", "application/vnd.google-apps.spreadsheet", projects, 3),
+    seedFile("1EmuMeetingNotesText000000000000D", "meeting-notes.txt", "text/plain", ROOT, 4,
+      { content: Buffer.from("Agenda: launch checklist, hiring plan, offsite venue.\n").toString("base64"), originalFilename: "meeting-notes.txt" }),
+    seedFile("1EmuOldDraftText0000000000000000E", "old-draft.txt", "text/plain", ROOT, 5,
+      { content: Buffer.from("Superseded draft.\n").toString("base64"), trashed: true, explicitlyTrashed: true }),
+  ];
+  const records = {
+    rec_emu_weekly_sync: { name: "conferenceRecords/rec_emu_weekly_sync", space: "spaces/emuTeamRoom01", startTime: stamp(30), endTime: stamp(31), expireTime: stamp(30 + 24 * 30) },
+  };
+  return {
+    seq: 0,
+    files: Object.fromEntries(files.map((f) => [f.id, f])),
+    uploads: {},
+    contacts: [
+      person("people/c1001", "Jordan", "Alvarez", ["jordan.alvarez@example.test"], ["+1 555-0101"], 10, "Northwind Labs", "Product lead"),
+      person("people/c1002", "Priya", "Raman", ["priya@example.test", "p.raman@example.com"], ["+1 555-0102"], 11, "Harbor Analytics", "Data scientist"),
+      person("people/c1003", "Marcus", "Bell", ["marcus.bell@example.test"], [], 12, "Northwind Labs", "Engineer"),
+      person("people/c1004", "Elena", "Petrova", ["elena.p@example.com"], ["+44 20 7946 0003"], 13),
+      person("people/c1005", "Sam", "Okafor", ["sam.okafor@example.test"], ["+1 555-0105"], 14, "Bluebird Studio", "Designer"),
+    ],
+    otherContacts: [
+      person("otherContacts/c2001", "Dana", "Whitfield", ["dana.whitfield@example.com"], [], 20),
+      person("otherContacts/c2002", "", "", ["billing@example.test"], [], 21),
+      person("otherContacts/c2003", "Jordan", "Kim", ["jkim@example.com"], ["+1 555-0201"], 22),
+    ],
+    spaces: { emuTeamRoom01: { name: "spaces/emuTeamRoom01", meetingCode: "abc-mnop-xyz", accessType: "TRUSTED", entryPointAccess: "ALL" } },
+    records,
+  };
+}
+
+function googleError(res: ServerResponse, code: number, message: string, reason: string, location?: string) {
+  sendJson(res, code, { error: { code, message, errors: [{ message, domain: "global", reason, ...(location ? { location, locationType: "parameter" } : {}) }] } });
+  return true;
+}
+
+function rpcError(res: ServerResponse, code: number, status: string, message: string) {
+  sendJson(res, code, { error: { code, message, status } });
+  return true;
+}
+
+function allowed(req: ParsedRequest, res: ServerResponse, bearer: Bearer, alias: string, scopes: readonly string[], rpc: boolean) {
+  const token = bearer(req, res);
+  if (!token) return false;
+  const granted = token.scope.split(/\s+/);
+  if (granted.includes(alias) || scopes.some((s) => granted.includes(SCOPE + s))) return true;
+  const message = "Request had insufficient authentication scopes.";
+  sendJson(res, 403, { error: { code: 403, message, status: "PERMISSION_DENIED",
+    ...(rpc ? {} : { errors: [{ message: "Insufficient Permission", domain: "global", reason: "insufficientPermissions" }] }),
+    details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT", domain: "googleapis.com" }] } });
+  return false;
+}
+
+type Mask = Map<string, Mask | true>;
+
+function parseMask(raw: string): Mask | undefined {
+  const text = raw.replace(/\s+/g, "");
+  let at = 0;
+  const group = (depth: number): Mask | undefined => {
+    const mask: Mask = new Map();
+    while (at < text.length) {
+      const name = /^[\w*]+/.exec(text.slice(at))?.[0];
+      if (!name) return undefined;
+      at += name.length;
+      let child: Mask | true = true;
+      if (text[at] === "(") {
+        at += 1;
+        const inner = group(depth + 1);
+        if (!inner || text[at] !== ")") return undefined;
+        at += 1;
+        child = inner;
+      } else if (text[at] === "/") {
+        at += 1;
+        const inner = group(depth + 1);
+        if (!inner) return undefined;
+        child = inner;
+      }
+      mask.set(name, child);
+      if (text[at] === ",") at += 1;
+      else if (text[at] === ")" && depth > 0) return mask;
+      else if (at < text.length) return undefined;
+    }
+    return mask;
+  };
+  return group(0);
+}
+
+function project(value: unknown, mask: Mask | true): unknown {
+  if (mask === true || mask.has("*")) return value;
+  if (Array.isArray(value)) return value.map((item) => project(item, mask));
+  const record = asRecord(value);
+  if (!record) return value;
+  return Object.fromEntries([...mask].filter(([key]) => record[key] !== undefined).map(([key, sub]) => [key, project(record[key], sub)]));
+}
+
+function maskProblem(mask: Mask, list: boolean): string | undefined {
+  for (const [key, sub] of mask) {
+    if (list && !["kind", "nextPageToken", "incompleteSearch", "files", "*"].includes(key)) return key;
+    if (!list && !FILE_FIELDS.includes(key) && key !== "*") return key;
+    if (list && key === "files" && sub !== true) {
+      const inner = maskProblem(sub, false);
+      if (inner) return `files(${inner})`;
+    }
+  }
+  return undefined;
+}
+
+type Token = { readonly kind: "string" | "word" | "op" | "paren"; readonly value: string };
+
+function lex(q: string): Token[] | undefined {
+  const tokens: Token[] = [];
+  for (let at = 0; at < q.length;) {
+    const rest = q.slice(at);
+    const space = /^\s+/.exec(rest);
+    const string = /^'((?:\\.|[^'\\])*)'/.exec(rest);
+    const op = /^(?:!=|<=|>=|=|<|>)/.exec(rest);
+    const word = /^[\w.]+/.exec(rest);
+    if (space) at += space[0].length;
+    else if (string) {
+      tokens.push({ kind: "string", value: (string[1] ?? "").replace(/\\(.)/g, "$1") });
+      at += string[0].length;
+    } else if (op) {
+      tokens.push({ kind: "op", value: op[0] });
+      at += op[0].length;
+    } else if (rest[0] === "(" || rest[0] === ")") {
+      tokens.push({ kind: "paren", value: rest[0] });
+      at += 1;
+    } else if (word) {
+      tokens.push({ kind: "word", value: word[0] });
+      at += word[0].length;
+    } else return undefined;
+  }
+  return tokens;
+}
+
+type Test = (file: DriveFile) => boolean;
+
+function parseQuery(q: string, owner: Owner): Test | undefined {
+  const tokens = lex(q);
+  if (!tokens) return undefined;
+  let at = 0;
+  const peek = () => tokens[at];
+  const take = () => tokens[at++];
+  const wordPrefix = (text: string, needle: string) => {
+    const lower = text.toLowerCase();
+    const want = needle.toLowerCase();
+    return [...lower].some((_, i) => (i === 0 || !/[\p{L}\p{N}]/u.test(lower[i - 1] ?? "")) && lower.startsWith(want, i));
+  };
+  const content = (file: DriveFile) => file.content ? Buffer.from(file.content, "base64").toString("utf8") : "";
+  const compare = (left: string, op: string, right: string) =>
+    op === "=" ? left === right : op === "!=" ? left !== right : op === "<" ? left < right : op === "<=" ? left <= right : op === ">" ? left > right : op === ">=" ? left >= right : undefined;
+  const comparison = (): Test | undefined => {
+    const first = take();
+    if (!first) return undefined;
+    if (first.kind === "string" && peek()?.value === "in") {
+      take();
+      const collection = take()?.value;
+      if (collection === "parents") return (file) => file.parents.includes(first.value === "root" ? ROOT : first.value);
+      if (collection === "owners") return () => first.value.toLowerCase() === owner.email.toLowerCase();
+      if (collection === "writers" || collection === "readers") {
+        return (file) => first.value.toLowerCase() === owner.email.toLowerCase() ||
+          file.permissions.some((p) => p.emailAddress?.toLowerCase() === first.value.toLowerCase() && (collection === "readers" || ["writer", "owner", "organizer", "fileOrganizer"].includes(p.role)));
+      }
+      return undefined;
+    }
+    if (first.kind !== "word") return undefined;
+    const op = take();
+    const value = take();
+    if (!op || !value) return undefined;
+    const field = first.value;
+    if (op.value === "contains" && value.kind === "string") {
+      if (field === "name") return (file) => wordPrefix(file.name, value.value);
+      if (field === "fullText") return (file) => [file.name, file.description ?? "", content(file)].some((text) => text.toLowerCase().includes(value.value.toLowerCase()));
+      if (field === "mimeType") return (file) => file.mimeType.includes(value.value);
+      return undefined;
+    }
+    if (op.kind !== "op") return undefined;
+    if ((field === "trashed" || field === "starred" || field === "sharedWithMe") && value.kind === "word" && ["true", "false"].includes(value.value) && ["=", "!="].includes(op.value)) {
+      const want = value.value === "true";
+      const read = (file: DriveFile) => field === "trashed" ? file.trashed : field === "starred" ? file.starred : false;
+      return (file) => (read(file) === want) === (op.value === "=");
+    }
+    if (value.kind !== "string") return undefined;
+    if ((field === "name" || field === "mimeType") && ["=", "!="].includes(op.value)) return (file) => compare(file[field], op.value, value.value) === true;
+    if ((field === "modifiedTime" || field === "createdTime") && !Number.isNaN(Date.parse(value.value))) {
+      const right = new Date(value.value).toISOString();
+      return (file) => compare(file[field], op.value, right) === true;
+    }
+    return undefined;
+  };
+  const factor = (): Test | undefined => {
+    if (peek()?.kind === "word" && peek()?.value === "not") {
+      take();
+      const inner = factor();
+      return inner && ((file) => !inner(file));
+    }
+    if (peek()?.value === "(") {
+      take();
+      const inner = expression();
+      return inner && take()?.value === ")" ? inner : undefined;
+    }
+    return comparison();
+  };
+  const chain = (next: () => Test | undefined, word: string, join: (a: Test, b: Test) => Test) => {
+    let left = next();
+    while (left && peek()?.kind === "word" && peek()?.value === word) {
+      take();
+      const right = next();
+      if (!right) return undefined;
+      const prior: Test = left;
+      left = join(prior, right);
+    }
+    return left;
+  };
+  const term = () => chain(factor, "and", (a, b) => (file) => a(file) && b(file));
+  const expression = (): Test | undefined => chain(term, "or", (a, b) => (file) => a(file) || b(file));
+  const test = expression();
+  return test && at === tokens.length ? test : undefined;
+}
+
+function fileView(origin: string, owner: Owner, file: DriveFile) {
+  const bytes = file.content === undefined ? undefined : Buffer.from(file.content, "base64");
+  const google = file.mimeType.startsWith("application/vnd.google-apps.");
+  const extension = /\.([\w]+)$/.exec(file.name)?.[1];
+  const me = { kind: "drive#user", displayName: owner.name, emailAddress: owner.email, me: true, permissionId: numericId(owner.email.toLowerCase()) };
+  const permissions = [{ kind: "drive#permission", id: me.permissionId, type: "user", role: "owner", emailAddress: owner.email, displayName: owner.name, deleted: false },
+    ...file.permissions.map((p) => ({ kind: "drive#permission", ...p, deleted: false }))];
+  const kind = file.mimeType.split(".").at(-1) ?? "file";
+  return {
+    kind: "drive#file", id: file.id, name: file.name, mimeType: file.mimeType, ...(file.description !== undefined ? { description: file.description } : {}),
+    starred: file.starred, trashed: file.trashed, explicitlyTrashed: file.explicitlyTrashed, ...(file.parents.length ? { parents: file.parents } : {}),
+    ...(Object.keys(file.properties).length ? { properties: file.properties } : {}), ...(Object.keys(file.appProperties).length ? { appProperties: file.appProperties } : {}),
+    spaces: ["drive"], version: String(file.version),
+    ...(bytes ? { webContentLink: `https://drive.google.com/uc?id=${file.id}&export=download` } : {}),
+    webViewLink: google && file.mimeType !== FOLDER ? `https://docs.google.com/${kind}/d/${file.id}/edit?usp=drivesdk`
+      : file.mimeType === FOLDER ? `https://drive.google.com/drive/folders/${file.id}` : `https://drive.google.com/file/d/${file.id}/view?usp=drivesdk`,
+    iconLink: `https://drive-thirdparty.googleusercontent.com/16/type/${file.mimeType}`, hasThumbnail: false, thumbnailVersion: "0", viewedByMe: true,
+    createdTime: file.createdTime, modifiedTime: file.modifiedTime, modifiedByMeTime: file.modifiedTime, modifiedByMe: true,
+    owners: [me], lastModifyingUser: me, shared: file.permissions.length > 0, ownedByMe: true,
+    capabilities: { canEdit: true, canShare: true, canDownload: !google, canTrash: file.id !== ROOT, canDelete: file.id !== ROOT, canRename: file.id !== ROOT,
+      canAddChildren: file.mimeType === FOLDER, canListChildren: file.mimeType === FOLDER, canComment: true, canCopy: file.mimeType !== FOLDER },
+    viewersCanCopyContent: true, copyRequiresWriterPermission: false, writersCanShare: true,
+    permissions, permissionIds: permissions.map((p) => p.id), isAppAuthorized: true,
+    ...(file.originalFilename ? { originalFilename: file.originalFilename } : {}),
+    ...(bytes && extension ? { fullFileExtension: extension, fileExtension: extension } : {}),
+    ...(bytes ? { md5Checksum: md5(bytes), sha1Checksum: createHash("sha1").update(bytes).digest("hex"), sha256Checksum: createHash("sha256").update(bytes).digest("hex"),
+      size: String(bytes.length), headRevisionId: `0B${md5(bytes).slice(0, 30)}` } : {}),
+    quotaBytesUsed: String(bytes?.length ?? 0),
+  };
+}
+
+function multipartRelated(req: ParsedRequest): { metadata: Record<string, unknown>; media: Buffer; mimeType?: string } | undefined {
+  const boundary = /boundary="?([^";]+)"?/i.exec(req.headers["content-type"] ?? "")?.[1];
+  if (!boundary) return undefined;
+  const raw = req.rawBytes;
+  const marker = Buffer.from(`--${boundary}`);
+  const parts: Buffer[] = [];
+  for (let at = raw.indexOf(marker); at >= 0;) {
+    const next = raw.indexOf(marker, at + marker.length);
+    if (next < 0) break;
+    parts.push(raw.subarray(at + marker.length, next));
+    at = next;
+  }
+  const parsed = parts.map((part) => {
+    const text = part.toString("latin1");
+    const start = /^[^\n]*\n/.exec(text)?.[0].length ?? text.length;
+    const gap = /^\r?\n|\r?\n\r?\n/.exec(text.slice(start));
+    if (!gap) return undefined;
+    const headers = text.slice(start, start + gap.index);
+    const content = part.subarray(start + gap.index + gap[0].length, part.length - (/\r?\n$/.exec(text)?.[0].length ?? 0));
+    return { type: /content-type:\s*([^\r\n;]+)/i.exec(headers)?.[1]?.trim(), base64: /content-transfer-encoding:\s*base64/i.test(headers), content };
+  });
+  const [meta, media] = parsed;
+  if (!meta || !media) return undefined;
+  try {
+    const metadata = asRecord(JSON.parse(meta.content.toString("utf8")));
+    if (!metadata) return undefined;
+    return { metadata, media: media.base64 ? Buffer.from(media.content.toString("latin1"), "base64") : media.content, ...(media.type ? { mimeType: media.type } : {}) };
+  } catch {
+    return undefined;
+  }
+}
+
+function handleDrive(req: ParsedRequest, res: ServerResponse, getState: (ns?: string) => Owner, bearer: Bearer): boolean {
+  const upload = req.pathname.startsWith("/upload/drive/v3/files");
+  if (!req.pathname.startsWith("/drive/v3/") && !upload) return false;
+  const resumable = upload && req.method === "PUT" && req.query.upload_id !== undefined;
+  const sessionNamespace = resumable ? Buffer.from((req.query.upload_id ?? "").split(".")[0] ?? "", "base64url").toString("utf8") : req.namespace;
+  const owner = getState(sessionNamespace || req.namespace);
+  const state = owner.workspace;
+  const origin = `http://${req.headers.host ?? "127.0.0.1"}`;
+  const writing = req.method !== "GET";
+  if (!resumable && !allowed(req, res, bearer, "drive", writing ? DRIVE_WRITE : DRIVE_READ, false)) return true;
+  const notFound = (id: string) => googleError(res, 404, `File not found: ${id}.`, "notFound", "fileId");
+  const invalid = (message: string, location?: string) => googleError(res, 400, message, "invalid", location);
+  const fieldsParam = req.query.fields;
+  const mask = fieldsParam === undefined ? undefined : parseMask(fieldsParam);
+  const wrongField = mask && !req.pathname.includes("/permissions") ? maskProblem(mask, req.method === "GET" && req.pathname === "/drive/v3/files") : undefined;
+  if (fieldsParam !== undefined && (!mask || wrongField)) {
+    return googleError(res, 400, `Invalid field selection ${wrongField ?? fieldsParam}`, "invalidParameter", "fields");
+  }
+  const resolve = (id: string) => state.files[id === "root" ? ROOT : id];
+  const sendFile = (file: DriveFile, fields = fieldsParam) => {
+    const view = fileView(origin, owner, file);
+    const chosen = fields === undefined ? undefined : parseMask(fields);
+    sendJson(res, 200, chosen ? project(view, chosen) : { kind: view.kind, id: view.id, name: view.name, mimeType: view.mimeType });
+    return true;
+  };
+  const applyMetadata = (file: DriveFile, metadata: Record<string, unknown>): string | undefined => {
+    if (metadata.id !== undefined && metadata.id !== file.id) return "id";
+    if (typeof metadata.name === "string") file.name = metadata.name;
+    if (typeof metadata.mimeType === "string") file.mimeType = metadata.mimeType;
+    if (typeof metadata.description === "string") file.description = metadata.description;
+    if (typeof metadata.starred === "boolean") file.starred = metadata.starred;
+    if (typeof metadata.trashed === "boolean") {
+      file.trashed = metadata.trashed;
+      file.explicitlyTrashed = metadata.trashed;
+    }
+    for (const key of ["properties", "appProperties"] as const) {
+      for (const [k, v] of Object.entries(asRecord(metadata[key]) ?? {})) {
+        if (v === null) delete file[key][k];
+        else file[key][k] = String(v);
+      }
+    }
+    if (typeof metadata.originalFilename === "string") file.originalFilename = metadata.originalFilename;
+    return undefined;
+  };
+  const touch = (file: DriveFile) => {
+    file.version += 1;
+    file.modifiedTime = new Date().toISOString();
+  };
+  const create = (metadata: Record<string, unknown>, media?: Buffer, mimeType?: string): DriveFile | undefined => {
+    const parents = Array.isArray(metadata.parents) ? metadata.parents.map(String) : [ROOT];
+    if (parents.length > 1) {
+      googleError(res, 403, "Increasing the number of parents is not allowed.", "cannotAddParent");
+      return undefined;
+    }
+    const parent = resolve(parents[0] ?? ROOT);
+    if (parent?.mimeType !== FOLDER) {
+      notFound(parents[0] ?? "");
+      return undefined;
+    }
+    state.seq += 1;
+    const now = new Date().toISOString();
+    const file: DriveFile = {
+      id: typeof metadata.id === "string" ? metadata.id : idOf(`${req.namespace}|file|${String(state.seq)}`), name: "Untitled",
+      mimeType: mimeType ?? "application/octet-stream", parents: [parent.id], starred: false, trashed: false, explicitlyTrashed: false,
+      properties: {}, appProperties: {}, createdTime: now, modifiedTime: now, version: 1, permissions: [],
+      ...(media ? { content: media.toString("base64") } : {}),
+    };
+    if (state.files[file.id]) {
+      googleError(res, 400, "A file already exists with the provided ID.", "fileIdInUse");
+      return undefined;
+    }
+    applyMetadata(file, { ...metadata, mimeType: metadata.mimeType ?? mimeType ?? file.mimeType });
+    state.files[file.id] = file;
+    return file;
+  };
+  const media = (file: DriveFile, data: Buffer, type?: string) => {
+    file.content = data.toString("base64");
+    if (type && file.mimeType === "application/octet-stream") file.mimeType = type;
+    touch(file);
+  };
+
+  if (resumable) {
+    const id = req.query.upload_id ?? "";
+    const session = state.uploads[id];
+    if (!session) return googleError(res, 404, "Upload session not found or expired.", "notFound");
+    const range = /^bytes (?:(\d+)-(\d+)|\*)\/(\d+|\*)$/.exec(req.headers["content-range"] ?? "");
+    const received = Buffer.concat([Buffer.from(session.received, "base64"), req.rawBytes]);
+    session.received = received.toString("base64");
+    const total = range?.[3] && range[3] !== "*" ? Number(range[3]) : range ? undefined : received.length;
+    if (total === undefined || received.length < total) {
+      res.writeHead(308, { ...CORS_HEADERS, ...(received.length ? { range: `bytes=0-${String(received.length - 1)}` } : {}), "content-length": "0" }).end();
+      return true;
+    }
+    delete state.uploads[id];
+    const target = session.fileId ? resolve(session.fileId) : undefined;
+    if (session.fileId && !target) return notFound(session.fileId);
+    const file = target ?? create(session.metadata, received, session.mimeType);
+    if (!file) return true;
+    if (target) {
+      applyMetadata(target, session.metadata);
+      media(target, received, session.mimeType);
+    }
+    return sendFile(file, session.fields);
+  }
+
+  const one = /^\/(?:upload\/)?drive\/v3\/files\/([^/]+)$/.exec(req.pathname)?.[1];
+  if (upload) {
+    if (req.method !== "POST" && !(req.method === "PATCH" && one)) return googleError(res, 405, "Method not allowed.", "methodNotAllowed");
+    const target = one ? resolve(one) : undefined;
+    if (one && !target) return notFound(one);
+    const kind = req.query.uploadType ?? "media";
+    if (kind === "resumable") {
+      const metadata = asRecord(req.body) ?? {};
+      state.seq += 1;
+      const id = `${Buffer.from(req.namespace).toString("base64url")}.${idOf(`${req.namespace}|upload|${String(state.seq)}`, 40)}`;
+      state.uploads[id] = { metadata, received: "", ...(target ? { fileId: target.id } : {}), ...(fieldsParam ? { fields: fieldsParam } : {}),
+        ...(req.headers["x-upload-content-type"] ? { mimeType: req.headers["x-upload-content-type"] } : {}) };
+      const location = `${origin}${req.pathname}?uploadType=resumable&upload_id=${encodeURIComponent(id)}`;
+      res.writeHead(200, { ...CORS_HEADERS, location, "x-guploader-uploadid": id, "content-length": "0" }).end();
+      return true;
+    }
+    if (kind !== "media" && kind !== "multipart") return invalid(`Invalid value '${kind}'. Values must match the following regular expression: 'media|multipart|resumable'`, "uploadType");
+    const part = kind === "multipart" ? multipartRelated(req) : { metadata: {}, media: req.rawBytes, mimeType: req.headers["content-type"] };
+    if (!part) return googleError(res, 400, "Malformed multipart body.", "badContent");
+    if (target) {
+      if (applyMetadata(target, part.metadata)) return googleError(res, 403, "The resource body includes fields which are not directly writable.", "fieldNotWritable");
+      media(target, part.media, part.mimeType);
+      return sendFile(target);
+    }
+    const file = create(part.metadata, part.media, part.mimeType);
+    return file ? sendFile(file) : true;
+  }
+
+  if (req.pathname === "/drive/v3/files") {
+    if (req.method === "POST") {
+      const file = create(asRecord(req.body) ?? {});
+      return file ? sendFile(file) : true;
+    }
+    if (req.method !== "GET") return googleError(res, 405, "Method not allowed.", "methodNotAllowed");
+    const size = asNumber(req.query.pageSize) ?? 100;
+    if (!Number.isInteger(size) || size < 1 || size > 1000) return invalid(`Invalid value '${req.query.pageSize ?? ""}'. Values must be within the range: [1, 1000]`, "pageSize");
+    const test = req.query.q === undefined || req.query.q.trim() === "" ? () => true : parseQuery(req.query.q, owner);
+    if (!test) return invalid("Invalid Value", "q");
+    const order = (req.query.orderBy ?? "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => s.split(/\s+/));
+    const keys = ["createdTime", "folder", "modifiedByMeTime", "modifiedTime", "name", "name_natural", "quotaBytesUsed", "recency", "sharedWithMeTime", "starred", "viewedByMeTime"];
+    if (order.some(([key = "", dir, extra]) => !keys.includes(key) || (dir !== undefined && dir !== "desc" && dir !== "asc") || extra !== undefined)) {
+      return invalid(`Invalid Value`, "orderBy");
+    }
+    const value = (file: DriveFile, key: string): string | number => key === "folder" ? (file.mimeType === FOLDER ? 0 : 1)
+      : key.startsWith("name") ? file.name.toLowerCase() : key === "createdTime" ? file.createdTime : key === "starred" ? (file.starred ? 0 : 1)
+      : key === "quotaBytesUsed" ? Buffer.from(file.content ?? "", "base64").length : file.modifiedTime;
+    const files = Object.values(state.files).filter((file) => file.id !== ROOT && test(file)).sort((a, b) => {
+      for (const [key = "", dir] of order) {
+        const [x, y] = [value(a, key), value(b, key)];
+        if (x !== y) return (x < y ? -1 : 1) * (dir === "desc" ? -1 : 1);
+      }
+      return 0;
+    });
+    const page = paginateSlice(files, req.query.pageToken, size);
+    const views = page.items.map((file) => fileView(origin, owner, file));
+    const list = { kind: "drive#fileList", incompleteSearch: false, files: views, ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}) };
+    sendJson(res, 200, mask ? project(list, mask) : { ...list, files: views.map(({ kind, id, name, mimeType }) => ({ kind, id, name, mimeType })) });
+    return true;
+  }
+
+  const permission = /^\/drive\/v3\/files\/([^/]+)\/permissions(?:\/([^/]+))?$/.exec(req.pathname);
+  if (permission) {
+    const file = resolve(permission[1] ?? "");
+    if (!file) return notFound(permission[1] ?? "");
+    const permissionId = permission[2];
+    const view = (p: DrivePermission) => ({ kind: "drive#permission", ...p });
+    const brief = (p: Pick<DrivePermission, "id" | "type" | "role" | "allowFileDiscovery">) => ({ kind: "drive#permission", id: p.id, type: p.type, role: p.role,
+      ...(p.allowFileDiscovery !== undefined ? { allowFileDiscovery: p.allowFileDiscovery } : {}) });
+    if (req.method === "GET" && !permissionId) {
+      const all = fileView(origin, owner, file).permissions;
+      sendJson(res, 200, { kind: "drive#permissionList", permissions: all.map((p) => mask ? project(p, mask.get("permissions") ?? true) : brief(p)) });
+      return true;
+    }
+    if (req.method === "DELETE" && permissionId) {
+      const index = file.permissions.findIndex((p) => p.id === permissionId);
+      if (index < 0) return googleError(res, 404, `Permission not found: ${permissionId}.`, "notFound", "permissionId");
+      file.permissions.splice(index, 1);
+      res.writeHead(204, CORS_HEADERS).end();
+      return true;
+    }
+    if (req.method !== "POST" || permissionId) return googleError(res, 405, "Method not allowed.", "methodNotAllowed");
+    const body = asRecord(req.body) ?? {};
+    const role = asString(body.role);
+    const type = asString(body.type);
+    const email = asString(body.emailAddress)?.toLowerCase();
+    const domain = asString(body.domain);
+    if (!role) return googleError(res, 400, "Required field missing: role.", "required", "permission.role");
+    if (!type) return googleError(res, 400, "Required field missing: type.", "required", "permission.type");
+    if (!ROLES.includes(role)) return invalid(`Invalid value for: ${role} is not a valid value`, "permission.role");
+    if (!PERMISSION_TYPES.includes(type)) return invalid(`Invalid value for: ${type} is not a valid value`, "permission.type");
+    if ((type === "user" || type === "group") && !email) return googleError(res, 400, "The permission emailAddress field is required for user and group permissions.", "required", "permission.emailAddress");
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return invalid(`Invalid email address: ${email}`, "permission.emailAddress");
+    if (type === "domain" && !domain) return googleError(res, 400, "The permission domain field is required for domain permissions.", "required", "permission.domain");
+    if (role === "owner" && (type !== "user" || asBoolean(req.query.transferOwnership) !== true)) {
+      return googleError(res, 403, "The transferOwnership parameter must be enabled when the permission role is 'owner'.", "forbidden");
+    }
+    if (["organizer", "fileOrganizer"].includes(role)) return googleError(res, 403, "Organizer roles are only available on shared drive items.", "invalidSharingRequest");
+    const id = type === "anyone" ? (body.allowFileDiscovery === true ? "anyone" : "anyoneWithLink") : type === "domain" ? numericId(`domain|${domain ?? ""}`) : numericId(email ?? "");
+    const existing = file.permissions.find((p) => p.id === id);
+    const created: DrivePermission = existing ?? { id, type, role, ...(email ? { emailAddress: email, displayName: email.split("@")[0] ?? email } : {}),
+      ...(domain ? { domain } : {}), ...(type === "anyone" || type === "domain" ? { allowFileDiscovery: body.allowFileDiscovery === true } : {}) };
+    created.role = role;
+    if (!existing) file.permissions.push(created);
+    touch(file);
+    sendJson(res, 200, mask ? project(view(created), mask) : brief(created));
+    return true;
+  }
+
+  if (!one) return googleError(res, 404, `Unhandled Drive route: ${req.method} ${req.pathname}`, "notFound");
+  const file = resolve(one);
+  if (!file) return notFound(one);
+  if (req.method === "GET") {
+    if (req.query.alt === "media") {
+      if (file.content === undefined) {
+        return googleError(res, 403, "Only files with binary content can be downloaded. Use Export with Docs Editors files.", "fileNotDownloadable", "alt");
+      }
+      sendBytes(res, 200, Buffer.from(file.content, "base64"), file.mimeType);
+      return true;
+    }
+    return sendFile(file);
+  }
+  if (req.method === "PATCH") {
+    const metadata = asRecord(req.body) ?? {};
+    if (metadata.parents !== undefined) {
+      return googleError(res, 403, "The parents field is not directly writable in update requests. Use the addParents and removeParents parameters instead.", "fieldNotWritable");
+    }
+    if (file.id === ROOT) return googleError(res, 403, "The user does not have sufficient permissions for this file.", "insufficientFilePermissions");
+    const add = (req.query.addParents ?? "").split(",").filter(Boolean).map((id) => (id === "root" ? ROOT : id));
+    const remove = (req.query.removeParents ?? "").split(",").filter(Boolean).map((id) => (id === "root" ? ROOT : id));
+    const missing = add.find((id) => state.files[id]?.mimeType !== FOLDER);
+    if (missing) return notFound(missing);
+    const parents = [...file.parents.filter((p) => !remove.includes(p)), ...add.filter((p) => !file.parents.includes(p))];
+    if (parents.length > 1) return googleError(res, 403, "Increasing the number of parents is not allowed.", "cannotAddParent");
+    let ancestor: string | undefined = add[0];
+    while (ancestor) {
+      if (ancestor === file.id) return googleError(res, 400, "A folder cannot be moved into itself or one of its descendants.", "invalidParent");
+      ancestor = state.files[ancestor]?.parents[0];
+    }
+    if (applyMetadata(file, metadata)) return googleError(res, 403, "The resource body includes fields which are not directly writable.", "fieldNotWritable");
+    file.parents = parents;
+    touch(file);
+    return sendFile(file);
+  }
+  if (req.method === "DELETE") {
+    if (file.id === ROOT) return googleError(res, 403, "The user does not have sufficient permissions for this file.", "insufficientFilePermissions");
+    const doomed = new Set([file.id]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const candidate of Object.values(state.files)) {
+        if (!doomed.has(candidate.id) && candidate.parents.some((p) => doomed.has(p))) {
+          doomed.add(candidate.id);
+          grew = true;
+        }
+      }
+    }
+    for (const id of doomed) delete state.files[id];
+    res.writeHead(204, CORS_HEADERS).end();
+    return true;
+  }
+  return googleError(res, 405, "Method not allowed.", "methodNotAllowed");
+}
+
+function personView(contact: Contact, fields: readonly string[]) {
+  const source = { type: contact.resourceName.startsWith("otherContacts/") ? "OTHER_CONTACT" : "CONTACT", id: contact.resourceName.split("/c")[1] ?? "" };
+  const meta = (primary: boolean) => ({ ...(primary ? { primary: true } : {}), source });
+  const display = [contact.givenName, contact.familyName].filter(Boolean).join(" ");
+  const etag = `%Eg${createHash("sha256").update(`${contact.resourceName}|${contact.updateTime}`).digest("base64url").slice(0, 20)}`;
+  const values: Record<string, unknown> = {
+    names: display ? [{ metadata: meta(true), displayName: display, familyName: contact.familyName, givenName: contact.givenName,
+      displayNameLastFirst: [contact.familyName, contact.givenName].filter(Boolean).join(", "), unstructuredName: display }] : undefined,
+    emailAddresses: contact.emails.map((value, i) => ({ metadata: meta(i === 0), value, ...(source.type === "CONTACT" ? { type: "work", formattedType: "Work" } : {}) })),
+    phoneNumbers: contact.phones.map((value, i) => ({ metadata: meta(i === 0), value, canonicalForm: value.replace(/[^\d+]/g, ""), type: "mobile", formattedType: "Mobile" })),
+    organizations: contact.organization ? [{ metadata: meta(true), name: contact.organization, title: contact.title, type: "work", formattedType: "Work" }] : undefined,
+    photos: [{ metadata: meta(true), url: `https://lh3.googleusercontent.com/cm/${source.id}`, default: true }],
+    metadata: { sources: [{ type: source.type, id: source.id, etag, updateTime: contact.updateTime }], objectType: "PERSON" },
+  };
+  return { resourceName: contact.resourceName, etag, ...Object.fromEntries(fields.filter((f) => values[f] !== undefined && (!Array.isArray(values[f]) || (values[f] as unknown[]).length)).map((f) => [f, values[f]])) };
+}
+
+function handlePeople(req: ParsedRequest, res: ServerResponse, owner: Owner, bearer: Bearer): boolean {
+  const search = req.pathname === "/v1/people:searchContacts";
+  const other = req.pathname === "/v1/otherContacts:search";
+  const connections = req.pathname === "/v1/people/me/connections";
+  const single = /^\/v1\/(people\/(?:c\d+|me))$/.exec(req.pathname)?.[1];
+  if (req.method !== "GET" || (!search && !other && !connections && !single)) return false;
+  if (!allowed(req, res, bearer, "contacts", other ? ["contacts.other.readonly"] : ["contacts", "contacts.readonly"], true)) return true;
+  const invalid = (message: string) => rpcError(res, 400, "INVALID_ARGUMENT", message);
+  const maskName = search || other ? "readMask" : "personFields";
+  const raw = req.query[maskName] ?? req.query[`${maskName === "readMask" ? "read_mask" : "person_fields"}`] ?? req.query.fields;
+  if (!raw) return invalid(`${maskName === "readMask" ? "readMask" : "personFields mask"} is required. Please specify one or more valid paths. Valid paths are documented at https://developers.google.com/people/api/rest/v1/people/get.`);
+  const fields = raw.split(",").map((f) => f.trim().replace(/^person\./, ""));
+  const valid = other ? OTHER_FIELDS : PERSON_FIELDS;
+  const wrong = fields.find((f) => !valid.includes(f));
+  if (wrong) return invalid(`Invalid ${maskName} path: "${wrong}". Valid paths are documented at https://developers.google.com/people/api/rest/v1/people/get.`);
+  const contacts = other ? owner.workspace.otherContacts : owner.workspace.contacts;
+  if (single) {
+    const me = person("people/me", owner.name.split(" ")[0] ?? owner.name, owner.name.split(" ").slice(1).join(" "), [owner.email], [], 0);
+    const found = single === "people/me" ? me : contacts.find((c) => c.resourceName === single);
+    if (!found) return rpcError(res, 404, "NOT_FOUND", "Requested entity was not found.");
+    sendJson(res, 200, personView(found, fields));
+    return true;
+  }
+  if (connections) {
+    const size = asNumber(req.query.pageSize) ?? 100;
+    if (!Number.isInteger(size) || size < 1 || size > 1000) return invalid("Page size must be between 1 and 1000.");
+    const order = req.query.sortOrder ?? "LAST_MODIFIED_ASCENDING";
+    const sorters: Readonly<Record<string, (a: Contact, b: Contact) => number>> = {
+      LAST_MODIFIED_ASCENDING: (a, b) => a.updateTime.localeCompare(b.updateTime),
+      LAST_MODIFIED_DESCENDING: (a, b) => b.updateTime.localeCompare(a.updateTime),
+      FIRST_NAME_ASCENDING: (a, b) => a.givenName.localeCompare(b.givenName),
+      LAST_NAME_ASCENDING: (a, b) => a.familyName.localeCompare(b.familyName),
+    };
+    const sorter = sorters[order];
+    if (!sorter) return invalid(`Invalid value at 'sort_order' (type.googleapis.com/google.people.v1.ListConnectionsRequest.SortOrder), "${order}"`);
+    const page = paginateSlice([...contacts].sort(sorter), req.query.pageToken, size);
+    sendJson(res, 200, { connections: page.items.map((c) => personView(c, fields)), totalPeople: contacts.length, totalItems: contacts.length,
+      ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
+      ...(asBoolean(req.query.requestSyncToken) ? { nextSyncToken: `sync_${createHash("sha256").update(JSON.stringify(contacts)).digest("hex").slice(0, 24)}` } : {}) });
+    return true;
+  }
+  const query = (req.query.query ?? "").trim().toLowerCase();
+  const size = asNumber(req.query.pageSize) ?? 10;
+  if (!Number.isInteger(size) || size < 1 || size > 30) return invalid("Page size must be between 1 and 30.");
+  if (!query) {
+    sendJson(res, 200, {});
+    return true;
+  }
+  const words = (c: Contact) => [c.givenName, c.familyName, `${c.givenName} ${c.familyName}`, ...c.emails, ...c.phones.map((p) => p.replace(/[^\d+]/g, "")), c.organization ?? ""]
+    .flatMap((text) => [text.toLowerCase(), ...text.toLowerCase().split(/[\s@.]+/)]);
+  const results = contacts.filter((c) => words(c).some((w) => w.startsWith(query))).slice(0, size);
+  sendJson(res, 200, results.length ? { results: results.map((c) => ({ person: personView(c, fields) })) } : {});
+  return true;
+}
+
+function handleMeet(req: ParsedRequest, res: ServerResponse, owner: Owner, bearer: Bearer): boolean {
+  if (!req.pathname.startsWith("/v2/spaces") && !req.pathname.startsWith("/v2/conferenceRecords")) return false;
+  const state = owner.workspace;
+  const creating = req.method === "POST" && req.pathname === "/v2/spaces";
+  const scopes = creating ? ["meetings.space.created"] : req.method === "GET" ? ["meetings.space.created", "meetings.space.readonly"] : ["meetings.space.created", "meetings.space.settings"];
+  if (!allowed(req, res, bearer, "meet", scopes, true)) return true;
+  const invalid = (message: string) => rpcError(res, 400, "INVALID_ARGUMENT", message);
+  const notFound = () => rpcError(res, 404, "NOT_FOUND", "Requested entity was not found.");
+  const accessTypes = ["OPEN", "TRUSTED", "RESTRICTED"];
+  const entryPoints = ["ALL", "CREATOR_APP_ONLY"];
+  const spaceView = (space: MeetSpace) => ({ name: space.name, meetingUri: `https://meet.google.com/${space.meetingCode}`, meetingCode: space.meetingCode,
+    config: { accessType: space.accessType, entryPointAccess: space.entryPointAccess },
+    ...(space.activeConference ? { activeConference: { conferenceRecord: space.activeConference } } : {}) });
+  const config = (body: Record<string, unknown> | undefined, space: MeetSpace, paths?: readonly string[]) => {
+    const settings = asRecord(body?.config) ?? {};
+    const access = asString(settings.accessType);
+    const entry = asString(settings.entryPointAccess);
+    if (access !== undefined && access !== "ACCESS_TYPE_UNSPECIFIED" && !accessTypes.includes(access)) return `Invalid value at 'space.config.access_type', "${access}"`;
+    if (entry !== undefined && entry !== "ENTRY_POINT_ACCESS_UNSPECIFIED" && !entryPoints.includes(entry)) return `Invalid value at 'space.config.entry_point_access', "${entry}"`;
+    if (access && accessTypes.includes(access) && (!paths || paths.includes("config.accessType") || paths.includes("config"))) space.accessType = access;
+    if (entry && entryPoints.includes(entry) && (!paths || paths.includes("config.entryPointAccess") || paths.includes("config"))) space.entryPointAccess = entry;
+    return undefined;
+  };
+  if (creating) {
+    state.seq += 1;
+    const seed = createHash("sha256").update(`${req.namespace}|space|${String(state.seq)}`).digest("hex");
+    const letters = [...seed.slice(0, 10)].map((c) => String.fromCharCode(97 + (Number.parseInt(c, 16) % 26))).join("");
+    const space: MeetSpace = { name: `spaces/${Buffer.from(seed.slice(0, 18), "hex").toString("base64url")}`,
+      meetingCode: `${letters.slice(0, 3)}-${letters.slice(3, 7)}-${letters.slice(7, 10)}`, accessType: "TRUSTED", entryPointAccess: "ALL" };
+    const problem = config(asRecord(req.body), space);
+    if (problem) return invalid(problem);
+    state.spaces[space.name.slice("spaces/".length)] = space;
+    sendJson(res, 200, spaceView(space));
+    return true;
+  }
+  const findSpace = (key: string) => state.spaces[key] ?? Object.values(state.spaces).find((s) => s.meetingCode === key);
+  const spaceRoute = /^\/v2\/spaces\/([\w-]+)(:endActiveConference)?$/.exec(req.pathname);
+  if (spaceRoute) {
+    const space = findSpace(spaceRoute[1] ?? "");
+    if (!space) return notFound();
+    if (spaceRoute[2]) {
+      if (req.method !== "POST") return rpcError(res, 405, "UNIMPLEMENTED", "Method not allowed.");
+      const record = space.activeConference ? state.records[space.activeConference.slice("conferenceRecords/".length)] : undefined;
+      if (!record) return rpcError(res, 400, "FAILED_PRECONDITION", "There is no active conference in this space.");
+      record.endTime = new Date().toISOString();
+      delete space.activeConference;
+      sendJson(res, 200, {});
+      return true;
+    }
+    if (req.method === "PATCH") {
+      const paths = req.query.updateMask?.split(",").map((p) => p.trim());
+      if (paths?.some((p) => !["config", "config.accessType", "config.entryPointAccess", "config.access_type", "config.entry_point_access"].includes(p))) {
+        return invalid(`Invalid update mask path: ${paths.join(",")}`);
+      }
+      const problem = config(asRecord(req.body), space, paths?.map((p) => p.replace("access_type", "accessType").replace("entry_point_access", "entryPointAccess")));
+      if (problem) return invalid(problem);
+      sendJson(res, 200, spaceView(space));
+      return true;
+    }
+    if (req.method !== "GET") return rpcError(res, 405, "UNIMPLEMENTED", "Method not allowed.");
+    sendJson(res, 200, spaceView(space));
+    return true;
+  }
+  const recordView = (r: ConferenceRecord) => ({ name: r.name, startTime: r.startTime, ...(r.endTime ? { endTime: r.endTime } : {}), expireTime: r.expireTime, space: r.space });
+  const recordRoute = /^\/v2\/conferenceRecords\/([\w-]+)$/.exec(req.pathname);
+  if (recordRoute && req.method === "GET") {
+    const record = state.records[recordRoute[1] ?? ""];
+    if (!record) return notFound();
+    sendJson(res, 200, recordView(record));
+    return true;
+  }
+  if (req.pathname !== "/v2/conferenceRecords" || req.method !== "GET") return rpcError(res, 404, "NOT_FOUND", `Unhandled Meet route: ${req.method} ${req.pathname}`);
+  const size = asNumber(req.query.pageSize) ?? 25;
+  if (!Number.isInteger(size) || size < 1) return invalid("page_size must be positive.");
+  const clauses = (req.query.filter ?? "").trim() ? (req.query.filter ?? "").split(/\s+AND\s+/i) : [];
+  const tests: ((r: ConferenceRecord) => boolean)[] = [];
+  for (const clause of clauses) {
+    const match = /^\s*(space\.meeting_code|space\.name|start_time|end_time)\s*(=|>=|<=|>|<)\s*"([^"]*)"\s*$/.exec(clause);
+    if (!match) return invalid(`Invalid filter: ${clause.trim()}`);
+    const [, field = "", op = "=", value = ""] = match;
+    const read = (r: ConferenceRecord) => field === "space.meeting_code" ? findSpace(r.space.slice("spaces/".length))?.meetingCode ?? ""
+      : field === "space.name" ? r.space : field === "start_time" ? r.startTime : r.endTime ?? "";
+    const target = field.endsWith("_time") ? (Number.isNaN(Date.parse(value)) ? undefined : new Date(value).toISOString()) : value;
+    if (target === undefined) return invalid(`Invalid timestamp in filter: ${value}`);
+    tests.push((r) => {
+      const left = read(r);
+      return op === "=" ? left === target : op === ">=" ? left >= target : op === "<=" ? left <= target : op === ">" ? left > target : left < target;
+    });
+  }
+  const records = Object.values(state.records).filter((r) => tests.every((t) => t(r))).sort((a, b) => b.startTime.localeCompare(a.startTime));
+  const page = paginateSlice(records, req.query.pageToken, Math.min(size, 100));
+  sendJson(res, 200, { conferenceRecords: page.items.map(recordView), ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}) });
+  return true;
+}
+
+export function handleWorkspaceRoutes(req: ParsedRequest, res: ServerResponse, getState: (ns?: string) => Owner, bearer: Bearer): boolean {
+  const owner = getState();
+  return handleDrive(req, res, getState, bearer) || handlePeople(req, res, owner, bearer) || handleMeet(req, res, owner, bearer);
+}
+
+export function handleWorkspaceControl(req: ParsedRequest, res: ServerResponse, workspace: GoogleWorkspaceState): boolean {
+  if (req.method !== "POST" || req.pathname !== "/__control/meet/conference") return false;
+  const body = asRecord(req.body);
+  const key = (asString(body?.space) ?? "").replace(/^spaces\//, "");
+  const space = workspace.spaces[key] ?? Object.values(workspace.spaces).find((s) => s.meetingCode === key);
+  if (!space) {
+    sendJson(res, 404, { ok: false, error: "Unknown space" });
+    return true;
+  }
+  if (body?.end === true) {
+    const record = space.activeConference ? workspace.records[space.activeConference.slice("conferenceRecords/".length)] : undefined;
+    if (record) record.endTime = new Date().toISOString();
+    delete space.activeConference;
+    sendJson(res, 200, { ok: true, space: space.name });
+    return true;
+  }
+  if (!space.activeConference) {
+    workspace.seq += 1;
+    const id = `rec_${createHash("sha256").update(`${space.name}|${String(workspace.seq)}`).digest("hex").slice(0, 20)}`;
+    const now = new Date();
+    workspace.records[id] = { name: `conferenceRecords/${id}`, space: space.name, startTime: now.toISOString(),
+      expireTime: new Date(now.getTime() + 30 * 86_400_000).toISOString() };
+    space.activeConference = `conferenceRecords/${id}`;
+  }
+  sendJson(res, 200, { ok: true, space: space.name, conferenceRecord: space.activeConference });
+  return true;
+}

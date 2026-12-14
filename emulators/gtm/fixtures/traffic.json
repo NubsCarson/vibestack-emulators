@@ -666,7 +666,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"attachments\":{\"media_keys\":[string]},\"author_id\":string,\"created_at\":string,\"edit_history_tweet_ids\":[string],\"entities\":{\"urls\":[{\"media_key\":string,\"url\":string}]},\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"quote_count\":number,\"reply_count\":number,\"retweet_count\":number},\"text\":string},\"includes\":{\"media\":[{\"media_key\":string,\"public_metrics\":{\"view_count\":number},\"rehearsal_video_sha256\":string,\"type\":string}]}}"
+      "response": "{\"data\":{\"attachments\":{\"media_keys\":[string]},\"author_id\":string,\"created_at\":string,\"edit_history_tweet_ids\":[string],\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"quote_count\":number,\"reply_count\":number,\"retweet_count\":number},\"rehearsal_text_sha256\":string},\"includes\":{\"media\":[{\"media_key\":string,\"public_metrics\":{\"view_count\":number},\"rehearsal_video_sha256\":string,\"type\":string}]}}"
     },
     {
       "service": "social",
@@ -690,7 +690,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"attachments\":{\"media_keys\":[string]},\"author_id\":string,\"created_at\":string,\"edit_history_tweet_ids\":[string],\"entities\":{\"urls\":[{\"media_key\":string,\"url\":string}]},\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"quote_count\":number,\"reply_count\":number,\"retweet_count\":number},\"text\":string},\"includes\":{\"media\":[{\"media_key\":string,\"public_metrics\":{\"view_count\":number},\"rehearsal_video_sha256\":string,\"type\":string}]}}"
+      "response": "{\"data\":{\"attachments\":{\"media_keys\":[string]},\"author_id\":string,\"created_at\":string,\"edit_history_tweet_ids\":[string],\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"quote_count\":number,\"reply_count\":number,\"retweet_count\":number},\"rehearsal_text_sha256\":string},\"includes\":{\"media\":[{\"media_key\":string,\"public_metrics\":{\"view_count\":number},\"rehearsal_video_sha256\":string,\"type\":string}]}}"
     },
     {
       "service": "social",
@@ -702,7 +702,7 @@
       "request": null,
       "status": 401,
       "location": false,
-      "response": "{}"
+      "response": "{\"detail\":string,\"status\":number,\"title\":string,\"type\":string}"
     },
     {
       "service": "social",
@@ -716,7 +716,7 @@
       "request": "{\"text\":number}",
       "status": 400,
       "location": false,
-      "response": "{}"
+      "response": "{\"detail\":string,\"errors\":[{\"message\":string}],\"title\":string,\"type\":string}"
     },
     {
       "service": "community",
@@ -778,7 +778,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"author_id\":string,\"edit_history_tweet_ids\":[string],\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"reply_count\":number,\"retweet_count\":number},\"text\":string}}"
+      "response": "{\"data\":{\"author_id\":string,\"edit_history_tweet_ids\":[string],\"id\":string,\"public_metrics\":{\"bookmark_count\":number,\"impression_count\":number,\"like_count\":number,\"quote_count\":number,\"reply_count\":number,\"retweet_count\":number},\"text\":string}}"
     },
     {
       "service": "social",
@@ -1169,7 +1169,7 @@
       "request": "{\"publish_id\":string}",
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"publicaly_available_post_id\":[string],\"publish_id\":string,\"status\":string},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
+      "response": "{\"data\":{\"publicaly_available_post_id\":[string],\"publish_id\":string,\"status\":string,\"uploaded_bytes\":number},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
     },
     {
       "service": "social",
@@ -1209,7 +1209,7 @@
       "request": "{\"publish_id\":string}",
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"publicaly_available_post_id\":[string],\"publish_id\":string,\"status\":string},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
+      "response": "{\"data\":{\"publicaly_available_post_id\":[string],\"publish_id\":string,\"status\":string,\"uploaded_bytes\":number},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
     },
     {
       "service": "social",
@@ -1265,7 +1265,7 @@
       "request": "video/mp4",
       "status": 201,
       "location": false,
-      "response": "{\"id\":string,\"snippet\":{\"channelId\":string},\"status\":{\"privacyStatus\":string,\"uploadStatus\":string}}"
+      "response": "{\"etag\":string,\"id\":string,\"kind\":string,\"snippet\":{\"categoryId\":string,\"channelId\":string,\"description\":string,\"liveBroadcastContent\":string,\"localized\":{\"description\":string,\"title\":string},\"title\":string},\"status\":{\"embeddable\":boolean,\"license\":string,\"privacyStatus\":string,\"publicStatsViewable\":boolean,\"uploadStatus\":string}}"
     },
     {
       "service": "social",
@@ -1655,6 +1655,20 @@
     },
     {
       "service": "apollo",
+      "scenario": "match/denied",
+      "method": "POST",
+      "path": "/api/v1/people/match",
+      "auth": false,
+      "headers": [
+        "content-type=application/json"
+      ],
+      "request": "{\"id\":string}",
+      "status": 401,
+      "location": false,
+      "response": "{\"error_details\":{\"code\":string,\"context\":{},\"message\":string,\"suggestions\":[{\"header\":string,\"label\":string} | {\"label\":string,\"url\":string}]}}"
+    },
+    {
+      "service": "apollo",
       "scenario": "match/invalid",
       "method": "POST",
       "path": "/api/v1/people/match",
@@ -1662,7 +1676,7 @@
       "headers": [
         "content-type=application/json"
       ],
-      "request": "{\"id\":string}",
+      "request": "[string]",
       "status": 422,
       "location": false,
       "response": "{\"error\":string}"
@@ -1693,7 +1707,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"person\":{\"email\":string,\"email_status\":string,\"first_name\":string,\"id\":string,\"last_name\":string,\"linkedin_url\":string,\"match_confidence\":string,\"organization\":{\"name\":string,\"primary_domain\":string},\"title\":string},\"request_id_str\":string}"
+      "response": "{\"person\":{\"city\":string,\"country\":string,\"departments\":[],\"email\":string,\"email_status\":string,\"employment_history\":[],\"extrapolated_email_confidence\":null,\"facebook_url\":null,\"first_name\":string,\"functions\":[],\"headline\":string,\"id\":string,\"last_name\":string,\"linkedin_url\":string,\"match_confidence\":string,\"name\":string,\"organization\":{\"alexa_ranking\":null,\"angellist_url\":null,\"annual_revenue\":null,\"annual_revenue_printed\":null,\"blog_url\":null,\"city\":string,\"country\":string,\"crunchbase_url\":null,\"current_technologies\":[],\"estimated_num_employees\":number,\"facebook_url\":null,\"founded_year\":number,\"id\":string,\"industries\":[string],\"industry\":string,\"keywords\":[],\"languages\":[],\"linkedin_uid\":null,\"linkedin_url\":string,\"logo_url\":null,\"name\":string,\"num_suborganizations\":number,\"owned_by_organization_id\":null,\"phone\":null,\"postal_code\":null,\"primary_domain\":string,\"primary_phone\":{},\"publicly_traded_exchange\":null,\"publicly_traded_symbol\":null,\"raw_address\":string,\"secondary_industries\":[],\"short_description\":null,\"state\":string,\"street_address\":string,\"suborganizations\":[],\"technology_names\":[],\"twitter_url\":null,\"website_url\":string},\"organization_id\":string,\"photo_url\":null,\"seniority\":string,\"state\":null,\"subdepartments\":[],\"title\":string,\"twitter_url\":null},\"request_id_str\":string}"
     },
     {
       "service": "mail",

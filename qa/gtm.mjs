@@ -519,6 +519,12 @@ async function youtubeUploads(as, origin, request) {
   const finished = await put(Buffer.alloc(0), "bytes */" + video.length);
   assert.equal(finished.status, 200);
   assert.deepEqual(await finished.json(), resource);
+  assert.equal(resource.snippet.publishedAt, undefined);
+  const release = () => youtube("/_rehearsal/publish", { method: "POST", headers: json, body: JSON.stringify({ receipt: "upload:" + resource.id }) });
+  assert.deepEqual(await release(), { id: resource.id });
+  const released = await youtube("/youtube/v3/videos?part=snippet,status,statistics&id=" + resource.id);
+  assert.ok(released.items[0].snippet.publishedAt);
+  await assert.rejects(release());
   const lost = await fetch(location.replace(/upload_id=\w+/, "upload_id=missing"), { method: "PUT", headers: { ...auth, "content-range": "bytes */" + video.length } });
   assert.equal(lost.status, 404);
 }
