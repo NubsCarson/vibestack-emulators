@@ -1,0 +1,200 @@
+{
+  "craigslist": {
+    "tag": "input",
+    "attrs": {
+      "placeholder": "search craigslist",
+      "autocomplete": "off",
+      "tabindex": "0"
+    },
+    "wrappers": [
+      {
+        "class": "bd-posit-box"
+      },
+      {
+        "class": "with-magnifier cl-home-search-query-ng bd-combo-box bd-vStat-valid empty"
+      },
+      {
+        "class": "left"
+      }
+    ],
+    "form": {},
+    "evidence": "public Chrome"
+  },
+  "google": {
+    "tag": "textarea",
+    "attrs": {
+      "id": "ti6dpd",
+      "class": "gLFyf",
+      "name": "q",
+      "role": "combobox",
+      "autocomplete": "off",
+      "aria-label": "Search",
+      "aria-expanded": "false",
+      "aria-haspopup": "false",
+      "aria-autocomplete": "both",
+      "aria-controls": "Alh6id",
+      "maxlength": "2048",
+      "rows": "1"
+    },
+    "wrappers": [
+      {
+        "class": "a4bIc"
+      },
+      {
+        "class": "SDkEP"
+      },
+      {
+        "class": "RNNXgb"
+      }
+    ],
+    "form": {},
+    "evidence": "public Chrome"
+  },
+  "instacart": {
+    "tag": "input",
+    "attrs": {
+      "id": "search-bar-input",
+      "class": "e-1xp4qxo",
+      "placeholder": "Search products, stores, and recipes",
+      "autocomplete": "off",
+      "aria-label": "Search",
+      "aria-expanded": "false",
+      "aria-haspopup": "listbox",
+      "aria-autocomplete": "both",
+      "aria-controls": "dropdown-container"
+    },
+    "wrappers": [
+      {
+        "class": "e-14cv6sq"
+      },
+      {
+        "class": "e-l2608g"
+      }
+    ],
+    "form": {
+      "class": "e-1jachf5",
+      "role": "search"
+    },
+    "evidence": "public Chrome with signed-in profile observation"
+  },
+  "taskrabbit": {
+    "tag": "input",
+    "attrs": {
+      "id": "home-search-bar",
+      "class": "MuiInputBase-input MuiInput-input mui-wqoxg2",
+      "name": "search",
+      "type": "text",
+      "role": "combobox",
+      "placeholder": "Describe one task, e.g. fix the hole in my wall",
+      "autocomplete": "off",
+      "aria-expanded": "false",
+      "aria-autocomplete": "list",
+      "autocapitalize": "none",
+      "spellcheck": "false"
+    },
+    "wrappers": [
+      {
+        "class": "MuiInputBase-root MuiInput-root MuiInputBase-colorPrimary MuiInputBase-formControl TRSearchBar-Root mui-kt46zh",
+        "data-testid": "search-bar"
+      },
+      {
+        "class": "MuiFormControl-root MuiFormControl-fullWidth mui-af4mmk"
+      },
+      {
+        "class": "mui-12r0gna"
+      }
+    ],
+    "form": {},
+    "evidence": "public Chrome with signed-in profile observation"
+  },
+  "uber": {
+    "tag": "input",
+    "attrs": {
+      "id": "rv-pudo-select-drop0",
+      "class": "css-kTlBRW",
+      "role": "combobox",
+      "aria-label": "Dropoff location needs to be filled in",
+      "aria-expanded": "false",
+      "aria-haspopup": "listbox",
+      "aria-autocomplete": "list",
+      "data-testid": "dotcom-ui.pickup-destination.input.destination.drop0",
+      "tabindex": "0",
+      "placeholder": "Enter destination"
+    },
+    "wrappers": [
+      {
+        "class": "css-iHtoGj"
+      },
+      {
+        "class": "css-fTxkwt"
+      },
+      {
+        "class": "css-ShtPf"
+      }
+    ],
+    "form": {},
+    "evidence": "public Chrome"
+  },
+  "wikipedia": {
+    "tag": "input",
+    "attrs": {
+      "id": "searchInput",
+      "class": "cdx-text-input__input mw-searchInput",
+      "name": "search",
+      "type": "search",
+      "placeholder": "Search Wikipedia",
+      "title": "Search Wikipedia [ctrl-option-f]",
+      "autocomplete": "off",
+      "aria-label": "Search Wikipedia",
+      "autocapitalize": "none",
+      "spellcheck": "false"
+    },
+    "wrappers": [
+      {
+        "class": "cdx-text-input cdx-text-input--has-start-icon"
+      },
+      {
+        "id": "simpleSearch",
+        "class": "cdx-search-input__input-wrapper"
+      }
+    ],
+    "form": {
+      "id": "searchform",
+      "class": "cdx-search-input cdx-search-input--has-end-button"
+    },
+    "evidence": "public Chrome with signed-in profile observation"
+  },
+  "youtube": {
+    "tag": "input",
+    "attrs": {
+      "class": "ytSearchboxComponentInput yt-searchbox-input title",
+      "name": "search_query",
+      "type": "text",
+      "role": "combobox",
+      "placeholder": "Search",
+      "autocomplete": "off",
+      "aria-expanded": "false",
+      "aria-autocomplete": "list",
+      "aria-controls": "i0"
+    },
+    "wrappers": [],
+    "form": {
+      "class": "ytSearchboxComponentSearchForm"
+    },
+    "evidence": "public Chrome"
+  },
+  "spotify": {
+    "tag": "input",
+    "attrs": {
+      "type": "search",
+      "role": "combobox",
+      "aria-label": "What do you want to play?",
+      "placeholder": "What do you want to play?",
+      "aria-expanded": "false",
+      "aria-autocomplete": "list"
+    },
+    "wrappers": [],
+    "form": {},
+    "evidence": "public Chrome"
+  }
+}

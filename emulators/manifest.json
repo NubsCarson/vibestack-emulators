@@ -13,6 +13,7 @@
         "spec/index.md",
         "src/cli.ts",
         "src/catalog.ts",
+        "src/surfaces.json",
         "src/server.ts",
         "src/bridge.ts",
         "src/illustrations.ts",
@@ -35,7 +36,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "356a830fb517f912e167287f750cf7a10f50c3102225643f4e44253fdbc38722"
+      "contractHash": "865de3d25f020662cf8073e7f0ee505920f395a5c1a915691a52c9df30056a91"
     },
     {
       "service": "google",

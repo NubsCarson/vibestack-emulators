@@ -36,7 +36,8 @@ async function journey(page, site, origin, run) {
   await checkState(site, run, "active");
   // spec/index.md, "Story: Find and select"
   const query = "local QA";
-  const input = '[name="q"][aria-label="Search"]';
+  const input = `form[role="search"] [name="${site.search.field}"]`;
+  assert.equal(await page.$eval(input, el => el.getAttribute("aria-label")),site.search.label);
   await page.locator(input).fill(query);
   await submit(page, "Search", "search", "Find and select");
   await checkState(site, run, "active", query);

@@ -122,11 +122,16 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     await page.click('input[value="true"]')
     const active = await step("Verify","verify")
     expect(active.phase).toBe("active")
+    const queryName = id === "wikipedia" || id === "taskrabbit" ? "search" : id === "youtube" ? "search_query" : "q"
+    const queryLabel = id === "wikipedia" ? "Search Wikipedia" : id === "uber" ? "Dropoff location needs to be filled in"
+      : id === "spotify" ? "What do you want to play?" : "Search"
+    const nativeSearch = await page.$('form[role="search"] [name="' + queryName + '"]')
+    expect(await nativeSearch?.evaluate(el => el.getAttribute("aria-label"))).toBe(queryLabel)
     const observed = observations.sites.find(site => site.id === id)
     expect(observed).toBeDefined()
     if (observed?.searchControl) {
       expect(observed.observed).toContain(observed.searchControl)
-      expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="q"]')).toBeTruthy()
+      expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="' + queryName + '"]')).toBeTruthy()
     }
     const previews = await page.$$eval("img.art",imgs => imgs.map(img => [img.naturalWidth,img.naturalHeight,img.alt]))
     if (["instagram","facebook","tiktok","youtube","spotify","instacart","craigslist"].includes(id)) {
@@ -143,7 +148,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     await page.setViewport({width:1280,height:850})
     const supports = (a: string) => active.actions.includes(a)
     const search = async (q: string) => {
-      await fill("q",q)
+      await fill(queryName,q)
       const response = await step("Search","search")
       expect(response.query).toBe(q)
       expect(await body()).toContain(q)

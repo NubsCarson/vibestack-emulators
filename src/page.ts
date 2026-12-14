@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { illustration } from "./illustrations.ts"
 import { taskFor } from "./tasks.ts"
-import { sites, type Site, type Item } from "./catalog.ts"
+import { sites, surfaces, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
 
 const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
@@ -11,6 +11,8 @@ export function esc(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;")
 }
+const attrs = (fields: Record<string,string>) => Object.entries(fields)
+  .map(([key,value]) => `${key}="${esc(value)}"`).join(" ")
 const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${esc(value)}">`
 const select = (label: string, name: string, options: string[]) =>
   `<label>${label}<select name="${name}" required>${options.map(v => `<option>${esc(v)}</option>`).join("")}</select></label>`
@@ -62,7 +64,10 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     if (!supports(action)) return ""
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
-    return `<form method="post" action="${url}" class="${style}" ${style === "search" ? 'role="search"' : ""}>
+    const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
+    const classes = [style,formAttrs?.class].filter(Boolean).join(" ")
+    const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : ""
+    return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
       ${hidden("version",w.version)}${hidden("operation",action)}${fields}
       ${control}</form>`
   }
@@ -78,11 +83,19 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     ${form("signOut","Cancel")}</section>`)
 
   // spec/index.md, "Story: Find and select"
-  const combo = ["youtube","spotify","google","uber","taskrabbit"].includes(site.id)
-  const attrs = `name="q" aria-label="Search" maxlength="160" placeholder="${site.prompt}" ${combo ? 'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results"' : ""}`
-  const search = form("search","Search",site.id === "google"
-    ? `<textarea rows="1" ${attrs}>${esc(s.query)}</textarea>`
-    : `<input type="${["spotify","gmail","wikipedia","gcal"].includes(site.id) ? "search" : "text"}" ${attrs} value="${esc(s.query)}">`, "search")
+  const surface = surfaces[site.id]
+  const field = {
+    ...(surface?.tag === "textarea" ? {} : {type:["gmail","gcal"].includes(site.id) ? "search" : "text"}),
+    ...(surface ? surface.attrs : {placeholder:site.prompt}),
+    name:site.search.field,"aria-label":site.search.label
+  }
+  let inputMarkup = surface?.tag === "textarea"
+    ? `<textarea ${attrs(field)}>${esc(s.query)}</textarea>`
+    : `<input ${attrs(field)} value="${esc(s.query)}">`
+  for (const wrapper of surface?.wrappers ?? []) inputMarkup = `<div ${attrs(wrapper)}>${inputMarkup}</div>`
+  const suggestions = surface?.attrs["aria-controls"]
+  if (suggestions) inputMarkup += `<div id="${esc(suggestions)}" role="listbox" hidden></div>`
+  const search = form("search","Search",inputMarkup,"search")
   const home = form("search",site.id === "gmail" ? "Inbox" : "Home", hidden("q",""))
   const nav = `<nav aria-label="Workspace">${home}${form("messages",site.id === "gmail" ? "All mail" : "Messages")}${form("compose","Compose")}${form("signOut","Sign out")}${form("reset","Reset run")}</nav>`
   const bar = `<section class="mast">${heading}${search}${nav}</section>`

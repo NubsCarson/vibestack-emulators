@@ -1,8 +1,14 @@
 // spec/index.md, "Story: Find and select"
+import { readFileSync } from "node:fs"
+
+type Attributes = Record<string,string>
+type Surface = { tag:"input" | "textarea",attrs:Attributes,wrappers:Attributes[],form:Attributes,evidence:string }
+export const surfaces: Record<string,Surface> = JSON.parse(readFileSync(new URL("./surfaces.json",import.meta.url),"utf8"))
+
 export type Item = { id: string, title: string, author: string, body: string, cents: number }
 export type Site = {
   id: string, title: string, category: string, heading: string, prompt: string,
-  actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, readOnly?: true
+  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, readOnly?: true
 }
 
 const row = (id: string, title: string, author: string, body: string, cents = 0): Item =>
@@ -23,7 +29,9 @@ const media = "play pause"
 const order = "review checkout"
 function site(id: string, title: string, category: string, heading: string, prompt: string, extra: string, items: Item[], messages: Item[] = inbox): Site {
   return {
-    id, title, category, heading, prompt, items, messages: extra.includes("messages") ? messages : [],
+    id, title, category, heading, prompt, items,
+    search: {label:surfaces[id]?.attrs["aria-label"] ?? "Search",field:surfaces[id]?.attrs.name ?? "q"},
+    messages: extra.includes("messages") ? messages : [],
     path: `/sites/${id}/`, apiPath: `/api/${id}`,
     actions: ["signIn", "verify", "signOut", "reset", "search", "selectItem", ...extra.split(" ")]
   }
@@ -126,6 +134,6 @@ export function scopedSite(site: Site, readOnlySites?: ReadonlySet<string>): Sit
 }
 
 export function catalog(available: Site[]) {
-  return { version: 1, sites: available.map(({ id, title, category, path, apiPath, actions, readOnly }) =>
-    ({ id, title, category, path, apiPath, actions, readOnly })) }
+  return { version: 1, sites: available.map(({ id, title, category, path, apiPath, actions, search, readOnly }) =>
+    ({ id, title, category, path, apiPath, actions, search, readOnly })) }
 }

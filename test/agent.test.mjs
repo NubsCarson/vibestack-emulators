@@ -67,7 +67,8 @@ test("an agent only sees a local task and its browser result must match the isol
     const verified = await rehearseWebsiteTwins({
       sites, baseUrl, readOnlySites: ["wikipedia"],
       async exercise(task) {
-        expect(Object.keys(task).sort()).toEqual(["id", "query", "title", "url"]);
+        expect(Object.keys(task).sort()).toEqual(["id", "query", "searchLabel", "searchName", "title", "url"]);
+        expect(task).toMatchObject({ searchLabel:"Search Wikipedia",searchName:"search" });
         const target = new URL(task.url);
         expect(target.origin).toBe(baseUrl);
         expect(target.pathname).toBe("/sites/wikipedia/");

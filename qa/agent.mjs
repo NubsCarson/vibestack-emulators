@@ -34,7 +34,7 @@ export async function rehearseWebsiteTwins({ baseUrl, sites, exercise, readOnlyS
       await request(site.actionsUrl, { action: "verify", approved: true });
       await check(site, run, "active");
       // spec/index.md, "Story: Find and select"
-      const observed = await exercise({ id, title, url, query });
+      const observed = await exercise({ id, title, url, query, searchLabel:site.search.label, searchName:site.search.field });
       assert.equal(observed, query, "The browser must observe the exact query on the resulting page.");
       await check(site, run, "active", query);
       verified.push(id);
@@ -48,7 +48,7 @@ export async function rehearseWebsiteTwins({ baseUrl, sites, exercise, readOnlyS
   return verified;
 }
 
-async function searchWithWalkthrough(page, { url, query }, walkthrough) {
+async function searchWithWalkthrough(page, { url, query, searchLabel, searchName }, walkthrough) {
   const allowedOrigins = [new URL(url).origin];
   const transport = walkthrough.createPlaywrightWalkthroughTransport(page, {
     allowedOrigins, allowSameSiteSubdomains: false, allowNewTabFollow: false, maxConsequence: "stage",
@@ -70,8 +70,8 @@ async function searchWithWalkthrough(page, { url, query }, walkthrough) {
                 node.form.method !== "post" || node.dataset.quint !== "search" ||
                 node.dataset.story !== 'spec/index.md, "Story: Find and select"') return false;
             const data = new FormData(node.form);
-            return data.get("operation") === "search" && data.get("q") === expected.query;
-          }, { selector: targetSelector, query, url });
+            return data.get("operation") === "search" && data.get(expected.searchName) === expected.query;
+          }, { selector: targetSelector, query, url, searchName });
           if (!matches) return { approved: false };
           return { approved: true, commitGrant: { selector: targetSelector, grantId: randomUUID(), expiresAt: Date.now() + 10_000 } };
         },
@@ -81,9 +81,9 @@ async function searchWithWalkthrough(page, { url, query }, walkthrough) {
           if (observation.textExcerpt.includes(query)) {
             return { action: { kind: "complete", summary: "Observed the search result", quotes: [query] } };
           }
-          const search = observation.controls.filter((item) => item.label === "Search" && !item.disabled);
-          const field = search.find((item) => item.tag === "input" || item.tag === "textarea");
-          const submit = search.find((item) => item.tag === "button");
+          const search = observation.controls.filter((item) => !item.disabled);
+          const field = search.find((item) => item.label === searchLabel && (item.tag === "input" || item.tag === "textarea"));
+          const submit = search.find((item) => item.label === "Search" && item.tag === "button");
           if (!field || !submit || field.sensitive || field.readOnly) {
             return { action: { kind: "block", reason: "No available search form." } };
           }
@@ -120,7 +120,7 @@ async function drive(browser, driver, task) {
       if (incoming.method() !== "GET") {
         const data = new URLSearchParams(incoming.postData() ?? "");
         if (incoming.method() !== "POST" || target.href !== task.url || data.get("operation") !== "search" ||
-            data.get("q") !== task.query || data.size !== 3 || !data.has("version")) {
+            data.get(task.searchName) !== task.query || data.size !== 3 || !data.has("version")) {
           failures.push("Unexpected website action");
           return route.abort("blockedbyclient");
         }

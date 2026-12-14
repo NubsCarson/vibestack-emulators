@@ -15,10 +15,13 @@ function endpoints(origin, site, run) {
     !Array.isArray(actions) || !actions.length ||
     !actions.every((action) => typeof action === "string" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(action))
   ) throw new Error("Invalid website entry in /api/catalog.");
+  const { label,field } = site.search ?? {label:"Search",field:"q"};
+  if (typeof label !== "string" || !label.trim() || label.length > 100 || /\p{Cc}/u.test(label) ||
+    !["q","search","search_query"].includes(field)) throw new Error("Unexpected website search metadata.");
   const scope = "?run=" + run;
   const api = origin + "/api/" + id + "/";
   return {
-    id, title, actions, ...(readOnly === true ? { readOnly } : {}),
+    id, title, actions, search:{label,field}, ...(readOnly === true ? { readOnly } : {}),
     url: origin + path + scope,
     stateUrl: api + "state" + scope,
     actionsUrl: api + "actions" + scope,
