@@ -1,6 +1,7 @@
 // spec/index.md, "Story: Enter a simulation"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
+import { createPublicKey, verify } from "node:crypto"
 import { createInterface } from "node:readline"
 import { test, expect } from "vitest"
 import { startProvider } from "../emulators/providers.ts"
@@ -138,6 +139,113 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
       expect(adapter.getState("desk")).toEqual(before)
     } finally { await adapter.stop() }
   },30000)
+
+test("Google sign-in issues verifiable ID tokens, honours consent and scopes refresh to the original grant", async () => {
+  const google = await startProvider("google")
+  try {
+    const call = (path:string, init:RequestInit = {}) => fetch(google.origin + path,{redirect:"manual",...init,
+      headers:{"x-vibestack-namespace":"oidc",...init.headers}})
+    const form = (path:string, data:Record<string,string>) => call(path,{method:"POST",body:new URLSearchParams(data),
+      headers:{"content-type":"application/x-www-form-urlencoded"}})
+    const discovery = await (await call("/.well-known/openid-configuration")).json()
+    expect(discovery).toMatchObject({issuer:google.origin,jwks_uri:google.origin+"/oauth2/v3/certs",
+      id_token_signing_alg_values_supported:["RS256"]})
+    const { keys:[jwk] } = await (await call("/oauth2/v3/certs")).json()
+    expect(jwk).toMatchObject({kty:"RSA",alg:"RS256",use:"sig",e:"AQAB",kid:expect.stringMatching(/^[0-9a-f]{40}$/)})
+    const claimsOf = (token:string) => {
+      const [header,payload,signature] = token.split(".")
+      expect(JSON.parse(Buffer.from(header,"base64url").toString())).toMatchObject({alg:"RS256",kid:jwk.kid})
+      expect(verify("RSA-SHA256",Buffer.from(header+"."+payload),createPublicKey({key:jwk,format:"jwk"}),Buffer.from(signature,"base64url"))).toBe(true)
+      expect(verify("RSA-SHA256",Buffer.from(header+"."+payload+"x"),createPublicKey({key:jwk,format:"jwk"}),Buffer.from(signature,"base64url"))).toBe(false)
+      return JSON.parse(Buffer.from(payload,"base64url").toString())
+    }
+    const authorize = (params:Record<string,string>) => call("/o/oauth2/v2/auth?" + new URLSearchParams(params))
+    const request = {client_id:"local-app.apps.googleusercontent.com",redirect_uri:"https://localhost:8443/callback",
+      response_type:"code",scope:"openid email profile https://www.googleapis.com/auth/gmail.readonly",state:"st-1",nonce:"n-1"}
+    expect((await authorize({...request,redirect_uri:"https://127.0.0.1.example.invalid/callback"})).status).toBe(400)
+    const signedIn = await authorize({...request,login_hint:"Avery@example.test"})
+    expect(signedIn.status).toBe(302)
+    const callback = new URL(signedIn.headers.get("location") ?? "")
+    expect(callback.origin + callback.pathname).toBe("https://localhost:8443/callback")
+    expect(callback.searchParams.get("state")).toBe("st-1")
+    const issued = await (await form("/token",{grant_type:"authorization_code",code:callback.searchParams.get("code") ?? "",
+      client_id:request.client_id,redirect_uri:request.redirect_uri})).json()
+    expect(issued).toMatchObject({token_type:"Bearer",scope:request.scope,refresh_token:expect.any(String)})
+    const now = Date.now() / 1000
+    expect(claimsOf(issued.id_token)).toMatchObject({iss:google.origin,aud:request.client_id,email:"avery@example.test",
+      email_verified:true,name:"Avery Stone",nonce:"n-1",sub:expect.stringMatching(/^\d{21}$/),
+      iat:expect.toSatisfy((t:number) => Math.abs(t - now) < 60),exp:expect.toSatisfy((t:number) => t > now)})
+    const userinfo = await call("/oauth2/v2/userinfo",{headers:{authorization:"Bearer " + issued.access_token}})
+    expect(await userinfo.json()).toEqual({id:claimsOf(issued.id_token).sub,email:"avery@example.test",verified_email:true,
+      name:"Avery Stone",given_name:"Avery",family_name:"Stone"})
+    expect((await call("/oauth2/v2/userinfo")).status).toBe(401)
+    const refreshed = await (await form("/token",{grant_type:"refresh_token",refresh_token:issued.refresh_token,client_id:request.client_id})).json()
+    expect(refreshed).toMatchObject({scope:request.scope,access_token:expect.stringMatching(/^ya29\./)})
+    expect(refreshed).not.toHaveProperty("refresh_token")
+    expect(claimsOf(refreshed.id_token)).toMatchObject({aud:request.client_id,email:"avery@example.test"})
+    expect(claimsOf(refreshed.id_token)).not.toHaveProperty("nonce")
+    const unknown = await form("/token",{grant_type:"refresh_token",refresh_token:"1//unknown",client_id:request.client_id})
+    expect(unknown.status).toBe(400)
+    expect(await unknown.json()).toMatchObject({error:"invalid_grant"})
+    expect((await form("/revoke",{token:issued.refresh_token})).status).toBe(200)
+    expect((await form("/token",{grant_type:"refresh_token",refresh_token:issued.refresh_token})).status).toBe(400)
+    const chooser = await authorize({...request,login_hint:"nobody@example.test"})
+    expect(chooser.status).toBe(200)
+    expect(await chooser.text()).toContain("Choose an account")
+    const consent = await authorize({...request,prompt:"consent"})
+    expect(consent.status).toBe(200)
+    expect(await consent.text()).toMatch(/<button name="decision" value="deny">Deny<\/button>.*<button name="decision" value="allow">Allow<\/button>/)
+    const decide = (decision:string) => form("/o/oauth2/v2/auth",{...request,login_hint:"riley@example.test",decision})
+    const denied = new URL((await decide("deny")).headers.get("location") ?? "")
+    expect(Object.fromEntries(denied.searchParams)).toEqual({error:"access_denied",state:"st-1"})
+    const allowed = new URL((await decide("allow")).headers.get("location") ?? "")
+    const riley = await (await form("/token",{code:allowed.searchParams.get("code") ?? "",client_id:request.client_id})).json()
+    expect(claimsOf(riley.id_token)).toMatchObject({email:"riley@example.test",nonce:"n-1"})
+  } finally { await google.stop() }
+},30000)
+
+test("Gmail search understands dates, OR and grouping, and history expires past its retained window", async () => {
+  const google = await startProvider("google")
+  try {
+    const call = (path:string, data?:object) => fetch(google.origin + path,{method:data ? "POST" : "GET",
+      headers:{"content-type":"application/json","x-vibestack-namespace":"mailbox",authorization:"Bearer ya29.emu-default-token"},
+      ...(data ? {body:JSON.stringify(data)} : {})})
+    expect((await call("/__control/reset",{clearMessages:true})).status).toBe(200)
+    const day = 86400000
+    const inject = async (subject:string, age:number, labels = ["INBOX","UNREAD"]) =>
+      (await (await call("/__control/inject",{from:"maya@example.test",subject,text:subject,receivedAt:Date.now() - age * day,labels})).json()).id
+    const recent = await inject("aurora",2)
+    const read = await inject("comet",3,["INBOX"])
+    const old = await inject("eclipse",60)
+    const search = async (q:string) => ((await (await call("/gmail/v1/users/me/messages?q=" + encodeURIComponent(q))).json()).messages ?? [])
+      .map((m:{id:string}) => m.id).sort()
+    const ymd = (age:number) => new Date(Date.now() - age * day).toISOString().slice(0,10).replaceAll("-","/")
+    expect(await search("is:unread newer_than:7d")).toEqual([recent])
+    expect(await search("newer_than:7d")).toEqual([recent,read].sort())
+    expect(await search("older_than:1m")).toEqual([old])
+    expect(await search("older_than:1y")).toEqual([])
+    expect(await search("after:" + ymd(10))).toEqual([recent,read].sort())
+    expect(await search("before:" + ymd(10))).toEqual([old])
+    expect(await search("after:" + String(Math.floor((Date.now() - 10 * day) / 1000)))).toEqual([recent,read].sort())
+    expect(await search("subject:aurora OR subject:eclipse")).toEqual([recent,old].sort())
+    expect(await search("{subject:aurora subject:comet}")).toEqual([recent,read].sort())
+    expect(await search("-{subject:aurora subject:comet}")).toEqual([old])
+    expect(await search("is:unread (subject:comet OR subject:eclipse)")).toEqual([old])
+    expect(await search("subject:aurora subject:comet")).toEqual([])
+    expect(await search("newer_than:soon")).toEqual([])
+    const history = (start:string) => call("/gmail/v1/users/me/history?startHistoryId=" + start)
+    const { historyId } = await (await call("/gmail/v1/users/me/profile")).json()
+    expect((await history(historyId)).status).toBe(200)
+    const expired = await history("1")
+    expect(expired.status).toBe(404)
+    expect(await expired.json()).toMatchObject({error:{code:404,status:"NOT_FOUND"}})
+    for (let i = 0; i < 510; i += 1) await call("/gmail/v1/users/me/messages/" + recent + "/modify",{[i % 2 ? "removeLabelIds" : "addLabelIds"]:["STARRED"]})
+    expect((await history(historyId)).status).toBe(404)
+    const latest = (await (await call("/gmail/v1/users/me/profile")).json()).historyId
+    expect((await history(String(Number(latest) - 10))).status).toBe(200)
+    expect((await history(String(Number(latest) + 1))).status).toBe(404)
+  } finally { await google.stop() }
+},60000)
 
 type Launch = {service:string,origin:string,environment:Record<string,string>}
 

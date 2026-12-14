@@ -404,23 +404,74 @@ function tokenizeGmailQuery(q: string): string[] {
   const tokens: string[] = [];
   let current = "";
   let inQuotes = false;
-  for (let i = 0; i < q.length; i += 1) {
-    const ch = q[i] ?? "";
+  const flush = () => {
+    if (current !== "") tokens.push(current);
+    current = "";
+  };
+  for (const ch of q) {
     if (ch === '"') {
       inQuotes = !inQuotes;
-      continue;
+    } else if (!inQuotes && /\s/.test(ch)) {
+      flush();
+    } else if (!inQuotes && "(){}".includes(ch)) {
+      flush();
+      tokens.push(ch);
+    } else {
+      current += ch;
     }
-    if (!inQuotes && /\s/.test(ch)) {
-      if (current !== "") {
-        tokens.push(current);
-        current = "";
-      }
-      continue;
-    }
-    current += ch;
   }
-  if (current !== "") tokens.push(current);
+  flush();
   return tokens;
+}
+
+type GmailPredicate = (msg: GoogleEmailMessage) => boolean;
+
+function parseGmailQuery(tokens: readonly string[]): GmailPredicate {
+  let i = 0;
+  const term = (token: string): GmailPredicate => {
+    if (token === "-" && i < tokens.length) {
+      const inner = term(tokens[i++] ?? "");
+      return (msg) => !inner(msg);
+    }
+    if (token === "(") return sequence(")", false);
+    if (token === "{") return sequence("}", true);
+    return (msg) => matchesSingleToken(msg, token);
+  };
+  const sequence = (close: string | undefined, any: boolean): GmailPredicate => {
+    const terms: GmailPredicate[] = [];
+    let alternative = false;
+    while (i < tokens.length && tokens[i] !== close) {
+      const token = tokens[i++] ?? "";
+      if (token === "OR" && terms.length > 0) {
+        alternative = true;
+        continue;
+      }
+      const next = term(token);
+      const previous = alternative ? terms.pop() : undefined;
+      terms.push(previous ? (msg) => previous(msg) || next(msg) : next);
+      alternative = false;
+    }
+    i += 1;
+    return any ? (msg) => terms.some((t) => t(msg)) : (msg) => terms.every((t) => t(msg));
+  };
+  return sequence(undefined, false);
+}
+
+function gmailTimeBound(token: string): ((ms: number) => boolean) | undefined {
+  const age = /^(newer_than|older_than):(\d+)([dmy])$/.exec(token);
+  if (age) {
+    const at = new Date();
+    const n = Number(age[2]);
+    if (age[3] === "d") at.setUTCDate(at.getUTCDate() - n);
+    else if (age[3] === "m") at.setUTCMonth(at.getUTCMonth() - n);
+    else at.setUTCFullYear(at.getUTCFullYear() - n);
+    const t = at.getTime();
+    return age[1] === "newer_than" ? (ms) => ms >= t : (ms) => ms < t;
+  }
+  const date = /^(after|before|newer|older):(?:(\d+)|(\d{4})[/-](\d{1,2})[/-](\d{1,2}))$/.exec(token);
+  if (!date) return undefined;
+  const t = date[2] ? Number(date[2]) * 1000 : Date.UTC(Number(date[3]), Number(date[4]) - 1, Number(date[5]), 8);
+  return date[1] === "after" || date[1] === "newer" ? (ms) => ms >= t : (ms) => ms < t;
 }
 
 const FOLDER_LABEL_MAP: Readonly<Record<string, string>> = {
@@ -439,8 +490,11 @@ function matchesSingleToken(msg: GoogleEmailMessage, token: string): boolean {
   const raw = negated ? token.slice(1) : token;
   const lower = raw.toLowerCase();
   const labels = new Set(msg.labelIds.map((l) => l.toUpperCase()));
+  const bound = gmailTimeBound(lower);
   let matched: boolean;
-  if (lower.startsWith("in:")) {
+  if (bound) {
+    matched = bound(Number(msg.internalDate));
+  } else if (lower.startsWith("in:")) {
     const target = lower.slice(3);
     if (target === "anywhere") {
       matched = true;
@@ -506,7 +560,7 @@ export function matchesGmailQuery(
   if (!includeSpamTrash && !queryRequestsSpamTrash && !filterRequestsSpamTrash) {
     if (msgLabels.has("TRASH") || msgLabels.has("SPAM")) return false;
   }
-  return tokens.every((tok) => matchesSingleToken(msg, tok));
+  return parseGmailQuery(tokens)(msg);
 }
 
 export function appendPortalUrlToText(text: string, portalUrl: string | undefined): string {

@@ -1,3 +1,4 @@
+import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import type { ServerResponse } from "node:http";
 import {
@@ -7,6 +8,8 @@ import {
   asString,
   asStringArray,
   bearerToken,
+  escapeHtml,
+  ownGet,
   paginateSlice,
   randomToken,
   sendHtml,
@@ -166,9 +169,19 @@ export interface GoogleCalendarEvent {
   readonly iCalUID: string;
 }
 
-export interface GoogleAuthCodeRecord {
+export interface GoogleAccount {
+  readonly email: string;
+  readonly name: string;
+}
+
+export interface GoogleGrant {
   readonly email: string;
   readonly scope: string;
+  readonly clientId: string;
+  readonly nonce?: string;
+}
+
+export interface GoogleAuthCodeRecord extends GoogleGrant {
   readonly redirectUri?: string;
   readonly codeChallenge?: string;
   readonly codeChallengeMethod?: string;
@@ -183,10 +196,13 @@ export interface GoogleTokenRecord {
 export interface GoogleEmulatorState {
   seq: number;
   historyId: number;
+  historyFloor: number;
   email: string;
   name: string;
+  accounts: GoogleAccount[];
   authCodes: Record<string, GoogleAuthCodeRecord>;
   tokens: Record<string, GoogleTokenRecord>;
+  refreshTokens: Record<string, GoogleGrant>;
   messages: GoogleEmailMessage[];
   history: GoogleHistoryRecord[];
   drafts: GoogleDraftRecord[];
@@ -196,11 +212,14 @@ export interface GoogleEmulatorState {
 export interface GoogleEmulatorOptions extends EmulatorOptions {
   readonly defaultEmail?: string;
   readonly defaultName?: string;
+  readonly accounts?: readonly GoogleAccount[];
   readonly seedDefaultMessages?: boolean;
 }
 
 const SYSTEM_LABELS = ["INBOX", "SENT", "DRAFT", "TRASH", "SPAM", "STARRED", "UNREAD", "IMPORTANT"] as const;
 const HISTORY_ID_RE = /^[1-9][0-9]{0,19}$/;
+const HISTORY_RETAINED = 500;
+const NOT_FOUND = { error: { code: 404, message: "Requested entity was not found.", errors: [{ message: "Requested entity was not found.", domain: "global", reason: "notFound" }], status: "NOT_FOUND" } };
 
 function parseInternalDateMs(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.floor(value);
@@ -266,12 +285,15 @@ function defaultGoogleState(options: GoogleEmulatorOptions): GoogleEmulatorState
   return {
     seq: 20,
     historyId: 100,
+    historyFloor: Math.min(100, ...messages.map((m) => Number(m.historyId))),
     email,
     name,
+    accounts: [...(options.accounts ?? [{ email: "avery@example.test", name: "Avery Stone" }])],
     authCodes: {},
     tokens: {
       "ya29.emu-default-token": { email, scope: "openid email profile gmail calendar", revoked: false },
     },
+    refreshTokens: {},
     messages,
     history: [],
     drafts,
@@ -282,6 +304,12 @@ function defaultGoogleState(options: GoogleEmulatorOptions): GoogleEmulatorState
 function nextHistoryId(state: GoogleEmulatorState): string {
   state.historyId += 1;
   return String(state.historyId);
+}
+
+function recordHistory(state: GoogleEmulatorState, entry: GoogleHistoryRecord): void {
+  state.history.push(entry);
+  const dropped = state.history.length > HISTORY_RETAINED ? state.history.shift() : undefined;
+  if (dropped) state.historyFloor = Number(dropped.id);
 }
 
 function historyRef(msg: GoogleEmailMessage): GoogleHistoryMessageRef {
@@ -356,7 +384,7 @@ function insertEmailIntoState(
     ...(suspicion ? { suspicion } : {}),
   };
   state.messages.push(created);
-  state.history.push({ id: historyId, messagesAdded: [{ message: historyRef(created) }] });
+  recordHistory(state, { id: historyId, messagesAdded: [{ message: historyRef(created) }] });
   return created;
 }
 
@@ -390,7 +418,7 @@ function updateMessageLabels(
   state.messages[msgIndex] = updated;
   const ref = historyRef(updated);
   if (added.length > 0 || removed.length > 0) {
-    state.history.push({
+    recordHistory(state, {
       id: historyId,
       ...(added.length > 0 ? { labelsAdded: [{ message: ref, labelIds: added }] } : {}),
       ...(removed.length > 0 ? { labelsRemoved: [{ message: ref, labelIds: removed }] } : {}),
@@ -405,7 +433,7 @@ function requireGoogleBearer(req: ParsedRequest, res: ServerResponse, state: Goo
     sendJson(res, 401, { error: { code: 401, message: "Request is missing required authentication credential.", status: "UNAUTHENTICATED" } });
     return undefined;
   }
-  const record = state.tokens[tok];
+  const record = ownGet(state.tokens, tok);
   if (!record || record.revoked) {
     sendJson(res, 401, { error: { code: 401, message: "Invalid Credentials", status: "UNAUTHENTICATED" } });
     return undefined;
@@ -413,97 +441,235 @@ function requireGoogleBearer(req: ParsedRequest, res: ServerResponse, state: Goo
   return record;
 }
 
-function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): boolean {
-  if (req.method === "GET" && req.pathname === "/o/oauth2/v2/auth") {
-    const redirectUri = req.query.redirect_uri;
-    if (redirectUri && !/^http:\/\/(127\.0\.0\.1|localhost):[0-9]{1,5}\//.test(redirectUri)) {
-      sendJson(res, 400, { error: "Loopback callback required" });
-      return true;
-    }
-    const oauthState = req.query.state ?? "";
-    const scope = req.query.scope ?? "openid email profile";
+let signingKey: { readonly privateKey: KeyObject; readonly jwk: Readonly<Record<string, string>> } | undefined;
+
+function googleSigningKey() {
+  if (!signingKey) {
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const { n = "", e = "" } = publicKey.export({ format: "jwk" });
+    signingKey = { privateKey, jwk: { kty: "RSA", kid: createHash("sha256").update(n).digest("hex").slice(0, 40), alg: "RS256", use: "sig", n, e } };
+  }
+  return signingKey;
+}
+
+function signJwt(claims: Record<string, unknown>): string {
+  const { privateKey, jwk } = googleSigningKey();
+  const input = [{ alg: "RS256", kid: jwk.kid, typ: "JWT" }, claims].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".");
+  return `${input}.${sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url")}`;
+}
+
+function issuerOf(req: ParsedRequest): string {
+  return `http://${req.headers.host ?? "127.0.0.1"}`;
+}
+
+function googleAccounts(state: GoogleEmulatorState): readonly GoogleAccount[] {
+  return [{ email: state.email, name: state.name }, ...state.accounts.filter((a) => a.email.toLowerCase() !== state.email.toLowerCase())];
+}
+
+function googleProfile(state: GoogleEmulatorState, email: string) {
+  const account = googleAccounts(state).find((a) => a.email.toLowerCase() === email.toLowerCase()) ?? { email, name: state.name };
+  const [givenName = "", ...family] = account.name.split(" ");
+  const digits = BigInt(`0x${createHash("sha256").update(account.email.toLowerCase()).digest("hex").slice(0, 16)}`).toString().padStart(20, "0");
+  return { sub: `1${digits.slice(0, 20)}`, email: account.email, name: account.name, givenName, familyName: family.join(" ") };
+}
+
+function basicClientId(header: string | undefined): string | undefined {
+  const encoded = /^Basic\s+(\S+)$/i.exec(header ?? "")?.[1];
+  const id = encoded ? Buffer.from(encoded, "base64").toString("utf8").split(":")[0] : undefined;
+  return id ? decodeURIComponent(id) : undefined;
+}
+
+function sendTokens(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState, grant: GoogleGrant, refreshToken?: string): void {
+  const accessToken = randomToken("ya29.emu", 16);
+  state.tokens[accessToken] = { email: grant.email, scope: grant.scope, revoked: false };
+  const scopes = new Set(grant.scope.split(/\s+/));
+  const profile = googleProfile(state, grant.email);
+  const iat = Math.floor(Date.now() / 1000);
+  const idToken = scopes.has("openid")
+    ? signJwt({
+        iss: issuerOf(req),
+        azp: grant.clientId,
+        aud: grant.clientId,
+        sub: profile.sub,
+        ...(scopes.has("email") ? { email: profile.email, email_verified: true } : {}),
+        at_hash: createHash("sha256").update(accessToken).digest().subarray(0, 16).toString("base64url"),
+        ...(grant.nonce ? { nonce: grant.nonce } : {}),
+        ...(scopes.has("profile") ? { name: profile.name, given_name: profile.givenName, family_name: profile.familyName } : {}),
+        iat,
+        exp: iat + 3600,
+      })
+    : undefined;
+  sendJson(res, 200, {
+    access_token: accessToken,
+    expires_in: 3600,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
+    scope: grant.scope,
+    token_type: "Bearer",
+    ...(idToken ? { id_token: idToken } : {}),
+  });
+}
+
+const LOOPBACK_REDIRECT_RE = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]{1,5})?\//;
+const AUTHORIZE_PATH = "/o/oauth2/v2/auth";
+
+function accountChooser(params: Readonly<Record<string, string>>, state: GoogleEmulatorState, selected: string | undefined): string {
+  const hidden = Object.entries(params)
+    .filter(([key]) => !["decision", "login_hint", "prompt"].includes(key))
+    .map(([key, value]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(value)}">`)
+    .join("");
+  const accounts = googleAccounts(state)
+    .map((a, i) => `<label><input type="radio" name="login_hint" value="${escapeHtml(a.email)}"${(selected ? a.email.toLowerCase() === selected.toLowerCase() : i === 0) ? " checked" : ""}> ${escapeHtml(a.name)} &lt;${escapeHtml(a.email)}&gt;</label>`)
+    .join("<br>");
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Choose an account</title><form method="post" action="${AUTHORIZE_PATH}"><h1>Choose an account</h1>${hidden}<fieldset><legend>Account</legend>${accounts}</fieldset><p>${escapeHtml(params.client_id ?? "This app")} wants access to: ${escapeHtml(params.scope ?? "openid email profile")}</p><button name="decision" value="deny">Deny</button> <button name="decision" value="allow">Allow</button></form></html>`;
+}
+
+function handleAuthorize(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): void {
+  const params = readFormOrJson(req.params, "");
+  const redirectUri = params.redirect_uri;
+  if (redirectUri && !LOOPBACK_REDIRECT_RE.test(redirectUri)) {
+    sendJson(res, 400, { error: "Loopback callback required" });
+    return;
+  }
+  const hint = params.login_hint?.trim();
+  const account = hint ? googleAccounts(state).find((a) => a.email.toLowerCase() === hint.toLowerCase()) : googleAccounts(state)[0];
+  const prompt = (params.prompt ?? "").split(/\s+/);
+  const denied = params.decision !== undefined && params.decision !== "allow";
+  if (!denied && (!account || (!params.decision && (prompt.includes("consent") || prompt.includes("select_account"))))) {
+    sendHtml(res, 200, accountChooser(params, state, account?.email));
+    return;
+  }
+  const outcome: Record<string, string> = {};
+  if (denied || !account) {
+    outcome.error = "access_denied";
+  } else {
     const code = randomToken("g_code", 12);
     state.authCodes[code] = {
-      email: state.email,
-      scope,
+      email: account.email,
+      scope: params.scope ?? "openid email profile",
+      clientId: params.client_id ?? "",
+      ...(params.nonce ? { nonce: params.nonce } : {}),
       ...(redirectUri ? { redirectUri } : {}),
-      ...(req.query.code_challenge ? { codeChallenge: req.query.code_challenge } : {}),
-      ...(req.query.code_challenge_method ? { codeChallengeMethod: req.query.code_challenge_method } : {}),
+      ...(params.code_challenge ? { codeChallenge: params.code_challenge } : {}),
+      ...(params.code_challenge_method ? { codeChallengeMethod: params.code_challenge_method } : {}),
     };
-    if (redirectUri) {
-      const target = new URL(redirectUri);
-      target.searchParams.set("code", code);
-      if (oauthState) target.searchParams.set("state", oauthState);
-      sendRedirect(res, target.toString());
-      return true;
+    outcome.code = code;
+  }
+  if (params.state) outcome.state = params.state;
+  if (redirectUri) {
+    const target = new URL(redirectUri);
+    for (const [key, value] of Object.entries(outcome)) target.searchParams.set(key, value);
+    sendRedirect(res, target.toString());
+    return;
+  }
+  sendHtml(res, 200, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Google OAuth</title><h1>Google OAuth</h1><p><code>${escapeHtml(new URLSearchParams(outcome).toString())}</code></p></html>`);
+}
+
+function handleToken(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): void {
+  const params = readFormOrJson(req.body, req.rawBody);
+  const clientId = params.client_id ?? basicClientId(req.headers.authorization) ?? "";
+  const grantType = params.grant_type ?? "authorization_code";
+  if (grantType === "refresh_token") {
+    const grant = ownGet(state.refreshTokens, params.refresh_token);
+    if (!grant) {
+      sendJson(res, 400, { error: "invalid_grant", error_description: "Token has been expired or revoked." });
+      return;
     }
-    sendHtml(res, 200, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Google OAuth</title><h1>Google OAuth</h1><p><code>code=${code}</code></p></html>`);
+    sendTokens(req, res, state, { email: grant.email, scope: grant.scope, clientId: grant.clientId });
+    return;
+  }
+  const code = params.code ?? "";
+  const codeEntry = grantType === "authorization_code" && code ? ownGet(state.authCodes, code) : undefined;
+  if (grantType === "authorization_code" && code) {
+    if (!codeEntry) {
+      sendJson(res, 400, { error: "invalid_grant", error_description: "Unknown authorization code" });
+      return;
+    }
+    if (codeEntry.codeChallenge) {
+      const verifier = params.code_verifier ?? "";
+      const method = (codeEntry.codeChallengeMethod ?? "S256").toUpperCase();
+      const ok = method === "S256" ? verifyPkceS256(verifier, codeEntry.codeChallenge) : verifier === codeEntry.codeChallenge;
+      if (!ok) {
+        sendJson(res, 400, { error: "invalid_grant", error_description: "PKCE code_verifier mismatch" });
+        return;
+      }
+    }
+    delete state.authCodes[code];
+  }
+  const grant: GoogleGrant = {
+    email: codeEntry?.email ?? state.email,
+    scope: codeEntry?.scope ?? "openid email profile gmail calendar",
+    clientId: codeEntry?.clientId || clientId,
+    ...(codeEntry?.nonce ? { nonce: codeEntry.nonce } : {}),
+  };
+  const refreshToken = randomToken("1//emu", 16);
+  state.refreshTokens[refreshToken] = { email: grant.email, scope: grant.scope, clientId: grant.clientId };
+  sendTokens(req, res, state, grant, refreshToken);
+}
+
+function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): boolean {
+  if ((req.method === "GET" || req.method === "POST") && req.pathname === AUTHORIZE_PATH) {
+    handleAuthorize(req, res, state);
     return true;
   }
 
   if (req.method === "POST" && req.pathname === "/token") {
-    const params = readFormOrJson(req.body, req.rawBody);
-    const code = params.code ?? "";
-    const grantType = params.grant_type ?? "authorization_code";
-    const codeEntry = code ? state.authCodes[code] : undefined;
-    if (grantType === "authorization_code" && code) {
-      if (!codeEntry) {
-        sendJson(res, 400, { error: "invalid_grant", error_description: "Unknown authorization code" });
-        return true;
-      }
-      if (codeEntry.codeChallenge) {
-        const verifier = params.code_verifier ?? "";
-        const method = (codeEntry.codeChallengeMethod ?? "S256").toUpperCase();
-        const ok = method === "S256" ? verifyPkceS256(verifier, codeEntry.codeChallenge) : verifier === codeEntry.codeChallenge;
-        if (!ok) {
-          sendJson(res, 400, { error: "invalid_grant", error_description: "PKCE code_verifier mismatch" });
-          return true;
-        }
-      }
-      delete state.authCodes[code];
-    }
-    const accessToken = randomToken("ya29.emu", 16);
-    const refreshToken = randomToken("1//emu", 16);
-    const scope = codeEntry?.scope ?? "openid email profile gmail calendar";
-    state.tokens[accessToken] = { email: codeEntry?.email ?? state.email, scope, revoked: false };
-    sendJson(res, 200, {
-      access_token: accessToken,
-      refresh_token: refreshToken,
-      token_type: "Bearer",
-      expires_in: 3600,
-      scope,
-      id_token: "emu.id.token",
-    });
+    handleToken(req, res, state);
     return true;
   }
 
   if (req.method === "POST" && req.pathname === "/revoke") {
     const params = readFormOrJson(req.body, req.rawBody);
     const token = params.token ?? req.query.token ?? "";
-    const entry = state.tokens[token];
+    const entry = ownGet(state.tokens, token);
     if (entry) state.tokens[token] = { ...entry, revoked: true };
+    if (ownGet(state.refreshTokens, token)) delete state.refreshTokens[token];
     sendJson(res, 200, { revoked: true });
     return true;
   }
 
+  if (req.method === "GET" && req.pathname === "/.well-known/openid-configuration") {
+    const issuer = issuerOf(req);
+    sendJson(res, 200, {
+      issuer,
+      authorization_endpoint: `${issuer}${AUTHORIZE_PATH}`,
+      token_endpoint: `${issuer}/token`,
+      userinfo_endpoint: `${issuer}/v1/userinfo`,
+      revocation_endpoint: `${issuer}/revoke`,
+      jwks_uri: `${issuer}/oauth2/v3/certs`,
+      response_types_supported: ["code"],
+      subject_types_supported: ["public"],
+      id_token_signing_alg_values_supported: ["RS256"],
+      scopes_supported: ["openid", "email", "profile"],
+      token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"],
+      claims_supported: ["aud", "email", "email_verified", "exp", "family_name", "given_name", "iat", "iss", "name", "sub"],
+      code_challenge_methods_supported: ["plain", "S256"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+    });
+    return true;
+  }
+
   if (req.method === "GET" && req.pathname === "/oauth2/v3/certs") {
-    sendJson(res, 200, { keys: [{ kty: "RSA", kid: "google-emu-key-1", use: "sig", alg: "RS256", n: "emu", e: "AQAB" }] });
+    sendJson(res, 200, { keys: [googleSigningKey().jwk] });
+    return true;
+  }
+
+  if (req.method === "GET" && req.pathname === "/oauth2/v2/userinfo") {
+    const record = requireGoogleBearer(req, res, state);
+    if (!record) return true;
+    const profile = googleProfile(state, record.email);
+    sendJson(res, 200, { id: profile.sub, email: profile.email, verified_email: true, name: profile.name, given_name: profile.givenName, family_name: profile.familyName });
     return true;
   }
 
   if (req.method === "GET" && (req.pathname === "/oauth2/v3/userinfo" || req.pathname === "/v1/userinfo")) {
     const tok = bearerToken(req.headers);
-    const record = tok ? state.tokens[tok] : undefined;
+    const record = tok ? ownGet(state.tokens, tok) : undefined;
     if (tok && record?.revoked) {
       sendJson(res, 401, { error: "invalid_token" });
       return true;
     }
-    sendJson(res, 200, {
-      sub: "google-emu-sub-1",
-      email: record?.email ?? state.email,
-      email_verified: true,
-      name: state.name,
-    });
+    const profile = googleProfile(state, record?.email ?? state.email);
+    sendJson(res, 200, { sub: profile.sub, email: profile.email, email_verified: true, name: profile.name, given_name: profile.givenName, family_name: profile.familyName });
     return true;
   }
 
@@ -535,8 +701,8 @@ function handleGmailHistory(req: ParsedRequest, res: ServerResponse, state: Goog
   }
   const startNum = BigInt(startId);
   const currentNum = BigInt(state.historyId);
-  if (startNum > currentNum) {
-    sendJson(res, 404, { error: { code: 404, message: "Requested historyId not found" } });
+  if (startNum > currentNum || startNum < BigInt(state.historyFloor)) {
+    sendJson(res, 404, NOT_FOUND);
     return;
   }
   const rawTypes = req.url.searchParams
@@ -651,7 +817,7 @@ function handleGmailMessageMutation(req: ParsedRequest, res: ServerResponse, sta
     if (req.method === "DELETE") {
       const removed = state.messages.splice(idx, 1)[0];
       const historyId = nextHistoryId(state);
-      state.history.push({ id: historyId, messagesDeleted: [{ message: historyRef(removed) }] });
+      recordHistory(state, { id: historyId, messagesDeleted: [{ message: historyRef(removed) }] });
       res.writeHead(204);
       res.end();
       return true;
@@ -846,7 +1012,7 @@ function handleGmailDraftsRoutes(req: ParsedRequest, res: ServerResponse, state:
       if (oldIdx >= 0) {
         const removed = state.messages.splice(oldIdx, 1)[0];
         const historyId = nextHistoryId(state);
-        state.history.push({ id: historyId, messagesDeleted: [{ message: historyRef(removed) }] });
+        recordHistory(state, { id: historyId, messagesDeleted: [{ message: historyRef(removed) }] });
       }
       res.writeHead(204);
       res.end();
