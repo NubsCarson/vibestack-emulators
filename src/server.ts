@@ -25,7 +25,8 @@ async function fields(req: IncomingMessage, html: boolean): Promise<Fields> {
     pairs = Object.entries(input)
   }
   const result: Fields = Object.create(null)
-  for (const [key, value] of pairs) {
+  for (const [name, value] of pairs) {
+    const key = html && name === "operation" ? "action" : name
     if (!allowed.has(key) || Object.hasOwn(result, key) || !["string", "number", "boolean"].includes(typeof value))
       throw new Refusal("Unexpected field. Use synthetic data only.")
     if (String(value).length > 1600 || String(value).includes("\u0000")) throw new Refusal("Invalid field length.")

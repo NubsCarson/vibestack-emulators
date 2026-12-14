@@ -70,7 +70,7 @@ async function searchWithWalkthrough(page, { url, query }, walkthrough) {
                 node.form.method !== "post" || node.dataset.quint !== "search" ||
                 node.dataset.story !== 'spec/index.md, "Story: Find and select"') return false;
             const data = new FormData(node.form);
-            return data.get("action") === "search" && data.get("q") === expected.query;
+            return data.get("operation") === "search" && data.get("q") === expected.query;
           }, { selector: targetSelector, query, url });
           if (!matches) return { approved: false };
           return { approved: true, commitGrant: { selector: targetSelector, grantId: randomUUID(), expiresAt: Date.now() + 10_000 } };
@@ -119,7 +119,7 @@ async function drive(browser, driver, task) {
       }
       if (incoming.method() !== "GET") {
         const data = new URLSearchParams(incoming.postData() ?? "");
-        if (incoming.method() !== "POST" || target.href !== task.url || data.get("action") !== "search" ||
+        if (incoming.method() !== "POST" || target.href !== task.url || data.get("operation") !== "search" ||
             data.get("q") !== task.query || data.size !== 3 || !data.has("version")) {
           failures.push("Unexpected website action");
           return route.abort("blockedbyclient");

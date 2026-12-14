@@ -1,5 +1,5 @@
 import { sites, type Site, type Item } from "./catalog.ts"
-import { byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
+import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
 
 export function esc(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -38,7 +38,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const quint = story === "Participate on a site" ? "participate" : action
     const binding = `data-story='spec/index.md, "Story: ${story}"' data-quint="${quint}"`
     return `<form method="post" action="${url}" class="${style}" ${style === "search" ? 'role="search"' : ""}>
-      ${hidden("version",w.version)}${hidden("action",action)}${fields}
+      ${hidden("version",w.version)}${hidden("operation",action)}${fields}
       <button type="submit" data-action="${action}" ${binding}>${esc(label)}</button></form>`
   }
   const button = (action: string, label: string, item: string) => form(action, label, actionId(item))
@@ -61,19 +61,141 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const bar = `<section class="mast">${heading}${search}${nav}</section>`
   const matches = results(site,s)
   const query = s.query ? `<p role="status">${matches.length || "No"} results for “${esc(s.query)}”</p>` : ""
+  const has = (kind: string, id: string) => marked(s, id, kind)
+  const all = records(site,s)
+  const pick = (id: string) => all.find(r => r.id === id)
+  const person = (row: Item) => supports("profile") && row.author !== "You"
+    ? button("profile",row.author,row.id) : esc(row.author)
+  const toggle = (row: Item, kind: string, label: string, undo: string, target = row.id) =>
+    has(kind,target) ? button("un" + kind,undo,row.id) : button(kind,label,row.id)
+  const stamp = (row: Item) => `<div class="byline">${person(row)}${row.cents ? `<strong>${money(row.cents)}${site.id === "taskrabbit" ? "/hr" : ""}</strong>` : ""}</div>`
+  const media = (row: Item) => supports("play") ?
+    `<div class="player" aria-label="Media player">${playing(s) === row.id
+      ? `<span role="status">Now playing · ${esc(row.title)}</span>${button("pause","Pause",row.id)}`
+      : button("play","Play",row.id)}</div>` : ""
+  const empty = `<p>No matches. Try another search.</p>`
+  const date = input("Date","date","date","2026-12-18")
+  const time = input("Start time","time","time","13:00")
   function card(row: Item) {
-    const action = site.id === "gmail" ? "readMessage" : "selectItem"
-    return `<article><span class="byline">${esc(row.author)}</span><h3>${button(action,row.title,row.id)}</h3><p>${esc(row.body)}</p>${row.cents ? `<strong>${money(row.cents)}</strong>` : ""}</article>`
+    const art = ["instagram","facebook","tiktok","youtube","spotify","instacart","craigslist"].includes(site.id)
+      ? `<div class="art" role="img" aria-label="${esc(row.title)} preview">${esc(row.title.slice(0,1))}</div>` : ""
+    const price = site.id === "instacart" ? button("addToCart","Add " + row.title,row.id) : ""
+    return `<article>${art}${stamp(row)}<h3>${button("selectItem",row.title,row.id)}</h3><p>${esc(row.body)}</p>${price}</article>`
+  }
+
+  // spec/index.md, "Story: Exchange messages"
+  function listMail(rows: Item[]) {
+    return `<div class="scroll"><table id="results"><thead><tr><th>From</th><th>Subject</th><th>State</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${esc(r.author)}</td><td>${button("readMessage",r.title,r.id)}</td><td>${has("star",r.id) ? "★ " : ""}${latest(s,r.id,"readMessage") ? "Read" : "Unread"}${has("archive",r.id) ? " · Archived" : ""}</td></tr>`).join("")}</tbody></table></div>${rows.length ? "" : empty}`
+  }
+  function messages() {
+    const outbound = s.history.filter(e => e.kind === "writeMessage").reverse()
+    return `<h2>${site.id === "gmail" ? "All mail" : "Messages"}</h2>${listMail(site.messages)}
+      <h2>Sent</h2>${outbound.map(e => `<article><strong>To ${esc(e.target)}</strong><h3>${esc(e.detail)}</h3><p>${esc(e.text)}</p></article>`).join("") || "<p>No sent messages.</p>"}`
+  }
+  function thread() {
+    const row = byId(site.messages, s.selected)
+    const replies = s.history.filter(e => e.kind === "reply" && e.target === row.id)
+    return `<article><h2>${esc(row.title)}</h2>${stamp(row)}<p>${esc(row.body)}</p>
+      <div class="tools">${toggle(row,"star","Star","Unstar")}${has("archive",row.id) ? "Archived" : button("archive","Archive",row.id)}</div>
+      ${replies.map(e => `<blockquote><strong>You</strong><p>${esc(e.text)}</p></blockquote>`).join("")}
+      ${form("reply","Reply",textArea("Your reply"),"stack")}</article>`
+  }
+  function compose() {
+    const author = pick(s.selected)?.author
+    const options = recipients(site).sort((a,b) => Number(b === author) - Number(a === author))
+    return `<article><h2>New message</h2>${form("writeMessage","Send",select("To","item",options) + input("Subject","detail") + textArea("Message"),"stack")}</article>`
+  }
+
+  // spec/index.md, "Story: Participate on a site"
+  function profile(row: Item) {
+    const subscribe = site.id === "youtube"
+    return `<article><span class="eyebrow">${subscribe ? "Channel" : "Profile"}</span><h2>${esc(row.author)}</h2><p>${esc(row.body)}</p>
+      <div class="tools">${toggle(row,"follow",subscribe ? "Subscribe" : "Follow",subscribe ? "Unsubscribe" : "Unfollow",row.author)}
+      ${has("friend",row.author) ? "Request sent" : button("friend",site.id === "linkedin" ? "Connect" : "Add friend",row.id)}
+      ${form("compose","Message")}</div></article>
+      <section class="feed">${all.filter(r => r.author === row.author).map(card).join("")}</section>`
+  }
+  function socialTools(row: Item) {
+    const comments = s.history.filter(e => e.kind === "comment" && e.target === row.id)
+    const lists = s.history.filter(e => e.kind === "playlist" && e.target === row.id)
+    return `<div class="tools">${toggle(row,"like","Like","Unlike")}${toggle(row,"save","Save","Unsave")}
+      ${site.id === "craigslist" ? form("compose","Reply to listing") : ""}</div>
+      ${lists.map(e => `<p>In playlist · ${esc(e.text)}</p>`).join("")}
+      ${form("playlist","Add to playlist",actionId(row.id) + input("Playlist name","text"),"stack")}
+      ${form("editArticle","Publish changes",actionId(row.id) + textArea("Edit source", row.body),"stack")}
+      ${supports("comment") ? `<h3>${site.id === "wikipedia" ? "Talk" : "Comments"}</h3>` : ""}
+      ${comments.map(e => `<blockquote>${esc(e.text)}</blockquote>`).join("")}
+      ${form("comment","Comment",actionId(row.id) + textArea("Add a comment"),"stack")}`
+  }
+  function dns(row: Item) {
+    const rows = dnsRecords(s,row.id)
+    return `<h3>DNS records</h3><div class="scroll"><table><thead><tr><th>Type</th><th>Name</th><th>Content</th><th>Actions</th></tr></thead>
+      <tbody><tr><td>A</td><td>www</td><td>${esc(row.body.split(" · ").at(-1) ?? "")}</td><td>Seed</td></tr>
+      ${rows.map(r => `<tr><td>A</td><td>${esc(r.name)}</td><td>${esc(r.address)}</td><td>${button("deleteRecord","Delete record",r.id)}</td></tr>`).join("")}</tbody></table></div>
+      ${form("addRecord","Add record",actionId(row.id) + input("Name","text") + input("Demo IPv4 address","detail","text","192.0.2.42"),"stack")}`
+  }
+  function calendar() {
+    return `<div class="scroll"><table id="results"><caption>Agenda · local time</caption><thead><tr><th>When and where</th><th>Event</th><th>Going?</th></tr></thead>
+      <tbody>${[...matches].sort((a,b) => a.body.localeCompare(b.body)).map(r => `<tr><td><time>${esc(r.body)}</time></td><td>${button("selectItem",r.title,r.id)}</td><td>${esc(latest(s,r.id,"respond")?.text ?? "No response")}</td></tr>`).join("")}</tbody></table></div>
+      ${form("createEvent","Create event",input("Event title","text") + date + time + input("Location","detail"),"stack panel")}`
+  }
+
+  // spec/index.md, "Story: Review and confirm"
+  function cart() {
+    return `<article><h2>Cart (${s.cart.length})</h2>
+      ${basket(site,s).map((r,i) => `<div class="line"><span>${esc(r.title)} · ${money(r.cents)}</span>${form("removeFromCart","Remove " + r.title,hidden("position",String(i)))}</div>`).join("")}
+      <strong>Subtotal ${money(cartTotal(site,s))}</strong>
+      ${s.cart.length ? form("review","Check out",select("Delivery window","slot",windows),"stack") : "<p>Your cart is empty.</p>"}</article>`
+  }
+  function booking(row: Item) {
+    if (site.id === "instacart") return button("addToCart","Add to cart",row.id)
+    if (site.id === "uber") return form("review","Review ride",select("Pickup","pickup",routes) + select("Ride type","tier",tiers),"stack")
+    if (site.id === "taskrabbit") return form("review","Review booking",date + time + select("Hours","hours",["1","2","3","4"]),"stack")
+    if (site.id === "chase") return receipts(s).some(e => e.target === row.id)
+      ? "<p>Payment scheduled</p>" : form("review","Review payment",date,"stack")
+    return ""
+  }
+  function summary() {
+    const paid = s.view === "receipt"
+    const orders = receipts(s)
+    const details = paid ? quote(orders.at(-1)!) : JSON.parse(s.pending) as ReturnType<typeof quote>
+    const label: Record<string,string> = { instacart:"Place order", uber:"Request ride", taskrabbit:"Confirm booking", chase:"Schedule payment" }
+    const cancelled = !!latest(s,String(orders.length),"cancelBooking")
+    return `<article><span class="eyebrow">${paid ? "Receipt #" + orders.length : "Review before confirming"}</span>
+      <h2>${esc(details.title)}</h2><p>${esc(details.description)}</p><p>Total <strong>${money(details.total)}</strong></p>
+      ${paid ? `<p role="status">${cancelled ? "Booking cancelled" : "Confirmed in this simulation"}</p>${cancelled ? "" : form("cancelBooking","Cancel booking")}`
+        : `<div class="tools">${form("checkout",label[site.id])}${form("search","Cancel",hidden("q",""))}</div>`}</article>`
+  }
+  function detail(row: Item) {
+    return `<article class="detail">${stamp(row)}<h2>${esc(row.title)}</h2>${media(row)}<p>${esc(row.body)}</p>
+      ${booking(row)}${socialTools(row)}${site.id === "cloudflare" ? dns(row) : ""}
+      ${form("respond","Save response",actionId(row.id) + select("Going?","text",["Yes","No","Maybe"]),"stack")}
+      ${latest(s,row.id,"respond")?.text ?? ""}${button("deleteEvent","Delete event",row.id)}</article>`
   }
   function feed() {
-    return `<h2>${site.heading}</h2>${query}<section class="feed" id="results">${matches.map(card).join("")}</section>`
+    const composer = form("post",site.id === "craigslist" ? "Post listing" : "Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
+    const body = site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
+      : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
+    return `<h2>${site.heading}</h2>${site.id === "chase" ? `<p>Available demo balance · ${money(balance(s))}</p>` : ""}
+      ${query}${body}${composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
   }
-  const area = () => {
-    if (s.view === "item" || s.view === "profile") {
-      const row = matches.find(r => r.id === s.selected) ?? site.items.find(r => r.id === s.selected)
-      return row ? `<article><h2>${esc(row.title)}</h2><p>${esc(row.body)}</p></article>` : feed()
+  function area() {
+    const selected = pick(s.selected)
+    switch (s.view) {
+      case "item": return selected ? detail(selected) : feed()
+      case "profile": return selected ? profile(selected) : feed()
+      case "messages": return messages()
+      case "thread": return thread()
+      case "compose": return compose()
+      case "cart": return cart()
+      case "review": case "receipt": return summary()
+      default: return feed()
     }
-    return feed()
   }
-  return shell(bar + area())
+  const saved = all.filter(r => has("save",r.id))
+  const past = receipts(s)
+  const activity = `<aside aria-label="Activity">${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
+    ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p>${esc(quote(e).title)} · ${money(quote(e).total)}${latest(s,String(i+1),"cancelBooking") ? " · Cancelled" : ""}</p>`).join("")}` : ""}</aside>`
+  return shell(bar + `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>`)
 }

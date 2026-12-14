@@ -44,3 +44,60 @@ h3 button { text-align:left; padding:0; }
   .mast nav { gap:.2rem; }
 }
 
+.byline,.tools,.line { display:flex; align-items:center; gap:.8rem; flex-wrap:wrap; margin-bottom:1rem; }
+.byline strong,.line form { margin-left:auto; }
+.byline button,td button { background:transparent; color:var(--accent); padding:0; text-align:left; }
+.line { padding:.5rem 0; border-bottom:1px solid #e2e5eb; }
+.line button { font-size:.83rem; }
+.workspace { display:flex; align-items:flex-start; flex-wrap:wrap; gap:1.5rem; }
+.workspace > section { flex:1 1 620px; min-width:0; }
+aside { flex:1 1 200px; background:white; border-radius:1rem; padding:1rem; }
+aside form { margin-bottom:.6rem; }
+table { width:100%; border-collapse:collapse; background:white; text-align:left; }
+th,td { border-bottom:1px solid #dde2e7; padding:1rem; }
+th { font-size:.8rem; color:#52606b; }
+.scroll { overflow-x:auto; margin:1.2rem 0; }
+blockquote { margin:1rem 0; padding:.7rem 1rem; border-inline-start:3px solid var(--accent); background:#80808012; }
+.detail { max-width:840px; }
+.detail p { white-space:pre-line; }
+.detail h2 { font-size:1.7rem; }
+.google,.linkedin,.facebook,.gmail,.gcal { --accent:#2358ae; }
+.craigslist { --accent:#573287; font-family:Georgia,serif; }
+.instagram { --accent:#983f7c; }
+.tiktok,.x { --accent:#122036; }
+.instacart,.taskrabbit { --accent:#14694f; }
+.uber { --accent:#222d39; }
+.youtube { --accent:#ac2222; }
+.cloudflare { --accent:#a24610; }
+.wikipedia,.wikipedia h2 { --accent:#3059a2; font-family:Georgia,serif; }
+.wikipedia h2 { font-weight:400; border-bottom:1px solid #a8b2be; }
+.spotify { --accent:#166742; }
+.spotify .workspace { padding:1.5rem; background:#132720; color:white; border-radius:1.4rem; }
+.spotify .workspace :is(article,aside) { background:#20342e; border-color:#385248; }
+.spotify .workspace :is(input,textarea) { color:#1d2833; }
+.spotify .workspace :is(.byline,.byline button,h3 button) { color:#a1f2c2; }
+.spotify .workspace .player { background:#132720; }
+.art,.player { display:grid; place-items:center; margin-bottom:1rem; border-radius:.8rem; color:white; }
+.art { aspect-ratio:16/9; font-weight:800; font-size:3rem; background:linear-gradient(135deg,#655695,#9176c8 54%,#c095b3 55%,#fab588); }
+article:nth-child(2n) .art { background:linear-gradient(35deg,#365581,#4b91c5 40%,#7ac4be 41%,#92c9b0); }
+article:nth-child(3n) .art { background:linear-gradient(-135deg,#8f4872,#db726a 42%,#eab765 43%,#de8d61); }
+.instagram .art,.spotify .art { aspect-ratio:1; }
+.tiktok .art { aspect-ratio:9/13; }
+.instacart .art { aspect-ratio:2/1; }
+.player { background:#223040; min-height:8rem; padding:1rem; }
+:is(.facebook,.x,.linkedin) .feed { display:flex; flex-direction:column; max-width:700px; }
+:is(.google,.wikipedia,.cloudflare) .feed { display:block; }
+:is(.google,.wikipedia,.cloudflare) .feed article { margin-bottom:1rem; }
+.google .feed article { border:none; }
+.google .feed h3 { font-weight:400; font-size:1.25rem; }
+.google .search textarea { border-radius:2rem; }
+.google .search { max-width:640px; }
+.gcal table caption { text-align:left; padding-bottom:.5rem; }
+@media (max-width:640px) {
+  th,td { padding:.55rem; }
+  article,.tile,.panel,.login { padding:1rem; }
+  .spotify .workspace { padding:.65rem; }
+  .tools { gap:.5rem; }
+  .stack { min-width:0; }
+  .stack > label { min-width:0; }
+}
