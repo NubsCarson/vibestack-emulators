@@ -1,5 +1,88 @@
+import { createHash } from "node:crypto";
 import { asBoolean, asNumber, asRecord, asString } from "vibestack/emulate";
 import type { GoogleCalendarEvent, GoogleCalendarReminders, GoogleCalendarTime, GoogleEmulatorState } from "./google.ts";
+
+export const calendarAccessRoles = ["freeBusyReader", "reader", "writer", "owner"];
+
+export function calendarError(code: number, reason: string, message: string) {
+  return { error: { errors: [{ domain: "global", reason, message }], code, message } };
+}
+
+export function ownCalendar(state: GoogleEmulatorState, id: string): string | undefined {
+  return id === "primary" || id === state.email ? "primary" : undefined;
+}
+
+const defaultReminders = [{ method: "popup", minutes: 10 }];
+
+export function calendarResource(state: GoogleEmulatorState) {
+  return {
+    kind: "calendar#calendar", etag: '"1"', id: state.email, summary: state.email, timeZone: "UTC",
+    conferenceProperties: { allowedConferenceSolutionTypes: ["hangoutsMeet"] },
+  };
+}
+
+export function calendarListEntry(state: GoogleEmulatorState) {
+  return {
+    ...calendarResource(state), kind: "calendar#calendarListEntry",
+    colorId: "14", backgroundColor: "#9fe1e7", foregroundColor: "#000000", selected: true, accessRole: "owner",
+    defaultReminders, primary: true,
+    notificationSettings: {
+      notifications: ["eventCreation", "eventChange", "eventCancellation", "eventResponse"].map((type) => ({ type, method: "email" })),
+    },
+  };
+}
+
+export function eventsEnvelope(state: GoogleEmulatorState) {
+  return {
+    kind: "calendar#events", etag: '"1"', summary: state.email, updated: new Date().toISOString(),
+    timeZone: "UTC", accessRole: "owner", defaultReminders,
+  };
+}
+
+export function wireEvent({ calendarId, ...event }: GoogleCalendarEvent, email: string) {
+  const eid = Buffer.from(`${event.id} ${calendarId === "primary" ? email : calendarId}`).toString("base64url");
+  return { kind: "calendar#event", ...event, htmlLink: `https://www.google.com/calendar/event?eid=${eid}` };
+}
+
+type EventOptions = Pick<GoogleCalendarEvent, "visibility" | "transparency" | "colorId" | "hangoutLink" | "conferenceData">;
+const eventChoices = {
+  visibility: ["default", "public", "private", "confidential"],
+  transparency: ["opaque", "transparent"],
+  colorId: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"],
+};
+
+export function parseEventOptions(body: Record<string, unknown> | undefined, conferenceDataVersion: string | undefined, key: string): EventOptions | string {
+  const options: Record<string, string> = {};
+  for (const [field, allowed] of Object.entries(eventChoices)) {
+    const value = body?.[field];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !allowed.includes(value)) return `Invalid value for: ${field}`;
+    options[field] = value;
+  }
+  const request = conferenceDataVersion === "1" ? asRecord(asRecord(body?.conferenceData)?.createRequest) : undefined;
+  if (!request) return options;
+  const requestId = asString(request.requestId);
+  const type = asString(asRecord(request.conferenceSolutionKey)?.type);
+  if (type !== "hangoutsMeet") return "Invalid conference type value.";
+  if (!requestId) return "Invalid conference create request.";
+  const letters = [...createHash("sha256").update(`${key} ${requestId}`).digest().subarray(0, 10)]
+    .map((byte) => String.fromCharCode(97 + (byte % 26))).join("");
+  const conferenceId = `${letters.slice(0, 3)}-${letters.slice(3, 7)}-${letters.slice(7)}`;
+  const uri = `https://meet.google.com/${conferenceId}`;
+  return {
+    ...options,
+    hangoutLink: uri,
+    conferenceData: {
+      createRequest: { requestId, conferenceSolutionKey: { type }, status: { statusCode: "success" } },
+      entryPoints: [{ entryPointType: "video", uri, label: `meet.google.com/${conferenceId}` }],
+      conferenceSolution: {
+        key: { type }, name: "Google Meet",
+        iconUri: "https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v6/web-512dp/logo_meet_2020q4_color_2x_web_512dp.png",
+      },
+      conferenceId,
+    },
+  };
+}
 
 function wallTimeOffset(time: number, formatter: Intl.DateTimeFormat): number {
   const values = Object.fromEntries(formatter.formatToParts(time).map((part) => [part.type, Number(part.value)]));
@@ -86,12 +169,12 @@ function expandInstances(master: GoogleCalendarEvent, through: number): GoogleCa
   return instances;
 }
 
-export function calendarItems(state: GoogleEmulatorState, calendarId: string, single: boolean, through: number, timeZone?: string): GoogleCalendarEvent[] {
+export function calendarItems(state: GoogleEmulatorState, calendarId: string, single: boolean, through: number, showDeleted: boolean, timeZone?: string): GoogleCalendarEvent[] {
   const rows = state.events.filter((event) => event.calendarId === calendarId);
-  if (!single) return rows.filter((event) => event.status !== "cancelled");
+  if (!single) return rows.filter((event) => showDeleted || event.status !== "cancelled");
   const exceptions = new Set(rows.filter((event) => event.recurringEventId).map((event) => event.id));
   return rows.flatMap((row) => {
-    if (row.status === "cancelled") return [];
+    if (row.status === "cancelled") return showDeleted ? [row] : [];
     if (row.recurringEventId) return [row];
     const limit = row.start.date && Number.isFinite(through)
       ? through + wallTimeOffset(through, clockFor(timeZone ?? row.start.timeZone ?? "UTC"))
