@@ -347,3 +347,13 @@ blockquote { margin:1rem 0; padding:.7rem 1rem; border-inline-start:3px solid va
   .gcal #results caption { display:block; }
   .gcal td [data-eventid] { grid-column:2; padding:8px; }
 }
+
+.directory .tile-meta { display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
+.directory .tile-meta span { font-weight:500; color:#657084; }
+.directory .tile-meta .brand { width:32px; height:32px; object-fit:contain; margin:0; }
+.directory .tile.x .brand { padding:5px; border-radius:7px; background:#101010; }
+.directory .tile .clip-symbol { background:#101010; color:white; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; }
+.directory .tile h2 { margin-top:1rem; }
+.directory footer { border-top:1px solid #dde3eb; padding:1.2rem 0; color:#52606b; font-size:.85rem; }
+.tiktok .mast nav [data-e2e=nav-search] { width:208px; height:40px; background:#eee; color:#53555a; border-radius:24px; padding-inline:14px; font-size:14px; font-weight:400; text-align:left; }
+.tiktok [data-e2e=message-button] { min-width:100px; height:44px; background:#1618230f; color:#161823; }

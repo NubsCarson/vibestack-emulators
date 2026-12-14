@@ -1,4 +1,5 @@
 // spec/index.md, "Story: Find and select"
+import { createHash } from "node:crypto"
 import { expect, test } from "vitest"
 import { startTwins } from "../src/server.ts"
 
@@ -6,6 +7,16 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
   const server = await startTwins({port:0})
   try {
     expect(await (await fetch(server.origin)).text()).toContain("/api/upstream")
+    const marks = await (await fetch(server.origin + "/marks/index.json")).json() as {id:string,format:string,url:string,sha256:string}[]
+    expect(new Set(marks.map(m => m.id)).size).toBe(16)
+    for (const mark of marks) {
+      const file = await fetch(server.origin + "/marks/" + mark.id + "." + mark.format)
+      expect(file.headers.get("content-type")).toMatch(/^image\//)
+      expect(file.headers.get("content-security-policy")).toContain("sandbox")
+      expect(new URL(mark.url).protocol).toBe("https:")
+      expect(createHash("sha256").update(new Uint8Array(await file.arrayBuffer())).digest("hex")).toBe(mark.sha256)
+    }
+    expect((await fetch(server.origin + "/marks/unknown.svg")).status).toBe(404)
     const response = await fetch(server.origin + "/api/upstream")
     const { projects, entries, sources } = await response.json() as {
       sources: Record<string,string>, projects: { id:string, revision:string }[], entries: { key:string, files:string[], missing?:string[] }[]

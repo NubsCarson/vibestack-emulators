@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { renderPortal } from "../emulators/wikipedia/portal.mjs"
+import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { taskFor } from "./tasks.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
@@ -53,8 +54,10 @@ export function directory(run: string, available = sites) {
   <nav class="directory-tools" aria-label="Developer tools"><a href="/registry?run=${run}">API servers and sources</a>
     <a href="/api/tasks?run=${run}">Agent tasks</a><a href="/api/catalog?run=${run}">JSON catalog</a><a href="/api/upstream">Source index JSON</a></nav>
   <nav class="cards" aria-label="Simulations">${available.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}">
-    <span>${site.category}</span><h2>${site.title} <span aria-hidden="true">→</span></h2><p>${site.readOnly ? "Search and read only." : teaser[site.id]}</p>
-    <small>${site.actions.length} actions</small></a>`).join("")}</nav></main>`)
+    <div class="tile-meta">${directoryMark(site.id)}<span>${site.category}</span></div><h2>${site.title} <span aria-hidden="true">→</span></h2><p>${site.readOnly ? "Search and read only." : teaser[site.id]}</p>
+    <small>${site.actions.length} actions</small></a>`).join("")}</nav>
+    <footer>Independent practice environments. The names and marks identify the services being simulated.
+      <a href="/marks/index.json">Public sources and asset hashes</a></footer></main>`)
 }
 
 export function page(site: Site, run: string, w: Workspace, error = "") {
@@ -84,6 +87,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       const id = action === "compose" && label === "Message" ? "sendDMFromProfile" : ids[action]
       if (id) return observed(`type="button" role="button" data-testid="${id}" aria-label="${esc(label)}" data-submit=""`)
     }
+    if (site.id === "tiktok" && action === "compose" && label === "Message")
+      return observed('type="button" data-e2e="message-button" data-testid="tux-web-button" data-submit=""')
     if (site.id === "linkedin" && action === "follow") return observed('type="button" aria-label="Follow" data-submit=""')
     if (site.id === "instagram" && action === "compose" && label === "Message")
       return control.replace('<button type="submit"','<div role="button" tabindex="0" data-submit=""').replace("</button>","</div>")
@@ -144,7 +149,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     : site.id === "cloudflare"
       ? '<button type="button" aria-label="Search Cloudflare" data-focus="search">Search Cloudflare</button>' + searchForm : searchForm
   const home = form("search",site.id === "gmail" ? "Inbox" : "Home", hidden("q",""))
-  const nav = `<nav aria-label="Workspace">${home}${form("messages",site.id === "gmail" ? "All mail" : "Messages")}${form("compose","Compose")}${form("signOut","Sign out")}${form("reset","Reset run")}</nav>`
+  const opener = site.id === "tiktok" ? '<button type="button" role="searchbox" aria-label="Search" data-e2e="nav-search" data-focus="search">Search</button>' : ""
+  const nav = `<nav aria-label="Workspace">${opener}${home}${form("messages",site.id === "gmail" ? "All mail" : "Messages")}${form("compose","Compose")}${form("signOut","Sign out")}${form("reset","Reset run")}</nav>`
   const portal = site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
   const bar = `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`

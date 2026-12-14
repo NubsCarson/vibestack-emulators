@@ -1,0 +1,24 @@
+import { readFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+
+const types = {png:"image/png",svg:"image/svg+xml",webp:"image/webp",ico:"image/x-icon",jpg:"image/jpeg"}
+type Mark = {id:string,format:keyof typeof types,sha256:string}
+const index = readFileSync(new URL("../emulators/marks/index.json",import.meta.url))
+const publicFiles = new Map([["/marks/index.json",{type:"application/json",body:index}]])
+const paths = new Map<string,string>()
+for (const item of JSON.parse(index.toString()) as Mark[]) {
+  if (!/^[a-z]+$/.test(item.id) || paths.has(item.id) || !Object.hasOwn(types,item.format)) throw new Error("Invalid public mark.")
+  const path = "/marks/" + item.id + "." + item.format
+  const body = readFileSync(new URL("../emulators" + path,import.meta.url))
+  if (createHash("sha256").update(body).digest("hex") !== item.sha256) throw new Error("Unexpected asset for " + item.id)
+  paths.set(item.id,path)
+  publicFiles.set(path,{type:types[item.format],body})
+}
+
+export const publicMark = (path:string) => publicFiles.get(path)
+
+// spec/index.md, "Story: Enter a simulation"
+export function directoryMark(id:string) {
+  const src = paths.get(id)
+  return src ? `<img class="brand" alt="" width="32" height="32" src="${src}">` : '<span aria-hidden="true" class="clip-symbol">▶</span>'
+}

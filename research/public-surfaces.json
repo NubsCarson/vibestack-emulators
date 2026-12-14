@@ -62,7 +62,7 @@
       "id": "facebook",
       "url": "https://www.facebook.com",
       "httpStatus": 200,
-      "scope": "Public sign-in page.",
+      "scope": "Public landing and profile visits only exposed account entry UI. No feed or profile action verified.",
       "observed": [
         "div[role=banner]",
         "div[role=main]",
@@ -253,12 +253,13 @@
       "id": "tiktok",
       "url": "https://www.tiktok.com",
       "httpStatus": 200,
-      "scope": "Explore page and video controls.",
+      "scope": "Explore on the anonymous landing page. Search and Message controls on a public profile.",
       "observed": [
         "button",
         "div[role=button]",
         "a"
-      ]
+      ],
+      "publicPage": "https://www.tiktok.com/@nasa"
     },
     {
       "id": "uber",

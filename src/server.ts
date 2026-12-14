@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog, scopedSite, type Site } from "./catalog.ts"
 import { portalAsset } from "../emulators/wikipedia/portal.mjs"
+import { publicMark } from "./marks.ts"
 import { preview } from "./illustrations.ts"
 import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
@@ -103,9 +104,10 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         if (path === "/api/upstream") return send(res, 200, upstream)
         if (path === "/api/providers") return send(res, 200, {version:1,routes:routes()})
         if (path === "/api/catalog") return send(res, 200, catalog(available()))
-        if (path.startsWith("/portal/")) {
-          const resource = portalAsset(path)
-          if (!resource) throw new Refusal("Unknown portal asset.",404)
+        if (path.startsWith("/portal/") || path.startsWith("/marks/")) {
+          const resource = portalAsset(path) ?? publicMark(path)
+          if (!resource) throw new Refusal("Unknown local asset.",404)
+          if (path.startsWith("/marks/")) res.setHeader("Content-Security-Policy","default-src 'none'; sandbox")
           res.writeHead(200,{"Content-Type":resource.type})
           res.end(resource.body)
           return

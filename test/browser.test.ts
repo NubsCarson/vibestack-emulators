@@ -113,12 +113,17 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(await body()).toContain(row.title)
     }
     await page.goto(server.origin + "/?run=" + run)
+    if (id !== "tiktok") {
+      const asset = await page.$eval(`a.tile.${id} img`,el => [(el as HTMLImageElement).naturalWidth,(el as HTMLImageElement).naturalHeight])
+      for (const size of asset) expect(size).toBeGreaterThan(0)
+    }
     const link = await page.$(`a[href="/sites/${id}/?run=${run}"]`)
     expect(link).toBeTruthy()
     await Promise.all([page.waitForNavigation({waitUntil:"load"}),link!.click()])
     expect(page.url()).toBe(root)
     await verifyTask(false)
     expect(await page.$("input[type=password]")).toBeNull()
+    expect(await page.$(".login img")).toBeNull()
     expect((await step("Sign in","signIn")).phase).toBe("challenge")
     await page.click('input[value="false"]')
     expect((await step("Verify","verify",409)).phase).toBe("challenge")
@@ -191,6 +196,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect((await step("Furniture Assembly","search")).results.map(r => r.id)).toEqual(["desk"])
     }
     if (id === "tiktok") {
+      await page.click('button[role=searchbox][data-e2e=nav-search]')
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")
       expect((await step("Education","search")).results.map(r => r.id)).toEqual(["sky"])
       expect((await step("Watch in full screen","selectItem")).selected).toBe("sky")
       await home()
@@ -212,7 +219,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (supports("profile")) {
       expect((await step(row.author,"profile")).view).toBe("profile")
-      if (id === "x" || id === "instagram") {
+      if (id === "x" || id === "instagram" || id === "tiktok") {
         if (id === "x") expect(await page.$('button[role=button][data-testid=sendDMFromProfile]')).toBeTruthy()
         expect((await step("Message","compose")).view).toBe("compose")
         expect(await page.$eval('[name=item]',el => (el as HTMLSelectElement).value)).toBe(row.author)

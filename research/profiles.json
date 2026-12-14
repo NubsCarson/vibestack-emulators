@@ -281,6 +281,23 @@
         "selector": "div[role=button][tabindex=\"0\"][data-e2e=explore-item][aria-label=\"Watch in full screen\"]",
         "source": "Anonymous Chrome",
         "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "navigation search",
+        "selector": "button[role=searchbox][type=button][data-e2e=nav-search][aria-label=Search]",
+        "size": [
+          208,
+          40
+        ],
+        "source": "Chrome public profile"
+      },
+      {
+        "stage": "profile",
+        "slot": "message",
+        "selector": "button[data-e2e=message-button][data-testid=tux-web-button][type=button]",
+        "label": "Message",
+        "source": "Chrome public profile"
       }
     ]
   }

@@ -1,0 +1,147 @@
+[
+  {
+    "id": "chase",
+    "page": "https://www.chase.com",
+    "url": "https://www.chase.com/etc/designs/chase-ux/favicon-152.png",
+    "format": "jpg",
+    "bytes": 2409,
+    "sha256": "f6412712d7ebaf5c97567947898da658801677626fdae9456305b7266acbb6bd",
+    "capturedAt": "2026-12-14T13:31:22.456Z"
+  },
+  {
+    "id": "cloudflare",
+    "page": "https://www.cloudflare.com",
+    "url": "https://www.cloudflare.com/favicon.ico",
+    "format": "png",
+    "bytes": 908,
+    "sha256": "5414bc6e4b3f6e10f99b5d37abf4420da4dcaece66f8f2c08e090e87267adbc5",
+    "capturedAt": "2026-12-14T13:06:32.759Z"
+  },
+  {
+    "id": "craigslist",
+    "page": "https://sfbay.craigslist.org",
+    "url": "https://www.craigslist.org/favicon.ico",
+    "format": "ico",
+    "bytes": 5430,
+    "sha256": "225080ffdf77763f94906bfa48b6440c081e85174c5bc50d1c6619d31f9d2a0b",
+    "capturedAt": "2026-12-14T13:06:33.506Z"
+  },
+  {
+    "id": "facebook",
+    "page": "https://www.facebook.com",
+    "url": "https://static.xx.fbcdn.net/rsrc.php/y1/r/ay1hV6OlegS.ico",
+    "format": "ico",
+    "bytes": 20366,
+    "sha256": "8924f44d76426a340b105cbdc5b93678c6b772e847b393f2568d94847c0d8d80",
+    "capturedAt": "2026-12-14T13:06:33.814Z"
+  },
+  {
+    "id": "gcal",
+    "page": "https://workspace.google.com/products/calendar/",
+    "url": "https://www.gstatic.com/images/branding/productlogos/calendar_2026/v2/web/192px.svg",
+    "format": "svg",
+    "bytes": 3330,
+    "sha256": "7f55cd877b2261948168db3d2e9468c0cf3f07766789489e853a0f9931dff8ea",
+    "capturedAt": "2026-12-14T13:30:14.947Z"
+  },
+  {
+    "id": "gmail",
+    "page": "https://workspace.google.com/products/gmail/",
+    "url": "https://www.gstatic.com/images/branding/productlogos/gmail_2026/v2/web/192px.svg",
+    "format": "svg",
+    "bytes": 1298,
+    "sha256": "0a242131424b796a26247a8edd41d66fa294da6d177897526a19b7e81aedfdb8",
+    "capturedAt": "2026-12-14T13:30:14.830Z"
+  },
+  {
+    "id": "google",
+    "page": "https://www.google.com",
+    "url": "https://www.gstatic.com/images/branding/searchlogo/ico/favicon.ico",
+    "format": "png",
+    "bytes": 1322,
+    "sha256": "8720df457a93b97d3cdd7c05714c8e255a1969085844eb247756b869dbea636a",
+    "capturedAt": "2026-12-14T13:06:34.364Z"
+  },
+  {
+    "id": "instacart",
+    "page": "https://www.instacart.com",
+    "url": "https://www.instacart.com/assets/beetstrap/brand/2022/carrotlogo-1286c257354036d178c09e815906198eb7f012b8cdc4f6f8ec86d3e64d799a5b.png",
+    "format": "png",
+    "bytes": 3991,
+    "sha256": "1286c257354036d178c09e815906198eb7f012b8cdc4f6f8ec86d3e64d799a5b",
+    "capturedAt": "2026-12-14T13:30:14.049Z"
+  },
+  {
+    "id": "instagram",
+    "page": "https://www.instagram.com",
+    "url": "https://static.cdninstagram.com/rsrc.php/yr/r/rzWiSjZRxk5.webp",
+    "format": "webp",
+    "bytes": 900,
+    "sha256": "5ea73220ab5bda046e21d3f0cba26eafadeb3cc2bbd07a91978774048c84b6ee",
+    "capturedAt": "2026-12-14T13:06:34.567Z"
+  },
+  {
+    "id": "linkedin",
+    "page": "https://www.linkedin.com",
+    "url": "https://static.licdn.com/aero-v1/sc/h/al2o9zrvru7aqj8e1x2rzsrca",
+    "format": "ico",
+    "bytes": 24838,
+    "sha256": "19b079c09197fba68d021fa3ba394ec91703909ffd237efa3eb9a2bca13148ec",
+    "capturedAt": "2026-12-14T13:06:35.024Z"
+  },
+  {
+    "id": "spotify",
+    "page": "https://open.spotify.com",
+    "url": "https://open.spotifycdn.com/cdn/images/favicon32.b64ecc03.png",
+    "format": "png",
+    "bytes": 1129,
+    "sha256": "b64ecc030dcc47688f94d6c4b14d747f2b8dbcdc7012e5c69574f8354eac7257",
+    "capturedAt": "2026-12-14T13:06:35.672Z"
+  },
+  {
+    "id": "taskrabbit",
+    "page": "https://www.taskrabbit.com",
+    "url": "https://www.taskrabbit.com/favicon.ico",
+    "format": "ico",
+    "bytes": 15406,
+    "sha256": "c0b6e8e5b3ad24bad76da5fe352d4697b7271068af0addbc33c2d9a4793ea6b3",
+    "capturedAt": "2026-12-14T13:06:36.769Z"
+  },
+  {
+    "id": "uber",
+    "page": "https://www.uber.com/us/en/ride/",
+    "url": "https://www.uber.com/_static/de0e97ed977ad313.png",
+    "format": "png",
+    "bytes": 4253,
+    "sha256": "35e9290cbad1dd760ef9a3ab19a509644a4e62e38ff434ab364a7041ffc03b23",
+    "capturedAt": "2026-12-14T13:06:38.217Z"
+  },
+  {
+    "id": "wikipedia",
+    "page": "https://en.wikipedia.org/wiki/Main_Page",
+    "url": "https://en.wikipedia.org/static/apple-touch/wikipedia.png",
+    "format": "png",
+    "bytes": 1313,
+    "sha256": "4c8bf96d667fa2e9f072bdd8e9f25c8ba6ba2ad55df1af7d9ea0dd575c12abee",
+    "capturedAt": "2026-12-14T13:06:39.092Z"
+  },
+  {
+    "id": "x",
+    "page": "https://about.x.com/en/who-we-are/brand-toolkit",
+    "url": "https://cdn.sanity.io/files/kjy2lb0k/production/3bb3c110d1f6fc7c759ea7fafa18c4d7e21f380c.zip?dl=x-logo.zip",
+    "file": "logo.svg",
+    "format": "svg",
+    "bytes": 430,
+    "sha256": "dd46f96b6f47fcd33683b79ddfaf3daca1d4f8aeba3c0f2bde1584c69cc699d4",
+    "capturedAt": "2026-12-14T13:42:26Z"
+  },
+  {
+    "id": "youtube",
+    "page": "https://www.youtube.com",
+    "url": "https://www.youtube.com/s/desktop/a7eea984/img/favicon_144x144.png",
+    "format": "png",
+    "bytes": 5020,
+    "sha256": "e39dc3d8c2f82ad2375132a8efcf521c232d5e2cf08abeb9bebe1ad94afb2157",
+    "capturedAt": "2026-12-14T13:06:40.642Z"
+  }
+]

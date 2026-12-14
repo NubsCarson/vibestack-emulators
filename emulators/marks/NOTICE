@@ -1,0 +1,16 @@
+Service identifiers in the local simulation directory
+
+The images in this folder identify the corresponding services for interoperability
+testing. Branding belongs to the respective owners. The repository's software
+license does not grant rights to their marks. No endorsement is implied.
+
+index.json records each public page, original file URL, retrieval date, file type
+and SHA-256 of the original bytes. X's white SVG is from its public brand toolkit.
+The other assets are served from the first-party pages or their linked CDNs.
+The video play symbol used for TikTok is generic.
+
+Wikipedia icon credits
+https://commons.wikimedia.org/wiki/File:Wikipedia-logo-v2.svg
+Creative Commons Attribution-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-sa/3.0/
+See also emulators/wikipedia/NOTICE.
