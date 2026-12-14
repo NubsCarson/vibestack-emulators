@@ -171,10 +171,11 @@ function expandInstances(master: GoogleCalendarEvent, through: number): GoogleCa
 
 export function calendarItems(state: GoogleEmulatorState, calendarId: string, single: boolean, through: number, showDeleted: boolean, timeZone?: string): GoogleCalendarEvent[] {
   const rows = state.events.filter((event) => event.calendarId === calendarId);
-  if (!single) return rows.filter((event) => showDeleted || event.status !== "cancelled");
+  const kept = (event: GoogleCalendarEvent) => showDeleted || event.status !== "cancelled";
+  if (!single) return rows.filter((event) => kept(event) || event.recurringEventId !== undefined);
   const exceptions = new Set(rows.filter((event) => event.recurringEventId).map((event) => event.id));
   return rows.flatMap((row) => {
-    if (row.status === "cancelled") return showDeleted ? [row] : [];
+    if (!kept(row)) return [];
     if (row.recurringEventId) return [row];
     const limit = row.start.date && Number.isFinite(through)
       ? through + wallTimeOffset(through, clockFor(timeZone ?? row.start.timeZone ?? "UTC"))
