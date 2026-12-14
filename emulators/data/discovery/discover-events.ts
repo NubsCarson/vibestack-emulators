@@ -1,4 +1,4 @@
-import { type Fixtures, type SeedEvent, nowMs, seed } from "./fixtures.ts"
+import { type Fixtures, type SeedEvent, nowMs, seed, seedCity } from "./fixtures.ts"
 import { escapeXml, jsonResponse } from "./http.ts"
 import { cityDisplayName } from "./events.ts"
 
@@ -25,10 +25,45 @@ function eventToJsonLd(ev:SeedEvent) {
   };
 }
 
+const html = (title: string, body: string, schema: unknown, status = 200) => new Response(
+  `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escapeXml(title)}</title><main><h1>${escapeXml(title)}</h1>${body}</main>` +
+  (schema ? `<script type="application/ld+json">${JSON.stringify(schema).replaceAll("<","\\u003c")}</script>` : "") + "</html>",
+  {status,headers:{"content-type":"text/html; charset=utf-8"}})
+
+const eventPage = (event: SeedEvent) => html(event.title,
+  `<p>${escapeXml(event.description)}</p><time>${new Date(event.startsAtMs).toISOString()}</time><p>${escapeXml(event.venueName)}</p>`,
+  eventToJsonLd(event))
+
+const webPath = {
+  luma: (e: SeedEvent) => "/web/luma/" + e.id,
+  eventbrite: (e: SeedEvent) => "/web/eventbrite/e/" + e.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-tickets-" + e.id,
+  partiful: (e: SeedEvent) => "/web/partiful/e/" + e.id,
+}
+
+function webPage(path: string, l2: Fixtures, origin: string): Response | null {
+  const match = /^\/web\/(luma|eventbrite|partiful)\/(.+)$/.exec(path)
+  if (!match) return null
+  const site = match[1] as keyof typeof webPath
+  const tail = match[2]!
+  const id = site === "luma" ? tail : /^e\/(?:[a-z0-9-]*-tickets-)?([\w-]+)$/.exec(tail)?.[1]
+  const event = id ? l2.events.get(id) : undefined
+  if (event?.site === site) return eventPage(event)
+  const place = site === "luma" ? tail : /^d\/([\w-]+)\/events$/.exec(tail)?.[1]
+  const city = place ? seedCity(place) : ""
+  if (!city || site === "partiful") return html("Page not found", "<p>This page does not exist.</p>", null, 404)
+  const events = [...l2.events.values()].filter(e => e.site === site && e.city === city).sort((a, b) => a.startsAtMs - b.startsAtMs)
+  const title = "Events in " + cityDisplayName(city)
+  const links = events.map(e => `<li><a href="${origin}${webPath[site](e)}">${escapeXml(e.title)}</a></li>`).join("")
+  return html(title, `<ul>${links}</ul>`, {"@context":"https://schema.org","@type":"ItemList",
+    itemListElement:events.map((e, i) => ({"@type":"ListItem",position:i + 1,url:origin + webPath[site](e),item:eventToJsonLd(e)}))})
+}
+
 export function discoverEvents(method:string, url:URL, body:Record<string,unknown>, l2:Fixtures):Response | null {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit") ?? url.searchParams.get("$limit") ?? 10) || 10));
 
+  const web = method === "GET" ? webPage(path, l2, url.origin) : null
+  if (web) return web
   if (path === "/discovery/meetup" || path.startsWith("/discovery/meetup/")) {
     if (method !== "POST" && method !== "GET") {
       return jsonResponse({ error: "method_not_allowed" }, 405);
@@ -40,11 +75,12 @@ export function discoverEvents(method:string, url:URL, body:Record<string,unknow
     const filter = variables.filter && typeof variables.filter === "object" && !Array.isArray(variables.filter)
       ? (variables.filter as Record<string, unknown>)
       : {};
-    const city = (
+    const rawCity = (
       typeof filter.city === "string" && filter.city.trim()
         ? filter.city.trim()
         : url.searchParams.get("city") ?? "nyc"
     ).toLowerCase();
+    const city = seedCity(rawCity) || rawCity;
     const meetupEvents = [...l2.events.values()]
       .filter((e) => e.site === "meetup" && (!city || e.city === city))
       .slice(0, limit);
@@ -135,10 +171,7 @@ export function discoverEvents(method:string, url:URL, body:Record<string,unknow
   if (id) {
     const event = l2.events.get(id)
     if (!event || event.site !== "partiful") return jsonResponse({ error:"event_not_found" },404)
-    const title = escapeXml(event.title)
-    const schema = JSON.stringify(eventToJsonLd(event)).replaceAll("<","\\u003c")
-    const page = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title><main><h1>${title}</h1><p>${escapeXml(event.description)}</p><time>${new Date(event.startsAtMs).toISOString()}</time><p>${escapeXml(event.venueName)}</p></main><script type="application/ld+json">${schema}</script></html>`
-    return new Response(page,{headers:{"content-type":"text/html; charset=utf-8"}})
+    return eventPage(event)
   }
   return null
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 
 const post = body => ({method:"POST",body:JSON.stringify(body),headers:{"content-type":"application/json"}})
+const signed = (body,headers) => ({...post(body),headers:{"content-type":"application/json",...headers}})
+const jsonLd = page => JSON.parse(page.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])
 
 async function jobs(api,request) {
   const green = "/ats/greenhouse/v1/boards/willow/jobs"
@@ -33,7 +35,39 @@ async function jobs(api,request) {
   assert.equal(yc.page,2)
   assert.ok(yc.jobs.every(job=>job.city==="nyc" || job.remote))
   assert.equal(yc.jobs.length,2)
-  assert.equal((await api("/exchange/upwork/v1/jobs?category=design")).total,5)
+  assert.ok(yc.jobs.every(job=>job.salaryMinCents===12000000 && job.salaryMaxCents===18500000 && job.salaryCurrency==="USD"))
+  const design = await api("/exchange/upwork/v1/jobs?category=design")
+  assert.equal(design.total,5)
+  assert.deepEqual(design.jobs[0].skills,[{name:"design"},{name:"web"},{name:"research"}])
+  const founders = await api("/jobs/yc/cofounders?city=New+York%2C+NY&technical=true")
+  assert.ok(founders.total>0 && founders.profiles.every(p=>p.technical && (p.city==="nyc" || p.remoteOk)))
+  const founder = founders.profiles.find(p=>p.city==="nyc")
+  assert.equal((await api(founder.url)).profile.id,founder.id)
+  await api("/jobs/yc/cofounders/missing",{},404)
+  const intro = {profileId:founder.id,message:"Building local tools; open to a coffee chat?"}
+  assert.deepEqual(await api("/jobs/yc/intros",post({...intro,message:" "}),400),{error:"invalid_intro",field:"message"})
+  await api("/jobs/yc/intros",post({...intro,profileId:"missing"}),404)
+  const sent = (await api("/jobs/yc/intros",post(intro),201)).intro
+  assert.equal(sent.status,"pending")
+  assert.equal((await api("/jobs/yc/intros",post(intro),409)).error,"intro_exists")
+  assert.deepEqual((await api("/jobs/yc/intros")).intros,[sent])
+  assert.equal((await api("/jobs/yc/intros",{},200,"isolated")).total,0)
+  const bid = {jobId:design.jobs[0].id,coverLetter:"I can deliver this design in two weeks.",chargeRateCents:65000}
+  const upworkAuth = {authorization:"Bearer sim-upwork-token"}
+  assert.equal((await api("/exchange/upwork/proposals",post(bid),401)).error,"unauthorized")
+  await api("/exchange/upwork/proposals",signed({...bid,chargeRateCents:0},upworkAuth),400)
+  await api("/exchange/upwork/proposals",signed({...bid,jobId:"missing"},upworkAuth),404)
+  await api("/exchange/upwork/proposals",signed(bid,{authorization:"Bearer live-token"}),400)
+  const proposal = (await api("/exchange/upwork/proposals",signed(bid,upworkAuth),201)).proposal
+  assert.equal(proposal.status,"submitted")
+  await api("/exchange/upwork/v1/proposals",signed(bid,upworkAuth),409)
+  assert.deepEqual((await api("/exchange/upwork/proposals",{headers:upworkAuth})).proposals,[proposal])
+  const pros = await api("/exchange/thumbtack/v1/pros?city=us--ca--san-francisco&category=cleaning")
+  assert.equal(pros.total,1)
+  assert.equal(pros.pros[0].city,"sf")
+  assert.equal((await api(pros.pros[0].url)).pro.businessName,pros.pros[0].businessName)
+  assert.equal((await api("/exchange/thumbtack/v1/pros?city=sf&category=plumbing")).total,0)
+  await api("/exchange/thumbtack/v1/pros/missing",{},404)
   const upwork = await api("/exchange/upwork/graphql",post({query:"{ marketplaceJobPostingsSearch { totalCount } }",
     variables:{marketPlaceJobFilter:{searchExpression_eq:"react",pagination_eq:{first:1}}}}))
   assert.equal(upwork.data.marketplaceJobPostingsSearch.edges.length,1)
@@ -102,6 +136,56 @@ async function discovery(api,request) {
   assert.equal((await api("/municipal/chicago.json"))[0].city,"chicago")
   assert.ok((await api("/discovery/opendata/sf"))[0].business_id.startsWith("SF-"))
   assert.deepEqual(await api("/discovery/opendata/__proto__"),[])
+  const repos = await api("/discovery/github/search/repositories?q=agents+language:TypeScript&sort=stars&per_page=2")
+  assert.equal(repos.total_count,6)
+  assert.equal(repos.items.length,2)
+  assert.ok(repos.items.every(r=>r.language==="TypeScript") && repos.items[0].stargazers_count>=repos.items[1].stargazers_count)
+  assert.equal((await api("/discovery/github/search/repositories?q=agents+language:Haskell")).total_count,0)
+  assert.deepEqual((await api("/discovery/github/search/repositories",{},422)).errors,[{resource:"Search",field:"q",code:"missing"}])
+  const edgar = await api("/discovery/sec/LATEST/search-index?q=%22Chicago%22&forms=D")
+  assert.equal(edgar.hits.total.value,1)
+  assert.equal(edgar.hits.hits[0]._source.biz_states[0],"IL")
+  assert.deepEqual(edgar.aggregations.form_filter.buckets,[{key:"D",doc_count:1}])
+  assert.equal((await api("/discovery/sec?q=Chicago&forms=ZZZ")).hits.total.value,0)
+  const charities = await api("/discovery/propublica/api/v2/search.json?q=demo&state%5Bid%5D=NY")
+  assert.equal(charities.total_results,3)
+  assert.ok(charities.organizations.every(o=>o.state==="NY" && /^\d{2}-\d{7}$/.test(o.strein)))
+  const charity = await api("/discovery/propublica/api/v2/organizations/"+charities.organizations[0].ein+".json")
+  assert.equal(charity.organization.name,charities.organizations[0].name)
+  await api("/discovery/propublica/api/v2/organizations/1.json",{},404)
+  const trials = "/discovery/clinicaltrials/api/v2/studies?filter.overallStatus=RECRUITING&countTotal=true&pageSize=2"
+  const first = await api(trials)
+  assert.equal(first.totalCount,6)
+  assert.ok(first.studies.every(s=>s.protocolSection.statusModule.overallStatus==="RECRUITING"))
+  const second = await api(trials+"&pageToken="+first.nextPageToken)
+  assert.notEqual(second.studies[0].protocolSection.identificationModule.nctId,first.studies[0].protocolSection.identificationModule.nctId)
+  const nct = first.studies[0].protocolSection.identificationModule.nctId
+  assert.deepEqual(await api("/discovery/clinicaltrials/api/v2/studies/"+nct),first.studies[0])
+  assert.match(await (await request("/discovery/clinicaltrials/api/v2/studies?pageSize=1001",{},400)).text(),/pageSize/)
+  const licenses = await api("/discovery/nys_sla/resource/9s3h-dpkz.json?city=Brooklyn&$limit=2")
+  assert.equal(licenses.length,2)
+  assert.deepEqual(Object.keys(licenses[0]),["licensepermitid","premisescounty","type","class","description","legalname","dba",
+    "actualaddressofpremises","city","statename","zipcode","originalissuedate","lastissuedate","effectivedate","expirationdate",
+    "legacyserialnumber","georeference"])
+  assert.match(licenses[0].expirationdate,/^\d{4}-\d{2}-\d{2}T00:00:00\.000$/)
+  assert.equal(licenses[0].georeference.type,"Point")
+  assert.equal((await api("/discovery/nys_sla?city=brooklyn")).length,0)
+  assert.equal((await api("/discovery/nys_sla?$q=grocery")).length,3)
+  assert.equal((await api("/discovery/nys_sla?premises=x",{},400)).code,"query.soql.no-such-column")
+  const pending = await api("/discovery/nys_sla_pending/resource/f8i8-k2gm.json?$order=received_date%20DESC")
+  assert.equal(pending.length,6)
+  assert.ok(pending[0].received_date>=pending[1].received_date && pending[0].application_id.startsWith("NA-"))
+  assert.deepEqual(await api("/discovery/nys_sla_pending",{headers:{"x-app-token":"sim-socrata-app-token"}}),await api("/discovery/nys_sla_pending"))
+  await api("/discovery/nys_sla_pending",{headers:{"x-app-token":"live-app-token"}},400)
+  const posts = await api("/discovery/reddit/r/nyc/new.json?limit=2")
+  assert.equal(posts.kind,"Listing")
+  assert.equal(posts.data.children.length,2)
+  assert.ok(posts.data.children.every(p=>p.kind==="t3" && p.data.subreddit==="nyc"))
+  const rest = await api("/discovery/reddit/r/nyc/new.json?limit=2&after="+posts.data.after)
+  assert.equal(rest.data.children.length,1)
+  assert.equal(rest.data.after,null)
+  assert.equal((await api("/discovery/reddit/search.json?q=cofounder+chicago")).data.dist,1)
+  assert.deepEqual(await api("/discovery/reddit/r/doesnotexist/new.json",{},404),{message:"Not Found",error:404})
 }
 
 async function events(api,request) {
@@ -112,6 +196,15 @@ async function events(api,request) {
   const org = await api("/events/eventbrite/v3/organizations/org-nyc/events/")
   assert.equal(org.pagination.object_count,3)
   assert.equal((await api("/discovery/eventbrite/nyc")).events[0].url,org.events[0].url)
+  await api("/events/eventbrite/v3/organizations/org-nowhere/events/",{},404).then(body=>assert.deepEqual(body,
+    {status_code:404,error_description:"The organization you requested does not exist.",error:"NOT_FOUND"}))
+  for (const city of ["Chicago, IL","us--il--chicago"]) {
+    const found = await api("/events/meetup/gql-ext",post({query:"{ eventSearch { count } }",variables:{filter:{location:city}}}))
+    assert.equal(found.data.eventSearch.count,3)
+    assert.ok(found.data.eventSearch.edges.every(e=>e.node.venue.city==="Chicago"))
+  }
+  const prefixed = await api("/discovery/meetup?city="+encodeURIComponent("us--ny--new york"))
+  assert.deepEqual(prefixed.data.keywordSearch.edges.map(e=>e.node.result.id),["meetup-nyc-1","meetup-nyc-2","meetup-nyc-3"])
   const graph = post({query:"{ eventSearch { count } }",variables:{filter:{city:"sf",query:"coffee"},first:1}})
   const meetup = (await api("/events/meetup/gql-ext",graph)).data.eventSearch
   assert.equal(meetup.count,1)
@@ -123,12 +216,66 @@ async function events(api,request) {
   const response = await request("/discovery/partiful/e/"+partiful.id)
   assert.match(response.headers.get("content-security-policy"),/default-src 'none'/)
   const page = await response.text()
-  const schema = JSON.parse(page.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])
+  const schema = jsonLd(page)
   assert.equal(schema.name,partiful.title)
   assert.equal(schema.identifier,partiful.id)
   assert.equal((await api(schema.url)).event.title,partiful.title)
   await api("/events/meetup/gql-ext",post({query:"mutation { eventSearch { count } }"}),400)
-  await api("/events/luma/v1/events/create",post({}),405)
+  const create = "mutation($input: CreateEventInput!) { createEvent(input: $input) { event { id title eventUrl } errors { message code field } } }"
+  const input = {groupUrlname:"sf-builders",title:"Demo agents night",description:"Local demo",startDateTime:"2026-12-20T02:00:00Z",duration:"PT2H"}
+  const meetupAuth = {authorization:"Bearer sim-meetup-token"}
+  assert.equal((await api("/events/meetup/gql-ext",post({query:create,variables:{input}}),401)).data,null)
+  const bad = await api("/events/meetup/gql-ext",signed({query:create,variables:{input:{...input,groupUrlname:"nowhere"}}},meetupAuth))
+  assert.deepEqual(bad.data.createEvent,{event:null,errors:[{message:"Group not found",code:"INVALID_ARGUMENT",field:"groupUrlname"}]})
+  await api("/events/meetup/gql-ext",signed({query:create,variables:{input:{...input,title:"Draft",publishStatus:"DRAFT"}}},meetupAuth))
+  const made = (await api("/events/meetup/gql",signed({query:create,variables:{input}},meetupAuth))).data.createEvent
+  assert.deepEqual(made.errors,[])
+  const listed = await api("/events/meetup/gql-ext",post({query:"{ eventSearch { count } }",variables:{filter:{city:"sf",query:"agents"}}}))
+  assert.deepEqual(listed.data.eventSearch.edges.map(e=>e.node.id),[made.event.id])
+  assert.equal((await api(made.event.eventUrl)).event.title,input.title)
+  const lumaAuth = {"x-luma-api-key":"sim-luma-api-key"}
+  const lumaEvents = path => "/events/luma/v1/events/"+path
+  const draft = {name:"Demo rooftop meetup",start_at:"2026-12-21T01:00:00.000Z",timezone:"America/Chicago",geo_address_json:{type:"manual",address:"1 Example Plaza, Chicago, IL"}}
+  assert.deepEqual(await api(lumaEvents("create"),post(draft),401),{message:"Missing x-luma-api-key header"})
+  await api(lumaEvents("create"),signed(draft,{"x-luma-api-key":"live-luma-key"}),400)
+  assert.deepEqual(await api(lumaEvents("create"),signed({...draft,timezone:"Mars/Base"},lumaAuth),400),{message:"timezone must be an IANA time zone"})
+  const {id} = await api(lumaEvents("create"),signed(draft,lumaAuth))
+  assert.match(id,/^evt-/)
+  const calendar = async () => (await api("/events/luma/v1/calendars/events/list?city=chicago",{headers:lumaAuth})).entries
+  const created = (await calendar()).find(e=>e.api_id===id).event
+  assert.equal(created.timezone,"America/Chicago")
+  assert.equal(created.name,draft.name)
+  assert.equal((await api("/events/luma/v1/calendars/events/list?city=chicago",{},200,"isolated")).entries.some(e=>e.api_id===id),false)
+  const guests = async () => (await api(lumaEvents("guests/list?event_id="+id),{headers:lumaAuth})).entries
+  const [guest] = await guests()
+  assert.equal(guest.approval_status,"approved")
+  await api(lumaEvents("guests/update-status"),signed({event_id:id,guest_id:guest.id,status:"maybe"},lumaAuth),400)
+  await api(lumaEvents("guests/update-status"),signed({event_id:id,guest_id:"gst-missing",status:"declined"},lumaAuth),404)
+  assert.deepEqual(await api(lumaEvents("guests/update-status"),signed({event_id:id,guest_id:guest.email,status:"declined"},lumaAuth)),{})
+  assert.equal((await guests())[0].approval_status,"declined")
+  await api(lumaEvents("update"),signed({event_id:id},lumaAuth),405)
+  await api(lumaEvents("cancel/request"),signed({event_id:"evt-missing"},lumaAuth),404)
+  const cancel = await api(lumaEvents("cancel/request"),signed({event_id:id},lumaAuth))
+  assert.deepEqual({...cancel,cancellation_token:undefined},{cancellation_token:undefined,is_paid:false,guest_count:2})
+  await api(lumaEvents("cancel"),signed({event_id:id,cancellation_token:"wrong"},lumaAuth),400)
+  assert.deepEqual(await api(lumaEvents("cancel"),signed({event_id:id,cancellation_token:cancel.cancellation_token},lumaAuth)),{})
+  assert.equal((await calendar()).some(e=>e.api_id===id),false)
+  await api(lumaEvents("cancel"),signed({event_id:id,cancellation_token:cancel.cancellation_token},lumaAuth),404)
+  const html = async path => {
+    const page = await request(path)
+    assert.match(page.headers.get("content-type"),/^text\/html/)
+    return jsonLd(await page.text())
+  }
+  const lumaPage = await html("/web/luma/nyc")
+  assert.equal(lumaPage["@type"],"ItemList")
+  assert.equal(lumaPage.itemListElement.length,3)
+  assert.equal((await html(new URL(lumaPage.itemListElement[0].url).pathname)).identifier,lumaPage.itemListElement[0].item.identifier)
+  const brite = await html("/web/eventbrite/d/ny--new-york/events")
+  assert.match(brite.itemListElement[0].url,/\/web\/eventbrite\/e\/[a-z0-9-]+-tickets-eventbrite-nyc-1$/)
+  assert.equal((await html(new URL(brite.itemListElement[0].url).pathname)).identifier,"eventbrite-nyc-1")
+  assert.equal((await html("/web/partiful/e/"+partiful.id)).identifier,partiful.id)
+  for (const path of ["/web/luma/atlantis","/web/eventbrite/e/missing","/web/partiful/e/luma-nyc-1"])
+    assert.match((await request(path,{},404)).headers.get("content-type"),/^text\/html/)
 }
 
 async function venues(api,request,origin) {
@@ -213,7 +360,9 @@ async function venues(api,request,origin) {
     ["/events/eventbrite/v3/organizations/all/events/",{},"sim-eventbrite-token"],
     ["/jobs/indeed/v1/search?q=engineer",{},"sim-indeed-token"],
     ["/exchange/taskrabbit/v1/taskers?skill=assembly",{},"sim-taskrabbit-token"],
-    ["/exchange/upwork/v1/jobs?city=nyc",{},"sim-upwork-token"]
+    ["/exchange/upwork/v1/jobs?city=nyc",{},"sim-upwork-token"],
+    ["/exchange/thumbtack/v1/pros?city=sf",{},"sim-thumbtack-token"],
+    ["/discovery/github/search/repositories?q=maps",{},"sim-github-token"]
   ]) {
     assert.deepEqual(await api(target,marked(options,{authorization:"Bearer "+token})),await api(target,options))
     assert.deepEqual(await api(target,marked(options,{authorization:"Bearer "+token+"-invalid"}),400),
@@ -245,7 +394,7 @@ export async function discoveryService({request,api,state}) {
   const home = await request("/")
   const origin = new URL(home.url).origin
   const directory = await home.json()
-  assert.equal(directory.mode,"read-only")
+  assert.equal(directory.mode,"synthetic")
   assert.equal(directory.paths.OBSERVATORY_TILE_URL,"/tiles/{z}/{x}/{y}.png")
   for (const path of directory.examples) {
     const response = await request(path)
@@ -275,6 +424,9 @@ export async function discoveryService({request,api,state}) {
   await api("/mcp/jobs",{method:"POST",body:"{}"},400)
   await api("/",{headers:{cookie:"demo-only"}},400)
   await api("/",{headers:{origin:"https://outside.invalid"}},403)
+  const local = origin.replace("127.0.0.1","localhost")
+  const board = await (await fetch(local+"/ats/greenhouse/v1/boards/willow/jobs",{headers:{"x-vibestack-namespace":"desk"}})).json()
+  assert.ok(board.jobs.every(job=>job.absolute_url.startsWith(local+"/")))
   await api("/unknown",{},404)
   assert.deepEqual(Object.keys(await state()),["requests"])
 }

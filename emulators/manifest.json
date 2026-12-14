@@ -281,7 +281,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace. Test credential authorization: Bearer demo-only or Bearer sim-cartesia-api-key. Test credential x-api-key: demo-only or sim-cartesia-api-key. Test credential api_key=demo-only or sim-cartesia-api-key. Test credential access_token=demo-only or sim-cartesia-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b7833d74001d76667a251f4b1eb4f932c647dffa5e88404035d162e2c7cda5dc"
+      "contractHash": "94762ae614b70b8f2605292b59714cb2e7b7ec8a686c8b7dc1e3fa06a52a8623"
     },
     {
       "service": "openai",
@@ -357,7 +357,7 @@
       "notes": "Messages API: POST /v1/messages (JSON or SSE), POST /v1/messages/count_tokens, GET /v1/models. Send anthropic-version: 2023-06-01. POST /__control/script queues replies. Test credential x-api-key: sim-anthropic-api-key. Test credential authorization: Bearer sim-anthropic-auth-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "f307f105f029563bc1133b48d42690eaa98c6a1c10e0290d04e28530da6743c0"
+      "contractHash": "93b4e2d1cfe20f34d44f3567d3f9960de5847e0fd908c96e847aa91a54fa6ea3"
     },
     {
       "service": "slack",
@@ -492,6 +492,7 @@
         "emulators/data/discovery/http.ts",
         "emulators/data/discovery/index.ts",
         "emulators/data/discovery/jobs.ts",
+        "emulators/data/discovery/research.ts",
         "emulators/data/discovery/tiles.ts",
         "emulators/data/discovery/venue-data.ts",
         "emulators/data/discovery/venue-search.ts",
@@ -512,7 +513,7 @@
       "notes": "GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e85ff8472db08c402776e98b0b4300789256fa9be171df5f04416a38f194bd4c"
+      "contractHash": "a304b66f84c35189d8d531c523b0db7591c7043601116055175f0afd766715ea"
     },
     {
       "service": "connectivity-check",
@@ -535,6 +536,7 @@
         "emulators/data/discovery/http.ts",
         "emulators/data/discovery/index.ts",
         "emulators/data/discovery/jobs.ts",
+        "emulators/data/discovery/research.ts",
         "emulators/data/discovery/tiles.ts",
         "emulators/data/discovery/venue-data.ts",
         "emulators/data/discovery/venue-search.ts",
@@ -555,7 +557,7 @@
       "notes": "GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e85ff8472db08c402776e98b0b4300789256fa9be171df5f04416a38f194bd4c"
+      "contractHash": "a304b66f84c35189d8d531c523b0db7591c7043601116055175f0afd766715ea"
     },
     {
       "service": "redis-rest",
@@ -578,6 +580,7 @@
         "emulators/data/discovery/http.ts",
         "emulators/data/discovery/index.ts",
         "emulators/data/discovery/jobs.ts",
+        "emulators/data/discovery/research.ts",
         "emulators/data/discovery/tiles.ts",
         "emulators/data/discovery/venue-data.ts",
         "emulators/data/discovery/venue-search.ts",
@@ -598,7 +601,7 @@
       "notes": "POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts. Test credential authorization: Bearer sim-redis-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e85ff8472db08c402776e98b0b4300789256fa9be171df5f04416a38f194bd4c"
+      "contractHash": "a304b66f84c35189d8d531c523b0db7591c7043601116055175f0afd766715ea"
     },
     {
       "service": "open-meteo",
@@ -621,6 +624,7 @@
         "emulators/data/discovery/http.ts",
         "emulators/data/discovery/index.ts",
         "emulators/data/discovery/jobs.ts",
+        "emulators/data/discovery/research.ts",
         "emulators/data/discovery/tiles.ts",
         "emulators/data/discovery/venue-data.ts",
         "emulators/data/discovery/venue-search.ts",
@@ -641,7 +645,7 @@
       "notes": "GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e85ff8472db08c402776e98b0b4300789256fa9be171df5f04416a38f194bd4c"
+      "contractHash": "a304b66f84c35189d8d531c523b0db7591c7043601116055175f0afd766715ea"
     },
     {
       "service": "nominatim",
@@ -664,6 +668,7 @@
         "emulators/data/discovery/http.ts",
         "emulators/data/discovery/index.ts",
         "emulators/data/discovery/jobs.ts",
+        "emulators/data/discovery/research.ts",
         "emulators/data/discovery/tiles.ts",
         "emulators/data/discovery/venue-data.ts",
         "emulators/data/discovery/venue-search.ts",
@@ -684,7 +689,7 @@
       "notes": "GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e85ff8472db08c402776e98b0b4300789256fa9be171df5f04416a38f194bd4c"
+      "contractHash": "a304b66f84c35189d8d531c523b0db7591c7043601116055175f0afd766715ea"
     },
     {
       "service": "met",
@@ -707,6 +712,7 @@
         "emulators/data/discovery/http.ts",
         "emulators/data/discovery/index.ts",
         "emulators/data/discovery/jobs.ts",
+        "emulators/data/discovery/research.ts",
         "emulators/data/discovery/tiles.ts",
         "emulators/data/discovery/venue-data.ts",
         "emulators/data/discovery/venue-search.ts",
@@ -727,7 +733,7 @@
       "notes": "GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e85ff8472db08c402776e98b0b4300789256fa9be171df5f04416a38f194bd4c"
+      "contractHash": "a304b66f84c35189d8d531c523b0db7591c7043601116055175f0afd766715ea"
     },
     {
       "service": "google-maps",
@@ -750,6 +756,7 @@
         "emulators/data/discovery/http.ts",
         "emulators/data/discovery/index.ts",
         "emulators/data/discovery/jobs.ts",
+        "emulators/data/discovery/research.ts",
         "emulators/data/discovery/tiles.ts",
         "emulators/data/discovery/venue-data.ts",
         "emulators/data/discovery/venue-search.ts",
@@ -770,7 +777,7 @@
       "notes": "Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. Test credential x-goog-api-key: sim-google-maps-key. Test credential key=sim-google-maps-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e85ff8472db08c402776e98b0b4300789256fa9be171df5f04416a38f194bd4c"
+      "contractHash": "a304b66f84c35189d8d531c523b0db7591c7043601116055175f0afd766715ea"
     },
     {
       "service": "discovery",
@@ -793,6 +800,7 @@
         "emulators/data/discovery/http.ts",
         "emulators/data/discovery/index.ts",
         "emulators/data/discovery/jobs.ts",
+        "emulators/data/discovery/research.ts",
         "emulators/data/discovery/tiles.ts",
         "emulators/data/discovery/venue-data.ts",
         "emulators/data/discovery/venue-search.ts",
@@ -810,10 +818,10 @@
         "emulators/data/weather.ts"
       ],
       "startCommand": "node emulators/providers.ts discovery",
-      "notes": "GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures. Test credential x-goog-api-key: sim-google-places-api-key or mock-twin-google-places-key. Test credential authorization: Bearer sim-yelp-api-key. Test credential authorization: Bearer sim-yelp-mcp-key. Test credential authorization: Bearer sim-meetup-token. Test credential authorization: Bearer sim-eventbrite-token. Test credential authorization: Bearer sim-indeed-token. Test credential authorization: Bearer sim-taskrabbit-token. Test credential authorization: Bearer sim-upwork-token. Test credential app_id=sim-adzuna-app-id. Test credential app_key=sim-adzuna-app-key.",
+      "notes": "GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace. Test credential x-goog-api-key: sim-google-places-api-key or mock-twin-google-places-key. Test credential authorization: Bearer sim-yelp-api-key. Test credential authorization: Bearer sim-yelp-mcp-key. Test credential authorization: Bearer sim-meetup-token. Test credential authorization: Bearer sim-eventbrite-token. Test credential authorization: Bearer sim-indeed-token. Test credential authorization: Bearer sim-taskrabbit-token. Test credential authorization: Bearer sim-upwork-token. Test credential authorization: Bearer sim-thumbtack-token. Test credential authorization: Bearer sim-github-token. Test credential x-luma-api-key: sim-luma-api-key. Test credential x-app-token: sim-socrata-app-token. Test credential app_id=sim-adzuna-app-id. Test credential app_key=sim-adzuna-app-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e85ff8472db08c402776e98b0b4300789256fa9be171df5f04416a38f194bd4c"
+      "contractHash": "a304b66f84c35189d8d531c523b0db7591c7043601116055175f0afd766715ea"
     },
     {
       "service": "marketing",

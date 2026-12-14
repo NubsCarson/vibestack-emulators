@@ -1,20 +1,6 @@
-import type { Fixtures, SeedCity } from "./fixtures.ts"
+import type { IncomingHttpHeaders } from "node:http"
+import { type Fixtures, nowMs, roomFor, seedCity as normalizeCity } from "./fixtures.ts"
 import { jsonResponse, numField, strField } from "./http.ts"
-
-const cityAliases: readonly (readonly [SeedCity, string, readonly string[]])[] = [
-  ["nyc", "nyc", ["new york", "brooklyn", "manhattan"]],
-  ["sf", "sf", ["san francisco", "bay area"]],
-  ["la", "la", ["los angeles"]],
-  ["chicago", "chi", ["chicago"]],
-  ["miami", "mia", ["miami"]],
-];
-
-function normalizeCity(raw: string): SeedCity | "" {
-  const text = raw.trim().toLowerCase();
-  const prefix = text.split(",")[0].trim();
-  const hit = cityAliases.find(([, short, names]) => prefix === short || names.some(name => text.includes(name)));
-  return hit ? hit[0] : "";
-}
 
 const pageOf = <T>(rows: readonly T[], page: number, size: number) => rows.slice((page - 1) * size).slice(0, size);
 const pageParam = (url: URL) => Math.max(Number(url.searchParams.get("page") ?? 1) || 1, 1);
@@ -26,8 +12,31 @@ function matchesQuery(haystack: string, query: string): boolean {
   return tokens.some((t) => hay.includes(t));
 }
 
-export function freelanceRequest(method:string, url:URL, body:Record<string,unknown>, l2:Fixtures):Response | null {
+const limitParam = (url: URL) => Math.max(1, Math.min(50, Number(url.searchParams.get("limit") ?? "20") || 20));
+const text = (body: Record<string, unknown>, key: string, max: number) => {
+  const value = strField(body, key).trim();
+  return value.length > 0 && value.length <= max ? value : "";
+};
+
+export function freelanceRequest(method:string, url:URL, body:Record<string,unknown>, l2:Fixtures, headers:IncomingHttpHeaders):Response | null {
   const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (path === "/exchange/thumbtack/v1/pros" && method === "GET") {
+    const city = normalizeCity(url.searchParams.get("city") ?? url.searchParams.get("zip_code") ?? "");
+    const q = (url.searchParams.get("category") ?? url.searchParams.get("q") ?? "").trim();
+    const matched = l2.gigs.filter(g => g.platform === "thumbtack" && (!city || g.city === city) &&
+      matchesQuery(`${g.title} ${g.summary} ${g.categorySlug} ${g.tags.join(" ")}`, q));
+    const pros = pageOf(matched, pageParam(url), limitParam(url)).map((g, i) => ({
+      id: g.id, businessName: g.businessName, category: g.categorySlug, serviceName: g.title, summary: g.summary,
+      startingCostCents: g.rateCents, rating: 4.6 + (i % 4) / 10, numReviews: 24 + i * 7,
+      city: g.city, neighborhood: g.neighborhood, url: url.origin + "/exchange/thumbtack/v1/pros/" + g.id,
+    }));
+    return jsonResponse({ pros, total: matched.length, page: pageParam(url) });
+  }
+  const pro = /^\/exchange\/thumbtack\/v1\/pros\/([\w-]+)$/.exec(path)?.[1];
+  if (pro && method === "GET") {
+    const gig = l2.gigs.find(g => g.platform === "thumbtack" && g.id === pro);
+    return gig ? jsonResponse({ pro: gig }) : jsonResponse({ error: "pro_not_found" }, 404);
+  }
   if (path==="/jobs/yc" || path.startsWith("/jobs/yc/")) {
     const sub = path.slice("/jobs/yc".length) || "/";
     if ((sub === "/jobs" || sub === "/v1/jobs" || sub === "/") && method === "GET") {
@@ -40,6 +49,35 @@ export function freelanceRequest(method:string, url:URL, body:Record<string,unkn
       const jobs = pageOf(matched, page, limit);
 
       return jsonResponse({ platform: "ycombinator", jobs, total: matched.length, page });
+    }
+    if (sub === "/cofounders" && method === "GET") {
+      const city = normalizeCity(url.searchParams.get("city") ?? "");
+      const q = (url.searchParams.get("q") ?? "").trim();
+      const technical = url.searchParams.get("technical");
+      const matched = l2.cofounders.filter(p => (!city || p.city === city || p.remoteOk) &&
+        (technical === null || String(p.technical) === technical) &&
+        matchesQuery([p.intro, ...p.interests, ...p.skills].join(" "), q));
+      const profiles = pageOf(matched, pageParam(url), limitParam(url));
+      return jsonResponse({ platform: "ycombinator", profiles, total: matched.length, page: pageParam(url) });
+    }
+    const profileId = /^\/cofounders\/([\w-]+)$/.exec(sub)?.[1];
+    if (profileId && method === "GET") {
+      const profile = l2.cofounders.find(p => p.id === profileId);
+      return profile ? jsonResponse({ profile }) : jsonResponse({ error: "profile_not_found" }, 404);
+    }
+    if (sub === "/intros") {
+      if (method === "GET") return jsonResponse({ intros: [...l2.writes.intros.values()], total: l2.writes.intros.size });
+      if (method !== "POST") return null;
+      const target = strField(body, "profileId");
+      const message = text(body, "message", 2000);
+      if (!message) return jsonResponse({ error: "invalid_intro", field: "message" }, 400);
+      if (!l2.cofounders.some(p => p.id === target)) return jsonResponse({ error: "profile_not_found" }, 404);
+      if (l2.writes.intros.has(target)) return jsonResponse({ error: "intro_exists" }, 409);
+      if (!roomFor(l2.writes)) return jsonResponse({ error: "rate_limited" }, 429);
+      const intro = { id: "intro-" + (l2.writes.intros.size + 1), profileId: target, message, status: "pending",
+        createdAt: new Date(nowMs).toISOString() };
+      l2.writes.intros.set(target, intro);
+      return jsonResponse({ intro }, 201);
     }
 
     return null
@@ -121,9 +159,26 @@ export function freelanceRequest(method:string, url:URL, body:Record<string,unkn
       job.status === "open" && (!city || job.city === city || job.remote) &&
       (!category || job.category.toLowerCase() === category) &&
       matchesQuery([job.title, job.description, job.category, ...job.skills].join(" "), q));
-    const jobs = pageOf(matched, page, limit).map(job => ({ ...job, summary: job.description }));
+    const jobs = pageOf(matched, page, limit).map(job => ({ ...job, summary: job.description, skills: job.skills.map(name => ({ name })) }));
 
     return jsonResponse({ platform: "upwork", jobs, total: matched.length, page });
+  }
+  if (sub === "/proposals" || sub === "/v1/proposals") {
+    if (method === "GET") return jsonResponse({ proposals: [...l2.writes.proposals.values()], total: l2.writes.proposals.size });
+    if (method !== "POST") return null;
+    if (headers.authorization === undefined) return jsonResponse({ error: "unauthorized" }, 401);
+    const jobId = strField(body, "jobId");
+    const coverLetter = text(body, "coverLetter", 5000);
+    const amount = numField(body, "chargeRateCents", -1);
+    if (!coverLetter || !Number.isInteger(amount) || amount <= 0) return jsonResponse({ error: "invalid_proposal", fields: ["coverLetter", "chargeRateCents"] }, 400);
+    const job = l2.upworkJobs.find(j => j.id === jobId);
+    if (!job) return jsonResponse({ error: "job_not_found" }, 404);
+    if (job.status !== "open" || l2.writes.proposals.has(jobId)) return jsonResponse({ error: "proposal_not_allowed" }, 409);
+    if (!roomFor(l2.writes)) return jsonResponse({ error: "rate_limited" }, 429);
+    const proposal = { id: "proposal-" + (l2.writes.proposals.size + 1), jobId, coverLetter, chargeRateCents: amount,
+      budgetType: job.budgetType, status: "submitted", createdDateTime: new Date(nowMs).toISOString() };
+    l2.writes.proposals.set(jobId, proposal);
+    return jsonResponse({ proposal }, 201);
   }
   return null
 }

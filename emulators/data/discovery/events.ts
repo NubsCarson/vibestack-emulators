@@ -1,14 +1,84 @@
-import type { Fixtures, SeedCity, SeedEvent } from "./fixtures.ts"
+import type { IncomingHttpHeaders } from "node:http"
+import { type Fixtures, type SeedCity, type SeedEvent, nowMs, roomFor, seedCity as normalizeCity } from "./fixtures.ts"
 import { jsonResponse, numField, strField } from "./http.ts"
 
-function normalizeCity(raw: string): SeedCity | "" {
-  const s = raw.trim().toLowerCase();
-  if (s === "nyc" || s.includes("new york") || s.includes("brooklyn") || s.includes("manhattan")) return "nyc";
-  if (s === "sf" || s.includes("san francisco")) return "sf";
-  if (s === "la" || s.includes("los angeles")) return "la";
-  if (s === "chicago" || s === "chi") return "chicago";
-  if (s === "miami" || s === "mia") return "miami";
-  return "";
+const record = (value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
+const zoneCity: Record<string, SeedCity> = { "America/New_York": "nyc", "America/Chicago": "chicago", "America/Los_Angeles": "sf" }
+const validZone = (zone: string) => Intl.supportedValuesOf("timeZone").includes(zone) || zone === "UTC"
+const lumaError = (message: string, status: number) => jsonResponse({ message }, status)
+const lumaGuests = (event: SeedEvent) => [1, 2, 3].map(n => ({
+  id: "gst-" + event.id + "-" + n, email: "guest" + n + "@example.com", name: "Demo Guest " + n,
+}))
+
+function lumaWrite(path: string, body: Record<string, unknown>, l2: Fixtures, origin: string): Response {
+  const w = l2.writes
+  if (!roomFor(w)) return lumaError("Too many requests", 429)
+  if (path === "/v1/events/create") {
+    const name = strField(body, "name").trim()
+    const timezone = strField(body, "timezone")
+    const start = Date.parse(strField(body, "start_at"))
+    const endRaw = strField(body, "end_at")
+    const end = endRaw ? Date.parse(endRaw) : start + 3_600_000
+    if (!name || name.length > 200) return lumaError("name is required", 400)
+    if (!validZone(timezone)) return lumaError("timezone must be an IANA time zone", 400)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return lumaError("start_at must be a date-time before end_at", 400)
+    const geo = record(body.geo_address_json)
+    const address = strField(geo, "address") || strField(geo, "query") || strField(geo, "description")
+    const city = normalizeCity(address) || zoneCity[timezone] || "nyc"
+    const id = "evt-" + seed36(w.events.size + w.cancelled.size + 1)
+    w.events.set(id, { id, site: "luma", city, title: name, description: strField(body, "description_md"),
+      venueName: address || "Online", venueAddress: address, neighborhood: "", startsAtMs: start, endsAtMs: end,
+      priceCents: 0, audienceCeiling: "all_ages", vettedAllAges: false, calendarId: "calendar-" + city,
+      url: origin + "/fixtures/events/" + id, tags: [], guests: [], timezone })
+    return jsonResponse({ id })
+  }
+  const eventId = strField(body, "event_id")
+  const event = l2.events.get(eventId)
+  if (!event || event.site !== "luma") return lumaError("Event not found", 404)
+  if (path === "/v1/events/guests/update-status") {
+    const status = strField(body, "status")
+    const guestId = strField(body, "guest_id")
+    const guest = lumaGuests(event).find(g => g.id === guestId || g.email === guestId.toLowerCase())
+    if (!["approved", "declined", "pending_approval", "waitlist"].includes(status)) return lumaError("Invalid status", 400)
+    if (!guest) return lumaError("Guest not found", 404)
+    w.statuses.set(event.id + " " + guest.id, status)
+    return jsonResponse({})
+  }
+  if (path === "/v1/events/cancel/request") {
+    const token = "cxl-" + seed36(w.tokens.size + 1) + "-" + event.id
+    w.tokens.set(token, event.id)
+    return jsonResponse({ cancellation_token: token, is_paid: false,
+      guest_count: lumaGuests(event).filter(g => (w.statuses.get(event.id + " " + g.id) ?? "approved") === "approved").length })
+  }
+  if (w.tokens.get(strField(body, "cancellation_token")) !== event.id) return lumaError("Invalid cancellation token", 400)
+  for (const [token, id] of w.tokens) if (id === event.id) w.tokens.delete(token)
+  if (!w.events.delete(event.id)) w.cancelled.add(event.id)
+  return jsonResponse({})
+}
+
+const seed36 = (n: number) => (nowMs / 1000 + n).toString(36)
+
+function meetupCreate(variables: Record<string, unknown>, l2: Fixtures, origin: string) {
+  const input = record(variables.input)
+  const title = strField(input, "title").trim()
+  const startsAtMs = Date.parse(strField(input, "startDateTime"))
+  const city = /^(nyc|sf|la|chicago|miami)-builders$/.exec(strField(input, "groupUrlname"))?.[1] as SeedCity | undefined
+  const duration = /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(strField(input, "duration", "PT2H"))
+  const failure = !city ? ["groupUrlname", "Group not found"] : !title || title.length > 80 ? ["title", "Title is required"]
+    : !Number.isFinite(startsAtMs) || startsAtMs <= nowMs ? ["startDateTime", "Start time must be in the future"]
+    : !duration || !(duration[1] || duration[2]) ? ["duration", "Duration must be an ISO-8601 duration"] : undefined
+  if (failure || !city || !duration) return { event: null, errors: [{ message: failure?.[1], code: "INVALID_ARGUMENT", field: failure?.[0] }] }
+  if (!roomFor(l2.writes)) return { event: null, errors: [{ message: "Too many requests", code: "RATE_LIMITED", field: null }] }
+  const id = String(310_000_000 + l2.writes.events.size + l2.writes.drafts.size + 1)
+  const status = strField(input, "publishStatus", "PUBLISHED") === "DRAFT" ? "DRAFT" : "PUBLISHED"
+  const event: SeedEvent = { id, site: "meetup", city, title, description: strField(input, "description"),
+    venueName: "Demo Community Hall", venueAddress: "1 Example Plaza", neighborhood: "", startsAtMs,
+    endsAtMs: startsAtMs + (Number(duration[1] ?? 0) * 60 + Number(duration[2] ?? 0)) * 60_000, priceCents: 0,
+    audienceCeiling: "all_ages", vettedAllAges: false, url: origin + "/fixtures/events/" + id, tags: [], guests: [] }
+  ;(status === "DRAFT" ? l2.writes.drafts : l2.writes.events).set(id, event)
+  return { event: { id, title, eventUrl: event.url, dateTime: new Date(startsAtMs).toISOString(), description: event.description,
+    status, group: { urlname: city + "-builders" } }, errors: [] }
 }
 
 export function cityDisplayName(city: SeedCity): string {
@@ -23,18 +93,19 @@ function toLumaEventEntry(ev: SeedEvent) {
   return {
     api_id: ev.id,
     event: {
+      id: ev.id,
       api_id: ev.id,
       name: ev.title,
       description: ev.description,
       url: ev.url,
       start_at: new Date(ev.startsAtMs).toISOString(),
       end_at: new Date(ev.endsAtMs).toISOString(),
-      timezone:
-        ev.city === "nyc" || ev.city === "miami"
+      timezone: ev.timezone ??
+        (ev.city === "nyc" || ev.city === "miami"
           ? "America/New_York"
           : ev.city === "chicago"
             ? "America/Chicago"
-            : "America/Los_Angeles",
+            : "America/Los_Angeles"),
       geo_address_info: {
         city: cityDisplayName(ev.city),
         full_address: `${ev.venueName}, ${ev.venueAddress}`,
@@ -46,13 +117,15 @@ function toLumaEventEntry(ev: SeedEvent) {
   };
 }
 
-export function eventsRequest(method:string, url:URL, body:Record<string,unknown>, l2:Fixtures):Response | null {
+export function eventsRequest(method:string, url:URL, body:Record<string,unknown>, l2:Fixtures, headers:IncomingHttpHeaders):Response | null {
   const path = url.pathname;
   if ((path === "/events/meetup/gql-ext" || path === "/events/meetup/gql") && method === "POST") {
     const query = strField(body, "query", "");
-    const variables = (body.variables && typeof body.variables === "object"
-      ? (body.variables as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
+    const variables = record(body.variables);
+    if (/^\s*mutation\b/.test(query)) {
+      if (headers.authorization === undefined) return jsonResponse({ errors: [{ message: "Not authorized", extensions: { code: "UNAUTHORIZED" } }], data: null }, 401);
+      return jsonResponse({ data: { createEvent: meetupCreate(variables, l2, url.origin) } });
+    }
 
     const filterObj = (variables.filter && typeof variables.filter === "object" && !Array.isArray(variables.filter)
       ? (variables.filter as Record<string, unknown>)
@@ -65,7 +138,8 @@ export function eventsRequest(method:string, url:URL, body:Record<string,unknown
     )
       .trim()
       .toLowerCase();
-    const cityFilter = normalizeCity(strField(filterObj, "city", "") || strField(variables, "city", ""));
+    const cityFilter = normalizeCity(strField(filterObj, "city", "") || strField(filterObj, "location", "") ||
+      strField(variables, "city", "") || strField(variables, "location", ""));
     const lat = numField(filterObj, "lat", 0) || numField(variables, "lat", 0);
     const lon = numField(filterObj, "lon", 0) || numField(variables, "lon", 0);
     const inferredCity: SeedCity | "" =
@@ -148,6 +222,19 @@ export function eventsRequest(method:string, url:URL, body:Record<string,unknown
     return jsonResponse({ data: { keywordSearch: { count: edges.length, edges } } });
   }
 
+  const lumaPath = path.slice("/events/luma".length)
+  if (path.startsWith("/events/luma/") && method === "POST" &&
+      ["/v1/events/create", "/v1/events/guests/update-status", "/v1/events/cancel/request", "/v1/events/cancel"].includes(lumaPath)) {
+    if (headers["x-luma-api-key"] === undefined) return lumaError("Missing x-luma-api-key header", 401)
+    return lumaWrite(lumaPath, body, l2, url.origin)
+  }
+  if (lumaPath === "/v1/events/guests/list" && method === "GET") {
+    const event = l2.events.get(url.searchParams.get("event_id") ?? "")
+    if (!event || event.site !== "luma") return lumaError("Event not found", 404)
+    const entries = lumaGuests(event).map(g => ({ ...g, event_id: event.id,
+      approval_status: l2.writes.statuses.get(event.id + " " + g.id) ?? "approved" }))
+    return jsonResponse({ entries, has_more: false, next_cursor: null })
+  }
   if (
     (path === "/events/luma/v1/calendars/events/list" ||
       path === "/events/luma/v1/organizations/events/list" ||
@@ -170,6 +257,9 @@ export function eventsRequest(method:string, url:URL, body:Record<string,unknown
   const ebOrgMatch = /^\/events\/eventbrite\/v3\/organizations\/([^/]+)\/events\/?$/.exec(path);
   if (ebOrgMatch && method === "GET") {
     const orgId = decodeURIComponent(ebOrgMatch[1]!);
+    if (orgId !== "all" && ![...l2.events.values()].some(e => e.site === "eventbrite" && e.orgId === orgId)) {
+      return jsonResponse({ status_code: 404, error_description: "The organization you requested does not exist.", error: "NOT_FOUND" }, 404);
+    }
     const city = normalizeCity(url.searchParams.get("city") ?? "");
     const events = [...l2.events.values()]
       .filter((e) => e.site === "eventbrite")
