@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
+import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
 import { compareControls, coverage, examples, primary, selectorDigest, summarize } from "./observations.mjs"
 
@@ -21,7 +22,7 @@ test("the 17 primary pages only compare controls recorded at their own entry and
     const recorded = profiles.controls[capture.site].filter(row => row.capture === key)
     expect(planned.map(c => c.selector)).toEqual(recorded.map(c => c.selector))
   }
-  expect(primary.flatMap(p => p.selectors).length).toBeGreaterThanOrEqual(35)
+  expect(primary.flatMap(p => p.selectors).length).toBeGreaterThanOrEqual(56)
   const watch = examples.find(p => p.id === "yt-watch")
   expect(new Set(watch.selectors.map(c => c.capture))).toEqual(new Set(["yt-watch","yt-idle"]))
   expect(primary.find(p => p.id === "youtube").selectors.every(c => c.capture === "home-youtube")).toBe(true)
@@ -84,6 +85,54 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
       expect(readFileSync(join(root,"index.html"),"utf8")).toContain("1 of " + rows.length + " recorded selectors match")
       expect(readFileSync(join(root,"observations.json"),"utf8")).toContain("home-wikipedia")
     } finally { rmSync(root,{recursive:true,force:true}) }
+    await page.evaluate(() => {
+      const host = document.createElement("gws-search-header-trigger")
+      document.body.append(host)
+      const trigger = document.createElement("button")
+      trigger.className = "AiSearchTrigger_searchTriggerButton"
+      trigger.setAttribute("aria-label","Open search")
+      trigger.setAttribute("aria-expanded","false")
+      trigger.textContent = "Open search"
+      host.append(trigger)
+      const outer = host.attachShadow({mode:"open"})
+      const input = document.createElement("gws-ai-search-input")
+      outer.append(document.createElement("slot"),input)
+      input.style.opacity = "0"
+      trigger.addEventListener("click",() => {
+        input.style.opacity = "1"
+        input.shadowRoot.querySelector("input").setAttribute("aria-expanded","true")
+        trigger.setAttribute("aria-expanded","true")
+      })
+      const inner = input.attachShadow({mode:"open"})
+      inner.innerHTML = '<form role="search"><div class="search-row"><div class="input-wrapper">' +
+        '<input type="search" role="combobox" value="unsaved-text" autocomplete="off" aria-label="Search" aria-controls="search-listbox" aria-autocomplete="list" aria-expanded="false"></div>' +
+        '<button class="close-button" type="button" aria-label="Close search">Close search</button></div></form>' +
+        '<form><span>Private field</span><input type="password" value="never-export"></form>' +
+        '<script type="application/json">never-export</script><a href="https://example.invalid" onclick="neverExport()">Link</a>'
+      const closed = document.createElement("div")
+      document.body.append(closed)
+      closed.attachShadow({mode:"closed"}).innerHTML = '<button id="closed-control">not-exported</button>'
+    })
+    const mail = primary.find(page => page.id === "gmail")
+    const inRoots = await page.evaluate(compareControls,mail.selectors)
+    for (const slot of ["public search","close search"]) {
+      const found = inRoots.find(c => c.slot === slot)
+      expect(found).toMatchObject({visible:1,matches:1,transparent:1,shadowHosts:["gws-search-header-trigger","gws-ai-search-input"]})
+    }
+    expect(await openWorkspaceSearch(page)).toMatchObject({status:"open",expanded:"true",pointerTargets:["public search","close search"]})
+    const opened = await page.evaluate(compareControls,mail.selectors)
+    expect(opened.some(c => c.transparent)).toBe(false)
+    expect(opened.find(c => c.slot === "public search").changed).toEqual(["aria-expanded"])
+    expect(await openWorkspaceSearch(page)).toEqual({status:"no trigger"})
+    const outside = await page.evaluate(compareControls,[
+      {selector:"gws-search-header-trigger form[role=search]",tag:"form"},{selector:"#closed-control",tag:"button"}
+    ])
+    expect(outside.map(c => c.visible)).toEqual([0,0])
+    const snapshot = await inspectDocument(page)
+    expect(snapshot.nodes.filter(row => row.tag === "#open-shadow-root")).toHaveLength(2)
+    expect(snapshot.publicHTML.match(/<template shadowrootmode="open">/g)).toHaveLength(2)
+    expect(snapshot.publicHTML).toContain('aria-controls="search-listbox"')
+    expect(snapshot.publicHTML).not.toMatch(/<script|never-export|Private field|unsaved-text|https:|onclick|not-exported|value=/i)
     expect(requests).toEqual([])
   } finally { await browser.close() }
 },150000)

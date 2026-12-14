@@ -21,6 +21,10 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(page).toContain("<b>1</b> site</div>")
     expect(page).toContain("div.x1jx94hy.x1c9tyrk")
     expect(page).not.toContain("/sites/youtube/?run=sample")
+    const mail = await (await reference("/references?site=gmail")).text()
+    expect(mail).toContain("gws-search-header-trigger › #shadow-root (open)")
+    expect(mail).toContain("gws-ai-search-input › #shadow-root (open)")
+    expect(mail).toContain("main document")
     expect((await reference("/api/references?site=unknown")).status).toBe(404)
     const publicData = await (await reference("/api/references")).json() as {
       sites: {id:string,wholePageParity:string,captures:{sha256:string,records:{attributes: Record<string,string>}[]}[]}[]

@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { resolve, join } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
+import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { compareControls, examples, primary, selectorDigest, summarize } from "./observations.mjs"
 
 const approved = {
@@ -31,67 +32,6 @@ const targets = requested.length ? [...new Set(requested)] : pages.map(s => s.id
 if (targets.some(id => extended ? !allowed.has(id) || !pages.some(p => p.id === id) : !Object.hasOwn(approved,id))) throw new Error("Choose IDs from the public website catalog.")
 mkdirSync(root,{recursive:true})
 process.stdout.write(root + "\n")
-
-async function inspectDocument(page) {
-  return page.evaluate(() => {
-    const nodes = []
-    const clean = value => value?.replace(/\s+/g," ").trim().slice(0,180) ?? ""
-    const fields = ["id","class","name","type","role","placeholder","title","alt","autocomplete","aria-label","aria-expanded","aria-haspopup","aria-autocomplete","aria-selected","aria-controls","aria-current","aria-pressed","data-testid","data-test-id","data-qa","data-e2e","for","tabindex","maxlength"]
-    const interactive = 'a,button,textarea,select,input:not([type="hidden"]),[contenteditable="true"],[role="combobox"],[role="button"],[role="link"],[role="searchbox"],[role="textbox"],[role="menuitem"],[role="tab"]'
-    function visit(element,parent) {
-      const tag = element.localName
-      const item = {tag,parent}
-      const index = nodes.push(item) - 1
-      const sensitive = element.matches('input[type="password"],input[type="email"],input[type="tel"],input[autocomplete*="password"],input[autocomplete="one-time-code"]')
-      if (!sensitive && !["script","noscript","meta","style","link","base"].includes(tag) && element.getAttribute("type") !== "hidden") {
-        const attrs = {}
-        for (const name of fields) {
-          const v = element.getAttribute(name)
-          if (v && v.length < 400 && !/https?:\/\/|@|[a-z0-9_-]{70,}/i.test(v)) attrs[name] = v
-        }
-        if (Object.keys(attrs).length) item.attrs = attrs
-        const box = element.getBoundingClientRect()
-        if (box.width && box.height && (element.matches(interactive) || element.matches("header,nav,main,form,search,h1,h2,img,svg,[role]"))) {
-          const style = getComputedStyle(element)
-          if (style.visibility !== "hidden" && style.display !== "none") {
-            item.box = [box.x,box.y,box.width,box.height]
-            item.css = [style.display,style.fontFamily,style.fontSize,style.fontWeight,style.lineHeight,style.color,style.backgroundColor,style.borderRadius]
-            item.control = element.matches(interactive)
-            if (item.control) {
-              const by = (element.getAttribute("aria-labelledby") || "").split(" ").map(id => document.getElementById(id)?.textContent || "").join(" ").trim()
-              const native = element.matches("input,textarea,select,button")
-                ? Array.from(element.labels ?? []).map(el => el.textContent).join(" ") : ""
-              const alt = element.querySelector("img[alt]")?.getAttribute("alt")
-              item.label = clean(by || attrs["aria-label"] || native || element.innerText || alt || attrs.alt || attrs.title || attrs.placeholder)
-              if (item.label.includes("@") || item.label.includes("://")) item.label = "[omitted]"
-            }
-          }
-        }
-      }
-      for (const child of element.children) visit(child,index)
-      if (element.shadowRoot) {
-        const shadow = nodes.push({tag:"#open-shadow-root",parent:index}) - 1
-        for (const child of element.shadowRoot.children) visit(child,shadow)
-      }
-    }
-    visit(document.documentElement,-1)
-    const snapshot = document.implementation.createHTMLDocument("").importNode(document.documentElement,true)
-    for (const el of snapshot.querySelectorAll("script,style,link,base,meta,noscript,iframe,object,embed,template,canvas,svg foreignObject,input[type=hidden]")) el.remove()
-    for (const el of snapshot.querySelectorAll('input[type=password],input[type=email],input[type=tel],input[autocomplete*=password],input[autocomplete=one-time-code]')) (el.closest("form") ?? el).remove()
-    const seen = [snapshot,...snapshot.querySelectorAll("*")]
-    for (const el of seen) {
-      for (const a of Array.from(el.attributes)) {
-        if (!fields.includes(a.name) || a.value.length > 400 || /https?:\/\/|@|[a-z0-9_-]{70,}/i.test(a.value)) el.removeAttribute(a.name)
-      }
-      for (const child of [...el.childNodes]) {
-        if (child.nodeType === 8) child.remove()
-        else if (child.nodeType === 3 && (el.localName === "textarea" || /@|https?:\/\/|[a-z0-9_-]{70,}/i.test(child.textContent))) child.textContent = ""
-      }
-    }
-    const publicHTML = snapshot.outerHTML
-    return { publicHTML, nodes, viewport:[innerWidth,innerHeight], activeScripts:document.scripts.length }
-  })
-}
 
 const browser = await puppeteer.launch({...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:"chrome"}),timeout:150000,protocolTimeout:120000})
 try {
@@ -159,6 +99,17 @@ try {
       info.elements = frame.nodes.length
       info.controls = frame.nodes.filter(n => n.control).length
       info.status = info.controls ? "public" : "incomplete"
+      if (id === "gmail" && new URL(page.url()).origin === url.origin) {
+        const panel = await openWorkspaceSearch(page).catch(() => ({status:"unavailable"}))
+        if (panel.status === "open" && new URL(page.url()).origin === url.origin) {
+          const expandedChecks = original.selectors.filter(c => panel.pointerTargets.includes(c.slot)).map(c =>
+            c.slot === "public search" ? {...c,attrs:{...c.attrs,"aria-expanded":"true"}} : c)
+          const rows = await page.evaluate(compareControls,expandedChecks)
+          const image = await page.screenshot({type:"png",captureBeyondViewport:false})
+          writeFileSync(join(folder,"search-open.png"),image)
+          info.searchPanel = {...panel,comparison:rows,screenshot:digest(image)}
+        } else info.searchPanel = {status:panel.status === "open" ? "unavailable" : panel.status}
+      }
     } catch (error) {
       info.status = "unavailable"
       info.failure = error.name

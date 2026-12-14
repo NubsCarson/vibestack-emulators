@@ -19,7 +19,7 @@ export function readEntry(folder) {
   const data = nodes.map(n => {
     const tag = /^[a-z][a-z0-9-]*$/.test(n.tag) && !/^(script|style|link|base|meta|frame|iframe|object|embed|template|applet|noscript)$/.test(n.tag)
       ? n.tag : "x-omitted"
-    return {tag,par:n.parent,...n.attrs,box:n.box,text:n.label}
+    return {tag:n.tag === "#open-shadow-root" ? n.tag : tag,par:n.parent,...n.attrs,box:n.box,text:n.label}
   })
   return {data,summary}
 }
