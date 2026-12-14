@@ -131,7 +131,10 @@ export function matching(query: string, fields: string[]) {
 
 export function results(site: Site, state: Session, place = "sfbay") {
   const mail = site.id === "gmail" ? mailFilter(state.query) : undefined
+  const exactTask = site.id === "taskrabbit" && state.query ? site.items.find(row => row.title.toLowerCase() === state.query.toLowerCase()) : undefined
+  if (exactTask) return [exactTask]
   return records(site, state).filter(r => {
+    if (site.id === "taskrabbit" && r.category && !state.query) return false
     if (site.id === "gmail" && !state.query && latest(state, r.id, "archive")) return false
     if (site.id === "craigslist" && r.city !== place) return false
     const detail = state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)

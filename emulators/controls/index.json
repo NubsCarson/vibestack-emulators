@@ -358,5 +358,125 @@
       24
     ],
     "sha256": "43e2ef5d07a6ee7a87a14874c65ab6782943f56f30b3e25e8c2f601649883a8d"
+  },
+  {
+    "key": "task-glow",
+    "file": "tasktab-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button.selected svg:first-child",
+    "size": [
+      60,
+      50
+    ],
+    "sha256": "1918ea1fec949f860dafb7c892bddac2ce57292640254afe86c12996ef6d1a72"
+  },
+  {
+    "key": "task-family-0",
+    "file": "tasktab-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(1) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "da552171b7eac630863e8378cbd9edb262cd01959a61bc302ffb5837f17bf206"
+  },
+  {
+    "key": "task-family-1",
+    "file": "tasktab-2.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(2) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "eb8abbb3a4e126e9b0cccea5b6bfedd3b87240768643d7cb2ed7f5b168a1f45b"
+  },
+  {
+    "key": "task-family-2",
+    "file": "tasktab-3.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(3) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "ff384bf870ffaf717f419cb1145c349b1e86140feab080d15a2b884f0fa79822"
+  },
+  {
+    "key": "task-family-3",
+    "file": "tasktab-4.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(4) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "d02e5bedf2a4c2c3d69cf63f1f2f39036face13abed0bcba4b1d24934c55ee1e"
+  },
+  {
+    "key": "task-family-4",
+    "file": "tasktab-5.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(5) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "b22579adc632fd585664ea3b1c681f7fd22903ceb0d1cd957b2312f6ba293d2d"
+  },
+  {
+    "key": "task-family-5",
+    "file": "tasktab-6.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(6) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "02208b7204229ebee151148d0f20af7ce0adfbb52291b0b614be19f6af1737f2"
+  },
+  {
+    "key": "task-family-6",
+    "file": "tasktab-7.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(7) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "e72b00472fe783cf55bc1fd2f0d33f74d0418e21c0edbdeacedb502400635bd4"
+  },
+  {
+    "key": "task-family-7",
+    "file": "tasktab-8.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(8) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "8750dd18883388f4a849cf04f4e936df9201159fb7dcd02a080b8191812e2909"
+  },
+  {
+    "key": "task-menu",
+    "file": "tasktab-9.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "header button.header__menu-toggle svg",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "8077bb91f4519d3ce1011483f38448b0603f678c5657662dd19da00ae1ed5a39"
   }
 ]

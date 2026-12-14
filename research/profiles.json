@@ -5335,6 +5335,856 @@
           226,
           30.03125
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "header",
+        "selector": "header.mui-1qazpq6",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 90,
+        "tag": "header",
+        "size": [
+          1440,
+          70
+        ],
+        "attrs": {
+          "class": "mui-1qazpq6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "home link",
+        "selector": "header.mui-1qazpq6 .MuiStack-root.mui-2ct2ru > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 93,
+        "tag": "a",
+        "size": [
+          226,
+          30.03125
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "services",
+        "selector": "header.mui-1qazpq6 .header__navigation-container > a.header__navigation-link:first-child",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 104,
+        "tag": "a",
+        "size": [
+          66.671875,
+          36
+        ],
+        "attrs": {
+          "class": "header__navigation-link"
+        },
+        "label": "Services"
+      },
+      {
+        "stage": "home",
+        "slot": "tasker information",
+        "selector": "header.mui-1qazpq6 .header__navigation-container > a.TRButtonSecondary-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 106,
+        "tag": "a",
+        "size": [
+          180.328125,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedSecondary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorSecondary MuiButton-disableElevation TRButtonSecondary-Root TRButton-Root mui-159a0b3",
+          "tabindex": "0"
+        },
+        "label": "Become a Tasker"
+      },
+      {
+        "stage": "home",
+        "slot": "seasonal artwork 131",
+        "selector": ".tr-hero-b__clip > img.tr-hero-b__art--tr",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 131,
+        "tag": "img",
+        "size": [
+          496,
+          195.328125
+        ],
+        "attrs": {
+          "class": "tr-hero-b__art tr-hero-b__art--tr"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "seasonal artwork 132",
+        "selector": ".tr-hero-b__clip > img.tr-hero-b__art--bl",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 132,
+        "tag": "img",
+        "size": [
+          385,
+          335.234375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__art tr-hero-b__art--bl"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "seasonal artwork 133",
+        "selector": ".tr-hero-b__clip > img.tr-hero-b__art--br",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 133,
+        "tag": "img",
+        "size": [
+          358,
+          369.890625
+        ],
+        "attrs": {
+          "class": "tr-hero-b__art tr-hero-b__art--br"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 3",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(3) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 165,
+        "tag": "a",
+        "size": [
+          132.71875,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Tree Setup"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 4",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(4) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 167,
+        "tag": "a",
+        "size": [
+          155.046875,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Gift Wrapping"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 5",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(5) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 169,
+        "tag": "a",
+        "size": [
+          176.1875,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Running Errands"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 6",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(6) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 171,
+        "tag": "a",
+        "size": [
+          198.640625,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Furniture Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 7",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(7) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 173,
+        "tag": "a",
+        "size": [
+          109.671875,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Storage"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 8",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(8) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 175,
+        "tag": "a",
+        "size": [
+          161.90625,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Snow Removal"
+      },
+      {
+        "stage": "home",
+        "slot": "category 1",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 183,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "selected mui-13cj24"
+        },
+        "label": "Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 1",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(1) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 187,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 2",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 195,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Mounting"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 2",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(2) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 199,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 3",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(3)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 211,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Moving"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 3",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(3) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 215,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 4",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(4)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 225,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Cleaning"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 4",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(4) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 229,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 5",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(5)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 234,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Outdoor Help"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 5",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(5) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 238,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 6",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(6)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 248,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Home Repairs"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 6",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(6) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 252,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 7",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(7)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 260,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Painting"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 7",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(7) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 264,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 8",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(8)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 273,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Trending"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 8",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(8) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 277,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 1",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(1) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 387,
+        "tag": "a",
+        "size": [
+          261.984375,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "General Furniture Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 2",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(2) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 392,
+        "tag": "a",
+        "size": [
+          166.171875,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "IKEA Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 3",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(3) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 397,
+        "tag": "a",
+        "size": [
+          161.578125,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "Crib Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 4",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(4) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 402,
+        "tag": "a",
+        "size": [
+          206.171875,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "Bookshelf Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 5",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(5) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 407,
+        "tag": "a",
+        "size": [
+          168.09375,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "Desk Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 6",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(6) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 412,
+        "tag": "a",
+        "size": [
+          262.71875,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "Patio Furniture Disassembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly illustration",
+        "selector": "[data-testid=\"category-copy-and-photo-container\"] .mui-1galalz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 431,
+        "tag": "img",
+        "size": [
+          950,
+          491
+        ],
+        "attrs": {
+          "alt": "Image of a Tasker assembling furniture"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project heading",
+        "selector": "[data-testid=\"popular-projects-section\"] > h2",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 471,
+        "tag": "h2",
+        "size": [
+          1152,
+          42
+        ],
+        "attrs": {
+          "class": "MuiTypography-root MuiTypography-h2 TRTypography-Root mui-18ka8ct"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project link 1",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(1) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 474,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 1",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(1) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 477,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 2",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(2) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 482,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 2",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(2) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 485,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 3",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(3) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 490,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 3",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(3) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 493,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 4",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(4) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 498,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 4",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(4) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 501,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 5",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(5) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 506,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 5",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(5) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 509,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 6",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(6) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 514,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 6",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(6) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 517,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 7",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(7) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 522,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 7",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(7) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 525,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 8",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(8) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 530,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 8",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(8) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 533,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
       }
     ],
     "google": [

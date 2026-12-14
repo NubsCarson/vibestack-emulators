@@ -147,9 +147,10 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   }
   if (site.id === "uber") inputMarkup = `<div class="css-ldbowJ"><div><label class="css-hGwzUd" for="rv-pudo-select-drop0"><p class="css-bCQvnA">Dropoff location</p></label><div><div data-testid="pudo-select-v2" class="css-gpyJyz">${inputMarkup}</div></div></div></div>`
   if (suggestions) {
-    const options = records(site,s).slice(0,24).map((row,i) => {
+    const rows = records(site,s)
+    const options = (site.id === "taskrabbit" ? rows : rows.slice(0,24)).map((row,i) => {
       const words = [row.title,row.author,row.body.slice(0,160)].join(" ")
-      return `<div id="suggestion-${i}" role="option" aria-selected="false" data-value="${esc(row.id)}" data-search="${esc(words)}">${esc(row.title)}</div>`
+      return `<div id="suggestion-${i}" role="option" aria-selected="false"${site.id === "taskrabbit" && row.category ? ' data-specialty=""' : ""} data-value="${esc(row.id)}" data-search="${esc(words)}">${esc(row.title)}</div>`
     })
     if (site.id === "instacart") {
       for (const store of stores) options.push(`<div id="suggestion-${options.length}" role="option" aria-selected="false" data-value="store-${store.logo.split(".")[0]}" data-search="${esc(store.name)}">${esc(store.name)}</div>`)

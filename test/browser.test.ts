@@ -654,6 +654,63 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     }
     if (id === "taskrabbit") {
       expect(await page.$('form[role=search] button[data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
+      await page.setViewport({width:390,height:844})
+      const menu = '::-p-aria([role="button"][name="Menu"])'
+      await page.click(menu)
+      expect(await page.$eval(menu,el => el.getAttribute("aria-expanded"))).toBe("true")
+      await page.keyboard.press("Escape")
+      expect(await page.$eval("#task-menu",el=>el.hasAttribute("hidden"))).toBe(true)
+      await page.click(menu)
+      await page.click('#task-menu ::-p-aria([role="link"][name="Become a Tasker"])')
+      expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Become a Tasker")
+      await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
+      await page.setViewport({width:1440,height:900})
+      await page.click('header ::-p-aria([role="link"][name="Services"])')
+      await page.waitForSelector("#tr-services:target")
+      const directory = '[data-testid="categories-icon-container"]'
+      const group = '#tr-services section[id^=task-services]:not([hidden])'
+      const titles = ["Assembly","Mounting","Moving","Cleaning","Outdoor Help","Home Repairs","Painting","Trending"]
+      const sizes = [6,7,8,6,7,10,6,12]
+      const labels = new Set<string>()
+      const beforeDirectory = await state()
+      for (const [i,name] of titles.entries()) {
+        const button = await page.$(directory+' ::-p-aria([role="button"][name="'+name+'"])')
+        expect(button).toBeTruthy()
+        if (i % 2) await button!.press("Enter")
+        else await button!.click()
+        expect(await button!.evaluate(el => el.getAttribute("aria-pressed"))).toBe("true")
+        expect(await page.$$eval(group+" h6",nodes=>nodes.map(n=>n.textContent))).toEqual([name])
+        expect(await page.$eval(group+" img",el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+        const choices = await page.$$eval(group+' [data-testid="category-button-row"] a',links=>links.map(el=>({
+          text:el.textContent!,query:el.getAttribute("data-query"),story:el.getAttribute("data-story"),quint:el.getAttribute("data-quint")
+        })))
+        expect(choices).toHaveLength(sizes[i])
+        for(const entry of choices) {
+          expect(entry).toEqual({text:entry.text,query:entry.text,story:'spec/index.md, "Story: Find and select"',quint:"search"})
+          labels.add(entry.text)
+        }
+      }
+      expect(labels.size).toBe(55)
+      expect(await state()).toEqual(beforeDirectory)
+      const tv = await page.$(group+' ::-p-aria([role="link"][name="TV Mounting"])')
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),tv!.click()])
+      const service = (await state()).results
+      expect(service.map(row=>row.title)).toEqual(["TV Mounting"])
+      await open(service[0])
+      await page.click('input[name=hours][value="2"]')
+      const quote = await step("Review booking","review")
+      expect(JSON.parse(quote.pending)).toMatchObject({title:"TV Mounting",total:13000})
+      expect(await body()).toContain("$130.00")
+      expect(await step("Cancel","selectItem")).toMatchObject({view:"item",pending:""})
+      await home()
+      const projects = '[data-testid="popular-projects-section"]'
+      expect(await page.$$eval(projects+" a img",images=>images.filter(img=>(img as HTMLImageElement).naturalWidth>0).length)).toBe(8)
+      const cleaning = await page.$(projects+' ::-p-aria([role="link"][name="Home & Apartment Cleaning From $39/hr"])')
+      expect(await cleaning?.evaluate(el=>el.getAttribute("data-quint"))).toBe("search")
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),cleaning!.click()])
+      expect((await state()).results.map(row=>row.id)).toEqual(["clean"])
+      await home()
+      await page.setViewport({width:800,height:600})
       const services = ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"]
       expect(await page.$$eval("ul.tr-hero-b__pills a",links => links.map(el => el.textContent))).toEqual(services)
       for (const title of services.filter(s => s !== "Furniture Assembly")) {

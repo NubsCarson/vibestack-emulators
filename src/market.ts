@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
+import { taskFamilies, taskProjects } from "./catalog.ts"
 import { graphic } from "./search.ts"
 import { routes, rideToday } from "./workspace.ts"
 import { icon, esc } from "./ui.ts"
@@ -27,17 +28,63 @@ const siteLogo = (id:string,body:string) => `<a href="#${id}-home" data-submit="
 const linkHome = (nav:string,id:string) => nav.replace("<form ",`<form id="${id}-home" `)
 
 // spec/index.md, "Story: Find and select"
+function serviceDirectory() {
+  const search = (title:string) => `href="#tr-home" data-submit="tr-home" data-query="${esc(title)}" data-action="search" data-quint="search" data-story='spec/index.md, "Story: Find and select"'`
+  const families = taskFamilies.map(({label},index) => {
+    const active = index === 0
+    return `<button type="button" class="${active ? "selected" : "unselected"} mui-13cj24" aria-pressed="${active}" aria-controls="task-services-${index}">
+      <div class="mui-7o2r7f">${graphic("task-glow")}${graphic("task-family-"+index)}</div>
+      <label class="MuiTypography-root MuiTypography-label${active ? 1 : 2} categoryFamilyElementChild TRTypography-Root ${active ? "mui-1u1vimm" : "mui-19ig82x"}">${esc(label)}</label>
+      <hr class="SmallLine ${active ? "mui-1gijoy8" : "mui-pv9qux"}"></button>`
+  })
+  const lists = taskFamilies.map(({label,links,intro,alt},index) => {
+    const choices = links.map(title => `<div class="MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"><div class="mui-9n8416">
+      <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5" tabindex="0" ${search(title)}>${esc(title)}</a>
+      </div></div>`)
+    return `<section id="task-services-${index}" aria-label="${esc(label)}"${index ? " hidden" : ""}>
+      <div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row MuiGrid-spacing-md-3 MuiGrid-spacing-xs-2 mui-lcxevf" data-testid="category-button-row">${choices.join("")}</div>
+      <div class="mui-1k0avvz"><div class="MuiContainer-root MuiContainer-maxWidthLg MuiContainer-disableGutters mui-uedlbd" data-testid="category-copy-and-photo-container">
+        <section class="mui-oqs8pe"><div class="mui-1xougxi"><h6 class="MuiTypography-root MuiTypography-subtitle1 TRTypography-Root mui-d5tpsh">${esc(label)}</h6>
+        <div class="MuiStack-root mui-1xhj18k">${icon("check")}<p class="MuiTypography-root MuiTypography-body1 TRTypography-Root mui-1hg3x5y">${esc(intro)}</p></div></div>
+        <section class="mui-1galalz"><img alt="${esc(alt)}" src="/art/taskrabbit-${10+index}.jpg"></section></section>
+      </div></div></section>`
+  })
+  const popular = taskProjects.map(([label,query,rate],index) => `<li class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-owqlqu">
+    <a class="mui-1e4lft6" ${search(query)}><div class="mui-1mf8085"><div class="mui-my12qz"><img alt="" src="/art/taskrabbit-${20+index}.jpg"></div>
+    <div class="mui-kbpdf9"><p class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-1gyudcn">${esc(label)}</p>
+      <p class="MuiTypography-root MuiTypography-body3 TRTypography-Root mui-om7dj4">From $${rate}/hr</p></div></div></a></li>`)
+  return `<div id="tr-services" tabindex="-1" class="MuiContainer-root MuiContainer-maxWidthLg mui-l1rzt7" data-story='spec/index.md, "Story: Find and select"'>
+    <div class="mui-9n8416"><div class="MuiStack-root mui-1j8q7ww" data-testid="categories-icon-container">${families.join("")}</div></div>
+    <hr class="MuiDivider-root MuiDivider-fullWidth mui-9bey03">${lists.join("")}
+    <div class="MuiContainer-root MuiContainer-maxWidthLg mui-1xhhtv6" data-testid="popular-projects-section">
+      <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-18ka8ct">Popular Projects</h2>
+      <ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1p5618s">${popular.join("")}</ul></div></div>`
+}
+
+function serviceHeader(brand:string,nav:string) {
+  const browse = `<a class="header__navigation-link" href="#tr-services">Services</a><a class="header__navigation-link" href="#results">Find a Tasker</a>
+    <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedSecondary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorSecondary MuiButton-disableElevation TRButtonSecondary-Root TRButton-Root mui-159a0b3" tabindex="0" href="#task-info" data-task-info="">Become a Tasker</a>`
+  return `<header class="mui-1qazpq6"><div class="header__container">
+    <div class="MuiStack-root mui-2ct2ru">${brand}</div>
+    <div class="header__navigation-container u-hidden--sm u-hidden--md js-header-navigation--desktop">${browse}</div>
+    <button type="button" aria-label="Menu" class="header__menu-toggle mui-4ys73a" aria-expanded="false" aria-controls="task-menu">${graphic("task-menu")}</button></div></header>
+    <div id="task-menu" hidden>${browse}</div>
+    <dialog aria-label="Become a Tasker" id="task-info"><h2>Become a Tasker</h2><p>Explore the local task categories and the rates for each service. Registration is unavailable in this simulation.</p>
+    <button type="button">Close</button></dialog>
+    <div class="task-actions">${linkHome(nav,"tr")}</div>`
+}
+
 export function taskMarket(nav:string,search:string,shortcuts:string,landing:boolean) {
   const artwork = ["tl","tr","bl","br"].map((pos,i) => `<img class="tr-hero-b__art tr-hero-b__art--${pos}" alt="" src="/art/taskrabbit-${i+2}.png">`)
   const brand = siteLogo("tr",files.get("/art/taskrabbit-0.svg")!.body.toString())
-  const header = `<div class="task-nav"><h1>${brand}</h1>${linkHome(nav,"tr")}</div>`
+  const header = landing ? serviceHeader(brand,nav) : `<div class="task-nav"><h1>${brand}</h1>${linkHome(nav,"tr")}</div>`
   return `<section class="mast task-market">${header}${landing ? `
     <section class="tr-hero-b" aria-labelledby="tr-hero-b-title">
       <div class="tr-hero-b__clip">${artwork.join("")}</div>
       <h1 class="tr-hero-b__title" id="tr-hero-b-title">Bring the holiday magic with a little help at home.</h1>
       <div id="tr-hero-b-search-slot" class="tr-hero-b__search">${search}</div>
       <div class="tr-hero-b__tasks"><p class="tr-hero-b__label" id="tr-hero-b-label">Popular holiday tasks</p>${shortcuts}</div>
-    </section>` : `<div class="tr-compact">${search}</div>`}</section>`
+    </section>${serviceDirectory()}` : `<div class="tr-compact">${search}</div>`}</section>`
 }
 
 const browse = (query:string) => `href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}"`

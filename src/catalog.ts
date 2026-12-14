@@ -52,6 +52,48 @@ function site(id: string, title: string, category: string, heading: string, prom
   }
 }
 
+export const taskFamilies = [
+  { label:"Assembly", author:"Maya Chen", rate:42, alt:"Image of a Tasker assembling furniture",
+    intro:"Choose shelves, a new desk or a crib. Your tasker brings common assembly tools.",
+    links:["General Furniture Assembly","IKEA Assembly","Crib Assembly","Bookshelf Assembly","Desk Assembly","Patio Furniture Disassembly"] },
+  { label:"Mounting", author:"Taylor Moore", rate:65, alt:"Image of a Tasker mounting a picture frame",
+    intro:"Pick what needs mounting and review the tasker’s rate before booking.",
+    links:["Hang Art, Mirror & Decor","Install Blinds & Window Treatments","Mount & Anchor Furniture","Install Shelves, Rods & Hooks","Other Mounting","TV Mounting","Hanging String Lights"] },
+  { label:"Moving", author:"Sam Rivera", rate:55, alt:"Image of a Tasker moving boxes",
+    intro:"Plan a move, rearrange a room or get help lifting heavy items.",
+    links:["Help Moving","Flat-Rate Move","Trash & Furniture Removal","Heavy Lifting & Loading","Rearrange Furniture","Junk Haul Away","Patio Furniture Removal & Storage","Yard Waste Haul Away"] },
+  { label:"Cleaning", author:"Alex Morgan", rate:39, alt:"Image of a Tasker cleaning in the kitchen",
+    intro:"Find help with a single room, an apartment or a move-out clean.",
+    links:["Cleaning","Apartment Cleaning","Deep Clean","Garage Cleaning","Move Out Clean","Carpet & Upholstery Cleaning"] },
+  { label:"Outdoor Help", author:"Skylar Miles", rate:47, alt:"Image of a Tasker raking leaves.",
+    intro:"Make time for yard work, seasonal cleanup or clearing a walkway.",
+    links:["Lawn Mowing","Yard Work","Lawn Care","Branch & Hedge Trimming","Pressure Washing","Gutter & Roof Cleaning","Winter Yard Work"] },
+  { label:"Home Repairs", author:"Parker Lane", rate:74, alt:"Image of a Tasker providing plumbing help for a sink",
+    intro:"Choose the repair and a time that works for you.",
+    links:["Door, Cabinet, & Furniture Repair","Wall Repair","Sealing & Caulking","Appliance Installation & Repairs","Window & Blinds Repair","Flooring & Tiling Help","Electrical Help","Plumbing Help","Light Carpentry","Fence Repair & Installation"] },
+  { label:"Painting", author:"Quinn Harper", rate:54, alt:"Image of a Tasker painting a wall",
+    intro:"Plan a room, an accent wall or outdoor painting.",
+    links:["Indoor Painting","Wallpapering","Outdoor Painting","Concrete & Brick Painting","Accent Wall Painting","Wallpaper Removal"] },
+  { label:"Trending", author:"River Davis", rate:48, alt:"A man on a ladder cleaning out gutters on a house.",
+    intro:"Explore popular projects for the season.",
+    links:["Garage Decluttering & Organization","Gutter & Roof Cleaning","General Furniture Assembly","General Mounting","TV Mounting","Help Moving","Cleaning","Donation Drop Off","Personal Assistant","Winter Yard Work","Hanging String Lights","Outdoor Light Installation"] }
+]
+export const taskProjects = [
+  ["Furniture Assembly","Furniture assembly",42],["Mount Art or Shelves","Hang Art, Mirror & Decor",65],
+  ["Mount a TV","TV Mounting",65],["Flat-Rate Move","Flat-Rate Move",55],
+  ["Home & Apartment Cleaning","Home cleaning",39],["Minor Plumbing Repairs","Plumbing Help",74],
+  ["Electrical Help","Electrical Help",74],["Heavy Lifting","Heavy Lifting & Loading",55]
+] as const
+const specialties = new Map<string,Item>()
+for (const {label,author,rate,links} of taskFamilies) {
+  for (const title of links) {
+    if (specialties.has(title) || title === "Help Moving") continue
+    const id = title.toLowerCase().replace(/[^a-z0-9]+/g,"-")
+    const service = row("service-" + id,title,author,"4.9 stars · 61 tasks · " + label,rate * 100)
+    specialties.set(title,{...service,category:label})
+  }
+}
+
 export const sites: Site[] = [
   site("craigslist", "craigslist", "Marketplace", "San Francisco · for sale", "search craigslist", `${messaging} post save unsave`, [
     ad("for sale", row("bike", "City bicycle, 54 cm", "Sam Rivera", "Mission District · steel frame with lights and a rear rack. Pickup only. · sfc · for sale", 14500)),
@@ -158,7 +200,8 @@ export const sites: Site[] = [
     row("wrap", "Gift Wrapping", "Alex Morgan", "5 stars · 44 tasks · wrapping paper included", 3100),
     row("errands", "Running Errands", "Sam Rivera", "4.8 stars · 86 tasks · local pickups", 3700),
     row("storage", "Storage", "Maya Chen", "4.9 stars · 121 tasks · office organization", 5100),
-    row("snow", "Snow Removal", "Sam Rivera", "4.8 stars · 86 tasks · sidewalks and driveways", 5500)
+    row("snow", "Snow Removal", "Sam Rivera", "4.8 stars · 86 tasks · sidewalks and driveways", 5500),
+    ...specialties.values()
   ]),
   site("wikipedia", "Wikipedia", "Knowledge", "The free encyclopedia", "Search Wikipedia", "editArticle comment save unsave", [
     row("solar", "Solar System", "Astronomy", "The Solar System includes the Sun, eight planets and a large population of smaller objects. Earth is the third planet from the Sun."),

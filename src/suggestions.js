@@ -22,9 +22,10 @@ function attachSuggestions(list) {
   function matches() {
     const query = input.value.toLowerCase().trim().split(/\s+/)
     const shown = []
+    const match = option => query.every(term => option.dataset.search.toLowerCase().includes(term))
+    const featured = taskSearch && options.some(option => !option.hasAttribute("data-specialty") && match(option))
     for (const option of options) {
-      const value = option.dataset.search.toLowerCase()
-      option.hidden = shown.length === (taskSearch ? 10 : 6) || !query.every(term => value.includes(term))
+      option.hidden = shown.length === (taskSearch ? 10 : 6) || (featured && option.hasAttribute("data-specialty")) || !match(option)
       if (!option.hidden) shown.push(option)
     }
     highlight()
