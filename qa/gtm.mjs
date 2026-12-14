@@ -11,7 +11,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
 import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExample, xVideoExample } from "../emulators/gtm/api/social-fixtures.ts";
-import { apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.ts";
+import { apolloApiKey, apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.ts";
+import { markers } from "../emulators/data/markers.ts";
 import { decodeFeed } from "../emulators/gtm/api/boards-feed.ts";
 import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.ts";
 
@@ -674,6 +675,7 @@ function labPages() {
 }
 
 async function clientHelpers() {
+  assert.deepEqual(markers.filter(marker => marker.service === "apollo").map(marker => marker.values), [[apolloApiKey]]);
   const query = searchQuery(apolloFilters({ person_titles: ["Founder", "Owner"], q_keywords: "bakery", page: 2, per_page: 10 }));
   assert.equal(query.toString(), "person_titles%5B%5D=Founder&person_titles%5B%5D=Owner&q_keywords=bakery&page=2&per_page=10");
   const feed = decodeFeed({ jobs: [{ id: 7, title: "Baker", absolute_url: "https://jobs.example/7" }] });
