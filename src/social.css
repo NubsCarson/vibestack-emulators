@@ -1,0 +1,205 @@
+body:has(.social) {
+  --paper:#fff; --ink:#17191d; --muted:#626971; --line:#dadde1; --field:#f0f2f5; --brand:#0866ff;
+  background:var(--field); color:var(--ink); font:15px/1.4 Arial,sans-serif;
+}
+body.linkedin:has(.social) { --field:#f4f2ee; --ink:#191919; --line:#dfdeda; --brand:#0a66c2; --muted:#666; }
+body.x:has(.social) { --field:#000; --paper:#000; --ink:#e7e9ea; --line:#2f3336; --brand:#1d9bf0; --muted:#89939c; }
+body.instagram:has(.social) { --field:#fff; --ink:#000; --muted:#707070; --brand:#0064e0; }
+main:has(.social) { margin:0; max-width:none; padding:0; }
+main:has(.social) .mission { max-width:min(580px,95%); margin:24px auto; }
+.social { --gap:24px; --rail:230px; --right:288px; --center:570px; --width:calc(var(--rail) + var(--right) + var(--center) + 2 * var(--gap)); }
+.social :is(header,nav,.inline,.post-byline,.identity,.account,.reactions,.tools,.chat-list>div) { display:flex; align-items:center; }
+.social :where(h1,h2,h3,p,.inline) { margin:0; }
+.social :is(article,aside,.panel,.social-left,.chat-list),.social #social-editor { padding:16px; background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:10px; }
+.social :where(button,[role=button]) { background:var(--brand); border-radius:24px; padding:8px 18px; font-size:14px; font-weight:600; }
+.social :is(button,[role=button]):hover { filter:none; opacity:.82; }
+.social :is(input,textarea,select) { color:var(--ink); background:var(--paper); border-color:var(--line); min-width:0; }
+.social :is(nav,.post-byline,.reactions,.chat-list,.caption,aside,.stories,.social-left) button,
+.social header>a { display:flex; align-items:center; gap:8px; text-align:left; padding:0; background:none; color:inherit; text-decoration:none; }
+.social :is(.caption,.post-byline,aside,.chat-list) button:hover { text-decoration:underline; }
+.social :is(.post-byline,.account,.identity,.chat-list>div) { gap:10px; }
+.social .post-byline .inline { display:inline-flex; }
+.social .portrait { width:44px; height:44px; flex:none; border-radius:50%; }
+.social .social-icon { width:22px; height:22px; flex:none; }
+.social small { display:block; color:var(--muted); font-size:13px; font-weight:400; }
+.social-grid { margin:var(--gap) auto; display:grid; grid-template-areas:"left body people"; grid-template-columns:var(--rail) minmax(0,var(--center)) var(--right); max-width:var(--width); align-items:start; gap:var(--gap); }
+.social-grid>* { min-width:0; }
+.social-main { grid-area:body; }
+.social-left { grid-area:left; }
+.social aside { grid-area:people; min-width:0; }
+.social aside :is(section,.account)+* { margin-top:24px; }
+.social aside h3,.social-left h3 { font-size:16px; margin-bottom:12px; }
+.social :is(aside,.social-left) .inline+.inline { margin-top:14px; }
+.social aside .circle { display:flex; }
+.social aside .portrait { width:38px; height:38px; }
+.social-left>section { margin-top:20px; padding-top:14px; border-top:1px solid var(--line); }
+.social header { background:var(--paper); padding:6px max(16px,calc((100% - var(--width)) / 2)); gap:12px; border-bottom:1px solid var(--line); }
+.social header nav { gap:22px; margin-left:auto; }
+.social nav button { padding:4px; color:var(--muted); flex-direction:column; gap:3px; font-weight:400; font-size:12px; }
+.social nav button:hover { color:var(--ink); }
+.social .search { position:relative; flex-wrap:nowrap; gap:0; min-width:0; max-width:300px; }
+.social .search input { width:100%; height:40px; padding:8px 44px 8px 16px; border-radius:24px; background:#eef3f8; font-size:14px; border:none; }
+.social .search button { display:grid; place-items:center; position:absolute; right:0; width:40px; height:40px; background:none; color:var(--muted); padding:0; }
+.social .search .social-icon { width:19px; height:19px; }
+.social .wordmark { display:grid; place-items:center; flex:none; font:bold 32px/1 Arial,sans-serif; letter-spacing:-2px; color:white; background:var(--brand); width:38px; height:38px; border-radius:5px; }
+.social .timeline { display:grid; gap:12px; }
+.social .timeline>p,.social [role=status] { margin:12px 16px; }
+.social .caption { margin:12px 0; }
+.social .caption h3,.social .caption button { font-size:15px; }
+.social .caption p { margin-top:3px; white-space:pre-wrap; }
+.social .caption h2 { font-size:21px; line-height:1.25; }
+.social .art { max-height:none; margin:12px 0; border-radius:6px; }
+.social .fb-reactions-row { display:flex; justify-content:space-between; margin-top:8px; color:var(--muted); font-size:13px; }
+.social .reactions { border-top:1px solid var(--line); margin:12px 0 -8px; justify-content:space-between; }
+.social .reactions button { gap:7px; padding:10px 8px; color:var(--muted); border-radius:6px; }
+.social .reactions button:hover { background:var(--field); color:var(--brand); }
+.social .reactions button[aria-pressed=true] { color:var(--brand); }
+.social .reactions button[data-action=unlike] { color:#dc2852; }
+.social #social-editor { display:flex; gap:12px; margin-bottom:14px; align-items:flex-start; }
+.social .social-composer { flex:1; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; min-width:0; align-items:center; }
+.social .social-composer :is(input,textarea) { width:100%; padding:8px 10px; }
+.social .social-composer textarea { grid-column:1/-1; grid-row:1; border-radius:16px; resize:vertical; }
+.social .social-composer input { height:34px; border:0; font-size:14px; }
+.social .social-composer button { min-width:80px; }
+.social .social-profile,.social-left { overflow:hidden; }
+.social .cover { margin:-16px -16px 0; height:123px; background:linear-gradient(45deg,#315774 30%,transparent 30%),linear-gradient(130deg,#8bc6bf 58%,#e6d995 58%); }
+.social .identity { display:block; }
+.social .identity .portrait { display:block; width:100px; height:100px; margin:-54px 0 8px; border:4px solid var(--paper); }
+.social .tools { gap:10px; margin:14px 0 0; }
+.social .posts-title { margin:16px; }
+.social .chat-list { margin-top:12px; padding:0; }
+.social .chat-list>div { padding:14px; }
+.social .chat-list>div+div { border-top:1px solid var(--line); }
+.social .chat-list button { color:var(--brand); margin:3px 0; }
+.social blockquote { padding:12px 16px; margin:12px 0; border-radius:15px; background:var(--field); }
+.social-main>.stack button,.social-main article>.stack button { justify-self:end; }
+.social-main article>.stack textarea { width:100%; }
+
+.linkedin .social-left .cover { height:70px; }
+.linkedin .social-left .account { align-items:start; flex-direction:column; }
+.linkedin .social-left .portrait { margin-top:-41px; width:78px; height:78px; border:2px solid white; }
+.linkedin .social-left strong { font-size:20px; }
+.linkedin .social .post-byline .portrait { width:48px; height:48px; }
+.linkedin .social .social-composer textarea { border-radius:30px; height:47px; padding:12px 18px; resize:none; border-color:#888; font-weight:600; }
+.linkedin .hiring { display:grid; justify-items:start; gap:8px; padding:28px; color:#eaf4ff; margin:12px -16px; background:radial-gradient(circle at 88% 120%,#ffcf72 0 20%,transparent 20.3%),radial-gradient(circle at 88% 120%,#44908c 0 35%,#193959 35.3%); }
+.linkedin .hiring strong { font-size:clamp(22px,3vw,32px); line-height:1.1; letter-spacing:-.04em; }
+.linkedin .hiring small { color:inherit; font-weight:bold; }
+.linkedin .hiring span { padding:3px 10px; border-radius:16px; background:#ffefb8; color:#193959; font-size:13px; }
+
+.facebook .social { --center:610px; --rail:244px; --right:264px; --gap:38px; }
+.facebook .social header { box-shadow:0 2px 6px #16202d11; }
+.facebook .social .wordmark { border-radius:50%; font-size:41px; width:42px; height:42px; }
+.facebook .social header nav button { color:#41444a; font-weight:600; }
+.facebook .social :is(aside,.social-left) { background:none; border:none; padding:6px 0; }
+.facebook .social-left .cover { display:none; }
+.facebook .social .social-post,.facebook #social-editor { border:none; box-shadow:0 1px 3px #32405038; }
+.facebook .social .art { width:calc(100% + 32px); max-width:none; margin:12px -16px; border-radius:0; }
+.facebook .social .social-composer textarea { border:0; padding:10px 14px; background:#f0f2f5; height:43px; resize:none; font-size:17px; border-radius:24px; }
+.facebook .social aside h3 { color:var(--muted); }
+.facebook .social .cover { background:linear-gradient(18deg,#327750 35%,transparent 35%),linear-gradient(170deg,#7fc4e6 58%,#f6e5bf 58%); }
+
+:is(.x,.instagram) .social { display:grid; grid-template-columns:var(--rail) minmax(0,1fr); margin:auto; max-width:var(--width); }
+:is(.x,.instagram) .social header { align-self:start; align-items:start; flex-direction:column; flex-wrap:nowrap; gap:22px; padding:20px 24px 24px 12px; border:0; }
+:is(.x,.instagram) .social header nav { margin:0; flex-direction:column; align-items:start; gap:16px; }
+:is(.x,.instagram) .social nav button { flex-direction:row; gap:16px; padding:6px 0; color:var(--ink); font-size:17px; }
+:is(.x,.instagram) .social header>a { font-size:17px; gap:16px; }
+:is(.x,.instagram) .social header .social-icon { width:25px; height:25px; }
+:is(.x,.instagram) .wordmark { color:inherit; background:none; width:auto; }
+:is(.x,.instagram) .social-grid { margin:0; grid-template-areas:"body people"; grid-template-columns:minmax(0,var(--center)) minmax(0,var(--right)); gap:calc(2 * var(--gap)); }
+:is(.x,.instagram) .social aside { padding:12px 0; border:none; }
+:is(.x,.instagram) .social .reactions button span { display:none; }
+:is(.x,.instagram) .social .reactions { border:none; }
+
+.x .social { --rail:224px; --center:600px; --gap:16px; --right:350px; }
+.x .social-main { border-inline:1px solid var(--line); }
+.x .social .timeline { gap:0; }
+.x .social :is(.social-profile,.social-post,#social-editor) { border-radius:0; border-width:0 0 1px; margin-bottom:0; }
+.x .social nav button { font-size:20px; }
+@media (min-width:946px) {
+  .x .social nav button[data-action=compose] { background:#e7e9ea; padding:12px 26px; border-radius:26px; color:#141515; font-size:16px; font-weight:bold; }
+}
+.x .social aside section { padding:18px; border:1px solid var(--line); border-radius:16px; margin:16px 0; }
+.x .social aside h3 { font-size:20px; }
+.x .social .search { max-width:350px; border:1px solid #333639; border-radius:24px; padding-right:30px; }
+.x .social .search [data-testid=SearchBox_Search_Input_label] { flex:1; min-width:0; }
+.x .social .search input { width:100%; font:14px/16px Arial,sans-serif; height:40px; padding:12px 16px; background:transparent; color:#e7e9ea; }
+.x .social .search:focus-within { border-color:var(--brand); }
+.x .social [role=tablist] { display:flex; border-bottom:1px solid var(--line); }
+.x .social [role=tab] { text-decoration:none; text-align:center; flex:1; padding:15px; font-weight:600; position:relative; color:var(--muted); }
+.x .social [role=tab]:hover { background:#16181c; }
+.x .social [role=tab][aria-selected=true] { color:var(--ink); }
+.x .social [role=tab][aria-selected=true]::after { content:""; height:4px; background:var(--brand); width:58px; border-radius:6px; position:absolute; inset:auto 0 0; margin:auto; }
+.x .social :is([aria-labelledby=for-you] .no-follows,[aria-labelledby=following] [data-following=false]) { display:none; }
+.x .social .social-composer textarea { resize:none; border:none; height:55px; font-size:20px; padding:5px 0; }
+.x .social .social-composer input { padding-left:0; }
+.x .social .post-byline>div { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.x .social .post-byline .portrait { margin-bottom:-24px; width:40px; height:40px; }
+.x .social-post :is(.caption,.reactions,.art) { margin-left:50px; }
+.x .social .art { width:calc(100% - 50px); border-radius:16px; border:1px solid var(--line); }
+.x .social-post .caption { margin-block:4px 10px; }
+.x .social :is(.tools button,.panel,blockquote) { background:#16181c; }
+.x .social .tools button { color:var(--ink); }
+.x .social .social-profile .cover { background:linear-gradient(125deg,#293862,#475686 48%,#ecad8c); }
+
+.instagram .social { --rail:245px; --center:470px; --gap:42px; --right:285px; }
+.instagram .social header { border-right:1px solid var(--line); min-height:calc(100vh - 50px); padding:30px 20px; }
+.instagram .wordmark { font:italic bold 30px/1 Georgia,serif; letter-spacing:-1.8px; }
+.instagram .social .search { flex:none; width:100%; }
+.instagram .social .search input { background:#efefef; border-radius:8px; }
+.instagram .social-grid { margin-left:62px; gap:48px; }
+.instagram .social aside { padding-top:38px; }
+.instagram .social .social-main { padding-top:24px; }
+.instagram .social .stories { display:flex; gap:18px; margin-bottom:20px; }
+.instagram .social .stories button { flex-direction:column; gap:6px; font-size:12px; font-weight:400; }
+.instagram .social .stories .circle { display:grid; padding:3px; border-radius:50%; background:linear-gradient(35deg,#ffcf40 6%,#ff3347 45%,#cb00b9 78%); }
+.instagram .social .stories .portrait { width:64px; height:64px; border:3px solid white; }
+.instagram .social .social-post { border:none; border-bottom:1px solid var(--line); border-radius:0; padding:8px 0 16px; }
+.instagram .social .post-byline .portrait { width:34px; height:34px; }
+.instagram .social .art { aspect-ratio:1; object-fit:cover; border-radius:5px; }
+.instagram .social .reactions { justify-content:start; gap:16px; margin:0; }
+.instagram .social .reactions button { color:var(--ink); padding:0; }
+.instagram .social .social-icon { width:24px; height:24px; }
+.instagram .social .reactions form:last-child { margin-left:auto; }
+.instagram .social .identity [data-action=compose] { color:var(--ink); background:#efefef; border-radius:8px; }
+.instagram .social .social-profile { padding:0; border:0; }
+.instagram .social .social-profile .cover { display:none; }
+.instagram .social .identity { display:flex; gap:24px; }
+.instagram .social .identity .portrait { margin:0; width:94px; height:94px; border:0; }
+.instagram .social .identity>div { min-width:0; }
+.instagram .social #social-editor { margin-top:24px; }
+
+@media (max-width:1150px) {
+  .social { --gap:16px; --rail:198px; --right:234px; }
+  .social-grid { padding-inline:12px; }
+  .facebook .social { --gap:20px; --rail:180px; --right:214px; }
+  .instagram .social-grid { margin-left:12px; gap:24px; }
+  .x .social { --rail:170px; --right:264px; }
+  .instagram .social { --rail:208px; --right:216px; }
+}
+@media (max-width:945px) {
+  :is(.x,.instagram,.facebook,.linkedin) .social { display:block; }
+  :is(.x,.instagram,.facebook,.linkedin) .social header { min-height:0; align-items:center; flex-flow:row wrap; padding:9px 14px; gap:10px 16px; border-bottom:1px solid var(--line); }
+  :is(.x,.instagram,.facebook,.linkedin) .social header nav { flex:1 0 100%; flex-direction:row; align-items:start; gap:12px; justify-content:space-around; }
+  :is(.x,.instagram,.facebook,.linkedin) .social header nav button { display:flex; align-items:center; flex-direction:column; gap:3px; padding:0; font-size:12px; background:none; color:inherit; }
+  :is(.x,.instagram,.facebook,.linkedin) .social header .social-icon { width:20px; height:20px; }
+  :is(.x,.instagram,.facebook,.linkedin) .social-grid { display:flex; flex-direction:column; gap:14px; margin:auto; max-width:var(--center); padding:12px; align-items:stretch; }
+  .social-main { min-width:0; }
+  .social .search,.instagram .social .search { flex:1; }
+  .instagram .social header>a { order:-1; margin-left:auto; font-size:14px; }
+  .instagram .social .wordmark { order:-2; font-size:25px; }
+  .x .social aside { display:contents; }
+  .x .social .search { order:-1; align-self:center; width:100%; }
+  .x .social aside section { margin-top:0; }
+}
+@media (max-width:540px) {
+  .social .reactions button { gap:4px; padding:8px 0; font-size:12px; }
+  .social .reactions .social-icon { width:18px; height:18px; }
+  .social .identity { flex-wrap:wrap; }
+  .social .caption h2 { font-size:19px; }
+  .social .hiring { padding:20px; }
+  .instagram .social .search { flex-basis:100%; max-width:none; order:1; }
+  .instagram .social .stories { gap:12px; }
+  .instagram .social .stories .portrait { width:52px; height:52px; }
+}
+
+.social .search button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }

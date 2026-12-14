@@ -159,7 +159,18 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       await home()
     }
     if (id === "spotify") expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
-    if (id === "x") expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
+    if (id === "x") {
+      expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
+      await page.focus('[role=tab][aria-selected=true]')
+      await page.keyboard.press("ArrowRight")
+      expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Following")
+      expect(await page.$eval('[role=tabpanel]',el => (el as HTMLElement).innerText)).toContain("Follow someone")
+      await page.keyboard.press("Home")
+      expect(await page.$eval('[role=tabpanel]',el => (el as HTMLElement).innerText)).toContain("Lantern is live")
+      expect((await state()).history).toEqual(active.history)
+    }
+    if (id === "instagram") expect(await page.$$("article.ig-post .ig-media-frame img.art")).toHaveLength(active.results.length)
+    if (id === "facebook") expect(await page.$$("article.fb-card .fb-action-bar")).toHaveLength(active.results.length)
     if (id === "gmail") {
       expect(await page.$('div[gh=cm][role=button]#compose-btn[data-quint=compose]')).toBeTruthy()
       expect(await page.$('#searchBar > input#searchInput[placeholder="Search mail"]')).toBeTruthy()
@@ -264,6 +275,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     expect(await body()).toContain(term)
     const row = found.results[0]
     await open(row)
+    if (id === "instagram") expect(await page.$('.ig-comments-list .ig-comment-textarea[data-comment-input="' + row.id + '"]')).toBeTruthy()
+    if (id === "facebook") expect(await page.$('.fb-comment-input-box textarea[data-comment-input="' + row.id + '"]')).toBeTruthy()
     if (id === "gmail") {
       await step("Star","star")
       await step("Unstar","unstar")
@@ -282,6 +295,13 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       }
       if (supports("follow")) {
         expect((await step(id === "youtube" ? "Subscribe" : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
+        if (id === "x") {
+          await home()
+          await page.click('[role=tab][aria-selected=false]')
+          const shown = await page.$$eval('[role=tabpanel] article',rows => rows.filter(el => el.offsetWidth > 0).map(el => el.dataset.postId))
+          expect(shown).toEqual([row.id])
+          await step(row.author,"profile")
+        }
         await step(id === "youtube" ? "Unsubscribe" : "Unfollow","unfollow")
       }
       if (supports("friend")) {

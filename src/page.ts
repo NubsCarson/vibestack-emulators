@@ -4,6 +4,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { classifiedDirectory, googleControls, googleLayout, searchIcon } from "./search.ts"
 import { taskFor } from "./tasks.ts"
+import { social, socialSite } from "./social.ts"
 import { conversations } from "./conversations.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
@@ -381,6 +382,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       default: return feed()
     }
   }
+  if (socialSite(site.id)) return shell(social(site,s,{
+    esc,button,form,toggle,thumbnail,person,socialTools,area,all,matches,query,search,nav,chat
+  }))
   const saved = all.filter(r => has("save",r.id))
   const past = receipts(s)
   const activity = `<aside aria-label="Activity">${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
