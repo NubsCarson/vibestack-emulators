@@ -1,0 +1,11 @@
+[
+  {
+    "id": "role-27",
+    "text": "Test Infrastructure Engineer",
+    "hostedUrl": "https://postings.example/lab/role-27",
+    "applyUrl": "https://postings.example/lab/role-27/apply",
+    "categories": { "team": "Quality", "allLocations": ["Remote", "Hybrid"] },
+    "createdAt": 1775001600000,
+    "descriptionPlain": "Maintain a browser test suite and diagnose build failures."
+  }
+]

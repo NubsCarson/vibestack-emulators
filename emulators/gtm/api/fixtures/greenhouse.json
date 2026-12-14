@@ -1,0 +1,14 @@
+{
+  "jobs": [
+    {
+      "id": 301,
+      "title": "Documentation Engineer",
+      "location": { "name": "Remote" },
+      "departments": [{ "name": "Developer Experience" }],
+      "absolute_url": "https://careers.example/jobs/301",
+      "first_published": "2026-04-02T09:00:00Z",
+      "content": "&lt;p&gt;Build tutorials &amp; maintain code samples.&lt;/p&gt;"
+    }
+  ],
+  "meta": { "total": 1 }
+}

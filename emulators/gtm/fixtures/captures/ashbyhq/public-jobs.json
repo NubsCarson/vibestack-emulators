@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-14T10:59:49.993Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.ashbyhq.com/posting-api/job-board/linear",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {}
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "apiVersion": {
+          "kind": "string"
+        },
+        "jobs": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "address": {
+                "kind": "object",
+                "fields": {
+                  "postalAddress": {
+                    "kind": "object",
+                    "fields": {
+                      "addressCountry": {
+                        "kind": "string"
+                      },
+                      "addressLocality": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "string"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "applyUrl": {
+                "kind": "string"
+              },
+              "department": {
+                "kind": "string"
+              },
+              "descriptionHtml": {
+                "kind": "string"
+              },
+              "descriptionPlain": {
+                "kind": "string"
+              },
+              "employmentType": {
+                "kind": "string"
+              },
+              "id": {
+                "kind": "string",
+                "volatile": "uuid"
+              },
+              "isListed": {
+                "kind": "boolean"
+              },
+              "isRemote": {
+                "kind": "boolean"
+              },
+              "jobUrl": {
+                "kind": "string"
+              },
+              "location": {
+                "kind": "string"
+              },
+              "publishedAt": {
+                "kind": "string",
+                "volatile": "iso-date"
+              },
+              "secondaryLocations": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "address": {
+                      "kind": "object",
+                      "fields": {
+                        "postalAddress": {
+                          "kind": "object",
+                          "fields": {
+                            "addressCountry": {
+                              "kind": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "location": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              },
+              "team": {
+                "kind": "string"
+              },
+              "title": {
+                "kind": "string"
+              },
+              "workplaceType": {
+                "kind": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

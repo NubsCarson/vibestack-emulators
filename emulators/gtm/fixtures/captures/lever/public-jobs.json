@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-14T10:59:49.919Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.lever.co/v0/postings/palantir?mode=json&skip=0&limit=2",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {}
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "array",
+      "item": {
+        "kind": "object",
+        "fields": {
+          "additional": {
+            "kind": "string"
+          },
+          "additionalPlain": {
+            "kind": "string"
+          },
+          "applyUrl": {
+            "kind": "string"
+          },
+          "categories": {
+            "kind": "object",
+            "fields": {
+              "allLocations": {
+                "kind": "array",
+                "item": {
+                  "kind": "string"
+                }
+              },
+              "commitment": {
+                "kind": "string"
+              },
+              "location": {
+                "kind": "string"
+              },
+              "team": {
+                "kind": "string"
+              }
+            }
+          },
+          "country": {
+            "kind": "string"
+          },
+          "createdAt": {
+            "kind": "number",
+            "volatile": "unix-timestamp"
+          },
+          "description": {
+            "kind": "string"
+          },
+          "descriptionBody": {
+            "kind": "string"
+          },
+          "descriptionBodyPlain": {
+            "kind": "string"
+          },
+          "descriptionPlain": {
+            "kind": "string"
+          },
+          "hostedUrl": {
+            "kind": "string"
+          },
+          "id": {
+            "kind": "string",
+            "volatile": "uuid"
+          },
+          "lists": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "fields": {
+                "content": {
+                  "kind": "string"
+                },
+                "text": {
+                  "kind": "string"
+                }
+              }
+            }
+          },
+          "opening": {
+            "kind": "string"
+          },
+          "openingPlain": {
+            "kind": "string"
+          },
+          "text": {
+            "kind": "string"
+          },
+          "workplaceType": {
+            "kind": "string"
+          }
+        }
+      }
+    }
+  }
+}
