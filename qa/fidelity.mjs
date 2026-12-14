@@ -106,6 +106,27 @@ function compare(row,slot,actual,reference) {
   if (failures.length) issues.push({site:row.id,slot,failures})
 }
 
+async function inspectClassifieds(page,row) {
+  const directory = read("classified-directory")
+  assert.equal(directory.source,profiles.captures["home-craigslist"].sha256)
+  const actual = await page.evaluate(() => {
+    const names = (parent,selector) => Array.from(parent.querySelectorAll(selector),node => node.innerText.trim())
+    const sections = [...document.querySelectorAll("div.categories > div")].map(panel =>
+      [...panel.querySelectorAll(":scope > div.cl-link-table")].map(table => {
+        const first = table.querySelector(":scope > a[tabindex='0']:first-child")
+        return {node:Number(table.dataset.section),icon:first.querySelector(".emoji").innerText,
+          title:first.querySelector(".label").innerText,heading:first.className,
+          links:[...table.querySelectorAll(":scope > div.link-container > div.column")].map(column =>
+            names(column,':scope > a.cl-app-anchor.text-only[tabindex="0"][data-quint="search"] > .label'))}
+      }))
+    return {sections,areas:names(document,".cl-subareas > button"),nearby:names(document,"#nearby > a.cl-app-anchor")}
+  })
+  assert.deepEqual(actual,{sections:directory.sections,areas:directory.areas,nearby:directory.nearby})
+  const links = actual.sections.flatMap(panel => panel.flatMap(table => table.links.flat()))
+  assert.equal(links.length,184)
+  row.directory = {headings:directory.sections.flat().length,categoryLinks:links.length,areas:actual.areas.length,nearby:actual.nearby.length}
+}
+
 async function inspect(page,site,origin) {
   const {id} = site
   const ref = original.get(id)
@@ -161,6 +182,7 @@ async function inspect(page,site,origin) {
   const state = await action({action:"verify",approved:true})
   await show()
   await checks("home")
+  if (id === "craigslist") await inspectClassifieds(page,row)
   const measured = fieldContract(id)
   if (measured) {
     if (id === "wikipedia") {
@@ -251,9 +273,10 @@ try {
     assert.equal(controls.filter(c => c.capture === capture).length,count)
   assert.equal(controls.filter(c => c.capture === "home-gmail").length,3)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 201)
+  assert.equal(controls.filter(c => c.capture === "home-craigslist").length,23)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 222)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 181)
+  assert.ok(controls.filter(c => c.capture).length >= 202)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

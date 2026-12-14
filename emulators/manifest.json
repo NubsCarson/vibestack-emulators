@@ -73,6 +73,7 @@
         "research/public-surfaces.json",
         "research/profiles.json",
         "research/control-paths.json",
+        "research/classified-directory.json",
         "src/page.ts",
         "src/tasks.ts",
         "src/buttons.html",
@@ -132,7 +133,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b9c7056fb9ab383af43fe0a4789b4382be99e0984099d06b5ad7ad690e4d0f71"
+      "contractHash": "99d6d59f930a3a8bdd03c065b8f5b104fbd7009ecf397acf69cb526300c97235"
     },
     {
       "service": "google",
@@ -836,7 +837,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "apollo",
@@ -942,7 +943,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "social",
@@ -1048,7 +1049,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider social. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "boards",
@@ -1154,7 +1155,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "community",
@@ -1260,7 +1261,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "mail",
@@ -1366,7 +1367,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "page-reels",
@@ -1472,7 +1473,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "professional",
@@ -1578,7 +1579,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "threads",
@@ -1684,7 +1685,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     },
     {
       "service": "pinterest",
@@ -1790,7 +1791,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "425db96cba25d01174f98d5405bc09e831ba49d4af6bfd12a5707dacdcd1796f"
+      "contractHash": "e4f949cf0f9eec2bbd587841fe6fc2d84897df9f459ddd3c86355a92cbcae661"
     }
   ]
 }

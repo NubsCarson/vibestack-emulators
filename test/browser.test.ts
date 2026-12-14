@@ -150,13 +150,41 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     if (id === "craigslist") {
       const count = await page.$$(".cl-content ol.cl-static-search-results > li.cl-static-search-result > a > .title + .details > .price + .location")
       expect(count).toHaveLength(active.results.length)
+      await page.click(".cl-goto-favorites")
+      expect(await page.$eval("#cl-saved:target",el => el.textContent)).toContain("No favorites yet")
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("cl-saved")
       await page.click(".cl-goto-post")
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("detail")
-      expect(await page.$eval(".cl-groups a.cl-app-anchor",el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
-        .toEqual(['spec/index.md, "Story: Find and select"',"search"])
-      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(".cl-groups a.cl-app-anchor")])
+      const group = ".cl-groups .category-sse + .link-container"
+      const bikes = await page.$(group+' ::-p-aria([role="link"][name="bikes"])')
+      expect(await bikes!.evaluate(el => [el.tagName,el.className,el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual(["A","cl-app-anchor text-only",'spec/index.md, "Story: Find and select"',"search"])
+      expect(await page.$$(".categories .cl-link-table > .link-container > .column > a.cl-app-anchor")).toHaveLength(184)
+      expect(await page.$$(".cl-date-picker tr.week > td")).toHaveLength(35)
+      expect(await page.$$("#nearby a")).toHaveLength(18)
+      await page.click('button[aria-controls="nearby"]')
+      expect(await page.$("#nearby[hidden]")).toBeTruthy()
+      await page.click('button[aria-controls="nearby"]')
+      expect(await page.$("#nearby[hidden]")).toBeNull()
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),bikes!.press("Enter")])
       expect((await state()).results.map(row => row.id)).toEqual(["bike"])
       await home()
+      const scoped = async (name:string, role:string, term:string, expected:string[]) => {
+        const target = await page.$(`::-p-aria([role="${role}"][name="${name}"])`)
+        if (!target) throw new Error("No accessible " + role + " for " + name)
+        expect(await target.evaluate(node => [node.getAttribute("data-story"),node.getAttribute("data-quint")]))
+          .toEqual(['spec/index.md, "Story: Find and select"',"search"])
+        const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),target.click()])
+        expect(navigation?.status()).toBe(200)
+        const after = await state()
+        expect(after.query).toBe(term)
+        expect(after.results.map(row => row.id)).toEqual(expected)
+        await home()
+      }
+      await scoped("Events on Dec 18","link","Dec 18",["picnic"])
+      await scoped("sby","button","sby",["coffee","sedan"])
+      await scoped("bakersfield","link","bakersfield",["bread"])
+      await scoped("chico","link","chico",[])
     }
     if (id === "spotify") expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
     if (id === "x") {
@@ -442,6 +470,15 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (supports("save")) {
       expect((await step(id === "x" ? "Bookmark" : "Save","save")).history.at(-1)?.target).toBe(row.id)
+      if (id === "craigslist") {
+        await home()
+        await page.click(".cl-goto-favorites")
+        expect(await page.$eval("#cl-saved:target h3",el => el.textContent)).toBe("Saved")
+        const saved = await page.$('#cl-saved [data-quint="selectItem"]')
+        expect(await saved!.evaluate(node => node.textContent)).toBe(row.title)
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),saved!.click()])
+        expect((await state()).selected).toBe(row.id)
+      }
       await step(id === "x" ? "Remove Bookmark" : "Unsave","unsave")
     }
     if (supports("play")) {
