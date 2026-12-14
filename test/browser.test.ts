@@ -90,12 +90,14 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const quint = story === "Participate on a site" ? "participate" : action
       const listing = id === "craigslist" && action === "selectItem"
       const message = id === "instagram" && name === "Message"
-      const selector = `::-p-aria([role="${listing ? "link" : "button"}"][name="${name}"])`
+      const clip = id === "tiktok" && name === "Watch in full screen"
+      const option = id === "taskrabbit" && name === "Furniture Assembly"
+      const selector = `::-p-aria([role="${listing || option ? "link" : "button"}"][name="${name}"])`
       const button = await page.$(selector)
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
       expect(await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
-        .toEqual([listing ? "A" : message ? "DIV" : "BUTTON",`spec/index.md, "Story: ${story}"`,quint,action])
-      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), button.click()])
+        .toEqual([listing || option ? "A" : message || clip ? "DIV" : id === "google" && name === "Google Search" ? "INPUT" : "BUTTON",`spec/index.md, "Story: ${story}"`,quint,action])
+      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), message ? button.press("Enter") : button.click()])
       expect(navigation?.status(), `${name} on ${id}`).toBe(status)
       expect(page.url()).toBe(root)
       if (status === 200) covered.add(action)
@@ -146,6 +148,10 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (id === "spotify") expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
     if (id === "x") expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
+    if (id === "cloudflare") {
+      await page.click('button[aria-label="Search Cloudflare"]')
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")
+    }
     const previews = await page.$$eval("img.art",imgs => imgs.map(img => [img.naturalWidth,img.naturalHeight,img.alt]))
     if (["instagram","facebook","tiktok","youtube","spotify","instacart","craigslist"].includes(id)) {
       expect(previews).toHaveLength(active.results.length)
@@ -166,6 +172,18 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(response.query).toBe(q)
       expect(await body()).toContain(q)
       return response
+    }
+    if (id === "google") {
+      await fill("q","lantern")
+      expect((await step("Google Search","search")).query).toBe("lantern")
+    }
+    if (id === "taskrabbit") expect((await step("Furniture Assembly","search")).results.map(r => r.id)).toEqual(["desk"])
+    if (id === "tiktok") {
+      expect((await step("Education","search")).results.map(r => r.id)).toEqual(["sky"])
+      expect((await step("Watch in full screen","selectItem")).selected).toBe("sky")
+      await home()
+      expect((await step("Daily Life","search")).results.map(r => r.id)).toEqual(["eclipse"])
+      expect((await step("All","search")).query).toBe("")
     }
     expect((await search("unmatched123xyz")).results).toHaveLength(0)
     const found = await search(term)

@@ -54,8 +54,8 @@ export const sites: Site[] = [
     row("club", "Book club", "Sam Rivera", "Our vote for next month is open. Send me your pick.")
   ]),
   site("tiktok", "TikTok", "Social", "For You", "Search videos and creators", `${social} ${media}`, [
-    row("sky", "Night sky in 15 seconds", "Maya Chen", "A quick guide to finding the North Star. #stargazing"),
-    row("eclipse", "A passing eclipse", "Sam Rivera", "Watch the solar corona emerge at totality. #eclipse"),
+    row("sky", "Night sky in 15 seconds", "Maya Chen", "A quick guide to finding the North Star. #stargazing #Education"),
+    row("eclipse", "A passing eclipse", "Sam Rivera", "Watch the solar corona emerge at totality. #eclipse · Daily Life"),
     row("solar", "Eight planets in motion", "Alex Morgan", "One trip through the solar system. #space")
   ]),
   site("instagram", "Instagram", "Social", "Home", "Search people and posts", social, [

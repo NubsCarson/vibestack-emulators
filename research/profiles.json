@@ -177,6 +177,13 @@
           "autocomplete": "off"
         },
         "source": "Published Wikimedia portal"
+      },
+      {
+        "stage": "search",
+        "slot": "article search button",
+        "selector": "form#searchform > button.cdx-button.cdx-search-input__end-button",
+        "source": "Anonymous Chrome",
+        "many": false
       }
     ],
     "craigslist": [
@@ -186,6 +193,90 @@
         "selector": "ol.cl-static-search-results > li.cl-static-search-result[title] > a > div.title + div.details > div.price + div.location",
         "many": true,
         "source": "The Network public response capture"
+      }
+    ],
+    "youtube": [
+      {
+        "stage": "home",
+        "slot": "masthead search",
+        "selector": "ytd-masthead[role=banner] yt-searchbox[role=search] .ytSearchboxComponentInputContainer .ytSearchboxComponentInputBox > form.ytSearchboxComponentSearchForm > input[name=search_query]",
+        "source": "Anonymous Chrome",
+        "many": false
+      },
+      {
+        "stage": "home",
+        "slot": "search submit",
+        "selector": "button.ytSearchboxComponentSearchButton[title=Search][aria-label=Search]",
+        "source": "Anonymous Chrome",
+        "many": false
+      }
+    ],
+    "instacart": [
+      {
+        "stage": "home",
+        "slot": "search submit",
+        "selector": "form[role=search] > button.e-1u55v2j[aria-label=Search][type=submit]",
+        "source": "Anonymous Chrome",
+        "many": false
+      }
+    ],
+    "uber": [
+      {
+        "stage": "home",
+        "slot": "destination",
+        "selector": "[data-testid=pudo-select-v2] .css-fTxkwt .css-iHtoGj > input#rv-pudo-select-drop0",
+        "source": "Anonymous Chrome",
+        "many": false
+      }
+    ],
+    "taskrabbit": [
+      {
+        "stage": "home",
+        "slot": "search submit",
+        "selector": "button.TRButton-Root[data-testid=searchButton][type=button]",
+        "source": "Anonymous Chrome",
+        "many": false
+      },
+      {
+        "stage": "home",
+        "slot": "quick links",
+        "selector": "ul > li > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "many": true
+      }
+    ],
+    "google": [
+      {
+        "stage": "home",
+        "slot": "query submit",
+        "selector": "input.gNO89b[type=submit][role=button][name=btnK][aria-label=\"Google Search\"]",
+        "source": "Anonymous Chrome",
+        "many": false
+      }
+    ],
+    "cloudflare": [
+      {
+        "stage": "home",
+        "slot": "focus search",
+        "selector": "button[type=button][aria-label=\"Search Cloudflare\"]",
+        "source": "Anonymous Chrome",
+        "many": false
+      }
+    ],
+    "tiktok": [
+      {
+        "stage": "home",
+        "slot": "topics",
+        "selector": "[data-e2e=explore-category-chip] > [data-testid=tux-web-interaction-container] > button[type=button] > [data-testid=tux-web-text]",
+        "source": "Anonymous Chrome",
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "open clip",
+        "selector": "div[role=button][tabindex=\"0\"][data-e2e=explore-item][aria-label=\"Watch in full screen\"]",
+        "source": "Anonymous Chrome",
+        "many": true
       }
     ]
   }

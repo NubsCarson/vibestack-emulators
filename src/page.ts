@@ -65,17 +65,27 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
     const observed = (extra: string) => control.replace('<button type="submit"',() => '<button ' + extra)
+    if (action === "search" && label === "Search") {
+      if (site.id === "youtube") return observed('type="submit" class="ytSearchboxComponentSearchButton" title="Search" aria-label="Search"')
+      if (site.id === "taskrabbit") return observed('type="button" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButton-Root mui-zbcbvi" data-testid="searchButton" data-submit=""')
+      if (site.id === "wikipedia") return observed('type="submit" class="cdx-button cdx-search-input__end-button"')
+      if (site.id === "instacart") return observed('type="submit" class="e-1u55v2j" aria-label="Search"')
+      if (site.id === "google") {
+        const native = control.replace('<button type="submit"', '<input type="submit" role="button" name="btnK" value="Google Search" aria-label="Google Search" class="gNO89b" tabindex="0" data-submit=""').replace("Search</button>", "")
+        return observed('type="submit" aria-label="Search"') + native
+      }
+    }
     if (site.id === "x") {
       const ids: Record<string,string> = { like:"like",save:"bookmark",comment:"reply" }
-      const id = label === "Message" ? "sendDMFromProfile" : ids[action]
+      const id = action === "compose" && label === "Message" ? "sendDMFromProfile" : ids[action]
       if (id) return observed(`type="button" role="button" data-testid="${id}" aria-label="${esc(label)}" data-submit=""`)
     }
     if (site.id === "linkedin" && action === "follow") return observed('type="button" aria-label="Follow" data-submit=""')
     if (site.id === "instagram" && action === "compose" && label === "Message")
       return control.replace('<button type="submit"','<div role="button" tabindex="0" data-submit=""').replace("</button>","</div>")
-    if (site.id === "spotify" && label === "Search")
+    if (site.id === "spotify" && action === "search" && label === "Search")
       return observed('type="submit" data-testid="search-icon" aria-label="Search" tabindex="-1"')
-    if (site.id === "spotify" && label === "Home") return observed('type="submit" data-testid="home-button" aria-label="Home"')
+    if (site.id === "spotify" && action === "search" && label === "Home") return observed('type="submit" data-testid="home-button" aria-label="Home"')
     return control
   }
   function form(action: string, label: string, fields = "", style = "inline") {
@@ -84,16 +94,16 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
     const classes = [style,formAttrs?.class].filter(Boolean).join(" ")
     const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : ""
+    const content = style === "search" && site.id === "instacart" ? control + fields : fields + control
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
-      ${hidden("version",w.version)}${hidden("operation",action)}${fields}
-      ${control}</form>`
+      ${hidden("version",w.version)}${hidden("operation",action)}${content}</form>`
   }
   const button = (action: string, label: string, item: string) => form(action, label, actionId(item))
   const mission = taskFor(site, run, s)
   const completed = site.readOnly ? "✓ Research complete" : "✓ Task completed"
   const exercise = `<details class="mission"><summary>${mission.completed ? completed : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
   const flash = error ? `<p role="alert">${esc(error)}</p>` : ""
-  const controls = s.phase === "Active" && ["craigslist","instagram","linkedin","x"].includes(site.id)
+  const controls = s.phase === "Active" && ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail"].includes(site.id)
     ? '<script src="/controls.js" defer></script>' : ""
   const shell = (body: string) => documentPage(site.title, run, `${controls}<main>${flash}${body}${exercise}</main>`, site.id)
   const heading = `<span class="eyebrow">${site.category} simulation${site.readOnly ? " · Read-only research" : ""}</span><h1>${site.title}</h1>`
@@ -112,10 +122,23 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   let inputMarkup = surface?.tag === "textarea"
     ? `<textarea ${attrs(field)}>${esc(s.query)}</textarea>`
     : `<input ${attrs(field)} value="${esc(s.query)}">`
-  for (const wrapper of surface?.wrappers ?? []) inputMarkup = `<div ${attrs(wrapper)}>${inputMarkup}</div>`
+  if (site.id === "wikipedia") inputMarkup += '<span class="cdx-text-input__icon cdx-text-input__start-icon"></span>'
+  if (site.id === "google") inputMarkup = '<div class="svBvU"></div>' + inputMarkup
+  if (site.id === "uber") inputMarkup += '<div class="css-fPCXf"></div>'
+  for (const wrapper of surface?.wrappers ?? []) {
+    inputMarkup = `<div ${attrs(wrapper)}>${inputMarkup}</div>`
+    if (site.id === "uber" && wrapper.class === "css-iHtoGj") {
+      inputMarkup += '<label for="rv-pudo-select-drop0" data-testid="dotcom-ui.pickup-destination.placeholder.destination.drop0" class="css-haBitS">Enter destination</label>'
+    }
+  }
+  if (site.id === "uber") inputMarkup = `<div class="css-ldbowJ"><div><label class="css-hGwzUd" for="rv-pudo-select-drop0"><p class="css-bCQvnA">Dropoff location</p></label><div><div data-testid="pudo-select-v2" class="css-gpyJyz">${inputMarkup}</div></div></div></div>`
   const suggestions = surface?.attrs["aria-controls"]
   if (suggestions) inputMarkup += `<div id="${esc(suggestions)}" role="listbox" hidden></div>`
-  const search = form("search","Search",inputMarkup,"search")
+  const searchForm = form("search","Search",inputMarkup,"search")
+  const search = site.id === "youtube"
+    ? `<ytd-masthead role="banner"><yt-searchbox role="search" class="ytSearchboxComponentHost ytSearchboxComponentDesktop ytd-masthead ytSearchboxComponentHostNoSuggestions"><div class="ytSearchboxComponentInputWrapper"><div class="ytSearchboxComponentInputContainer"><div class="ytSearchboxComponentInputBox">${searchForm}</div></div></div></yt-searchbox></ytd-masthead>`
+    : site.id === "cloudflare"
+      ? '<button type="button" aria-label="Search Cloudflare" data-focus="search">Search Cloudflare</button>' + searchForm : searchForm
   const home = form("search",site.id === "gmail" ? "Inbox" : "Home", hidden("q",""))
   const nav = `<nav aria-label="Workspace">${home}${form("messages",site.id === "gmail" ? "All mail" : "Messages")}${form("compose","Compose")}${form("signOut","Sign out")}${form("reset","Reset run")}</nav>`
   const portal = site.id === "wikipedia" && !s.query && s.view === "home"
@@ -151,7 +174,11 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     return src ? `<img class="art" src="${src}" width="480" height="300" alt="${esc(row.title)} preview">` : ""
   }
   function card(row: Item) {
-    const art = thumbnail(row)
+    const thumb = thumbnail(row)
+    const art = site.id === "tiktok" ? `<div class="css-h05c1w-7937d88b--DivItemContainerV2 e4o3exi7">
+      ${form("selectItem","Watch in full screen",actionId(row.id),"clip")
+        .replace('<button type="submit"', '<div role="button" data-e2e="explore-item" tabindex="0" aria-label="Watch in full screen" class="css-199xmpd-7937d88b--DivContainer-7937d88b--StyledDivContainerV2 e1g2vm160" data-submit=""')
+        .replace("Watch in full screen</button>",() => `<div><div class="css-8ibw6c-7937d88b--DivWrapper e1wv0r561"><div data-e2e="explore-waterfall-static-cover">${thumb || esc(row.title)}</div></div></div></div>`)}</div>` : thumb
     const price = site.id === "instacart" ? button("addToCart","Add " + row.title,row.id) : ""
     return `<article>${art}${stamp(row)}<h3>${button("selectItem",row.title,row.id)}</h3><p>${esc(row.body)}</p>${price}</article>`
   }
@@ -261,12 +288,31 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     })
     return `<div class="cl-content"><ol id="results" class="cl-static-search-results">${rows.join("")}</ol>${rows.length ? "" : empty}</div>`
   }
+  function shortcuts() {
+    if (site.id === "tiktok") {
+      return `<section class="chips" aria-label="Explore categories">${["All","Education","Daily Life"].map(name => {
+        const value = name === "All" ? "" : name
+        const text = `<div class="tux-web-canary tux-chip__text-container__btJBnF_v1_8_0 P1-Semibold" data-testid="tux-web-text">${name}</div>`
+        const chip = localControl("search",name)
+          .replace('<button type="submit"',`<button type="button" class="tux-chip__element__O_AW1u_v1_8_0" data-submit="" aria-pressed="${value === s.query}"`)
+          .replace(">" + name + "</button>",() => ">" + text + "</button>")
+        return `<form method="post" action="${url}">${hidden("version",w.version)}${hidden("operation","search")}${hidden("q",value)}
+          <div data-e2e="explore-category-chip"><div data-testid="tux-web-interaction-container">${chip}</div></div></form>`
+      }).join("")}</section>`
+    }
+    if (site.id === "taskrabbit") return `<ul class="pills">${["Furniture Assembly","Moving","Cleaning"].map((name,i) => {
+      const ref = "task-" + i
+      const link = localControl("search",name).replace('<button type="submit"',`<a class="tr-hero-b__pill" data-submit="${ref}" href="#${ref}"`).replace("</button>","</a>")
+      return `<li>${link}<form id="${ref}" method="post" action="${url}">${hidden("version",w.version)}${hidden("operation","search")}${hidden("q",name)}</form></li>`
+    }).join("")}</ul>`
+    return ""
+  }
   function feed() {
     const composer = form("post",site.id === "craigslist" ? "Post listing" : "Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
     return `<h2>${site.heading}</h2>${site.id === "chase" ? `<p>Available demo balance · ${money(balance(s))}</p>` : ""}
-      ${query}${body}${composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
+      ${shortcuts()}${query}${body}${composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
   }
   function area() {
     const selected = pick(s.selected)

@@ -246,3 +246,48 @@ blockquote { margin:1rem 0; padding:.7rem 1rem; border-inline-start:3px solid va
 .spotify .workspace :is(.byline,.byline button,.feed p) { color:#b3b3b3; }
 .spotify .workspace .art { border-radius:6px; }
 .spotify .feed article:hover { background:#282828; }
+
+.craigslist .mast .search > .left { max-width:168px; }
+.craigslist .mast .search input { height:auto; padding-block:0; }
+.youtube ytd-masthead { flex:1 1 460px; min-width:0; }
+.youtube yt-searchbox { display:block; }
+.youtube .ytSearchboxComponentSearchForm { min-width:0; flex-wrap:nowrap; }
+.youtube .ytSearchboxComponentSearchForm .ytSearchboxComponentInput { max-width:515px; line-height:22px; height:24px; border:0; border-radius:0; padding:0; }
+.youtube .ytSearchboxComponentInputBox { max-width:602px; border-radius:40px; border:1px solid #c6c6c6; padding-left:16px; background:white; }
+.youtube .ytSearchboxComponentSearchButton { width:68px; }
+.instacart .search > .e-l2608g { max-width:738px; }
+.instacart #search-bar-input { line-height:normal; }
+.uber .css-ldbowJ { max-width:430px; }
+.uber .css-hGwzUd { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.uber .css-fTxkwt { position:relative; background:#eee; padding:12px 18px; border-radius:9px; }
+.uber .css-haBitS { position:absolute; display:flex; align-items:center; inset:0; padding:0 18px; cursor:text; color:#454545; }
+.uber .search input { background:transparent; height:24px; padding:0; width:100%; border-radius:0; }
+.uber .search input:placeholder-shown:not(:focus) { flex:0 0 2px; }
+.uber .search input:placeholder-shown::placeholder { color:transparent; }
+.uber .css-iHtoGj:has(input:focus,input:not(:placeholder-shown)) + .css-haBitS { display:none; }
+.taskrabbit .search > div { max-width:568px; }
+.taskrabbit .TRSearchBar-Root { padding:12px 12px 12px 35px; }
+.taskrabbit #home-search-bar { padding:0; border-radius:0; }
+.wikipedia #searchform { max-width:none; }
+.wikipedia #simpleSearch { max-width:404.296875px; }
+.google .search .a4bIc > .svBvU { display:none; }
+.google .RNNXgb { max-width:479px; padding-block:0; }
+.google .gLFyf { height:50px; padding-block:14px; overflow:hidden; }
+.google .search input.gNO89b { flex:0 0 auto; width:auto; padding:.5rem 1rem; border-radius:4px; color:#202124; background:#f8f9fa; border:1px solid #f8f9fa; cursor:pointer; font:14px/20px Arial,sans-serif; }
+.google .search input.gNO89b:hover { box-shadow:0 1px 1px #0001; border-color:#dadce0; }
+.google .search { max-width:760px; }
+.google .search > button { padding:.5rem; font-size:.85rem; }
+.chips,.pills { display:flex; gap:.6rem; flex-wrap:wrap; padding:0; margin:1rem 0; list-style:none; }
+.chips button { color:#161823; background:#1618230f; font:600 15px/20px system-ui,sans-serif; padding:.6rem .95rem; border-radius:8px; }
+.chips button[aria-pressed=true] { color:white; background:#161823; }
+.tiktok [data-e2e=explore-item] { cursor:pointer; }
+.tiktok [data-e2e=explore-item]:hover { filter:brightness(.88); }
+.tr-hero-b__pill { display:block; border:1px solid #a3b8aa; color:#0d4f32; border-radius:36px; padding:7px 16px; text-decoration:none; font-weight:500; }
+.tr-hero-b__pill:hover { background:#e4f4e9; }
+@media (max-width:540px) {
+  .google .search > .RNNXgb { flex-basis:100%; }
+  .google .search { justify-content:center; }
+  .google .search > button { font-size:14px; }
+  .taskrabbit .search button { padding-inline:.8rem; }
+  .youtube .ytSearchboxComponentSearchButton { width:auto; }
+}
