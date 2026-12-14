@@ -4,7 +4,7 @@ import { documentPage, esc } from "./page.ts"
 
 type Project = { id: string, repo: string, revision: string }
 type Reference = { key: string, kind: string, provider: string, lifecycle: string, baseUrlEnv?: string, files: string[] }
-type Service = { service: string, kind: string, baseUrlEnv: string, port: number, healthPath: string }
+type Service = { service: string, kind: string, startCommand: string, baseUrlEnv: string, port: number, healthPath: string }
 function read<T>(name: string): T {
   return JSON.parse(readFileSync(new URL("../emulators/" + name + ".json", import.meta.url), "utf8"))
 }
@@ -22,9 +22,15 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     const target = [entry.key,entry.kind,entry.baseUrlEnv,entry.provider].join(" ").toLowerCase()
     return terms.every(term => target.includes(term))
   })
-  const card = (service: Service) => `<tr><th scope="row">${esc(service.service)}</th>
-    <td><code>pnpm provider ${esc(service.service)}</code></td><td><code>${esc(service.baseUrlEnv)}</code></td>
-    <td><code>${esc(service.healthPath)}</code></td></tr>`
+  const card = (service: Service) => {
+    const gtm = service.startCommand.startsWith("node emulators/gtm/")
+    const command = gtm ? "pnpm gtm:provider " : "pnpm provider "
+    return `<tr><th scope="row">${esc(service.service)}</th>
+      <td><code>${command}${esc(service.service)}</code>
+        <details><summary>Node command</summary><code>${esc(service.startCommand)}</code></details></td>
+      <td><code>${esc(service.baseUrlEnv)}</code></td><td><code>${esc(service.healthPath)}</code></td>
+      <td>${gtm ? "Restart the server" : "POST /__control/reset"}</td></tr>`
+  }
   function result(project: Project, entry: Reference) {
     return `<details class="service"><summary><strong>${esc(entry.key)}</strong> · ${esc(entry.kind)} · ${entry.files.length} source file(s)</summary>
     <p>${esc(project.repo)} at <code>${project.revision.slice(0,12)}</code> · ${esc(entry.provider)} · ${esc(entry.lifecycle)}</p>
@@ -43,10 +49,12 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <tbody>${routes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
     <p><a href="/api/providers?run=${run}">Provider routes JSON</a></p>
     <h2>Local API servers</h2>
-    <p>Use a checkout or the unpacked archive. With just Node 26, replace <code>pnpm provider</code> with <code>node emulators/providers.ts</code>. Each server prints its own loopback URL. Set the matching variable in your app and pass
-    <code>x-vibestack-namespace</code> to keep clients separate. Each provider has its own state.
+    <p>Each command starts a server on an available local port and prints its URL. Set the listed variable in your app to this URL.
+    Use <code>x-vibestack-namespace</code> with the resettable providers. Start a separate AutoGTM process per isolated run.
+    The source checkout includes AutoGTM with its Effect dependency. The portable website archive lists only the providers it includes.
+    Each provider has its own state.
     For the same data as your browser, use <code>/api/{site}/state?run=${run}</code> and the website actions endpoint.</p>
-    <div class="scroll"><table><thead><tr><th>Service</th><th>Start</th><th>App variable</th><th>Inspect</th></tr></thead>
+    <div class="scroll"><table><thead><tr><th>Service</th><th>Start</th><th>App variable</th><th>Inspect</th><th>Reset</th></tr></thead>
     <tbody>${services.map(card).join("")}</tbody></table></div>
     <h2>Source index</h2>
     <p>These entries point to the original projects. Exporting requires repository access through GitHub CLI, or omit <code>--github</code> to use a sibling checkout. Exports verify Git object IDs and never execute the source. Some modules depend on the original application.</p>

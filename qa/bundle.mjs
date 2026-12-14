@@ -48,7 +48,10 @@ try {
     assert.equal(sites.length,17)
     assert.equal((await practiceTasks({sites,origin:server.origin,run:"bundle"})).length,17)
     assert.match(await (await fetch(server.origin + "/styles.css")).text(),/\.bar\s*\{/)
-    assert.match(await (await fetch(server.origin + "/registry")).text(),/Source index/)
+    const registry = await (await fetch(server.origin + "/registry")).text()
+    assert.match(registry,/Source index/)
+    assert.doesNotMatch(registry,/pnpm gtm:provider /)
+    for (const entry of entries.slice(1)) assert.ok(registry.includes(entry.startCommand))
     for (const site of sites) {
       const response = await fetch(site.url)
       assert.equal(response.status,200)
