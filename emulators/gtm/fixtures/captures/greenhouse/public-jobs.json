@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "capturedAt": "2026-12-14T10:59:49.182Z",
+  "capturedAt": "2026-12-14T12:37:06.059Z",
   "request": {
     "method": "GET",
     "url": "https://boards-api.greenhouse.io/v1/boards/stripe/jobs?content=true",
