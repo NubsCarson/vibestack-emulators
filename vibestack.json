@@ -1,0 +1,4 @@
+{
+  "mode": "typescript",
+  "defaults": { "lang": "ts", "runtime": "plain" }
+}

@@ -1,0 +1,25 @@
+{
+  "scripts": {
+    "check": "spec check",
+    "gen": "spec gen",
+    "accept": "spec accept",
+    "new": "spec new",
+    "studio": "spec studio",
+    "postinstall": "vibestack link"
+  },
+  "packageManager": "pnpm@10.24.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "type": "module",
+  "name": "@slopdotcash/vibestack-emulators",
+  "version": "0.1.0",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "puppeteer-core": "^26.1.0",
+    "typescript": "6.0.3",
+    "vibestack": "https://github.com/SlopDotCash/vibestack/releases/download/v0.4.7/vibestack-0.4.7.tgz",
+    "vitest": "5.1.0"
+  }
+}
