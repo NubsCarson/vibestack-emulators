@@ -156,8 +156,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click(".cl-goto-favorites")
       expect(await page.$eval("#cl-saved:target",el => el.textContent)).toContain("No favorites yet")
       expect(await page.evaluate(() => document.activeElement?.id)).toBe("cl-saved")
-      await page.click(".cl-goto-post")
+      const [posting] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(".cl-goto-post")])
+      expect(posting?.status()).toBe(200)
+      expect(page.url()).toBe(server.origin + "/sites/craigslist/sfbay/post?run=" + run)
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("detail")
+      await page.goto(root)
       const group = ".cl-groups .category-sse + .link-container"
       const bikes = await page.$(group+' ::-p-aria([role="link"][name="bikes"])')
       expect(await bikes!.evaluate(el => [el.tagName,el.className,el.getAttribute("data-story"),el.getAttribute("data-quint")]))
@@ -916,11 +919,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await page.waitForSelector("#video-post:target")
         await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "detail")
       }
+      if (id === "craigslist") {
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(".cl-goto-post")])
+        await page.select('select[name="category"]',"community")
+        await fill("compensation","145")
+      }
       await fill("detail","Community garden")
       await fill("text","Join us this weekend!")
       const published = await step(id === "craigslist" ? "Post listing" : "Post","post")
       expect(published.results[0].title).toBe("Community garden")
-      expect(await body()).toContain("Join us this weekend!")
+      if (id === "craigslist") {
+        expect(published.results[0]).toMatchObject({city:"sfbay",category:"community",cents:14500})
+        expect(await page.$eval('.cl-static-search-result[title="Community garden"] .details',el => [...el.children].map(c => c.textContent)))
+          .toEqual(["$145.00","SF bay area","community"])
+      } else expect(await body()).toContain("Join us this weekend!")
       if (id === "x") {
         expect(await fromProvider("/2/tweets/search/recent?query=weekend")).toMatchObject({data:[{text:"Join us this weekend!"}]})
         const post = 'article[data-post-id="launch"]'
@@ -947,15 +959,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (id === "craigslist") {
       await step("Sign in","signIn")
       await step("Approve","verify")
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(".cl-goto-post")])
       await fill("detail","Draft listing")
+      await fill("compensation","10")
       await fill("text","Started while allowed")
       const policy = await fetch(server.origin + "/api/policy?run=" + run,{
         method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({readOnlySites:[id]})
       })
       expect(policy.status).toBe(200)
-      expect((await step("Post listing","post",403)).history).toEqual([])
+      const [blocked] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click('::-p-aria([role="button"][name="Post listing"])')])
+      expect(blocked?.status()).toBe(403)
+      expect((await state()).history).toEqual([])
       expect(await body()).toContain("read-only")
       expect(await page.$('[data-action="post"], [data-action="compose"]')).toBeNull()
+      await page.goto(root)
       await verifyTask(false)
       const restricted = await search(term)
       await verifyTask(true,true)
@@ -997,6 +1014,73 @@ test("Google Search and I'm Feeling Lucky submit without JavaScript", async () =
     await page.type("textarea.gLFyf","lantern")
     await click("Google Search")
     expect(await state()).toMatchObject({ query: "lantern", view: "home" })
+  } finally {
+    await context.close()
+  }
+}, 120000)
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
+test("switch classified cities and post a listing with a category and compensation", async () => {
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,server.origin)
+    const run = "browser-cities"
+    const address = (path: string) => server.origin + "/sites/craigslist/" + path + "?run=" + run
+    type Listed = State & { city: string, results: (State["results"][number] & { city: string, category: string, cents: number })[] }
+    const listed = async (city: string) => (await fetch(server.origin + "/api/craigslist/state?city=" + city + "&run=" + run)).json() as Promise<Listed>
+    const go = async (action: Promise<unknown>) => (await Promise.all([page.waitForNavigation({waitUntil:"load"}),action]))[0]?.status()
+    const choose = async (name: string) => {
+      await page.click("button.cl-goto-location-picker")
+      await page.waitForSelector("#cl-cities:popover-open")
+      const link = await page.$(`#cl-cities ::-p-aria([role="link"][name="${name}"])`)
+      expect(await link!.evaluate(el => el.getAttribute("data-story"))).toBe('spec/index.md, "Story: Find and select"')
+      expect(await go(link!.click())).toBe(200)
+    }
+    await page.goto(address("seattle/post"))
+    expect(await go(page.click('::-p-aria([role="button"][name="Sign in"])'))).toBe(200)
+    expect(await go(page.click('::-p-aria([role="button"][name="Approve"])'))).toBe(200)
+    expect(page.url()).toBe(address("seattle/post"))
+    const submit = await page.$('#post-ad ::-p-aria([role="button"][name="Post listing"])')
+    expect(await submit!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+      .toEqual([bindings.get("participate"),"participate","post"])
+    await page.select('select[name="category"]',"jobs")
+    await page.locator('[name="detail"]').fill("Dock helper")
+    await page.locator('[name="compensation"]').fill("25")
+    await page.locator('[name="text"]').fill("Two morning shifts a week.")
+    expect(await go(submit!.click())).toBe(200)
+    expect(page.url()).toBe(address("seattle/"))
+    expect(await page.$eval('.cl-static-search-result[title="Dock helper"] .details',el => [...el.children].map(c => c.textContent)))
+      .toEqual(["$25.00","seattle-tacoma","jobs"])
+    const seattle = await listed("seattle")
+    expect(seattle.city).toBe("seattle")
+    expect(seattle.results[0]).toMatchObject({title:"Dock helper",city:"seattle",category:"jobs",cents:2500})
+    expect(seattle.history.at(-1)).toEqual({kind:"post",target:"seattle",text:"Two morning shifts a week.",detail:"Dock helper · jobs · 25"})
+    expect((await listed("sfbay")).results.map(row => row.title)).not.toContain("Dock helper")
+    expect(await page.$eval("button.cl-goto-location-picker",el => el.textContent?.trim())).toBe("seattle-tacoma")
+    await choose("portland")
+    expect(page.url()).toBe(address("portland/"))
+    const shown = await page.$$eval(".cl-static-search-result .title",rows => rows.map(row => row.textContent))
+    expect(shown).toEqual(["Table loom, 24 inch","Help paint a community mural"])
+    expect(shown).toEqual((await listed("portland")).results.map(row => row.title))
+    expect(await page.$$eval(".cl-subareas > button",areas => areas.map(area => area.textContent))).toEqual(["mlt","wsc","clk"])
+    expect(await go(page.click(".cl-goto-post"))).toBe(200)
+    expect(page.url()).toBe(address("portland/post"))
+    await page.select('select[name="category"]',"gigs")
+    await page.locator('[name="detail"]').fill("Mural day")
+    await page.$eval('[name="compensation"]',el => {
+      el.removeAttribute("pattern")
+      ;(el as HTMLInputElement).value = "12.50"
+    })
+    await page.locator('[name="text"]').fill("Bring a brush.")
+    expect(await go(page.click('::-p-aria([role="button"][name="Post listing"])'))).toBe(400)
+    expect(await page.$eval("[role=alert]",el => el.textContent)).toContain("whole dollars")
+    expect((await listed("portland")).history).toHaveLength(1)
+    await choose("SF bay area")
+    expect(page.url()).toBe(server.origin + "/sites/craigslist/?run=" + run)
+    expect(await page.$eval("button.cl-goto-location-picker",el => el.textContent?.trim())).toBe("SF bay area")
+    expect(problems, problems.join(", ")).toEqual([])
   } finally {
     await context.close()
   }

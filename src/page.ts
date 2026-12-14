@@ -3,6 +3,7 @@ import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { music } from "./music.ts"
 import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
+import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"
 import { taskMarket, rides, groceries } from "./market.ts"
 import { stores } from "./stores.ts"
@@ -47,10 +48,11 @@ export function directory(run: string, available = sites) {
     ${directoryMark(site.id)}<h2>${site.title}</h2><span class="tile-meta">${glyph(categories[site.category] ?? "globe",site.category)}${site.readOnly ? glyph("eye","Read-only") : ""}</span></a>`).join("")}</nav></main>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "") {
+export function page(site: Site, run: string, w: Workspace, error = "", place = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
-  const url = site.path + "?run=" + run
+  const here = city(place.city) ?? cities[0]
+  const url = cityPath(site.path, here.id, place.posting) + "?run=" + run
   function localControl(action: string, label: string) {
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
@@ -166,14 +168,14 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     ${iconize(form("compose","Compose"),"Compose","compose")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}${reset}</nav>`
   const portal = site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
-  const landing = !s.query && s.view === "home"
+  const landing = !s.query && s.view === "home" && !place.posting
   const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
     : site.id === "taskrabbit" ? taskMarket(nav,search,shortcuts(),landing)
     : site.id === "uber" ? rides(nav,search,landing,localControl)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
-    : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run)
-    : `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`
-  const matches = results(site,s)
+    : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
+    : `<section class="mast">${portal ? "" : heading + (site.id === "craigslist" ? `<div class="cl-city">${citySwitcher(site.path,here,run)}${supports("post") ? postLink(site.path,here,run) : ""}</div>` : "") + search}${nav}</section>${portal}`
+  const matches = results(site,s,here.id)
   const query = s.query ? count(s.query,matches.length) : ""
   const has = (kind: string, id: string) => marked(s, id, kind)
   const all = records(site,s)
@@ -373,7 +375,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const rows = matches.map(row => {
       const title = esc(row.title)
       const ref = "listing-" + esc(row.id)
-      const contents = `<div class="title">${title}</div><div class="details"><div class="price">${row.cents ? money(row.cents) : ""}</div><div class="location">${esc(row.body.split(" · ")[0])}</div></div>`
+      const contents = `<div class="title">${title}</div><div class="details"><div class="price">${row.cents ? money(row.cents) : ""}</div><div class="location">${esc(row.body.split(" · ")[0])}</div><div class="category">${esc(row.category ?? "")}</div></div>`
       const link = localControl("selectItem",row.title).replace('<button type="submit"',() =>
         `<a href="#${ref}" data-submit="${ref}" aria-label="${title}"`)
         .replace(">" + title + "</button>",() => ">" + contents + "</a>")
@@ -408,15 +410,16 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   function feed() {
     const composer = site.id === "x"
       ? form("post","Post",input("Title","detail","text","",false) + textArea("New post"),"stack panel").replace("<form ",'<form aria-label="Compose post" ')
-      : site.id === "craigslist" ? form("post","Post listing",input("posting title","detail") + textArea("posting body"),"stack panel")
+      : site.id === "craigslist" ? ""
       : form("post","Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? chat.mailbox(matches,empty)
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
-    return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.id === "instacart" && stores.some(row => row.name === s.query) ? esc(s.query) : site.heading}</h2>`}
-      ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${site.id === "craigslist" && composer ? `<section id="post-ad">${composer}</section>` : composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
+    return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.id === "instacart" && stores.some(row => row.name === s.query) ? esc(s.query) : site.id === "craigslist" ? esc(here.name) : site.heading}</h2>`}
+      ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
   }
   function area() {
     const selected = pick(s.selected)
+    if (place.posting) return `<section id="post-ad" aria-label="${esc(here.name)}">${withIcon(form("post","Post listing",postingFields(),"stack panel"),"Post listing","send")}</section>`
     switch (s.view) {
       case "item": return selected ? detail(selected) : feed()
       case "profile": return selected ? profile(selected) : feed()

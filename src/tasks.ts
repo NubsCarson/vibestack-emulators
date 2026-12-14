@@ -1,6 +1,7 @@
 import type { Site } from "./catalog.ts"
 import type { Session } from "../gen/index.ts"
 import { receipts, quote, latest } from "./workspace.ts"
+import { listing } from "./classifieds.ts"
 
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
@@ -12,7 +13,7 @@ const actual = (kind: string, target: string, text?: string) => (s: Session) =>
 const booked = (target: string, amount: number) => (s: Session) =>
   receipts(s).some((e,i) => !latest(s,String(i + 1),"cancelBooking") && e.target === target && quote(e).total === amount)
 const missions: Record<string,Mission> = {
-  craigslist: { task:"Publish a listing titled Community garden.", done:s => s.history.some(e => e.kind === "post" && e.detail === "Community garden"), confirm:true },
+  craigslist: { task:"Publish a listing titled Community garden.", done:s => s.history.some(e => e.kind === "post" && listing(e).title === "Community garden"), confirm:true },
   linkedin: { task:"Send a connection request to Maya Chen.", done:actual("friend","Maya Chen"), confirm:true },
   x: { task:"Comment “Wonderful!” on Lantern is live.", done:actual("comment","launch","Wonderful!"), confirm:true },
   tiktok: { task:"Play Night sky in 15 seconds, then pause it.", done:s => {

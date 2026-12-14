@@ -17,14 +17,6 @@ function localSearchTools(event) {
     document.getElementById(trigger.dataset.localDialog)?.showModal()
     return
   }
-  if (event.target.closest('[data-focus="listing"]')) {
-    const title = document.querySelector("#post-ad input[name=detail]")
-    if (title) {
-      event.preventDefault()
-      title.focus()
-    }
-    return
-  }
   if (event.target.closest("[data-close-dialog]")) {
     event.target.closest("dialog")?.close()
     return

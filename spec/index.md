@@ -44,7 +44,8 @@ pure def sometimesSignedIn(s: Session): bool = s.phase == Active
 ## Story: Find and select
 
 > I search a site's own data, open a result or a profile, and go home to the
-> full list. A run can make a site read-only: then I can still sign in,
+> full list. On a classifieds site I switch cities, and each city lists only
+> its own listings. A run can make a site read-only: then I can still sign in,
 > search, open results and read messages, every other action is refused, and
 > the practice task is a search.
 
@@ -100,7 +101,8 @@ pure def sometimesInThread(s: Session): bool = s.view == "thread"
 
 ## Story: Participate on a site
 
-> Where a site offers it, I follow or connect with people, post, comment,
+> Where a site offers it, I follow or connect with people, post, publish a
+> classified listing in a city with a category and compensation, comment,
 > like, save, play media, build a playlist, edit an article, star or archive
 > mail, answer an invitation, and manage calendar events or DNS records. I can
 > undo a follow, like, save or star, and cancel a booking.
@@ -120,6 +122,20 @@ pure def participate(s: Session, kind: str, refId: str, text: str, detail: str):
 pure def stepOnlyActiveWrites(before: Session, after: Session): bool =
   after.history.length() > before.history.length() implies before.phase == Active
 pure def sometimesRecorded(s: Session): bool = s.history.length() > 0
+```
+
+### A classified listing names a local city, a category and a bounded compensation
+
+The classifieds site serves San Francisco and three other cities, each at its
+own address with its own posting page. A listing names one of those cities,
+one of the directory's posting categories and a compensation in whole dollars
+from 0 to 999,999; the server refuses anything else.
+
+```quint
+pure val listingCities = Set("sfbay", "seattle", "portland", "austin")
+pure val listingCategories = Set("community", "services", "housing", "autos", "for sale", "jobs", "gigs", "resumes")
+pure def isListing(city: str, category: str, dollars: int): bool =
+  listingCities.contains(city) and listingCategories.contains(category) and dollars >= 0 and dollars <= 999999
 ```
 
 ## Story: Review and confirm

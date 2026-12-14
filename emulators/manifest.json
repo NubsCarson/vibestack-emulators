@@ -107,6 +107,7 @@
         "src/styles.css",
         "src/search.css",
         "src/search.ts",
+        "src/classifieds.ts",
         "src/tools.js",
         "emulators/controls/NOTICE",
         "emulators/controls/gcal-0.svg",
@@ -178,7 +179,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "50d41cf55853b7473d95fe362ca95cc361020213f0eb1422bab93051c582bb22"
+      "contractHash": "dc9beb91ad9c6d6bef7f8234c5787b330e9e32e2bd23256b905e84d64bc68126"
     },
     {
       "service": "google",

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { esc, glyph, icon, tip } from "./ui.ts"
+import { citySwitcher, cityPath, directory, type City, type Section } from "./classifieds.ts"
 
 type Graphic = { key: string, file: string, sha256: string }
 const base = new URL("../emulators/controls/",import.meta.url)
@@ -67,12 +68,8 @@ export function googleSource(domain: string) {
     <span class="source"><span>${esc(name.charAt(0).toUpperCase() + name.slice(1))}</span><cite>https://${esc(domain)}</cite></span></div>`
 }
 
-type Section = { node:number, icon:string, title:string, heading:string, links:string[][] }
-type Directory = { source:string, areas:string[], nearby:string[], sections:Section[][] }
-const directory: Directory = JSON.parse(readFileSync(new URL("../research/classified-directory.json",import.meta.url),"utf8"))
-
 // spec/index.md, "Story: Find and select"
-export function classifiedDirectory(nav: string, search: string, post: boolean, form: Form, control: Control, run:string) {
+export function classifiedDirectory(nav: string, search: string, post: boolean, form: Form, control: Control, run:string, base:string, city:City) {
   const holder = form("search","Browse",'<input type="hidden" name="q">')
     .replace("<form ",'<form id="cl-browse" hidden ').replace(control("search","Browse"),"")
   const labels:Record<string,string> = {bikes:"bicycle",furniture:"desk",sporting:"camp", "apts / housing":"housing", "cars + trucks":"autos",
@@ -89,23 +86,21 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
     return `<div class="cl-link-table" data-section="${node}">${intro}<div class="link-container">${columns.join("")}</div></div>`
   }
   const index = directory.sections.map((sections,i) => `<div class="${["left","center","right"][i]}">${sections.map(group).join("")}</div>`).join("")
-  function region(name:string,cls:string,query:string) {
-    const content = cls.includes("cl-goto-location-picker")
-      ? '<span aria-hidden="true" class="icon icom-"></span><span class="label">'+esc(name)+'</span>'
-      : '<span>'+esc(name)+'</span>'
-    return control("search",name).replace('<button type="submit"',() => `<button tabindex="0" class="bd-button ${cls}" type="button" form="cl-browse" data-query="${query}" data-submit="cl-browse"`)
-      .replace(">"+name+"</button>",() => `>${content}</button>`)
+  function region(name:string) {
+    return control("search",name).replace('<button type="submit"',() => `<button tabindex="0" class="bd-button text-only cl-subarea-button" type="button" form="cl-browse" data-query="${esc(name)}" data-submit="cl-browse"`)
+      .replace(">"+name+"</button>",() => `><span>${esc(name)}</span></button>`)
   }
+  const posting = cityPath(base,city.id,true) + "?run=" + run
   function ribbon(text:string,cls:string,glyph:string,target:string) {
-    return `<a tabindex="0" class="cl-thumb-anchor cl-goto-${cls} unicode-icon" href="#${target}"${target === "post-ad" ? ' data-focus="listing"' : ""}>
+    return `<a tabindex="0" class="cl-thumb-anchor cl-goto-${cls} unicode-icon" href="${target}">
       <div><span aria-hidden="true" class="icon icom-" data-icon="${glyph}"></span><span class="cl-label">${text}</span></div></a>`
   }
   const mast = `<div class="cl-homepage-top-banner"><div><div class="location">
-    ${region("SF bay area","cl-goto-location-picker link-like","")}
-    <div class="cl-subareas">${directory.areas.map(id => region(id,"text-only cl-subarea-button",esc(id))).join("")}</div>
+    ${citySwitcher(base,city,run)}
+    <div class="cl-subareas">${city.areas.map(region).join("")}</div>
     </div><div class="action-buttons">
-    ${post ? ribbon("faves","favorites","⭐","cl-saved")+ribbon("post","post","✍","post-ad") : ""}
-    ${ribbon("acct","account","👤","cl-account")}</div></div></div>`
+    ${post ? ribbon("faves","favorites","⭐","#cl-saved")+ribbon("post","post","✍",posting) : ""}
+    ${ribbon("acct","account","👤","#cl-account")}</div></div></div>`
   const days = Array.from({length:5},(_,week) => {
     const cells = Array.from({length:7},(_,i) => {
       const day = week*7+i+13
@@ -124,7 +119,7 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
       <div class="left">
         <div class="logo-post-group">
           <div class="cl-goto-home" role="heading" aria-level="1"><span aria-hidden="true" class="icon icom-">☮</span> craigslist</div>
-          ${post ? '<a tabindex="0" class="cl-app-anchor cl-goto-post" data-focus="listing" href="#post-ad"><span class="icon icom-" aria-hidden="true">✎</span><span class="label">post an ad</span></a>' : glyph("eye","Read-only")}
+          ${post ? `<a tabindex="0" class="cl-app-anchor cl-goto-post" href="${posting}"><span class="icon icom-" aria-hidden="true">✎</span><span class="label">post an ad</span></a>` : glyph("eye","Read-only")}
         </div>${search}${calendar}
         <div class="link-group-1"><a href="/guide?run=${run}#websites">help, faq</a>
           <a href="/references?run=${run}&amp;site=craigslist">about craigslist</a></div>
@@ -137,7 +132,7 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
         <div id="cl-language" popover>${icon("check")}english</div>
       </div><div class="cl-link-expando-group expanded">
         <button tabindex="0" type="button" class="bd-button text-only" aria-expanded="true" aria-controls="nearby"><span>nearby cl</span></button>
-        <div class="list" id="nearby">${directory.nearby.map(name=>link(name)).join("")}</div></div>
+        <div class="list" id="nearby">${city.nearby.map(name=>link(name)).join("")}</div></div>
       </div>
     </div>${holder}</div>`
 }

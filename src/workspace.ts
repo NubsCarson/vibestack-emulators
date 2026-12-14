@@ -1,6 +1,7 @@
 import { apply, decodeEvent, initial, type Entry, type Event, type Session } from "../gen/index.store.ts"
 import type { Item, Site } from "./catalog.ts"
 import { stockLabels } from "./stores.ts"
+import { city, listing, listingEntry } from "./classifieds.ts"
 
 export class Refusal extends Error {
   status: number
@@ -30,6 +31,10 @@ export function records(site: Site, state: Session): Item[] {
     const id = "local-" + i
     const author = "You"
     const cents = 0
+    if (e.kind === "post" && site.id === "craigslist") {
+      const ad = listing(e)
+      return [{ id, title: ad.title, author, body: [city(ad.city)?.name ?? ad.city, e.text, ad.category].join(" · "), cents: ad.dollars * 100, city: ad.city, category: ad.category }]
+    }
     if (e.kind === "post") return [{ id, title: e.detail || e.text.slice(0, 48), author, body: e.text, cents }]
     if (e.kind === "createEvent") return [{ id, title: e.text, author, body: e.detail, cents }]
     return []
@@ -74,15 +79,16 @@ export function mailFilter(query: string) {
   }
 }
 
-export function results(site: Site, state: Session) {
+export function results(site: Site, state: Session, place = "sfbay") {
   const terms = state.query.toLowerCase().split(/\s+/)
   const mail = site.id === "gmail" ? mailFilter(state.query) : undefined
   return records(site, state).filter(r => {
     if (site.id === "gmail" && !state.query && latest(state, r.id, "archive")) return false
+    if (site.id === "craigslist" && r.city !== place) return false
     const detail = state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)
     if (mail) return mail({from:mailAddress(r.author),subject:r.title,text:[r.body,...detail].join(" "),labels:mailLabels(state,r.id)})
     const stock = site.id === "instacart" ? stockLabels(r.id) : ""
-    const text = [r.title, r.body, r.author, stock, ...detail].join(" ").toLowerCase()
+    const text = [r.title, r.body, r.author, stock, r.category ?? "", ...detail].join(" ").toLowerCase()
     return terms.every(term => text.includes(term))
   })
 }
@@ -164,6 +170,11 @@ export function dnsRecords(s: Session, id: string) {
 function interaction(site: Site, s: Session, f: Fields): Event {
   const kind = f.action
   const event = (refId: string, text = "", detail = ""): Event => ({ type: "participate", kind, refId, text, detail })
+  if (kind === "post" && site.id === "craigslist") {
+    const ad = listingEntry(need(f.text, "a posting body"), need(f.detail, "a posting title"), f.city ?? "", f.category ?? "", f.compensation ?? "")
+    if (!ad) throw new Refusal("Choose a category and a compensation in whole dollars up to 999999.")
+    return event(ad.refId, ad.text, ad.detail)
+  }
   if (kind === "post") return event("feed", need(f.text, "post content"), f.detail?.trim() ?? "")
   if (kind === "createEvent") {
     const dateTime = localDate(f.date) + " " + time(f.time)
@@ -262,12 +273,13 @@ export class Workspaces {
   }
 }
 
-export function snapshot(site: Site, run: string, w: Workspace) {
+export function snapshot(site: Site, run: string, w: Workspace, place = "sfbay") {
   const s = w.state.phase === "Active" ? w.state : { ...w.state, history:[] }
   return { site: site.id, run, version: w.version, ...s, phase: s.phase.toLowerCase(),
-    results: s.phase === "Active" ? results(site, s) : [],
+    results: s.phase === "Active" ? results(site, s, place) : [],
     messages: s.phase === "Active" ? site.messages : [],
     actions: site.actions, readOnly: site.readOnly, receipts: receipts(s).map(quote),
     ...(site.id === "instacart" ? { totalCents: cartTotal(site, s) } : {}),
-    ...(site.id === "chase" ? { balanceCents: balance(s) } : {}) }
+    ...(site.id === "chase" ? { balanceCents: balance(s) } : {}),
+    ...(site.id === "craigslist" ? { city: place } : {}) }
 }

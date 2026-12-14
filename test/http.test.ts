@@ -120,9 +120,51 @@ test("read-only runs keep browsing and reject writes from forms, JSON and provid
   expect((await post("craigslist",run,{action:"post",text:"Listing"})).status).toBe(403)
   for (const [site,scope] of [["craigslist","unrestricted"],["linkedin",run]]) {
     await login(site,scope)
-    expect((await post(site,scope,{action:"post",text:"Listing"})).status).toBe(200)
+    expect((await post(site,scope,{action:"post",detail:"Listing",text:"Listing",category:"for sale",compensation:5})).status).toBe(200)
     expect((await read(site,scope)).history).toHaveLength(1)
   }
+},30000)
+
+// spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
+test("classified cities serve their own listings and posts carry a validated category and compensation", async () => {
+  const run = "cities"
+  const page = (path:string) => fetch(server.origin + "/sites/craigslist/" + path + "?run=" + run)
+  for (const path of ["seattle/","portland","austin/post","sfbay/post",""]) expect((await page(path)).status).toBe(200)
+  for (const path of ["atlantis/","post","seattle/post/more","seattle/posts"]) expect((await page(path)).status).toBe(404)
+  expect((await fetch(server.origin + "/sites/gmail/seattle/?run=" + run)).status).toBe(404)
+  expect((await fetch(server.origin + "/api/craigslist/state?city=atlantis&run=" + run)).status).toBe(404)
+  await login("craigslist",run)
+  const listed = async (city:string) => (await (await fetch(server.origin + "/api/craigslist/state?city=" + city + "&run=" + run)).json() as {
+    city:string, results:{id:string,title:string,city:string,category:string,cents:number,body:string}[]
+  })
+  expect((await listed("seattle")).results.map(row => row.id)).toEqual(["kayak","roaster"])
+  expect((await listed("sfbay")).results.every(row => row.city === "sfbay")).toBe(true)
+  const listing = {action:"post",detail:"Bike rack",text:"Fits two bikes.",category:"for sale",compensation:40}
+  const before = await read("craigslist",run)
+  for (const change of [{category:"free stuff"},{category:""},{compensation:-1},{compensation:"1.5"},{compensation:1000000},{compensation:"forty"},{compensation:""},{detail:""}])
+    expect((await post("craigslist",run + "&city=portland",{...listing,...change})).status).toBe(400)
+  expect((await post("craigslist",run,{...listing,city:"portland"})).status).toBe(400)
+  expect((await post("craigslist",run + "&city=atlantis",listing)).status).toBe(404)
+  expect(await read("craigslist",run)).toEqual(before)
+  const created = await post("craigslist",run + "&city=portland",listing)
+  expect(created.status).toBe(200)
+  const portland = await created.json() as Awaited<ReturnType<typeof listed>> & {history:unknown[]}
+  expect(portland.city).toBe("portland")
+  expect(portland.results[0]).toMatchObject({title:"Bike rack",city:"portland",category:"for sale",cents:4000,body:"portland · Fits two bikes. · for sale"})
+  expect(portland.history.at(-1)).toEqual({kind:"post",target:"portland",text:"Fits two bikes.",detail:"Bike rack · for sale · 40"})
+  expect((await listed("sfbay")).results.map(row => row.title)).not.toContain("Bike rack")
+  const form = await fetch(server.origin + "/sites/craigslist/austin/post?run=" + run,{method:"POST",redirect:"manual",
+    body:new URLSearchParams({operation:"post",detail:"Weekend gig",text:"Load a van.",category:"gigs",compensation:"60"})})
+  expect([form.status,form.headers.get("location")]).toEqual([303,"/sites/craigslist/austin/?run=" + run])
+  const austin = await (await page("austin/")).text()
+  expect(austin).toMatch(/<div class="title">Weekend gig<\/div><div class="details"><div class="price">\$60\.00<\/div><div class="location">austin<\/div><div class="category">gigs<\/div>/)
+  const refused = await fetch(server.origin + "/sites/craigslist/austin/post?run=" + run,{method:"POST",
+    body:new URLSearchParams({operation:"post",detail:"Weekend gig",text:"Load a van.",category:"gigs",compensation:"sixty"})})
+  expect(refused.status).toBe(400)
+  expect(await refused.text()).toContain('name="compensation"')
+  const searched = await fetch(server.origin + "/sites/craigslist/seattle/post?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({operation:"search",q:""})})
+  expect(searched.headers.get("location")).toBe("/sites/craigslist/seattle/post?run=" + run)
+  expect((await post("craigslist",run,{},"reset")).status).toBe(200)
 },30000)
 
 test("concurrent edits and stale pages cannot resurrect a reset session", async () => {

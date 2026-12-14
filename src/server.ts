@@ -12,13 +12,15 @@ import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
 import { directory, documentPage, page } from "./page.ts"
 import { dnsOverview, docsAsset } from "./cloudflare.ts"
+import { cityPath } from "./classifieds.ts"
+import { listingCities } from "../gen/index.ts"
 import { type Fields, type Workspace, Workspaces, Refusal, snapshot, results, records } from "./workspace.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.ts"
 
 const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./video.css","./market.css","./productivity.css","./reference.css","./cloudflare.css","./billdesk.css","./calendar.css"].map(file => readFileSync(new URL(file, import.meta.url))))
 const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./video.js","./ride.js","./productivity.js","./reference.js","./cloudflare.js","./calendar.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
-const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
+const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation"])
 async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
   if (type !== (html ? "application/x-www-form-urlencoded" : "application/json"))
@@ -161,28 +163,34 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         const {status,body:response} = providerRoute(url,req.method ?? "",run,runs,body)
         return send(res,status,response)
       }
-      const match = /^\/(?:sites\/([a-z]+)\/?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
+      const match = /^\/(?:sites\/([a-z]+)(?:\/([a-z]+)(\/post)?)?\/?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
       const html = !!match?.[1]
-      const target = sites.find(s => s.id === (match?.[1] || match?.[2]))
+      const target = sites.find(s => s.id === (match?.[1] || match?.[4]))
       if (!match || !target) throw new Refusal("Unknown site.", 404)
-      const posted = req.method === "POST" && match[3] !== "state" ? await fields(req, html, target) : undefined
+      // spec/index.md, "Story: Participate on a site"
+      const city = match[2] ?? (target.id === "craigslist" && !html ? url.searchParams.get("city") : null) ?? "sfbay"
+      const posting = !!match[3]
+      if (!listingCities.includes(city) || (match[2] && target.id !== "craigslist")) throw new Refusal("Unknown city.", 404)
+      const posted = req.method === "POST" && match[5] !== "state" ? await fields(req, html, target) : undefined
       const site = scopedSite(target,restrictions.get(run))
       const key = site.id + ":" + run
       const current = () => runs.read(key)
       // spec/index.md, "Story: Find and select"
       const payload = posted?.lucky ? feelingLucky(site, current(), posted.fields) : posted?.fields
-      if (req.method === "GET" && html) return send(res, 200, page(site, run, current()), "text/html")
-      if (req.method === "GET" && match[3] === "state") return send(res, 200, snapshot(site, run, current()))
+      const place = { city, posting }
+      if (req.method === "GET" && html) return send(res, 200, page(site, run, current(), "", place), "text/html")
+      if (req.method === "GET" && match[5] === "state") return send(res, 200, snapshot(site, run, current(), city))
       if (!payload) throw new Refusal("Method not allowed.", 405)
-      if (match[3] === "reset") payload.action = "reset"
+      if (match[5] === "reset") payload.action = "reset"
+      payload.city = city
       try {
         runs.submit(key, site, payload)
       } catch (error) {
-        if (html && error instanceof Refusal) return send(res, error.status, page(site, run, current(), error.message), "text/html")
+        if (html && error instanceof Refusal) return send(res, error.status, page(site, run, current(), error.message, place), "text/html")
         throw error
       }
-      if (!html) return send(res, 200, snapshot(site, run, current()))
-      res.writeHead(303, { location: site.path + "?run=" + run })
+      if (!html) return send(res, 200, snapshot(site, run, current(), city))
+      res.writeHead(303, { location: cityPath(site.path, city, posting && payload.action !== "post") + "?run=" + run })
       res.end()
     } catch (error) {
       if (error instanceof Refusal) return send(res, error.status, { error: error.message })
