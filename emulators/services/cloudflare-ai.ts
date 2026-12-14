@@ -1,4 +1,5 @@
 import { createFixtureServer } from "../data/fixture-server.ts";
+import { decisionAnswers } from "../data/decision/index.ts";
 import {
   asRecord,
   asString,
@@ -77,52 +78,18 @@ function extractClairicAnswers(
   return answers;
 }
 
-function buildClefResult(body: Record<string, unknown> | undefined, modelId: string): Record<string, unknown> {
-  const stateText = asString(body?.state) ?? asString(body?.goal) ?? asString(body?.prompt) ?? "";
-  const rawOptions = Array.isArray(body?.options)
-    ? body.options
-    : Array.isArray(body?.candidates)
-      ? body.candidates
-      : [];
-  const options = rawOptions
-    .map((item, idx) => {
-      if (typeof item === "string") return { id: String(idx), label: item };
-      const rec = asRecord(item);
-      const id = asString(rec?.id) ?? String(idx);
-      const label = asString(rec?.label) ?? asString(rec?.text) ?? "";
-      return label ? { id, label } : undefined;
-    })
-    .filter((entry): entry is { id: string; label: string } => entry !== undefined);
-  const stateWords = new Set(
-    stateText
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length >= 3),
-  );
-  let winner = options[0]?.id ?? null;
-  let bestScore = -1;
-  for (const opt of options) {
-    let score = 0;
-    for (const w of opt.label.toLowerCase().split(/[^a-z0-9]+/)) {
-      if (w.length >= 2 && stateWords.has(w)) score += 1;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      winner = opt.id;
-    }
-  }
-  const probabilities: Record<string, number> = {};
-  for (const opt of options) {
-    probabilities[opt.id] = opt.id === winner ? 0.92 : 0.08 / Math.max(1, options.length - 1);
-  }
-  return {
-    model: modelId,
-    choice: winner,
-    confidence: winner !== null ? 0.92 : 0,
-    probabilities,
-    response: winner ?? "none",
-    usage: { input_tokens: Math.max(1, stateText.length), output_tokens: 4, neurons: 1 },
-  };
+const EMBEDDING_SIZES: Readonly<Record<string, number>> = {
+  "@cf/baai/bge-small-en-v1.5": 384,
+  "@cf/baai/bge-base-en-v1.5": 768,
+  "@cf/baai/bge-large-en-v1.5": 1024,
+  "@cf/baai/bge-m3": 1024,
+  "@cf/google/embeddinggemma-300m": 768,
+  "@cf/qwen/qwen3-embedding-0.6b": 1024,
+  "@cf/pfnet/plamo-embedding-1b": 2048,
+};
+
+function workersAiError(code: number, message: string): unknown {
+  return { success: false, errors: [{ code, message }], messages: [], result: null };
 }
 
 export async function createCloudflareAiEmulator(
@@ -169,17 +136,18 @@ export async function createCloudflareAiEmulator(
       if (req.method === "POST" && runMatch) {
         state.runs += 1;
         const modelId = runMatch[1] ?? "";
-        if (modelId.includes("bge") || modelId.includes("embed")) {
-          const rawText = body?.text;
-          const texts = Array.isArray(rawText)
-            ? rawText.filter((item): item is string => typeof item === "string")
-            : [typeof rawText === "string" ? rawText : ""];
-          const size = modelId.includes("small") ? 384 : modelId.includes("large") || modelId.includes("m3") ? 1024 : 768;
+        const size = EMBEDDING_SIZES[modelId] ?? (/bge|embed/.test(modelId) ? 768 : undefined);
+        if (size !== undefined) {
+          const texts: unknown[] = Array.isArray(body?.text) ? body.text : [body?.text];
+          if (texts.length === 0 || !texts.every((text): text is string => typeof text === "string")) {
+            sendJson(res, 400, workersAiError(5006, "Error: required properties at '/' are 'text'"));
+            return;
+          }
           sendJson(res, 200, {
             success: true,
             errors: [],
             messages: [],
-            result: { shape: [texts.length, size], data: texts.map((t) => embeddingVector(t, size)) },
+            result: { shape: [texts.length, size], data: texts.map((t) => embeddingVector(t, size)), pooling: "mean" },
           });
           return;
         }
@@ -202,12 +170,19 @@ export async function createCloudflareAiEmulator(
           });
           return;
         }
-        if (modelId.includes("clef")) {
+        if (/^@cf\/cloudflare\/clef-/.test(modelId)) {
+          const decisionState = asRecord(body?.state);
+          const questions = asRecord(body?.questions);
+          const decided = decisionState && questions ? decisionAnswers(decisionState, questions) : undefined;
+          if (!decided) {
+            sendJson(res, 400, workersAiError(5006, "Error: required properties at '/' are 'state', 'questions'"));
+            return;
+          }
           sendJson(res, 200, {
             success: true,
             errors: [],
             messages: [],
-            result: buildClefResult(body, modelId),
+            result: { model: asString(body?.model) ?? modelId.slice("@cf/cloudflare/".length), ...decided },
           });
           return;
         }

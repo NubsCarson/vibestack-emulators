@@ -47,6 +47,7 @@ const fixtures: Record<string,string[]> = {
   jev:["POST /v1/systemone","jev-key","acct-1","cf-tok","Check screen → urgent","Set a 5 minute timer → route"],
   "google-places":["POST /v1/places:searchText","textQuery: plumber","GET /v1/places/{id}","X-Goog-Api-Key: demo-only","X-Goog-FieldMask: places.id","X-Goog-FieldMask: id,displayName,rating"],
   github:["POST /__control/seed"],
+  anthropic:["POST /v1/messages","GET /v1/models","x-api-key: sim-anthropic-api-key","anthropic-version: 2023-06-01"],
   slack:["Authorization: Bearer demo-only","GET /api/users.conversations","GET /api/conversations.history?channel=C01GENERAL"]
 }
 const gateways = ["POST /__control/reply","GET /__control/calls"]

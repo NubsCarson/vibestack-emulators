@@ -15,7 +15,7 @@ const { name, scripts } = JSON.parse(readFileSync(file("package.json"),"utf8"))
 const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
-assert.equal(services.length,full ? 32 : 22)
+assert.equal(services.length,full ? 33 : 23)
 assert.equal(Boolean(scripts["gtm:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
 assert.equal(existsSync(file("emulators/effect")),full)

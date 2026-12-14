@@ -6,7 +6,7 @@ import { createInterface } from "node:readline"
 import { test, expect } from "vitest"
 import { startProvider } from "../emulators/providers.ts"
 
-test.each(["google","grocery","rides","cartesia","google-places","openai","cerebras","cloudflare-ai"])(
+test.each(["google","grocery","rides","cartesia","google-places","openai","cerebras","cloudflare-ai","anthropic"])(
   "start %s, use a synthetic API and reset its namespace", async id => {
     const adapter = await startProvider(id)
     try {
@@ -19,6 +19,7 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
           "x-goog-fieldmask":"places.id,places.displayName",
           "x-goog-api-key":"demo-only",
           "cartesia-version":"2026-08-14",
+          ...(id === "anthropic" ? {"x-api-key":"sim-anthropic-api-key","anthropic-version":"2023-06-01"} : {}),
           authorization:id === "google" ? "Bearer ya29.emu-default-token" : "Bearer demo-only"
         },
         ...(data ? { body:JSON.stringify(data) } : {})
@@ -114,11 +115,18 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
         expect(await json("/gmail/v1/users/me/messages/send",{raw})).toHaveProperty("id")
       } else if (id === "grocery") {
         expect(await json("/v1/orders")).toHaveProperty("orders")
-        expect(await json("/idp/v1/products/products_link",{title:"Test basket",line_items:[{name:"Oats",quantity:1}]}))
-          .toMatchObject({item_count:1,products_link_url:expect.stringMatching(/^https:\/\/instacart\.test\//)})
+        const link = await json("/idp/v1/products/products_link",{title:"Test basket",line_items:[{name:"Oats",quantity:2,unit:"cup"}]})
+        expect(link).toMatchObject({item_count:1,products_link_url:adapter.origin+"/store/shopping_lists/"+link.id})
+        const page = await fetch(link.products_link_url,{redirect:"error"})
+        expect([page.status,page.headers.get("content-type")]).toEqual([200,expect.stringContaining("text/html")])
+        expect(await page.text()).toMatch(/<h1>Test basket<\/h1>.*Oats.*2 cup/)
+        const gone = await fetch(adapter.origin+"/store/shopping_lists/ic-link-unknown",{redirect:"error"})
+        expect(gone.status).toBe(404)
+        await gone.body?.cancel()
       } else if (id === "rides") {
         expect((await call("/v1/quotes",{})).status).toBe(400)
         expect(await json("/v1/quotes",{pickup:{latitude:37,longitude:-122},dropoff:{latitude:38,longitude:-122}})).toMatchObject({fareCents:2450})
+        await rideJourney(call,json)
       } else if (id === "cartesia") {
         expect(await json("/voices")).toHaveProperty("data")
         const wav = await call("/tts/bytes",{model_id:"sonic-3.6",voice:{id:"voice-1"},transcript:"Synthetic voice sample",
@@ -128,6 +136,8 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
         await voiceJourney(adapter.origin,call)
       } else if (id === "google-places") {
         expect(await json("/v1/places:searchText",{textQuery:"plumber"})).toMatchObject({places:expect.arrayContaining([expect.objectContaining({id:"place-riverview-plumbing"})])})
+      } else if (id === "anthropic") {
+        await anthropicJourney(adapter.origin,call,json)
       } else {
         const route = id === "cloudflare-ai" ? "/client/v4/accounts/demo/ai/v1/chat/completions" : "/v1/chat/completions"
         expect(await json(route,{model:"demo",messages:[{role:"user",content:"Hello"}]})).toHaveProperty("choices")
@@ -137,6 +147,7 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
       expect(history).toMatchObject({requests:expect.arrayContaining([expect.objectContaining({namespace:"desk"})])})
       expect(JSON.stringify(history)).not.toContain("demo-only")
       expect(JSON.stringify(history)).not.toContain("emu-default-token")
+      expect(JSON.stringify(history)).not.toContain("sim-anthropic-api-key")
       expect(adapter.getState("desk")).not.toEqual(before)
       expect(adapter.getState("other")).toEqual(before)
       expect((await call("/__control/reset",{})).status).toBe(200)
@@ -416,7 +427,135 @@ async function inferenceJourney(id:string,route:string,call:Call,json:Json) {
     const small = await result("@cf/baai/bge-small-en-v1.5")
     expect(small.shape).toEqual([1,384])
     expect(Math.hypot(...small.data[0])).toBeCloseTo(1,6)
+    expect(await result("@cf/baai/bge-large-en-v1.5")).toMatchObject({shape:[1,1024]})
+    expect((await result("@cf/pfnet/plamo-embedding-1b")).shape).toEqual([1,2048])
+    const run = "/client/v4/accounts/demo/ai/run/@cf/"
+    const malformed = await call(run+"baai/bge-base-en-v1.5",{text:[1]})
+    expect([malformed.status,await malformed.json()]).toEqual([400,expect.objectContaining({success:false,errors:[expect.objectContaining({code:5006})]})])
+    const questions = {reply:{type:"noul",instructions:"Reply?"},lane:{type:"choice",criteria:{billing:"Billing question",outage:"Service outage"}},
+      severity:{type:"score",criteria:["minor","major","critical"]}}
+    const decide = {model:"clef-flash",state:{text:"Our service outage is critical"},questions}
+    const clef = await json(run+"cloudflare/clef-flash",decide)
+    expect(clef).toMatchObject({success:true,errors:[],result:{model:"clef-flash",answers:{reply:{type:"noul",noul:expect.any(Number)},
+      lane:{type:"choice",choice:"outage",confidence:clef.result.answers.lane.probabilities.outage},
+      severity:{type:"score",score:2,legend:{"0":"minor","1":"major","2":"critical"}}},usage:{input_tokens:expect.any(Number)}}})
+    expect(Object.keys(clef.result.answers)).toEqual(Object.keys(questions))
+    expect(await json(run+"cloudflare/clef-flash",decide)).toEqual(clef)
+    const vague = await call(run+"cloudflare/clef-flash",{model:"clef-flash",state:{text:"hi"}})
+    expect([vague.status,(await vague.json()).success]).toEqual([400,false])
   }
+}
+
+async function rideJourney(call:Call,json:Json) {
+  const advance = async (data:object) => {
+    const response = await call("/__control/advance",data)
+    return [response.status,await response.json()]
+  }
+  expect((await json("/v1/trips/ride-seed-1")).status).toBe("accepted")
+  const trip = await json("/v1/trips",{pickupTimeMin:10})
+  expect(trip.status).toBe("processing")
+  const tripRef = trip.tripRef
+  expect(await advance({tripRef})).toEqual([200,expect.objectContaining({status:"accepted",etaMin:6})])
+  expect(await advance({tripRef,status:"no_drivers_available"})).toEqual([409,expect.objectContaining({error:"invalid_status_transition"})])
+  expect(await advance({tripRef,status:"en_route"})).toEqual([400,expect.objectContaining({error:"invalid_status"})])
+  for (const status of ["arriving","in_progress"]) expect(await advance({tripRef,status})).toEqual([200,expect.objectContaining({status,etaMin:0})])
+  const late = await call("/v1/trips/"+tripRef+"/cancel",{})
+  expect([late.status,await late.json()]).toEqual([409,expect.objectContaining({error:"trip_not_cancellable",status:"in_progress"})])
+  expect(await advance({tripRef})).toEqual([200,expect.objectContaining({status:"completed"})])
+  expect(await advance({tripRef})).toEqual([409,expect.objectContaining({error:"trip_already_terminal"})])
+  expect(await json("/v1/trips/ride-seed-1/cancel",{})).toMatchObject({cancelled:true,status:"rider_canceled"})
+  const stranded = await json("/v1/trips",{pickupTimeMin:5})
+  expect(await advance({tripRef:stranded.tripRef,status:"no_drivers_available"})).toEqual([200,expect.objectContaining({status:"no_drivers_available"})])
+  const dropped = await json("/v1/trips",{pickupTimeMin:5})
+  expect(await advance({tripRef:dropped.tripRef,status:"driver_canceled"})).toEqual([409,expect.objectContaining({status:"processing"})])
+  await advance({tripRef:dropped.tripRef})
+  expect(await advance({tripRef:dropped.tripRef,status:"driver_canceled"})).toEqual([200,expect.objectContaining({status:"driver_canceled",etaMin:0})])
+}
+
+async function anthropicJourney(origin:string,call:Call,json:Json) {
+  const send = (data:object,headers:Record<string,string>) => fetch(origin+"/v1/messages",{method:"POST",redirect:"error",
+    headers:{"content-type":"application/json","x-vibestack-namespace":"desk",...headers},body:JSON.stringify(data)})
+  const error = async (response:Response,status:number,type:string) => {
+    const body = await response.json()
+    expect(response.status,JSON.stringify(body)).toBe(status)
+    expect(body).toEqual({type:"error",error:{type,message:expect.any(String)},request_id:expect.stringMatching(/^req_/)})
+    expect(response.headers.get("request-id")).toBe(body.request_id)
+    return body.error.message
+  }
+  const version = {"anthropic-version":"2023-06-01"}
+  const hello = {model:"claude-opus-5-5",max_tokens:1024,messages:[{role:"user",content:"Hello there"}]}
+  expect(await error(await send(hello,version),401,"authentication_error")).toBe("x-api-key header is required")
+  expect(await error(await send(hello,{...version,"x-api-key":"sk-ant-api03-"+"x".repeat(40)}),401,"authentication_error")).toBe("invalid x-api-key")
+  expect(await error(await send(hello,{"x-api-key":"sim-anthropic-api-key"}),400,"invalid_request_error")).toBe("anthropic-version: header is required")
+  expect((await (await send(hello,{...version,authorization:"Bearer sim-anthropic-auth-token"})).json()).type).toBe("message")
+  const reply = await json("/v1/messages",hello)
+  expect(reply).toEqual({id:expect.stringMatching(/^msg_/),type:"message",role:"assistant",model:"claude-opus-5-5",
+    content:[{type:"text",text:"Emulated reply: Hello there"}],stop_reason:"end_turn",stop_sequence:null,stop_details:null,
+    usage:{input_tokens:3,output_tokens:7,cache_creation_input_tokens:0,cache_read_input_tokens:0,service_tier:"standard"}})
+  expect(await json("/v1/messages/count_tokens",{model:"claude-opus-5-5",messages:hello.messages})).toEqual({input_tokens:3})
+  expect(await json("/v1/messages",{...hello,max_tokens:2})).toMatchObject({stop_reason:"max_tokens",content:[{text:"Emulated"}],usage:{output_tokens:2}})
+  expect(await json("/v1/messages",{...hello,stop_sequences:["there"]})).toMatchObject({stop_reason:"stop_sequence",stop_sequence:"there",content:[{text:"Emulated reply: Hello "}]})
+  const answer = {type:"object",additionalProperties:false,required:["answer","score"],properties:{answer:{type:"string"},score:{type:"integer",minimum:3}}}
+  const structured = await json("/v1/messages",{...hello,output_config:{format:{type:"json_schema",schema:answer}}})
+  expect(JSON.parse(structured.content[0].text)).toEqual({answer:"Emulated reply: Hello there",score:3})
+  const invalid = async (data:object) => error(await call("/v1/messages",data),400,"invalid_request_error")
+  expect(await invalid({model:hello.model,messages:hello.messages})).toBe("max_tokens: Field required")
+  expect(await invalid({...hello,messages:[]})).toContain("messages")
+  expect(await error(await call("/v1/messages",{...hello,model:"gpt-4o"}),404,"not_found_error")).toBe("model: gpt-4o")
+
+  const models = await json("/v1/models?limit=2")
+  expect(models).toEqual({data:[expect.objectContaining({type:"model",id:"claude-fable-5-2"}),expect.objectContaining({id:"claude-opus-5-5"})],
+    has_more:true,first_id:"claude-fable-5-2",last_id:"claude-opus-5-5"})
+  expect((await json("/v1/models?after_id=claude-opus-5-5&limit=1")).data.map((m:{id:string}) => m.id)).toEqual(["claude-sonnet-5-5"])
+  expect(await json("/v1/models/claude-opus-5-5")).toMatchObject({type:"model",display_name:"Claude Opus 5.5",created_at:expect.any(String),max_input_tokens:1000000})
+  expect(await error(await call("/v1/models/claude-unknown"),404,"not_found_error")).toBe("model: claude-unknown")
+  expect(await error(await call("/v1/models?limit=0"),400,"invalid_request_error")).toContain("limit")
+
+  const weather = {name:"get_weather",description:"Current weather",input_schema:{type:"object",required:["location","unit"],
+    properties:{location:{type:"string"},unit:{type:"string",enum:["celsius","fahrenheit"]}}}}
+  const reminder = {name:"create_reminder",input_schema:{type:"object",properties:{at:{type:"string",format:"date-time"}},required:["at"]}}
+  const ask = (content:string,extra:object = {}) => json("/v1/messages",{...hello,messages:[{role:"user",content}],tools:[weather,reminder],...extra})
+  const auto = await ask("What is the weather in Paris?")
+  expect(auto).toMatchObject({stop_reason:"tool_use",content:[{type:"text",text:"I'll use the get_weather tool."},
+    {type:"tool_use",id:expect.stringMatching(/^toolu_/),name:"get_weather",input:{location:"What is the weather in Paris?",unit:"celsius"}}]})
+  expect((await ask("Plan my week",{tool_choice:{type:"tool",name:"create_reminder"}})).content)
+    .toEqual([{type:"tool_use",id:expect.stringMatching(/^toolu_/),name:"create_reminder",input:{at:"2025-01-01T00:00:00Z"}}])
+  expect((await ask("Plan my week",{tool_choice:{type:"any"}})).content.map((b:{name:string}) => b.name)).toEqual(["get_weather"])
+  expect((await ask("Hello there")).stop_reason).toBe("end_turn")
+  expect((await ask("What is the weather in Paris?",{tool_choice:{type:"none"}})).stop_reason).toBe("end_turn")
+  const use = auto.content[1]
+  const turn = [{role:"user",content:"What is the weather in Paris?"},{role:"assistant",content:auto.content}]
+  const answered = await json("/v1/messages",{...hello,tools:[weather],messages:[...turn,{role:"user",content:[{type:"tool_result",tool_use_id:use.id,content:"18C and sunny"}]}]})
+  expect(answered).toMatchObject({stop_reason:"end_turn",content:[{type:"text",text:"The get_weather tool returned: 18C and sunny"}]})
+  expect(await invalid({...hello,tools:[weather],messages:[...turn,{role:"user",content:"Thanks"}]})).toContain(use.id)
+  expect(await invalid({...hello,messages:[{role:"user",content:[{type:"tool_result",tool_use_id:"toolu_unknown",content:"x"}]}]}))
+    .toContain("unexpected `tool_use_id` found in `tool_result` blocks: toolu_unknown")
+  expect(await invalid({...hello,tool_choice:{type:"any"}})).toContain("tool_choice")
+  expect(await invalid({...hello,tools:[weather],tool_choice:{type:"tool",name:"absent"}})).toContain("absent")
+
+  const frames = async (response:Response) => {
+    expect([response.status,response.headers.get("content-type")]).toEqual([200,expect.stringContaining("text/event-stream")])
+    return (await response.text()).trim().split("\n\n").map(chunk => {
+      const [event,data] = chunk.split("\n")
+      const parsed = JSON.parse(data.slice(6))
+      expect(event).toBe("event: "+parsed.type)
+      return parsed
+    })
+  }
+  const streamed = await frames(await call("/v1/messages",{...hello,stream:true}))
+  expect(streamed[0]).toMatchObject({type:"message_start",message:{id:expect.stringMatching(/^msg_/),content:[],stop_reason:null}})
+  expect(streamed[2]).toEqual({type:"content_block_start",index:0,content_block:{type:"text",text:""}})
+  expect(streamed.filter(f => f.type === "content_block_delta").map(f => f.delta.text).join("")).toBe(reply.content[0].text)
+  expect(streamed.slice(-2)).toEqual([{type:"message_delta",delta:{stop_reason:"end_turn",stop_sequence:null},usage:{output_tokens:7}},{type:"message_stop"}])
+  const tooled = await frames(await call("/v1/messages",{...hello,stream:true,tools:[weather],tool_choice:{type:"any"}}))
+  expect(tooled.find(f => f.type === "content_block_start").content_block).toMatchObject({type:"tool_use",name:"get_weather",input:{}})
+  expect(JSON.parse(tooled.filter(f => f.delta?.type === "input_json_delta").map(f => f.delta.partial_json).join(""))).toEqual({location:"Hello there",unit:"celsius"})
+  expect(tooled.at(-2).delta.stop_reason).toBe("tool_use")
+
+  expect(await json("/__control/script",{replies:["Scripted answer"]})).toMatchObject({queued:1})
+  expect((await ask("Plan my week",{tool_choice:{type:"any"}})).content.map((b:{type:string}) => b.type)).toEqual(["tool_use"])
+  expect((await json("/v1/messages",hello)).content).toEqual([{type:"text",text:"Scripted answer"}])
+  expect((await json("/v1/messages",hello)).content).toEqual(reply.content)
 }
 
 type Launch = {service:string,origin:string,environment:Record<string,string>}
@@ -577,6 +716,25 @@ test("the Slack launch exposes team, history and reply endpoints", () =>
     expect(reset.status).toBe(200)
     await reset.body?.cancel()
     expect(await read()).toMatchObject({messages:[{reply_count:2},{},{}]})
+  }),60000)
+
+test("the Cloudflare AI launch advertises the REST base that Cloudflare clients read", () =>
+  withCommand("cloudflare-ai",async ({origin,environment}) => {
+    expect(environment).toEqual({CLOUDFLARE_AI_BASE_URL:origin,CLOUDFLARE_API_BASE_URL:origin+"/client/v4"})
+    const run = await fetch(environment.CLOUDFLARE_API_BASE_URL+"/accounts/acct-1/ai/run/@cf/baai/bge-large-en-v1.5",{
+      method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:"alpha"}),redirect:"error"})
+    expect(await run.json()).toMatchObject({success:true,result:{shape:[1,1024],data:[expect.any(Array)]}})
+  }),60000)
+
+test("the Anthropic launch serves the Messages API at ANTHROPIC_BASE_URL", () =>
+  withCommand("anthropic",async ({origin,environment}) => {
+    expect(environment).toEqual({ANTHROPIC_BASE_URL:origin})
+    const models = await fetch(environment.ANTHROPIC_BASE_URL+"/v1/models",{redirect:"error",
+      headers:{"x-api-key":"sim-anthropic-api-key","anthropic-version":"2023-06-01"}})
+    expect(await models.json()).toMatchObject({data:expect.arrayContaining([expect.objectContaining({id:"claude-opus-5-5"})])})
+    const refused = await fetch(environment.ANTHROPIC_BASE_URL+"/v1/models",{redirect:"error",headers:{"anthropic-version":"2023-06-01"}})
+    expect(refused.status).toBe(401)
+    await refused.body?.cancel()
   }),60000)
 
 test("the decision launch maps the gateway and API-root clients to the same local endpoints", () =>
