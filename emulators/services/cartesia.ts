@@ -53,18 +53,16 @@ const round = (seconds: number) => Math.round(seconds * 1000) / 1000;
 
 const dated = (version: string | undefined) => version !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(version) ? version : "";
 
-function gate(method: string, path: string, headers: Readonly<Record<string, string | undefined>>, query: URLSearchParams) {
-  if (dated(query.get("cartesia_version") ?? headers["cartesia-version"]) < "2024-06-10") {
+function gate(method: string, path: string, headers: IncomingMessage["headersDistinct"], query: URLSearchParams) {
+  if (dated(query.get("cartesia_version") ?? headers["cartesia-version"]?.join(", ")) < "2024-06-10") {
     return problem(400, "Invalid API version", "Send a Cartesia-Version header dated 2024-06-10 or later");
   }
   const credentials = [
-    ["x-api-key", headers["x-api-key"]],
-    ["authorization", headers.authorization],
-    ["?api_key", query.get("api_key") ?? undefined],
-    ["?access_token", query.get("access_token") ?? undefined],
-  ].filter((entry): entry is [string, string] => entry[1] !== undefined);
+    ...["x-api-key", "authorization"].map((name) => [name, headers[name] ?? []] as const),
+    ...["api_key", "access_token"].map((name) => [`?${name}`, query.getAll(name)] as const),
+  ].filter(([, values]) => values.length);
   if (!credentials.length) return problem(401, "Unauthorized", "Send an API key with X-API-Key or Authorization: Bearer");
-  if (!credentials.every(([name, value]) => isMarker("cartesia", method, path, name, value))) {
+  if (!credentials.every(([name, [value, ...rest]]) => !rest.length && value !== undefined && isMarker("cartesia", method, path, name, value))) {
     return problem(401, "Unauthorized", "Use a synthetic Cartesia test credential from the emulator manifest");
   }
   return undefined;
@@ -227,10 +225,10 @@ function mp3(seconds: number, format: Format): Buffer {
 function speak(text: string, speech: Speech, from: number, extra: Readonly<Record<string, unknown>>) {
   const words = timeline(text, from);
   const events: Record<string, unknown>[] = words.map((word) => ({
-    type: "chunk", data: synthesize([word], speech.format).toString("base64"), done: false, status_code: 200, step_time: 1, ...extra,
+    type: "chunk", data: synthesize([word], speech.format).toString("base64"), done: false, status_code: 206, step_time: 1, ...extra,
   }));
   const timed = (key: string, list: readonly Word[], name: string) => ({
-    type: key, done: false, status_code: 200, ...extra,
+    type: key, done: false, status_code: 206, ...extra,
     [key]: { [name]: list.map((entry) => entry.word), start: list.map((entry) => entry.start), end: list.map((entry) => entry.end) },
   });
   if (speech.words && words.length) events.push({ ...timed("word_timestamps", words, "words"), type: "timestamps" });
@@ -263,10 +261,6 @@ function parseJson(text: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-function headerRecord(req: IncomingMessage) {
-  return Object.fromEntries(Object.entries(req.headers).map(([name, value]) => [name, Array.isArray(value) ? value[0] : value]));
 }
 
 export async function createCartesiaEmulator(
@@ -305,7 +299,7 @@ export async function createCartesiaEmulator(
     onRequest: async (req, res, ctx) => {
       const state = ctx.getState();
       const version = req.headers["cartesia-version"];
-      const denied = gate(req.method, req.pathname, req.headers, req.url.searchParams);
+      const denied = gate(req.method, req.pathname, res.req.headersDistinct, req.url.searchParams);
       if (denied) return sendProblem(res, denied, version);
       const fail = (p: Problem) => sendProblem(res, p, version);
       if (req.method === "GET" && req.pathname === "/voices") {
@@ -324,8 +318,8 @@ export async function createCartesiaEmulator(
         const contextId = asString(asRecord(req.body)?.context_id);
         if (!bytes) {
           const { events } = speak(speech.transcript, speech, 0, contextId ? { context_id: contextId } : {});
-          events.push({ type: "done", done: true, status_code: 200, ...(contextId ? { context_id: contextId } : {}) });
-          return sendSseStream(res, events.map((data) => ({ event: String(data.type), data })));
+          events.push({ type: "done", done: true, status_code: 206, ...(contextId ? { context_id: contextId } : {}) });
+          return sendSseStream(res, events.map((data) => ({ data })));
         }
         const words = timeline(speech.transcript);
         const { container } = speech.format;
@@ -375,7 +369,7 @@ export async function createCartesiaEmulator(
         socket.destroy();
         return;
       }
-      const denied = gate("GET", pathname, headerRecord(req), query);
+      const denied = gate("GET", pathname, req.headersDistinct, query);
       if (denied) return refuse(socket, denied);
       const requestId = randomUUID();
       const state = ctx.getState();
@@ -413,7 +407,7 @@ export async function createCartesiaEmulator(
             const spoken = speak(text, speech, context.at, { context_id: contextId, flush_id: context.flushId });
             context.at = spoken.end;
             for (const event of spoken.events) ws.sendText(JSON.stringify(event));
-            const status = { status_code: 200, context_id: contextId };
+            const status = { status_code: 206, context_id: contextId };
             if (flush) {
               ws.sendText(JSON.stringify({ type: "flush_done", done: false, flush_done: true, flush_id: context.flushId, ...status }));
               context.flushId += 1;
@@ -436,13 +430,13 @@ export async function createCartesiaEmulator(
       if (!Number.isInteger(rate) || rate < 8000 || rate > 48000) return refuse(socket, invalid("sample_rate must be between 8000 and 48000"));
       state.wsSessions += 1;
       const language = query.get("language") ?? "en";
-      const listener = { heard: [] as Buffer[], at: 0, start: 0, speaking: false, turn: 0 };
+      const listener = { heard: [] as Buffer[], at: 0, start: 0, speaking: false, turn: "" };
       const send = (ws: EmulatorWebSocket, event: Readonly<Record<string, unknown>>) =>
         ws.sendText(JSON.stringify({ ...event, request_id: requestId }));
       const begin = (ws: EmulatorWebSocket) => {
         listener.speaking = true;
         listener.start = listener.at;
-        listener.turn += 1;
+        listener.turn = randomUUID();
         if (turns) send(ws, { type: "turn.start", turn_id: listener.turn });
       };
       const finish = (ws: EmulatorWebSocket, known?: string) => {

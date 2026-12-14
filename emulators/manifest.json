@@ -280,7 +280,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace. Test credential authorization: Bearer demo-only or Bearer sim-cartesia-api-key. Test credential x-api-key: demo-only or sim-cartesia-api-key. Test credential api_key=demo-only or sim-cartesia-api-key. Test credential access_token=demo-only or sim-cartesia-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8a53bf77b41c379dc897ff7d8d3e92d85ee4a6c8e385b4a96debf4a9ad535af5"
+      "contractHash": "a561073a3d58915b4deb05df94da114b29a3a9fb215c6909d3fcfccc07e111fb"
     },
     {
       "service": "openai",

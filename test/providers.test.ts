@@ -646,13 +646,15 @@ async function voiceJourney(origin:string,call:Call) {
   const sse = await tts({container:"raw",encoding:"pcm_s16le",sample_rate:16000},"/tts/sse",
     {add_timestamps:true,add_phoneme_timestamps:true,context_id:"sse-1"})
   expect(sse.headers.get("content-type")).toContain("text/event-stream")
-  const events:Message[] = (await sse.text()).split("\n").filter(line => line.startsWith("data: ")).map(line => JSON.parse(line.slice(6)))
+  const frames = (await sse.text()).split("\n").filter(Boolean)
+  expect(frames.every(line => line.startsWith("data: "))).toBe(true)
+  const events:Message[] = frames.map(line => JSON.parse(line.slice(6)))
   expect(events.map(event => event.type)).toEqual(["chunk","chunk","chunk","timestamps","phoneme_timestamps","done"])
-  expect(events[0]).toMatchObject({done:false,status_code:200,context_id:"sse-1",step_time:expect.any(Number)})
+  expect(events[0]).toMatchObject({done:false,status_code:206,context_id:"sse-1",step_time:expect.any(Number)})
   expect(Buffer.from(String(events[0].data),"base64").byteLength).toBe(0.55 * 16000 * 2)
   expect(events[3]).toMatchObject({word_timestamps:{words:["Synthetic","voice","sample"],start:[0,0.55,0.9],end:[0.55,0.9,1.3]}})
   expect(events[4]).toMatchObject({phoneme_timestamps:{phonemes:expect.arrayContaining(["s","y"]),start:expect.any(Array)}})
-  expect(events[5]).toMatchObject({type:"done",done:true,status_code:200,context_id:"sse-1"})
+  expect(events[5]).toMatchObject({type:"done",done:true,status_code:206,context_id:"sse-1"})
   await refused(await tts({container:"wav"},"/tts/sse"),400)
 
   const tagged = await audio({container:"wav",sample_rate:16000})
@@ -697,6 +699,7 @@ async function voiceJourney(origin:string,call:Call) {
   const auth = "cartesia_version=2026-08-14&api_key=demo-only"
   expect((await open("/tts/websocket?cartesia_version=2026-08-14&api_key=" + realKey)).opened).toBe(false)
   expect((await open("/tts/websocket?api_key=demo-only")).opened).toBe(false)
+  expect((await open("/tts/websocket?" + auth + "&api_key=" + realKey)).opened).toBe(false)
   const voice = await open("/tts/websocket?" + auth)
   expect(voice.opened).toBe(true)
   const say = (context_id:string, transcript:string, extra:object = {}) => voice.send({...speech,transcript,context_id,
@@ -715,7 +718,7 @@ async function voiceJourney(origin:string,call:Call) {
   say("ctx-1","Fine.",{continue:true})
   expect((await voice.take(2))[0]).toMatchObject({type:"chunk",flush_id:1})
   say("ctx-1","",{continue:false})
-  expect(await voice.next()).toMatchObject({type:"done",done:true,status_code:200,context_id:"ctx-1"})
+  expect(await voice.next()).toMatchObject({type:"done",done:true,status_code:206,context_id:"ctx-1"})
   say("ctx-2","Wait for it",{continue:true})
   voice.send({context_id:"ctx-2",cancel:true})
   say("ctx-3","Done.")
@@ -755,14 +758,18 @@ async function voiceJourney(origin:string,call:Call) {
   expect(await turns.next()).toMatchObject({type:"error",status_code:400})
   turns.send({type:"config",turn:{end_threshold:0.2}})
   turns.send(new Uint8Array(s16.bytes.subarray(0,3200)))
-  expect(await turns.next()).toMatchObject({type:"turn.start",turn_id:1})
+  const started = await turns.next()
+  expect(started).toMatchObject({type:"turn.start",turn_id:expect.any(String)})
+  const {turn_id} = started
   turns.send(new Uint8Array(3200))
-  expect(await turns.take(2)).toMatchObject([{type:"turn.update",transcript:"Hello there",turn_id:1},
-    {type:"turn.end",transcript:"Hello there",turn_id:1,words:[{word:"Hello",start:0.1,end:0.15},{word:"there",start:0.15,end:0.2}],
+  expect(await turns.take(2)).toMatchObject([{type:"turn.update",transcript:"Hello there",turn_id},
+    {type:"turn.end",transcript:"Hello there",turn_id,words:[{word:"Hello",start:0.1,end:0.15},{word:"there",start:0.15,end:0.2}],
       languages:[{language:"en"}]}])
   turns.send(new Uint8Array(s16.bytes.subarray(0,3200)))
-  expect(await turns.next()).toMatchObject({type:"turn.start",turn_id:2})
+  const again = await turns.next()
+  expect(again).toMatchObject({type:"turn.start",turn_id:expect.any(String)})
+  expect(again.turn_id).not.toBe(turn_id)
   turns.send({type:"close"})
-  expect(await turns.take(2)).toMatchObject([{type:"turn.update",turn_id:2},{type:"turn.end",turn_id:2}])
+  expect(await turns.take(2)).toMatchObject([{type:"turn.update",turn_id:again.turn_id},{type:"turn.end",turn_id:again.turn_id}])
   await turns.closed
 }
