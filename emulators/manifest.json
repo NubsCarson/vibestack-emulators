@@ -180,7 +180,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b94ebc679c2eeb3ce5d1944683cf990fb92dbbbe3028d4d5fcde3a33079e8a26"
+      "contractHash": "55ecfe056b9b5dba03bdae1a2bfc6ff0689f4fd7d03ebd08fd4e2be4bbee3f3d"
     },
     {
       "service": "google",
@@ -202,7 +202,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "82458a2ccc5d30906dde1af7c278134b549c5b1996ae4cf71dac0a45ac6c4d45"
+      "contractHash": "c4ef6833b21bfa386ce4b1cbd4dcbd3323e2f3f8e45c6409560e8327fab96cf5"
     },
     {
       "service": "grocery",
@@ -222,7 +222,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "791e90972fa25da7ccea87437879c399e791b58a8dc6cd62e758673e4eb1c442"
+      "contractHash": "d3bddf82ae80cf0c5f1b5b16289e1e244ec9143747c2607247ba88592cfb965c"
     },
     {
       "service": "rides",
@@ -240,7 +240,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "13bb61f20b39fe3461e7513b93c617a8f98b869f4284b6cce30625e3260043ae"
+      "contractHash": "02303577210b4702d8dcf5c1a64a7e2787721e2e9095da981ce90a47b464e3df"
     },
     {
       "service": "google-places",
@@ -260,7 +260,7 @@
       "notes": "POST /v1/places:searchText, POST /v1/places:searchNearby and GET /v1/places/{id} with an X-Goog-FieldMask. Synthetic places only. Test credential x-goog-api-key: demo-only or gplaces-test-key or places-loopback-key or places-key or k_places or sim-google-places-api-key or sim-google-maps-key. Test credential key=demo-only or gplaces-test-key or places-loopback-key or places-key or k_places or sim-google-places-api-key or sim-google-maps-key. Test credential authorization: Bearer demo-only.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "375e81014ab0c6637cc7e6f42353fdf5a6324178bcdc5999952fa3f7c35f8493"
+      "contractHash": "08a5255a1aa9bf1fa05a7259acd6fe3a51c5d3bfd46024fa4a6075d29ec80458"
     },
     {
       "service": "cloudflare-ai",
@@ -280,7 +280,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a68bf8843d1d32ab221469d574ea02ae411f9efe5f3e6619aa945ead26d00dbc"
+      "contractHash": "c85468e6bb1f9be5cc9b187204ca5defa6ad6bfd706d9e0d1e1e2ef68e848029"
     },
     {
       "service": "cartesia",
@@ -300,7 +300,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace. Test credential authorization: Bearer demo-only or Bearer sim-cartesia-api-key. Test credential x-api-key: demo-only or sim-cartesia-api-key. Test credential api_key=demo-only or sim-cartesia-api-key. Test credential access_token=demo-only or sim-cartesia-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "efcb5fc83084d93103d0a5da3fcf339a56ecb8e4539272f0e5827b7924cc8f01"
+      "contractHash": "bb14016cf8ad53b96914c80d1dd641f0e6569e9a009abf0a0bdc8623d471cb87"
     },
     {
       "service": "openai",
@@ -319,7 +319,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "fa8ee19ac6e5c48576dd1d917e6883bdd70d318b44578685e70633dda543e2e8"
+      "contractHash": "ea475e0c52393360bba30b5948ef9983677f3222323aa4d5fd672b411afd7e2b"
     },
     {
       "service": "cerebras",
@@ -338,7 +338,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "753778da5561ecb0402253a73754d20d46d42ee2606b0515c76c3b2a1b5d2611"
+      "contractHash": "c26d976405179535921718819ea62371c787b2dfaa1291803c7305ac6c7f8343"
     },
     {
       "service": "jev",
@@ -356,7 +356,7 @@
       "notes": "Routing decision fixtures. POST /v1/systemone or the Clef path under /client/v4. Local script only.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "7848c2ba49c4f49c00b13fa045ac52a6513f03eb1e13b2e20d31318a7cd008ca"
+      "contractHash": "72f568d63078e7912670e47686d7e68d624d85db4bd41fac4e2a7725cbb2047d"
     },
     {
       "service": "anthropic",
@@ -376,7 +376,7 @@
       "notes": "Messages API: POST /v1/messages (JSON or SSE), POST /v1/messages/count_tokens, GET /v1/models. Send anthropic-version: 2023-06-01. POST /__control/script queues replies. Test credential x-api-key: sim-anthropic-api-key. Test credential authorization: Bearer sim-anthropic-auth-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c591185d8e5227fddce66a28f2ef7fb84b1b9242fb9b894cf8b684bad0667557"
+      "contractHash": "5a7d434a3d66400db539dced88a509f721b6279273987db3bb73601ed86d75ae"
     },
     {
       "service": "uber-health",
@@ -396,7 +396,7 @@
       "notes": "Uber Health: POST /oauth/v2/token (client_credentials, scope health), GET or POST /v1/health/trips/estimates, POST and GET /v1/health/trips, GET /v1/health/trips/{id}, POST /v1/health/trips/{id}/cancel or DELETE /v1/health/trips/{id}. Idempotency-Key or X-Uber-Idempotency-Key replays a create. UBER_API_BASE_URL and UBER_AUTH_BASE_URL point at the same origin. POST /__control/advance {request_id,status?} moves a trip; /__control/polling {advance:true} advances on each GET; /__control/clock {advance_seconds} ages fares; /__control/webhook {url} registers a loopback callback that receives requests.status_changed events signed with X-Uber-Signature (hex HMAC-SHA256 of the body keyed by the client secret). Test credential client_id=sim-uber-health-client-id. Test credential client_secret=sim-uber-health-client-secret. Test credential authorization: Bearer sim-uber-health-access-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d7872e1e06b9a7df051eaadd36ac1a69397ea76cc7f5eb07a592a79d5a91fd65"
+      "contractHash": "17d1b6e6c802198f13911c904777d70574565071950c8acac710f71f6940a875"
     },
     {
       "service": "rxnav",
@@ -416,7 +416,7 @@
       "notes": "RxNorm REST at RXNORM_API_URL (/REST): rxcui.json?name=, drugs.json?name=, approximateTerm.json?term=, spellingsuggestions.json?name=, rxcui/{rxcui}/allrelated.json, properties.json and ndcs.json. JSON only; the retired interaction API is absent. Keyless, like the public API. Synthetic fixtures for six generic ingredients.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "893d0b3f3ef9d19683c3eebcadf2aaf5b81c067acda9895076e1dcde263f7afb"
+      "contractHash": "f773e454eac92ff87cbeb499c2ff317fa6fa98fd4a1bf505e92d4a16b131fb7d"
     },
     {
       "service": "openfda",
@@ -436,7 +436,7 @@
       "notes": "openFDA GET /drug/label.json with search (field:term, quoted phrases, AND/OR, .exact, _exists_, [a TO b]), limit, skip, sort and count. Keyless; an api_key must be the synthetic marker. Synthetic label text only. Test credential api_key=sim-openfda-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "893d0b3f3ef9d19683c3eebcadf2aaf5b81c067acda9895076e1dcde263f7afb"
+      "contractHash": "f773e454eac92ff87cbeb499c2ff317fa6fa98fd4a1bf505e92d4a16b131fb7d"
     },
     {
       "service": "openfreemap",
@@ -456,7 +456,7 @@
       "notes": "OpenFreeMap-style vector maps: GET /styles/liberty|bright|positron (MapLibre style at MAP_STYLE_URL), /planet (TileJSON), /tiles/{z}/{x}/{y}.pbf (OpenMapTiles-schema Mapbox Vector Tiles, z0-14, synthetic town at -122.42,37.77), /fonts/{fontstack}/{start}-{end}.pbf (block-shaped SDF glyphs for 32-126) and /sprites/ofm[@2x].json|png. CORS open for browser maps; Host must be loopback. Keyless.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b8a0599f19adf0f4c1c634037d7c73d06a81f5d45ba2b014efde9f89ba57c3ae"
+      "contractHash": "88b9a6af790c74ec5016ba88800909667b3be7f4195bb45f34af0cd0ea333c4a"
     },
     {
       "service": "twilio",
@@ -476,7 +476,7 @@
       "notes": "Point twilio-node at TWILIO_BASE_URL by setting client.api.baseUrl, client.lookups.baseUrl and client.verify.baseUrl. Form-encoded /2010-04-01/Accounts/{AccountSid}/Messages.json, Calls.json and IncomingPhoneNumbers.json, Lookup GET /v2/PhoneNumbers/{number}?Fields=line_type_intelligence, and Verify /v2/Services, /v2/Services/{sid}/Verifications and VerificationCheck. The account owns +12065550100 and +12065550101. Each GET of a message moves it queued, sent, delivered; each GET of a call moves it queued, ringing, in-progress, which fetches TwiML from Url. POST /__control/advance {Sid, Status?, Digits?} forces a status or answers a <Gather>; POST /__control/inbound {From, To, Body} posts a signed inbound SMS to the number's SmsUrl and queues its <Message> replies. StatusCallback, Url and SmsUrl must be loopback URLs; requests carry X-Twilio-Signature (HMAC-SHA1 of the URL and sorted parameters, keyed by the auth token). Verify test code 123456 (the first CodeLength digits of 1234567890). Test credential basic auth: AC5ea1c0de5ea1c0de5ea1c0de5ea1c0de:sim-twilio-auth-token or SK5ea1c0de5ea1c0de5ea1c0de5ea1c0de:sim-twilio-api-key-secret.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "99e3481c7ab1c389f195ee54333aebaf2e042b944b74227a119314ce10a28e51"
+      "contractHash": "d9b7373aebf31ffb7a81a1b787da1818c127b71875933a6746c75d79d422c3ef"
     },
     {
       "service": "telnyx",
@@ -496,7 +496,7 @@
       "notes": "Call Control v2 at TELNYX_BASE_URL, which the telnyx SDK reads: POST /calls, GET /calls/{call_control_id} and POST /calls/{call_control_id}/actions/answer, hangup, speak, gather_using_speak, playback_start or transfer. Use connection_id 2000000000000000001 or POST /call_control_applications; set webhook_event_url (or webhook_url on dial) to a loopback URL. Webhooks carry telnyx-signature-ed25519 over {telnyx-timestamp}|{body}; verify with public key awJy/B2bdS+L4mNYZBLLHNg8aSMiAaNHNJrtVlEXVXo=. POST /__control/inbound {from, to, connection_id?} rings an incoming call; POST /__control/advance {call_control_id, event: answered, hangup or gather, digits?} acts for the far end. Test credential authorization: Bearer KEYSIMTELNYX_sim-telnyx-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "48a1d885e471bb52d84044abb32175046a821346fa568a6ae39c51029f71d008"
+      "contractHash": "4c839ee7520d6acc463f2a6ad508b3616c186dd71de4dcab05d55e91f5023f08"
     },
     {
       "service": "blooio",
@@ -517,7 +517,128 @@
       "notes": "Messaging v4 at BLOOIO_BASE_URL: POST /messages (Idempotency-Key), GET /chats, GET /chats/{chat_id}/messages, POST /chats/{chat_id}/messages, GET /chats/{chat_id}/messages/{message_id}/status and /webhooks. The channel is +12065550142. Each status GET moves an outbound message queued, sent, delivered; POST /__control/advance {message_id, status?} and POST /__control/inbound {from, text} drive the rest. Webhooks go only to loopback URLs with X-Blooio-Signature t={unix},v1={hex HMAC-SHA256 of t.body}; the signing_secret is sim-blooio-webhook-secret. Test credential authorization: Bearer sim-blooio-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "1d45c810e6319093f462e6528cdcaf27c12a5c7d38754ff0874bbbe40c59b624"
+      "contractHash": "ed79bf2f2e322aba75391b3e44990abe190083ee79a5b5f96cfd782b8bc6552d"
+    },
+    {
+      "service": "resend",
+      "kind": "http",
+      "baseUrlEnv": "RESEND_BASE_URL",
+      "port": 4350,
+      "healthPath": "/__control/state",
+      "startCommand": "node emulators/providers.ts resend",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/environment.ts",
+        "emulators/data/fixture-server.ts",
+        "emulators/data/markers.ts",
+        "emulators/services/resend.ts",
+        "emulators/services/mail.ts",
+        "emulators/services/shared.ts"
+      ],
+      "notes": "POST /emails (Idempotency-Key), POST /emails/batch (x-batch-validation strict or permissive), GET /emails/{id}, /domains (list, create, get, POST /domains/{id}/verify) and /webhooks (create, list, get, delete; loopback endpoints only). The from domain must be verified: example.com is seeded and resend.dev is always allowed. Recipients delivered@, bounced@, complained@ and suppressed@resend.dev drive email.* webhooks signed with svix-id, svix-timestamp and svix-signature using signing secret whsec_c2ltLXJlc2VuZC13ZWJob29rLXNpZ25pbmctc2VjcmV0. GET /__control/messages lists sent emails; POST /__control/events {id,event} emits another email.* event. Test credential authorization: Bearer re_sim_resend_api_key. Test credential authorization: Bearer re_sim_resend_sending_key.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "f61987c22d2bacd0d984963e66326cb37758ca16c42b18d5339fd80664957c21"
+    },
+    {
+      "service": "sendgrid",
+      "kind": "http",
+      "baseUrlEnv": "SENDGRID_BASE_URL",
+      "port": 4351,
+      "healthPath": "/__control/state",
+      "startCommand": "node emulators/providers.ts sendgrid",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/environment.ts",
+        "emulators/data/fixture-server.ts",
+        "emulators/data/markers.ts",
+        "emulators/services/sendgrid.ts",
+        "emulators/services/mail.ts"
+      ],
+      "notes": "POST /v3/mail/send answers 202 with X-Message-Id (personalizations, content, categories, custom_args, mail_settings.sandbox_mode, dynamic template_id with dynamic_template_data). POST /v3/templates, GET /v3/templates/{id} and POST /v3/templates/{id}/versions. Event Webhook through GET|PATCH /v3/user/webhooks/event/settings (loopback url) and /v3/user/webhooks/event/settings/signed, signed with ECDSA P-256 public key MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWhnlSZuMtTHP4qrXLYZRkuavSLhmPNmBNzyOGzjiF+Ox0Jzmxs14aaR1cAITLC2SWgHE6m8kWOb0jwwmHvHqCw==. Recipients named bounce@ bounce and are suppressed (later sends are dropped); spamreport@ also report spam. GET /__control/messages; POST /__control/events {id,event}. Set the client baseUrl to SENDGRID_BASE_URL. Test credential authorization: Bearer SG.sim-sendgrid.sim-sendgrid-api-key.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "b7e87aadedf1c3a6d736a3413c818b964f0dca77f67d3d6b6066ab18c2d5bff8"
+    },
+    {
+      "service": "postmark",
+      "kind": "http",
+      "baseUrlEnv": "POSTMARK_BASE_URL",
+      "port": 4352,
+      "healthPath": "/__control/state",
+      "startCommand": "node emulators/providers.ts postmark",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/environment.ts",
+        "emulators/data/fixture-server.ts",
+        "emulators/data/markers.ts",
+        "emulators/services/postmark.ts",
+        "emulators/services/mail.ts"
+      ],
+      "notes": "POST /email, /email/batch, /email/withTemplate and /email/batchWithTemplates; /templates (create, list, get by id or alias); /webhooks (create, list, get, edit, delete; loopback Url with HttpAuth and HttpHeaders). Errors carry ErrorCode and Message. Delivery webhooks follow each send; hardbounce@, softbounce@ and bademailaddress@bounce-testing.postmarkapp.com bounce, and a hard bounce makes the recipient inactive (ErrorCode 406). POSTMARK_API_TEST validates without sending. GET /__control/messages; POST /__control/events {id,event} with Open, Click or SpamComplaint. Test credential x-postmark-server-token: sim-postmark-server-token or POSTMARK_API_TEST.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "f6874f5b780582917a023042df7b409f96a8ea12d6d85dee5570cf77dd053bda"
+    },
+    {
+      "service": "agentmail",
+      "kind": "http",
+      "baseUrlEnv": "AGENTMAIL_BASE_URL",
+      "port": 4353,
+      "healthPath": "/__control/state",
+      "startCommand": "node emulators/providers.ts agentmail",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/environment.ts",
+        "emulators/data/fixture-server.ts",
+        "emulators/data/markers.ts",
+        "emulators/services/agentmail.ts",
+        "emulators/services/mail.ts"
+      ],
+      "notes": "AgentMail v0: POST|GET /v0/inboxes, GET|DELETE /v0/inboxes/{inbox_id}, POST .../messages/send, GET .../messages, GET|PATCH .../messages/{message_id}, POST .../messages/{message_id}/reply, GET .../threads and .../threads/{thread_id} with limit and page_token. Mail between inboxes in one namespace arrives with labels received and unread. GET /__control/messages; POST /__control/messages {inbox_id,from,subject,text|html} delivers an outside message. Pass AGENTMAIL_BASE_URL as the SDK baseUrl. Test credential authorization: Bearer am_sim_agentmail_api_key.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "e5081c882be0a146714ef69fb55800dc4cb7a6bed9ef5f1159f127cdd044977b"
+    },
+    {
+      "service": "microsoft-graph",
+      "kind": "http",
+      "baseUrlEnv": "MICROSOFT_GRAPH_BASE_URL",
+      "port": 4354,
+      "healthPath": "/__control/state",
+      "startCommand": "node emulators/providers.ts microsoft-graph",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/environment.ts",
+        "emulators/data/fixture-server.ts",
+        "emulators/data/markers.ts",
+        "emulators/services/microsoft-graph.ts",
+        "emulators/services/mail.ts"
+      ],
+      "notes": "Local tenant 8f2c3a1e-5b7d-4c9a-9e6f-0a1b2c3d4e5f (or common, organizations): /{tenant}/oauth2/v2.0/authorize (consent page, loopback redirect_uri, PKCE S256 or plain, response_mode query, fragment or form_post), POST /{tenant}/oauth2/v2.0/token (authorization_code, refresh_token with offline_access), /{tenant}/v2.0/.well-known/openid-configuration and /{tenant}/discovery/v2.0/keys. Public client 00000000-0000-4000-8000-000000000a11; confidential client 00000000-0000-4000-8000-000000000c11. Graph v1.0 for Avery Quinn: GET /me, GET /me/messages ($top, $skip, $select, $count, $orderby, $filter with eq, ne, gt, ge, lt, le, contains, startswith, endswith joined by and), GET|PATCH|DELETE /me/messages/{id}, POST /me/sendMail, /me/mailFolders[/{id}[/messages]], GET|POST /me/events and GET|DELETE /me/events/{id}. POST /__control/messages {from,subject,text|html} delivers to the inbox. The token endpoint accepts MSAL's form body (client_info=1 returns client_info, return-client-request-id echoes client-request-id), but MSAL itself refuses an http authority (authority_uri_insecure), so drive MICROSOFT_AUTHORITY_URL with a generic OAuth 2.0 client or raw requests. @microsoft/microsoft-graph-client attaches tokens only to https hosts, so give it a custom auth middleware or set the Authorization header yourself. Test credential authorization: Bearer sim-graph-access-token. Test credential client_secret: sim-graph-client-secret.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "f427020933708ba6af71d9dec147be975e118125fd2b3afb74ac912570a24678"
+    },
+    {
+      "service": "mail-autoconfig",
+      "kind": "http",
+      "baseUrlEnv": "MAIL_AUTOCONFIG_BASE_URL",
+      "port": 4355,
+      "healthPath": "/__control/state",
+      "startCommand": "node emulators/providers.ts mail-autoconfig",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/environment.ts",
+        "emulators/data/fixture-server.ts",
+        "emulators/data/markers.ts",
+        "emulators/services/mail-autoconfig.ts",
+        "emulators/services/mail.ts"
+      ],
+      "notes": "Thunderbird autoconfig: GET /.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=, /mail/config-v1.1.xml?emailaddress= and ISPDB /v1.1/{domain} for reserved example domains (example.com, example.net, example.org, *.example, *.test). Describes IMAP 127.0.0.1:3143 and SMTP 127.0.0.1:3025 (plain, password-cleartext); those servers are not provided.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "0eab6416c2e2568edd96ac09d9478fed81d3e2e0a2219962c08d9bdc8deee74d"
     },
     {
       "service": "slack",
@@ -537,7 +658,7 @@
       "notes": "Messaging and team fixtures. Use SLACK_API_URL with the demo-only marker or a token from GET /oauth/v2/authorize and oauth.v2.access (client 1000000001.2000000001, or 1000000001.2000000002 with token rotation; secret demo-only; loopback redirect_uri). No uploads or event delivery.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c81f011f20f7b6f9fb1ccd41c3c97b04f8274e3e8d9c5f5a0e7b2de269149659"
+      "contractHash": "451062be9366b1cc030bdbb137876421cf7d214bceeda772dc920da79f8e9309"
     },
     {
       "service": "github",
@@ -674,7 +795,7 @@
       "notes": "GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges and play cross-origin like a public stream CDN.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "be1d4d685facfec7ab9d527e7ee7fc21ceb60766f5d1141c33b30ea22a5bed43"
+      "contractHash": "f449d0214017099815e0a1f426f1157a63e08c950b58652b7502158b6fc76b6d"
     },
     {
       "service": "connectivity-check",
@@ -719,7 +840,7 @@
       "notes": "GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "be1d4d685facfec7ab9d527e7ee7fc21ceb60766f5d1141c33b30ea22a5bed43"
+      "contractHash": "f449d0214017099815e0a1f426f1157a63e08c950b58652b7502158b6fc76b6d"
     },
     {
       "service": "redis-rest",
@@ -764,7 +885,7 @@
       "notes": "POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. EVAL, EVAL_RO, EVALSHA, EVALSHA_RO and SCRIPT LOAD|EXISTS|FLUSH run a sandboxed Lua subset: local, assignment, if/elseif/else, numeric for, return, arithmetic, comparison, and/or/not, .., #, tables, KEYS, ARGV, redis.call/pcall with the supported commands, tonumber, tostring, type and math.floor|ceil|min|max|abs. Other scripts are refused with an ERR error. Test credential authorization: Bearer sim-redis-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "be1d4d685facfec7ab9d527e7ee7fc21ceb60766f5d1141c33b30ea22a5bed43"
+      "contractHash": "f449d0214017099815e0a1f426f1157a63e08c950b58652b7502158b6fc76b6d"
     },
     {
       "service": "open-meteo",
@@ -809,7 +930,7 @@
       "notes": "GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "be1d4d685facfec7ab9d527e7ee7fc21ceb60766f5d1141c33b30ea22a5bed43"
+      "contractHash": "f449d0214017099815e0a1f426f1157a63e08c950b58652b7502158b6fc76b6d"
     },
     {
       "service": "nominatim",
@@ -854,7 +975,7 @@
       "notes": "GET /search?q=London, /reverse?lat=51.5&lon=-0.12&zoom=10 or /lookup?osm_ids=R65606 with format json, jsonv2 or geojson and an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "be1d4d685facfec7ab9d527e7ee7fc21ceb60766f5d1141c33b30ea22a5bed43"
+      "contractHash": "f449d0214017099815e0a1f426f1157a63e08c950b58652b7502158b6fc76b6d"
     },
     {
       "service": "met",
@@ -899,7 +1020,7 @@
       "notes": "GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "be1d4d685facfec7ab9d527e7ee7fc21ceb60766f5d1141c33b30ea22a5bed43"
+      "contractHash": "f449d0214017099815e0a1f426f1157a63e08c950b58652b7502158b6fc76b6d"
     },
     {
       "service": "google-maps",
@@ -944,7 +1065,7 @@
       "notes": "Local Places, geocoding, Routes computeRoutes (X-Goog-FieldMask required; alternatives and TRANSIT) and per-tile PNG and viewport fixtures. Include the API hostname in the URL path. Test credential x-goog-api-key: sim-google-maps-key. Test credential key=sim-google-maps-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "be1d4d685facfec7ab9d527e7ee7fc21ceb60766f5d1141c33b30ea22a5bed43"
+      "contractHash": "f449d0214017099815e0a1f426f1157a63e08c950b58652b7502158b6fc76b6d"
     },
     {
       "service": "discovery",
@@ -989,7 +1110,7 @@
       "notes": "GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace. Test credential x-goog-api-key: sim-google-places-api-key or mock-twin-google-places-key. Test credential authorization: Bearer sim-yelp-api-key. Test credential authorization: Bearer sim-yelp-mcp-key. Test credential authorization: Bearer sim-meetup-token. Test credential authorization: Bearer sim-eventbrite-token. Test credential authorization: Bearer sim-indeed-token. Test credential authorization: Bearer sim-taskrabbit-token. Test credential authorization: Bearer sim-upwork-token. Test credential authorization: Bearer sim-thumbtack-token. Test credential authorization: Bearer sim-github-token. Test credential x-luma-api-key: sim-luma-api-key. Test credential x-app-token: sim-socrata-app-token. Test credential app_id=sim-adzuna-app-id. Test credential app_key=sim-adzuna-app-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "be1d4d685facfec7ab9d527e7ee7fc21ceb60766f5d1141c33b30ea22a5bed43"
+      "contractHash": "f449d0214017099815e0a1f426f1157a63e08c950b58652b7502158b6fc76b6d"
     },
     {
       "service": "marketing",
