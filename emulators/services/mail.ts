@@ -21,18 +21,20 @@ export interface MailState {
 }
 
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
-const address = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
+const address = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/;
 
 export const now = () => new Date().toISOString();
 
-export const isEmail = (value: unknown): value is string => typeof value === "string" && address.test(value);
+export const isEmail = (value: unknown): value is string => typeof value === "string" && value.length <= 320 && address.test(value);
 
 export function mailbox(value: unknown): { name?: string; email: string } | undefined {
   const text = asString(value)?.trim() ?? "";
-  const named = /^(?:"?([^"<]*?)"?\s*)?<([^<>]+)>$/.exec(text);
-  const email = named?.[2]?.trim() ?? text;
-  if (!isEmail(email)) return undefined;
-  const name = named?.[1]?.trim();
+  if (text.length > 600) return undefined;
+  const open = text.endsWith(">") ? text.lastIndexOf("<") : -1;
+  const email = open < 0 ? text : text.slice(open + 1, -1).trim();
+  const quoted = text.slice(0, Math.max(open, 0)).trim();
+  const name = quoted.length > 1 && quoted.startsWith('"') && quoted.endsWith('"') ? quoted.slice(1, -1).trim() : quoted;
+  if (!isEmail(email) || name.length > 256 || /["<]/.test(name)) return undefined;
   return name ? { name, email } : { email };
 }
 
@@ -172,6 +174,28 @@ function evaluate(nodes: readonly Node[], scopes: readonly unknown[], escape: bo
 
 export const render = (template: string, data: unknown, escape: boolean) => evaluate(parse(template), [data ?? {}], escape);
 
-export const textOf = (html: string) => html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, " ")
+function stripTags(html: string) {
+  const raw = new Map([["style", /<\/style>/gi], ["script", /<\/script>/gi]]);
+  let out = "";
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf("<", at);
+    if (open < 0) return out + html.slice(at);
+    out += html.slice(at, open);
+    const tag = [...raw.keys()].find((name) => html.slice(open + 1, open + 1 + name.length).toLowerCase() === name);
+    const closing = tag === undefined ? undefined : raw.get(tag);
+    if (closing) closing.lastIndex = open;
+    const end = closing?.exec(html);
+    if (end) { at = end.index + end[0].length; continue; }
+    if (tag !== undefined) raw.delete(tag);
+    const close = html[open + 1] === ">" ? open : html.indexOf(">", open + 2);
+    if (close < 0) return out + html.slice(open);
+    out += close === open ? "<" : " ";
+    at = close === open ? open + 1 : close + 1;
+  }
+  return out;
+}
+
+export const textOf = (html: string) => stripTags(html)
   .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
   .replace(/\s+/g, " ").trim();

@@ -387,6 +387,74 @@ test("Microsoft identity issues PKCE and refresh tokens to loopback apps, and Gr
     expect((await marker("/v1.0/me/messages")).json.value).toHaveLength(3)
   }), 60000)
 
+test("mail senders refuse pathological addresses and strip hostile HTML in linear time", async () => {
+  const spaced = "a" + " ".repeat(40000) + "b"
+  const dotted = "a@" + "a.".repeat(40000) + "@"
+  const styles = "<style".repeat(40000)
+  const started = performance.now()
+  await withProvider("resend", async origin => {
+    const call = client(origin, { authorization: "Bearer re_sim_resend_api_key" })
+    const message = { from: "Acme <hello@example.com>", to: ["delivered@resend.dev"], subject: "Hi", html: "<p>Hi</p>" }
+    expect((await call("/emails", { body: { ...message, from: spaced } })).json).toMatchObject({ statusCode: 422, name: "validation_error" })
+    expect((await call("/emails", { body: { ...message, to: [dotted] } })).json).toMatchObject({ statusCode: 422, name: "validation_error" })
+    expect((await call("/emails", { body: { ...message, from: `"${"n".repeat(300)}" <hello@example.com>` } })).json).toMatchObject({ statusCode: 422 })
+  })
+  await withProvider("postmark", async origin => {
+    const call = client(origin, { "x-postmark-server-token": "sim-postmark-server-token", accept: "application/json" })
+    expect((await call("/email", { body: { From: spaced, To: "a@example.com", Subject: "s", TextBody: "x" } })).json).toMatchObject({ ErrorCode: 300 })
+  })
+  await withProvider("sendgrid", async origin => {
+    const call = client(origin, { authorization: "Bearer SG.sim-sendgrid.sim-sendgrid-api-key" })
+    const sent = await call("/v3/mail/send", { body: { personalizations: [{ to: [{ email: dotted }] }], from: { email: "a@example.com" }, subject: "s", content: [{ type: "text/plain", value: "x" }] } })
+    expect([sent.status, sent.json.errors[0].field]).toEqual([400, "personalizations.0.to.0.email"])
+  })
+  await withProvider("agentmail", async origin => {
+    const call = client(origin, { authorization: "Bearer am_sim_agentmail_api_key" })
+    await call("/v0/inboxes", { body: { username: "desk" } })
+    expect((await call("/v0/inboxes/desk@agentmail.to/messages/send", { body: { to: [spaced] } })).json).toMatchObject({ name: "ValidationError", errors: [{ path: ["to"] }] })
+    expect((await call("/v0/inboxes/desk@agentmail.to/messages/send", { body: { to: ["desk@agentmail.to"], subject: "Styles", html: styles + "<p>tail" } })).status).toBe(200)
+  })
+  await withProvider("microsoft-graph", async origin => {
+    const graph = client(origin, { authorization: "Bearer sim-graph-access-token" })
+    expect((await graph("/v1.0/me/sendMail", { body: { message: { subject: "Bad", toRecipients: [{ emailAddress: { address: dotted } }] } } })).json.error.code).toBe("ErrorInvalidRecipients")
+    const sent = await graph("/v1.0/me/sendMail", { body: { message: { subject: "Styles", body: { contentType: "HTML", content: "<p>Before</p>" + styles }, toRecipients: [{ emailAddress: { address: "avery.quinn@example.com" } }] } } })
+    expect(sent.status).toBe(202)
+    expect((await graph("/v1.0/me/mailFolders/sentitems/messages?$select=bodyPreview")).json.value[0].bodyPreview).toBe(("Before " + styles).slice(0, 255))
+  })
+  expect(performance.now() - started).toBeLessThan(5000)
+}, 60000)
+
+test("Microsoft identity answers the raw token requests MSAL sends with client_info and echoed request ids", () =>
+  withProvider("microsoft-graph", async origin => {
+    const clientId = "00000000-0000-4000-8000-000000000a11"
+    const redirectUri = "http://localhost:8400/callback"
+    const verifier = randomBytes(32).toString("base64url")
+    const authorize = new URLSearchParams({ client_id: clientId, response_type: "code", redirect_uri: redirectUri, scope: "User.Read openid profile offline_access", response_mode: "query",
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", client_info: "1", "x-client-SKU": "msal.js.node", "x-client-VER": "2.16.2",
+      "x-client-OS": "darwin", "x-client-CPU": "arm64", "client-request-id": "7f3c2c1e-0d4e-4a8b-9a43-5d1f8e2b6c01", prompt: "select_account", state: "s2" })
+    const consent = await fetch(`${origin}/common/oauth2/v2.0/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", "x-vibestack-namespace": "msal" },
+      body: new URLSearchParams([...authorize, ["decision", "accept"]]) })
+    const code = new URL(consent.headers.get("location")!).searchParams.get("code")!
+    const requestId = "0b9d2e6a-41a4-4c55-8f8b-2a7e9c3d1f00"
+    const token = (body: Record<string, string>, ns = "msal") => fetch(`${origin}/common/oauth2/v2.0/token`, { method: "POST", headers: {
+      "content-type": "application/x-www-form-urlencoded;charset=utf-8", "client-request-id": requestId, "return-client-request-id": "true", "x-client-current-telemetry": "5|871,0,,,|,",
+      "x-client-last-telemetry": "5|0|||0,0", "x-vibestack-namespace": ns }, body: new URLSearchParams({ client_id: clientId, scope: "User.Read openid profile offline_access", "x-client-SKU": "msal.js.node",
+      "x-client-VER": "2.16.2", "x-client-OS": "darwin", "x-client-CPU": "arm64", "x-ms-lib-capability": "retry-after, h429", "x-client-current-telemetry": "5|871,0,,,|,", "x-client-last-telemetry": "5|0|||0,0",
+      client_info: "1", ...body }) })
+    const redeemed = await token({ grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: verifier })
+    expect(redeemed.headers.get("client-request-id")).toBe(requestId)
+    const tokens = await redeemed.json()
+    expect(tokens).toMatchObject({ token_type: "Bearer", access_token: expect.any(String), refresh_token: expect.any(String), id_token: expect.any(String), client_info: expect.any(String) })
+    const info = JSON.parse(Buffer.from(tokens.client_info, "base64url").toString())
+    const claims = JSON.parse(Buffer.from(tokens.id_token.split(".")[1], "base64url").toString())
+    expect(info).toEqual({ uid: claims.oid, utid: claims.tid })
+    const refreshed = await (await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token })).json()
+    expect(refreshed.client_info).toBe(tokens.client_info)
+    expect((await (await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token }, "other")).json()).error).toBe("invalid_grant")
+    const me = await fetch(`${origin}/v1.0/me`, { headers: { authorization: `Bearer ${refreshed.access_token}`, "x-vibestack-namespace": "msal" } })
+    expect((await me.json()).id).toBe(info.uid)
+  }), 60000)
+
 test("mail autoconfig describes the local IMAP and SMTP host for reserved example domains only", () =>
   withProvider("mail-autoconfig", async origin => {
     const call = client(origin, {})

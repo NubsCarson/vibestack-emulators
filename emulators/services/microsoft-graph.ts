@@ -306,6 +306,10 @@ function token(req: ParsedRequest, res: ServerResponse, state: GraphEmulatorStat
   }
   const origin = requestOrigin(req);
   const grant = asString(p.grant_type);
+  const requestId = asString(req.headers["client-request-id"]);
+  const granted = (body: Record<string, unknown>) => sendJson(res, 200, p.client_info === "1"
+    ? { ...body, client_info: Buffer.from(JSON.stringify({ uid: USER.id, utid: graphTenantId })).toString("base64url") } : body,
+  { "cache-control": "no-store", ...(requestId && req.headers["return-client-request-id"] === "true" ? { "client-request-id": requestId } : {}) });
   if (grant === "authorization_code") {
     const value = asString(p.code);
     if (!value) return oauthError(res, 400, "invalid_request", 900144, "The request body must contain the following parameter: 'code'.");
@@ -320,7 +324,7 @@ function token(req: ParsedRequest, res: ServerResponse, state: GraphEmulatorStat
       if (!ok) return oauthError(res, 400, "invalid_grant", 501481, "The Code_Verifier does not match the code_challenge supplied in the authorization request.");
     }
     code.used = true;
-    return sendJson(res, 200, issue(state, origin, clientId, code.scopes, code.nonce), { "cache-control": "no-store" });
+    return granted(issue(state, origin, clientId, code.scopes, code.nonce));
   }
   if (grant === "refresh_token") {
     const value = asString(p.refresh_token);
@@ -331,7 +335,7 @@ function token(req: ParsedRequest, res: ServerResponse, state: GraphEmulatorStat
     if (typeof asked === "string") return oauthError(res, 400, "invalid_scope", 70011, `The provided value for the input parameter 'scope' is not valid. The scope '${asked}' does not exist.`);
     const missing = asked.find((s) => !prior.scopes.includes(s) && s !== "offline_access");
     if (missing) return oauthError(res, 400, "invalid_grant", 65001, `The user or administrator has not consented to use the application with ID '${clientId}'. Missing scope '${missing}'.`);
-    return sendJson(res, 200, issue(state, origin, clientId, [...new Set([...asked, ...(prior.scopes.includes("offline_access") ? ["offline_access"] : [])])]), { "cache-control": "no-store" });
+    return granted(issue(state, origin, clientId, [...new Set([...asked, ...(prior.scopes.includes("offline_access") ? ["offline_access"] : [])])]));
   }
   return oauthError(res, 400, "unsupported_grant_type", 70003, `The app requested an unsupported grant type '${grant ?? ""}'.`);
 }

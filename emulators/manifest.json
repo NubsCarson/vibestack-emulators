@@ -538,7 +538,7 @@
       "notes": "POST /emails (Idempotency-Key), POST /emails/batch (x-batch-validation strict or permissive), GET /emails/{id}, /domains (list, create, get, POST /domains/{id}/verify) and /webhooks (create, list, get, delete; loopback endpoints only). The from domain must be verified: example.com is seeded and resend.dev is always allowed. Recipients delivered@, bounced@, complained@ and suppressed@resend.dev drive email.* webhooks signed with svix-id, svix-timestamp and svix-signature using signing secret whsec_c2ltLXJlc2VuZC13ZWJob29rLXNpZ25pbmctc2VjcmV0. GET /__control/messages lists sent emails; POST /__control/events {id,event} emits another email.* event. Test credential authorization: Bearer re_sim_resend_api_key. Test credential authorization: Bearer re_sim_resend_sending_key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a96df5b45b23614186555134328d94dce0ad1e101c167819d0e5b86d16a0d9aa"
+      "contractHash": "680bb0881f7c2e3f7af42fc8587a4ed8031768e631fc250efd17b7ee2904cfc9"
     },
     {
       "service": "sendgrid",
@@ -558,7 +558,7 @@
       "notes": "POST /v3/mail/send answers 202 with X-Message-Id (personalizations, content, categories, custom_args, mail_settings.sandbox_mode, dynamic template_id with dynamic_template_data). POST /v3/templates, GET /v3/templates/{id} and POST /v3/templates/{id}/versions. Event Webhook through GET|PATCH /v3/user/webhooks/event/settings (loopback url) and /v3/user/webhooks/event/settings/signed, signed with ECDSA P-256 public key MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWhnlSZuMtTHP4qrXLYZRkuavSLhmPNmBNzyOGzjiF+Ox0Jzmxs14aaR1cAITLC2SWgHE6m8kWOb0jwwmHvHqCw==. Recipients named bounce@ bounce and are suppressed (later sends are dropped); spamreport@ also report spam. GET /__control/messages; POST /__control/events {id,event}. Set the client baseUrl to SENDGRID_BASE_URL. Test credential authorization: Bearer SG.sim-sendgrid.sim-sendgrid-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a2e05919c66c6a3399a0b8094d29ab747d8dbf9f007404a37a861d06430a5870"
+      "contractHash": "f23f3fe0a8748dcf510eaf6dccd8b7e4b80923a641893cb793785364f901d4e5"
     },
     {
       "service": "postmark",
@@ -578,7 +578,7 @@
       "notes": "POST /email, /email/batch, /email/withTemplate and /email/batchWithTemplates; /templates (create, list, get by id or alias); /webhooks (create, list, get, edit, delete; loopback Url with HttpAuth and HttpHeaders). Errors carry ErrorCode and Message. Delivery webhooks follow each send; hardbounce@, softbounce@ and bademailaddress@bounce-testing.postmarkapp.com bounce, and a hard bounce makes the recipient inactive (ErrorCode 406). POSTMARK_API_TEST validates without sending. GET /__control/messages; POST /__control/events {id,event} with Open, Click or SpamComplaint. Test credential x-postmark-server-token: sim-postmark-server-token or POSTMARK_API_TEST.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6bcca9d6b2d9465c54cdd089efaaa1affab8b85f2656023cbecd9fa2b84dd83"
+      "contractHash": "bcc0a190b2d0fcf11be616d30445a92a4ef8ebdfb9aa5e1105b477872fa9f480"
     },
     {
       "service": "agentmail",
@@ -598,7 +598,7 @@
       "notes": "AgentMail v0: POST|GET /v0/inboxes, GET|DELETE /v0/inboxes/{inbox_id}, POST .../messages/send, GET .../messages, GET|PATCH .../messages/{message_id}, POST .../messages/{message_id}/reply, GET .../threads and .../threads/{thread_id} with limit and page_token. Mail between inboxes in one namespace arrives with labels received and unread. GET /__control/messages; POST /__control/messages {inbox_id,from,subject,text|html} delivers an outside message. Pass AGENTMAIL_BASE_URL as the SDK baseUrl. Test credential authorization: Bearer am_sim_agentmail_api_key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "bc946f3a5f677e04c61096345e9a46d075e50eb8fa5f21d0231b2ed64b6ad870"
+      "contractHash": "f6e4a83e30c3467e4a47d9672d256fdf203da71ec523736707a6280b43f7e486"
     },
     {
       "service": "microsoft-graph",
@@ -615,10 +615,10 @@
         "emulators/services/microsoft-graph.ts",
         "emulators/services/mail.ts"
       ],
-      "notes": "Local tenant 8f2c3a1e-5b7d-4c9a-9e6f-0a1b2c3d4e5f (or common, organizations): /{tenant}/oauth2/v2.0/authorize (consent page, loopback redirect_uri, PKCE S256 or plain, response_mode query, fragment or form_post), POST /{tenant}/oauth2/v2.0/token (authorization_code, refresh_token with offline_access), /{tenant}/v2.0/.well-known/openid-configuration and /{tenant}/discovery/v2.0/keys. Public client 00000000-0000-4000-8000-000000000a11; confidential client 00000000-0000-4000-8000-000000000c11. Graph v1.0 for Avery Quinn: GET /me, GET /me/messages ($top, $skip, $select, $count, $orderby, $filter with eq, ne, gt, ge, lt, le, contains, startswith, endswith joined by and), GET|PATCH|DELETE /me/messages/{id}, POST /me/sendMail, /me/mailFolders[/{id}[/messages]], GET|POST /me/events and GET|DELETE /me/events/{id}. POST /__control/messages {from,subject,text|html} delivers to the inbox. Test credential authorization: Bearer sim-graph-access-token. Test credential client_secret: sim-graph-client-secret.",
+      "notes": "Local tenant 8f2c3a1e-5b7d-4c9a-9e6f-0a1b2c3d4e5f (or common, organizations): /{tenant}/oauth2/v2.0/authorize (consent page, loopback redirect_uri, PKCE S256 or plain, response_mode query, fragment or form_post), POST /{tenant}/oauth2/v2.0/token (authorization_code, refresh_token with offline_access), /{tenant}/v2.0/.well-known/openid-configuration and /{tenant}/discovery/v2.0/keys. Public client 00000000-0000-4000-8000-000000000a11; confidential client 00000000-0000-4000-8000-000000000c11. Graph v1.0 for Avery Quinn: GET /me, GET /me/messages ($top, $skip, $select, $count, $orderby, $filter with eq, ne, gt, ge, lt, le, contains, startswith, endswith joined by and), GET|PATCH|DELETE /me/messages/{id}, POST /me/sendMail, /me/mailFolders[/{id}[/messages]], GET|POST /me/events and GET|DELETE /me/events/{id}. POST /__control/messages {from,subject,text|html} delivers to the inbox. The token endpoint accepts MSAL's form body (client_info=1 returns client_info, return-client-request-id echoes client-request-id), but MSAL itself refuses an http authority (authority_uri_insecure), so drive MICROSOFT_AUTHORITY_URL with a generic OAuth 2.0 client or raw requests. @microsoft/microsoft-graph-client attaches tokens only to https hosts, so give it a custom auth middleware or set the Authorization header yourself. Test credential authorization: Bearer sim-graph-access-token. Test credential client_secret: sim-graph-client-secret.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "59f4a77993a365c219705d478b751ae19c7a5169a18e90b87c0c8c9f2fd5e746"
+      "contractHash": "7dce731f8cdd3ff7c17b10888c976c055f41c84d4ef0053ef7484a7226103ed2"
     },
     {
       "service": "mail-autoconfig",
@@ -638,7 +638,7 @@
       "notes": "Thunderbird autoconfig: GET /.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=, /mail/config-v1.1.xml?emailaddress= and ISPDB /v1.1/{domain} for reserved example domains (example.com, example.net, example.org, *.example, *.test). Describes IMAP 127.0.0.1:3143 and SMTP 127.0.0.1:3025 (plain, password-cleartext); those servers are not provided.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "af619900efef8527852cbf882a6bdd0f345c1b9f63e6e35435b29cf3e3dc0993"
+      "contractHash": "bdbeea5bf5a300c77a3e835164eb5b31704b292d34986c3d528b3ceb66a109b7"
     },
     {
       "service": "slack",
