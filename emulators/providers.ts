@@ -31,6 +31,14 @@ import { createTremendousEmulator } from "./services/tremendous.ts"
 import { createDiscordEmulator } from "./services/discord.ts"
 import { createTelegramEmulator } from "./services/telegram.ts"
 import { createRedditEmulator } from "./services/reddit.ts"
+import { createCloudflareEmulator } from "./services/cloudflare.ts"
+import { createTurnstileEmulator } from "./services/turnstile.ts"
+import { createS3Emulator } from "./services/s3.ts"
+import { createKmsEmulator } from "./services/kms.ts"
+import { createApnsEmulator, createFcmEmulator } from "./services/push.ts"
+import { createLiveKitEmulator } from "./services/livekit.ts"
+import { createDailyEmulator } from "./services/daily.ts"
+import { createGoogleDnsEmulator } from "./services/google-dns.ts"
 
 export const providers = {
   ...dataProviders,
@@ -66,7 +74,16 @@ export const providers = {
   tremendous: createTremendousEmulator,
   discord: createDiscordEmulator,
   telegram: createTelegramEmulator,
-  reddit: createRedditEmulator
+  reddit: createRedditEmulator,
+  cloudflare: createCloudflareEmulator,
+  turnstile: createTurnstileEmulator,
+  s3: createS3Emulator,
+  kms: createKmsEmulator,
+  apns: createApnsEmulator,
+  fcm: createFcmEmulator,
+  livekit: createLiveKitEmulator,
+  daily: createDailyEmulator,
+  "google-dns": createGoogleDnsEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

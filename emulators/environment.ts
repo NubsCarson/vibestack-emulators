@@ -5,7 +5,9 @@ export const baseUrlAliases: Readonly<Record<string,readonly string[]>> = {
   google:["VITE_GOOGLE_API_BASE_URL"],
   grocery:["INSTACART_BASE_URL"],
   "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],
-  reddit:["REDDIT_URL"]
+  reddit:["REDDIT_URL"],
+  s3:["AWS_ENDPOINT_URL_S3"],
+  kms:["AWS_ENDPOINT_URL_KMS"]
 }
 
 export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:string}) {
@@ -26,6 +28,11 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   tremendous:{ TREMENDOUS_API_URL:"/api/v2" },
   discord:{ DISCORD_API_URL:"/api" },
   telegram:{ TELEGRAM_BOT_API_URL:"/bot", TELEGRAM_FILE_API_URL:"/file/bot" },
+  cloudflare:{ CLOUDFLARE_BASE_URL:"/client/v4", CLOUDFLARE_ACCESS_CERTS_URL:"/cdn-cgi/access/certs" },
+  turnstile:{ TURNSTILE_SITEVERIFY_URL:"/turnstile/v0/siteverify", TURNSTILE_SCRIPT_URL:"/turnstile/v0/api.js" },
+  fcm:{ GOOGLE_OAUTH_TOKEN_URL:"/token" },
+  daily:{ DAILY_API_URL:"/v1" },
+  "google-dns":{ DOH_RESOLVE_URL:"/resolve" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"
