@@ -54,6 +54,25 @@ test("all 17 services hold sign-in, approval, history and reset in their own run
   }
 }, 90000)
 
+test("text posts on social profiles never reference a missing preview", async () => {
+  for (const site of ["facebook","instagram","linkedin"]) {
+    const run = "local-author"
+    await login(site,run)
+    const created = await post(site,run,{action:"post",detail:"Local note",text:"My <draft> text"})
+    expect(created.status).toBe(200)
+    const {results} = await created.json() as {results:{id:string,author:string}[]}
+    const item = results.find(row => row.author === "You")?.id
+    expect(item).toBeDefined()
+    expect((await post(site,run,{action:"profile",item})).status).toBe(200)
+    const response = await fetch(server.origin + "/sites/" + site + "/?run=" + run)
+    expect(response.status).toBe(200)
+    const html = await response.text()
+    expect(html).toContain("My &lt;draft&gt; text")
+    expect(html).not.toContain("/previews/" + item + ".svg")
+    expect((await post(site,run,{},"reset")).status).toBe(200)
+  }
+},30000)
+
 test("read-only runs keep browsing and reject writes from forms, JSON and provider APIs, even after reset", async () => {
   const run = "restricted"
   const request = (path: string, data?: object | "DELETE") => fetch(server.origin + path,{

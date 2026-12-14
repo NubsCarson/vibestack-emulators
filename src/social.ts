@@ -127,6 +127,85 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       <section class="timeline profile-posts">${authored.map(item => post(item)).join("")}</section>`
   }
 
+  function publicProfile(row: Item) {
+    const name = esc(row.author)
+    const role = row.author === "Maya Chen" ? "Design lead" : row.author === "Sam Rivera" ? "Product engineer" : "Community builder"
+    const contactRows = site.items.filter(item => item.author !== row.author)
+    const authored = all.filter(item => item.author === row.author)
+    const postList = authored.map(item => post(item)).join("")
+    const friend = marked(s,row.author,"friend") ? '<span role="status">Request sent</span>' : button("friend",linked ? "Connect" : "Add friend",row.id)
+    const follow = c.toggle(row,"follow","Follow","Unfollow",row.author)
+    const message = form("compose","Message")
+    const portrait = (author: string) => "data:image/svg+xml;base64," + Buffer.from(avatar(author)
+      .replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" ')).toString("base64")
+    const followers = (row.author === "Maya Chen" ? 384 : row.author === "Sam Rivera" ? 182 : 276) + Number(followed(row))
+    const links = contactRows.map(item => contact(item)).join("")
+    const menuLabel = fb ? "Profile settings see more options" : linked ? "Open menu" : "Options"
+    const ellipsis = `<svg class="x1lliihq x1n2onr6 x5n08af" role="img" aria-label="Options" viewBox="0 0 32 32" fill="currentColor"><circle cx="8" cy="16" r="2"/><circle cx="16" cy="16" r="2"/><circle cx="24" cy="16" r="2"/></svg>`
+    const more = `<div class="profile-menu"><${linked ? 'button type="button" class="ellipsis-menu__trigger collapsible-dropdown__button"' : 'div role="button"'} aria-label="${menuLabel}" aria-expanded="false" aria-controls="profile-options" tabindex="0">${ellipsis}</${linked ? "button" : "div"}>
+      <div id="profile-options" hidden>${button("selectItem","Open latest post",row.id)}${form("messages","Go to inbox")}</div></div>`
+    const shell = (content: string) => `<div class="social viewing-profile"><header role="banner">${brand}${search}${nav}</header>${content}</div>`
+    const tabs = (labels: string[]) => labels.map((label,i) =>
+      `<a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="${i ? "-1" : "0"}" aria-controls="panel-${i}">${label}</a>`).join("")
+    const panel = (i: number, html: string) => `<div id="panel-${i}" role="tabpanel" aria-labelledby="tab-${i}"${i ? " hidden" : ""}>${html}</div>`
+    const dialog = `<dialog aria-label="Photo viewer"><button type="button" aria-label="Close">×</button><img alt=""><p></p></dialog>`
+    if (fb) {
+      const cover = row.id === "club" ? "garden" : row.id === "movie" ? "moon" : "sunrise"
+      const gallery = [cover,row.id,"sky"].map((id,i) => `<a href="#photo" data-photo role="link" tabindex="0"><img src="/previews/${id}.svg" alt="${["Cover photo",esc(row.title),"Night sky"][i]}"></a>`).join("")
+      return shell(`<div class="fb-profile">
+        <div class="fb-intro"><a href="#photo" role="link" tabindex="0" aria-label="View profile cover photo" data-photo><img src="/previews/${cover}.svg" alt="Cover photo"></a>
+          <div class="fb-id"><a href="#photo" role="link" tabindex="0" aria-label="${name}" data-photo><img src="${portrait(row.author)}" alt="${name}"></a>
+          <div><h1 class="html-h1 xdj266r x14z9mp xat24cr x1lziwak">${name}</h1><p><strong>${followers}</strong> followers · <strong>78</strong> following</p>
+          <div class="profile-actions">${friend}${message}${follow}</div></div></div>
+          <div class="fb-sections"><div class="x1itg65n x6ikm8r x10wlt62 x1n2onr6 xh8yej3 x1ja2u2z x1a2a7pz" role="tablist" aria-label="Profile">${tabs(["Posts","About","Photos"])}</div>${more}</div></div>
+        ${panel(0,`<div class="fb-feed"><div><section><h2 class="html-h2 xdj266r x14z9mp xat24cr x1lziwak">Intro</h2><p>Community events and favorite places around the bay.</p>
+          <ul><li><strong>Profile</strong> · ${role}</li><li>Lives in Harbor City</li></ul></section>
+          <section><h2>Photos</h2><div class="fb-album">${gallery}</div></section></div><div class="x1a2a7pz" role="article">${postList}</div></div>`)}
+        ${panel(1,`<section><h2>About ${name}</h2><p>${role} at Lantern Labs · Harbor City</p><h3>Friends</h3>${links}</section>`)}
+        ${panel(2,`<section><h2>Photos</h2><div class="fb-album">${gallery}</div></section>`)}${dialog}</div>`)
+    }
+    if (ig) {
+      const highlights = [[row.id, "Recent"],["solar","Orbit"],["garden","Garden"],["prints","Prints"],["sky","Sky"],["picnic","Weekends"],["moon","Night"],["club","Flowers"],["movie","Films"]]
+      const icons = ["M3 3h18v18H3zM9 3v18m6-18v18M3 9h18M3 15h18","M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM3 9h18M8 3l4 6m3-6 4 6M10 12l5 3-5 3Z","M3 5h6l3-3 3 3h6v16H3zM6 21a6 5 0 0 1 12 0m-6-7a3 3 0 1 0-.1 0Z"]
+      const glyphs = ["Posts","Reels","Tagged"].map((label,i) => `<a href="#panel-${i}" id="tab-${i}" role="link" tabindex="0" aria-controls="panel-${i}" aria-current="${!i}" aria-label="${label}">
+        <svg class="x1lliihq x1n2onr6 ${i ? "x1cp0k07" : "xyb1xck"}" role="img" aria-label="${label}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><path d="${icons[i]}"/></svg></a>`).join("")
+      const gallery = [row.id,"sky","garden","moon","prints","club"].map((id,i) => {
+        const label = i ? "Photo " + (i + 1) : esc(row.title)
+        return `<a role="link" tabindex="0" aria-label="${label}" href="${i ? "#photo" : "#latest-post"}"${i ? " data-photo" : ""}><div class="_aagu"><div class="_aagv"><img class="x5yr21d xu96u03 x10l6tqk x13vifvy x87ps6o xh8yej3" src="/previews/${id}.svg" alt="${label}"></div></div></a>`
+      }).join("")
+      return shell(`<div class="ig-profile"><header class="xrvj5dj xl463y0 x1ec4g5p xdj266r xwy3nlu xh8yej3">
+        <section class="ig-portrait"><a href="#photo" data-photo role="link" tabindex="0"><img class="xpdipgo x972fbf x10w94by x1qhh985 x14e42zd xk390pu x5yr21d xdj266r x14z9mp xat24cr x1lziwak xl1xv1r xexx8yu xyri2b x18d9i69 x1c1uobl x11njtxf xh8yej3" src="${portrait(row.author)}" alt="${name}"></a></section>
+        <section class="x1xdureb x1agbcgv xieb3on x1lhsz42 xr1yuqi x6ikm8r x10wlt62 x1jfgfrl"><h2>${esc(handle(row.author))}</h2>${more}</section>
+        <ul class="x78zum5 x1q0g3np xieb3on"><li><strong>${followers}</strong> followers</li><li><strong>78</strong> following</li></ul>
+        <section class="ig-bio"><strong>${name}</strong><p>${esc(row.body)}</p><div class="profile-actions">${follow}${message}</div></section>
+        <section class="ig-highlights"><div role="menu" aria-label="Story highlights"><ul>${highlights.map(([id,label]) =>
+          `<li role="none"><a href="#photo" data-photo role="link" tabindex="0" aria-label="View ${label} highlight"><img class="xz74otr x15mokao x1ga7v0g x16uus16 xbiv7yw" src="/previews/${id}.svg" alt="${label}">${label}</a></li>`).join("")}</ul>
+          <button type="button" aria-label="Previous" tabindex="-1" hidden>‹</button><button class="_a9_u _afxw _al46 _aahj _al47" type="button" aria-label="Next" tabindex="-1">›</button></div></section>
+        </header><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x124el2t x1q0q8m5 x1co6499 x17zd0t2 xl56j7k" role="tablist" aria-label="Profile">${glyphs}</div>
+        ${panel(0,`<div class="ig-album">${gallery}</div><section id="latest-post">${postList}</section>`)}
+        ${panel(1,"<p>No reels yet.</p>")}${panel(2,"<p>No tagged posts yet.</p>")}${dialog}</div>`)
+    }
+    const sections = ["Overview","Jobs","Life"].map((label,i) => `<li class="tab flex"><a class="tab__link tab-md hover:no-underline" href="#panel-${i}" id="tab-${i}" aria-controls="panel-${i}" aria-current="${!i}">${label}</a></li>`).join("")
+    const side = (title: string,items: Item[]) => `<section class="aside-section-container mb-4"><h2 class="aside-section-container__title section-title">${title}</h2><ul class="show-more-less__list">${items.map(item =>
+      `<li><img class="inline-block relative hue-web-entity__image w-6 h-6 lazy-loaded" alt="" src="${portrait(item.author)}"><div>${button("profile",item.author,item.id)}
+        <p class="base-aside-card__subtitle font-sans">${subline(item.author)}</p><p class="base-aside-card__second-subtitle font-sans">Harbor City</p></div></li>`).join("")}</ul></section>`
+    const job = site.items.find(item => item.id === "lantern")
+    return shell(`<div class="ln-profile"><section class="core-rail mx-auto"><section class="top-card-layout container-lined overflow-hidden">
+      <div class="cover-img__image-frame relative w-full overflow-hidden"><div class="cover-img__image-position absolute"><img src="/previews/sky.svg" class="cover-img__image relative w-full h-full object-cover" alt="Night sky"></div></div>
+      <div class="top-card-layout__card relative p-2"><div class="top-card-layout__entity-image-container flex"><img src="${portrait(row.author)}" alt="${name}"></div>${more}
+      <h1 class="top-card-layout__title font-sans">${name}</h1><h2 class="top-card-layout__headline break-words font-sans">${role} at Lantern Labs</h2>
+      <h3 class="top-card-layout__first-subline font-sans">Harbor City · ${followers} followers</h3>
+      <h4 class="top-card-layout__second-subline font-sans">${esc(row.body)}</h4>
+      <div class="top-card-layout__cta-container flex flex-wrap profile-actions"><a class="top-card-layout__cta mt-2 ml-1.5 h-auto" href="#panel-1">See jobs</a>${follow}${friend}${message}</div></div>
+      </section><div class="ln-sections"><nav aria-label="Secondary" data-test-id="nav-tabs" class="tabs mt-3 babybear:mt-0.5"><ul class="tabs__list">${sections}</ul></nav>
+      ${panel(0,`<section class="core-section-container core-section-container--with-border" data-test-id="about-us"><h2 class="core-section-container__title section-title">About us</h2>
+        <p>Our team at Lantern Labs builds accessible tools for exploring the night sky. We work across time zones and share new research, events and open roles here.</p></section>${postList}`)}
+      ${panel(1,job ? post(job) : "No current openings.")}
+      ${panel(2,`<h2>Life at Lantern Labs</h2><p>Weekly coffee meetups and design reviews bring our remote team together.</p>${links}`)}</div></section>
+      <section class="right-rail">${side("Affiliated pages",contactRows.slice(0,1))}${side("Similar pages",contactRows.slice(1))}</section></div>`)
+  }
+
+
   function editor() {
     const prompt = x ? "What’s happening?" : linked ? "Start a post" : ig ? "Write a caption…" : "What’s on your mind, Riley?"
     const content = `<input aria-label="Title" name="detail" maxlength="160" placeholder="${x ? "Title (optional)" : "Title"}"${x ? "" : " required"}>
@@ -159,6 +238,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     return c.area()
   }
 
+  if (!x && s.view === "profile" && selected && site.items.some(item => item.id === selected.id)) return publicProfile(selected)
   const create = s.view === "home" && ig ? `<a href="#social-editor">${icon("Create")}Create</a>` : ""
   const contacts = site.items.filter(row => s.view !== "profile" || row.author !== selected?.author)
   const people = ig ? "Suggested for you" : x ? "Who to follow" : linked ? "People you may know" : "Contacts"

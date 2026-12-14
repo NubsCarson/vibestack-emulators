@@ -327,6 +327,50 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (supports("profile")) {
       expect((await step(row.author,"profile")).view).toBe("profile")
+      if (["instagram","linkedin","facebook"].includes(id)) {
+        const original = await state()
+        const menu = id === "instagram" ? "Options" : id === "linkedin" ? "Open menu" : "Profile settings see more options"
+        const trigger = await page.$(`::-p-aria([role="button"][name="${menu}"])`)
+        if (!trigger) throw new Error("Missing profile menu " + menu)
+        await trigger.press("Enter")
+        expect(await trigger.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
+        expect(await page.$eval("#profile-options",el => el.hasAttribute("hidden"))).toBe(false)
+        await page.keyboard.press("Escape")
+        expect(await trigger.evaluate(el => el.getAttribute("aria-expanded"))).toBe("false")
+        await page.focus("#tab-0")
+        await page.keyboard.press("ArrowRight")
+        expect(await page.$eval("#panel-1",el => el.hasAttribute("hidden"))).toBe(false)
+        expect(await page.$eval("#panel-0",el => el.hasAttribute("hidden"))).toBe(true)
+        if (id === "linkedin") {
+          expect(await body()).toContain("Hiring a product designer")
+          await page.click("#tab-0")
+          await page.click("a.top-card-layout__cta")
+          expect(await page.$eval("nav[data-test-id=nav-tabs] [aria-current=true]",el => el.textContent)).toBe("Jobs")
+        }
+        if (id === "instagram") {
+          expect(await body()).toContain("No reels yet.")
+          await page.click('button[aria-label="Next"]')
+          expect(await page.$eval(".ig-highlights ul",el => el.scrollLeft)).toBeGreaterThan(0)
+          await page.waitForSelector('button[aria-label="Previous"]',{visible:true})
+          await page.click('button[aria-label="Previous"]')
+          expect(await page.$eval(".ig-highlights ul",el => el.scrollLeft)).toBe(0)
+        }
+        if (id === "facebook") {
+          expect(await body()).toContain("About " + row.author)
+          await page.keyboard.press("End")
+          expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Photos")
+        }
+        if (id !== "linkedin") {
+          const photo = id === "instagram" ? '.ig-highlights a[aria-label="View Recent highlight"]' : "#panel-2 .fb-album a"
+          await page.click(photo)
+          expect(await page.$eval("dialog[open] img",el => el.getAttribute("src"))).toBe(await page.$eval(photo + " img",el => el.getAttribute("src")))
+          await page.keyboard.press("Escape")
+          expect(await page.$("dialog[open]")).toBeNull()
+        }
+        await page.click("#tab-0")
+        expect(await page.$eval("#panel-0",el => el.hasAttribute("hidden"))).toBe(false)
+        expect(await state()).toEqual(original)
+      }
       if (id === "x" || id === "instagram" || id === "tiktok") {
         if (id === "x") expect(await page.$('button[role=button][data-testid=sendDMFromProfile]')).toBeTruthy()
         expect((await step("Message","compose")).view).toBe("compose")

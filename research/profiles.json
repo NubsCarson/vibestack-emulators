@@ -131,6 +131,337 @@
         "tag": "button",
         "label": "Follow",
         "source": "Chrome public profile"
+      },
+      {
+        "stage": "profile",
+        "slot": "profile portrait link",
+        "selector": "header.xrvj5dj section a[role=link]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 49,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          150,
+          150
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile portrait",
+        "selector": "header.xrvj5dj img.xpdipgo.x972fbf",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 50,
+        "tag": "img",
+        "attrs": {
+          "class": "xpdipgo x972fbf x10w94by x1qhh985 x14e42zd xk390pu x5yr21d xdj266r x14z9mp xat24cr x1lziwak xl1xv1r xexx8yu xyri2b x18d9i69 x1c1uobl x11njtxf xh8yej3"
+        },
+        "size": [
+          150,
+          150
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile heading",
+        "selector": "header.xrvj5dj section.x1xdureb.x1agbcgv",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 51,
+        "tag": "section",
+        "attrs": {
+          "class": "x1xdureb x1agbcgv xieb3on x1lhsz42 xr1yuqi x6ikm8r x10wlt62 x1jfgfrl"
+        },
+        "size": [
+          623.34375,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "options",
+        "selector": "header.xrvj5dj .x1agbcgv div[role=button][tabindex=\"0\"]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 64,
+        "tag": "div",
+        "attrs": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "label": "Options",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "options icon",
+        "selector": "svg[aria-label=Options]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 66,
+        "tag": "svg",
+        "attrs": {
+          "role": "img",
+          "aria-label": "Options",
+          "class": "x1lliihq x1n2onr6 x5n08af"
+        },
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "followers summary",
+        "selector": "header.xrvj5dj ul.x78zum5.x1q0g3np",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 72,
+        "tag": "ul",
+        "attrs": {
+          "class": "x78zum5 x1q0g3np xieb3on"
+        },
+        "size": [
+          623.34375,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "story highlights",
+        "selector": "header.xrvj5dj div[role=menu]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 114,
+        "tag": "div",
+        "attrs": {
+          "role": "menu"
+        },
+        "size": [
+          935,
+          130
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "highlight",
+        "selector": "div[role=menu] a[role=link]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 125,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          85,
+          108
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "highlight thumbnail",
+        "selector": "div[role=menu] img.xz74otr.x15mokao",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 130,
+        "tag": "img",
+        "attrs": {
+          "class": "xz74otr x15mokao x1ga7v0g x16uus16 xbiv7yw"
+        },
+        "many": true,
+        "size": [
+          77,
+          77
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "next highlights",
+        "selector": "button._a9_u[aria-label=Next]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 206,
+        "tag": "button",
+        "attrs": {
+          "tabindex": "-1",
+          "aria-label": "Next",
+          "class": "_a9_u _afxw _al46 _aahj _al47"
+        },
+        "size": [
+          45,
+          45
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile sections",
+        "selector": "div.html-div[role=tablist]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 210,
+        "tag": "div",
+        "attrs": {
+          "role": "tablist",
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x124el2t x1q0q8m5 x1co6499 x17zd0t2 xl56j7k"
+        },
+        "size": [
+          935,
+          45
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "posts link",
+        "selector": "div[role=tablist] a:has(svg[aria-label=Posts])",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 212,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "label": "Posts",
+        "size": [
+          64,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "posts icon",
+        "selector": "svg[aria-label=Posts]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 214,
+        "tag": "svg",
+        "attrs": {
+          "role": "img",
+          "aria-label": "Posts",
+          "class": "x1lliihq x1n2onr6 xyb1xck"
+        },
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "reels link",
+        "selector": "div[role=tablist] a:has(svg[aria-label=Reels])",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 226,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "label": "Reels",
+        "size": [
+          64,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "reels icon",
+        "selector": "svg[aria-label=Reels]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 228,
+        "tag": "svg",
+        "attrs": {
+          "role": "img",
+          "aria-label": "Reels",
+          "class": "x1lliihq x1n2onr6 x1cp0k07"
+        },
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "tagged link",
+        "selector": "div[role=tablist] a:has(svg[aria-label=Tagged])",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 232,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "label": "Tagged",
+        "size": [
+          64,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "tagged icon",
+        "selector": "svg[aria-label=Tagged]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 234,
+        "tag": "svg",
+        "attrs": {
+          "role": "img",
+          "aria-label": "Tagged",
+          "class": "x1lliihq x1n2onr6 x1cp0k07"
+        },
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "post preview link",
+        "selector": "a[role=link]:has(> ._aagu > ._aagv)",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 246,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          310.65625,
+          414.203125
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "post preview",
+        "selector": "._aagu > ._aagv > img",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 249,
+        "tag": "img",
+        "attrs": {
+          "class": "x5yr21d xu96u03 x10l6tqk x13vifvy x87ps6o xh8yej3"
+        },
+        "many": true,
+        "size": [
+          310.65625,
+          414.203125
+        ]
       }
     ],
     "linkedin": [
@@ -143,6 +474,241 @@
           "type": "button"
         },
         "source": "Chrome public company page"
+      },
+      {
+        "stage": "profile",
+        "slot": "cover frame",
+        "selector": "section.top-card-layout .cover-img__image-frame",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 95,
+        "tag": "div",
+        "size": [
+          782,
+          134
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "cover image",
+        "selector": "img.cover-img__image",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 97,
+        "tag": "img",
+        "attrs": {
+          "class": "cover-img__image relative w-full h-full object-cover"
+        },
+        "size": [
+          782,
+          134
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "entity image frame",
+        "selector": ".top-card-layout__entity-image-container",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 99,
+        "tag": "div",
+        "attrs": {
+          "class": "top-card-layout__entity-image-container flex"
+        },
+        "size": [
+          734,
+          46
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "entity image",
+        "selector": ".top-card-layout__entity-image-container > img",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 100,
+        "tag": "img",
+        "size": [
+          128,
+          128
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "see jobs",
+        "selector": "a.top-card-layout__cta",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 110,
+        "tag": "a",
+        "label": "See jobs",
+        "size": [
+          112.453125,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "open menu",
+        "selector": "button.ellipsis-menu__trigger.collapsible-dropdown__button",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 125,
+        "tag": "button",
+        "attrs": {
+          "aria-label": "Open menu",
+          "aria-expanded": "false",
+          "tabindex": "0"
+        },
+        "label": "Open menu",
+        "size": [
+          42,
+          40
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "secondary navigation",
+        "selector": "nav.tabs[data-test-id=nav-tabs]",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 136,
+        "tag": "nav",
+        "attrs": {
+          "aria-label": "Secondary",
+          "data-test-id": "nav-tabs",
+          "class": "tabs mt-3 babybear:mt-0.5"
+        },
+        "size": [
+          736,
+          49
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "tab list",
+        "selector": "nav.tabs ul.tabs__list",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 137,
+        "tag": "ul",
+        "attrs": {
+          "class": "tabs__list"
+        },
+        "size": [
+          736,
+          49
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "overview tab",
+        "selector": "ul.tabs__list li:nth-child(1) a.tab__link",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 139,
+        "tag": "a",
+        "label": "Overview",
+        "size": [
+          119.03125,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "jobs tab",
+        "selector": "ul.tabs__list li:nth-child(2) a.tab__link",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 141,
+        "tag": "a",
+        "label": "Jobs",
+        "size": [
+          84.734375,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "life tab",
+        "selector": "ul.tabs__list li:nth-child(3) a.tab__link",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 143,
+        "tag": "a",
+        "label": "Life",
+        "size": [
+          75.9375,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "company overview",
+        "selector": "section[data-test-id=about-us] h2.core-section-container__title",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 145,
+        "tag": "h2",
+        "attrs": {
+          "class": "core-section-container__title section-title"
+        },
+        "label": "About us",
+        "size": [
+          736,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "affiliated pages",
+        "selector": ".right-rail section:first-child h2.aside-section-container__title",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 1263,
+        "tag": "h2",
+        "attrs": {
+          "class": "aside-section-container__title section-title"
+        },
+        "label": "Affiliated pages",
+        "size": [
+          320,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "affiliated entity",
+        "selector": "img.hue-web-entity__image",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 1269,
+        "tag": "img",
+        "attrs": {
+          "class": "inline-block relative hue-web-entity__image w-6 h-6 lazy-loaded"
+        },
+        "many": true,
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "similar pages",
+        "selector": ".right-rail section:nth-child(2) h2.aside-section-container__title",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 1337,
+        "tag": "h2",
+        "attrs": {
+          "class": "aside-section-container__title section-title"
+        },
+        "label": "Similar pages",
+        "size": [
+          320,
+          30
+        ]
       }
     ],
     "spotify": [
@@ -1067,6 +1633,146 @@
         "label": "Message",
         "source": "Chrome public profile"
       }
+    ],
+    "facebook": [
+      {
+        "stage": "profile",
+        "slot": "profile cover",
+        "selector": "a[role=link][aria-label=\"View profile cover photo\"]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 76,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0",
+          "aria-label": "View profile cover photo"
+        },
+        "label": "View profile cover photo",
+        "size": [
+          940,
+          348.140625
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile portrait",
+        "selector": ".fb-id > a[role=link]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 89,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "size": [
+          168,
+          168
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile sections",
+        "selector": "div.x1itg65n[role=tablist]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 141,
+        "tag": "div",
+        "attrs": {
+          "role": "tablist",
+          "class": "x1itg65n x6ikm8r x10wlt62 x1n2onr6 xh8yej3 x1ja2u2z x1a2a7pz"
+        },
+        "size": [
+          828,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "posts tab",
+        "selector": "div[role=tablist] a[role=tab]:nth-child(1)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 161,
+        "tag": "a",
+        "attrs": {
+          "role": "tab",
+          "tabindex": "0"
+        },
+        "label": "Posts",
+        "size": [
+          72.03125,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "about tab",
+        "selector": "div[role=tablist] a[role=tab]:nth-child(2)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 165,
+        "tag": "a",
+        "attrs": {
+          "role": "tab"
+        },
+        "label": "About",
+        "size": [
+          75.390625,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "photos tab",
+        "selector": "div[role=tablist] a[role=tab]:nth-child(3)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 170,
+        "tag": "a",
+        "attrs": {
+          "role": "tab"
+        },
+        "label": "Photos",
+        "size": [
+          82.21875,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "settings menu",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 200,
+        "tag": "div",
+        "attrs": {
+          "role": "button",
+          "tabindex": "0",
+          "aria-label": "Profile settings see more options",
+          "aria-expanded": "false"
+        },
+        "size": [
+          48,
+          36
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "intro",
+        "selector": "h2.html-h2.xdj266r",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 232,
+        "tag": "h2",
+        "label": "Intro",
+        "size": [
+          320,
+          24
+        ]
+      }
     ]
   },
   "captures": {
@@ -1093,6 +1799,48 @@
       "sha256": "5b372e522064963f1bd109fd67fa2284932ed4cb894a10600d466d1a74f53704",
       "nodes": 1148,
       "screen": "e7d739a093443b7795178de4432450e33fdef9f2e247d817d3eadf055868ad1d",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "fb-public": {
+      "site": "facebook",
+      "url": "https://www.facebook.com/NASA/",
+      "at": "2026-12-14T15:54:21.470Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "725839f671457e8990745914d13d796e5820bef35352eb979398c8fb56a7e06b",
+      "nodes": 852,
+      "screen": "3b211439cbd45b3a6231672921518e1f31c0ddef9c50dc073d6df91aba3e9c3d",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "ig-public": {
+      "site": "instagram",
+      "url": "https://www.instagram.com/nasa/",
+      "at": "2026-12-14T15:54:21.470Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "02d5f76bad6fe4ecbb651bfd52d5d078bf1b9d4b9932e6950f0bc3546c04e07c",
+      "nodes": 557,
+      "screen": "0e7447a65bbe5e5a7f6e7996f30bd2c626510c48dc4f456338b5c41886c5ecb9",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "ln-public": {
+      "site": "linkedin",
+      "url": "https://www.linkedin.com/company/nasa/",
+      "at": "2026-12-14T15:54:21.470Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "ce1297d0bcb15b1fbd1513c4536da7a4a4fa91cb9faa3d22f7e4ba84f56154c9",
+      "nodes": 1901,
+      "screen": "758b4d1536e385a01eb9cc705f765c7f351623dd99dce20e20e2380a31f4e472",
       "viewport": [
         1440,
         900

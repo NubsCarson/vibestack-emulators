@@ -202,6 +202,9 @@ try {
   assert.equal(counts.documentedAdaptations,2)
   assert.equal(controls.filter(c => c.capture === "cf-public").length,12)
   assert.equal(controls.filter(c => c.capture === "wiki-solar").length,23)
+  assert.equal(controls.filter(c => c.capture === "fb-public").length,8)
+  assert.equal(controls.filter(c => c.capture === "ig-public").length,19)
+  assert.equal(controls.filter(c => c.capture === "ln-public").length,15)
   assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 13 && counts.controls >= 88)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
