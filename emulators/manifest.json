@@ -64,6 +64,9 @@
         "src/tasks.ts",
         "src/buttons.html",
         "src/controls.js",
+        "src/conversations.ts",
+        "src/conversations.css",
+        "src/suggestions.js",
         "src/styles.css",
         "src/workspace.ts",
         "emulators/projects.json",
@@ -72,7 +75,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b54f60abd018a790b17292e60b6b5bb18be4dc5e228953797deec5862e6e5565"
+      "contractHash": "322e2ab7b57a5cdeaf0b57306dbb50f358971d80fa4d1e1af0e52b6308fda9aa"
     },
     {
       "service": "google",

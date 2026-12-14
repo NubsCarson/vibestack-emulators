@@ -1,0 +1,9 @@
+.gmail .email-content button { display:block; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.gmail .email-star { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:none; font-size:22px; color:#5f6368; }
+.gmail .email-star:hover,.gmail .email-star:focus-visible { background:#dce6f7; }
+.gmail .email-star.starred { color:#ae6500; }
+.gmail .compose label { flex-wrap:wrap; gap:6px; }
+.gmail .compose #composeTo { flex:1 1 8rem; min-width:0; }
+.gmail #recipient-chip:not(:empty) { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; max-width:100%; border:1px solid #c4c7c5; border-radius:16px; overflow-wrap:anywhere; }
+.gmail #recipient-chip button { padding:0 4px; color:#444746; font-size:16px; background:none; }
+.gmail #toast-host .toast { display:inline-block; margin-top:14px; padding:10px 18px; background:#303134; color:white; border-radius:6px; }

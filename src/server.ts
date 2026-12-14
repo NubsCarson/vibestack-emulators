@@ -14,8 +14,8 @@ import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.ts"
 
-const css = readFileSync(new URL("./styles.css", import.meta.url))
-const controls = readFileSync(new URL("./controls.js", import.meta.url))
+const css = Buffer.concat(["./styles.css","./conversations.css"].map(file => readFileSync(new URL(file, import.meta.url))))
+const controls = ["./controls.js","./suggestions.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
 async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
@@ -40,12 +40,15 @@ async function fields(req: IncomingMessage, html: boolean, site: Site): Promise<
   const result: Fields = Object.create(null)
   for (const [name, value] of pairs) {
     const key = !html ? name : name === "operation" ? "action" : name === site.search.field ? "q"
+      : (site.id === "linkedin" || site.id === "x") && name === "toHandle" ? "item"
       : site.id === "gmail" && name === "subjectbox" ? "detail" : name
     if (!allowed.has(key) || Object.hasOwn(result, key) || !["string", "number", "boolean"].includes(typeof value))
       throw new Refusal("Unexpected field. Use synthetic data only.")
     if (String(value).length > 1600 || String(value).includes("\u0000")) throw new Refusal("Invalid field length.")
     result[key] = String(value)
   }
+  if (html && result.action !== "writeMessage" && pairs.some(([name]) => name === "toHandle"))
+    throw new Refusal("Recipient handles are for direct messages only.")
   return result
 }
 

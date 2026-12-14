@@ -24,6 +24,52 @@ function activateControl(event) {
 document.addEventListener("click",activateControl)
 document.addEventListener("keydown",activateControl)
 
+const recipient = document.querySelector("#composeTo")
+const chip = document.querySelector("#recipient-chip")
+if (recipient && chip) {
+  function clear() {
+    chip.replaceChildren()
+    recipient.name = "item"
+    recipient.required = true
+  }
+  function choose() {
+    const typed = recipient.value.trim().toLowerCase()
+    if (!typed) return
+    clear()
+    const local = [...recipient.list.options].find(o => o.value === typed || o.label.toLowerCase() === typed)
+    if (!local) return
+    const badge = document.createElement("span")
+    badge.dataset.hovercardId = local.value
+    badge.textContent = local.value
+    const item = document.createElement("input")
+    item.type = "hidden"
+    item.name = "item"
+    item.value = local.value
+    const remove = document.createElement("button")
+    remove.type = "button"
+    remove.setAttribute("aria-label","Remove " + local.value)
+    remove.textContent = "×"
+    remove.addEventListener("click",() => {
+      clear()
+      recipient.focus()
+    })
+    chip.append(badge,item,remove)
+    recipient.value = ""
+    recipient.removeAttribute("name")
+    recipient.required = false
+  }
+  recipient.addEventListener("input",clear)
+  recipient.addEventListener("blur",choose)
+  recipient.addEventListener("keydown",event => {
+    if (event.isComposing) return
+    if (event.key === "Enter") {
+      event.preventDefault()
+      choose()
+    }
+    if (event.key === "Backspace" && !recipient.value) clear()
+  })
+}
+
 document.addEventListener("submit",event => {
   const form = event.target
   if (!(form instanceof HTMLFormElement)) return

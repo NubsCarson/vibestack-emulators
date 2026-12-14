@@ -3,6 +3,7 @@ import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { taskFor } from "./tasks.ts"
+import { conversations } from "./conversations.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
 
@@ -18,8 +19,8 @@ const attrs = (fields: Record<string,string>) => Object.entries(fields)
 const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${esc(value)}">`
 const select = (label: string, name: string, options: string[]) =>
   `<label>${label}<select name="${name}" required>${options.map(v => `<option>${esc(v)}</option>`).join("")}</select></label>`
-const input = (label: string, name: string, type = "text", value = "") =>
-  `<label>${label}<input name="${name}" type="${type}" required maxlength="160" value="${esc(value)}"></label>`
+const input = (label: string, name: string, type = "text", value = "", required = true) =>
+  `<label>${label}<input name="${name}" type="${type}"${required ? " required" : ""} maxlength="160" value="${esc(value)}"></label>`
 const textArea = (label: string, text = "") => `<label>${label}<textarea name="text" required maxlength="1500" rows="3">${esc(text)}</textarea></label>`
 const actionId = (item: string) => hidden("item", item)
 export const documentPage = (title: string, run: string, content: string, id = "directory") =>
@@ -69,9 +70,10 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
     const observed = (extra: string) => control.replace('<button type="submit"',() => '<button ' + extra)
     if (site.id === "gmail" && (action === "compose" && label === "Compose" || action === "writeMessage")) {
-      const identity = action === "compose" ? 'gh="cm" id="compose-btn"' : 'id="composeSendBtn" data-testid="compose-send" aria-label="Send (Ctrl-Enter)"'
+      const identity = action === "compose" ? 'gh="cm" id="compose-btn" data-testid="compose-btn"' : 'id="composeSendBtn" data-testid="compose-send" aria-label="Send (Ctrl-Enter)"'
       return control.replace('<button type="submit"',`<div role="button" tabindex="0" ${identity} data-submit=""`).replace("</button>","</div>")
     }
+    if (site.id === "gmail" && action === "reply") return observed('type="submit" data-testid="reply-btn"')
     if (action === "search" && label === "Search") {
       if (site.id === "youtube") return observed('type="submit" class="ytSearchboxComponentSearchButton" title="Search" aria-label="Search"')
       if (site.id === "taskrabbit") return observed('type="submit" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButton-Root mui-zbcbvi" data-testid="searchButton"')
@@ -112,7 +114,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const completed = site.readOnly ? "✓ Research complete" : "✓ Task completed"
   const exercise = `<details class="mission"><summary>${mission.completed ? completed : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
   const flash = error ? `<p role="alert">${esc(error)}</p>` : ""
-  const controls = s.phase === "Active" && ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail"].includes(site.id)
+  const controls = s.phase === "Active" && ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","youtube","spotify","instacart","uber"].includes(site.id)
     ? '<script src="/controls.js" defer></script>' : ""
   const shell = (body: string) => documentPage(site.title, run, `${controls}<main>${flash}${body}${exercise}</main>`, site.id)
   const heading = `<span class="eyebrow">${site.category} simulation${site.readOnly ? " · Read-only research" : ""}</span><h1>${site.title}</h1>`
@@ -123,7 +125,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
 
   // spec/index.md, "Story: Find and select"
   const surface = surfaces[site.id]
+  const suggestions = surface?.attrs["aria-controls"] ?? (surface?.attrs.role === "combobox" ? "results-" + site.id : "")
   const field = {
+    ...(suggestions ? {"aria-controls":suggestions,"aria-expanded":"false"} : {}),
     ...(surface?.tag === "textarea" ? {} : {type:["gmail","gcal"].includes(site.id) ? "search" : "text"}),
     ...(surface ? surface.attrs : {placeholder:site.prompt}),
     name:site.search.field,"aria-label":site.search.label
@@ -141,8 +145,13 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     }
   }
   if (site.id === "uber") inputMarkup = `<div class="css-ldbowJ"><div><label class="css-hGwzUd" for="rv-pudo-select-drop0"><p class="css-bCQvnA">Dropoff location</p></label><div><div data-testid="pudo-select-v2" class="css-gpyJyz">${inputMarkup}</div></div></div></div>`
-  const suggestions = surface?.attrs["aria-controls"]
-  if (suggestions) inputMarkup += `<div id="${esc(suggestions)}" role="listbox" hidden></div>`
+  if (suggestions) {
+    const options = records(site,s).slice(0,24).map((row,i) => {
+      const words = [row.title,row.author,row.body.slice(0,160)].join(" ")
+      return `<div id="suggestion-${i}" role="option" aria-selected="false" data-search="${esc(words)}">${esc(row.title)}</div>`
+    })
+    inputMarkup += `<div id="${esc(suggestions)}" data-suggestions="" role="listbox" aria-label="Suggestions" hidden>${options.join("")}</div>`
+  }
   const searchForm = form("search","Search",inputMarkup,"search")
   const search = site.id === "youtube"
     ? `<ytd-masthead role="banner"><yt-searchbox role="search" class="ytSearchboxComponentHost ytSearchboxComponentDesktop ytd-masthead ytSearchboxComponentHostNoSuggestions"><div class="ytSearchboxComponentInputWrapper"><div class="ytSearchboxComponentInputContainer"><div class="ytSearchboxComponentInputBox">${searchForm}</div></div></div></yt-searchbox></ytd-masthead>`
@@ -194,33 +203,19 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
 
   // spec/index.md, "Story: Exchange messages"
+  const chat = conversations(site,s,{esc,form,button})
   function listMail(rows: Item[]) {
-    if (site.id === "gmail") return `<section class="mailbox" aria-label="Message list">
-      <div class="mailbar">${rows.length} messages</div>
-      <div class="scroll"><table class="F cf zt" role="grid" id="results" aria-label="Messages"><tbody>
-      ${rows.map(r => {
-        const read = !!latest(s,r.id,"readMessage")
-        const star = has("star",r.id)
-        const from = r.author.toLowerCase().replaceAll(" ",".") + "@example.test"
-        return `<tr class="zA ${read ? "yO" : "zE"}" role="row" data-thread-id="${esc(r.id)}">
-          <td class="apU" role="gridcell"><span aria-label="${star ? "Starred" : "Not starred"}">${star ? "★" : "☆"}</span></td>
-          <td class="yX xY" role="gridcell"><div class="yW"><span class="bA4" email="${esc(from)}">${esc(r.author)}</span></div></td>
-          <td class="xY a4W" role="gridcell"><div class="xS"><div class="xT"><div class="y6">${button("readMessage",r.title,r.id)}<span class="y2"> – ${esc(r.body)}</span></div></div></div></td>
-          <td class="xW" role="gridcell">${read ? "Read" : "Unread"}${latest(s,r.id,"archive") ? " · Archived" : ""}</td>
-        </tr>`
-      }).join("")}</tbody></table></div>${rows.length ? "" : empty}</section>`
+    if (site.id === "gmail") return chat.mailbox(rows,empty)
     return `<div class="scroll"><table id="results"><thead><tr><th>From</th><th>Subject</th><th>State</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${esc(r.author)}</td><td>${button("readMessage",r.title,r.id)}</td><td>${has("star",r.id) ? "★ " : ""}${latest(s,r.id,"readMessage") ? "Read" : "Unread"}${has("archive",r.id) ? " · Archived" : ""}</td></tr>`).join("")}</tbody></table></div>${rows.length ? "" : empty}`
   }
   function messages() {
-    const outbound = s.history.filter(e => e.kind === "writeMessage").reverse()
-    return `<h2>${site.id === "gmail" ? "All mail" : "Messages"}</h2>${listMail(site.messages)}
-      <h2>Sent</h2>${outbound.map(e => `<article><strong>To ${esc(e.target)}</strong><h3>${esc(e.detail)}</h3><p>${esc(e.text)}</p></article>`).join("") || "<p>No sent messages.</p>"}`
+    return `<h2>${site.id === "gmail" ? "All mail" : "Messages"}</h2>${listMail(site.messages)}${chat.direct()}${chat.sent()}`
   }
   function thread() {
     const row = byId(site.messages, s.selected)
     const replies = s.history.filter(e => e.kind === "reply" && e.target === row.id)
-    return `<article><h2>${esc(row.title)}</h2>${stamp(row)}<p>${esc(row.body)}</p>
+    return `<article><h2>${esc(row.title)}</h2>${stamp(row)}${chat.threadBody(row)}
       <div class="tools">${site.id === "gmail" ? button("selectItem","View message details",row.id) : ""}${toggle(row,"star","Star","Unstar")}${has("archive",row.id) ? "Archived" : button("archive","Archive",row.id)}</div>
       ${replies.map(e => `<blockquote><strong>You</strong><p>${esc(e.text)}</p></blockquote>`).join("")}
       ${form("reply","Reply",textArea("Your reply"),"stack")}</article>`
@@ -228,15 +223,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   function compose() {
     const author = pick(s.selected)?.author ?? site.messages.find(r => r.id === s.selected)?.author
     const options = recipients(site).sort((a,b) => Number(b === author) - Number(a === author))
-    if (site.id === "gmail") {
-      const address = `<label>To<input type="text" id="composeTo" data-testid="compose-to" aria-label="To recipients" list="recipients" name="item" required autocomplete="off" value="${esc(options[0])}"></label>
-        <datalist id="recipients">${options.map(option => `<option value="${esc(option)}"></option>`).join("")}</datalist>`
-      const editor = `<input name="subjectbox" id="composeSubject" data-testid="compose-subject" placeholder="Subject" aria-label="Subject" maxlength="160" required>
-        <div id="composeBody" data-testid="compose-body" role="textbox" contenteditable="true" aria-label="Message Body" aria-multiline="true"></div>${hidden("text","")}`
-      return `<article class="compose" role="dialog" aria-label="New Message"><h2>New Message</h2>
-        ${form("writeMessage","Send",address + editor,"stack")}
-        <p class="note">Choose a recipient from this simulation.</p>${form("messages","Discard draft")}</article>`
-    }
+    if (site.id === "gmail") return chat.draft(options)
     return `<article><h2>New message</h2>${form("writeMessage","Send",select("To","item",options) + input("Subject","detail") + textArea("Message"),"stack")}</article>`
   }
 
@@ -364,7 +351,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     return ""
   }
   function feed() {
-    const composer = form("post",site.id === "craigslist" ? "Post listing" : "Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
+    const composer = site.id === "x"
+      ? form("post","Post",input("Title","detail","text","",false) + textArea("New post"),"stack panel").replace("<form ",'<form aria-label="Compose post" ')
+      : form("post",site.id === "craigslist" ? "Post listing" : "Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
     return `<h2>${site.heading}</h2>${site.id === "chase" ? `<p>Available demo balance · ${money(balance(s))}</p>` : ""}

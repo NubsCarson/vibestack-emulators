@@ -1,6 +1,6 @@
 import { sites, type Item } from "./catalog.ts"
 import type { Session } from "../gen/index.ts"
-import { byId, dnsRecords, latest, marked, records, results, Refusal, type Fields, type Workspaces } from "./workspace.ts"
+import { byId, dnsRecords, latest, mailAddress as address, mailFilter, mailLabels, records, results, Refusal, type Fields, type Workspaces } from "./workspace.ts"
 
 const googleMail = "/gmail/v1/users/me/messages"
 const calendar = "/calendar/v3/calendars/primary/events"
@@ -35,15 +35,10 @@ function dateTime(field: unknown) {
       !Number.isFinite(+stamp) || stamp.toISOString().slice(0,16) !== value.slice(0,16)) throw new Refusal("Use a valid UTC minute aligned date and time.")
   return stamp
 }
-const address = (author: string) => author.toLowerCase().replaceAll(" ",".") + "@example.test"
 const encode = (value: string) => Buffer.from(value).toString("base64url")
 function mail(s: Session, row: Item) {
-  const labelIds: string[] = []
-  if (!latest(s,row.id,"archive")) labelIds.push("INBOX")
-  if (!latest(s,row.id,"readMessage")) labelIds.push("UNREAD")
-  if (marked(s,row.id,"star")) labelIds.push("STARRED")
   return {
-    id:row.id, threadId:row.id, labelIds, snippet:row.body,
+    id:row.id, threadId:row.id, labelIds:mailLabels(s,row.id), snippet:row.body,
     payload:{ mimeType:"text/plain", headers:[{name:"From",value:address(row.author)},{name:"Subject",value:row.title}],
       body:{ size:Buffer.byteLength(row.body),data:encode(row.body) } }
   }
@@ -111,8 +106,11 @@ export function providerRoute(url: URL, method: string, run: string, work: Works
   if (site.id === "gmail") {
     if (method === "GET" && !tail) {
       const ids = url.searchParams.getAll("labelIds")
-      const list = mailbox(s,rows).filter(m => ids.every(id => m.labelIds.includes(id)))
-        .filter(m => !query("q") || [m.snippet,...m.payload.headers.map(h => h.value)].join(" ").toLowerCase().includes(query("q").toLowerCase()))
+      const matches = mailFilter(query("q"))
+      const list = mailbox(s,rows).filter(m => ids.every(id => m.labelIds.includes(id))).filter(m => {
+        const headers = new Map(m.payload.headers.map(h => [h.name,h.value]))
+        return matches({from:headers.get("From")!,to:headers.get("To"),subject:headers.get("Subject")!,text:m.snippet,labels:m.labelIds})
+      })
       const messages = list.map(({ id,threadId }) => ({id,threadId}))
       return ok({ messages,resultSizeEstimate:messages.length })
     }

@@ -38,11 +38,49 @@ export function records(site: Site, state: Session): Item[] {
     .map(r => ({ ...r, body: latest(state, r.id, "editArticle")?.text ?? r.body }))
 }
 
+// spec/index.md, "Story: Find and select"
+export const mailAddress = (author: string) => author.toLowerCase().replaceAll(" ",".") + "@example.test"
+export const handle = (author: string) => author.toLowerCase().replaceAll(" ","_")
+
+export function mailLabels(s: Session, id: string) {
+  const labels: string[] = []
+  if (!latest(s,id,"archive")) labels.push("INBOX")
+  if (!latest(s,id,"readMessage")) labels.push("UNREAD")
+  if (marked(s,id,"star")) labels.push("STARRED")
+  return labels
+}
+
+type MailText = { from: string, to?: string, subject: string, text: string, labels: string[] }
+
+export function mailFilter(query: string) {
+  const terms = (query.toLowerCase().match(/(?:"[^"]*"|[^"\s])+/g) ?? []).map(term => term.replaceAll('"',""))
+  return ({from,to = "riley@example.test",subject,text,labels}: MailText) => {
+    const sender = from.toLowerCase()
+    const senderName = sender.split("@")[0].replaceAll("."," ")
+    const all = [sender,senderName,to,subject,text].join(" ").toLowerCase()
+    return terms.every(term => {
+      const [key,...rest] = term.split(":")
+      const value = rest.join(":")
+      if (value && key === "from") return sender.includes(value) || senderName.includes(value)
+      if (value && key === "to") return to.toLowerCase().includes(value)
+      if (value && key === "subject") return subject.toLowerCase().includes(value)
+      if (term === "is:read") return !labels.includes("UNREAD")
+      if (term === "in:archive") return !labels.includes("INBOX") && !labels.includes("SENT")
+      if (term === "in:all") return true
+      if (value && ["is","in","label"].includes(key)) return labels.includes(value.toUpperCase())
+      return all.includes(term)
+    })
+  }
+}
+
 export function results(site: Site, state: Session) {
   const terms = state.query.toLowerCase().split(/\s+/)
+  const mail = site.id === "gmail" ? mailFilter(state.query) : undefined
   return records(site, state).filter(r => {
     if (site.id === "gmail" && !state.query && latest(state, r.id, "archive")) return false
-    const text = [r.title, r.body, r.author, ...state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)].join(" ").toLowerCase()
+    const detail = state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)
+    if (mail) return mail({from:mailAddress(r.author),subject:r.title,text:[r.body,...detail].join(" "),labels:mailLabels(state,r.id)})
+    const text = [r.title, r.body, r.author, ...detail].join(" ").toLowerCase()
     return terms.every(term => text.includes(term))
   })
 }
@@ -73,6 +111,18 @@ export function byId(items: Item[], id: string) {
 export const recipients = (site: Site) => [...new Set([...site.messages, ...site.items]
   .filter(r => site.messages.includes(r) || site.actions.includes("profile") || site.id === "craigslist")
   .map(r => r.author))]
+
+// spec/index.md, "Story: Exchange messages"
+function recipient(site: Site, value: string) {
+  const names = recipients(site)
+  const key = need(value,"a local recipient").toLowerCase()
+  if (site.id === "gmail") return names.find(name => mailAddress(name) === key) ?? choice(value,names)
+  if (site.id === "linkedin" || site.id === "x") {
+    const alias = key.replace(/^@/,"").replaceAll("-","_")
+    return names.find(name => handle(name) === alias) ?? choice(value,names)
+  }
+  return choice(value,names)
+}
 
 // spec/index.md, "Story: Review and confirm"
 export const basket = (site: Site, s: Session) => s.cart.map(id => byId(site.items, id))
@@ -173,7 +223,7 @@ function decode(site: Site, s: Session, f: Fields): Event {
     }
     case "readMessage": return { type, refId: byId(site.messages, f.item).id }
     case "reply": return { type, text: need(f.text, "a reply") }
-    case "writeMessage": return { type, refId: choice(f.item, recipients(site)), text: need(f.text, "a message"), detail: f.detail?.trim() ?? "" }
+    case "writeMessage": return { type, refId: recipient(site,f.item), text: need(f.text, "a message"), detail: f.detail?.trim() ?? "" }
     case "review": return { type, text: JSON.stringify(prepare(site, s, f)), grocery: site.id === "instacart" }
     default: return interaction(site, s, f)
   }

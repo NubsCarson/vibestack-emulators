@@ -1,0 +1,193 @@
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest"
+import puppeteer, { type Browser, type Page } from "puppeteer-core"
+import { startTwins } from "../src/server.ts"
+
+let server: Awaited<ReturnType<typeof startTwins>>
+let browser: Browser
+let page: Page
+let site: string
+let scope: string
+const errors: string[] = []
+
+beforeAll(async () => {
+  server = await startTwins({port:0})
+  browser = await puppeteer.launch(process.env.CHROME ? { executablePath:process.env.CHROME } : { channel:"chrome" })
+},120000)
+afterAll(async () => {
+  await browser?.close()
+  await server?.close()
+},60000)
+beforeEach(async () => {
+  errors.length = 0
+  scope = "?run=" + crypto.randomUUID()
+  page = await browser.newPage()
+  page.on("pageerror",error => errors.push(String(error)))
+  await page.setRequestInterception(true)
+  page.on("request",request => {
+    const url = new URL(request.url())
+    if (url.origin === server.origin || url.protocol === "data:" && request.resourceType() === "image") return request.continue()
+    errors.push(url.origin)
+    return request.abort()
+  })
+},60000)
+afterEach(async () => {
+  await page.close()
+  expect(errors).toEqual([])
+},60000)
+
+async function get(path: string) {
+  const response = await fetch(server.origin + path + scope)
+  expect(response.status).toBe(200)
+  return response.json() as Promise<unknown>
+}
+const state = () => get("/api/" + site + "/state")
+const gmail = "/gmail/v1/users/me/messages"
+async function queryMail(query: string) {
+  const response = await fetch(server.origin + gmail + scope + "&q=" + encodeURIComponent(query))
+  expect(response.status).toBe(200)
+  return response.json() as Promise<unknown>
+}
+async function navigate(submit: () => Promise<unknown>, status = 200) {
+  const [response] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), submit()])
+  expect(response?.status()).toBe(status)
+  expect(page.url()).toBe(server.origin + "/sites/" + site + "/" + scope)
+}
+async function button(name: string, action: string, selector = "*") {
+  const story = action === "search" ? "Find and select"
+    : ["signIn","verify"].includes(action) ? "Enter a simulation"
+    : ["star","unstar","post"].includes(action) ? "Participate on a site" : "Exchange messages"
+  const node = await page.$(`::-p-aria([role="button"][name="${name}"])`)
+  if (!node) throw new Error("Missing " + name)
+  expect(await node.evaluate((el,selector) => [el.matches(selector),el.getAttribute("data-story"),
+    el.getAttribute("data-quint"),el.getAttribute("data-action")], selector))
+    .toEqual([true,`spec/index.md, "Story: ${story}"`,story === "Participate on a site" ? "participate" : action,action])
+  return node
+}
+async function activate(name: string, action: string, selector = "*", status = 200) {
+  const control = await button(name,action,selector)
+  await navigate(() => control.click(),status)
+}
+// spec/index.md, "Story: Enter a simulation"
+async function open(id: string) {
+  site = id
+  await page.goto(server.origin + "/sites/" + site + "/" + scope)
+  await activate("Sign in","signIn")
+  await activate("Verify","verify")
+  expect(await page.$("input[type=password],input[autocomplete=one-time-code]")).toBeNull()
+}
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Participate on a site"
+test("Billworld inbox filters, reads and stars the same thread in Chromium and the Gmail API", async () => {
+  await open("gmail")
+  const query = 'from:sam.rivera@example.test subject:"Revised itinerary" is:unread'
+  const search = async (text: string) => {
+    await button("Search","search")
+    await page.locator("#searchInput[data-testid=search-input]").fill(text)
+    await page.focus("#searchInput")
+    await navigate(() => page.keyboard.press("Enter"))
+    expect(await state()).toMatchObject({query:text})
+  }
+  await search(query)
+  expect(await page.$$(".email-item")).toHaveLength(1)
+  expect(await queryMail(query)).toMatchObject({messages:[{id:"m2"}]})
+  await button("Revised itinerary","readMessage","[data-testid=email-item-2] .email-content button")
+  await navigate(() => page.click("[data-testid=email-item-2] .email-content"))
+  expect(await page.$eval("[data-testid=message-body-2]",el => el.textContent)).toContain("garden room")
+  expect(await queryMail(query)).toMatchObject({messages:[]})
+  await page.locator("textarea[name=text]").fill("I will be there.")
+  await activate("Reply","reply","[data-testid=reply-btn]")
+  expect(await queryMail("in:sent to:sam.rivera@example.test subject:itinerary")).toMatchObject({resultSizeEstimate:1})
+  await activate("Inbox","search")
+  await activate("Star Revised itinerary","star","button[data-testid=email-star-2]")
+  await page.reload()
+  expect(await page.$("[data-testid=email-star-2].starred[aria-pressed=true]")).toBeTruthy()
+  await search("is:starred is:read")
+  expect(await queryMail("is:starred is:read")).toMatchObject({messages:[{id:"m2"}]})
+  await activate("Unstar Revised itinerary","unstar","button[data-testid=email-star-2]")
+  expect(await page.$$(".email-item")).toHaveLength(0)
+  expect(await queryMail("is:starred")).toMatchObject({messages:[]})
+},120000)
+
+// spec/index.md, "Story: Exchange messages"
+test("Gmail accepts only local recipient chips and reports the persisted Network thread ID", async () => {
+  await open("gmail")
+  await activate("Compose","compose",'[gh=cm][data-testid=compose-btn]')
+  const to = '[role=dialog] [aria-label="To recipients"]'
+  const body = '[role=dialog] [aria-label="Message Body"][contenteditable=true]'
+  await page.locator(to).fill("unknown@example.test")
+  await page.locator("[name=subjectbox]").fill("Not sent")
+  await page.locator(body).fill("No delivery")
+  expect(await page.$("[data-hovercard-id]")).toBeNull()
+  await activate("Send (Ctrl-Enter)","writeMessage","[data-testid=compose-send]",400)
+  expect(await state()).toMatchObject({history:[]})
+  expect(await page.$("[data-ntwrk-sent-toast]")).toBeNull()
+  await page.locator(to).fill("Maya Chen")
+  await page.focus(to)
+  await page.keyboard.press("Enter")
+  expect(await page.$('[data-hovercard-id="maya.chen@example.test"]')).toBeTruthy()
+  await page.click('button[aria-label="Remove maya.chen@example.test"]')
+  expect(await page.$("[data-hovercard-id]")).toBeNull()
+  await page.locator(to).fill("sam.rivera@example.test")
+  await page.focus(to)
+  await page.keyboard.press("Tab")
+  expect(await page.$('[data-hovercard-id="sam.rivera@example.test"]')).toBeTruthy()
+  await page.locator("[name=subjectbox]").fill("Garden")
+  await page.locator(body).fill("Local note")
+  await button("Send (Ctrl-Enter)","writeMessage")
+  await page.focus(body)
+  await page.keyboard.down("Control")
+  await navigate(() => page.keyboard.press("Enter"))
+  await page.keyboard.up("Control")
+  const id = await page.$eval('[role=alert][data-ntwrk-sent-toast="1"]',el => el.getAttribute("data-ntwrk-thread-id"))
+  expect(id).toBe("sent-0")
+  expect(await get(gmail + "/" + id)).toMatchObject({threadId:id,snippet:"Local note",payload:{headers:expect.arrayContaining([{name:"To",value:"sam.rivera@example.test"}])}})
+  await page.reload()
+  expect(await state()).toMatchObject({history:[{target:"Sam Rivera",text:"Local note",detail:"Garden"}]})
+},120000)
+
+// spec/index.md, "Story: Exchange messages"
+test.each([["linkedin","Send Message","Compose message"],["x","Send DM","Send DM"]])("The Network can address local %s handles", async (id,send,label) => {
+  await open(id)
+  await activate("Messages","messages")
+  const form = `form[aria-label="${label}"]`
+  const compose = async (name: string,status: number) => {
+    await page.locator(form + " input[name=toHandle]").fill(name)
+    await page.locator(form + " textarea[name=text]").fill("Garden meeting")
+    await activate(send,"writeMessage",form + " button",status)
+  }
+  await compose("unknown_handle",400)
+  expect(await state()).toMatchObject({history:[]})
+  await compose(id === "x" ? "@maya_chen" : "maya-chen",200)
+  await page.reload()
+  expect(await page.$eval("article[data-dm-id]",el => el.textContent)).toContain("Garden meeting")
+  const sent = {history:[{kind:"writeMessage",target:"Maya Chen",text:"Garden meeting",detail:""}]}
+  expect(await state()).toMatchObject(sent)
+  const submit = (fields: Record<string,string>) => fetch(page.url(),{
+    method:"POST",redirect:"error",body:new URLSearchParams({operation:"writeMessage",toHandle:"maya_chen",text:"No second send",...fields})
+  })
+  expect((await submit({item:"Sam Rivera"})).status).toBe(400)
+  expect((await submit({operation:"selectItem"})).status).toBe(400)
+  expect((await fetch(server.origin + "/api/policy" + scope,{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({readOnlySites:[site]})
+  })).status).toBe(200)
+  await page.reload()
+  expect(await page.$("input[name=toHandle],[data-action=writeMessage]")).toBeNull()
+  expect((await submit({})).status).toBe(403)
+  expect(await state()).toMatchObject(sent)
+},120000)
+
+// spec/index.md, "Story: Participate on a site"
+test("X accepts The Network's text-only posts and still requires a body", async () => {
+  await open("x")
+  const form = 'form[aria-label="Compose post"]'
+  expect(await page.$eval(form,el => (el as HTMLFormElement).checkValidity())).toBe(false)
+  const text = "Meeting local builders this weekend."
+  await page.locator(form + " textarea[name=text]").fill(text)
+  expect(await page.$eval(form,el => (el as HTMLFormElement).checkValidity())).toBe(true)
+  await activate("Post","post",form + " button")
+  await page.reload()
+  expect(await page.$eval("#results",el => el.textContent)).toContain(text)
+  expect(await state()).toMatchObject({history:[{kind:"post",text,detail:""}]})
+},120000)

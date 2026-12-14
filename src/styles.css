@@ -374,3 +374,12 @@ blockquote { margin:1rem 0; padding:.7rem 1rem; border-inline-start:3px solid va
 .guide li { margin:.4rem 0; }
 .guide .verbs { display:flex; flex-wrap:wrap; gap:.4rem; }
 .guide .verbs code { color:#234386; background:#edf3ff; padding:.2rem .5rem; border-radius:.4rem; }
+
+.search:has([data-suggestions]) { position:relative; }
+form.search [data-suggestions][hidden],form.search [data-suggestions] [role=option][hidden] { display:none; }
+form.search [data-suggestions]:not([hidden]) { display:block; position:absolute; z-index:4; top:100%; inset-inline:0; padding:6px 0; border-radius:14px; background:white; color:#15191e; box-shadow:0 5px 16px #11223335; max-height:17rem; overflow:auto; }
+form.search [data-suggestions] [role=option]:not([hidden]) { display:block; cursor:pointer; padding:10px 18px; text-align:left; font:15px/21px Arial,sans-serif; overflow-wrap:anywhere; }
+form.search [data-suggestions] [aria-selected=true],form.search [data-suggestions] [role=option]:hover { background:#edf1f5; }
+:is(.spotify,.x) form.search [data-suggestions]:not([hidden]) { background:#171819; color:#f4f5f8; box-shadow:0 4px 13px #aabbcc45; }
+:is(.spotify,.x) form.search [data-suggestions] :is([aria-selected=true],[role=option]:hover) { background:#36393c; }
+.youtube form.search [data-suggestions] [role=option]:not([hidden]) { font-weight:600; border-radius:8px; }
