@@ -76,6 +76,13 @@ const artwork: Record<string,string> = {
     +sequence(5,i => rect(168+i*31,214,14,48,0,"#de6254"))+group("translate(140 164) scale(.32)",apple)),
   club:frame("#f0cd87","#477c59",flowers), movie:cover("#342e67","#214b65","#ffeca6",true),
   moon:cover("#161d41","#36436e","#ffe6ae",true), summer:record("#f28b5f","#ebcf74","#277883"),blue:record("#123f74","#48b9ba","#607ce1"),
+  meteor:frame("#091933","#4c4273",stars+sequence(6,i => stroke(i%2 ? "#a3d5ee" : "#f5f6f5",i%2 ? 1.4 : 2.5,`M${145+i*53} ${45+i%3*62}l-${28+i*9} ${19+i*6}`))
+    + path("#071327","M0 219 108 201 151 243 221 189 314 230 377 196 480 222V300H0Z")),
+  aurora:frame("#041027","#094963",stars+sequence(86,i => stroke("#5ef4aa31",6,
+    `M${i*6} ${65+22*Math.sin(i*.2)}l-10 ${115+18*Math.cos(i*.37)}`))
+    + path("#061328","M0 193 137 224 191 183 248 219 305 193 377 221 480 173V300H0Z")),
+  lunar:frame("#211d33","#494563",stars+circle(240,150,108,"#ddd9ce")
+    + circle(282,145,99,"#302e44")+sequence(8,i=>circle(163+i*13,140+75*Math.cos(1.3+i*.15),3+i%4*2,"#a4a3a021"))),
   solar:frame("#081429","#392c57",stars+circle(103,150,82,"#ffbe4d")
     +sequence(7,i => circle(204+37*i,150,5+[0,3,2,1,11,9,4][i],["#f1b98b","#83e1ee","#dc6445","#e49b56"][i%4]))),
   sky:frame("#07112d","#9c8faf",stars+circle(222,87,16,"#ffe59430")+circle(222,87,5,"#fff8ac")

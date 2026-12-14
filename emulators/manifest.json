@@ -60,6 +60,9 @@
         "src/media/solar.webm",
         "src/media/sky.webm",
         "src/media/eclipse.webm",
+        "src/media/meteor.webm",
+        "src/media/aurora.webm",
+        "src/media/lunar.webm",
         "src/media/moon.ogg",
         "src/media/summer.ogg",
         "src/media/blue.ogg",
@@ -116,7 +119,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "13256b370195cc4d984f710a3e84fc769b9c474503ff27d1db99cc0d31917311"
+      "contractHash": "199301f71359be8272172e43ff4b9b5f710e09bf9fc5d9867f755a2182608034"
     },
     {
       "service": "google",

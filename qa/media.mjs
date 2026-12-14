@@ -85,6 +85,45 @@ function *frames(scene) {
         const near = 188+10*Math.sin(x*.04)+6*Math.cos(x*.02)
         for (let y=far; y<height; y++) pixel(x,y,y > near ? [7,15,36] : [32,44,81])
       }
+    } else if (scene === "meteor") {
+      for (let n=0; n<14; n++) {
+        const t = (i + 41*n) % 108
+        if (t >= 38) continue
+        const head = 375 - (n*169)%310
+        for (let k=0; k<24; k++) {
+          const f = Math.sin(t*Math.PI/38)*(1-k/24)**2
+          dot(head - t*4.3 + k*2,(n*73)%108 + t*3.15 - k*1.47,1.4,[158,213,255],f)
+        }
+        dot(head-t*4.3,(n*73)%108+t*3.15,2.4,[247,246,239],Math.sin(t*Math.PI/38))
+      }
+      for (let x=0; x<width; x++) {
+        for (let y=168+9*Math.sin(x*.036)+3*Math.cos(x*.11); y<height; y++) pixel(x,y,[4,9,20])
+      }
+    } else if (scene === "aurora") {
+      for (let x=0; x<width; x++) {
+        const a = x*.033
+        const y = 97+18*Math.sin(phase+a)+9*Math.sin(a*2.3-phase*2)
+        const scale = .74+.13*Math.sin(x*.67)+.13*Math.sin(x*.27+phase)
+        for (let j=-14; j<92; j++) {
+          const alpha = scale * (j<0 ? Math.exp(j/6) : Math.exp(-j/25))
+          pixel(x,y-j,[61+Math.max(0,j),241,157+j],Math.min(.85,alpha))
+          pixel(x,y*.72-j*.7,[135,88,230],alpha*.54)
+        }
+        for (let j=159+15*Math.sin(x*.04)+4*Math.cos(x*.1); j<height; j++) pixel(x,j,[9,18,37])
+      }
+    } else if (scene === "lunar") {
+      const radius = 79
+      for (let y=-radius; y<=radius; y++) {
+        for (let x=-radius; x<=radius; x++) {
+          const square = radius**2-x*x-y*y
+          if (square < 0) continue
+          const z = Math.sqrt(square)
+          const light = Math.max(0,(x*Math.sin(phase)+z*Math.cos(phase))/radius)
+          const texture = .89+.07*Math.sin(x*.07)*Math.cos(y*.14)+.04*Math.cos(x*.76+y*.38)
+          const level = (.09+.91*light**.55)*texture
+          pixel(192+x,108+y,[234*level,233*level,224*level+8])
+        }
+      }
     } else {
       for (let r=76; r>34; r-=2) dot(192,108,r,[255,180,75],.025)
       dot(192,108,35,sun)
@@ -95,7 +134,9 @@ function *frames(scene) {
     yield image
   }
 }
-for (const name of ["solar","sky","eclipse"]) {
+const picks = process.argv.slice(2)
+const selected = name => !picks.length || picks.includes(name)
+for (const name of ["solar","sky","eclipse","aurora","lunar","meteor"].filter(selected)) {
   await encode(["-f","rawvideo","-pixel_format","rgb24","-video_size",width+"x"+height,"-framerate",String(fps)],
     ["-an","-pix_fmt","yuv420p","-c:v","libvpx","-deadline","realtime","-cpu-used","8","-b:v","190k"],name+".webm",frames(name))
 }
@@ -118,4 +159,4 @@ for (const [title,notes] of Object.entries({
   moon:[52,59,64,66,67,66,62,59,55,62,67,71,69,67,62,59],
   summer:[60,64,69,72,71,69,64,67,65,69,72,76,74,72,67,64],
   blue:[55,58,62,65,67,65,64,62,60,63,67,70,68,65,62,58]
-})) await encode(["-f","f32le","-ar","24000","-ac","1"],["-c:a","libopus","-b:a","32k"],title+".ogg",[melody(notes)])
+})) if (selected(title)) await encode(["-f","f32le","-ar","24000","-ac","1"],["-c:a","libopus","-b:a","32k"],title+".ogg",[melody(notes)])

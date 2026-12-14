@@ -223,7 +223,7 @@ test("provider requests and browser forms operate on the same scoped data",async
 },60000)
 
 test("all local previews support byte ranges and refuse writes",async () => {
-  for (const file of ["moon.ogg","summer.ogg","blue.ogg","solar.webm","sky.webm","eclipse.webm"]) {
+  for (const file of ["moon.ogg","summer.ogg","blue.ogg","solar.webm","sky.webm","eclipse.webm","aurora.webm","lunar.webm","meteor.webm"]) {
     const url = server.origin + "/media/" + file
     const head = await fetch(url,{method:"HEAD"})
     const size = Number(head.headers.get("Content-Length"))

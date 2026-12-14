@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { Refusal } from "./workspace.ts"
 
-const files = ["moon.ogg","summer.ogg","blue.ogg","solar.webm","sky.webm","eclipse.webm"]
+const files = ["moon.ogg","summer.ogg","blue.ogg","solar.webm","sky.webm","eclipse.webm","meteor.webm","aurora.webm","lunar.webm"]
 const media = new Map(files.map(name => [
   "/media/" + name,readFileSync(new URL("./media/" + name,import.meta.url))
 ]))

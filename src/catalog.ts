@@ -56,7 +56,10 @@ export const sites: Site[] = [
   site("tiktok", "TikTok", "Social", "For You", "Search videos and creators", `${social} ${media}`, [
     row("sky", "Night sky in 15 seconds", "Maya Chen", "A quick guide to finding the North Star. #stargazing #Education"),
     row("eclipse", "A passing eclipse", "Sam Rivera", "Watch the solar corona emerge at totality. #eclipse · Daily Life"),
-    row("solar", "Eight planets in motion", "Alex Morgan", "One trip through the solar system. #space")
+    row("solar", "Eight planets in motion", "Alex Morgan", "One trip through the solar system. #space"),
+    row("aurora", "The northern lights", "Sam Rivera", "A green curtain above the ridge. #Nature"),
+    row("lunar", "A month on the Moon", "Alex Morgan", "From new to full in seconds. #Science"),
+    row("meteor", "Perseid meteor shower", "Maya Chen", "Shooting stars over Lantern Observatory. #Nature")
   ]),
   site("instagram", "Instagram", "Social", "Home", "Search people and posts", social, [
     row("sunrise", "Sunrise over the bay", "Maya Chen", "First light on the trail. #outdoors"),
@@ -76,7 +79,10 @@ export const sites: Site[] = [
   site("youtube", "YouTube", "Media", "Recommended", "Search", `profile follow unfollow post comment like unlike save unsave ${media}`, [
     row("solar", "Tour of the Solar System", "Maya Chen", "Eight planets and a very bright star. Science for beginners."),
     row("sky", "Finding the North Star", "Sam Rivera", "A clear winter night in the mountains."),
-    row("eclipse", "The Moon crosses the Sun", "Alex Morgan", "How to recognize a total eclipse.")
+    row("eclipse", "The Moon crosses the Sun", "Alex Morgan", "How to recognize a total eclipse."),
+    row("aurora", "What makes an aurora?", "Sam Rivera", "Northern lights beyond the summit."),
+    row("lunar", "Phases of the Moon", "Alex Morgan", "One lunar month, from crescent to crescent."),
+    row("meteor", "How to watch the Perseids", "Maya Chen", "Follow a meteor shower over Lantern Observatory.")
   ]),
   site("spotify", "Spotify", "Media", "Made for you", "What do you want to play?", `profile follow unfollow save unsave playlist ${media}`, [
     row("moon", "Moonlit Avenue", "Maya Chen", "Night Train · 3:15"),
