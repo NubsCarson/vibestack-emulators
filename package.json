@@ -5,7 +5,12 @@
     "accept": "spec accept",
     "new": "spec new",
     "studio": "spec studio",
-    "postinstall": "vibestack link"
+    "postinstall": "vibestack link && spec gen",
+    "start": "node src/cli.ts",
+    "test": "vitest run",
+    "lint": "tsc --noEmit && eslint src test qa --max-warnings 0",
+    "twins": "node qa/consumer.mjs",
+    "test:browser": "vitest run test/browser.test.ts"
   },
   "packageManager": "pnpm@10.24.0",
   "engines": {
@@ -17,9 +22,12 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
     "puppeteer-core": "^26.1.0",
     "typescript": "6.0.3",
-    "vibestack": "https://github.com/SlopDotCash/vibestack/releases/download/v0.4.7/vibestack-0.4.7.tgz",
+    "typescript-eslint": "^8.75.0",
+    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz",
     "vitest": "5.1.0"
-  }
+  },
+  "private": true
 }
