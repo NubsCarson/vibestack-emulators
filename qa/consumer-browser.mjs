@@ -32,7 +32,7 @@ async function journey(page, site, origin, run) {
   await checkState(site, run, "guest");
   await submit(page, "Sign in", "signIn", "Enter a simulation");
   await checkState(site, run, "challenge");
-  await submit(page, "Verify", "verify", "Enter a simulation");
+  await submit(page, "Approve", "verify", "Enter a simulation");
   await checkState(site, run, "active");
   // spec/index.md, "Story: Find and select"
   const query = "local QA";

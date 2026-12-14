@@ -46,7 +46,7 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     }
     await page.goto(root)
     await submit("Sign in","signIn")
-    await submit("Verify","verify")
+    await submit("Approve","verify")
     await layout(1280)
     expect(await page.$eval('form[role=search] .v7y8KylpRn9udNgOgj0r input[data-testid="search-input"]',
       el => [el.getAttribute("aria-label"),el.getBoundingClientRect().width,el.getBoundingClientRect().height])).toEqual(["What do you want to play?",474,48])

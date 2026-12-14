@@ -15,14 +15,12 @@ import { conversations } from "./conversations.ts"
 import { productivity, productivitySearch } from "./productivity.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
+import { esc, icon, tip, glyph, iconLink, iconize, withIcon, type IconName } from "./ui.ts"
+export { esc, icon, tip, glyph, iconLink, iconize, withIcon, type IconName } from "./ui.ts"
 
 const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
   .map(markup => [markup.match(/data-quint="([^"]+)"/)![1], markup]))
 
-export function esc(value: string) {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;").replaceAll("'", "&#39;")
-}
 const attrs = (fields: Record<string,string>) => Object.entries(fields)
   .map(([key,value]) => `${key}="${esc(value)}"`).join(" ")
 const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${esc(value)}">`
@@ -32,42 +30,23 @@ const input = (label: string, name: string, type = "text", value = "", required 
   `<label>${label}<input name="${name}" type="${type}"${required ? " required" : ""} maxlength="160" value="${esc(value)}"></label>`
 const textArea = (label: string, text = "") => `<label>${label}<textarea name="text" required maxlength="1500" rows="3">${esc(text)}</textarea></label>`
 const actionId = (item: string) => hidden("item", item)
-export const documentPage = (title: string, run: string, content: string, id = "directory") =>
+export const documentPage = (title: string, run: string, content: string, id = "directory", task = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
-  <body class="${id}"><header class="bar"><a href="/?run=${run}"><b>V</b> Vibestack</a><strong>Local simulation</strong><span>Synthetic data only · Nothing leaves this workspace</span><code>${run}</code></header>${content}</body></html>`
+  <body class="${id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this workspace">${icon("shield")}Local simulation</strong><code${tip("Run " + run)}>${run}</code>${task}</header>${content}</body></html>`
+
+const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
 // spec/index.md, "Story: Enter a simulation"
 export function directory(run: string, available = sites) {
-  const teaser: Record<string,string> = {
-    craigslist:"Find a listing, contact a seller or post an ad.",
-    linkedin:"Search the feed, connect and message a colleague.",
-    x:"Explore posts, follow people and join a thread.",
-    tiktok:"Play a short video and leave a comment.",
-    instagram:"Browse a photo grid, save a post and send a note.",
-    facebook:"Find friends and share an update.",
-    chase:"Review bills, schedule a payment and read secure mail.",
-    youtube:"Watch a video, comment or subscribe to a channel.",
-    spotify:"Find a track and add it to a playlist.",
-    instacart:"Shop groceries, pick a window and place an order.",
-    uber:"Choose a destination, compare rides and request a pickup.",
-    taskrabbit:"Compare taskers and book a time.",
-    wikipedia:"Find an article, edit the text or join the talk page.",
-    google:"Search a local index and save a result.",
-    cloudflare:"Inspect a zone and manage its DNS records.",
-    gmail:"Search mail, organize a thread and send a reply.",
-    gcal:"Find a meeting, respond or create a new event."
-  }
+  const tools = ([["/guide?run=" + run,"Setup and coverage","book"],["/references?run=" + run,"Public references","code"],
+    ["/registry?run=" + run,"API servers and sources","server"],["/api/tasks?run=" + run,"Agent tasks","target"],
+    ["/api/catalog?run=" + run,"JSON catalog","braces"],["/api/upstream","Source index JSON","list"],
+    ["/marks/index.json","Public sources and asset hashes","image"]] as const).map(([href,label,name]) => iconLink(href,label,name)).join("")
   return documentPage("Website directory", run, `<main>
-  <div class="welcome"><div><span class="eyebrow">Browser lab · ${sites.length} websites</span>
-  <h1>Choose a simulation</h1><p>Share a run across browsers and APIs, or give each agent its own name.</p></div>
-  <form class="run" action="/"><label>Run name<input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button></form></div>
-  <nav class="directory-tools" aria-label="Developer tools"><a href="/guide?run=${run}">Setup and coverage</a><a href="/references?run=${run}">Public references</a><a href="/registry?run=${run}">API servers and sources</a>
-    <a href="/api/tasks?run=${run}">Agent tasks</a><a href="/api/catalog?run=${run}">JSON catalog</a><a href="/api/upstream">Source index JSON</a></nav>
-  <nav class="cards" aria-label="Simulations">${available.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}">
-    <div class="tile-meta">${directoryMark(site.id)}<span>${site.category}</span></div><h2>${site.title} <span aria-hidden="true">→</span></h2><p>${site.readOnly ? "Search and read only." : teaser[site.id]}</p>
-    <small>${site.actions.length} actions</small></a>`).join("")}</nav>
-    <footer>Independent practice environments. The names and marks identify the services being simulated.
-      <a href="/marks/index.json">Public sources and asset hashes</a></footer></main>`)
+  <div class="welcome"><h1>Websites</h1><nav class="directory-tools" aria-label="Developer tools">${tools}</nav>
+  <form class="run" action="/"><input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"${tip("Run name")}><button class="icon-btn"${tip("Open run")}>${icon("arrow")}</button></form></div>
+  <nav class="cards" aria-label="Simulations">${available.map(site => `<a class="tile ${site.id} cat-${site.category.toLowerCase()}" href="${site.path}?run=${run}">
+    ${directoryMark(site.id)}<h2>${site.title}</h2><span class="tile-meta">${glyph(categories[site.category] ?? "globe",site.category)}${site.readOnly ? glyph("eye","Read-only") : ""}</span></a>`).join("")}</nav></main>`)
 }
 
 export function page(site: Site, run: string, w: Workspace, error = "") {
@@ -127,17 +106,22 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
   const button = (action: string, label: string, item: string) => form(action, label, actionId(item))
   const mission = taskFor(site, run, s)
-  const completed = site.readOnly ? "✓ Research complete" : "✓ Task completed"
-  const exercise = `<details class="mission"><summary>${mission.completed ? completed : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
-  const flash = error ? `<p role="alert">${esc(error)}</p>` : ""
+  const progress = mission.completed ? site.readOnly ? "Research complete" : "Task completed" : "Practice task"
+  const task = `<details class="mission${mission.completed ? " done" : ""}"><summary title="${esc(mission.instruction)}">${icon(mission.completed ? "check" : "target")}<span class="sr-only">${progress}</span></summary>
+    <p>${esc(mission.instruction)}${mission.requiresConfirmation ? glyph("lock","Ask for confirmation before committing the action.") : ""}</p></details>`
+  const flash = error ? `<p role="alert">${icon("alert")}${esc(error)}</p>` : ""
   const controls = s.phase === "Active" && (site.id === "facebook" && s.view === "profile" || ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber"].includes(site.id))
     ? '<script src="/controls.js" defer></script>' : ""
-  const shell = (body: string) => documentPage(site.title, run, `${controls}<main>${flash}${body}${exercise}</main>`, site.id)
-  const heading = `<span class="eyebrow">${site.category} simulation${site.readOnly ? " · Read-only research" : ""}</span><h1>${site.title}</h1>`
-  if (s.phase === "Guest") return shell(`<section class="login">${heading}<p>Practice with the demo account.</p><article><strong>Riley Park</strong><p>riley@example.test</p>${form("signIn","Sign in")}</article><p>No real password or personal details are needed.</p></section>`)
-  if (s.phase === "Challenge") return shell(`<section class="login">${heading}<h2>Two-step verification</h2><p>Choose the response from your simulated device.</p>
-    ${form("verify","Verify",`<fieldset><legend>Demo approval</legend><label><input type="radio" name="approved" value="true" checked> Approve sign-in</label><label><input type="radio" name="approved" value="false"> Deny sign-in</label></fieldset>`,"stack")}
-    ${form("signOut","Cancel")}</section>`)
+  const shell = (body: string) => documentPage(site.title, run, `${controls}<main>${flash}${body}</main>`, site.id, task)
+  const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only research") : ""}`
+  if (s.phase === "Guest") return shell(`<section class="login">${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>Riley Park</strong><small>riley@example.test</small></span></div>
+    ${withIcon(form("signIn","Sign in"),"Sign in","signIn")}</section>`)
+  if (s.phase === "Challenge") {
+    const decide = (approved: boolean, label: string, name: IconName) => withIcon(localControl("verify",label),label,name)
+      .replace('<button type="submit"',() => `<button type="submit" name="approved" value="${approved}"${approved ? "" : ' class="secondary"'}`)
+    return shell(`<section class="login challenge">${iconize(form("signOut","Cancel"),"Cancel","close")}${heading}<span class="device">${icon("phone")}</span><h2>Two-step verification</h2>
+    <form method="post" action="${url}" class="decide">${hidden("version",w.version)}${hidden("operation","verify")}${decide(false,"Deny","close")}${decide(true,"Approve","check")}</form></section>`)
+  }
 
   // spec/index.md, "Story: Find and select"
   const surface = surfaces[site.id]
@@ -175,7 +159,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       ? '<button type="button" class="search-button" aria-label="Search Cloudflare" data-focus="search" title="Search Cloudflare"><span class="search-placeholder">Search Cloudflare</span></button>' + searchForm : searchForm
   const home = form("search",site.id === "gmail" ? "Inbox" : "Home", hidden("q",""))
   const opener = site.id === "tiktok" ? '<button type="button" role="searchbox" aria-label="Search" data-e2e="nav-search" data-focus="search">Search</button>' : ""
-  const nav = `<nav aria-label="Workspace">${opener}${home}${form("messages",site.id === "gmail" ? "All mail" : "Messages")}${form("compose","Compose")}${form("signOut","Sign out")}${form("reset","Reset run")}</nav>`
+  const mailbox = site.id === "gmail" ? "All mail" : "Messages"
+  const nav = `<nav aria-label="Workspace">${opener}${iconize(home,site.id === "gmail" ? "Inbox" : "Home",site.id === "gmail" ? "inbox" : "home")}${iconize(form("messages",mailbox),mailbox,"messages")}
+    ${iconize(form("compose","Compose"),"Compose","compose")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}${iconize(form("reset","Reset run"),"Reset run","reset")}</nav>`
   const portal = site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
   const landing = !s.query && s.view === "home"
@@ -186,7 +172,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,esc,run)
     : `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`
   const matches = results(site,s)
-  const query = s.query ? `<p role="status">${matches.length || "No"} results for “${esc(s.query)}”</p>` : ""
+  const query = s.query ? `<p role="status" class="count"><q>${esc(s.query)}</q><b title="Results">${matches.length}</b></p>` : ""
   const has = (kind: string, id: string) => marked(s, id, kind)
   const all = records(site,s)
   const pick = (id: string) => all.find(r => r.id === id)
@@ -207,7 +193,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       ? `<span role="status">Now playing · ${esc(row.title)}</span>${button("pause","Pause",row.id)}${sample}`
       : button("play","Play",row.id)}<small>${audio ? "8 second preview · Starts muted" : "15 second preview · No sound"}</small></section>`
   }
-  const empty = `<p>No matches. Try another search.</p>`
+  const empty = `<p class="empty">${icon("search")}No matches</p>`
   const date = input("Date","date","date","2026-12-18")
   const time = input("Start time","time","time","13:00")
   function thumbnail(row: Item) {
@@ -310,7 +296,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const filter = (day: string,label: string) => form("search",label,hidden("q",day))
     const dates = [...new Set(sorted.map(r => r.body.slice(0,10)))].map(day => filter(day,day)
       .replace("<button ",`<button aria-label="Events on ${day}" `)).join("")
-    return calendarWidget({search,query,agenda,editor,flash,exercise,home,today:filter("2026-12-14","Today"),
+    return calendarWidget({search,query,agenda,editor,flash,exercise:"",home,today:filter("2026-12-14","Today"),
       dates:dates ? `<section class="month-preview" aria-label="Dates with events"><h2>Dates with events</h2>${dates}</section>` : "",
       session:form("reset","Reset run") + form("signOut","Sign out"),readOnly:!!site.readOnly})
   }
@@ -414,27 +400,27 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   if (socialSite(site.id)) return shell(social(site,s,{
     esc,button,form,toggle,thumbnail,person,socialTools,area,all,matches,query,search,nav,chat
   }))
-  if (site.id === "gcal" && s.view === "home") return documentPage(site.title,run,controls + calendar(),site.id)
+  if (site.id === "gcal" && s.view === "home") return documentPage(site.title,run,controls + calendar(),site.id,task)
   if (site.id === "gmail" || site.id === "gcal") {
     const draft = site.id === "gmail" && s.view === "compose"
     const body = draft ? `<div inert aria-hidden="true">${chat.mailbox(matches,empty)}</div>` : area()
     const overlay = draft ? `<div id="composeModal" class="compose-modal-overlay">${area()}</div>` : ""
-    const layout = productivity({site,state:s,matches,search,home,body,overlay,flash,exercise,form,hidden})
-    return documentPage(site.title,run,controls + layout,site.id)
+    const layout = productivity({site,state:s,matches,search,home,body,overlay,flash,exercise:"",form,hidden})
+    return documentPage(site.title,run,controls + layout,site.id,task)
   }
   const selected = s.view === "item" ? pick(s.selected) : undefined
   if (site.id === "cloudflare" || (site.id === "wikipedia" && selected)) {
     const session = form("reset","Reset run") + form("signOut","Sign out")
-    const shared = {search,home,session,exercise,flash,esc,button}
+    const shared = {search,home,session,exercise:"",flash,esc,button}
     if (site.id === "wikipedia" && selected) {
       const initial = byId(site.items,selected.id).body
       const revisions = [initial,...s.history.filter(e => e.target === selected.id && e.kind === "editArticle").map(e => e.text)]
       const body = article({...shared,row:selected,tools:socialTools(selected),topics:all,revisions,
         discussion:supports("comment"),editable:supports("editArticle")})
-      return documentPage(site.title,run,body,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 skin--responsive skin-vector")
+      return documentPage(site.title,run,body,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 skin--responsive skin-vector",task)
     }
     const body = dnsDocs({...shared,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
-    return documentPage(site.title,run,controls + body,site.id)
+    return documentPage(site.title,run,controls + body,site.id,task)
   }
   const saved = all.filter(r => has("save",r.id))
   const past = receipts(s)

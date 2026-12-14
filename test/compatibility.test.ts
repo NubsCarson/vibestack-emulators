@@ -75,7 +75,7 @@ async function open(id: string) {
   expect(await state()).toMatchObject({phase:"guest",history:[]})
   await activate("Sign in","signIn")
   expect(await state()).toMatchObject({phase:"challenge",history:[]})
-  await activate("Verify","verify")
+  await activate("Approve","verify")
   expect(await state()).toMatchObject({phase:"active",history:[]})
   expect(await page.$("input[type=password],input[autocomplete=one-time-code]")).toBeNull()
 }

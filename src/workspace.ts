@@ -256,7 +256,7 @@ export class Workspaces {
     const event = decode(site, workspace.state, fields)
     if (event.type === "participate" && workspace.state.pending) throw new Refusal("Finish the current review first.", 409)
     if (this.dispatch(key, event) === "refused")
-      throw new Refusal(event.type === "verify" ? "Demo approval declined. Try again." : "Action unavailable in this state.", 409)
+      throw new Refusal(event.type === "verify" ? "Sign-in declined." : "Action unavailable in this state.", 409)
   }
 }
 

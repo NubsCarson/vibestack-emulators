@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
+import { icon } from "./ui.ts"
 
 const types = {png:"image/png",svg:"image/svg+xml",webp:"image/webp",ico:"image/x-icon",jpg:"image/jpeg"}
 type Mark = {id:string,format:keyof typeof types,sha256:string}
@@ -20,7 +21,7 @@ export const publicMark = (path:string) => publicFiles.get(path)
 // spec/index.md, "Story: Enter a simulation"
 export function directoryMark(id:string) {
   const src = paths.get(id)
-  return src ? `<img class="brand" alt="" width="32" height="32" src="${src}">` : '<span aria-hidden="true" class="clip-symbol">▶</span>'
+  return src ? `<img class="brand" alt="" width="32" height="32" src="${src}">` : `<span aria-hidden="true" class="brand clip-symbol">${icon("music")}</span>`
 }
 
 // spec/index.md, "Story: Find and select"
