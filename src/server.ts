@@ -11,7 +11,7 @@ import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
 import { directory, page } from "./page.ts"
-import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
+import { type Fields, type Workspace, Workspaces, Refusal, snapshot, results, records } from "./workspace.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.ts"
 
@@ -35,11 +35,16 @@ function jsonObject(text: string) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Refusal("Expected a JSON object.")
   return input as Record<string, unknown>
 }
-async function fields(req: IncomingMessage, html: boolean, site: Site): Promise<Fields> {
+async function fields(req: IncomingMessage, html: boolean, site: Site) {
   const text = await requestText(req, html)
   const pairs = html ? [...new URLSearchParams(text)] : Object.entries(jsonObject(text))
   const result: Fields = Object.create(null)
+  let lucky = false
   for (const [name, value] of pairs) {
+    if (html && site.id === "google" && (name === "btnK" || name === "btnI")) {
+      lucky ||= name === "btnI"
+      continue
+    }
     const key = !html ? name : name === "operation" ? "action" : name === site.search.field ? "q"
       : (site.id === "linkedin" || site.id === "x") && name === "toHandle" ? "item"
       : site.id === "gmail" && name === "subjectbox" ? "detail" : name
@@ -50,7 +55,13 @@ async function fields(req: IncomingMessage, html: boolean, site: Site): Promise<
   }
   if (html && result.action !== "writeMessage" && pairs.some(([name]) => name === "toHandle"))
     throw new Refusal("Recipient handles are for direct messages only.")
-  return result
+  return { fields: result, lucky }
+}
+
+// spec/index.md, "Story: Find and select"
+function feelingLucky(site: Site, w: Workspace, form: Fields): Fields {
+  const hit = results(site, { ...w.state, query: form.q ?? "" })[0] ?? records(site, w.state)[0]
+  return { ...(form.version === undefined ? {} : { version: form.version }), action: "selectItem", item: hit?.id ?? "" }
 }
 
 function send(res: ServerResponse, status: number, data: unknown, type = "application/json") {
@@ -146,10 +157,12 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       const html = !!match?.[1]
       const target = sites.find(s => s.id === (match?.[1] || match?.[2]))
       if (!match || !target) throw new Refusal("Unknown site.", 404)
-      const payload = req.method === "POST" && match[3] !== "state" ? await fields(req, html, target) : undefined
+      const posted = req.method === "POST" && match[3] !== "state" ? await fields(req, html, target) : undefined
       const site = scopedSite(target,restrictions.get(run))
       const key = site.id + ":" + run
       const current = () => runs.read(key)
+      // spec/index.md, "Story: Find and select"
+      const payload = posted?.lucky ? feelingLucky(site, current(), posted.fields) : posted?.fields
       if (req.method === "GET" && html) return send(res, 200, page(site, run, current()), "text/html")
       if (req.method === "GET" && match[3] === "state") return send(res, 200, snapshot(site, run, current()))
       if (!payload) throw new Refusal("Method not allowed.", 405)

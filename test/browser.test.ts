@@ -904,3 +904,31 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     await context.close()
   }
 }, 240000)
+
+// spec/index.md, "Story: Find and select"
+test("Google Search and I'm Feeling Lucky submit without JavaScript", async () => {
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    await page.setJavaScriptEnabled(false)
+    const run = "no-script-google"
+    const state = async () => await (await fetch(server.origin + "/api/google/state?run=" + run)).json() as State
+    const click = async (name: string) => {
+      const [response] = await Promise.all([page.waitForNavigation(), page.click(`::-p-aria([name="${name}"])`)])
+      expect(response?.status()).toBe(200)
+    }
+    await page.goto(server.origin + "/sites/google/?run=" + run)
+    await click("Sign in")
+    await click("Approve")
+    expect((await state()).phase).toBe("active")
+    await page.type("textarea.gLFyf","solar")
+    await click("I'm Feeling Lucky")
+    expect(await state()).toMatchObject({ selected: "solar", view: "item" })
+    await click("Home")
+    await page.type("textarea.gLFyf","lantern")
+    await click("Google Search")
+    expect(await state()).toMatchObject({ query: "lantern", view: "home" })
+  } finally {
+    await context.close()
+  }
+}, 120000)
