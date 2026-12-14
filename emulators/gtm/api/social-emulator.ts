@@ -574,7 +574,7 @@ async function handle(state: State, origin: string, req: IncomingMessage, res: S
     return json(res,state.xVideos.finalize(upload[1]));
   }
   requireRequest(req.method === "POST");
-  if (channel === "youtube") return startYouTube(state, url, bytes, req, res);
+  if (channel === "youtube" && req.url !== "/_rehearsal/publish") return startYouTube(state, url, bytes, req, res);
   requireRequest(!bytes.length || req.headers["content-type"]?.startsWith("application/json"));
   const input: unknown = bytes.length ? JSON.parse(bytes.toString("utf8")) : undefined;
   if (channel === "x" && req.url === "/2/media/upload/initialize") {

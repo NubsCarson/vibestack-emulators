@@ -14,6 +14,7 @@ import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExamp
 import { apolloApiKey, apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.ts";
 import { markers } from "../emulators/data/markers.ts";
 import { decodeFeed } from "../emulators/gtm/api/boards-feed.ts";
+import { startSocialEmulator } from "../emulators/gtm/api/social-emulator.ts";
 import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.ts";
 
 const token = name => "Bearer rehearsal-" + name;
@@ -523,6 +524,26 @@ async function youtubeUploads(as, origin, request) {
   assert.equal(inserted.status.privacyStatus, "unlisted");
   const listed = await youtube("/youtube/v3/videos?part=snippet,status,statistics&id=" + inserted.id);
   assert.equal(listed.items[0].rehearsal_video_sha256, createHash("sha256").update(video).digest("hex"));
+  const pending = await startSocialEmulator();
+  try {
+    const review = client(pending.origin).as("youtube");
+    const asset = await review("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status", {
+      method: "POST", body: related({ snippet: { title }, status: { privacyStatus: "private" } }),
+      headers: { "content-type": "multipart/related; boundary=part" },
+    });
+    const lookup = async () => (await review("/youtube/v3/videos?part=snippet,status,statistics&id=" + asset.id)).items[0];
+    assert.deepEqual((await lookup()).status, { privacyStatus: "private", uploadStatus: "uploaded" });
+    const path = "/_rehearsal/publish";
+    const body = send({ receipt: "upload:" + asset.id });
+    await review(path, send({ receipt: "upload:unknown" }), 400);
+    assert.equal((await lookup()).snippet.publishedAt, undefined);
+    assert.deepEqual(await review(path, body), { id: asset.id });
+    const verified = await lookup();
+    assert.deepEqual(verified.status, { privacyStatus: "public", uploadStatus: "processed" });
+    assert.ok(Number.isFinite(Date.parse(verified.snippet.publishedAt)));
+    await review(path, body, 400);
+    assert.deepEqual(await lookup(), verified);
+  } finally { await pending.close(); }
   const invalid = await insert("/upload/youtube/v3/videos?uploadType=multipart&part=snippet", { snippet: { title: "<b>Tour</b>" } }, 400);
   assert.equal(invalid.error.errors[0].reason, "invalidTitle");
   const part = await insert("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,fileDetails", { snippet: { title } }, 400);
