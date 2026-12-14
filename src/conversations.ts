@@ -86,9 +86,9 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
 
   function sent() {
     const history = s.history.flatMap((e,i) => e.kind === "writeMessage"
-      ? [`<article${professional ? ` data-dm-id="sent-${i}"` : ""}><strong>To ${esc(e.target)}</strong>${e.detail ? `<h3>${esc(e.detail)}</h3>` : ""}<p>${esc(e.text)}</p></article>`] : [])
+      ? [`<article${professional ? ` data-dm-id="sent-${i}"` : ""}${site.id === "gmail" ? ` id="sent/sent-${i}"` : ""}><strong>To ${esc(e.target)}</strong>${e.detail ? `<h3>${esc(e.detail)}</h3>` : ""}<p>${esc(e.text)}</p></article>`] : [])
     const receipt = site.id === "gmail" && s.history.at(-1)?.kind === "writeMessage"
-      ? `<div id="toast-host"><div class="toast" role="alert" data-sent-toast="1" data-sent-thread-id="sent-${s.history.length-1}">Message sent</div></div>` : ""
+      ? `<div id="toast-host"><div class="toast" role="alert" data-sent-toast="1" data-sent-thread-id="sent-${s.history.length-1}"><span class="bAq">Message sent</span> <a id="link_vsm" href="#sent/sent-${s.history.length-1}">View message</a></div></div>` : ""
     const section = history.length ? `<section aria-label="${site.id === "x" ? "DM history" : "Sent messages"}" class="sent"><h2>${icon("send")}Sent</h2>${history.reverse().join("")}</section>` : ""
     return receipt + section
   }

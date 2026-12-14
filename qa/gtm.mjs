@@ -2,7 +2,7 @@ import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
 import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.ts";
 import { channelActions, channelSites } from "../emulators/gtm/web/lab-catalog.ts";
-import { workspaceExamples } from "../emulators/gtm/web/lab-listings.ts";
+import { mailFolder, workspaceExamples } from "../emulators/gtm/web/lab-listings.ts";
 import { createLabPages } from "../emulators/gtm/web/lab-pages.ts";
 import { conversationPage } from "../emulators/gtm/web/lab-conversations.ts";
 import { icon as sharedIcon } from "../src/ui.ts";
@@ -275,6 +275,23 @@ function labPages() {
   assert.match(rendered[7], /class="stat bad">.*Replies closed/);
 }
 
+function deliveryNotices() {
+  const site = channelSites().get("email");
+  const target = "missing@studio.example";
+  const packet = { id: "bounced", productId: "demo", accountId: "operator", channel: "email", kind: "send", target,
+    subject: "Workshop", body: "Would you like a local preview?", scenario: "bounce" };
+  const entries = [{ packet, result: { state: "confirmed", text: "Sent", reply: "Delivery failed." }, refunded: false }];
+  const inbox = mailFolder(site, "inbox", entries);
+  assert.match(inbox, /<span email="mailer-daemon@googlemail\.com">Mail Delivery Subsystem<\/span>/u);
+  assert.match(inbox, /Delivery Status Notification \(Failure\)/u);
+  assert.match(inbox, /wasn&#39;t delivered to missing@studio\.example/u);
+  assert.match(inbox, /data-bounce-to="missing@studio\.example"/u);
+  const sent = mailFolder(site, "sent", entries);
+  assert.match(sent, /<span email="studio@field-notes\.example">Studio<\/span>/u);
+  assert.doesNotMatch(sent, /mailer-daemon/u);
+  assert.doesNotMatch(mailFolder(site, "inbox", [{ ...entries[0], packet: { ...packet, scenario: "positive" } }]), /mailer-daemon/u);
+}
+
 const scenarios = { apollo, boards, community, mail, marketing, "page-reels": pageReels, pinterest, professional, social, threads };
 
 export async function runGtmSmoke() {
@@ -283,6 +300,7 @@ export async function runGtmSmoke() {
   await assert.rejects(startGtmService("boards", 443), /port/);
   references();
   labPages();
+  deliveryNotices();
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);

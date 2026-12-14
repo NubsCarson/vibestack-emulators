@@ -33,3 +33,4 @@ article.chat-thread > header button { padding:0; color:var(--muted); background:
 .chats + .sent h3 { font-size:var(--text-md); }
 .video-mail .chat-list { background:color-mix(in srgb,currentColor 7%,transparent); }
 .video-mail :is(.chat-list,.chat-item,.chat-thread > header,.chat-direct) { border-color:color-mix(in srgb,currentColor 16%,transparent); }
+.gmail #toast-host .toast a { margin-left:16px; color:#8ab4f8; font-weight:500; text-decoration:none; }
