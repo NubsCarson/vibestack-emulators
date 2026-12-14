@@ -79,7 +79,7 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
     const field = visit.field || fieldOverride ? `<details class="selector"><summary>Search field</summary>
         ${code(JSON.stringify({anonymous:visit.field,profile:fieldOverride},null,2))}</details>` : ""
     const explanation = page.id === "gmail" || page.id === "chase"
-      ? "<p>Navigation and search controls come from the public product page. The signed-in practice screens use Billworld fixtures. Private account screens were not captured.</p>" : ""
+      ? "<p>Navigation and search controls come from the public product page. The signed-in practice screens use local fixtures. Private account screens were not captured.</p>" : ""
     const shadow = captures.some(c => c.records.some(r => r.tag === "#open-shadow-root"))
       ? "<p>The public search uses nested open shadow roots. Enter each marked root before using the selector. Local mail keeps these controls in the main document for the existing app drivers.</p>" : ""
     return `<section id="${id}"><div class="reference-site"><h2>${esc(page.title)}</h2>
@@ -102,14 +102,10 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
 }
 
 const integrations = [
-  ["Eliza", "pnpm -s --filter @elizaos/os qa:twins gmail gcal --run eliza-demo --browse --json", "Run from the Eliza checkout."],
-  ["Alpha", "pnpm -s cli emulate twins gmail gcal --run alpha-demo --browse --json", "Prepare the Eliza dependency with pnpm eliza first."],
-  ["Grace", "pnpm -s cli emulate twins gmail gcal --run grace-demo --browse --json", "Initialize the pinned vendor/eliza submodule first."],
-  ["AutoGTM", `pnpm -s gtm twins '{"sites":["linkedin","gmail","craigslist"],"run":"gtm-demo","browse":true}'`, "Craigslist is read-only in this run. Use 127.0.0.1 with an explicit port of 1024 or higher."],
-  ["The Network", "pnpm run test:browser-agents --install --websites", "After the first run use pnpm run test:browser-agents --websites craigslist gmail. Omit the site names for all websites."],
-  ["Billworld", "npm run --silent twins -- --run bill-demo --browse --json", "Defaults to Chase, Gmail, Google and Spotify."],
-  ["Slop.tech", "pnpm --silent cli twin websites cloudflare google gmail wikipedia --run tech-demo --browse --json", "Run from the Slop.tech checkout."],
-  ["SlopDotCash", "pnpm --silent cli emulate twins x cloudflare uber --run cash-demo --browse --json", "Run from the SlopDotCash checkout."]
+  ["Node or TypeScript", 'node "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" gmail gcal --run app-demo --browse --json', "Import discoverWebsiteTwins from qa/consumer.mjs to pass readOnlySites, such as craigslist, for a research run."],
+  ["Vibestack project", "pnpm exec vibestack emulate twins gmail gcal --run app-demo --browse --json", "Needs a toolkit version that includes website discovery."],
+  ["Any language", 'curl --fail-with-body "$VIBESTACK_TWINS_URL/api/catalog?run=app-demo"', "Read each site’s path and apiPath, then POST actions to its apiPath/actions with the same run."],
+  ["Browser agent prompt", 'node "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" --run app-demo --tasks --json', "Prints one practice task per site. Restrict the agent’s browser to the local origin."]
 ]
 
 function reference(id: string) {
@@ -148,7 +144,7 @@ export function guide(run: string, sites: Site[], current: (id: string) => Works
     <section id="launch"><h2>Start and share a run</h2>
     <p>In the source checkout, use Node 26 or newer with pnpm. Keep the process running in its own terminal.</p>
     ${code("pnpm install --frozen-lockfile\npnpm start")}
-    <p>The full archive includes the websites and all standalone services. The smaller <code>vibestack-websites.tar.gz</code> omits AutoGTM’s ten providers. Verify the supplied checksum and extract in a new directory. Both archives need only Node to run the servers.</p>
+    <p>The full archive includes the websites and all standalone services. The smaller <code>vibestack-websites.tar.gz</code> omits the ten go-to-market providers. Verify the supplied checksum and extract in a new directory. Both archives need only Node to run the servers.</p>
     ${code("shasum -a 256 -c vibestack-emulators.tar.gz.sha256\nmkdir websites && tar -xzf vibestack-emulators.tar.gz -C websites\ncd websites && node qa/portable.mjs && node src/cli.ts")}
     <p>Use <code>http://127.0.0.1:4319/?run=${run}</code> on the same machine. Give other users the archive or repository so they can start their own copies. A run name is a data partition. Anyone with local access can read it.</p>
     <p>On the <a href="/?run=${run}">directory</a>, choose a site, press <strong>Sign in</strong> and approve the demo challenge with <strong>Verify</strong>. Only use synthetic data. A declined challenge keeps the session locked. Reset restores that website’s fixtures.</p>

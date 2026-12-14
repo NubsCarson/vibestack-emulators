@@ -1,7 +1,7 @@
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory, type Article, type Entry, type Site } from "./lab-catalog.ts";
 
-const binding = `data-story="${html(labStory)}" data-quint="labCommit"`;
+const binding = `data-story="${html(labStory)}" data-quint="participate"`;
 export function selected(entries: Entry[], target: string, kind: "like" | "save") {
   return entries.find(row => row.packet.kind === kind && row.packet.target === target &&
     row.result.state === "confirmed")?.packet.body === (kind === "like" ? "Like" : "Save");
@@ -70,7 +70,7 @@ function discussion(site: Site, item: Article, comments: readonly string[]) {
   return `<div class="${site.id === "instagram" ? "ig-comments-list" : "fb-comments-list"}">${list}${form}</div>`;
 }
 
-export function graceCard(site: Site, item: Article, detail: boolean, entries: Entry[], replies: readonly string[], player: string) {
+export function feedCard(site: Site, item: Article, detail: boolean, entries: Entry[], replies: readonly string[], player: string) {
   const { info } = item;
   const id = html(item.id);
   const base = "/" + site.id + "/";

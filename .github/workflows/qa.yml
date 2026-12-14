@@ -40,7 +40,7 @@ jobs:
           path: dist/gallery/
           if-no-files-found: error
       - run: pnpm data:test
-      - run: pnpm slop:test
+      - run: pnpm platform:test
       - run: pnpm gtm:test
       - run: pnpm gtm:export
       - run: pnpm bundle

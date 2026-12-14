@@ -309,7 +309,7 @@ export async function startPageReelsEmulator(port = 0, sequence = 100000, seed?:
   }
 
   const server = createServer({ requestTimeout: 15000, headersTimeout: 5000 }, (req, res) => {
-    res.setHeader("x-autogtm-instance", instance);
+    res.setHeader("x-emulator-instance", instance);
     void handle(req, res).catch(() => send(res, {}, 400));
   });
   server.maxConnections = 32;

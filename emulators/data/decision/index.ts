@@ -57,7 +57,7 @@ function fixture(state: Record<string,unknown>, questions:Record<string,unknown>
   }
   if (Object.keys(questions).length !== 1) return undefined
   const answers = createCannedMatcher<{ prompt: unknown; questions: Record<string, unknown> }, Record<string, unknown>>({
-    name: "Alpha routing decisions",
+    name: "Routing decisions",
     strict: true,
     rules: [
       {

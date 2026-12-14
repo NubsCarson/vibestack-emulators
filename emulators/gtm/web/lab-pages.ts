@@ -1,16 +1,20 @@
 import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
 import { inboxFor, labStory, type Article, type Attachment, type Entry, type Packet, type Site } from "./lab-catalog.ts";
-import { activeVersion, detailPath, graceCard } from "./lab-feed.ts";
+import { activeVersion, detailPath, feedCard } from "./lab-feed.ts";
 import { eventCard, mailFolder } from "./lab-listings.ts";
 
 export const labStyles = readFileSync(new URL("./lab.css", import.meta.url), "utf8");
 const target = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M12 12h.01";
 const gauge = "M4 20V10 M10 20V4 M16 20v-7 M22 20H2";
 const glyph = (path: string) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
-export const bind = (action: string) => `data-story="${html(labStory)}" data-quint="${action}"`;
-const button = (text: string, action = "labCommit") => `<button type="submit" ${bind(action)}>${html(text)}</button>`;
-export const link = (path: string, text: string, action = "labCommit") =>
+const stories: Record<string, string> = {
+  signIn: 'spec/index.md, "Story: Enter a simulation"', verify: 'spec/index.md, "Story: Enter a simulation"',
+  signOut: 'spec/index.md, "Story: Enter a simulation"', checkout: 'spec/index.md, "Story: Review and confirm"',
+};
+export const bind = (action: string) => `data-story="${html(stories[action] ?? labStory)}" data-quint="${action}"`;
+const button = (text: string, action = "participate") => `<button type="submit" ${bind(action)}>${html(text)}</button>`;
+export const link = (path: string, text: string, action = "participate") =>
   `<a class="pill" href="${html(path)}" ${bind(action)}>${html(text)}</a>`;
 export const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${html(value)}">`;
 
@@ -39,8 +43,8 @@ export function createLabPages<T extends Entry>({
       : ["Sign in to the lab", "Continue as the studio. No password needed.", "login", "Use fixture account"];
     return documentPage(title, `<section class="narrow sheet" data-phase="${phase}"><p class="pill">${html(site.label)}</p>
       <h1>${title}</h1><p>${prompt}</p>${refused ? '<p role="alert">Access denied or expired. Start again.</p>' : ""}
-      <div class="row">${form(site, "access/" + step, label, "labAccess")}
-      ${phase === "out" ? link("/", "All sites", "labAccess") : form(site, "access/deny", "Deny", "labAccess")}</div></section>`);
+      <div class="row">${form(site, "access/" + step, label, "signIn")}
+      ${phase === "out" ? link("/", "All sites", "signOut") : form(site, "access/deny", "Deny", "verify")}</div></section>`);
   }
 
   function workspacePage(site: Site, entries: T[], content: string) {
@@ -51,10 +55,10 @@ export function createLabPages<T extends Entry>({
     return documentPage(site.label, `<div class="${site.id}"><h1>${html(site.label)}</h1><nav aria-label="Workspace">
       ${link(root + site.home, "Home")}${inbox}${link(root + "activity", "Activity")}
       ${site.operations.includes("save") ? link(root + "saved", "Saved") : ""}
-      ${site.section === "Mail" ? `<div class="toolbar"><a class="pill" id="compose-btn" gh="cm" role="button" href="${root}compose/draft" ${bind("labCommit")}>Compose</a>
+      ${site.section === "Mail" ? `<div class="toolbar"><a class="pill" id="compose-btn" gh="cm" role="button" href="${root}compose/draft" ${bind("participate")}>Compose</a>
         <div class="nav-pills">${link(root + "drafts", "Drafts (" + drafts + ")")} ${link(root + "sent", "Sent")}</div></div>` : ""}
-      ${billing(site) ? link(root + "billing", "Billing", "labCharge") : ""}
-      ${form(site, "access/expire", "Sign out", "labAccess")}</nav>
+      ${billing(site) ? link(root + "billing", "Billing", "checkout") : ""}
+      ${form(site, "access/expire", "Sign out", "signOut")}</nav>
       <div class="layout"><section>${content}</section>
       <aside><h2>${glyph(target)}${html(site.title)}</h2>
       <p>${html(site.deliverables.join(" · "))}</p>
@@ -73,8 +77,8 @@ export function createLabPages<T extends Entry>({
       .map(entry => entry.packet.body);
     const asset = detail ? entries.find(entry => entry.packet.id === item.id)?.packet.asset : undefined;
     const player = asset?.type === "video/mp4" ? showAsset(site, asset) : "";
-    if (site.operations.includes("save")) return graceCard(site, item, detail, entries, comments, player);
-    const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>`;
+    if (site.operations.includes("save")) return feedCard(site, item, detail, entries, comments, player);
+    const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("participate")}>${html(item.title)}</a></h3>`;
     const thread = detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : "";
     if (site.operations.includes("rsvp")) return eventCard(site, item, entries, detail, heading, thread + controls);
     const listing = site.id === "craigslist" ? ` data-site="craigslist" data-listing-id="${html(item.id)}"` : "";
@@ -86,12 +90,12 @@ export function createLabPages<T extends Entry>({
 
   function searchForm(site: Site, query: string) {
     const name = site.id === "instagram" ? "Search input" : site.id === "facebook" ? "Search Facebook" : "Search";
-    const attrs = `name="q" maxlength="100" placeholder="${html(site.prompt)}" ${bind("labCommit")}`;
+    const attrs = `name="q" maxlength="100" placeholder="${html(site.prompt)}" ${bind("participate")}`;
     const endpoint = `action="/${site.id}/${site.home}"`;
     if (site.id === "research") {
       return `<form role="search" ${endpoint}><label>Search
         <textarea role="combobox" aria-expanded="false" rows="1" ${attrs}>${html(query)}</textarea></label>
-        <input role="button" type="submit" value="Search" ${bind("labCommit")}></form>`;
+        <input role="button" type="submit" value="Search" ${bind("participate")}></form>`;
     }
     if (site.id === "youtube") {
       return `<ytd-masthead role="banner"><yt-searchbox role="search">
@@ -126,9 +130,9 @@ export function createLabPages<T extends Entry>({
   function composePage(site: Site, kind: string, target: string, asset?: Attachment, prior?: ReturnType<typeof activeVersion>) {
     if (prior) {
       const fields = hidden("target", target) + hidden("version", prior.id) +
-        `<label>${kind === "edit" ? "Replacement" : "Reason for archive"}<textarea name="body" required maxlength="5000" ${bind("labCommit")}>${kind === "edit" ? html(prior.body) : ""}</textarea></label>`;
+        `<label>${kind === "edit" ? "Replacement" : "Reason for archive"}<textarea name="body" required maxlength="5000" ${bind("participate")}>${kind === "edit" ? html(prior.body) : ""}</textarea></label>`;
       return `<article><h2>${kind === "edit" ? "Edit item" : "Archive item"}</h2><p>Current version</p>
-        <blockquote>${html(prior.body)}</blockquote>${form(site, "review/" + kind, "Review fixture", "labCommit", fields)}</article>`;
+        <blockquote>${html(prior.body)}</blockquote>${form(site, "review/" + kind, "Review fixture", "participate", fields)}</article>`;
     }
     const mail = site.section === "Mail";
     const heading = kind === "comment" ? (site.id === "instagram" ? "Add a comment…" : "Add a comment") :
@@ -150,7 +154,7 @@ export function createLabPages<T extends Entry>({
       ${field}${paid(site, kind) ? '<label>Maximum USD cents<input name="amount" value="500" type="number" min="1" max="100000" required></label>' : ""}
       ${kind === "message" || kind === "send" || paid(site, kind) ? `<label>Test response<select name="scenario">
       ${options.map(name => "<option>" + name + "</option>").join("")}</select></label>` : ""}`;
-    return `<article ${mail ? 'role="dialog" aria-label="New Message" id="compose-host"' : ""}><h2>${actions[kind]}</h2>${form(site, "review/" + kind, "Review fixture", "labCommit", fields)}</article>`;
+    return `<article ${mail ? 'role="dialog" aria-label="New Message" id="compose-host"' : ""}><h2>${actions[kind]}</h2>${form(site, "review/" + kind, "Review fixture", "participate", fields)}</article>`;
   }
 
   function reviewPage(site: Site, packet: Packet) {
@@ -160,9 +164,9 @@ export function createLabPages<T extends Entry>({
     return `<article><h2>Review · ${html(name)}</h2><p>${html(packet.target)} · ${html(packet.subject ?? "")}</p>
       ${showAsset(site, packet.asset)}<p class="copy">${html(packet.body)}</p>
       ${amount ? `<p class="pill warn" title="Test balance. No money moves.">${amount} USD cents</p>` : ""}
-      <div class="row">${form(site, "commit", amount ? "Pay with test balance" : name, amount ? "labCharge" : "labCommit", key)}
-      ${amount ? form(site, "decline", "Simulate decline", "labCharge", key) : ""}
-      ${form(site, "cancel", "Cancel", "labCommit", key)}</div></article>`;
+      <div class="row">${form(site, "commit", amount ? "Pay with test balance" : name, amount ? "checkout" : "participate", key)}
+      ${amount ? form(site, "decline", "Simulate decline", "checkout", key) : ""}
+      ${form(site, "cancel", "Cancel", "participate", key)}</div></article>`;
   }
 
   function resultPage(site: Site, entry: T, entries: T[]) {
@@ -181,10 +185,10 @@ export function createLabPages<T extends Entry>({
       ${outcome(entry)}
       ${showAsset(site, packet.asset)}${preview}<output aria-label="Receipt">${html(result.receipt ?? "")}</output>
       ${result.metrics || result.spend || result.reel ? `<p>${html(JSON.stringify(result.metrics ?? result.spend ?? result.reel))}</p>` : ""}
-      ${result.state === "pending" ? form(site, "finish", "Confirm creator publication", "labCommit", key) : ""}
-      ${result.state === "uncertain" && packet.scenario === "timeout" ? form(site, "lookup", "Look up receipt", "labCommit", key) : ""}
+      ${result.state === "pending" ? form(site, "finish", "Confirm creator publication", "participate", key) : ""}
+      ${result.state === "uncertain" && packet.scenario === "timeout" ? form(site, "lookup", "Look up receipt", "participate", key) : ""}
       ${changes}
-      ${charged(entry) ? form(site, "refund", "Refund test purchase", "labCharge", key) : ""}</article>`;
+      ${charged(entry) ? form(site, "refund", "Refund test purchase", "checkout", key) : ""}</article>`;
   }
 
   function inboxPage(site: Site, entries: T[], stopped: boolean) {

@@ -1562,7 +1562,7 @@
         "slot": "listings",
         "selector": "ol.cl-static-search-results > li.cl-static-search-result[title] > a > div.title + div.details > div.price + div.location",
         "many": true,
-        "source": "The Network public response capture"
+        "source": "Public response capture"
       },
       {
         "stage": "home",

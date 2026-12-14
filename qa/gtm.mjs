@@ -1,5 +1,5 @@
 import { verifyRequestLog } from "./request-log.mjs";
-import { referencePage, sourceDetails } from "../emulators/gtm/web/lab-reference.ts";
+import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
@@ -187,31 +187,64 @@ async function threads({ as }) {
   assert.equal(view.owner.id, accountId);
 }
 
+function references() {
+  const digest = text => createHash("sha256").update(text).digest("hex");
+  const notice = "This form sends an email to the sample team.";
+  const shell = (heading, dialog) => `<!doctype html><html lang="en"><head><title>${heading}</title></head><body><header>
+    <button class="menu" aria-expanded="false" aria-controls="navigation" type="submit" form="lab-sections" name="view" value="menu" data-qa-nav="">Menu</button>
+    <nav id="navigation" aria-label="Main"><a href="/sample-launch/reference?view=security" data-qa-nav="">Security</a></nav></header>
+    <main><h1>${heading}</h1><p class="destination">Email <a href="/sample-launch/reference?view=inquiry" data-qa-nav="">us</a></p></main>
+    <dialog aria-labelledby="${dialog}-title" id="${dialog}"><h2 id="${dialog}-title">${heading}</h2><p>${notice}</p></dialog></body></html>`;
+  const page = (key, heading, dialog) => {
+    const html = shell(heading, dialog);
+    return { key, scene: key, title: heading, heading, html, hash: digest(html), tags: { main: 1, dialog: 1 } };
+  };
+  const capture = {
+    date: "2026-01-01", inputs: { "/": digest("sample") },
+    products: { "sample-launch": {
+      source: "Fictional launch page", label: "Local prerender", style: "body{margin:0}", views: 2, url: "http://127.0.0.1/",
+      input: "/", pages: [page("home", "Launch", "contact"), page("security", "Security", "data")],
+      overlays: { menu: { page: "home", open: "navigation" }, inquiry: { page: "home", open: "contact" }, data: { page: "security", open: "data" } },
+      inquiry: "enterprise", notice,
+    } },
+  };
+  const { referencePage, sourceDetails } = referenceCapture(capture, new URL("./reference-scenes/", import.meta.url));
+  assert.equal(sourceDetails("missing"), undefined);
+  assert.throws(() => referencePage("missing", new URLSearchParams()), /Unknown reference/u);
+  const { pages, hash } = sourceDetails("sample-launch");
+  assert.equal(hash, capture.inputs["/"]);
+  assert.deepEqual(pages.map(row => row.view), ["home", "security"]);
+  for (const { view, sha256 } of pages) {
+    const html = referencePage("sample-launch", new URLSearchParams({ view }));
+    assert.ok(html.includes('data-reference="' + sha256 + '"'));
+    assert.doesNotMatch(html, /<script\b|This form sends an email/iu);
+  }
+  const inquiry = referencePage("sample-launch", new URLSearchParams({ view: "inquiry" }));
+  assert.match(inquiry, /href="\/sample-launch\/compose\/enterprise"/u);
+  assert.match(inquiry, /No email will be sent/u);
+  assert.match(inquiry, /id="contact" open>/u);
+  assert.match(inquiry, /<main inert/u);
+  const menu = referencePage("sample-launch", new URLSearchParams({ view: "menu" }));
+  assert.match(menu, /<nav class="open" id="navigation"/u);
+  assert.match(menu, /aria-expanded="true"/u);
+  assert.match(referencePage("sample-launch", new URLSearchParams({ view: "data" })), /id="data" open>/u);
+  assert.throws(() => referencePage("sample-launch", new URLSearchParams({ view: "home", extra: "1" })), /one reference view/u);
+}
+
 const scenarios = { apollo, boards, community, mail, marketing, "page-reels": pageReels, pinterest, professional, social, threads };
 
 export async function runGtmSmoke() {
   assert.deepEqual(Object.keys(scenarios).sort(), [...gtmServiceNames].sort());
   await assert.rejects(startGtmService("constructor"), /Choose a GTM service/);
   await assert.rejects(startGtmService("boards", 443), /port/);
-  for (const [id, expected] of [["alpha-phone", 18], ["the-network", 1]]) {
-    const { pages } = sourceDetails(id);
-    assert.equal(pages.length, expected);
-    for (const { view, sha256 } of pages) {
-      const html = referencePage(id, new URLSearchParams({ view }));
-      assert.ok(html.includes('data-reference="' + sha256 + '"'));
-      assert.doesNotMatch(html, /<script\b|This form sends an email to the Alpha team\./iu);
-    }
-  }
-  const inquiry = referencePage("alpha-phone", new URLSearchParams({ view: "inquiry" }));
-  assert.match(inquiry, /href="\/alpha-phone\/compose\/enterprise"/u);
-  assert.match(inquiry, /No email will be sent/u);
+  references();
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);
     try {
       const local = client(service.origin);
       const health = await local.api("/health");
-      const identities = { marketing: "autogtm-rehearsal", pinterest: "pins" };
+      const identities = { marketing: "gtm-rehearsal", pinterest: "pins" };
       assert.equal(health.service, identities[name] ?? name);
       await scenarios[name](local);
       if (["apollo","boards","marketing"].includes(name)) await verifyRequestLog(service.origin);

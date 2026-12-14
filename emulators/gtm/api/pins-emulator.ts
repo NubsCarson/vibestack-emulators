@@ -100,7 +100,7 @@ export async function startPinsEmulator(port = 0, sequence = 100000, seed?:unkno
     const path = req.url ?? "";
     if (req.method === "GET") valid(Number(req.headers["content-length"] ?? 0) === 0);
     if (req.method === "GET" && path === "/health") {
-      res.setHeader("x-autogtm-instance", instance);
+      res.setHeader("x-emulator-instance", instance);
       return send(res, {service:"pins"});
     }
     if (req.headersDistinct.authorization?.length !== 1 || req.headers.authorization !== "Bearer rehearsal-pinterest" ||

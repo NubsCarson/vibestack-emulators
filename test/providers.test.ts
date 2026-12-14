@@ -70,7 +70,7 @@ type Launch = {service:string,origin:string,environment:Record<string,string>}
 async function withCommand(service:string,exercise:(launch:Launch)=>Promise<void>) {
   const child = spawn(process.execPath,["emulators/providers.ts",service,"--json"],{
     cwd:new URL("../",import.meta.url),
-    env:{SystemRoot:process.env.SystemRoot,PORT:"0",MOCK_SERVICES_URL:"https://outside.invalid",
+    env:{SystemRoot:process.env.SystemRoot,PORT:"0",DISCOVERY_BASE_URL:"https://outside.invalid",
       GOOGLE_PLACES_API_URL:"https://outside.invalid",GOOGLE_PLACES_API_KEY:"never-emit"},
     stdio:["ignore","pipe","inherit"],timeout:45000
   })
@@ -89,13 +89,13 @@ async function withCommand(service:string,exercise:(launch:Launch)=>Promise<void
   }
 }
 
-test("the Google Places command gives Grace and the original client the same resettable server", () =>
+test("the Google Places command gives both client variable names the same resettable server", () =>
   withCommand("google-places",async launch => {
     const {origin,environment} = launch
     expect(launch).toEqual({service:"google-places",origin,environment:{
       GOOGLE_PLACES_BASE_URL:origin,GOOGLE_PLACES_API_URL:origin
     }})
-    const headers = {"x-vibestack-namespace":"grace","content-type":"application/json"}
+    const headers = {"x-vibestack-namespace":"places-demo","content-type":"application/json"}
     const search = (mask: string) => fetch(environment.GOOGLE_PLACES_API_URL+"/v1/places:searchText",{
       method:"POST",body:JSON.stringify({textQuery:"plumber"}),redirect:"error",
       headers:{...headers,"x-goog-api-key":"demo-only","x-goog-fieldmask":mask}
@@ -107,7 +107,7 @@ test("the Google Places command gives Grace and the original client the same res
     expect(found.status).toBe(200)
     expect(await found.json()).toEqual({places:expect.arrayContaining([{id:"place-riverview-plumbing"}])})
     const state = async () => (await fetch(environment.GOOGLE_PLACES_BASE_URL+"/__control/state",{headers,redirect:"error"})).json()
-    expect(await state()).toMatchObject({namespace:"grace",state:{searches:["plumber"]}})
+    expect(await state()).toMatchObject({namespace:"places-demo",state:{searches:["plumber"]}})
     const id = "place-riverview-plumbing"
     const detail = (mask:string,extra:Record<string,string> = {},place = id) =>
       fetch(environment.GOOGLE_PLACES_API_URL+"/v1/places/"+place,{
@@ -143,7 +143,7 @@ test("the Google Places command gives Grace and the original client the same res
       body:JSON.stringify({textQuery:"denied"}),redirect:"error"})
     expect(rejected.status).toBe(403)
     await rejected.body?.cancel()
-    expect(await state()).toMatchObject({namespace:"grace",state:{searches:["plumber"]}})
+    expect(await state()).toMatchObject({namespace:"places-demo",state:{searches:["plumber"]}})
     const history = await fetch(origin+"/__control/requests",{headers,redirect:"error"})
     const log = await history.text()
     expect(log).toContain("/v1/places/"+id)
@@ -151,15 +151,15 @@ test("the Google Places command gives Grace and the original client the same res
     const reset = await fetch(environment.GOOGLE_PLACES_API_URL+"/__control/reset",{method:"POST",headers,body:"{}",redirect:"error"})
     expect(reset.status).toBe(200)
     await reset.body?.cancel()
-    expect(await state()).toMatchObject({namespace:"grace",state:{searches:[]}})
+    expect(await state()).toMatchObject({namespace:"places-demo",state:{searches:[]}})
   }),60000)
 
-test("the Network command exposes the exact prefixed URLs and serves scoped job results", () =>
-  withCommand("network",async ({origin,environment}) => {
+test("the discovery command exposes the exact prefixed URLs and serves scoped job results", () =>
+  withCommand("discovery",async ({origin,environment}) => {
     expect(environment).toEqual({
       GOOGLE_PLACES_BASE_URL:origin+"/google/places/v1", YELP_API_BASE_URL:origin+"/venues/yelp/v3",
       YELP_MCP_URL:origin+"/mcp/yelp",
-      MOCK_SERVICES_URL:origin, ATS_GREENHOUSE_BASE_URL:origin+"/ats/greenhouse",
+      DISCOVERY_BASE_URL:origin, ATS_GREENHOUSE_BASE_URL:origin+"/ats/greenhouse",
       ATS_LEVER_BASE_URL:origin+"/ats/lever", ATS_ASHBY_BASE_URL:origin+"/ats/ashby",
       INDEED_MCP_URL:origin+"/mcp/jobs", ADZUNA_API_BASE_URL:origin+"/jobs/adzuna",
       YC_API_BASE_URL:origin+"/jobs/yc", UPWORK_API_BASE_URL:origin+"/exchange/upwork",
@@ -181,7 +181,7 @@ test("the Network command exposes the exact prefixed URLs and serves scoped job 
     const denied = await fetch(environment.TASKRABBIT_API_BASE_URL+"/tasks",{method:"POST",headers,body:"{}",redirect:"error"})
     expect(denied.status).toBe(405)
     await denied.body?.cancel()
-    const state = async (run:string) => (await fetch(environment.MOCK_SERVICES_URL+"/__control/state?run="+run,{redirect:"error"})).json()
+    const state = async (run:string) => (await fetch(environment.DISCOVERY_BASE_URL+"/__control/state?run="+run,{redirect:"error"})).json()
     expect(await state("ats")).toEqual({ok:true,namespace:"ats",state:{requests:3}})
     expect(await state("other")).toEqual({ok:true,namespace:"other",state:{requests:0}})
     const venue = await fetch(environment.GOOGLE_PLACES_BASE_URL+"/places/gp_nyc_bleecker_roasters",{
@@ -200,7 +200,7 @@ test("the Network command exposes the exact prefixed URLs and serves scoped job 
     }}}})
   }),60000)
 
-test("the decision launch maps Alpha and Eliza to the same local endpoints", () =>
+test("the decision launch maps the gateway and API-root clients to the same local endpoints", () =>
   withCommand("jev",async ({origin,environment}) => {
     expect(environment).toEqual({
       TYPESAFE_BASE_URL:origin,TYPESAFE_API_BASE_URL:origin,
@@ -216,7 +216,7 @@ test("the decision launch maps Alpha and Eliza to the same local endpoints", () 
     const path = environment.TYPESAFE_BASE_URL+"/v1/systemone"
     expect((await fetch(path,options("jev-latest","wrong"))).status).toBe(401)
     expect(await (await fetch(path,options("jev-latest","jev-key"))).json()).toMatchObject(expected)
-    const alpha = environment.CLOUDFLARE_AI_GATEWAY_URL+"/@cf/cloudflare/clef-2"
-    expect(alpha).toBe(environment.CLOUDFLARE_AI_BASE_URL+"/accounts/acct-1/ai/run/@cf/cloudflare/clef-2")
-    expect(await (await fetch(alpha,options("clef-2","cf-tok"))).json()).toMatchObject({success:true,result:expected})
+    const gateway = environment.CLOUDFLARE_AI_GATEWAY_URL+"/@cf/cloudflare/clef-2"
+    expect(gateway).toBe(environment.CLOUDFLARE_AI_BASE_URL+"/accounts/acct-1/ai/run/@cf/cloudflare/clef-2")
+    expect(await (await fetch(gateway,options("clef-2","cf-tok"))).json()).toMatchObject({success:true,result:expected})
   }),60000)

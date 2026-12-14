@@ -16,7 +16,7 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"
   },
-  network:{
+  discovery:{
     GOOGLE_PLACES_BASE_URL:"/google/places/v1",
     YELP_API_BASE_URL:"/venues/yelp/v3",
     YELP_MCP_URL:"/mcp/yelp",

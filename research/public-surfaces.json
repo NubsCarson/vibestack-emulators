@@ -52,7 +52,7 @@
       ],
       "searchControl": "input[type=text]",
       "fixture": {
-        "source": "https://github.com/eliza-research/thenetwork/blob/a720c1c19ecb442dfbc7547e4ed6dc51943e9206/emulators/captures/exchange/craigslist-nyc.json",
+        "source": "Public Craigslist New York search response capture",
         "capturedAt": "2026-12-06T10:18:42.977Z",
         "bodySHA256": "e03ba28d6e6b00d606777387481368223ed8fc2046a3e153b104d636405a55fb",
         "use": "Static search list structure with synthetic titles, prices, links and locations."

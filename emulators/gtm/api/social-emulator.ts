@@ -366,7 +366,7 @@ export async function startSocialEmulator(
   let origin = "";
   const instance = randomBytes(16).toString("hex");
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
-    if (req.url === "/health") res.setHeader("x-autogtm-instance",instance);
+    if (req.url === "/health") res.setHeader("x-emulator-instance",instance);
     void handle(state, origin, req, res).catch(() => json(res, {}, 400));
   });
   await new Promise<void>((resolve, reject) => {

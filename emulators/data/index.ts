@@ -5,18 +5,18 @@ import { googleMaps } from "./google-maps.ts"
 import { radio } from "./radio.ts"
 import { cacheRequest, emptyCache } from "./redis-rest.ts"
 import { weather } from "./weather.ts"
-import { invalidNetworkInput, networkRequest } from "./network/index.ts"
-import { isVenueMarker } from "./network/venues.ts"
+import { invalidDiscoveryInput, discoveryRequest } from "./discovery/index.ts"
+import { isVenueMarker } from "./discovery/venues.ts"
 
 export const dataServices = {
-  radio:["http","VITE_RADIO_STREAM_ORIGIN","Grace. GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges."],
-  "connectivity-check":["http","CONNECTIVITY_CHECK_BASE_URL","Grace. GET /generate_204 and POST /__control/mode with mode online or offline."],
-  "redis-rest":["http","INFERENCE_CACHE_REST_URL","Grace. POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts or credentials."],
-  "open-meteo":["http","ALPHA_WEATHER_BASE_URL","Alpha. GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather."],
-  nominatim:["http","NOMINATIM_BASE_URL","Alpha. GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0."],
-  met:["http","MET_BASE_URL","Alpha. GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
-  "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Alpha. Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys."],
-  network:["http","MOCK_SERVICES_URL","The Network. GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures."],
+  radio:["http","VITE_RADIO_STREAM_ORIGIN","GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges."],
+  "connectivity-check":["http","CONNECTIVITY_CHECK_BASE_URL","GET /generate_204 and POST /__control/mode with mode online or offline."],
+  "redis-rest":["http","INFERENCE_CACHE_REST_URL","POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts or credentials."],
+  "open-meteo":["http","OPEN_METEO_BASE_URL","GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather."],
+  nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0."],
+  met:["http","MET_BASE_URL","GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
+  "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys."],
+  discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures."],
 } as const
 
 type Id = keyof typeof dataServices
@@ -64,11 +64,11 @@ async function startData(id: Id, { port }: { port: number }) {
       const unsupportedHeader = ["authorization","proxy-authorization","x-goog-api-key","x-api-key"].some(name => {
         const value = headers[name]
         if (value === undefined) return false
-        return id !== "network" || req.headersDistinct[name]?.length !== 1 ||
+        return id !== "discovery" || req.headersDistinct[name]?.length !== 1 ||
           !isVenueMarker(method,url.pathname,name,value)
       })
       if (unsupportedHeader
-          || (id === "network" && invalidNetworkInput(url,headers))
+          || (id === "discovery" && invalidDiscoveryInput(url,headers))
           || [...url.searchParams.keys()].some(k => /^(?:key|api[_-]?key|token|access_token)$/i.test(k))) {
         return sendJson(res,400,{error:"Use synthetic fixtures without credentials"})
       }
@@ -96,7 +96,7 @@ async function startData(id: Id, { port }: { port: number }) {
       }
       if (path.startsWith("/__control/")) return sendJson(res,404,{error:"Unknown control"})
       state.requests++
-      if (id === "network") return await networkRequest(res,method,url,payload,headers)
+      if (id === "discovery") return await discoveryRequest(res,method,url,payload,headers)
       if (stream) return stream(res,method,path,headers.range,state.played)
       if (id === "connectivity-check") {
         if (!["GET","HEAD"].includes(method) || path !== "/generate_204") return sendJson(res,404,{error:"Unknown probe"})
