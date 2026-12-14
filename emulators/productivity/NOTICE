@@ -13,3 +13,9 @@ https://github.com/eliza-research/thenetwork/blob/a720c1c19ecb442dfbc7547e4ed6dc
 These are interoperability references from existing emulators. No private
 mailbox or calendar HTML was imported. The calendar grid is a local view of
 the same synthetic events used by the API. Google does not run this project.
+
+The local Billworld practice desk uses selected post-authentication control
+IDs from the MIT-licensed Billworld simulator. Native form elements expose
+these IDs. The layout, fictional utility bills and messages are local. The
+amount is fixed by the fixture. No bank interface or financial data is used.
+https://github.com/gracefultechnology/billworld/blob/56f5ef00a21fa4ff781e324a1a695ea91a25fc55/billworld/public/chase-billpay/dashboard.js

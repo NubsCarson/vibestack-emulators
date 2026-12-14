@@ -53,7 +53,8 @@ async function navigate(submit: () => Promise<unknown>, status = 200) {
   expect(page.url()).toBe(server.origin + "/sites/" + site + "/" + scope)
 }
 async function button(name: string, action: string, selector = "*") {
-  const story = action === "search" ? "Find and select"
+  const story = ["search","selectItem"].includes(action) ? "Find and select"
+    : ["review","checkout"].includes(action) ? "Review and confirm"
     : ["signIn","verify"].includes(action) ? "Enter a simulation"
     : ["star","unstar","post"].includes(action) ? "Participate on a site" : "Exchange messages"
   const node = await page.$(`::-p-aria([role="button"][name="${name}"])`)
@@ -238,3 +239,74 @@ test("X accepts The Network's text-only posts and still requires a body", async 
   expect(await page.$eval("#results",el => el.textContent)).toContain(text)
   expect(await state()).toMatchObject({history:[{kind:"post",text,detail:""}]})
 },120000)
+
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Review and confirm"
+// spec/index.md, "Story: Exchange messages"
+test("Billworld practice keeps payment reviews reversible and messages local", async () => {
+  await open("chase")
+  const current = async () => page.$eval("#activity-available-balance",el => el.textContent)
+  const refuse = async (input: Record<string,string>, status: number) => {
+    const before = await state()
+    const result = await fetch(server.origin + "/api/chase/actions" + scope,{
+      method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)
+    })
+    expect(result.status).toBe(status)
+    expect(await state()).toEqual(before)
+  }
+  expect(await current()).toBe("$250.00")
+  expect(await page.$eval(".demo-banner",el => el.textContent)).toContain("No real money moves")
+  expect(await page.$$("script,iframe,input[type=password],input[autocomplete=one-time-code]")).toHaveLength(0)
+  expect(await page.$$("#paybills-accordion-wrap button")).toHaveLength(3)
+  await page.locator('#payee-search-input-box[aria-label="Search"]').fill("Electric")
+  await activate("Search","search")
+  expect(await page.$$("#paybills-accordion-wrap button")).toHaveLength(1)
+  await activate("Lantern Electric","selectItem","#payee-accordion-power")
+  expect(await page.$eval("#amount_power",el => el.textContent)).toBe("$64.20")
+  expect(await page.$("#sendOn_power[type=date][name=date]")).toBeTruthy()
+  await refuse({action:"review",date:"2026-12-13"},400)
+  await refuse({action:"review",date:"2026-12-18",amount:"5"},400)
+  await activate("Review payment","review","#paybills-next-btn")
+  expect(await page.$eval("#verify-total-amount",el => el.textContent)).toBe("$64.20")
+  await activate("Cancel","search","#verify-cancel-all-btn")
+  await refuse({action:"checkout"},409)
+  expect(await state()).toMatchObject({pending:"",receipts:[],balanceCents:25000})
+  await activate("Lantern Electric","selectItem")
+  await activate("Review payment","review")
+  await activate("Change date","selectItem","#verify-back-btn")
+  expect(await state()).toMatchObject({view:"item",pending:"",receipts:[]})
+  await page.locator("#sendOn_power").fill("2026-12-19")
+  await activate("Review payment","review")
+  expect(await page.$eval(".chbp-review-grid",el => el.textContent)).toContain("2026-12-19")
+  await activate("Schedule payment","checkout","#schedule-payment-btn")
+  expect(await state()).toMatchObject({pending:"",balanceCents:18580,receipts:[{
+    title:"Lantern Electric",description:"Demo checking · 2026-12-19",total:6420
+  }]})
+  expect(await current()).toBe("$185.80")
+  await refuse({action:"checkout"},409)
+  await activate("Done","search","#close-confirmation-btn")
+  await page.reload({waitUntil:"load"})
+  expect(await page.$$("#payment-activity li")).toHaveLength(1)
+  await activate("Lantern Electric","selectItem")
+  expect(await page.$("#paybills-next-btn")).toBeNull()
+  await refuse({action:"review",date:"2026-12-22"},409)
+  await activate("Messages","messages")
+  await activate("Payment question","readMessage")
+  await page.locator("textarea[name=text]").fill("Please check the demo invoice.")
+  await activate("Reply","reply")
+  expect(await page.$eval(".demo-note blockquote",el => el.textContent)).toContain("Please check the demo invoice.")
+  await activate("Compose","compose")
+  expect(await page.$$eval("select[name=item] option",options => options.map(el => el.textContent)))
+    .toEqual(["Billing team","Demo support"])
+  await page.locator("input[name=detail]").fill("Practice question")
+  await page.locator("textarea[name=text]").fill("This is a demo note.")
+  await activate("Send","writeMessage")
+  await page.reload({waitUntil:"load"})
+  expect(await page.$eval('[aria-label="Sent messages"] strong',el => el.textContent)).toBe("To Billing team")
+  expect(await page.$eval('[aria-label="Sent messages"] p',el => el.textContent)).toBe("This is a demo note.")
+  expect(await page.$eval('[aria-label="Demo inbox"] li:last-child small',el => el.textContent)).toBe("Read")
+  expect(await current()).toBe("$185.80")
+  await activate("Pay bills","search","#tab-schedule-payment")
+  expect(await page.$$("#payment-activity li")).toHaveLength(1)
+},240000)

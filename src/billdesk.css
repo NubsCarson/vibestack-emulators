@@ -1,0 +1,81 @@
+body.chase:has(.billdesk) { min-height:100vh; background:#f7f6ef; color:#1f3330; --accent:#216458; }
+main:has(.billdesk) { padding-top:22px; }
+.billdesk { --border:#dedfd4; --ink:#1f3330; --muted:#5f6c69; }
+.billdesk :is(h1,h2,p,dl,dd,ul) { margin:0; }
+.billdesk :is(header,.demo-banner,.bill-tools,li,dl div,.chbp-review-actions,.bill-balance div) { display:flex; align-items:center; gap:14px; }
+.billdesk :is(header,.demo-banner,.bill-tools,.chbp-review-actions) { flex-wrap:wrap; }
+.billdesk h1 { font:700 27px/1.2 Georgia,serif; letter-spacing:-.04em; }
+.billdesk header>span:not(.bill-icon),.billdesk .scheduled { background:#e1f1cf; padding:4px 10px; border-radius:30px; font-size:13px; font-weight:650; color:#365824; }
+.billdesk header nav { margin-left:auto; gap:6px; }
+.billdesk :is(nav,.bill-tools>.inline,li) button,.billdesk #verify-back-btn,.billdesk #verify-cancel-all-btn { background:transparent; padding:6px; color:var(--accent); }
+.billdesk header nav button { font-size:14px; font-weight:550; color:var(--ink); }
+.billdesk :is(nav,.bill-tools>.inline,li) button:hover { text-decoration:underline; }
+.billdesk .bill-icon { display:grid; place-items:center; flex:none; border-radius:14px; width:48px; height:48px; background:#edf0e4; color:#52643b; }
+.billdesk .bill-icon svg { width:26px; }
+.billdesk .desk { width:38px; height:38px; border-radius:10px; background:#216458; color:white; }
+.billdesk .power { background:#fff0c4; color:#975506; }
+.billdesk .water { background:#e0efff; color:#255b8b; }
+.billdesk .fiber { background:#ede6fc; color:#6b4196; }
+.billdesk .demo-banner { margin-top:22px; padding:16px 20px; border-radius:12px; background:#f5e2b3; color:#513910; }
+.billdesk .bill-tools { gap:22px; margin:22px 0; }
+.billdesk .bill-tools a { color:var(--accent); font-weight:600; text-decoration:underline; text-underline-offset:4px; }
+.billdesk .search { max-width:410px; margin-left:auto; flex-wrap:nowrap; min-width:0; gap:6px; }
+.billdesk .search input { width:100%; }
+.billdesk .bill-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,34%); gap:22px; align-items:start; }
+.billdesk :is(.bill-main,#payment-activity) { background:white; border:1px solid var(--border); border-radius:18px; padding:26px; }
+.billdesk .bill-main { min-width:0; }
+.billdesk h2 { font:600 24px/1.2 Georgia,serif; letter-spacing:-.03em; }
+.billdesk p { color:var(--muted); font-size:14px; margin-top:6px; }
+.billdesk [role=status] { color:var(--ink); font-weight:600; margin:18px 0; }
+.billdesk ul { list-style:none; padding:0; margin-top:16px; }
+.billdesk li { border-top:1px solid var(--border); padding:21px 0; }
+.billdesk li:last-child { padding-bottom:4px; }
+.billdesk li button { text-align:left; padding:0; line-height:1.4; font-size:17px; color:var(--accent); }
+.billdesk li p { margin-top:3px; }
+.billdesk :is(.bill-amount,li>small,li>b) { margin-left:auto; flex:none; text-align:right; font-variant-numeric:tabular-nums; font-weight:650; }
+.billdesk .scheduled { display:block; margin-top:4px; }
+.billdesk aside { display:grid; gap:18px; padding:0; background:none; }
+.billdesk .bill-balance { background:#1e4b42; color:#fafaf1; padding:24px; border-radius:18px; font-size:15px; }
+.billdesk .bill-balance strong { font:500 42px/1.25 Georgia,serif; letter-spacing:-.035em; display:block; margin:5px 0 17px; }
+.billdesk .bill-balance div { justify-content:space-between; border-top:1px solid #ffffff45; padding-top:14px; }
+.billdesk #payment-activity { padding:20px; }
+.billdesk #payment-activity h2 { font-size:20px; }
+.billdesk #payment-activity li { padding:12px 0; font-size:14px; align-items:baseline; }
+.billdesk #payment-activity li p { font-size:12px; }
+.billdesk #payment-activity:target { outline:3px solid var(--accent); outline-offset:4px; }
+.billdesk .chbp-payee-form .bill-icon { margin-bottom:12px; }
+.billdesk dl { margin:20px 0; }
+.billdesk dl div { padding:14px 0; justify-content:space-between; border-bottom:1px solid var(--border); }
+.billdesk dl dt { color:var(--muted); font-size:14px; }
+.billdesk dd { font-weight:650; text-align:right; }
+.billdesk .stack { margin-bottom:0; gap:20px; }
+.billdesk .stack :is(label,input,textarea,select) { min-width:0; }
+.billdesk .stack button { justify-self:start; }
+.billdesk :is(article,[aria-label="Sent messages"]) { margin-top:20px; border:none; background:#f4f6f0; padding:18px; border-radius:12px; }
+.billdesk .demo-note article { padding:0; background:none; }
+.billdesk .demo-note label { font-weight:550; }
+.billdesk .demo-note :is(input,textarea,select) { font-weight:400; }
+@media (max-width:820px) {
+  .billdesk header nav { width:100%; margin:0; gap:2px 5px; }
+  .billdesk .bill-tools { gap:12px 16px; }
+  .billdesk .search { max-width:none; flex:1 0 100%; }
+  .billdesk .bill-layout { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .billdesk .bill-main { padding:20px; }
+  .billdesk .demo-banner { gap:4px; margin-top:14px; font-size:14px; }
+  .billdesk .bill-balance strong { font-size:32px; margin-bottom:10px; }
+}
+@media (max-width:480px) {
+  .billdesk header { gap:9px; }
+  .billdesk header nav button { font-size:13px; padding:5px 4px; }
+  .billdesk .bill-main { padding:16px; }
+  .billdesk li { gap:10px; }
+  .billdesk li .bill-icon { width:33px; height:33px; border-radius:10px; }
+  .billdesk li svg { width:20px; }
+  .billdesk li button { font-size:15px; }
+  .billdesk .bill-amount { font-size:14px; }
+  .billdesk .scheduled { font-size:11px; padding:3px 5px; }
+  .billdesk li p { font-size:12px; }
+  .billdesk dl div { display:grid; gap:3px; }
+  .billdesk dd { text-align:left; }
+  .billdesk .chbp-review-actions { gap:7px; }
+}

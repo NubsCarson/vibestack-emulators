@@ -6,11 +6,12 @@ import { illustration } from "./illustrations.ts"
 import { classifiedDirectory, googleControls, googleLayout, searchIcon } from "./search.ts"
 import { taskMarket, rides, groceries } from "./market.ts"
 import { taskFor } from "./tasks.ts"
+import { billDesk } from "./billdesk.ts"
 import { social, socialSite } from "./social.ts"
 import { conversations } from "./conversations.ts"
 import { productivity, productivitySearch } from "./productivity.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
-import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
+import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
 
 const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
   .map(markup => [markup.match(/data-quint="([^"]+)"/)![1], markup]))
@@ -318,15 +319,13 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     if (site.id === "instacart") return button("addToCart","Add to cart",row.id)
     if (site.id === "uber") return form("review","Review ride",select("Pickup","pickup",routes) + select("Ride type","tier",tiers),"stack")
     if (site.id === "taskrabbit") return form("review","Review booking",date + time + select("Hours","hours",["1","2","3","4"]),"stack")
-    if (site.id === "chase") return receipts(s).some(e => e.target === row.id)
-      ? "<p>Payment scheduled</p>" : form("review","Review payment",date,"stack")
     return ""
   }
   function summary() {
     const paid = s.view === "receipt"
     const orders = receipts(s)
     const details = paid ? quote(orders.at(-1)!) : JSON.parse(s.pending) as ReturnType<typeof quote>
-    const label: Record<string,string> = { instacart:"Place order", uber:"Request ride", taskrabbit:"Confirm booking", chase:"Schedule payment" }
+    const label: Record<string,string> = { instacart:"Place order", uber:"Request ride", taskrabbit:"Confirm booking" }
     const cancelled = !!latest(s,String(orders.length),"cancelBooking")
     return `<article><span class="eyebrow">${paid ? "Receipt #" + orders.length : "Review before confirming"}</span>
       <h2>${esc(details.title)}</h2><p>${esc(details.description)}</p><p>Total <strong>${money(details.total)}</strong></p>
@@ -382,7 +381,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       : form("post",site.id === "craigslist" ? "Post listing" : "Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
-    return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.heading}</h2>`}${site.id === "chase" ? `<p>Available demo balance · ${money(balance(s))}</p>` : ""}
+    return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.heading}</h2>`}
       ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${site.id === "craigslist" && composer ? `<section id="post-ad">${composer}</section>` : composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
   }
   function area() {
@@ -398,6 +397,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       default: return feed()
     }
   }
+  if (site.id === "chase") return shell(billDesk(site,s,{esc,button,form,area,chat,search,query,nav,matches}))
   if (socialSite(site.id)) return shell(social(site,s,{
     esc,button,form,toggle,thumbnail,person,socialTools,area,all,matches,query,search,nav,chat
   }))

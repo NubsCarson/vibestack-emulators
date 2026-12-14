@@ -15,7 +15,7 @@ import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.ts"
 
-const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./market.css","./productivity.css"].map(file => readFileSync(new URL(file, import.meta.url))))
+const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./market.css","./productivity.css","./billdesk.css"].map(file => readFileSync(new URL(file, import.meta.url))))
 const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./ride.js","./productivity.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
 async function requestText(req: IncomingMessage, html: boolean) {
