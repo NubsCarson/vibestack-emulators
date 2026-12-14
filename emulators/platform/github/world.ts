@@ -1,4 +1,5 @@
-import { type KeyObject, createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from "node:crypto";
+import { type KeyObject, createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from "node:crypto";
+import { crc32 } from "node:zlib";
 import { changedFilesFromTrees } from "./diff.ts";
 
 export type Permission = "admin" | "maintain" | "write" | "triage" | "read";
@@ -165,6 +166,27 @@ export interface WorkflowRun {
   readonly createdAt: string;
 }
 
+export interface Artifact {
+  readonly id: number;
+  readonly nodeId: string;
+  readonly name: string;
+  readonly run: WorkflowRun;
+  readonly archive: Uint8Array;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+}
+
+export interface Thread {
+  readonly id: number;
+  readonly account: Account;
+  readonly item: Item;
+  reason: string;
+  unread: boolean;
+  done: boolean;
+  updatedAt: string;
+  lastReadAt: string | null;
+}
+
 export interface CheckRun {
   readonly id: number;
   readonly nodeId: string;
@@ -210,6 +232,7 @@ export interface Repository {
   readonly advisories: Advisory[];
   readonly deployments: Deployment[];
   readonly runs: Map<number, WorkflowRun>;
+  readonly artifacts: Artifact[];
   readonly checkRuns: CheckRun[];
   readonly commitStatuses: CommitStatus[];
 }
@@ -348,6 +371,38 @@ function derivedPullFiles(
 }
 
 /** @throws {never} */
+export function zipped(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
+  const entries: Buffer[] = [], directory: Buffer[] = [];
+  let offset = 0;
+  for (const [path, bytes] of files) {
+    const name = Buffer.from(path), local = Buffer.alloc(30), central = Buffer.alloc(46), sum = crc32(bytes);
+    for (const [header, at] of [[local, 4], [central, 6]] as const) {
+      header.writeUInt16LE(20, at);
+      header.writeUInt16LE(0x0800, at + 2);
+      header.writeUInt16LE(0x21, at + 8);
+      header.writeUInt32LE(sum, at + 10);
+      header.writeUInt32LE(bytes.length, at + 14);
+      header.writeUInt32LE(bytes.length, at + 18);
+      header.writeUInt16LE(name.length, at + 22);
+    }
+    local.writeUInt32LE(0x04034b50, 0);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt32LE(offset, 42);
+    entries.push(local, name, Buffer.from(bytes));
+    directory.push(central, name);
+    offset += local.length + name.length + bytes.length;
+  }
+  const listing = Buffer.concat(directory), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.size, 8);
+  end.writeUInt16LE(files.size, 10);
+  end.writeUInt32LE(listing.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return new Uint8Array(Buffer.concat([...entries, listing, end]));
+}
+
+/** @throws {never} */
 export function epochSeconds(iso: string): number {
   return Math.floor(Date.parse(iso) / 1000);
 }
@@ -467,6 +522,14 @@ export interface WorkflowRunInput {
   readonly createdAt?: string;
 }
 
+export interface ArtifactInput {
+  readonly name: string;
+  readonly files: Readonly<Record<string, string | Uint8Array>>;
+  readonly runId?: number;
+  readonly createdAt?: string;
+  readonly expiresAt?: string;
+}
+
 export interface CheckRunInput {
   readonly name: string;
   readonly headSha: string;
@@ -532,6 +595,8 @@ export class GitHubWorld {
   readonly #repos = new Map<number, Repository>();
   readonly #moved = new Map<string, number>();
   readonly #nodes = new Map<string, { readonly type: string; readonly value: unknown }>();
+  readonly #threads: Thread[] = [];
+  readonly #downloads = new Map<string, { readonly artifact: Artifact; readonly expiresAt: number }>();
   readonly #installations = new Map<number, Installation>();
   readonly #apps = new Map<string, App>();
   #serial = 1_000_000;
@@ -716,6 +781,7 @@ export class GitHubWorld {
       advisories: [],
       deployments: [],
       runs: new Map(),
+      artifacts: [],
       checkRuns: [],
       commitStatuses: [],
     };
@@ -866,6 +932,7 @@ export class GitHubWorld {
       closedAt: input.closedAt ?? (input.state === "closed" ? fields.createdAt : null),
     };
     repo.items.set(issue.number, this.#node("Issue", issue.nodeId, issue));
+    this.notify(issue, issue.author, issue.body, issue.createdAt);
     return issue.number;
   }
 
@@ -918,6 +985,7 @@ export class GitHubWorld {
       requestedReviewers: (input.requestedReviewers ?? []).map((login) => this.account(login)),
     };
     repo.items.set(pull.number, this.#node("PullRequest", pull.nodeId, pull));
+    this.notify(pull, pull.author, pull.body, pull.createdAt);
     return pull.number;
   }
 
@@ -935,6 +1003,7 @@ export class GitHubWorld {
       commitId: input.commitId ?? pull.headSha,
     };
     pull.reviews.push(this.#node("PullRequestReview", review.nodeId, review));
+    this.notify(pull, review.author, review.body, review.submittedAt);
     return id;
   }
 
@@ -958,6 +1027,7 @@ export class GitHubWorld {
       item.reviewComments.push(this.#node("PullRequestReviewComment", comment.nodeId, comment));
     } else item.comments.push(this.#node("IssueComment", comment.nodeId, comment));
     item.updatedAt = createdAt;
+    this.notify(item, comment.author, comment.body, createdAt);
     return id;
   }
 
@@ -1079,6 +1149,87 @@ export class GitHubWorld {
     };
     repo.runs.set(id, run);
     return run;
+  }
+
+  /** @throws {Error} */
+  addArtifact(fullName: string, input: ArtifactInput): Artifact {
+    const repo = this.repo(fullName);
+    const run = input.runId === undefined
+      ? this.addWorkflowRun(fullName, { headSha: repo.branches.get(repo.defaultBranch) ?? "", headBranch: repo.defaultBranch, path: ".github/workflows/ci.yml" })
+      : repo.runs.get(input.runId);
+    if (run === undefined) throw new Error(`no workflow run ${String(input.runId)} in ${fullName}`);
+    const id = this.#next();
+    const createdAt = this.#at(input.createdAt);
+    const artifact: Artifact = {
+      id,
+      nodeId: `MDg6QXJ0aWZhY3Q${id.toString(36)}`,
+      name: input.name,
+      run,
+      archive: zipped(new Map(Object.entries(input.files).map(([path, content]) => [path, bytesOf(content)]))),
+      createdAt,
+      expiresAt: input.expiresAt ?? new Date(Date.parse(createdAt) + 90 * 86_400_000).toISOString(),
+    };
+    repo.artifacts.push(artifact);
+    return artifact;
+  }
+
+  /** @throws {never} */
+  sign(artifact: Artifact): string {
+    const token = randomBytes(24).toString("hex");
+    this.#downloads.set(token, { artifact, expiresAt: this.now() + 60_000 });
+    return token;
+  }
+
+  /** @throws {never} */
+  signed(token: string): Artifact | "expired" | undefined {
+    const found = this.#downloads.get(token);
+    return found === undefined ? undefined : found.expiresAt <= this.now() ? "expired" : found.artifact;
+  }
+
+  /** @throws {never} */
+  threads(account: Account): ReadonlyArray<Thread> {
+    return this.#threads.filter((thread) => thread.account === account && !thread.done);
+  }
+
+  /** @throws {never} */
+  notify(item: Item, actor: Account | undefined, text: string, at: string, audience?: ReadonlyArray<Account>): void {
+    const mentioned = [...text.matchAll(/(?:^|[^\w`])@([a-z\d](?:[a-z\d-]{0,38}))/giu)].flatMap(([, login = ""]) => this.findAccount(login) ?? []);
+    const replies = [...item.comments, ...(item.kind === "pull" ? [...item.reviewComments, ...item.reviews] : [])].map((entry) => entry.author);
+    const reasons: ReadonlyArray<readonly [Account, string]> = audience?.map((account) => [account, "assign"] as const) ?? [
+      ...mentioned.map((account) => [account, "mention"] as const),
+      ...(item.kind === "pull" ? item.requestedReviewers.map((account) => [account, "review_requested"] as const) : []),
+      ...item.assignees.map((account) => [account, "assign"] as const),
+      [item.author, "author"],
+      ...replies.map((account) => [account, "comment"] as const),
+      [item.repository.owner, "subscribed"],
+    ];
+    const seen = new Set<Account>();
+    for (const [account, reason] of reasons) {
+      if (seen.has(account)) continue;
+      seen.add(account);
+      if (account === actor || account.kind !== "User" || this.permission(item.repository, account) === "none") continue;
+      const thread = this.#threads.find((candidate) => candidate.account === account && candidate.item === item);
+      if (thread === undefined) this.#threads.push({ id: this.#next(), account, item, reason, unread: true, done: false, updatedAt: at, lastReadAt: null });
+      else Object.assign(thread, { reason, unread: true, done: false, updatedAt: at });
+    }
+  }
+
+  /** @throws {never} */
+  searchUsers(query: string): Account[] {
+    const terms = query.match(/(?:[^\s"]+|"[^"]*")+/gu) ?? [];
+    const words: string[] = [];
+    let kind: AccountKind | undefined, fields = ["login", "name"];
+    for (const term of terms) {
+      const [key = "", value = ""] = term.includes(":") ? [term.slice(0, term.indexOf(":")).toLowerCase(), term.slice(term.indexOf(":") + 1).replaceAll('"', "").toLowerCase()] : ["", term.replaceAll('"', "").toLowerCase()];
+      if (key === "") words.push(value);
+      else if (key === "type" && (value === "user" || value === "org")) kind = value === "org" ? "Organization" : "User";
+      else if (key === "in" && value.split(",").every((field) => ["login", "name", "email"].includes(field))) fields = value.split(",");
+      else throw new Error(`the GitHub fake does not support the search qualifier ${term}`);
+    }
+    const text = (account: Account) => [fields.includes("login") ? account.login : "", fields.includes("name") ? account.name ?? "" : ""].join("\n").toLowerCase();
+    return [...this.#accounts.values()]
+      .filter((account) => account.kind !== "Bot" && (kind === undefined || account.kind === kind) && words.every((word) => text(account).includes(word)))
+      .sort((a, b) => Number(words.includes(b.login.toLowerCase())) - Number(words.includes(a.login.toLowerCase())) || a.id - b.id);
   }
 
   /** @throws {Error} */

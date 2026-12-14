@@ -1,4 +1,4 @@
-import { createHash, createSign, randomUUID, verify } from "node:crypto";
+import { createHash, createSign, randomBytes, randomInt, randomUUID, verify } from "node:crypto";
 import { type Access, type Account, type App, type GitHubWorld, type Installation, type Permissions, type Repository, accessRank } from "./world.ts";
 
 export type Credential =
@@ -23,6 +23,15 @@ interface Code {
   readonly expiresAt: number;
 }
 
+interface Device {
+  readonly app: App;
+  readonly userCode: string;
+  readonly expiresAt: number;
+  interval: number;
+  polledAt: number;
+  approval: "pending" | "denied" | Account;
+}
+
 export interface TokenScope {
   readonly repositories?: ReadonlyArray<string>;
   readonly repositoryIds?: ReadonlyArray<number>;
@@ -30,6 +39,37 @@ export interface TokenScope {
 }
 
 const hour = 3_600_000;
+const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code";
+const deviceErrors: Readonly<Record<string, string>> = {
+  authorization_pending: "The authorization request is still pending.",
+  slow_down: "Too many requests have been made in the same timeframe.",
+  expired_token: "The device_code has expired.",
+  unsupported_grant_type: "The grant type is not supported.",
+  incorrect_client_credentials: "The client_id and/or client_secret passed are incorrect.",
+  incorrect_device_code: "The device_code provided is not valid.",
+  access_denied: "The authorization request was denied.",
+};
+
+function encoded(outcome: Readonly<Record<string, string | number>>, json: boolean): Response {
+  return json
+    ? Response.json(outcome)
+    : new Response(new URLSearchParams(Object.entries(outcome).map(([key, value]) => [key, String(value)])).toString(), { headers: { "content-type": "application/x-www-form-urlencoded; charset=utf-8" } });
+}
+
+function deviceError(error: string, extra: Readonly<Record<string, number>> = {}): Readonly<Record<string, string | number>> {
+  return { error, error_description: deviceErrors[error] ?? error, error_uri: "https://docs.github.com/developers/apps/authorizing-oauth-apps#error-codes-for-the-device-flow", ...extra };
+}
+
+function escaped(text: string): string {
+  return text.replace(/[&<>"']/gu, (char) => `&#${char.charCodeAt(0)};`);
+}
+
+function page(status: number, title: string, body: string): Response {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>`, {
+    status,
+    headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'; sandbox allow-forms allow-same-origin" },
+  });
+}
 const privateReads: ReadonlySet<string> = new Set(["repository_advisories", "administration", "members"]);
 
 /** @throws {never} */
@@ -54,6 +94,7 @@ export function label(credential: Credential): string {
 export class Credentials {
   readonly #tokens = new Map<string, Credential>();
   readonly #codes = new Map<string, Code>();
+  readonly #devices = new Map<string, Device>();
   #issued = 0;
 
   readonly world: GitHubWorld;
@@ -129,7 +170,56 @@ export class Credentials {
   }
 
   /** @throws {never} */
+  deviceCode(form: URLSearchParams, json: boolean, verificationUri: string): Response {
+    const app = this.world.app(form.get("client_id") ?? "");
+    if (app === undefined) return encoded(deviceError("incorrect_client_credentials"), json);
+    const letters = "BCDFGHJKLMNPQRSTVWXZ";
+    const userCode = Array.from({ length: 8 }, (_, index) => `${index === 4 ? "-" : ""}${letters[randomInt(letters.length)] ?? "B"}`).join("");
+    const deviceCode = randomBytes(20).toString("hex");
+    this.#devices.set(deviceCode, { app, userCode, expiresAt: this.world.now() + 900_000, interval: 5, polledAt: Number.NEGATIVE_INFINITY, approval: "pending" });
+    return encoded({ device_code: deviceCode, user_code: userCode, verification_uri: verificationUri, expires_in: 900, interval: 5 }, json);
+  }
+
+  /** @throws {never} */
+  activation(method: string, form: URLSearchParams): Response {
+    const prompt = (status: number, message: string, code: string) => page(status, "Device Activation", `<p>${escaped(message)}</p><form method="post" action="/login/device"><label>Code <input name="user_code" value="${escaped(code)}" autocomplete="off" required></label> <label>Sign in as <input name="login" autocomplete="username" required></label> <button name="decision" value="authorize">Authorize</button> <button name="decision" value="cancel">Cancel</button></form>`);
+    const code = (form.get("user_code") ?? "").toUpperCase().replace(/[^A-Z]/gu, "");
+    if (method === "GET") return prompt(200, "Enter the code displayed on your device", form.get("user_code") ?? "");
+    const device = [...this.#devices.values()].find((candidate) => candidate.userCode.replace("-", "") === code && candidate.approval === "pending" && candidate.expiresAt > this.world.now());
+    const account = this.world.findAccount(form.get("login") ?? "");
+    if (device === undefined) return prompt(422, "Incorrect or expired code. Check the code on your device and try again.", form.get("user_code") ?? "");
+    if (account?.kind !== "User") return prompt(422, "Sign in with a GitHub user account.", form.get("user_code") ?? "");
+    if (form.get("decision") === "cancel") {
+      device.approval = "denied";
+      return page(200, "Access denied", `<p>${escaped(device.app.slug)} was not authorized.</p>`);
+    }
+    device.approval = account;
+    return page(200, "Congratulations, you're all set!", `<p>Your device is now connected to ${escaped(device.app.slug)}.</p>`);
+  }
+
+  #poll(form: URLSearchParams): Readonly<Record<string, string | number>> {
+    const deviceCode = form.get("device_code") ?? "";
+    const device = this.#devices.get(deviceCode);
+    const now = this.world.now();
+    if (form.get("grant_type") !== deviceGrant) return deviceError("unsupported_grant_type");
+    if (device === undefined) return deviceError("incorrect_device_code");
+    if (device.app.clientId !== form.get("client_id")) return deviceError("incorrect_client_credentials");
+    if (device.expiresAt <= now) return deviceError("expired_token");
+    const early = now - device.polledAt < device.interval * 1000;
+    device.polledAt = now;
+    if (early) {
+      device.interval += 5;
+      return deviceError("slow_down", { interval: device.interval });
+    }
+    if (device.approval === "denied") return deviceError("access_denied");
+    if (device.approval === "pending") return deviceError("authorization_pending");
+    this.#devices.delete(deviceCode);
+    return { access_token: this.user(device.approval), token_type: "bearer", scope: "" };
+  }
+
+  /** @throws {never} */
   exchange(form: URLSearchParams, json: boolean): Response {
+    if (form.has("device_code") || form.get("grant_type") === deviceGrant) return encoded(this.#poll(form), json);
     const code = form.get("code") ?? "";
     const found = this.#codes.get(code);
     this.#codes.delete(code);
@@ -140,9 +230,7 @@ export class Credentials {
       : redirect !== null && redirect !== found.redirectUri ? { error: "redirect_uri_mismatch" }
       : base64url(createHash("sha256").update(verifier).digest()) !== found.challenge ? { error: "bad_verification_code" }
       : { access_token: this.user(found.account), token_type: "bearer", scope: "" };
-    return json
-      ? Response.json(outcome)
-      : new Response(new URLSearchParams(outcome).toString(), { headers: { "content-type": "application/x-www-form-urlencoded; charset=utf-8" } });
+    return encoded(outcome, json);
   }
 }
 

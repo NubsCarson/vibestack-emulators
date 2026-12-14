@@ -1,10 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { graphql } from "./github/graphql.ts";
 import { Credentials, type Credential, type TokenScope, label, signAppJwt } from "./github/oauth.ts";
 import { failure, installationJson, issueJson, pullJson, raw, repositoryJson, reply, rest, userJson, visibleTo } from "./github/rest.ts";
 import { type App, GitHubWorld } from "./github/world.ts";
 
 export { GitHubWorld } from "./github/world.ts";
-export type { Access, Account, Advisory, App, ChangedFile, CheckRun, CommitStatus, Deployment, DeploymentStatus, ForcePushInput, Installation, Item, MergePullInput, Permission, Permissions, Pull, PushCommitInput, Repository, WorkflowRun } from "./github/world.ts";
+export type { Access, Account, Advisory, App, Artifact, ChangedFile, CheckRun, CommitStatus, Deployment, DeploymentStatus, ForcePushInput, Installation, Item, MergePullInput, Permission, Permissions, Pull, PushCommitInput, Repository, Thread, WorkflowRun } from "./github/world.ts";
 export { reply } from "./github/rest.ts";
 
 export interface GitHubFakeOptions {
@@ -86,6 +87,10 @@ function parsedBody(bytes: Uint8Array): unknown {
   }
 }
 
+function requestId(): string {
+  return [2, 2, 3, 4, 4].map((size) => randomBytes(size).toString("hex").toUpperCase()).join(":");
+}
+
 function trimmed(origin: string): string {
   return origin.replace(/\/+$/u, "");
 }
@@ -107,6 +112,7 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
     ...(options.webhookSecret === undefined ? {} : { webhookSecret: options.webhookSecret }),
   });
   const credentials = new Credentials(world);
+  const signIn = (url: URL) => url.origin === web.origin && url.pathname.startsWith("/login/");
   const requests: GitHubRequest[] = [];
   const failures: Array<{ readonly match: string | RegExp; readonly failure: ScriptedFailure }> = [];
   const alterations: Array<{ readonly match: string | RegExp; readonly alter: (response: Response) => Response | Promise<Response> }> = [];
@@ -180,13 +186,14 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
 
   const answer = async (incoming: Incoming): Promise<{ readonly response: Response; readonly credential: string }> => {
     const { url, method } = incoming;
-    if (url.origin === web.origin && url.pathname.startsWith("/login/oauth/")) {
+    if (signIn(url)) {
+      const json = parsedBody(incoming.bytes);
+      const form = typeof json === "object" && json !== null ? new URLSearchParams(Object.entries(json).map(([key, value]) => [key, String(value)])) : new URLSearchParams(new TextDecoder().decode(incoming.bytes));
+      const wantsJson = (incoming.headers.get("accept") ?? "").includes("json");
       if (method === "GET" && url.pathname === "/login/oauth/authorize") return { response: credentials.authorize(url), credential: "browser" };
-      if (method === "POST" && url.pathname === "/login/oauth/access_token") {
-        const json = parsedBody(incoming.bytes);
-        const form = typeof json === "object" && json !== null ? new URLSearchParams(Object.entries(json).map(([key, value]) => [key, String(value)])) : new URLSearchParams(new TextDecoder().decode(incoming.bytes));
-        return { response: credentials.exchange(form, (incoming.headers.get("accept") ?? "").includes("json")), credential: "oauth-client" };
-      }
+      if (method === "POST" && url.pathname === "/login/oauth/access_token") return { response: credentials.exchange(form, wantsJson), credential: "oauth-client" };
+      if (method === "POST" && url.pathname === "/login/device/code") return { response: credentials.deviceCode(form, wantsJson, `${webAuthority}/login/device`), credential: "oauth-client" };
+      if ((method === "GET" || method === "POST") && url.pathname === "/login/device") return { response: credentials.activation(method, method === "GET" ? url.searchParams : form), credential: "browser" };
       return { response: failure(404, "Not Found"), credential: "browser" };
     }
     if (url.origin === rawHost.origin && url.origin !== api.origin) return { response: raw(world, url), credential: "anonymous" };
@@ -212,6 +219,8 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
       const outcome = failed === undefined ? await answer(incoming) : refusedWith(failed.failure, incoming);
       const altered = take(alterations, method, url);
       const response = altered === undefined ? outcome.response : await altered.alter(outcome.response);
+      response.headers.set("x-github-request-id", requestId());
+      if (url.origin === api.origin && !signIn(url)) response.headers.set("x-github-api-version-selected", "2022-11-28");
       requests.push({ ...entry, credential: outcome.credential, status: response.status });
       return response;
     } catch (error) {

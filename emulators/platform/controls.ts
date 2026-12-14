@@ -157,11 +157,24 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
       pulls += 1;
     }
   }
+  const artifacts = Array.isArray(rec.artifacts) ? rec.artifacts.flatMap((raw) => {
+    const a = asRecord(raw);
+    const files = stringMap(a?.files);
+    if (a === undefined || typeof a.repo !== "string" || typeof a.name !== "string" || files === undefined) return [];
+    const artifact = world.addArtifact(a.repo, {
+      name: a.name,
+      files,
+      ...(typeof a.runId === "number" ? { runId: a.runId } : {}),
+      ...(typeof a.expiresAt === "string" ? { expiresAt: a.expiresAt } : {}),
+    });
+    return [{ id: artifact.id, name: artifact.name, runId: artifact.run.id }];
+  }) : undefined;
   return {
     ok: true,
     seeded: { users, repos, installations, pulls },
-    app: { id: active.app.id, slug: active.app.slug, botId: active.app.bot.id },
+    app: { id: active.app.id, slug: active.app.slug, botId: active.app.bot.id, clientId: active.app.clientId },
     tokens,
+    ...(artifacts === undefined ? {} : { artifacts }),
   };
 }
 
