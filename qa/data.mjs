@@ -1,9 +1,12 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
+import { get } from "node:http"
 import { startProvider } from "../emulators/providers.ts"
 import { dataServices } from "../emulators/data/index.ts"
 import { discoveryService } from "./discovery.mjs"
 
+const hostStatus = (port,host) => new Promise((resolve,reject) =>
+  get({host:"127.0.0.1",port,path:"/health",headers:{host}},response => { response.resume();resolve(response.statusCode) }).on("error",reject))
 const post = value => ({method:"POST",body:JSON.stringify(value),headers:{"content-type":"application/json"}})
 const range = bytes => ({headers:{range:"bytes="+bytes}})
 const stations = ["news","classical","oldies","bigband","jazz","country",
@@ -178,6 +181,11 @@ export async function runDataSmoke() {
       const state = async (run="desk") => (await api("/__control/state",{},200,run)).state
       const initial = await state()
       assert.equal((await api("/health")).service,id)
+      const {port} = new URL(provider.origin)
+      const loopback = await fetch("http://localhost:"+port+"/health",{headers:{origin:"http://localhost:"+port}})
+      assert.equal((await loopback.json()).service,id)
+      for (const host of ["rebind.invalid:"+port,"localhost:1","127.0.0.2:"+port]) assert.equal(await hostStatus(port,host),403)
+      assert.equal(await hostStatus(port,"localhost:"+port),200)
       await api("/__control/requests",{},404)
       await api("/health?key=unsupported",{},400)
       await api("/health",{headers:{"x-goog-api-key":"unsupported"}},400)

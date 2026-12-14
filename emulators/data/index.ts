@@ -6,6 +6,7 @@ import { radio } from "./radio.ts"
 import { cacheRequest, emptyCache } from "./redis-rest.ts"
 import { weather } from "./weather.ts"
 import { invalidDiscoveryInput, discoveryRequest } from "./discovery/index.ts"
+import { discoveryWrites } from "./discovery/fixtures.ts"
 import { isMarker } from "./markers.ts"
 
 export const dataServices = {
@@ -16,12 +17,12 @@ export const dataServices = {
   nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0."],
   met:["http","MET_BASE_URL","GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
   "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path."],
-  discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures."],
+  discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace."],
 } as const
 
 type Id = keyof typeof dataServices
 
-const world = () => ({requests:0, played:[] as string[], mode:"online", checks:0, cache:emptyCache()})
+const world = () => ({requests:0, played:[] as string[], mode:"online", checks:0, cache:emptyCache(), writes:discoveryWrites()})
 type World = ReturnType<typeof world>
 
 function snapshot(id: Id, { requests, played, mode, checks, cache }: World) {
@@ -55,13 +56,15 @@ async function startData(id: Id, { port }: { port: number }) {
     try {
       const method = req.method ?? "GET"
       const {headers} = req
-      const origin = "http://127.0.0.1:" + res.socket?.localPort
+      const port = res.socket?.localPort
+      if (headers.host !== "127.0.0.1:"+port && headers.host !== "localhost:"+port) return sendJson(res,403,{error:"Local requests only"})
+      const origin = "http://" + headers.host
       const url = new URL(req.url ?? "/",origin)
-      if (req.url !== url.pathname + url.search || url.origin !== origin || "http://"+headers.host !== origin ||
+      if (req.url !== url.pathname + url.search || url.origin !== origin ||
           (headers.origin !== undefined && headers.origin !== origin) || headers["sec-fetch-site"] === "cross-site") {
         return sendJson(res,403,{error:"Local requests only"})
       }
-      const unsupportedHeader = ["authorization","proxy-authorization","x-goog-api-key","x-api-key"].some(name => {
+      const unsupportedHeader = ["authorization","proxy-authorization","x-goog-api-key","x-api-key","x-luma-api-key","x-app-token"].some(name => {
         const value = headers[name]
         if (value === undefined) return false
         return req.headersDistinct[name]?.length !== 1 || !isMarker(id,method,url.pathname,name,value)
@@ -98,7 +101,7 @@ async function startData(id: Id, { port }: { port: number }) {
       }
       if (path.startsWith("/__control/")) return sendJson(res,404,{error:"Unknown control"})
       state.requests++
-      if (id === "discovery") return await discoveryRequest(res,method,url,payload,headers)
+      if (id === "discovery") return await discoveryRequest(res,method,url,payload,headers,state.writes)
       if (stream) return stream(res,method,path,headers.range,state.played)
       if (id === "connectivity-check") {
         if (!["GET","HEAD"].includes(method) || path !== "/generate_204") return sendJson(res,404,{error:"Unknown probe"})
