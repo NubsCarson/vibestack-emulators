@@ -371,6 +371,36 @@ function webp(width: number, height: number, [r, g, b]: Rgb): Buffer {
 
 export const imageTypes: Readonly<Record<string, string>> = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp" };
 
+export function pngSize(bytes: Buffer): readonly [number, number] | undefined {
+  return bytes.length >= 24 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.toString("latin1", 12, 16) === "IHDR"
+    ? [bytes.readUInt32BE(16), bytes.readUInt32BE(20)] : undefined;
+}
+
+export const imageKind = (bytes: Buffer) => pngSize(bytes) ? "png" : bytes[0] === 0xff && bytes[1] === 0xd8 ? "jpeg"
+  : bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP" ? "webp" : undefined;
+
+export function sniffMime(bytes: Buffer): string | undefined {
+  const kind = imageKind(bytes);
+  const at = (from: number, to: number) => bytes.toString("latin1", from, to);
+  if (kind) return imageTypes[kind];
+  if (at(0, 4) === "GIF8") return "image/gif";
+  if (at(0, 4) === "RIFF" && at(8, 12) === "WAVE") return "audio/wav";
+  if (at(0, 3) === "ID3" || (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0)) return "audio/mpeg";
+  if (at(0, 4) === "OggS") return "audio/ogg";
+  if (at(0, 4) === "fLaC") return "audio/flac";
+  if (at(4, 8) === "ftyp") return /^M4[AB]/.test(at(8, 11)) ? "audio/mp4" : at(8, 10) === "qt" ? "video/quicktime" : "video/mp4";
+  if (at(0, 4) === "\x1a\x45\xdf\xa3") return "video/webm";
+  return undefined;
+}
+
+const EXTENSION_TYPES: Readonly<Record<string, string>> = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
+  wav: "audio/wav", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", flac: "audio/flac",
+  mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm",
+};
+
+export const extensionMime = (name: string): string | undefined => EXTENSION_TYPES[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? ""];
+
 export function image(format: string, width: number, height: number, color: Rgb): Buffer {
   if (format === "jpeg") return jpeg(width, height, color);
   if (format === "webp") return webp(width, height, color);

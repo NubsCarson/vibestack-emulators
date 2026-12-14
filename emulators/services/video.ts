@@ -12,7 +12,8 @@ import {
 } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker, klingKeys } from "../data/markers.ts";
-import { characterTimeline, colorOf, digest, fromHex, hex, image, mp4, speech, videoSize } from "./media.ts";
+import { characterTimeline, colorOf, digest, extensionMime, fromHex, hex, image, mp4, sniffMime, speech, videoSize } from "./media.ts";
+import { localOrigin } from "./shared.ts";
 
 type Vendor = "runway" | "kling" | "heygen" | "hedra";
 type Stage = "queued" | "running" | "succeeded" | "failed" | "cancelled";
@@ -56,7 +57,7 @@ export interface VideoEmulatorState {
   jobs: Record<string, VideoJob>;
   assets: Record<string, HedraAsset>;
   endpoints: Record<string, HeyGenEndpoint>;
-  deliveries: { readonly vendor: Vendor; readonly url: string; readonly event: string; readonly status: number }[];
+  deliveries: { readonly vendor: Vendor; readonly url: string; readonly event: string; status: number | null }[];
 }
 
 const STATUS: Readonly<Record<Vendor, Readonly<Record<Stage, string>>>> = {
@@ -174,15 +175,16 @@ function klingDenied(header: string | undefined): [number, string] | undefined {
 }
 
 export async function createVideoEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<VideoEmulatorState>> {
-  const deliver = async (state: VideoEmulatorState, vendor: Vendor, url: string, event: string, payload: unknown, secret?: string) => {
+  const deliver = (state: VideoEmulatorState, vendor: Vendor, url: string, event: string, payload: unknown, secret?: string) => {
     const body = JSON.stringify(payload);
     const signature: Record<string, string> = secret ? { signature: createHmac("sha256", secret).update(body).digest("hex") } : {};
-    const status = await fetch(url, { method: "POST", redirect: "error", body, headers: { "content-type": "application/json", ...signature } })
+    const record: VideoEmulatorState["deliveries"][number] = { vendor, url, event, status: null };
+    state.deliveries.push(record);
+    void fetch(url, { method: "POST", redirect: "error", body, headers: { "content-type": "application/json", ...signature } })
       .then(async (response) => {
+        record.status = response.status;
         await response.body?.cancel();
-        return response.status;
-      }, () => 0);
-    state.deliveries.push({ vendor, url, event, status });
+      }, () => { record.status = 0; });
   };
 
   const klingTask = (origin: string, job: VideoJob) => ({
@@ -200,24 +202,24 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
       video_share_page_url: `${origin}/media/share/${job.id}`, folder_id: "", callback_id: job.callbackId ?? null } }
     : { event_type: "avatar_video.fail", event_data: { video_id: job.id, msg: job.error ?? "Video rendering failed", callback_id: job.callbackId ?? null } };
 
-  const transition = async (state: VideoEmulatorState, origin: string, job: VideoJob, stage: Stage, error?: string) => {
+  const transition = (state: VideoEmulatorState, origin: string, job: VideoJob, stage: Stage, error?: string) => {
     if (job.stage === stage) return;
     job.stage = stage;
     job.updatedAt += 1000;
     if (stage === "failed") job.error = error ?? "The generation failed.";
-    if (job.vendor === "kling" && job.callbackUrl) await deliver(state, "kling", job.callbackUrl, STATUS.kling[stage], klingTask(origin, job));
+    if (job.vendor === "kling" && job.callbackUrl) deliver(state, "kling", job.callbackUrl, STATUS.kling[stage], klingTask(origin, job));
     if (job.vendor === "heygen" && (stage === "succeeded" || stage === "failed")) {
       const event = heygenEvent(origin, job);
       for (const endpoint of Object.values(state.endpoints)) {
-        if (!endpoint.events || endpoint.events.includes(event.event_type)) await deliver(state, "heygen", endpoint.url, event.event_type, event, endpoint.secret);
+        if (!endpoint.events || endpoint.events.includes(event.event_type)) deliver(state, "heygen", endpoint.url, event.event_type, event, endpoint.secret);
       }
     }
   };
 
-  const poll = async (state: VideoEmulatorState, origin: string, job: VideoJob) => {
+  const poll = (state: VideoEmulatorState, origin: string, job: VideoJob) => {
     job.polls += 1;
-    if (job.stage === "queued") await transition(state, origin, job, "running");
-    else if (job.stage === "running") await transition(state, origin, job, "succeeded");
+    if (job.stage === "queued") transition(state, origin, job, "running");
+    else if (job.stage === "running") transition(state, origin, job, "succeeded");
   };
 
   const create = (state: VideoEmulatorState, ns: string, vendor: Vendor, fields: Omit<VideoJob, "id" | "vendor" | "stage" | "polls" | "createdAt" | "updatedAt">) => {
@@ -234,10 +236,12 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
     Object.values(state.jobs).find((job) => job.vendor === vendor && (job.id === id || (id !== undefined && job.externalId === id)));
 
   return createFixtureServer<VideoEmulatorState>({
-    options,
+    options: { maxBodyBytes: 32 * 1024 * 1024, ...options },
     createInitial: () => ({ seq: 0, jobs: {}, assets: {}, endpoints: {}, deliveries: [] }),
-    onControl: async (req, res, ctx) => {
+    onControl: (req, res, ctx) => {
       if (req.method !== "POST" || req.pathname !== "/__control/video") return false;
+      const origin = localOrigin(req, res);
+      if (!origin) return true;
       const body = asRecord(req.body);
       const state = ctx.getState();
       const job = state.jobs[asString(body?.id) ?? ""];
@@ -250,16 +254,16 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
         sendJson(res, 400, { ok: false, error: "status must be queued, running, succeeded or failed" });
         return true;
       }
-      const origin = `http://${req.headers.host ?? "127.0.0.1"}`;
-      if (stage) await transition(state, origin, job, stage as Stage, asString(body?.error));
-      else await poll(state, origin, job);
+      if (stage) transition(state, origin, job, stage as Stage, asString(body?.error));
+      else poll(state, origin, job);
       sendJson(res, 200, { ok: true, id: job.id, vendor: job.vendor, status: job.stage });
       return true;
     },
     onRequest: async (req, res, ctx) => {
       if (sendMedia(req, res)) return;
+      const origin = localOrigin(req, res);
+      if (!origin) return;
       const state = ctx.getState();
-      const origin = `http://${req.headers.host ?? "127.0.0.1"}`;
       const body = asRecord(req.body);
       const path = req.pathname;
 
@@ -294,12 +298,12 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
         if (!job) return fail(404, "Task not found.");
         if (req.method === "DELETE") {
           if (TERMINAL.includes(job.stage)) delete state.jobs[job.id];
-          else await transition(state, origin, job, "cancelled");
+          else transition(state, origin, job, "cancelled");
           res.writeHead(204).end();
           return;
         }
         if (req.method !== "GET") return fail(405, "Method not allowed.");
-        await poll(state, origin, job);
+        poll(state, origin, job);
         return sendJson(res, 200, {
           id: job.id, status: STATUS.runway[job.stage], createdAt: new Date(job.createdAt).toISOString(),
           ...(job.stage === "running" ? { progress: 0.5 } : {}),
@@ -353,7 +357,7 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
         }
         const job = findJob(state, "kling", id);
         if (job?.kind !== kind) return fail(404, 1203, "Requested resource does not exist");
-        await poll(state, origin, job);
+        poll(state, origin, job);
         return sendJson(res, 200, { code: 0, message: "SUCCEED", request_id: requestId, data: klingTask(origin, job) });
       }
 
@@ -438,7 +442,7 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
           if (!id) return sendJson(res, 400, { code: 400, data: null, message: "video_id is required" });
           const job = findJob(state, "heygen", id);
           if (!job) return sendJson(res, 404, { code: 404, data: null, message: "Video not found" });
-          await poll(state, origin, job);
+          poll(state, origin, job);
           const done = job.stage === "succeeded";
           return sendJson(res, 200, { code: 100, message: "Success", data: {
             id: job.id, status: STATUS.heygen[job.stage], callback_id: job.callbackId ?? null, created_at: Math.floor(job.createdAt / 1000),
@@ -488,9 +492,13 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
             ? await new Response(new Uint8Array(req.rawBytes), { headers: { "content-type": type } }).formData().catch(() => undefined) : undefined;
           const file = form?.get("file");
           if (!(file instanceof File) || !file.size) return fail(422, [{ type: "missing", loc: ["body", "file"], msg: "Field required", input: null }]);
+          const declared = ["", "text/plain", "application/octet-stream"].includes(file.type.split(";")[0] ?? "") ? undefined : file.type;
+          const mimeType = sniffMime(Buffer.from(await file.arrayBuffer())) ?? extensionMime(file.name) ?? declared;
           const expected = asset.type === "voice" ? "audio" : asset.type;
-          if (!file.type.startsWith(`${expected}/`)) return fail(400, `Expected a ${expected} file for a ${asset.type} asset, got ${file.type || "an unknown type"}`);
-          asset.uploaded = { size: file.size, mimeType: file.type, filename: file.name };
+          if (["image", "audio", "video"].includes(expected) && mimeType && !mimeType.startsWith(`${expected}/`)) {
+            return fail(400, `Expected a ${expected} file for a ${asset.type} asset, got ${mimeType}`);
+          }
+          asset.uploaded = { size: file.size, mimeType: mimeType ?? (file.type || "application/octet-stream"), filename: file.name };
           return sendJson(res, 200, assetView(asset));
         }
         if (req.method === "GET" && route === "/assets") {
@@ -535,7 +543,7 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
         if (req.method === "GET" && status) {
           const job = findJob(state, "hedra", status[1]);
           if (!job) return fail(404, "Generation not found");
-          await poll(state, origin, job);
+          poll(state, origin, job);
           const done = job.stage === "succeeded";
           return sendJson(res, 200, { id: job.id, asset_id: job.assetId, type: "video", status: STATUS.hedra[job.stage],
             progress: done ? 1 : job.stage === "running" ? 0.5 : 0, created_at: new Date(job.createdAt).toISOString(),

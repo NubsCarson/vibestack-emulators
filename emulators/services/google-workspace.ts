@@ -186,7 +186,8 @@ function allowed(req: ParsedRequest, res: ServerResponse, bearer: Bearer, alias:
 
 type Mask = Map<string, Mask | true>;
 
-function parseMask(text: string): Mask | undefined {
+function parseMask(raw: string): Mask | undefined {
+  const text = raw.replace(/\s+/g, "");
   let at = 0;
   const group = (depth: number): Mask | undefined => {
     const mask: Mask = new Map();
@@ -394,10 +395,12 @@ function multipartRelated(req: ParsedRequest): { metadata: Record<string, unknow
     at = next;
   }
   const parsed = parts.map((part) => {
-    const body = part.subarray(part.indexOf("\r\n") + 2);
-    const split = body.indexOf("\r\n\r\n");
-    const headers = body.subarray(0, split).toString("utf8");
-    const content = body.subarray(split + 4, body.length - (body.subarray(-2).toString() === "\r\n" ? 2 : 0));
+    const text = part.toString("latin1");
+    const start = /^[^\n]*\n/.exec(text)?.[0].length ?? text.length;
+    const gap = /^\r?\n|\r?\n\r?\n/.exec(text.slice(start));
+    if (!gap) return undefined;
+    const headers = text.slice(start, start + gap.index);
+    const content = part.subarray(start + gap.index + gap[0].length, part.length - (/\r?\n$/.exec(text)?.[0].length ?? 0));
     return { type: /content-type:\s*([^\r\n;]+)/i.exec(headers)?.[1]?.trim(), base64: /content-transfer-encoding:\s*base64/i.test(headers), content };
   });
   const [meta, media] = parsed;

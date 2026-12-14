@@ -1,6 +1,6 @@
 // spec/index.md, "Story: Enter a simulation"
 import { createHash, createHmac } from "node:crypto"
-import { createServer, type IncomingHttpHeaders } from "node:http"
+import { createServer, request, type IncomingHttpHeaders } from "node:http"
 import { once } from "node:events"
 import type { AddressInfo } from "node:net"
 import { test, expect } from "vitest"
@@ -28,20 +28,36 @@ function client(origin:string, base:Record<string,string>) {
   return { send, json, post, bytes }
 }
 
-async function receiver() {
+async function receiver(answer = true) {
   const calls: { headers:IncomingHttpHeaders, body:string }[] = []
+  const waiting: (() => void)[] = []
   const server = createServer((req, res) => {
     const chunks: Buffer[] = []
     req.on("data", chunk => chunks.push(chunk))
     req.on("end", () => {
       calls.push({ headers:req.headers, body:Buffer.concat(chunks).toString("utf8") })
-      res.writeHead(204).end()
+      for (const wake of waiting.splice(0)) wake()
+      if (answer) res.writeHead(204).end()
     })
   })
   server.listen(0,"127.0.0.1")
   await once(server,"listening")
-  return { calls, url:"http://127.0.0.1:" + String((server.address() as AddressInfo).port) + "/hook", close:() => new Promise(done => server.close(done)) }
+  const arrived = async (count:number) => { while (calls.length < count) await new Promise<void>(wake => waiting.push(wake)) }
+  const close = () => {
+    server.closeAllConnections()
+    return new Promise(done => server.close(done))
+  }
+  return { calls, arrived, url:"http://127.0.0.1:" + String((server.address() as AddressInfo).port) + "/hook", close }
 }
+
+const forged = (origin:string, path:string, headers:Record<string,string>, body = "") => new Promise<number>((done, fail) => {
+  const req = request(origin + path,{method:body ? "POST" : "GET",headers:{"content-type":"application/json",...headers}},res => {
+    res.resume()
+    done(res.statusCode ?? 0)
+  })
+  req.on("error",fail)
+  req.end(body)
+})
 
 const part = (data:Uint8Array, name:string, type = ""): [Blob,string] => [new Blob([new Uint8Array(data)],{type}),name]
 
@@ -60,6 +76,9 @@ test("ElevenLabs speaks every output format, aligns characters, refuses bad requ
     const api = client(server.origin,{"xi-api-key":"sim-elevenlabs-api-key"})
     const bare = client(server.origin,{})
     expect(await bare.json("/v1/models",401)).toEqual({detail:{status:"needs_authorization",message:expect.any(String)}})
+    expect(await forged(server.origin,"/v1/voices",{host:"evil.example","xi-api-key":"sim-elevenlabs-api-key"})).toBe(403)
+    expect(await forged(server.origin,"/v1/voices",{origin:"https://evil.example","xi-api-key":"sim-elevenlabs-api-key"})).toBe(403)
+    expect(await forged(server.origin,"/v1/voices",{"xi-api-key":"sim-elevenlabs-api-key"})).toBe(200)
     expect(await bare.json("/v1/models",401,{headers:{"xi-api-key":"sk_live_real"}})).toEqual({detail:{status:"invalid_api_key",message:"Invalid API key"}})
     const models = await api.json("/v1/models",200)
     expect(models).toEqual(expect.arrayContaining([expect.objectContaining({model_id:"eleven_multilingual_v2",can_do_text_to_speech:true})]))
@@ -169,7 +188,9 @@ test("Runway and Kling jobs advance by polling, sign in their own ways, call bac
     const task = created.data.task_id
     expect(await kling.json("/v1/videos/image2video/" + task,404)).toMatchObject({code:1203})
     expect(await kling.json("/v1/videos/text2video/order-7",200)).toMatchObject({data:{task_id:task,task_status:"processing"}})
+    await hook.arrived(1)
     const finished = await kling.json("/v1/videos/text2video/" + task,200)
+    await hook.arrived(2)
     expect(finished.data).toMatchObject({task_status:"succeed",task_result:{videos:[{url:expect.stringMatching(/\.mp4$/),duration:"5"}]}})
     expect(hook.calls.map(call => JSON.parse(call.body).task_status)).toEqual(["processing","succeed"])
     expect(JSON.parse(hook.calls[1]?.body ?? "{}")).toMatchObject({task_id:task,task_result:{videos:[{duration:"5"}]}})
@@ -181,6 +202,16 @@ test("Runway and Kling jobs advance by polling, sign in their own ways, call bac
     expect(await kling.post("/__control/video",{id:failing,status:"failed",error:"Content review rejected the image"})).toMatchObject({status:"failed"})
     expect(await kling.json("/v1/videos/image2video/" + failing,200)).toMatchObject({data:{task_status:"failed",task_status_msg:"Content review rejected the image"}})
     expect((await kling.json("/v1/videos/text2video?pageNum=1&pageSize=10",200,{ns:"other"})).data).toEqual([])
+    const silent = await receiver(false)
+    try {
+      const waiting = (await kling.post("/v1/videos/text2video",{...prompt,external_task_id:"order-8",callback_url:silent.url})).data.task_id
+      expect(await kling.json("/v1/videos/text2video/" + waiting,200)).toMatchObject({data:{task_status:"processing"}})
+      expect(await kling.post("/__control/video",{id:waiting,status:"succeeded"})).toMatchObject({status:"succeeded"})
+      await silent.arrived(2)
+      expect((await kling.json("/__control/state",200)).state.deliveries.filter((d:{url:string}) => d.url === silent.url))
+        .toEqual([expect.objectContaining({event:"processing",status:null}),expect.objectContaining({event:"succeed",status:null})])
+    } finally { await silent.close() }
+    expect((await kling.json("/__control/state",200)).state.deliveries.filter((d:{url:string}) => d.url === hook.url).map((d:{status:number}) => d.status)).toEqual([204,204])
     await kling.post("/__control/reset",{})
     expect(await kling.json("/v1/videos/text2video/" + task,404)).toMatchObject({code:1203})
   } finally {
@@ -198,6 +229,11 @@ test("HeyGen signs webhooks for finished avatar videos and Hedra renders uploade
     const { data:{ avatars } } = await heygen.json("/v2/avatars",200)
     const { data:{ voices } } = await heygen.json("/v2/voices",200)
     expect(await heygen.post("/v1/webhook/endpoint.add",{url:"https://hooks.example.com/heygen"},400)).toMatchObject({error:{code:"invalid_parameter"}})
+    const add = JSON.stringify({url:hook.url})
+    expect(await forged(server.origin,"/v1/webhook/endpoint.add",{"x-api-key":"sim-heygen-api-key",origin:"https://evil.example"},add)).toBe(403)
+    expect(await forged(server.origin,"/v1/webhook/endpoint.add",{"x-api-key":"sim-heygen-api-key",host:"evil.example"},add)).toBe(403)
+    expect(await forged(server.origin,"/__control/video",{host:"evil.example"},JSON.stringify({id:"any"}))).toBe(403)
+    expect((await heygen.json("/v1/webhook/endpoint.list",200)).data).toEqual([])
     const endpoint = (await heygen.post("/v1/webhook/endpoint.add",{url:hook.url,events:["avatar_video.success","avatar_video.fail"]})).data
     expect(endpoint).toMatchObject({endpoint_id:expect.any(String),url:hook.url,status:"enabled",secret:expect.any(String)})
     expect((await heygen.json("/v1/webhook/endpoint.list",200)).data).toHaveLength(1)
@@ -210,6 +246,7 @@ test("HeyGen signs webhooks for finished avatar videos and Hedra renders uploade
     expect(await heygen.json("/v1/video_status.get",400)).toMatchObject({data:null})
     expect(await heygen.json("/v1/video_status.get?video_id=missing",404)).toMatchObject({data:null})
     expect(await heygen.post("/__control/video",{id:video_id,status:"succeeded"})).toMatchObject({status:"succeeded"})
+    await hook.arrived(1)
     const [delivery] = hook.calls
     expect(delivery?.headers.signature).toBe(createHmac("sha256",endpoint.secret).update(delivery?.body ?? "").digest("hex"))
     expect(JSON.parse(delivery?.body ?? "{}")).toMatchObject({event_type:"avatar_video.success",event_data:{video_id,callback_id:"cb-1",url:expect.stringMatching(/\.mp4$/)}})
@@ -218,6 +255,7 @@ test("HeyGen signs webhooks for finished avatar videos and Hedra renders uploade
     expect((await client("",{}).bytes(status.data.thumbnail_url)).data.subarray(1,4).toString()).toBe("PNG")
     const failed = (await heygen.post("/v2/video/generate",scene(avatars[1].avatar_id,voices[1].voice_id))).data.video_id
     await heygen.post("/__control/video",{id:failed,status:"failed",error:"Avatar rendering failed"})
+    await hook.arrived(2)
     expect(JSON.parse(hook.calls[1]?.body ?? "{}")).toMatchObject({event_type:"avatar_video.fail",event_data:{video_id:failed,msg:"Avatar rendering failed"}})
     expect((await heygen.send("/v1/webhook/endpoint.delete?endpoint_id=" + endpoint.endpoint_id,{method:"DELETE"})).status).toBe(200)
     const third = (await heygen.post("/v2/video/generate",scene(avatars[0].avatar_id,voices[0].voice_id))).data.video_id
@@ -237,9 +275,12 @@ test("HeyGen signs webhooks for finished avatar videos and Hedra renders uploade
     expect(await hedra.post(root + "/generations",generation,404)).toEqual({detail:expect.stringContaining("not uploaded")})
     expect(await hedra.json(root + "/assets/" + image.id + "/upload",400,{body:form({file:part(Buffer.from("RIFF"),"a.wav","audio/wav")})}))
       .toEqual({detail:expect.stringContaining("image")})
-    const uploaded = await hedra.json(root + "/assets/" + image.id + "/upload",200,{body:form({file:part(createPngFixture({width:8,height:8}),"face.png","image/png")})})
+    expect(await hedra.json(root + "/assets/" + audio.id + "/upload",400,{body:form({file:part(createPngFixture({width:8,height:8}),"line")})}))
+      .toEqual({detail:expect.stringContaining("got image/png")})
+    const uploaded = await hedra.json(root + "/assets/" + image.id + "/upload",200,{body:form({file:part(createPngFixture({width:8,height:8}),"face")})})
     expect(uploaded).toMatchObject({id:image.id,type:"image",asset:{url:expect.stringMatching(/\.png$/),mime_type:"image/png"}})
-    await hedra.json(root + "/assets/" + audio.id + "/upload",200,{body:form({file:part(createWavFixture({durationMs:300}),"line.wav","audio/wav")})})
+    expect(await hedra.json(root + "/assets/" + audio.id + "/upload",200,{body:form({file:part(createWavFixture({durationMs:300}),"line.wav")})}))
+      .toMatchObject({type:"audio",asset:{mime_type:"audio/wav"}})
     expect(await hedra.post(root + "/generations",{...generation,generated_video_inputs:{}},422)).toMatchObject({detail:[{loc:["body","generated_video_inputs","text_prompt"]}]})
     expect(await hedra.post(root + "/generations",{...generation,generated_video_inputs:{...generation.generated_video_inputs,aspect_ratio:"4:3"}},400)).toEqual({detail:expect.any(String)})
     const started = await hedra.post(root + "/generations",generation)
@@ -339,6 +380,10 @@ test("OpenAI images and audio return valid media, transcribe their own speech an
     const translated = await (await transcribe(wav,"clip.wav",{response_format:"verbose_json"},"/v1/audio/translations")).json()
     expect(translated).toMatchObject({task:"translate",language:"english",text:input,segments:[{start:0}]})
 
+    const long = "The tide comes in twice a day along the northern shore. ".repeat(20).trim()
+    const longWav = Buffer.from(await (await api.send("/v1/audio/speech",{body:JSON.stringify({model:"tts-1",voice:"alloy",input:long,response_format:"wav"}),headers:{"content-type":"application/json"}})).arrayBuffer())
+    expect(longWav.length).toBeGreaterThan(2 * 1024 * 1024)
+    expect(await (await transcribe(longWav,"long.wav")).json()).toMatchObject({text:long})
     const pcm = await speech("pcm")
     expect((await api.json("/__control/state",200)).state.spoken[createHash("sha256").update(pcm).digest("hex")]).toBe(input)
     await api.json("/v1/models",200,{ns:"other"})
@@ -373,6 +418,8 @@ test("Google Drive, People and Meet follow the v3, v1 and v2 wire formats with s
     const page = await api.json("/drive/v3/files?pageSize=2&fields=nextPageToken,files(id,name,parents)",200)
     expect(page.files).toHaveLength(2)
     expect(Object.keys(page.files[0]).sort()).toEqual(["id","name","parents"])
+    const quickstart = await api.json("/drive/v3/files?pageSize=10&fields=" + encodeURIComponent("nextPageToken, files(id, name)"),200)
+    expect(Object.keys(quickstart.files[0]).sort()).toEqual(["id","name"])
     const rest = await api.json("/drive/v3/files?pageSize=10&pageToken=" + page.nextPageToken,200)
     expect(rest.files).toHaveLength(3)
     expect(rest).not.toHaveProperty("nextPageToken")
@@ -393,6 +440,12 @@ test("Google Drive, People and Meet follow the v3, v1 and v2 wire formats with s
     const report = await api.json("/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,parents,md5Checksum",200,
       {body:multipart,headers:{"content-type":"multipart/related; boundary=" + boundary}})
     expect(report).toMatchObject({name:"report.csv",mimeType:"text/csv",size:"22",parents:[folder.id],md5Checksum:createHash("md5").update("region,total\nnorth,12\n").digest("hex")})
+    const lf = "\n--" + boundary + "\nContent-Type: application/json\nMIME-Version: 1.0\n\n" + JSON.stringify({name:"lf.txt"}) +
+      "\n--" + boundary + "\nContent-Type: text/plain\nMIME-Version: 1.0\nContent-Transfer-Encoding: binary\n\nline one\nline two\n--" + boundary + "--\n"
+    expect(await api.json("/upload/drive/v3/files?uploadType=multipart&fields=name,mimeType,size",200,{body:lf,headers:{"content-type":'multipart/related; boundary="' + boundary + '"'}}))
+      .toEqual({name:"lf.txt",mimeType:"text/plain",size:"17"})
+    const large = Buffer.alloc(3 * 1024 * 1024,7)
+    expect(await api.json("/upload/drive/v3/files?uploadType=media&fields=size",200,{body:large,headers:{"content-type":"application/octet-stream"}})).toEqual({size:String(large.length)})
     const raw = await api.json("/upload/drive/v3/files?uploadType=media",200,{body:Buffer.from([1,2,3]),headers:{"content-type":"application/octet-stream"}})
     expect(raw).toMatchObject({name:"Untitled",mimeType:"application/octet-stream"})
     const start = await api.send("/upload/drive/v3/files?uploadType=resumable&fields=id,name,size",{body:JSON.stringify({name:"big.bin",parents:[folder.id]}),

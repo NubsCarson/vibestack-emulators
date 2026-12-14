@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { asNumber, asRecord, asString, pruneRecordCap, sendBytes, sendJson, sendSseStream, type ParsedRequest } from "vibestack/emulate";
-import { audioTypes, characterTimeline, colorOf, digest, fromHex, hex, image, imageTypes, inspectAudio, speech } from "./media.ts";
+import { audioTypes, characterTimeline, colorOf, digest, fromHex, hex, image, imageKind, imageTypes, inspectAudio, pngSize, speech } from "./media.ts";
 import { openAiError } from "./shared.ts";
 
 export interface OpenAiMediaState {
@@ -34,13 +34,6 @@ async function formOf(req: ParsedRequest) {
   return new Response(new Uint8Array(req.rawBytes), { headers: { "content-type": type } }).formData().catch(() => undefined);
 }
 
-function pngSize(bytes: Buffer): readonly [number, number] | undefined {
-  return bytes.length >= 24 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.toString("latin1", 12, 16) === "IHDR"
-    ? [bytes.readUInt32BE(16), bytes.readUInt32BE(20)] : undefined;
-}
-
-const imageKind = (bytes: Buffer) => pngSize(bytes) ? "png" : bytes[0] === 0xff && bytes[1] === 0xd8 ? "jpeg"
-  : bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP" ? "webp" : undefined;
 
 function imageResponse(origin: string, fields: Readonly<Record<string, unknown>>, seed: string, revise: boolean) {
   const model = String(fields.model);

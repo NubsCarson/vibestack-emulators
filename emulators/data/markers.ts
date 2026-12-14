@@ -91,16 +91,17 @@ export const markers: readonly Marker[] = [
   { service: "tiktok-ads", route: /^(?:GET|POST) \/open_api\/v1\.3\//, name: "access-token", values: ["sim-tiktok-access-token"] },
   bearer("reddit-ads", /^(?:GET|POST|PATCH) \/api\/v3\//, "sim-reddit-ads-token"),
   ...([["oauth_consumer_key", "sim-x-ads-consumer-key"], ["oauth consumer secret", "sim-x-ads-consumer-secret"], ["oauth_token", "sim-x-ads-access-token"],
-    ["oauth token secret", "sim-x-ads-token-secret"]] as const).map(([name, value]) => ({ service: "x-ads", route: /^(?:GET|POST|PUT|DELETE) \/\d+\//, name, values: [value] })),
-]
-
-export const markerValue = (service: string, name: string, index = 0) =>
-  markers.find(marker => marker.service === service && marker.name === name)?.values[index],
+    ["oauth token secret", "sim-x-ads-token-secret"]] as const).map(([name, value]) => ({ service: "x-ads", route: /^(?:GET|POST|PUT|DELETE) \/\d+\//, name, values: [value] })),,
   { service: "elevenlabs", route: /^(?:GET|POST) \/v[12]\//, name: "xi-api-key", values: ["sim-elevenlabs-api-key"] },
   bearer("video", /^(?:POST \/v1\/image_to_video|(?:GET|DELETE) \/v1\/tasks\/[\w-]+)$/, "sim-runway-api-key"),
   { service: "video", route: /^(?:POST \/v2\/video\/generate|GET \/v1\/video_status\.get|GET \/v2\/(?:avatars|voices)|(?:POST|GET|DELETE) \/v1\/webhook\/endpoint\.(?:add|list|delete))$/,
     name: "x-api-key", values: ["sim-heygen-api-key"] },
   { service: "video", route: /^(?:GET|POST) \/web-app\/public\//, name: "x-api-key", values: ["sim-hedra-api-key"] },
+]
+
+export const markerValue = (service: string, name: string, index = 0) =>
+  markers.find(marker => marker.service === service && marker.name === name)?.values[index]
+
 export const klingKeys = { accessKey: "sim-kling-access-key", secretKey: "sim-kling-secret-key" } as const
 
 export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>

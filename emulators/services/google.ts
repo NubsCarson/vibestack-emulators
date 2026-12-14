@@ -1275,7 +1275,7 @@ export async function createGoogleEmulator(
   options: GoogleEmulatorOptions = {},
 ): Promise<RunningEmulator<GoogleEmulatorState>> {
   return createFixtureServer<GoogleEmulatorState>({
-    options,
+    options: { maxBodyBytes: 32 * 1024 * 1024, ...options },
     createInitial: () => defaultGoogleState(options),
     onReset: (params, ctx) => {
       if (asBoolean(params.clearMessages) === true || asBoolean(params.empty) === true) {

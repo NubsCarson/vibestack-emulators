@@ -13,6 +13,7 @@ import {
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker } from "../data/markers.ts";
 import { audioTypes, characterTimeline, digest, speech } from "./media.ts";
+import { localOrigin } from "./shared.ts";
 
 export interface ElevenLabsHistoryItem {
   readonly history_item_id: string;
@@ -80,7 +81,8 @@ export async function createElevenLabsEmulator(options: EmulatorOptions = {}): P
     options,
     createInitial: () => ({ characters: 0, history: [] }),
     onRequest: (req, res, ctx) => {
-      const origin = `http://${req.headers.host ?? "127.0.0.1"}`;
+      const origin = localOrigin(req, res);
+      if (!origin) return;
       const preview = /^\/previews\/([\w]+)\.mp3$/.exec(req.pathname);
       if (req.method === "GET" && preview) {
         const voice = VOICES.find(([id]) => id === preview[1]);

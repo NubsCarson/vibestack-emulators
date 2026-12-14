@@ -60,7 +60,7 @@ export async function createOpenAiEmulator(
   }));
 
   return createFixtureServer<OpenAiEmulatorState>({
-    options,
+    options: { maxBodyBytes: 26 * 1024 * 1024, ...options },
     createInitial: () => ({ requests: 0, scriptedReplies: [], spoken: {} }),
     onControl: handleScriptControl,
     onRequest: async (req, res, ctx) => {
