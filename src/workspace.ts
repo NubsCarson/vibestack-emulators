@@ -1,4 +1,4 @@
-import { apply, initial, type Entry, type Event, type Session } from "../gen/index.store.ts"
+import { apply, decodeEvent, initial, type Entry, type Event, type Session } from "../gen/index.store.ts"
 import type { Item, Site } from "./catalog.ts"
 
 export class Refusal extends Error {
@@ -176,13 +176,35 @@ function decode(site: Site, s: Session, f: Fields): Event {
   }
 }
 
-export function transition(site: Site, workspace: Workspace, fields: Fields) {
-  if (fields.version !== undefined && fields.version !== workspace.version)
-    throw new Refusal("The page has changed. Refresh and try again.", 409)
-  const event = decode(site, workspace.state, fields)
-  const result = apply(workspace.state, event)
-  if (!result.ok) throw new Refusal(event.type === "verify" ? "Demo approval declined. Try again." : "Action unavailable in this state.", 409)
-  return { state: result.value, version: crypto.randomUUID() }
+export class Workspaces {
+  private runs = new Map<string, Workspace>()
+
+  read(key: string) { return this.runs.get(key) ?? fresh() }
+
+  receive(key: string, value: unknown) {
+    const decoded = decodeEvent(value)
+    return decoded.ok ? this.dispatch(key, decoded.value) : "refused"
+  }
+
+  dispatch(key: string, event: Event) {
+    const result = apply(this.read(key).state, event)
+    if (!result.ok) return "refused"
+    if (event.type === "reset") this.runs.delete(key)
+    else this.runs.set(key, { state: result.value, version: crypto.randomUUID() })
+    return "accepted"
+  }
+
+  submit(key: string, site: Site, fields: Fields) {
+    const workspace = this.read(key)
+    if (fields.version !== undefined && fields.version !== workspace.version)
+      throw new Refusal("The page has changed. Refresh and try again.", 409)
+    if (!this.runs.has(key) && this.runs.size >= 4096 && fields.action !== "reset") throw new Refusal("Reset an unused run.", 429)
+    if (workspace.state.history.length >= 1000 && fields.action !== "reset") throw new Refusal("Reset this run.", 429)
+    const event = decode(site, workspace.state, fields)
+    if (event.type === "participate" && workspace.state.pending) throw new Refusal("Finish the current review first.", 409)
+    if (this.dispatch(key, event) === "refused")
+      throw new Refusal(event.type === "verify" ? "Demo approval declined. Try again." : "Action unavailable in this state.", 409)
+  }
 }
 
 export function snapshot(site: Site, run: string, w: Workspace) {

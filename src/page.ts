@@ -20,7 +20,7 @@ const documentPage = (title: string, run: string, content: string, id = "directo
 export function directory(run: string) {
   return documentPage("Website directory", run, `<main><span class="eyebrow">Browser lab / 17 sites</span>
   <h1>Choose a simulation</h1><p>Use the demo account to try a task. Your browser and the API share this run.</p>
-  <form class="inline" action="/"><label>Run name <input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button><a href="/api/catalog">JSON catalog</a></form>
+  <form class="inline" action="/"><label>Run name <input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button><a href="/api/catalog">JSON catalog</a><a href="/api/upstream">Upstream sources</a></form>
   <nav class="cards" aria-label="Simulations">${sites.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}"><span>${site.category}</span><h2>${site.title} ↗</h2><p>${site.heading}</p></a>`).join("")}</nav></main>`)
 }
 
@@ -97,7 +97,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const row = byId(site.messages, s.selected)
     const replies = s.history.filter(e => e.kind === "reply" && e.target === row.id)
     return `<article><h2>${esc(row.title)}</h2>${stamp(row)}<p>${esc(row.body)}</p>
-      <div class="tools">${toggle(row,"star","Star","Unstar")}${has("archive",row.id) ? "Archived" : button("archive","Archive",row.id)}</div>
+      <div class="tools">${site.id === "gmail" ? button("selectItem","View message details",row.id) : ""}${toggle(row,"star","Star","Unstar")}${has("archive",row.id) ? "Archived" : button("archive","Archive",row.id)}</div>
       ${replies.map(e => `<blockquote><strong>You</strong><p>${esc(e.text)}</p></blockquote>`).join("")}
       ${form("reply","Reply",textArea("Your reply"),"stack")}</article>`
   }

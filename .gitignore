@@ -1,6 +1,7 @@
 # vibestack:start
 node_modules/
 dist/
+test/__traces__/
 gen/
 .spec-cache/
 .studio/

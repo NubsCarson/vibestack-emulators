@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint": "tsc --noEmit && eslint src test qa --max-warnings 0",
     "twins": "node qa/consumer.mjs",
-    "test:browser": "vitest run test/browser.test.ts"
+    "test:browser": "vitest run test/browser.test.ts",
+    "upstream": "node emulators/catalog.mjs"
   },
   "packageManager": "pnpm@10.24.0",
   "engines": {
@@ -29,5 +30,6 @@
     "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz",
     "vitest": "5.1.0"
   },
-  "private": true
+  "private": true,
+  "description": "Local, resettable website and API emulators for Vibestack and browser agents"
 }

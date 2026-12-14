@@ -3,8 +3,12 @@ import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog } from "./catalog.ts"
 import { directory, page } from "./page.ts"
-import { type Fields, type Workspace, fresh, Refusal, snapshot, transition } from "./workspace.ts"
+import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 
+const upstream = {
+  projects: JSON.parse(readFileSync(new URL("../emulators/projects.json", import.meta.url), "utf8")),
+  entries: JSON.parse(readFileSync(new URL("../emulators/upstream.json", import.meta.url), "utf8"))
+}
 const css = readFileSync(new URL("./styles.css", import.meta.url))
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
 async function fields(req: IncomingMessage, html: boolean): Promise<Fields> {
@@ -42,7 +46,7 @@ function send(res: ServerResponse, status: number, data: unknown, type = "applic
 
 // spec/index.md, "Story: Enter a simulation"
 export async function startTwins({ port = 4319 }: { port?: number } = {}) {
-  const runs = new Map<string, Workspace>()
+  const runs = new Workspaces()
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store")
     res.setHeader("X-Content-Type-Options", "nosniff")
@@ -63,6 +67,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(run) || url.searchParams.getAll("run").length > 1) throw new Refusal("Invalid run.")
       if (req.method === "GET") {
         if (path === "/health") return send(res, 200, { ok: true, version: 1 })
+        if (path === "/api/upstream") return send(res, 200, upstream)
         if (path === "/api/catalog") return send(res, 200, catalog)
         if (path === "/styles.css") return send(res, 200, css, "text/css")
         if (path === "/favicon.ico") return send(res, 204, "")
@@ -73,19 +78,14 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       const site = sites.find(s => s.id === (match?.[1] || match?.[2]))
       if (!match || !site) throw new Refusal("Unknown simulation.", 404)
       const key = site.id + ":" + run
-      const current = () => runs.get(key) ?? fresh()
+      const current = () => runs.read(key)
       if (req.method === "GET" && html) return send(res, 200, page(site, run, current()), "text/html")
       if (req.method === "GET" && match[3] === "state") return send(res, 200, snapshot(site, run, current()))
       if (req.method !== "POST" || match[3] === "state") throw new Refusal("Method not allowed.", 405)
       const payload = await fields(req, html)
       if (match[3] === "reset") payload.action = "reset"
-      const workspace = current()
-      if (!runs.has(key) && runs.size >= 4096 && payload.action !== "reset") throw new Refusal("Reset an unused run.", 429)
-      if (workspace.state.history.length >= 1000 && payload.action !== "reset") throw new Refusal("Reset this run.", 429)
       try {
-        const next = transition(site, workspace, payload)
-        if (payload.action === "reset") runs.delete(key)
-        else runs.set(key, next)
+        runs.submit(key, site, payload)
       } catch (error) {
         if (html && error instanceof Refusal) return send(res, error.status, page(site, run, current(), error.message), "text/html")
         throw error
