@@ -13,7 +13,7 @@ export function jsonResponse(
 }
 export function escapeXml(raw: string): string {
   return raw
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+    .replace(/[\u0000-\u001F\uFFFE\uFFFF]/g, ch => "\t\n\r".includes(ch) ? ch : "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

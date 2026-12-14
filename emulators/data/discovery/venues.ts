@@ -442,9 +442,8 @@ export function venueRequest(verb:string, url:URL, body:Record<string,unknown>, 
           }
           return true;
         });
-      const total = matched.length;
-      const page = matched
-        .slice(offset, offset + limit)
+      const { length: total } = matched;
+      const page = matched.slice(offset).slice(0, limit)
         .map(({ venue, dist }) => formatYelpBusiness(url.origin,venue, { includeHours: false, distanceMeters: dist }));
 
       const centerLat = center?.latitude ?? matched[0]?.venue.lat ?? 40.7284;

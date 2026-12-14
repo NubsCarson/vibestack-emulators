@@ -200,25 +200,12 @@ export function jobRequest(method:string, url:URL, body:Record<string,unknown>, 
           ? args.excludedEmployers.map((x) => String(x))
           : [];
         const systems = Array.isArray(args.systems) ? args.systems.map((x) => String(x)) : [];
-        const limit = Math.max(1, Math.min(50, Math.floor(numField(args, "limit", 20))));
-        const page = Math.max(1, Math.floor(numField(args, "page", 1)));
-        const allMatched = filterJobs(l2.jobs.values(), {
-          city,
-          keywords,
-          remote,
-          excludedEmployers,
-          systems,
-        });
-        const offset = (page - 1) * limit;
-        const matched = allMatched.slice(offset, offset + limit).map(formatMcpJob);
-
-        const payload = {
-          results: matched,
-          jobs: matched,
-          total: allMatched.length,
-          total_count: allMatched.length,
-          page,
-        };
+        const size = Math.min(Math.max(Math.floor(numField(args, "limit", 20)), 1), 50);
+        const page = Math.max(Math.floor(numField(args, "page", 1)), 1);
+        const found = filterJobs(l2.jobs.values(), { city, keywords, remote, excludedEmployers, systems });
+        const matched = found.slice((page - 1) * size).slice(0, size).map(formatMcpJob);
+        const count = found.length;
+        const payload = { results: matched, jobs: matched, total: count, total_count: count, page };
         return jsonResponse(
           {
             jsonrpc: "2.0",
@@ -348,13 +335,13 @@ export function jobRequest(method:string, url:URL, body:Record<string,unknown>, 
     const where = url.searchParams.get("where") ?? "";
     const what = url.searchParams.get("what") ?? "";
     const perPage = Math.max(1, Math.min(50, Number(url.searchParams.get("results_per_page") ?? "20") || 20));
-    const allMatched = filterJobs(l2.jobs.values(), {
+    const found = filterJobs(l2.jobs.values(), {
       city: where,
       keywords: what,
       limit: 200,
     });
     const offset = (page - 1) * perPage;
-    const matched = allMatched.slice(offset, offset + perPage);
+    const matched = found.slice(offset, offset + perPage);
     const results = matched.map((j) => {
       return {
         id: j.id,
@@ -372,7 +359,7 @@ export function jobRequest(method:string, url:URL, body:Record<string,unknown>, 
     });
     return jsonResponse({
       __CLASS__: "Adzuna::API::Response::JobSearchResults",
-      count: allMatched.length,
+      count: found.length,
       mean: 152_500,
       results,
     });

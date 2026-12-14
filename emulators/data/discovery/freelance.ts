@@ -1,17 +1,23 @@
 import type { Fixtures, SeedCity } from "./fixtures.ts"
 import { jsonResponse, numField, strField } from "./http.ts"
 
-function normalizeCity(raw: string): SeedCity | "" {
-  const s = raw.trim().toLowerCase();
+const cityAliases: readonly (readonly [SeedCity, string, readonly string[]])[] = [
+  ["nyc", "nyc", ["new york", "brooklyn", "manhattan"]],
+  ["sf", "sf", ["san francisco", "bay area"]],
+  ["la", "la", ["los angeles"]],
+  ["chicago", "chi", ["chicago"]],
+  ["miami", "mia", ["miami"]],
+];
 
-  const code = /^(nyc|sf|la|chi|mia)(?:\s*,.*)?$/.exec(s)?.[1];
-  if (code === "nyc" || s.includes("new york") || s.includes("brooklyn") || s.includes("manhattan")) return "nyc";
-  if (code === "sf" || s.includes("san francisco") || s.includes("bay area")) return "sf";
-  if (code === "la" || s.includes("los angeles")) return "la";
-  if (code === "chi" || s.includes("chicago")) return "chicago";
-  if (code === "mia" || s.includes("miami")) return "miami";
-  return "";
+function normalizeCity(raw: string): SeedCity | "" {
+  const text = raw.trim().toLowerCase();
+  const prefix = text.split(",")[0].trim();
+  const hit = cityAliases.find(([, short, names]) => prefix === short || names.some(name => text.includes(name)));
+  return hit ? hit[0] : "";
 }
+
+const pageOf = <T>(rows: readonly T[], page: number, size: number) => rows.slice((page - 1) * size).slice(0, size);
+const pageParam = (url: URL) => Math.max(Number(url.searchParams.get("page") ?? 1) || 1, 1);
 
 function matchesQuery(haystack: string, query: string): boolean {
   const tokens = query.toLowerCase().split(/[\s,]+/).map((t) => t.trim()).filter((t) => t.length >= 2);
@@ -28,12 +34,10 @@ export function freelanceRequest(method:string, url:URL, body:Record<string,unkn
       const city = normalizeCity(url.searchParams.get("city") ?? "");
       const q = (url.searchParams.get("q") ?? url.searchParams.get("query") ?? url.searchParams.get("role") ?? "").trim();
       const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit") ?? "20") || 20));
-      const page = Math.max(1, Number(url.searchParams.get("page") ?? "1") || 1);
-
-      const matched = [...l2.ycJobs.values()]
-        .filter((j) => (!city || j.city === city || j.remote))
-        .filter((j) => matchesQuery(`${j.company} ${j.title} ${j.description} ${j.skills.join(" ")}`, q));
-      const jobs = matched.slice((page - 1) * limit, page * limit);
+      const page = pageParam(url);
+      const matched = Array.from(l2.ycJobs.values()).filter(job =>
+        (!city || job.city === city || job.remote) && matchesQuery([job.company, job.title, job.description, ...job.skills].join(" "), q));
+      const jobs = pageOf(matched, page, limit);
 
       return jsonResponse({ platform: "ycombinator", jobs, total: matched.length, page });
     }
@@ -74,8 +78,8 @@ export function freelanceRequest(method:string, url:URL, body:Record<string,unkn
 
     const openJobs = [...l2.upworkJobs.values()].filter((j) => j.status === "open");
     const byCity = openJobs.filter((j) => !city || j.city === city || j.remote);
-    const matched = byCity.filter((j) => matchesQuery(`${j.title} ${j.description} ${j.category} ${j.skills.join(" ")}`, q));
-    const chosen = matched.slice(0, limit);
+    const matched = byCity.filter(job => matchesQuery([job.title, job.description, job.category, ...job.skills].join(" "), q));
+    const chosen = pageOf(matched, 1, limit);
 
     const edges = chosen.map((j) => {
       const amountDollars = Number((j.budgetCents / 100).toFixed(2));
@@ -98,7 +102,7 @@ export function freelanceRequest(method:string, url:URL, body:Record<string,unkn
       };
     });
 
-    const connection = { totalCount: matched.length, edges };
+    const connection = { edges, totalCount: matched.length };
     const usesSearchAlias = queryStr.includes("marketplaceJobPostingsSearch");
     return jsonResponse({
       data: usesSearchAlias
@@ -112,16 +116,12 @@ export function freelanceRequest(method:string, url:URL, body:Record<string,unkn
     const q = (url.searchParams.get("q") ?? url.searchParams.get("query") ?? url.searchParams.get("skills") ?? "").trim();
     const category = (url.searchParams.get("category") ?? "").trim().toLowerCase();
     const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit") ?? "20") || 20));
-    const page = Math.max(1, Number(url.searchParams.get("page") ?? "1") || 1);
-
-    const matched = [...l2.upworkJobs.values()]
-      .filter((j) => j.status === "open")
-      .filter((j) => (!city || j.city === city || j.remote))
-      .filter((j) => (!category || j.category.toLowerCase() === category))
-      .filter((j) => matchesQuery(`${j.title} ${j.description} ${j.category} ${j.skills.join(" ")}`, q));
-    const jobs = matched
-      .slice((page - 1) * limit, page * limit)
-      .map((j) => ({ ...j, summary: j.description }));
+    const page = pageParam(url);
+    const matched = Array.from(l2.upworkJobs.values()).filter(job =>
+      job.status === "open" && (!city || job.city === city || job.remote) &&
+      (!category || job.category.toLowerCase() === category) &&
+      matchesQuery([job.title, job.description, job.category, ...job.skills].join(" "), q));
+    const jobs = pageOf(matched, page, limit).map(job => ({ ...job, summary: job.description }));
 
     return jsonResponse({ platform: "upwork", jobs, total: matched.length, page });
   }
