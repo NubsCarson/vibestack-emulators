@@ -1,4 +1,3 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory, type Article, type Entry, type Site } from "./lab-catalog.ts";
 

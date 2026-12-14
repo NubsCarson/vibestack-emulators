@@ -1,4 +1,3 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { surfaces, type BrowserAction } from "./browser-surfaces.ts";

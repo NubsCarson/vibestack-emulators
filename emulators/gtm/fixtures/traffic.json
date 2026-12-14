@@ -1890,6 +1890,531 @@
       "status": 401,
       "location": false,
       "response": "{}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/resource",
+      "method": "GET",
+      "path": "/.well-known/oauth-protected-resource/mcp",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"authorization_servers\":[string],\"bearer_methods_supported\":[string],\"resource\":string,\"scopes_supported\":[string]}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/no-session",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": false,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"capabilities\":{},\"clientInfo\":{\"name\":string,\"version\":string},\"protocolVersion\":string}}",
+      "status": 401,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/initialize",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"capabilities\":{},\"clientInfo\":{\"name\":string,\"version\":string},\"protocolVersion\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"capabilities\":{\"tools\":{}},\"protocolVersion\":string,\"serverInfo\":{\"name\":string,\"version\":string}}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/ready",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"jsonrpc\":string,\"method\":string}",
+      "status": 202,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/tools",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"tools\":[{\"_meta\":{\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]},\"annotations\":{\"openWorldHint\":boolean,\"readOnlyHint\":boolean},\"description\":string,\"inputSchema\":{\"additionalProperties\":boolean,\"properties\":{},\"required\":[],\"type\":string},\"name\":string,\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]} | {\"_meta\":{\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]},\"description\":string,\"inputSchema\":{\"additionalProperties\":boolean,\"properties\":{\"claimId\":{\"type\":string},\"deliverables\":{\"items\":{\"additionalProperties\":boolean,\"properties\":{\"content\":{\"maxLength\":number,\"type\":string},\"name\":{\"type\":string},\"sourceIds\":{\"items\":{\"type\":string},\"type\":string}},\"required\":[string],\"type\":string},\"type\":string},\"gaps\":{\"items\":{\"maxLength\":number,\"type\":string},\"type\":string},\"nextStep\":{\"maxLength\":number,\"type\":string},\"status\":{\"enum\":[string],\"type\":string}},\"required\":[string],\"type\":string},\"name\":string,\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]} | {\"_meta\":{\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]},\"description\":string,\"inputSchema\":{\"additionalProperties\":boolean,\"properties\":{\"taskId\":{\"enum\":[string],\"type\":string}},\"required\":[string],\"type\":string},\"name\":string,\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]}]}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/gtm_status",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"arguments\":{},\"name\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"content\":[{\"text\":string,\"type\":string}]}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/gtm_claim",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"arguments\":{\"taskId\":string},\"name\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"content\":[{\"text\":string,\"type\":string}]}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/gtm_report",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"arguments\":{\"claimId\":string,\"deliverables\":[{\"content\":string,\"name\":string,\"sourceIds\":[string]}],\"gaps\":[],\"nextStep\":string,\"status\":string},\"name\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"content\":[{\"text\":string,\"type\":string}]}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/repeat-report",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"arguments\":{\"claimId\":string,\"deliverables\":[{\"content\":string,\"name\":string,\"sourceIds\":[string]}],\"gaps\":[],\"nextStep\":string,\"status\":string},\"name\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"content\":[{\"text\":string,\"type\":string}],\"isError\":boolean}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/end",
+      "method": "DELETE",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": null,
+      "status": 204,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/research/closed",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{}}",
+      "status": 404,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/resource",
+      "method": "GET",
+      "path": "/.well-known/oauth-protected-resource/mcp",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"authorization_servers\":[string],\"bearer_methods_supported\":[string],\"resource\":string,\"scopes_supported\":[string]}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/no-session",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": false,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"capabilities\":{},\"clientInfo\":{\"name\":string,\"version\":string},\"protocolVersion\":string}}",
+      "status": 401,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/initialize",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"capabilities\":{},\"clientInfo\":{\"name\":string,\"version\":string},\"protocolVersion\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"capabilities\":{\"tools\":{}},\"protocolVersion\":string,\"serverInfo\":{\"name\":string,\"version\":string}}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/ready",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"jsonrpc\":string,\"method\":string}",
+      "status": 202,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/tools",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"tools\":[{\"_meta\":{\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]},\"annotations\":{\"destructiveHint\":boolean,\"idempotentHint\":boolean,\"openWorldHint\":boolean,\"readOnlyHint\":boolean},\"description\":string,\"inputSchema\":{\"additionalProperties\":boolean,\"properties\":{\"handle\":{\"format\":string,\"type\":string},\"objections\":{\"items\":{\"maxLength\":number,\"minLength\":number,\"type\":string},\"maxItems\":number,\"minItems\":number,\"type\":string},\"suggestedRevisions\":{\"items\":{\"additionalProperties\":boolean,\"properties\":{\"quote\":{\"maxLength\":number,\"minLength\":number,\"type\":string},\"replacement\":{\"maxLength\":number,\"minLength\":number,\"type\":string}},\"required\":[string],\"type\":string},\"maxItems\":number,\"minItems\":number,\"type\":string},\"unsupportedClaims\":{\"items\":{\"additionalProperties\":boolean,\"properties\":{\"quote\":{\"maxLength\":number,\"minLength\":number,\"type\":string},\"reason\":{\"maxLength\":number,\"minLength\":number,\"type\":string}},\"required\":[string],\"type\":string},\"maxItems\":number,\"minItems\":number,\"type\":string},\"verificationChecklist\":{\"items\":{\"maxLength\":number,\"minLength\":number,\"type\":string},\"maxItems\":number,\"minItems\":number,\"type\":string}},\"required\":[string],\"type\":string},\"name\":string,\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]} | {\"_meta\":{\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]},\"annotations\":{\"destructiveHint\":boolean,\"idempotentHint\":boolean,\"openWorldHint\":boolean,\"readOnlyHint\":boolean},\"description\":string,\"inputSchema\":{\"additionalProperties\":boolean,\"properties\":{},\"required\":[],\"type\":string},\"name\":string,\"securitySchemes\":[{\"scopes\":[string],\"type\":string}]}]}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/deliver",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"arguments\":{},\"name\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"error\":{\"code\":number,\"message\":string},\"id\":number,\"jsonrpc\":string}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/gtm_review_packet",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"arguments\":{},\"name\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"content\":[{\"text\":string,\"type\":string}]}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/gtm_submit_review",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"arguments\":{\"handle\":string,\"objections\":[string],\"suggestedRevisions\":[{\"quote\":string,\"replacement\":string}],\"unsupportedClaims\":[{\"quote\":string,\"reason\":string}],\"verificationChecklist\":[string]},\"name\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"content\":[{\"text\":string,\"type\":string}]}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/repeat-review",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{\"arguments\":{\"handle\":string,\"objections\":[string],\"suggestedRevisions\":[{\"quote\":string,\"replacement\":string}],\"unsupportedClaims\":[{\"quote\":string,\"reason\":string}],\"verificationChecklist\":[string]},\"name\":string}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":number,\"jsonrpc\":string,\"result\":{\"content\":[{\"text\":string,\"type\":string}],\"isError\":boolean}}"
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/end",
+      "method": "DELETE",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": null,
+      "status": 204,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "assistant",
+      "scenario": "chatgpt/review/closed",
+      "method": "POST",
+      "path": "/mcp",
+      "auth": true,
+      "headers": [
+        "accept=application/json, text/event-stream",
+        "content-type=application/json",
+        "mcp-protocol-version=2025-11-25",
+        "mcp-session-id={session}"
+      ],
+      "request": "{\"id\":number,\"jsonrpc\":string,\"method\":string,\"params\":{}}",
+      "status": 404,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "no-consent",
+      "method": "POST",
+      "path": "/gtm/{source}/page/{id}",
+      "auth": false,
+      "headers": [
+        "origin=https://field-notes.example",
+        "x-autogtm-consent=0",
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 404,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "privacy",
+      "method": "POST",
+      "path": "/gtm/{source}/page/{id}",
+      "auth": false,
+      "headers": [
+        "origin=https://field-notes.example",
+        "x-autogtm-consent=1",
+        "sec-gpc=1",
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 204,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "view",
+      "method": "POST",
+      "path": "/gtm/{source}/page/{id}",
+      "auth": false,
+      "headers": [
+        "origin=https://field-notes.example",
+        "x-autogtm-consent=1",
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 204,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "repeat-view",
+      "method": "POST",
+      "path": "/gtm/{source}/page/{id}",
+      "auth": false,
+      "headers": [
+        "origin=https://field-notes.example",
+        "x-autogtm-consent=1",
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 204,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "cta",
+      "method": "POST",
+      "path": "/gtm/{source}/cta/{id}",
+      "auth": false,
+      "headers": [
+        "origin=https://field-notes.example",
+        "x-autogtm-consent=1",
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 204,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "conversion",
+      "method": "POST",
+      "path": "/gtm/{source}/conversion/{id}",
+      "auth": false,
+      "headers": [
+        "origin=https://field-notes.example",
+        "x-autogtm-consent=1",
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 204,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "revoked",
+      "method": "POST",
+      "path": "/gtm/{source}/conversion/{id}",
+      "auth": false,
+      "headers": [
+        "origin=https://field-notes.example",
+        "x-autogtm-consent=1",
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 204,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "before-delivery",
+      "method": "GET",
+      "path": "/gtm/{source}/open.gif",
+      "auth": false,
+      "headers": [
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "image/gif"
+    },
+    {
+      "service": "analytics",
+      "scenario": "open",
+      "method": "GET",
+      "path": "/gtm/{source}/open.gif",
+      "auth": false,
+      "headers": [
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "image/gif"
+    },
+    {
+      "service": "analytics",
+      "scenario": "click",
+      "method": "GET",
+      "path": "/gtm/{source}/click",
+      "auth": false,
+      "headers": [
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 302,
+      "location": true,
+      "response": null
+    },
+    {
+      "service": "analytics",
+      "scenario": "opt-out",
+      "method": "GET",
+      "path": "/gtm/{source}/open.gif",
+      "auth": false,
+      "headers": [
+        "user-agent=AutoGTM fictional client"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "image/gif"
     }
   ]
 }
