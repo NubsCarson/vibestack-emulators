@@ -37,7 +37,7 @@ export const providers = {
   "uber-health": createUberHealthEmulator,
   rxnav: createRxNavEmulator,
   openfda: createOpenFdaEmulator,
-  openfreemap: createVectorTileEmulator
+  openfreemap: createVectorTileEmulator,
   twilio: createTwilioEmulator,
   telnyx: createTelnyxEmulator,
   blooio: createBlooioEmulator

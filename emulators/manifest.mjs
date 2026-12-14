@@ -89,7 +89,8 @@ const entries = [{
   service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[module,shared].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
-}, ...messaging.map(([service,kind,baseUrlEnv,port,modules,notes]) => ({
+})), ...messaging.map(([service,kind,baseUrlEnv,port,modules,notes]) => ({
+  service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"webhooks",...modules].map(id => "emulators/services/" + id + ".ts")],
   notes:[...notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
