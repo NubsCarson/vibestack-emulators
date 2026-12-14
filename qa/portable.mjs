@@ -18,7 +18,7 @@ const services = entries.filter(e => e.service !== "websites")
 assert.equal(services.length,full ? 53 : 43)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
-for (const path of ["test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
+for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
   assert.ok(scripts["test:browser"].split(" ").includes(path),path)
   assert.ok(existsSync(file(path)),path)
 }

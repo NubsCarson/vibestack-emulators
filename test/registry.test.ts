@@ -16,6 +16,8 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(initial).toContain("/references?run=sample")
     expect(initial).toContain("pnpm gallery")
     expect(initial).toContain("dist/gallery/index.html")
+    expect(initial).toContain("dist/browser.html")
+    expect(initial).toContain("dist/browser.json")
     expect(initial).toContain("base=" + server.origin + "/api/gmail")
     expect(initial).toContain("VIBESTACK_TWINS_URL=" + server.origin)
     const reference =(path: string) => fetch(server.origin + path)
