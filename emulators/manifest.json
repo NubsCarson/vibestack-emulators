@@ -590,6 +590,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -638,7 +639,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "apollo",
@@ -694,6 +695,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -742,7 +744,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "social",
@@ -798,6 +800,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -846,7 +849,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider social. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "boards",
@@ -902,6 +905,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -950,7 +954,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "community",
@@ -1006,6 +1010,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -1054,7 +1059,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "mail",
@@ -1110,6 +1115,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -1158,7 +1164,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "page-reels",
@@ -1214,6 +1220,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -1262,7 +1269,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "professional",
@@ -1318,6 +1325,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -1366,7 +1374,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "threads",
@@ -1422,6 +1430,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -1470,7 +1479,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     },
     {
       "service": "pinterest",
@@ -1526,6 +1535,7 @@
         "emulators/gtm/web/import-grace-views.mjs",
         "emulators/gtm/web/import-grace.mjs",
         "emulators/gtm/web/lab-catalog.ts",
+        "emulators/gtm/web/lab-conversations.ts",
         "emulators/gtm/web/lab-feed.ts",
         "emulators/gtm/web/lab-listings.ts",
         "emulators/gtm/web/lab-pages.ts",
@@ -1574,7 +1584,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0f9dc6e47977d4d6813b5a5f8451d1046dead8370c72649716efdf2b67dc19b0"
+      "contractHash": "b889333faf524013751a5461baf0fc4abe02583d31f71a91d8540338999f5e7e"
     }
   ]
 }
