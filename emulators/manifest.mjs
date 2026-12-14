@@ -39,6 +39,11 @@ const messaging = [
   ["blooio","http","BLOOIO_API_ORIGIN",4372,[shared],["Messaging v4 at BLOOIO_BASE_URL: POST /messages (Idempotency-Key), GET /chats, GET /chats/{chat_id}/messages, POST /chats/{chat_id}/messages, GET /chats/{chat_id}/messages/{message_id}/status and /webhooks.",
     "The channel is +12065550142. Each status GET moves an outbound message queued, sent, delivered; POST /__control/advance {message_id, status?} and POST /__control/inbound {from, text} drive the rest.",
     "Webhooks go only to loopback URLs with X-Blooio-Signature t={unix},v1={hex HMAC-SHA256 of t.body}; the signing_secret is " + blooioSigningSecret + "."]]
+const payments = [
+  ["stripe","STRIPE_BASE_URL",4380,"Stripe API under /v1 with form-encoded bodies, Stripe-Version, Idempotency-Key, expand[] and starting_after pagination: customers, products, prices, Checkout Sessions with a hosted page at the session url, Billing Portal sessions, subscriptions, invoices, payment intents, refunds, balance, Connect accounts, account links and transfers, webhook endpoints and events. stripe-node takes {host:\"127.0.0.1\",port,protocol:\"http\"}; other SDKs take STRIPE_API_BASE as api_base. Test cards pm_card_visa, pm_card_mastercard and pm_card_amex succeed; pm_card_chargeDeclined, pm_card_chargeDeclinedInsufficientFunds and pm_card_chargeDeclinedExpiredCard decline. Redirect and webhook URLs must be loopback; events are signed with the whsec_ secret returned by POST /v1/webhook_endpoints. POST /__control/advance with subscription=sub_ID bills the next period."],
+  ["plaid","PLAID_BASE_URL",4381,"Plaid sandbox: POST /link/token/create, /sandbox/public_token/create (institutions ins_109508 to ins_109512), /item/public_token/exchange, /item/get, /item/remove, /accounts/get, /auth/get, /identity/get, /transactions/sync and /sandbox/transactions/create. Set the client basePath to PLAID_BASE_URL and send client_id and secret in the JSON body or as PLAID-CLIENT-ID and PLAID-SECRET headers."],
+  ["checkbook","CHECKBOOK_BASE_URL",4382,"Checkbook digital checks: POST /v3/check/digital, GET /v3/check (page, per_page, status), GET and DELETE /v3/check/{id} with Authorization: KEY:SECRET. POST /__control/checks/{id} with status IN_PROCESS, PAID, EXPIRED, FAILED or REFUNDED moves a check on."],
+  ["tremendous","TREMENDOUS_BASE_URL",4383,"Tremendous rewards: GET /api/v2/products, GET /api/v2/funding_sources, POST and GET /api/v2/orders (reward or rewards; a repeated external_id returns the first order with 201), GET /api/v2/rewards/{id}, POST and GET /api/v2/webhooks with a loopback url, and POST /api/v2/webhooks/{id}/simulate. Webhooks carry Tremendous-Webhook-Signature: sha256=HMAC-SHA256 of the body keyed by the webhook private_key."]
 ]
 const gtm = [
   ["marketing","MARKETING_BASE_URL",47833],["apollo","APOLLO_BASE_URL",47834],
@@ -108,6 +113,9 @@ const entries = [{
 })), ...mail.map(([service,baseUrlEnv,port,modules,notes]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...modules.map(id => "emulators/services/" + id + ".ts")],
+})), ...payments.map(([service,baseUrlEnv,port,notes]) => ({
+  service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"callbacks",...(service === "stripe" ? [shared] : [])].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",

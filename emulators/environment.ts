@@ -20,6 +20,9 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   telnyx:{ TELNYX_BASE_URL:"/v2" },
   blooio:{ BLOOIO_BASE_URL:"/v4" },
   "microsoft-graph":{ MICROSOFT_GRAPH_API_URL:"/v1.0", MICROSOFT_AUTHORITY_URL:"/common" },
+  stripe:{ STRIPE_API_BASE:"" },
+  checkbook:{ CHECKBOOK_API_URL:"/v3" },
+  tremendous:{ TREMENDOUS_API_URL:"/api/v2" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"

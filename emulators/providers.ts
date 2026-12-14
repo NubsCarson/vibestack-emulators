@@ -24,6 +24,10 @@ import { createPostmarkEmulator } from "./services/postmark.ts"
 import { createAgentMailEmulator } from "./services/agentmail.ts"
 import { createMicrosoftGraphEmulator } from "./services/microsoft-graph.ts"
 import { createMailAutoconfigEmulator } from "./services/mail-autoconfig.ts"
+import { createStripeEmulator } from "./services/stripe.ts"
+import { createPlaidEmulator } from "./services/plaid.ts"
+import { createCheckbookEmulator } from "./services/checkbook.ts"
+import { createTremendousEmulator } from "./services/tremendous.ts"
 
 export const providers = {
   ...dataProviders,
@@ -52,7 +56,11 @@ export const providers = {
   postmark: createPostmarkEmulator,
   agentmail: createAgentMailEmulator,
   "microsoft-graph": createMicrosoftGraphEmulator,
-  "mail-autoconfig": createMailAutoconfigEmulator
+  "mail-autoconfig": createMailAutoconfigEmulator,
+  stripe: createStripeEmulator,
+  plaid: createPlaidEmulator,
+  checkbook: createCheckbookEmulator,
+  tremendous: createTremendousEmulator
 }
 
 export async function startProvider(id: string, port = 0) {
