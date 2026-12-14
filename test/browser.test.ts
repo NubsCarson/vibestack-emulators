@@ -93,7 +93,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const clip = id === "tiktok" && name === "Watch in full screen"
       const option = id === "taskrabbit" && name === "Furniture Assembly"
       const selector = `::-p-aria([role="${listing || option ? "link" : "button"}"][name="${name}"])`
-      const button = await page.$(selector)
+      const scope = id === "cloudflare" && name === "Search" ? "form[role=search] " : ""
+      const button = await page.$(scope + selector)
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
       expect(await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
         .toEqual([listing || option ? "A" : message || clip ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",`spec/index.md, "Story: ${story}"`,quint,action])
@@ -245,6 +246,33 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       await home()
     }
     if (id === "cloudflare") {
+      const original = await state()
+      const trigger = 'cfdocs-search#search > button.search-button[type=button][aria-label=Search]'
+      const dialog = 'dialog#docs-search[open]'
+      const field = dialog + ' input[aria-label="Search documentation"]'
+      expect(await page.$eval(trigger,el => el.closest("form"))).toBeNull()
+      await page.click(trigger)
+      expect(await page.$eval(field,el => document.activeElement === el)).toBe(true)
+      await page.locator(field).fill("missing <tag>")
+      await page.keyboard.press("Enter")
+      expect(await page.$eval(dialog + " [role=status]",el => el.textContent)).toBe("No matching documentation")
+      expect(await page.$$(dialog + " li:not([hidden])")).toHaveLength(0)
+      expect(page.url()).toBe(root)
+      await page.keyboard.press("Escape")
+      expect(await page.$(dialog)).toBeNull()
+      expect(await page.$eval(trigger,el => document.activeElement === el)).toBe(true)
+      await page.keyboard.down("Control")
+      await page.keyboard.press("k")
+      await page.keyboard.up("Control")
+      await page.locator(field).fill("IPv4 host")
+      expect(await page.$$eval(dialog + " li:not([hidden]) a",nodes => nodes.map(el => el.textContent))).toEqual(["Reference"])
+      await page.keyboard.press("ArrowDown")
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe("#reference")
+      await page.keyboard.press("Enter")
+      await page.waitForSelector("#reference:target")
+      expect(await page.$(dialog)).toBeNull()
+      expect(await state()).toEqual(original)
+      await page.goto(root)
       await page.click('button[aria-label="Search Cloudflare"]')
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")
     }

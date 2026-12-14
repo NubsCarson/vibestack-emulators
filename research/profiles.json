@@ -2638,11 +2638,7 @@
         "size": [
           152.46875,
           36
-        ],
-        "adapter": {
-          "selector": "cfdocs-search#search > button.search-button[type=button][aria-label=\"Search Cloudflare\"]",
-          "reason": "The local focus shortcut uses the public homepage name Search Cloudflare. Search remains the separate native submit button for browser agents."
-        }
+        ]
       },
       {
         "stage": "home",

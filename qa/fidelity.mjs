@@ -163,17 +163,11 @@ async function inspect(page,site,origin) {
         compare(row,anchor.slot,original,anchor)
         continue
       }
-      const docs = id === "cloudflare"
-      if (docs) {
-        assert.equal(anchor.slot,"documentation search")
-        assert.equal(anchor.attrs["aria-label"],"Search")
-      } else {
-        assert.equal(id,"taskrabbit")
-        assert.equal(anchor.slot,"search submit")
-      }
+      assert.equal(id,"taskrabbit")
+      assert.equal(anchor.slot,"search submit")
       assert.equal(original.count,0)
       const adapted = await measure(page,anchor.adapter.selector,0)
-      const attrs = docs ? {...anchor.attrs,"aria-label":"Search Cloudflare"} : {type:"submit"}
+      const attrs = {type:"submit"}
       compare(row,anchor.slot,adapted,{...anchor,attrs})
       row.controls.at(-1).adaptation = {publicSelector:anchor.selector,publicMatch:false,...anchor.adapter}
     }
@@ -262,7 +256,7 @@ try {
   process.stdout.write(JSON.stringify(counts)+"\n")
   assert.deepEqual(errors,[])
   assert.deepEqual(issues,[])
-  assert.equal(counts.documentedAdaptations,2)
+  assert.equal(counts.documentedAdaptations,1)
   assert.equal(controls.filter(c => c.capture === "cf-public").length,12)
   assert.equal(controls.filter(c => c.capture === "wiki-solar").length,23)
   assert.equal(controls.filter(c => c.capture === "fb-public").length,8)
