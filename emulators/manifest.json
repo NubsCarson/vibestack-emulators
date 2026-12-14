@@ -15,6 +15,7 @@
         "src/catalog.ts",
         "src/server.ts",
         "src/bridge.ts",
+        "src/illustrations.ts",
         "src/media.ts",
         "src/media/solar.webm",
         "src/media/sky.webm",
@@ -34,7 +35,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "484017e10b2f5938552d4138b1ac0cef1bbfea7b1a5e8c907ff1dd93af6029a8"
+      "contractHash": "522945e0c03cff05e9c8456488715ae77a8336659028d50ff05f15f89d150488"
     },
     {
       "service": "google",

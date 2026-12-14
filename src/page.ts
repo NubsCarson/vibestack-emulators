@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { illustration } from "./illustrations.ts"
 import { taskFor } from "./tasks.ts"
 import { sites, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
@@ -23,10 +24,34 @@ export const documentPage = (title: string, run: string, content: string, id = "
 
 // spec/index.md, "Story: Enter a simulation"
 export function directory(run: string) {
-  return documentPage("Website directory", run, `<main><span class="eyebrow">Browser lab / 17 sites</span>
-  <h1>Choose a simulation</h1><p>Use the demo account to try a task. Your browser and the API share this run.</p>
-  <form class="inline" action="/"><label>Run name <input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button><a href="/api/catalog">JSON catalog</a><a href="/api/tasks?run=${run}">Agent tasks</a><a href="/registry?run=${run}">API servers and sources</a><a href="/api/upstream">Index JSON</a></form>
-  <nav class="cards" aria-label="Simulations">${sites.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}"><span>${site.category}</span><h2>${site.title} ↗</h2><p>${site.heading}</p></a>`).join("")}</nav></main>`)
+  const teaser: Record<string,string> = {
+    craigslist:"Find a listing, contact a seller or post an ad.",
+    linkedin:"Search the feed, connect and message a colleague.",
+    x:"Explore posts, follow people and join a thread.",
+    tiktok:"Play a short video and leave a comment.",
+    instagram:"Browse a photo grid, save a post and send a note.",
+    facebook:"Find friends and share an update.",
+    chase:"Review bills, schedule a payment and read secure mail.",
+    youtube:"Watch a video, comment or subscribe to a channel.",
+    spotify:"Find a track and add it to a playlist.",
+    instacart:"Shop groceries, pick a window and place an order.",
+    uber:"Choose a destination, compare rides and request a pickup.",
+    taskrabbit:"Compare taskers and book a time.",
+    wikipedia:"Find an article, edit the text or join the talk page.",
+    google:"Search a local index and save a result.",
+    cloudflare:"Inspect a zone and manage its DNS records.",
+    gmail:"Search mail, organize a thread and send a reply.",
+    gcal:"Find a meeting, respond or create a new event."
+  }
+  return documentPage("Website directory", run, `<main>
+  <div class="welcome"><div><span class="eyebrow">Browser lab · ${sites.length} websites</span>
+  <h1>Choose a simulation</h1><p>Share a run across browsers and APIs, or give each agent its own name.</p></div>
+  <form class="run" action="/"><label>Run name<input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button></form></div>
+  <nav class="directory-tools" aria-label="Developer tools"><a href="/registry?run=${run}">API servers and sources</a>
+    <a href="/api/tasks?run=${run}">Agent tasks</a><a href="/api/catalog">JSON catalog</a><a href="/api/upstream">Source index JSON</a></nav>
+  <nav class="cards" aria-label="Simulations">${sites.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}">
+    <span>${site.category}</span><h2>${site.title} <span aria-hidden="true">→</span></h2><p>${teaser[site.id]}</p>
+    <small>${site.actions.length} actions</small></a>`).join("")}</nav></main>`)
 }
 
 export function page(site: Site, run: string, w: Workspace, error = "") {
@@ -86,9 +111,12 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const empty = `<p>No matches. Try another search.</p>`
   const date = input("Date","date","date","2026-12-18")
   const time = input("Start time","time","time","13:00")
+  function thumbnail(row: Item) {
+    const src = illustration(site,row)
+    return src ? `<img class="art" src="${src}" width="480" height="300" alt="${esc(row.title)} preview">` : ""
+  }
   function card(row: Item) {
-    const art = ["instagram","facebook","tiktok","youtube","spotify","instacart","craigslist"].includes(site.id)
-      ? `<div class="art" role="img" aria-label="${esc(row.title)} preview">${esc(row.title.slice(0,1))}</div>` : ""
+    const art = thumbnail(row)
     const price = site.id === "instacart" ? button("addToCart","Add " + row.title,row.id) : ""
     return `<article>${art}${stamp(row)}<h3>${button("selectItem",row.title,row.id)}</h3><p>${esc(row.body)}</p>${price}</article>`
   }
@@ -112,7 +140,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       ${form("reply","Reply",textArea("Your reply"),"stack")}</article>`
   }
   function compose() {
-    const author = pick(s.selected)?.author
+    const author = pick(s.selected)?.author ?? site.messages.find(r => r.id === s.selected)?.author
     const options = recipients(site).sort((a,b) => Number(b === author) - Number(a === author))
     return `<article><h2>New message</h2>${form("writeMessage","Send",select("To","item",options) + input("Subject","detail") + textArea("Message"),"stack")}</article>`
   }
@@ -178,7 +206,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
         : `<div class="tools">${form("checkout",label[site.id])}${form("search","Cancel",hidden("q",""))}</div>`}</article>`
   }
   function detail(row: Item) {
-    return `<article class="detail">${stamp(row)}<h2>${esc(row.title)}</h2>${media(row)}<p>${esc(row.body)}</p>
+    return `<article class="detail">${playing(s) === row.id ? "" : thumbnail(row)}${stamp(row)}<h2>${esc(row.title)}</h2>${media(row)}<p>${esc(row.body)}</p>
       ${booking(row)}${socialTools(row)}${site.id === "cloudflare" ? dns(row) : ""}
       ${form("respond","Save response",actionId(row.id) + select("Going?","text",["Yes","No","Maybe"]),"stack")}
       ${latest(s,row.id,"respond")?.text ?? ""}${button("deleteEvent","Delete event",row.id)}</article>`

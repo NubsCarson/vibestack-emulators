@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog } from "./catalog.ts"
+import { preview } from "./illustrations.ts"
 import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
@@ -82,6 +83,11 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         if (path === "/api/upstream") return send(res, 200, upstream)
         if (path === "/api/providers") return send(res, 200, {version:1,routes:apiRoutes})
         if (path === "/api/catalog") return send(res, 200, catalog)
+        if (path.startsWith("/previews/")) {
+          const art = preview(path)
+          if (!art) throw new Refusal("Unknown preview.",404)
+          return send(res,200,art,"image/svg+xml")
+        }
         if (path === "/styles.css") return send(res, 200, css, "text/css")
         if (path === "/favicon.ico") return send(res, 204, "")
         if (path === "/") return send(res, 200, directory(run), "text/html")

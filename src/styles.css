@@ -77,13 +77,12 @@ blockquote { margin:1rem 0; padding:.7rem 1rem; border-inline-start:3px solid va
 .spotify .workspace :is(input,textarea) { color:#1d2833; }
 .spotify .workspace :is(.byline,.byline button,h3 button) { color:#a1f2c2; }
 .spotify .workspace .player { background:#132720; }
-.art,.player { display:grid; place-items:center; margin-bottom:1rem; border-radius:.8rem; color:white; }
-.art { aspect-ratio:16/9; font-weight:800; font-size:3rem; background:linear-gradient(135deg,#655695,#9176c8 54%,#c095b3 55%,#fab588); }
-article:nth-child(2n) .art { background:linear-gradient(35deg,#365581,#4b91c5 40%,#7ac4be 41%,#92c9b0); }
-article:nth-child(3n) .art { background:linear-gradient(-135deg,#8f4872,#db726a 42%,#eab765 43%,#de8d61); }
-.instagram .art,.spotify .art { aspect-ratio:1; }
-.tiktok .art { aspect-ratio:9/13; }
-.instacart .art { aspect-ratio:2/1; }
+.art,.player { margin-bottom:1rem; border-radius:.8rem; }
+.art { display:block; width:100%; height:auto; background:#faf9f6; }
+.detail .art { max-height:320px; object-fit:contain; }
+.player { display:grid; place-items:center; color:white; }
+.instagram .feed .art,.spotify .feed .art { aspect-ratio:1; object-fit:cover; }
+.tiktok .feed .art { aspect-ratio:9/13; object-fit:cover; }
 .player { background:#223040; min-height:8rem; padding:1rem; }
 :is(.facebook,.x,.linkedin) .feed { display:flex; flex-direction:column; max-width:700px; }
 :is(.google,.wikipedia,.cloudflare) .feed { display:block; }
@@ -122,3 +121,61 @@ article:nth-child(3n) .art { background:linear-gradient(-135deg,#8f4872,#db726a 
 .player button { background:#fff; color:#15263e; }
 .tiktok .detail { max-width:540px; }
 .tiktok .player { background:#101321; }
+
+.directory .welcome,.run,.directory-tools,.tile h2 { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+.directory .welcome,.tile h2 { justify-content:space-between; }
+.directory .welcome { padding:0 0 1.5rem; }
+.directory h1 { margin:.3rem 0 .5rem; }
+.welcome p { margin:0; color:#48586b; }
+.run { align-items:end; gap:.65rem; }
+.run label { font-size:.84rem; font-weight:600; }
+.run input { font:400 1rem/1.5 ui-monospace,monospace; width:11rem; }
+.directory-tools { padding:1.15rem 0; border-block:1px solid #dce2e8; }
+.directory-tools a { font-size:.9rem; font-weight:600; text-decoration:none; }
+.directory-tools a:hover { text-decoration:underline; }
+.directory .tile { border-radius:.85rem; position:relative; display:flex; flex-direction:column; align-self:stretch; font-family:system-ui,sans-serif; }
+.tile span { font-size:.78rem; letter-spacing:.02em; }
+.tile h2 { border:0; font:650 1.22rem/1.35 system-ui,sans-serif; letter-spacing:-.025em; }
+.tile h2 span { font-size:1rem; }
+.tile p { font-size:.91rem; }
+.tile small { margin-top:auto; padding-top:1.5rem; color:#647080; }
+.tile:hover { box-shadow:0 5px 16px #26395a0c; }
+.mast nav { gap:.5rem; border-bottom:1px solid #d8dfe6; padding-bottom:.6rem; }
+.mast nav form:nth-last-child(2) { margin-left:auto; }
+.mast nav form:last-child button { color:#576576; font-size:.89rem; }
+.scroll { overflow-wrap:normal; }
+.scroll td:last-child { white-space:nowrap; }
+.scroll th,.scroll td { vertical-align:middle; }
+.scroll td button { overflow-wrap:anywhere; }
+.gmail .scroll tbody tr:hover { background:#edf4ff; }
+.gmail .scroll td { padding:.8rem 1rem; }
+.youtube .feed article,.tiktok .feed article,.instagram .feed article,.spotify .feed article { padding:1rem; }
+.instacart .feed article { display:flex; flex-direction:column; padding:1.1rem; }
+.instacart .feed article > form { margin-top:auto; }
+.instacart .feed article > form button { width:100%; }
+.instacart .detail .art,.craigslist .detail .art { background:#fffaf4; }
+.chase .detail { border-top:.3rem solid var(--accent); }
+.uber .feed,.taskrabbit .feed { display:flex; flex-direction:column; max-width:750px; }
+.uber .feed article,.taskrabbit .feed article { padding:1rem 1.4rem; }
+.uber .feed article p,.taskrabbit .feed article p { margin:0; }
+.google .feed article,.wikipedia .feed article { max-width:780px; }
+.uber .byline strong,.taskrabbit .byline strong,.chase .byline strong { font-size:1.3rem; font-weight:600; }
+@media (max-width:640px) {
+  .mast nav form:nth-last-child(2) { margin-left:0; }
+  .mast nav button { font-size:.88rem; padding:.45rem .4rem; }
+  .mast nav { gap:.2rem; }
+  .mast { margin-bottom:1.35rem; }
+  .directory-tools { gap:.6rem 1rem; }
+  .directory .welcome { padding-bottom:1rem; }
+  .tile small { padding-top:.7rem; }
+  .gmail .scroll td { padding:.68rem .55rem; font-size:.95rem; }
+  .gmail .scroll td:last-child { font-size:.82rem; }
+  .run { width:100%; }
+  .run label { flex:1; min-width:120px; }
+  .run input { width:100%; }
+}
+@media (max-width:480px) {
+  .mast .search { flex-basis:100%; }
+  .mast nav { row-gap:.15rem; }
+  .mast nav button { padding-inline:.33rem; }
+}

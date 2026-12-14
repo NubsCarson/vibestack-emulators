@@ -128,6 +128,19 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(observed.observed).toContain(observed.searchControl)
       expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="q"]')).toBeTruthy()
     }
+    const previews = await page.$$eval("img.art",imgs => imgs.map(img => [img.naturalWidth,img.naturalHeight,img.alt]))
+    if (["instagram","facebook","tiktok","youtube","spotify","instacart","craigslist"].includes(id)) {
+      expect(previews).toHaveLength(active.results.length)
+      for (const preview of previews) expect(preview).toEqual([480,300,expect.stringMatching(/ preview$/)])
+    }
+    await page.setViewport({width:390,height:844})
+    const screen = await page.evaluate(() => ({
+      overflow:document.documentElement.scrollWidth > innerWidth,
+      unlabeled:[...document.querySelectorAll("button")].filter(el => !el.textContent.trim()).length,
+      forms:[...document.forms].every(form => form.action === location.href && form.method === "post")
+    }))
+    expect(screen).toEqual({overflow:false,unlabeled:0,forms:true})
+    await page.setViewport({width:1280,height:850})
     const supports = (a: string) => active.actions.includes(a)
     const search = async (q: string) => {
       await fill("q",q)
