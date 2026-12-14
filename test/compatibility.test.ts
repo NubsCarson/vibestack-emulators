@@ -195,6 +195,45 @@ test("Calendar preview, Today and the mobile agenda filter the same event grid",
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 },120000)
 
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Enter a simulation"
+test("The public month widget navigates weeks, filters a calendar and opens the native event record", async () => {
+  await page.setViewport({width:1440,height:900})
+  await open("gcal")
+  const grid = "c-wiz main#YPCqFe.qYTtoc .gXroOc .RAaXne[role=grid]"
+  const month = () => page.$eval(grid,el => el.getAttribute("aria-label"))
+  expect(await page.$$(grid + ' [role="columnheader"]')).toHaveLength(7)
+  expect(await page.$$(grid + ' .qLWd9c[role="gridcell"]')).toHaveLength(35)
+  expect(await page.$eval(grid + ' .w48V4c.F262Ye',el => el.textContent)).toBe("14")
+  await page.focus('[data-date="2026-12-14"]')
+  await page.keyboard.press("ArrowDown")
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("data-date"))).toBe("2026-12-21")
+  await page.click('[aria-label="Next month"]')
+  expect(await month()).toBe("January 2027")
+  await page.click('[aria-label="Previous month"]')
+  expect(await month()).toBe("December 2026")
+  await page.click("button.nUt0vb")
+  await page.locator("#month-picker input").fill("2028-02")
+  await page.click("#month-picker button")
+  expect(await month()).toBe("February 2028")
+  expect(await page.$('[data-date="2028-02-29"]')).toBeTruthy()
+  await page.click('[aria-label="Today, Monday, December 14"]')
+  expect(await month()).toBe("December 2026")
+  for (const expected of [0,3]) {
+    await page.click('[aria-label="Select calendar"]')
+    await page.click('#calendar-list [role=option]')
+    expect(await page.$$("[data-eventid]")).toHaveLength(expected)
+  }
+  expect(await state()).toMatchObject({history:[],query:""})
+  const item = await page.$('::-p-aria([role="button"][name="Planning meeting"])')
+  expect(await item?.evaluate(el => [el.matches('div.KF4T6b[tabindex="0"]'),el.getAttribute("data-story"),
+    el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+    .toEqual([true,'spec/index.md, "Story: Find and select"',"selectItem","selectItem"])
+  await navigate(() => item!.press("Enter"))
+  expect(await state()).toMatchObject({selected:"planning",view:"item"})
+  expect(await page.$eval("article.detail h2",el => el.textContent)).toBe("Planning meeting")
+},120000)
+
 // spec/index.md, "Story: Exchange messages"
 test.each([["linkedin","Send Message","Compose message"],["x","Send DM","Send DM"]])("The Network can address local %s handles", async (id,send,label) => {
   await open(id)

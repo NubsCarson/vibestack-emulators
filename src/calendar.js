@@ -1,0 +1,180 @@
+// spec/index.md, "Story: Find and select"
+function enableMonthWidget(widget) {
+  const find = selector => widget.querySelector(selector)
+  const element = (tag,classes,role,text) => {
+    const node = document.createElement(tag)
+    node.className = classes
+    if (role) node.setAttribute("role",role)
+    if (text) node.textContent = text
+    return node
+  }
+  const agenda = find("#results")
+  const view = find(".iaI6xb .AeBiU-vQzf8d")
+  const month = find(".Kr9IMe")
+  const grid = find(".RAaXne")
+  const weeks = find(".kbf0gd")
+  const picker = find("#month-picker input")
+  const calendar = find("#calendar-list [role=option]")
+  const events = [...agenda.querySelectorAll("[data-eventid]")].map((record,i) => {
+    const button = record.querySelector("button")
+    button.form.id = "event-select-" + i
+    return {record,button,id:record.dataset.eventid,day:record.closest("td").getAttribute("aria-label"),
+      time:record.querySelector("time").textContent,response:record.querySelector("small")?.textContent}
+  })
+  const dateFormat = options => new Intl.DateTimeFormat("en-US",{timeZone:"UTC",...options})
+  const monthName = dateFormat({month:"long",year:"numeric"})
+  const shortDate = dateFormat({month:"short",day:"numeric"})
+  const longDate = dateFormat({weekday:"long",month:"long",day:"numeric"})
+  const today = "2026-12-14"
+  const current = events.find(e => e.id.startsWith("local-"))?.day ?? events[0]?.day ?? today
+  const cursor = new Date(current.slice(0,7)+"-01T00:00:00Z")
+  let schedule = !!find("form[role=search] [name=q]").value || matchMedia("(max-width:640px)").matches
+  let enabled = true
+
+  function chip(entry) {
+    const {button,time,response,id} = entry
+    const wrapper = element("div","vEJ0bc ChfiMc rFUW1c GHWQBd Po94xd")
+    const control = element("div","KF4T6b jKgTF QGRmIf","button")
+    control.tabIndex = 0
+    control.dataset.eventid = id
+    control.dataset.submit = button.form.id
+    for (const name of ["story","quint","action"]) control.dataset[name] = button.dataset[name]
+    control.setAttribute("aria-label",button.textContent)
+    control.title = [time,button.textContent,response].filter(Boolean).join(" · ")
+    const title = element("span","nHqeVd")
+    title.append(element("span","WBi6vc",null,button.textContent))
+    control.append(title,element("span","XuJrye",null,control.title))
+    wrapper.append(control)
+    return wrapper
+  }
+
+  function render() {
+    const label = monthName.format(cursor)
+    const key = cursor.toISOString().slice(0,7)
+    find(".UyW9db").textContent = label
+    picker.value = key
+    find("[data-shift='-1']").disabled = key === "0001-01"
+    find("[data-shift='1']").disabled = key === "9999-12"
+    view.textContent = schedule ? "Schedule" : "Month"
+    month.hidden = schedule
+    agenda.hidden = !schedule || !enabled
+    find(".calendar-hidden").hidden = enabled
+    calendar.setAttribute("aria-selected",String(enabled))
+    weeks.replaceChildren()
+    for (const {record,id} of events) {
+      if (schedule) record.dataset.eventid = id
+      else delete record.dataset.eventid
+    }
+    if (schedule) return
+    const end = new Date(+cursor)
+    end.setUTCMonth(end.getUTCMonth()+1,0)
+    const count = Math.ceil((cursor.getUTCDay()+end.getUTCDate())/7)
+    const day = new Date(+cursor)
+    day.setUTCDate(1-day.getUTCDay())
+    let total = 0
+    for (let i=0; i<count; i++) {
+      const row = element("div","FLFkR","row")
+      const tracks = element("div","sLvTye")
+      const dates = element("div","umyEjb")
+      const slots = element("div","PTdDEc ChfiMc","presentation")
+      const layer = element("div","T3BIT")
+      for (let j=0; j<7; j++) {
+        tracks.append(element("div","MGaLHf ChfiMc"))
+        const stamp = day.toISOString().split("T")[0]
+        const isFirst = day.getUTCDate() === 1
+        const heading = element("div","RCXPcd o5s4T")
+        const number = element("h2","w48V4c",null,isFirst ? shortDate.format(day) : String(day.getUTCDate()))
+        if (isFirst) number.classList.add("avfuie")
+        if (stamp === today) {
+          number.classList.add("F262Ye")
+          number.setAttribute("aria-current","date")
+        }
+        heading.append(number)
+        dates.append(heading)
+        const cell = element("div","qLWd9c","gridcell")
+        cell.tabIndex = stamp === today || !i && !j && !today.startsWith(key) ? 0 : -1
+        cell.dataset.date = stamp
+        const items = enabled ? events.filter(event => event.day === stamp) : []
+        const summary = (items.length || "No") + (items.length === 1 ? " event, " : " events, ") + longDate.format(day)
+        cell.setAttribute("aria-label",summary)
+        cell.append(element("h2","CqwSk XuJrye",null,summary))
+        for (const entry of items) {
+          const group = element("div","", "presentation")
+          group.append(chip(entry))
+          cell.append(group)
+        }
+        slots.append(cell)
+        total += items.length
+        day.setUTCDate(day.getUTCDate()+1)
+      }
+      layer.append(slots)
+      row.append(tracks,dates,layer)
+      weeks.append(row)
+    }
+    grid.setAttribute("aria-label",label)
+    find(".gXroOc").setAttribute("aria-label"," " + label + ", " + total + (total === 1 ? " event" : " events"))
+  }
+  function jump(value) {
+    cursor.setTime(Date.parse(value + "-01T00:00:00Z"))
+    schedule = false
+    render()
+  }
+  function chooseMonth() {
+    if (!picker.reportValidity()) return
+    find("#month-picker").hidePopover()
+    jump(picker.value)
+  }
+  function select(option) {
+    if (option === calendar) enabled = !enabled
+    else schedule = option.dataset.display === "schedule"
+    option.closest("[popover]").hidePopover()
+    render()
+  }
+  for (const trigger of widget.querySelectorAll("[popovertarget]")) {
+    const panel = trigger.popoverTargetElement
+    panel.addEventListener("toggle",event => {
+      const open = event.newState === "open"
+      trigger.setAttribute("aria-expanded",String(open))
+      if (open) panel.querySelector("li,input")?.focus()
+    })
+    panel.addEventListener("keydown",event => {
+      if (event.target === picker) {
+        if (event.key === "Enter") chooseMonth()
+        return
+      }
+      const entries = [...panel.querySelectorAll("li")]
+      const i = entries.indexOf(document.activeElement)
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault()
+        entries[(i + (event.key === "ArrowDown" ? 1 : -1) + entries.length) % entries.length].focus()
+      } else if (i >= 0 && ["Enter"," "].includes(event.key)) {
+        event.preventDefault()
+        select(entries[i])
+      }
+    })
+  }
+  for (const li of widget.querySelectorAll("[popover] li")) li.addEventListener("click",() => select(li))
+  find("#month-picker button").addEventListener("click",chooseMonth)
+  find(".UZLCCd").addEventListener("click",() => jump(today.slice(0,7)))
+  for (const shift of widget.querySelectorAll("[data-shift]")) shift.addEventListener("click",() => {
+    cursor.setUTCMonth(cursor.getUTCMonth()+Number(shift.dataset.shift))
+    schedule = false
+    render()
+  })
+  grid.addEventListener("keydown",event => {
+    if (!event.target.matches(".qLWd9c")) return
+    const delta = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key]
+    if (!delta) return
+    event.preventDefault()
+    const days = [...weeks.querySelectorAll(".qLWd9c")]
+    const next = days[days.indexOf(event.target)+delta]
+    if (!next) return
+    event.target.tabIndex = -1
+    next.tabIndex = 0
+    next.focus()
+  })
+  render()
+}
+
+const monthWidget = document.querySelector(".gcal c-wiz > .ymR7fe")
+if (monthWidget) enableMonthWidget(monthWidget)

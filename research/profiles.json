@@ -1773,6 +1773,334 @@
           24
         ]
       }
+    ],
+    "gcal": [
+      {
+        "stage": "home",
+        "slot": "widget header",
+        "selector": "c-wiz > div.ymR7fe > header.XO0AXd",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 16,
+        "tag": "header",
+        "attrs": {
+          "class": "XO0AXd"
+        },
+        "size": [
+          1416,
+          56
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "date navigation",
+        "selector": "header.XO0AXd .oQzrCd > .tzd7ee.ZO1Jif > nav.HZmwP",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 19,
+        "tag": "nav",
+        "attrs": {
+          "class": "HZmwP FcxZKb",
+          "aria-label": "Date navigation"
+        },
+        "size": [
+          359.796875,
+          48
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "jump to today",
+        "selector": "nav[aria-label=\"Date navigation\"] .T5GQA button.UZLCCd",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 23,
+        "tag": "button",
+        "attrs": {
+          "class": "AeBiU-LgbsSe AeBiU-LgbsSe-OWXEXe-SfQLQb-suEOdc AeBiU-LgbsSe-OWXEXe-dgl2Hf AeBiU-kSE8rc-FoKg4d-sLO9V-YoZ4jf UZLCCd",
+          "aria-label": "Today, Monday, December 14"
+        },
+        "size": [
+          89.734375,
+          36
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "previous month",
+        "selector": "nav.HZmwP button.X2i7Ne[aria-label=\"Previous month\"]",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 32,
+        "tag": "button",
+        "attrs": {
+          "class": "pYTkkf-Bz112c-LgbsSe pYTkkf-Bz112c-LgbsSe-OWXEXe-SfQLQb-suEOdc X2i7Ne",
+          "aria-label": "Previous month"
+        },
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "next month",
+        "selector": "nav.HZmwP button.X2i7Ne[aria-label=\"Next month\"]",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 42,
+        "tag": "button",
+        "attrs": {
+          "class": "pYTkkf-Bz112c-LgbsSe pYTkkf-Bz112c-LgbsSe-OWXEXe-SfQLQb-suEOdc X2i7Ne",
+          "aria-label": "Next month"
+        },
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "month picker",
+        "selector": "nav.HZmwP .mrYXIc .Hk3pOd button.nUt0vb.BXgjid",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 55,
+        "tag": "button",
+        "attrs": {
+          "class": "nUt0vb BXgjid",
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "size": [
+          170.0625,
+          28
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "calendar picker",
+        "selector": "header.XO0AXd .RTjpid button[aria-label=\"Select calendar\"]",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 82,
+        "tag": "button",
+        "attrs": {
+          "class": "pYTkkf-Bz112c-LgbsSe pYTkkf-Bz112c-LgbsSe-OWXEXe-SfQLQb-suEOdc",
+          "aria-label": "Select calendar"
+        },
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "view navigation",
+        "selector": "header.XO0AXd nav.mgdU0e[aria-label=\"View navigation\"]",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 124,
+        "tag": "nav",
+        "attrs": {
+          "class": "mgdU0e",
+          "aria-label": "View navigation"
+        },
+        "size": [
+          110.265625,
+          48
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "month view",
+        "selector": "nav.mgdU0e .QFmm9e button.iaI6xb",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 128,
+        "tag": "button",
+        "attrs": {
+          "class": "AeBiU-LgbsSe AeBiU-LgbsSe-OWXEXe-Bz112c-UbuQg AeBiU-LgbsSe-OWXEXe-dgl2Hf AeBiU-kSE8rc-FoKg4d-sLO9V-YoZ4jf iaI6xb",
+          "aria-expanded": "false"
+        },
+        "size": [
+          110.265625,
+          36
+        ],
+        "label": "Month"
+      },
+      {
+        "stage": "home",
+        "slot": "calendar body",
+        "selector": "c-wiz .ymR7fe > main#YPCqFe.qYTtoc",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 233,
+        "tag": "main",
+        "attrs": {
+          "class": "qYTtoc",
+          "id": "YPCqFe"
+        },
+        "size": [
+          1416,
+          768
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "month grid",
+        "selector": "main#YPCqFe .Kr9IMe > .gXroOc.LVrkuc > div.RAaXne[role=grid]",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 236,
+        "tag": "div",
+        "attrs": {
+          "class": "RAaXne Q8A2l",
+          "role": "grid"
+        },
+        "size": [
+          1416,
+          768
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "weekday headings",
+        "selector": ".RAaXne[role=grid] > div.wuX2hf[role=row]",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 237,
+        "tag": "div",
+        "attrs": {
+          "class": "wuX2hf",
+          "role": "row"
+        },
+        "size": [
+          1416,
+          28
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "first weekday",
+        "selector": ".wuX2hf > div.w6FdBf[role=columnheader]:nth-child(2)",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 239,
+        "tag": "div",
+        "attrs": {
+          "class": "w6FdBf ChfiMc",
+          "role": "columnheader"
+        },
+        "size": [
+          202.421875,
+          28
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "week row",
+        "selector": ".RAaXne > div.kbf0gd[role=presentation] > .FLFkR:first-child",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 261,
+        "tag": "div",
+        "attrs": {
+          "class": "FLFkR",
+          "role": "row"
+        },
+        "size": [
+          1416,
+          149.796875
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "month boundary",
+        "selector": ".kbf0gd > .FLFkR:first-child .umyEjb > .RCXPcd:first-child > h2.w48V4c",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 272,
+        "tag": "h2",
+        "attrs": {
+          "class": "w48V4c"
+        },
+        "size": [
+          24,
+          16
+        ],
+        "label": "29"
+      },
+      {
+        "stage": "home",
+        "slot": "current day",
+        "selector": ".RAaXne .FLFkR .umyEjb .RCXPcd > h2.w48V4c.F262Ye",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 354,
+        "tag": "h2",
+        "attrs": {
+          "class": "w48V4c F262Ye"
+        },
+        "size": [
+          24,
+          24
+        ],
+        "label": "14"
+      },
+      {
+        "stage": "home",
+        "slot": "day cell",
+        "selector": ".kbf0gd > .FLFkR:nth-child(4) .T3BIT > .PTdDEc > div.qLWd9c[role=gridcell]:first-child",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 407,
+        "tag": "div",
+        "attrs": {
+          "class": "qLWd9c",
+          "role": "gridcell",
+          "tabindex": "-1"
+        },
+        "size": [
+          202.421875,
+          24
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "event action",
+        "selector": ".T3BIT .PTdDEc > .qLWd9c[role=gridcell] .vEJ0bc > div.KF4T6b[role=button][tabindex=\"0\"]",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 419,
+        "tag": "div",
+        "attrs": {
+          "class": "KF4T6b jKgTF QGRmIf",
+          "role": "button",
+          "tabindex": "0"
+        },
+        "size": [
+          194.34375,
+          22
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "widget footer",
+        "selector": "c-wiz .ymR7fe > footer.RWN8Nc",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 489,
+        "tag": "footer",
+        "attrs": {
+          "class": "RWN8Nc"
+        },
+        "size": [
+          1416,
+          76
+        ]
+      }
     ]
   },
   "captures": {
@@ -1841,6 +2169,20 @@
       "sha256": "ce1297d0bcb15b1fbd1513c4536da7a4a4fa91cb9faa3d22f7e4ba84f56154c9",
       "nodes": 1901,
       "screen": "758b4d1536e385a01eb9cc705f765c7f351623dd99dce20e20e2380a31f4e472",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "calendar-widget": {
+      "site": "gcal",
+      "url": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com&ctz=America%2FNew_York&hl=en",
+      "at": "2026-12-14T15:54:21.470Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "03354a8886ba0cdfaed1e108b802eb885eb0daa23f50ef857f83b33fc1b57b01",
+      "nodes": 517,
+      "screen": "a8f08d10d04e145b3495bad717ead96ba9c7990470d0ab39b195bc781f83143b",
       "viewport": [
         1440,
         900

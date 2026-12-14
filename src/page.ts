@@ -6,6 +6,7 @@ import { illustration } from "./illustrations.ts"
 import { classifiedDirectory, googleControls, googleLayout, searchIcon } from "./search.ts"
 import { taskMarket, rides, groceries } from "./market.ts"
 import { article, dnsDocs } from "./reference.ts"
+import { calendarWidget } from "./calendar.ts"
 import { taskFor } from "./tasks.ts"
 import { billDesk } from "./billdesk.ts"
 import { social, socialSite } from "./social.ts"
@@ -305,8 +306,15 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
         <tbody>${Array.from({length:weeks},(_,i) => `<tr role="row">${Array.from({length:7},(_,j) => cell(i*7 + j + 1 - start.getUTCDay())).join("")}</tr>`).join("")}</tbody></table>`
     }
     const months = [...new Set(sorted.map(r => r.body.slice(0,7)))]
-    return `<section id="results">${months.map(monthGrid).join("") || empty}</section>
-      ${form("createEvent","Create event",input("Event title","text") + date + time + input("Location","detail"),"stack panel").replace("<form ",'<form id="event-editor" aria-label="Create event" ')}`
+    const agenda = `<section id="results" aria-label="Schedule">${months.map(monthGrid).join("") || empty}</section>`
+    const editor = form("createEvent","Create event",input("Event title","text") + date + time + input("Location","detail"),"stack panel")
+      .replace("<form ",'<form id="event-editor" aria-label="Create event" ')
+    const filter = (day: string,label: string) => form("search",label,hidden("q",day))
+    const dates = [...new Set(sorted.map(r => r.body.slice(0,10)))].map(day => filter(day,day)
+      .replace("<button ",`<button aria-label="Events on ${day}" `)).join("")
+    return calendarWidget({search,query,agenda,editor,flash,exercise,home,today:filter("2026-12-14","Today"),
+      dates:dates ? `<section class="month-preview" aria-label="Dates with events"><h2>Dates with events</h2>${dates}</section>` : "",
+      session:form("reset","Reset run") + form("signOut","Sign out"),readOnly:!!site.readOnly})
   }
 
   // spec/index.md, "Story: Review and confirm"
@@ -380,7 +388,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const composer = site.id === "x"
       ? form("post","Post",input("Title","detail","text","",false) + textArea("New post"),"stack panel").replace("<form ",'<form aria-label="Compose post" ')
       : form("post",site.id === "craigslist" ? "Post listing" : "Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
-    const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
+    const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? listMail(matches)
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
     return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.heading}</h2>`}
       ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${site.id === "craigslist" && composer ? `<section id="post-ad">${composer}</section>` : composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
@@ -402,6 +410,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   if (socialSite(site.id)) return shell(social(site,s,{
     esc,button,form,toggle,thumbnail,person,socialTools,area,all,matches,query,search,nav,chat
   }))
+  if (site.id === "gcal" && s.view === "home") return documentPage(site.title,run,controls + calendar(),site.id)
   if (site.id === "gmail" || site.id === "gcal") {
     const draft = site.id === "gmail" && s.view === "compose"
     const body = draft ? `<div inert aria-hidden="true">${chat.mailbox(matches,empty)}</div>` : area()

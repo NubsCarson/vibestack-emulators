@@ -205,7 +205,8 @@ try {
   assert.equal(controls.filter(c => c.capture === "fb-public").length,8)
   assert.equal(controls.filter(c => c.capture === "ig-public").length,19)
   assert.equal(controls.filter(c => c.capture === "ln-public").length,15)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 13 && counts.controls >= 88)
+  assert.equal(controls.filter(c => c.capture === "calendar-widget").length,19)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 15 && counts.controls >= 149)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

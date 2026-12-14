@@ -177,6 +177,10 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(await page.$$('table[role=grid] tr[role=row].zA.zE')).toHaveLength(active.results.length)
     }
     if (id === "gcal") {
+      expect(await page.$eval("c-wiz main#YPCqFe .RAaXne[role=grid]",el => el.getAttribute("aria-label"))).toBe("December 2026")
+      await page.click('button[aria-controls="calendar-views"]')
+      await page.click('li[data-display="schedule"]')
+      expect(await page.$("#results:not([hidden])")).toBeTruthy()
       const slot = await page.$eval('table[role=grid] td[role=gridcell]:has([data-eventid=planning])',day => day.getAttribute("aria-label"))
       expect(slot).toBe("2026-12-14")
     }
@@ -479,6 +483,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(event).toBeDefined()
       expect(await fromProvider("/calendar/v3/calendars/primary/events/" + event!.id))
         .toMatchObject({summary:"Team lunch",location:"Garden room"})
+      await page.click('button[aria-controls="calendar-views"]')
+      await page.click('li[data-display="schedule"]')
       await open(event!)
       expect((await step("Delete event","deleteEvent")).results.some(r => r.id === event!.id)).toBe(false)
     }
