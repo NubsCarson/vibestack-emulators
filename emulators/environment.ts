@@ -12,6 +12,9 @@ export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:st
 
 export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>>>> = {
   network:{
+    GOOGLE_PLACES_BASE_URL:"/google/places/v1",
+    YELP_API_BASE_URL:"/venues/yelp/v3",
+    YELP_MCP_URL:"/mcp/yelp",
     ATS_GREENHOUSE_BASE_URL:"/ats/greenhouse",
     ATS_LEVER_BASE_URL:"/ats/lever",
     ATS_ASHBY_BASE_URL:"/ats/ashby",

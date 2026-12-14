@@ -151,6 +151,99 @@ async function events(api,request) {
   await api("/events/luma/v1/events/create",post({}),405)
 }
 
+async function venues(api,request,origin) {
+  const places = "/google/places/v1/places"
+  const center = {latitude:40.7284,longitude:-74.0001}
+  const circle = {center,radius:300}
+  const masked = (payload,fields) => ({...post(payload),headers:{"content-type":"application/json","x-goog-fieldmask":fields}})
+  const nearby = await api(places+":searchNearby",masked({
+    locationRestriction:{circle},includedTypes:["coffee_shop"],excludedTypes:["bar"],maxResultCount:1
+  },"places.id,places.displayName.text"))
+  const id = "gp_nyc_bleecker_roasters"
+  assert.deepEqual(nearby.places,[{id,displayName:{text:"Demo Bleecker Roasters"}}])
+  const detail = await api(places+"/"+id)
+  assert.deepEqual(detail.location,center)
+  assert.equal(detail.currentOpeningHours.openNow,true)
+  assert.equal(detail.regularOpeningHours.periods.length,7)
+  const alternate = await api("/venues/google/v1/places/"+id,{headers:{"x-goog-fieldmask":"id,currentOpeningHours.openNow"}})
+  assert.deepEqual(alternate,{id,currentOpeningHours:{openNow:true}})
+  const all = await api(places+":searchText",post({pageSize:20}))
+  assert.equal(all.places.length,16)
+  assert.ok(all.places.every(place=>place.displayName.text.startsWith("Demo ")))
+  assert.ok(all.places.some(place=>place.businessStatus==="CLOSED_TEMPORARILY" && !place.currentOpeningHours.openNow))
+  const match = await api(places+":searchText",post({textQuery:"Bleecker",locationBias:{circle}}))
+  assert.deepEqual(match.places,[detail])
+  await api(places+":searchNearby",post({locationRestriction:{circle:{center,radius:60000}}}),400)
+  await api(places+":searchText",post({locationBias:{circle:{center:{latitude:91,longitude:0},radius:10}}}),400)
+  await api(places+"/missing",{},404)
+  await api(places+"/"+id,{headers:{"x-goog-api-key":"demo-only"}},400)
+  const yelp = "/venues/yelp/v3/businesses/"
+  const coffee = await api(yelp+"search?categories=coffee&latitude=40.7284&longitude=-74.0001&radius=300&limit=1")
+  const business = coffee.businesses[0]
+  assert.equal(business.name,detail.displayName.text)
+  assert.equal(business.distance,0)
+  assert.equal(business.hours,undefined)
+  assert.equal(new URL(business.image_url).origin,origin)
+  const hours = await api(business.url)
+  assert.equal(hours.hours[0].open.length,7)
+  assert.equal(hours.hours[0].is_open_now,detail.currentOpeningHours.openNow)
+  const next = await api(yelp+"search?categories=coffee&offset=1&limit=1")
+  assert.notEqual(next.businesses[0].id,business.id)
+  await api(yelp+"search?latitude=0",{},400)
+  await api(yelp+"search?latitude=0&longitude=181",{},400)
+  await api(yelp+"missing",{},404)
+  const path = "/mcp/yelp"
+  const rpc = (method,params={})=>post({jsonrpc:"2.0",id:22,method,params})
+  const init = await request(path,rpc("initialize"))
+  assert.ok(init.headers.get("mcp-session-id"))
+  assert.equal((await init.json()).result.serverInfo.name,"yelp-mcp-twin")
+  await request(path,rpc("notifications/initialized"),202)
+  const list = await api(path,rpc("tools/list"))
+  assert.deepEqual(list.result.tools.map(tool=>tool.name),["yelp_agent","yelp_venue_tiebreak"])
+  const call = (name,args) => rpc("tools/call",{name,arguments:args})
+  const query = call("yelp_agent",{natural_language_query:"Bleecker Roasters"})
+  const data = (await api(path,query)).result
+  assert.deepEqual(JSON.parse(data.content[0].text),data.structuredContent)
+  assert.deepEqual(data.structuredContent.business,hours)
+  const tie = await api(path,call("yelp_venue_tiebreak",{name:"Bleecker Roasters",city:"New York"}))
+  assert.equal(tie.result.structuredContent.rating,business.rating)
+  const sse = await request(path,{...query,headers:{...query.headers,accept:"text/event-stream"}})
+  assert.match(sse.headers.get("content-type"),/^text\/event-stream/)
+  const line = (await sse.text()).split("\n")[1]
+  assert.deepEqual(JSON.parse(line.slice("data: ".length)).result,data)
+  assert.equal((await api(path,call("yelp_agent",{venueId:"missing"}))).error.code,-32602)
+  assert.equal((await api(path,call("unsupported",{}))).error.code,-32602)
+  await api("/venues/yelp/v3/businesses",post({}),405)
+  const google = {"x-goog-api-key":"sim-google-places-api-key"}
+  const fusion = {authorization:"Bearer sim-yelp-api-key"}
+  const mcp = {authorization:"Bearer sim-yelp-mcp-key"}
+  const marked = (options,headers) => ({...options,headers:{...options.headers,...headers}})
+  const nearbyBody = post({locationRestriction:{circle}})
+  assert.deepEqual(await api(places+"/"+id,{headers:google}),detail)
+  assert.deepEqual((await api(places+":searchNearby",marked(nearbyBody,google))).places[0],detail)
+  assert.deepEqual((await api(places+":searchText",marked(post({textQuery:"Bleecker"}),
+    {"x-goog-api-key":"mock-twin-google-places-key"}))).places,[detail])
+  assert.deepEqual(await api(business.url,{headers:fusion}),hours)
+  assert.deepEqual((await api(yelp+"search?categories=coffee",{headers:fusion})).businesses[0].name,business.name)
+  assert.deepEqual((await api(path,marked(query,mcp))).result,data)
+  for (const [target,options] of [
+    [places+"/"+id, {headers:{"x-goog-api-key":"sim-google-places-api-key-invalid"}}],
+    [places+":searchText", marked(post({}),{"x-goog-api-key":"invalid"})],
+    [places+"/"+id, marked(post({}),google)],
+    [places+"/"+id+"?api_key=invalid", {headers:google}],
+    [places+"/"+id, {headers:{...google,"x-api-key":"invalid"}}],
+    [places+"/"+id, {headers:fusion}],
+    [business.url, {headers:{authorization:"Bearer invalid"}}],
+    [business.url, {headers:mcp}],
+    [business.url, {headers:{...fusion,cookie:"invalid"}}],
+    [path, marked(query,fusion)],
+    [path, marked(query,{authorization:"Bearer invalid"})],
+    ["/mcp/jobs", marked(query,mcp)],
+    ["/__control/state", {headers:google}],
+    ["/__control/reset", marked(post({}),mcp)]
+  ]) assert.deepEqual(await api(target,options,400),{error:"Use synthetic fixtures without credentials"})
+}
+
 export async function network({request,api,state}) {
   provenance()
   const home = await request("/")
@@ -167,6 +260,7 @@ export async function network({request,api,state}) {
       assert.equal(new URL(match[1]).origin,origin,path)
   }
   for (const [path,query] of Object.entries(directory.queries)) await api(path,post(query))
+  await venues(api,request,origin)
   await jobs(api,request)
   await discovery(api,request)
   await events(api,request)

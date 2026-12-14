@@ -63,6 +63,21 @@
       "path": "packages/mock-services/src/twin-env.ts",
       "gitBlob": "57a0c7c406ae2e0bac89b5eebde1cf23bc843edf",
       "sha256": "e236a2ecff631245076a6526fff995acce7155579c524cfe2f7e4f34b9b45e5d"
+    },
+    {
+      "path": "packages/mock-services/src/services/venue-search.ts",
+      "gitBlob": "226aa3529932d17d60a2c3af8d04501727f334b4",
+      "sha256": "9ad91c47ac34efd9431cd91ba0d8ca9707afde5fc9b02d21f39e926bd8de6b36"
+    },
+    {
+      "path": "packages/mock-services/src/services/venues.ts",
+      "gitBlob": "041ecd3010181754899c562cb0a0d4183951292e",
+      "sha256": "c55684d2d679808e90f2e543872d404d5af485552d9da7cc5c0892cc9bf2274f"
+    },
+    {
+      "path": "packages/platform/src/venue-provider.ts",
+      "gitBlob": "cbf920b7f9b24ba974a93d40545049b0cb07f93a",
+      "sha256": "77c4eb5d86a58b3751705e24683fa6af006e46a77df1d7a3d4586ea1a3ed0b33"
     }
   ],
   "adaptations": [
@@ -70,6 +85,8 @@
     "hn.ts, cities.ts, civic.ts and feeds.ts extract discovery search, city inference, municipal events, research, Atom and RSS projections. Event search, directory reads and JSON-LD reuse the upstream events and discovery handlers.",
     "tiles.ts renders the deterministic 256 x 256 PNG with the bundled Vibestack fixture and preserves the conditional request and bounds behavior. It is a placeholder, not geographic map data.",
     "The shared loopback transport uses bounded request bodies and isolated counters. The portable service replaces the owner simulation graph, logs, clock, rate limits, private account data and external links with fixed synthetic fixtures. XML and JSON-LD retain standard schema identifiers. No outbound requests are made.",
-    "environment.ts takes the supported variable names and URL paths from twin-env.ts. GET / lists example requests. The service supports this subset of the owner's endpoints."
+    "environment.ts takes the supported variable names and URL paths from twin-env.ts. GET / lists example requests. The service supports this subset of the owner's endpoints.",
+    "Venue search uses the owner's radius checks, sixteen seeded records, masks, Google and Yelp wire data, MCP and event stream formatter. Names and street addresses are fictional. Photos and business links stay on loopback. The original credentials, provider calls, controls and citizen links are excluded.",
+    "Network clients send the public simulation markers in twin-env.ts or the fallback in venue-provider.ts. Only those exact literals on the corresponding venue methods and paths are accepted. No header is needed for direct fixture queries."
   ]
 }

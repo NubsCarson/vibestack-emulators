@@ -3,6 +3,7 @@ import { eventsRequest } from "./events.ts"
 import { fixtures } from "./fixtures.ts"
 import { jobRequest } from "./jobs.ts"
 import { tileRequest } from "./tiles.ts"
+import { venueQuery, venueRequest } from "./venues.ts"
 import { civicRequest } from "./civic.ts"
 import { discoverEvents } from "./discover-events.ts"
 import { feeds } from "./feeds.ts"
@@ -12,6 +13,8 @@ import { jsonResponse } from "./http.ts"
 import { baseUrlPaths } from "../../environment.ts"
 
 const examples = [
+  "/google/places/v1/places/gp_nyc_bleecker_roasters",
+  "/venues/yelp/v3/businesses/search?categories=coffee&limit=2",
   "/ats/greenhouse/v1/boards/all/jobs?content=true",
   "/ats/lever/v0/postings/all",
   "/ats/ashby/posting-api/job-board/all?includeCompensation=true",
@@ -56,6 +59,9 @@ function dispatch(method:string,url:URL,payload:unknown,headers:IncomingHttpHead
       service:"network", mode:"read-only", source:"eliza-research/thenetwork",
       paths:baseUrlPaths.network, examples,
       queries:{
+        "/google/places/v1/places:searchText":{textQuery:"coffee",pageSize:3},
+        "/google/places/v1/places:searchNearby":{locationRestriction:{circle:{center:{latitude:40.7284,longitude:-74.0001},radius:500}}},
+        "/mcp/yelp":{jsonrpc:"2.0",id:1,method:"tools/list"},
         "/mcp/jobs":{jsonrpc:"2.0",id:1,method:"tools/list"},
         "/events/meetup/gql-ext":{query:"{ eventSearch { count edges { node { id title } } } }"},
         "/exchange/upwork/graphql":{query:"{ marketplaceJobPostingsSearch { totalCount edges { node { id title } } } }"},
@@ -69,13 +75,15 @@ function dispatch(method:string,url:URL,payload:unknown,headers:IncomingHttpHead
   let body:Record<string,unknown> = {}
   if (method === "POST") {
     const name = graph.get(path)
-    if (path!=="/mcp/jobs" && !name) return jsonResponse({error:"read_only"},405)
+    if (path!=="/mcp/jobs" && !name && !venueQuery(path)) return jsonResponse({error:"read_only"},405)
     if (!payload || typeof payload!=="object" || Array.isArray(payload) || !supported(payload))
       return jsonResponse({error:"invalid_fixture_query"},400)
     body = payload as Record<string,unknown>
     if (name && (typeof body.query!=="string" || !name.test(body.query) || /\b(?:mutation|subscription)\b/i.test(body.query)))
       return jsonResponse({error:"unsupported_query"},400)
   }
+  const venue = venueRequest(method,url,body,headers)
+  if (venue) return venue
   const state = fixtures(origin)
   const detail = /^\/fixtures\/(jobs|events)\/([a-z0-9-]+)(?:\/(apply|application))?$/.exec(path)
   if (detail) {

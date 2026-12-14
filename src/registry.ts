@@ -67,9 +67,12 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <tbody>${routes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
     <p><a href="/api/providers?run=${run}">Provider routes JSON</a></p>
     <h2>Local API servers</h2>
-    <p>Run <code>node emulators/providers.ts network --json</code> for The Network. Open its printed origin for job searches, event listings, research feeds and map tile examples.
+    <p>Run <code>node emulators/providers.ts network --json</code> for The Network. Open its printed origin for job searches, event listings, research feeds, venue searches and map tile examples.
     Use the full client URLs from <code>environment</code> for paths such as <code>/ats/greenhouse</code> and <code>/mcp/jobs</code>.
-    Only local fixture queries are supported. No applications, registrations or payments are submitted.</p>
+    Only local fixture queries are supported. No applications, registrations or payments are submitted.
+    For Google Places choose one provider per client. The Network uses <code>GOOGLE_PLACES_BASE_URL</code> with <code>/google/places/v1</code>.
+    In simulation mode its Google and Yelp clients can send the built-in fixture markers. Omit them for direct local queries.
+    The separate <code>google-places</code> command serves Grace at its own origin. Keep the two commands’ environment maps separate.</p>
     <p>Each command starts a server on an available local port and prints its URL. Set the listed variables in your test app to this URL.
     For <code>pnpm provider</code> commands, append <code>--json</code> to print a machine-readable <code>environment</code> map.
     For example, <code>node emulators/providers.ts google-places --json</code> includes both <code>GOOGLE_PLACES_BASE_URL</code> and Grace’s <code>GOOGLE_PLACES_API_URL</code>. Use synthetic test values only.

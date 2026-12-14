@@ -6,6 +6,7 @@ import { radio } from "./radio.ts"
 import { cacheRequest, emptyCache } from "./redis-rest.ts"
 import { weather } from "./weather.ts"
 import { invalidNetworkInput, networkRequest } from "./network/index.ts"
+import { isVenueMarker } from "./network/venues.ts"
 
 export const dataServices = {
   radio:["http","VITE_RADIO_STREAM_ORIGIN","Grace. GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges."],
@@ -60,7 +61,13 @@ async function startData(id: Id, { port }: { port: number }) {
           (headers.origin !== undefined && headers.origin !== origin) || headers["sec-fetch-site"] === "cross-site") {
         return sendJson(res,403,{error:"Local requests only"})
       }
-      if (["authorization","proxy-authorization","x-goog-api-key","x-api-key"].some(h => headers[h] !== undefined)
+      const unsupportedHeader = ["authorization","proxy-authorization","x-goog-api-key","x-api-key"].some(name => {
+        const value = headers[name]
+        if (value === undefined) return false
+        return id !== "network" || req.headersDistinct[name]?.length !== 1 ||
+          !isVenueMarker(method,url.pathname,name,value)
+      })
+      if (unsupportedHeader
           || (id === "network" && invalidNetworkInput(url,headers))
           || [...url.searchParams.keys()].some(k => /^(?:key|api[_-]?key|token|access_token)$/i.test(k))) {
         return sendJson(res,400,{error:"Use synthetic fixtures without credentials"})

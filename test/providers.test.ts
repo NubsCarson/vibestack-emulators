@@ -113,6 +113,8 @@ test("the Google Places command gives Grace and the original client the same res
 test("the Network command exposes the exact prefixed URLs and serves scoped job results", () =>
   withCommand("network",async ({origin,environment}) => {
     expect(environment).toEqual({
+      GOOGLE_PLACES_BASE_URL:origin+"/google/places/v1", YELP_API_BASE_URL:origin+"/venues/yelp/v3",
+      YELP_MCP_URL:origin+"/mcp/yelp",
       MOCK_SERVICES_URL:origin, ATS_GREENHOUSE_BASE_URL:origin+"/ats/greenhouse",
       ATS_LEVER_BASE_URL:origin+"/ats/lever", ATS_ASHBY_BASE_URL:origin+"/ats/ashby",
       INDEED_MCP_URL:origin+"/mcp/jobs", ADZUNA_API_BASE_URL:origin+"/jobs/adzuna",
@@ -138,4 +140,18 @@ test("the Network command exposes the exact prefixed URLs and serves scoped job 
     const state = async (run:string) => (await fetch(environment.MOCK_SERVICES_URL+"/__control/state?run="+run,{redirect:"error"})).json()
     expect(await state("ats")).toEqual({ok:true,namespace:"ats",state:{requests:3}})
     expect(await state("other")).toEqual({ok:true,namespace:"other",state:{requests:0}})
+    const venue = await fetch(environment.GOOGLE_PLACES_BASE_URL+"/places/gp_nyc_bleecker_roasters",{
+      headers:{...headers,"x-goog-api-key":"sim-google-places-api-key","x-goog-fieldmask":"id,displayName.text"},redirect:"error"
+    })
+    expect(await venue.json()).toEqual({id:"gp_nyc_bleecker_roasters",displayName:{text:"Demo Bleecker Roasters"}})
+    const fusion = await fetch(environment.YELP_API_BASE_URL+"/businesses/yelp_nyc_bleecker_roasters",{
+      headers:{...headers,authorization:"Bearer sim-yelp-api-key"},redirect:"error"
+    })
+    expect(await fusion.json()).toMatchObject({name:"Demo Bleecker Roasters"})
+    const tie = await fetch(environment.YELP_MCP_URL,{method:"POST",headers:{...headers,authorization:"Bearer sim-yelp-mcp-key"},redirect:"error",
+      body:JSON.stringify({jsonrpc:"2.0",id:7,method:"tools/call",params:{
+        name:"yelp_agent",arguments:{venueId:"gp_nyc_bleecker_roasters"}}})})
+    expect(await tie.json()).toMatchObject({id:7,result:{structuredContent:{business:{
+      url:environment.YELP_API_BASE_URL+"/businesses/yelp_nyc_bleecker_roasters"
+    }}}})
   }),60000)
