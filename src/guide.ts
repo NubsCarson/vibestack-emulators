@@ -117,7 +117,7 @@ const integrations: [string,IconName,string,string][] = [
 ]
 
 const checks: [string,IconName,string,string?][] = [
-  ["pnpm test:browser","play","Browser journeys"],["pnpm evidence","code","Archived public DOM"],["pnpm fidelity","target","Fidelity","dist/fidelity.json"],
+  ["pnpm test:browser","play","Browser journeys","dist/browser.json"],["pnpm evidence","code","Archived public DOM"],["pnpm fidelity","target","Fidelity","dist/fidelity.json"],
   ["pnpm gallery","image","Gallery","dist/gallery/index.html"],["pnpm check","check","Spec","spec/index.md"],["pnpm lint","list","Lint"],["pnpm platform:test","server","Platform providers"],
   ["pnpm bundle","archive","Websites archive","vibestack-websites.tar.gz"],["pnpm bundle:full","archive","Full archive","vibestack-emulators.tar.gz"],
   ["pnpm reference","globe","Public pages",".cache/public"],["pnpm reference:pages","globe","Public page examples",".cache/public"]
@@ -165,6 +165,7 @@ export function guide(run: string, origin: string, sites: Site[], current: (id: 
     <div class="grid">
       ${card("code","Checkout","Node 26 and pnpm",code("pnpm install --frozen-lockfile\npnpm start"))}
       ${card("archive","Archive","vibestack-websites.tar.gz omits the ten go-to-market providers · Both need only Node",code("shasum -a 256 -c vibestack-emulators.tar.gz.sha256\nmkdir websites && tar -xzf vibestack-emulators.tar.gz -C websites\ncd websites && node qa/portable.mjs && node src/cli.ts"))}
+      ${card("play","Browser journeys","Use Chrome with the checkout or either archive. The JSON report records each site’s controls, responses and observed states.",code("pnpm install\npnpm test:browser"))}
       ${card("check","Smoke test","Needs Chrome and Puppeteer",code("node qa/consumer.mjs gmail --run " + run + " --tasks --json\npnpm twins --browse --run " + run + " --json"))}
     </div></section>
     <section id="websites" class="panel">${heading("grid","Website actions",[["/api/catalog?run=" + run,"JSON catalog","braces"]])}

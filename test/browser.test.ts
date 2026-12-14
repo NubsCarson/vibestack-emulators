@@ -51,7 +51,7 @@ async function instrument(page: Page, origin: string) {
   return problems
 }
 
-test.each(scenarios)("exercise every advertised control on %s", async (id, term) => {
+test.for(scenarios)("exercise every advertised control on %s", {timeout:240000}, async ([id,term],{task:journey}) => {
   const context = await browser.createBrowserContext()
   try {
     const page = await context.newPage()
@@ -81,6 +81,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     const body = () => page.$eval("main", el => el.innerText)
     const covered = new Set<string>()
+    const steps: { action:string, control:string, tag:string, quint:string, story:string, status:number, phase:string, view:string }[] = []
     const fill = async (name: string, value: string) => {
       await page.locator(`[name="${name}"]:not([type=hidden])`).fill(value)
     }
@@ -95,7 +96,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const scope = id === "cloudflare" && name === "Search" ? "form[role=search] " : ""
       const button = await page.$(scope + selector)
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
-      expect(await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+      const [tag,binding,event,operation] = await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")] as const)
+      expect([tag,binding,event,operation])
         .toEqual([listing || option ? "A" : message || clip ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",story,quint,action])
       const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), message ? button.press("Enter") : button.click()])
       expect(navigation?.status(), `${name} on ${id}`).toBe(status)
@@ -104,6 +106,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const current = await state()
       expect(current.site).toBe(id)
       expect(current.run).toBe(run)
+      steps.push({action,control:name,tag,quint:event!,story:binding!,status:navigation!.status(),phase:current.phase,view:current.view})
       return current
     }
     const home = () => step(id === "gmail" ? "Inbox" : "Home","search")
@@ -965,10 +968,11 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect((await step("Reset run","reset")).history).toEqual([])
     }
     expect(problems, problems.join(", ")).toEqual([])
+    Object.assign(journey.meta,{website:{id,browser:await browser.version(),actions:active.actions,covered:[...covered].sort(),steps}})
   } finally {
     await context.close()
   }
-}, 240000)
+})
 
 // spec/index.md, "Story: Find and select"
 test("Google Search and I'm Feeling Lucky submit without JavaScript", async () => {

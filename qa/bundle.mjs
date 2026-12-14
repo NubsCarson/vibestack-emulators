@@ -64,7 +64,10 @@ function copy(path) {
 }
 
 try {
+  const {devDependencies,scripts} = JSON.parse(readFileSync(join(root,"package.json"),"utf8"))
+  const journeys = scripts["test:browser"].split(" ").filter(path => path.startsWith("test/"))
   const files = new Set([
+    ...journeys,
     "qa/request-log.mjs","qa/decisions.mjs","qa/slack.mjs",
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs",
     "qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/gallery.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/platform.mjs","qa/portable.mjs","qa/data.mjs","qa/discovery.mjs",...(full ? ["qa/gtm.mjs"] : [])
@@ -86,8 +89,9 @@ try {
   json("emulators/manifest.json",{...manifest,entries})
   json("package.json",{
     name,private:true,type:"module",engines:{node:">=26"},
-    devDependencies:{"puppeteer-core":JSON.parse(readFileSync(join(root,"package.json"),"utf8")).devDependencies["puppeteer-core"]},
+    devDependencies:{"puppeteer-core":devDependencies["puppeteer-core"],vitest:devDependencies.vitest},
     scripts:{
+      "test:browser":scripts["test:browser"],
       start:"node src/cli.ts",test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
       twins:"node qa/consumer.mjs",evidence:"node qa/evidence.mjs",fidelity:"node qa/fidelity.mjs",gallery:"node qa/gallery.mjs",upstream:"node emulators/catalog.mjs",
       "platform:provider":"node emulators/platform/serve.mjs --service","platform:test":"node qa/platform.mjs",

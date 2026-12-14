@@ -11,11 +11,17 @@ import { runDataSmoke } from "./data.mjs"
 import { runPlatformSmoke } from "./platform.mjs"
 
 const file = path => new URL("../"+path,import.meta.url)
-const { name, scripts } = JSON.parse(readFileSync(file("package.json"),"utf8"))
+const { name, scripts, devDependencies } = JSON.parse(readFileSync(file("package.json"),"utf8"))
 const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.equal(services.length,full ? 33 : 23)
+assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
+assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
+for (const path of ["test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
+  assert.ok(scripts["test:browser"].split(" ").includes(path),path)
+  assert.ok(existsSync(file(path)),path)
+}
 assert.equal(Boolean(scripts["gtm:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
 assert.equal(existsSync(file("emulators/effect")),full)
