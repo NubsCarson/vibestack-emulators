@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { music } from "./music.ts"
-import { directoryMark } from "./marks.ts"
+import { directoryMark } from "./marks.vibe"
 import { illustration } from "./illustrations.ts"
 import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"

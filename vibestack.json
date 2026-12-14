@@ -1,4 +1,4 @@
 {
-  "mode": "typescript",
-  "defaults": { "lang": "ts", "runtime": "plain" }
+  "mode": "vibelang",
+  "defaults": { "lang": "vibelang", "runtime": "effect" }
 }

@@ -1,3 +1,10 @@
 import { configDefaults, defineConfig } from "vitest/config"
+import vibelang from "vibelang-vite"
 
-export default defineConfig({ test: { exclude: [...configDefaults.exclude, ".worktrees/**", ".claude/worktrees/**"] } })
+export default defineConfig({
+  plugins: [vibelang()],
+  test: {
+    include: ["**/*.test.{vibe,ts,mjs}"],
+    exclude: [...configDefaults.exclude, ".worktrees/**", ".claude/**"],
+  },
+})

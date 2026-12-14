@@ -15,11 +15,18 @@
     ],
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true
+    "erasableSyntaxOnly": true,
+    "rootDirs": [
+      ".",
+      ".vibe/declarations"
+    ]
   },
   "include": [
     "src",
     "test",
     "emulators"
-  ]
+  ],
+  "vibe": {
+    "sidecarDir": ".vibe/declarations"
+  }
 }

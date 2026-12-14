@@ -1,5 +1,5 @@
 import type { Item, Site } from "./catalog.ts"
-import { workspaceMark } from "./marks.ts"
+import { workspaceMark } from "./marks.vibe"
 import { mailAddress, mailLabels, type Workspace } from "./workspace.ts"
 import { esc, glyph, icon, iconize, tip, type IconName } from "./ui.ts"
 

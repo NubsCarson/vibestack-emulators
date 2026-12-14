@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { Site } from "./catalog.ts"
-import { directoryMark } from "./marks.ts"
+import { directoryMark } from "./marks.vibe"
 import { code, developerPage, heading, serviceCatalog, stats, upstream, type Tool } from "./registry.ts"
 import { apiRoutes } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"

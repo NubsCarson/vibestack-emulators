@@ -27,3 +27,5 @@ gen/
 /.muse/worktrees/
 /.worktrees.json*
 # vibestack:end
+.vibe/
+.vibelang/

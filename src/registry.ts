@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { baseUrlAliases, baseUrlNames, baseUrlPaths } from "../emulators/environment.ts"
 import { apiRoutes } from "./bridge.ts"
-import { directoryMark } from "./marks.ts"
+import { directoryMark } from "./marks.vibe"
 import { documentPage } from "./page.ts"
 import { count, esc, glyph, icon, iconLink, tip, type IconName } from "./ui.ts"
 

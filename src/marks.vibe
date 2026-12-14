@@ -1,0 +1,57 @@
+import { base64, emulatorFile, parseAsset, refuseAsset, sha256 } from "./marks.host.ts"
+import { icon } from "./ui.ts"
+
+const types = {png:"image/png",svg:"image/svg+xml",webp:"image/webp",ico:"image/x-icon",jpg:"image/jpeg"}
+type Mark = {id:string,format:keyof typeof types,sha256:string}
+type Asset = {type:string,body:Uint8Array}
+const index = emulatorFile("marks/index.json")
+const publicFiles = new Map<string,Asset>([["/marks/index.json",{type:"application/json",body:index}]])
+const paths = new Map<string,string>()
+for (const item of parseAsset<Mark[]>(index,"Invalid public mark index.")) {
+  if (!/^[a-z]+$/.test(item.id) || paths.has(item.id) || !Object.hasOwn(types,item.format)) refuseAsset("Invalid public mark.")
+  const path = "/marks/" + item.id + "." + item.format
+  const body = emulatorFile(path.slice(1))
+  if (sha256(body) !== item.sha256) refuseAsset("Unexpected asset for " + item.id)
+  paths.set(item.id,path)
+  publicFiles.set(path,{type:types[item.format],body})
+}
+
+type ProductArt = {filename:string,sha256:string,bytes:number}
+for (const item of parseAsset<{assets:ProductArt[]}>(emulatorFile("productivity/public.json"),"Invalid product image index.").assets) {
+  if (!/^[a-z-]+\.(?:webp|svg|woff2)$/.test(item.filename)) refuseAsset("Invalid product image name.")
+  const body = emulatorFile("productivity/" + item.filename)
+  if (body.length !== item.bytes || sha256(body) !== item.sha256) refuseAsset("Public asset mismatch for " + item.filename)
+  publicFiles.set("/marks/product/"+item.filename,{
+    type:item.filename.endsWith(".woff2") ? "font/woff2" : item.filename.endsWith(".svg") ? types.svg : types.webp,body
+  })
+}
+
+export const publicMark = (path:string) => publicFiles.get(path)
+
+function pinned<T>(path: string, digest: string, message: string): T {
+  const bytes = emulatorFile(path)
+  if (sha256(bytes) !== digest) refuseAsset(message)
+  return parseAsset<T>(bytes,message)
+}
+
+// spec/index.md, "Story: Find and select"
+type Graphic = "Instagram" | "Verified" | "Options" | "Threads" | "Link icon" | "Posts" | "Reels" | "Tagged" | "Carousel" | "Clip"
+export const instagram = pinned<{ icons: Record<Graphic,string> }>("marks/instagram-profile.json",
+  "cbe411c3e7ce0bf71092bf02cf8674b64705414d10ad1109c3476ad5ddd4c5e6","Unexpected Instagram profile artwork.").icons
+
+// spec/index.md, "Story: Find and select"
+export const linkedinHeader = pinned<{ wordmark:string, inbug:string }>("marks/linkedin-header.json",
+  "86db89707e70666ba9c9cf71fde62035ddfb173019719dcf9bd28adfb789d462","Unexpected LinkedIn header artwork.")
+
+// spec/index.md, "Story: Enter a simulation"
+export function directoryMark(id:string) {
+  const src = paths.get(id)
+  return src ? `<img class="brand" alt="" width="32" height="32" src="${src}">` : `<span aria-hidden="true" class="brand clip-symbol">${icon("music")}</span>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function workspaceMark(id: "gmail" | "gcal") {
+  const svg = publicMark("/marks/" + id + ".svg")
+  if (svg?.type !== "image/svg+xml") return refuseAsset("Missing workspace graphic")
+  return `<img class="brand" alt="" width="32" height="32" src="data:image/svg+xml;base64,${base64(svg.body)}">`
+}

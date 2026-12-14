@@ -1,6 +1,6 @@
 import type { Item, Site } from "./catalog.ts"
 import { balance, byId, money, quote, receipts, type Workspace } from "./workspace.ts"
-import { directoryMark } from "./marks.ts"
+import { directoryMark } from "./marks.vibe"
 import { empty, facts, field, glyph, icon, iconize, moment, outcome, withIcon, type IconName } from "./ui.ts"
 
 type BillControls = {
