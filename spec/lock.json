@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "specs": {
+    "spec/index.md": {
+      "@document": [
+        "a0bd4fc95461"
+      ],
+      "## Story: Enter a simulation": [
+        "68d06d713376"
+      ],
+      "Story: Enter a simulation / A fresh run has no activity": [
+        "e3b0c44298fc",
+        "f539c9ed55fc"
+      ],
+      "Story: Enter a simulation / Only a guest can start sign-in and only a successful challenge opens a session": [
+        "e3b0c44298fc",
+        "27dc28750c21",
+        "a6f408368cd3"
+      ],
+      "## Story: Find and select": [
+        "9c9a30e29c94"
+      ],
+      "Story: Find and select / Search and navigation require an active account and clear any pending review": [
+        "e3b0c44298fc",
+        "418d79dba589",
+        "a6f408368cd3"
+      ],
+      "## Story: Exchange messages": [
+        "cf87640fc490"
+      ],
+      "Story: Exchange messages / Replies belong to the open thread and outgoing messages have a recipient and body": [
+        "e3b0c44298fc",
+        "77a646f0afcf",
+        "57cd084b9a2b"
+      ],
+      "## Story: Participate on a site": [
+        "c17304aedb91"
+      ],
+      "Story: Participate on a site / Only supported actions on valid local targets can be recorded": [
+        "1ea4f352a2aa",
+        "93b432265af4",
+        "f52dad94dc64"
+      ],
+      "## Story: Review and confirm": [
+        "2945b6e5dcd4"
+      ],
+      "Story: Review and confirm / Cart edits invalidate a previous review": [
+        "e3b0c44298fc",
+        "be4de33de991",
+        "57cd084b9a2b"
+      ],
+      "Story: Review and confirm / Only the reviewed order can be confirmed and it can be committed once": [
+        "903f26724e25",
+        "3071b361a55c",
+        "f52dad94dc64"
+      ]
+    }
+  },
+  "contracts": {},
+  "unproved": {}
+}

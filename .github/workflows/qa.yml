@@ -23,7 +23,7 @@ jobs:
       - run: pnpm manifest --check
       - run: pnpm exec vibestack emulate audit
       - run: pnpm exec vibestack doctor --install
-      - run: pnpm check
+      - run: pnpm check --frozen
       - run: pnpm exec vibestack qa run --changed
       - run: pnpm exec vibestack qa trace --json
       - run: pnpm bundle
