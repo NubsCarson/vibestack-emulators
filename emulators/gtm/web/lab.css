@@ -1,8 +1,8 @@
 :where(.lab){--font:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,Menlo,monospace;
-  --ink:var(--foreground,#1d2833);--muted:var(--quiet,#5b6876);--line:var(--border,#dde2e8);--line-strong:#c8cfd7;--surface:var(--card,#fff);--canvas:var(--background,#f5f6f8);--sunken:#eef1f5;
-  --accent:var(--primary,#3357bb);--on-accent:#fff;
-  --success:#13804a;--success-soft:var(--ok-wash,#e2f5ea);--danger:#b3261e;--danger-soft:var(--bad-wash,#fdecea);--warning:var(--warn,#9a5b00);--warning-soft:var(--warn-wash,#fff3d6);
-  --chrome:#142537;--on-chrome:#fff;--chrome-accent:#ade3ca;--focus:#d78313;
+  --ink:var(--foreground,#1d2833);--muted:var(--muted-foreground,#5b6876);--line:var(--border,#dde2e8);--line-strong:var(--input,#c8cfd7);--surface:var(--card,#fff);--canvas:var(--background,#f5f6f8);--sunken:var(--secondary,#eef1f5);
+  --accent:var(--primary,#3357bb);--on-accent:var(--primary-foreground,#fff);
+  --success:#13804a;--success-soft:var(--ok-wash,#e2f5ea);--danger:var(--destructive,#b3261e);--danger-soft:var(--destructive-wash,#fdecea);--warning:var(--warn,#9a5b00);--warning-soft:var(--warn-wash,#fff3d6);
+  --chrome:#142537;--on-chrome:#fff;--chrome-accent:#ade3ca;--focus:var(--ring,#d78313);
   --cat-marketplace:#7c3aed;--cat-social:#2563eb;--cat-media:#dc2626;--cat-services:#0f766e;--cat-knowledge:#b45309;--cat-productivity:#0891b2;
   --radius-sm:.4rem;--radius:.6rem;--radius-lg:1rem;--radius-pill:999px;
   --space-1:.25rem;--space-2:.5rem;--space-3:.75rem;--space-4:1rem;--space-5:1.5rem;--space-6:2rem;--space-7:3rem;

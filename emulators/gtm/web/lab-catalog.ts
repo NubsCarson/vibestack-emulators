@@ -3,6 +3,7 @@ import { Schema as S } from "effect";
 import { story, surfaces, type BrowserAction } from "./browser-surfaces.ts";
 
 export const labStory = story;
+export const usd = (cents: number) => "$" + (cents / 100).toFixed(2);
 export const channelActions = {
   like: "Like", save: "Save", rsvp: "Reserve a place",
   edit: "Save changes", archive: "Archive item",

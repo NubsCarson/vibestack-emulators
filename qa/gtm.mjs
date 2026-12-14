@@ -311,7 +311,7 @@ function labPages() {
   assert.match(rendered[1], /Deny<\/button><\/form><form [^>]+><button type="submit" data-story="[^"]+Enter a simulation[^"]+" data-quint="verify">/);
   assert.match(rendered[0], /data-quint="signIn">.*Use fixture account<\/button>/);
   assert.match(rendered[5], /action="\/email\/cancel">.*data-quint="search">.*action="\/email\/commit">.*data-quint="checkout">/s);
-  assert.match(rendered[5], /class="stat warn" title="Test balance">.*300 USD cents/);
+  assert.match(rendered[5], /class="stat warn" title="Test balance">.*\$3\.00/);
   assert.match(rendered[6], /class="state confirmed">.*confirmed · Accepted/);
   assert.match(rendered[6], /<dl class="metric" data-metrics="[^"]+"><div><dt>impressions<\/dt><dd>5<\/dd>/);
   assert.match(rendered[7], /class="stat bad">.*Replies closed/);

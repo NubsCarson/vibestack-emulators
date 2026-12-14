@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
-import { inboxFor, labStory, type Article, type Attachment, type Entry, type Packet, type Site } from "./lab-catalog.ts";
+import { inboxFor, labStory, usd, type Article, type Attachment, type Entry, type Packet, type Site } from "./lab-catalog.ts";
 import { activeVersion, detailPath, feedCard } from "./lab-feed.ts";
 import { eventCard, mailFolder } from "./lab-listings.ts";
 import { glyph, icon, tip, type LabIcon } from "./lab-icons.ts";
@@ -11,7 +11,7 @@ const find = 'spec/index.md, "Story: Find and select"';
 const exchange = 'spec/index.md, "Story: Exchange messages"';
 const confirm = 'spec/index.md, "Story: Review and confirm"';
 const stories: Record<string, string> = {
-  signIn: enter, verify: enter, signOut: enter, search: find, selectItem: find,
+  signIn: enter, verify: enter, signOut: enter, search: find, selectItem: find, profile: find,
   messages: exchange, compose: exchange, review: confirm, checkout: confirm,
 };
 export const bind = (action: string) => `data-story="${html(stories[action] ?? labStory)}" data-quint="${action}"`;
@@ -28,12 +28,12 @@ const marks: Readonly<Record<string, LabIcon>> = {
 };
 const lead = (text: string) => (marks[text] ? icon(marks[text]) : "") + html(text);
 const secondary = new Set(["Deny", "Cancel", "Simulate decline"]);
-const button = (text: string, action = "participate") => text === "Sign out"
+const button = (text: string, action: string) => text === "Sign out"
   ? `<button type="submit" class="icon-btn"${tip(text)} ${bind(action)}>${icon("signOut")}</button>`
   : `<button type="submit"${secondary.has(text) ? ' class="secondary"' : ""} ${bind(action)}>${lead(text)}</button>`;
-export const link = (path: string, text: string, action = "participate") =>
+export const link = (path: string, text: string, action: string) =>
   `<a class="pill" href="${html(path)}" ${bind(action)}>${lead(text)}</a>`;
-const iconLink = (path: string, text: string, name: LabIcon, action = "participate") =>
+const iconLink = (path: string, text: string, name: LabIcon, action: string) =>
   `<a class="icon-btn" href="${html(path)}"${tip(text)} ${bind(action)}>${icon(name)}</a>`;
 export const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${html(value)}">`;
 
@@ -84,7 +84,7 @@ export function createLabPages<T extends Entry>({
       <div class="layout"><section>${content}</section>
       <aside class="brief"><h2>${icon("target")}${html(site.title)}</h2>${list(site.deliverables)}${list(site.metrics, "star", "Measures")}
       <p class="row"><span class="stat" title="Recorded attempts">${icon("list")}${entries.length}<span class="sr-only"> attempts</span></span>
-      <output class="stat${amount ? " warn" : ""}" aria-label="Net test spend" title="Net test spend">${icon("card")}${amount} cents</output></p></aside></div></div>`);
+      <output class="stat${amount ? " warn" : ""}" aria-label="Net test spend" title="Net test spend">${icon("card")}${usd(amount)}</output></p></aside></div></div>`);
   }
 
   function composeLink(site: Site, kind: string, target = "", label = actions[kind]) {
@@ -186,7 +186,7 @@ export function createLabPages<T extends Entry>({
     return `<article><h2>${icon("eye")}Review · ${html(name)}</h2>
       <p class="row"><span class="stat" title="Destination">${icon("send")}${html(packet.target)}</span>${packet.subject ? `<span class="stat" title="Subject">${html(packet.subject)}</span>` : ""}</p>
       ${showAsset(site, packet.asset)}<p class="copy">${html(packet.body)}</p>
-      ${amount ? `<p class="stat warn" title="Test balance">${icon("card")}${amount} USD cents</p>` : ""}
+      ${amount ? `<p class="stat warn" title="Test balance">${icon("card")}${usd(amount)}</p>` : ""}
       <div class="row">${form(site, "cancel", "Cancel", "search", key)}
       ${amount ? form(site, "decline", "Simulate decline", "checkout", key) : ""}
       ${form(site, "commit", amount ? "Pay with test balance" : name, "checkout", key)}</div></article>`;

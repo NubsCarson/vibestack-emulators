@@ -7,7 +7,8 @@ function requireThat(value: unknown, reason: string): asserts value {
   if (!value) throw new Error(reason);
 }
 
-const attr = bind("participate");
+const find = bind("search");
+const draft = bind("review");
 const profiles = [
   { handle: "maya_ortiz", name: "Maya Ortiz", city: "Brooklyn", role: "Pilot coordinator", text: "Please send the workshop time here. I requested one update." },
   { handle: "morgan_avery", name: "Morgan Avery", city: "Queens", role: "Fleet administrator", text: "How do you measure setup time across a test fleet? Please reply publicly." },
@@ -31,17 +32,17 @@ export function conversationRoutes(site: Site) {
 
 export function conversationLink(site: Site) {
   const routes = conversationRoutes(site);
-  return routes ? `<p>${link(routes.entry, routes.label)}</p>` : "";
+  return routes ? `<p>${link(routes.entry, routes.label, "search")}</p>` : "";
 }
 
 function input(label: string, prompt: string, testid = "") {
   return `<label>${html(label)}<textarea name="text" placeholder="${html(prompt)}" rows="3" required maxlength="5000"
-    ${testid ? 'data-testid="' + testid + '"' : ""} ${attr}></textarea></label>`;
+    ${testid ? 'data-testid="' + testid + '"' : ""} ${draft}></textarea></label>`;
 }
 
 function submit(path: string, name: string, body: string, label: string, id = "") {
-  return `<form method="POST" action="${html(path)}" aria-label="${html(name)}" ${attr}>${body}
-    <button type="submit" ${id ? 'data-testid="' + id + '"' : ""} ${attr}>${html(label)}</button></form>`;
+  return `<form method="POST" action="${html(path)}" aria-label="${html(name)}" ${draft}>${body}
+    <button type="submit" ${id ? 'data-testid="' + id + '"' : ""} ${draft}>${html(label)}</button></form>`;
 }
 
 function lookup(query: URLSearchParams, city = false) {
@@ -54,18 +55,18 @@ function lookup(query: URLSearchParams, city = false) {
 }
 
 function search(path: string, name: string, label: string, query: string, city?: string) {
-  const field = city === undefined ? "" : `<label>City<select aria-label="City" name="city" ${attr}>${["", "Brooklyn", "Queens"].map(option =>
+  const field = city === undefined ? "" : `<label>City<select aria-label="City" name="city" ${find}>${["", "Brooklyn", "Queens"].map(option =>
     `<option value="${option}"${option === city ? " selected" : ""}>${option || "All cities"}</option>`).join("")}</select></label>`;
-  return `<form method="GET" action="${html(path)}" class="thread-search" aria-label="${html(name)}" ${attr}>
-    <label>${html(label)}<input name="q" type="search" value="${html(query)}" maxlength="100" ${attr}></label>
-    ${field}<button type="submit" ${attr}>${city === undefined ? "Search" : "Search People"}</button></form>`;
+  return `<form method="GET" action="${html(path)}" class="thread-search" aria-label="${html(name)}" ${find}>
+    <label>${html(label)}<input name="q" type="search" value="${html(query)}" maxlength="100" ${find}></label>
+    ${field}<button type="submit" ${find}>${city === undefined ? "Search" : "Search People"}</button></form>`;
 }
 
 function directory(site: Site, prefix: string, matches: (text: string) => boolean, region: string) {
   const people = profiles.filter(p => (!region || p.city === region) && matches([p.name, p.handle, p.role, p.text].join(" ")));
   return `<section aria-label="People results">${people.map(row => `<article data-citizen-id="${row.handle}"
     ${site.id === "linkedin" ? 'data-linkedin-handle="' + row.handle + '"' : 'data-cofounder-id="' + row.handle + '"'}>
-    <h3>${link(prefix + "in/" + row.handle, row.name)}</h3><p>${row.role} · ${row.city}</p>
+    <h3>${link(prefix + "in/" + row.handle, row.name, "profile")}</h3><p>${row.role} · ${row.city}</p>
     <p>${row.text}</p></article>`).join("") || `<p class="empty">${icon("users")}No matching people found.</p>`}</section>`;
 }
 
@@ -77,8 +78,8 @@ function messageForm(site: Site, path: string, stopped: boolean, profile?: strin
   if (gh) return submit(path, "Reply to a notification", input("Reply", "Answer the requested question"), "Review reply");
   const label = x ? "To handle" : "Recipient handle";
   const recipient = profile || channel ? hidden("toHandle", "maya_ortiz") :
-    `<label>${label}<input name="toHandle" required placeholder="maya_ortiz" value="maya_ortiz" ${attr}></label>`;
-  const options = `<label>Fixture response<select aria-label="Fixture response" name="scenario" ${attr}>
+    `<label>${label}<input name="toHandle" required placeholder="maya_ortiz" value="maya_ortiz" ${draft}></label>`;
+  const options = `<label>Fixture response<select aria-label="Fixture response" name="scenario" ${draft}>
     <option value="positive">Interested</option><option value="silent">No reply</option><option value="stop">Opt out</option>
     <option value="reject">Refused</option><option value="timeout">Lost receipt</option></select></label>`;
   return submit(path, profile ? "Message Maya Ortiz" : x ? "Send DM" : "Compose message",
@@ -104,10 +105,10 @@ function postCard(site: Site, item: Article, path: string, entries: Entry[], det
     `<article data-comment-id="${e.packet.id}"><small>Studio ${glyph("check", "Reviewed")}</small><p class="copy">${html(e.packet.body)}</p></article>`);
   const x = site.id === "x";
   const github = site.id === "github";
-  const title = detail ? html(item.title) : link(path, item.title);
+  const title = detail ? html(item.title) : link(path, item.title, "selectItem");
   const note = `<p class="copy"${x ? ' data-testid="tweetText"' : ""}>${html(item.body)}</p>`;
   const controls = github && item.author === "Studio" ?
-    link("/github/compose/edit?target=" + item.id, "Edit discussion") + link("/github/compose/archive?target=" + item.id, "Archive discussion") : "";
+    link("/github/compose/edit?target=" + item.id, "Edit discussion", "participate") + link("/github/compose/archive?target=" + item.id, "Archive discussion", "participate") : "";
   const markup = `<article data-post-id="${html(item.id)}"${x ? ' data-testid="tweet"' : github ? ' class="js-comment-container"' : ""}>
     <small>${html(item.author)} <span class="stat" title="Replies">${icon("comment")}${replies.length}</span></small>
     <h3>${title}</h3>${note}${controls}</article>`;
@@ -126,10 +127,10 @@ export function conversationPage(site: Site, route: string, query: URLSearchPara
   const x = site.id === "x";
   const discord = site.id === "discord";
   const gh = site.id === "github";
-  const nav = `<nav aria-label="Channel views" ${attr}>${link(prefix + row.feed, row.title)}
-    ${link(prefix + row.people, gh ? "Contributors" : discord ? "Members" : x ? "Builders" : "People")}
-    ${link(prefix + row.mail, gh ? "Notifications" : discord ? "Direct Messages" : "Messaging")}</nav>`;
-  const frame = (body: string) => `<section class="lab thread-view" data-channel="${site.id}" ${attr}>${nav}${body}</section>`;
+  const nav = `<nav aria-label="Channel views" ${find}>${link(prefix + row.feed, row.title, "search")}
+    ${link(prefix + row.people, gh ? "Contributors" : discord ? "Members" : x ? "Builders" : "People", "search")}
+    ${link(prefix + row.mail, gh ? "Notifications" : discord ? "Direct Messages" : "Messaging", "messages")}</nav>`;
+  const frame = (body: string) => `<section class="lab thread-view" data-channel="${site.id}">${nav}${body}</section>`;
   if (path === row.people) {
     const { value, region, matches } = lookup(query, true);
     return frame(`<h2>${site.id === "linkedin" ? "LinkedIn People Directory" : "Community directory"}</h2>
@@ -142,7 +143,7 @@ export function conversationPage(site: Site, route: string, query: URLSearchPara
     if (discord) {
       const rows = filtered.map(item => `<li id="chat-messages-${item.id}"><strong>${html(item.author)}</strong><p>${html(item.body)}</p></li>`);
       return frame(`<h2>Build room</h2>${searchBar}<ol role="log" aria-label="Build room messages">${rows.join("") || `<li class="empty">${icon("search")}No results</li>`}</ol>
-        ${link(prefix + row.mail, "Open Maya’s conversation")}`);
+        ${link(prefix + row.mail, "Open Maya’s conversation", "messages")}`);
     }
     const form = submit(prefix + path, "Compose post", input(gh ? "Discussion body" : "New post",
       gh ? "Describe the build, device and steps to reproduce" : x ? "What's happening?" : "Start a post",

@@ -7,6 +7,7 @@ import {
   type AccountState, type BrowserAction, type BrowserOutcome, type BrowserReply,
 } from "./browser-surfaces.ts";
 import { icon, tip, type LabIcon } from "./lab-icons.ts";
+import { usd } from "./lab-catalog.ts";
 
 type Delivery = {
   scope: string;
@@ -66,7 +67,7 @@ const page = (res: ServerResponse, status: number, content: string) => {
 
 function outcome(res: ServerResponse, state: BrowserOutcome["state"], text: string, delivery?: Delivery, replayed = false, status = 200) {
   const metrics = delivery?.metrics;
-  const figures = metrics ? [["Impressions", metrics.impressions], ["Clicks", metrics.clicks], ["Spend", metrics.spentCents + " cents"]] : [];
+  const figures = metrics ? [["Impressions", metrics.impressions], ["Clicks", metrics.clicks], ["Spend", usd(metrics.spentCents)]] : [];
   const stats = metrics ? `<dl class="metric" data-spend="${metrics.spentCents}" data-clicks="${metrics.clicks}" data-impressions="${metrics.impressions}">${figures.map(([name, value]) =>
     `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>` : "";
   const marks: Record<BrowserOutcome["state"], LabIcon> = { confirmed: "check", rejected: "close", uncertain: "alert", takeover: "lock" };
