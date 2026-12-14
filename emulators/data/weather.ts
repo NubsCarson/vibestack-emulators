@@ -121,7 +121,7 @@ function nominatimFormat(places: readonly NominatimPlace[], params: URLSearchPar
   const format = params.get("format") ?? "jsonv2";
   const flag = (name: string, fallback: boolean) => (params.get(name) ?? (fallback ? "1" : "0")) === "1";
   const rows = places.map(place => ({
-    ...without(place, "box", "category", "address", "extratags", "boundingbox"), ...(format === "jsonv2" ? { category: place.category } : { class: place.category }),
+    ...without(place, "box", "category", "address", "extratags", "boundingbox"), ...(format !== "json" ? { category: place.category } : { class: place.category }),
     ...(flag("addressdetails", addressByDefault) ? { address: place.address } : {}),
     ...(flag("extratags", false) ? { extratags: place.extratags } : {}),
     ...(flag("namedetails", false) ? { namedetails: { name: place.name } } : {}),

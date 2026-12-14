@@ -60,9 +60,9 @@ async function startData(id: Id, { port }: { port: number }) {
       const origin = "http://" + headers.host
       const url = new URL(req.url ?? "/",origin)
       const shared = id === "radio" && isStationRead(method,url.pathname)
+      const foreign = (headers.origin !== undefined && headers.origin !== origin) || headers["sec-fetch-site"] === "cross-site"
       res.setHeader("cross-origin-resource-policy",shared ? "cross-origin" : "same-origin")
-      if (req.url !== url.pathname + url.search || url.origin !== origin ||
-          (!shared && ((headers.origin !== undefined && headers.origin !== origin) || headers["sec-fetch-site"] === "cross-site"))) {
+      if (req.url !== url.pathname + url.search || url.origin !== origin || (!shared && foreign)) {
         return sendJson(res,403,{error:"Local requests only"})
       }
       const unsupportedHeader = ["authorization","proxy-authorization","x-goog-api-key","x-api-key","x-luma-api-key","x-app-token"].some(name => {
@@ -91,9 +91,10 @@ async function startData(id: Id, { port }: { port: number }) {
         states.delete(namespace)
         return sendJson(res,200,{ok:true,namespace})
       }
-      if (!states.has(namespace) && states.size >= 64) return sendJson(res,429,{error:"Reset an unused namespace"})
+      const kept = !foreign || namespace === "default" || states.has(namespace)
+      if (kept && !states.has(namespace) && states.size >= 64) return sendJson(res,429,{error:"Reset an unused namespace"})
       const state = states.get(namespace) ?? world()
-      states.set(namespace,state)
+      if (kept) states.set(namespace,state)
       if (id === "connectivity-check" && path === "/__control/mode" && method === "POST") {
         const mode = payload && typeof payload === "object" && "mode" in payload ? payload.mode : undefined
         if (mode !== "online" && mode !== "offline") return sendJson(res,400,{error:"Use online or offline"})

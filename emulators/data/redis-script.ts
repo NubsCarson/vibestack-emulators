@@ -49,6 +49,7 @@ const tokenPattern = /\s+|--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|([A-Za-z_]\w*)|(0[xX
 const escapes: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v" };
 
 const refuse = (message: string): never => { throw new RedisError("ERR Unsupported script for the emulator sandbox: " + message); };
+const replyLimit = 262_144;
 const fail = (message: string): never => { throw new RedisError("ERR user_script: " + message); };
 
 function lex(source: string): Token[] {
@@ -282,7 +283,8 @@ function toLua(reply: unknown): Value {
   return table;
 }
 
-function fromLua(value: Value): Reply {
+function fromLua(value: Value, room = { left: replyLimit }): Reply {
+  if ((room.left -= typeof value === "string" ? value.length + 1 : 1) < 0) return fail("string length exceeds the emulator limit");
   if (typeof value === "number") return Math.trunc(value);
   if (typeof value === "string") return value;
   if (value === true) return 1;
@@ -291,7 +293,7 @@ function fromLua(value: Value): Reply {
   if (typeof err === "string") throw new RedisError(err);
   const ok = value.get("ok");
   if (typeof ok === "string") return { ok };
-  return Array.from({ length: value.length }, (_, index) => fromLua(value.get(index + 1)));
+  return Array.from({ length: value.length }, (_, index) => fromLua(value.get(index + 1), room));
 }
 
 export function runScript(script: Script, keys: readonly string[], argv: readonly string[], call: (args: string[]) => unknown): Reply {
@@ -387,7 +389,8 @@ export function runScript(script: Script, keys: readonly string[], argv: readonl
         if (expr.op === "~=") return a !== b;
         if (expr.op === "..") {
           const text = (value: Value) => typeof value === "number" ? numberText(value) : typeof value === "string" ? value : fail(`attempt to concatenate a ${typeOf(value)} value`);
-          return text(a) + text(b);
+          const joined = text(a) + text(b);
+          return joined.length > replyLimit ? fail("string length exceeds the emulator limit") : joined;
         }
         return ["<", ">", "<=", ">="].includes(expr.op) ? compare(expr.op, a, b) : arithmetic(expr.op, a, b);
       }
@@ -440,7 +443,9 @@ export function runScript(script: Script, keys: readonly string[], argv: readonl
         case "for": {
           const [from, to, step] = [stat.from, stat.to, stat.step ?? { k: "const", v: 1 } as Expr].map((part) => toNumber(evaluate(part, scope)));
           if (from === undefined || to === undefined || step === undefined) return fail("'for' initial value, limit and step must be numbers");
+          if (step === 0) return fail("'for' step is zero");
           for (let index = from; step > 0 ? index <= to : index >= to; index += step) {
+            tick();
             const signal = execute(stat.body, scope, { [stat.name]: index });
             if (signal === "break") break;
             if (signal !== undefined) return signal;
@@ -451,6 +456,7 @@ export function runScript(script: Script, keys: readonly string[], argv: readonl
           const source = evaluate(stat.list, scope);
           if (!(source instanceof Table)) return fail(`bad argument #1 to 'ipairs' (table expected, got ${typeOf(source)})`);
           for (let index = 1; source.get(index) !== undefined; index += 1) {
+            tick();
             const signal = execute(stat.body, scope, { [stat.index]: index, [stat.item]: source.get(index) });
             if (signal === "break") break;
             if (signal !== undefined) return signal;
