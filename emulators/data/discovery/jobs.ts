@@ -161,7 +161,7 @@ export function jobRequest(method:string, url:URL, body:Record<string,unknown>, 
           id: rpcId,
           result: {
             protocolVersion: strField(params, "protocolVersion", "2025-03-26"),
-            serverInfo: { name: "thenetwork-jobs-mcp-twin", version: "1.0.0" },
+            serverInfo: { name: "jobs-mcp-emulator", version: "1.0.0" },
             capabilities: { tools: {} },
           },
         },

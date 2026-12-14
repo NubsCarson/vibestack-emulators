@@ -40,7 +40,7 @@ const graph = new Map([
 
 const forbidden = /^(?:__proto__|constructor|prototype|authorization|api[_-]?key|app[_-]?(?:id|key)|access[_-]?token|private[_-]?key|token|bearer|cookie|password|secret|credentials?|email|phone|resume|candidate(?:Name|Summary))$/i
 
-export function invalidNetworkInput(url:URL, headers:IncomingHttpHeaders) {
+export function invalidDiscoveryInput(url:URL, headers:IncomingHttpHeaders) {
   return ["cookie","x-auth-token","x-access-token","x-client-secret"].some(name=>headers[name]!==undefined) ||
     [...url.searchParams.keys()].some(key=>forbidden.test(key))
 }
@@ -56,8 +56,8 @@ function dispatch(method:string,url:URL,payload:unknown,headers:IncomingHttpHead
   const {pathname:path,origin} = url
   if (method === "GET" && path === "/") {
     return jsonResponse({
-      service:"network", mode:"read-only", source:"eliza-research/thenetwork",
-      paths:baseUrlPaths.network, examples,
+      service:"discovery", mode:"read-only",
+      paths:baseUrlPaths.discovery, examples,
       queries:{
         "/google/places/v1/places:searchText":{textQuery:"coffee",pageSize:3},
         "/google/places/v1/places:searchNearby":{locationRestriction:{circle:{center:{latitude:40.7284,longitude:-74.0001},radius:500}}},
@@ -101,7 +101,7 @@ function dispatch(method:string,url:URL,payload:unknown,headers:IncomingHttpHead
     ?? jsonResponse({error:"unknown_fixture_route"},404)
 }
 
-export async function networkRequest(res:ServerResponse,method:string,url:URL,payload:unknown,headers:IncomingHttpHeaders) {
+export async function discoveryRequest(res:ServerResponse,method:string,url:URL,payload:unknown,headers:IncomingHttpHeaders) {
   const response = dispatch(method,url,payload,headers)
   const content = Buffer.from(await response.arrayBuffer())
   res.setHeader("content-security-policy","default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

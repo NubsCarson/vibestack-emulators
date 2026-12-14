@@ -1,21 +1,17 @@
 Local mail and calendar practice views
 
 The mail toolbar, sidebar, list, search and composer adapt the MIT-licensed
-WebArena Infinity application used by Billworld. The additional Compose, To, Subject,
-Message Body and Send selectors follow The Network's mock mail service.
-The file LICENSE.web-arena-x covers WebArena Infinity, LICENSE.billworld
-covers Billworld and LICENSE.thenetwork covers The Network.
+WebArena Infinity application. The Compose, To, Subject, Message Body and Send
+selectors follow common mock mail services. LICENSE.web-arena-x covers
+WebArena Infinity. The repository LICENSE covers the rest.
 
-https://github.com/gracefultechnology/billworld/tree/56f5ef00a21fa4ff781e324a1a695ea91a25fc55/billworld/public/gmail
 https://github.com/web-arena-x/webarena-infinity/tree/1ca77813bf8d8e4011aa3fb1f740f70d78bd522d/apps/gmail
-https://github.com/eliza-research/thenetwork/blob/a720c1c19ecb442dfbc7547e4ed6dc51943e9206/packages/mock-services/src/services/gmail-web.ts
 
 These are interoperability references from existing emulators. No private
 mailbox or calendar HTML was imported. The calendar grid is a local view of
 the same synthetic events used by the API. Google does not run this project.
 
-The local Billworld practice desk uses selected post-authentication control
-IDs from the MIT-licensed Billworld simulator. Native form elements expose
-these IDs. The layout, fictional utility bills and messages are local. The
-amount is fixed by the fixture. No bank interface or financial data is used.
-https://github.com/gracefultechnology/billworld/blob/56f5ef00a21fa4ff781e324a1a695ea91a25fc55/billworld/public/chase-billpay/dashboard.js
+The local bill desk uses post-authentication control IDs common to bill-pay
+simulators. Native form elements expose these IDs. The layout, fictional
+utility bills and messages are local. The amount is fixed by the fixture. No
+bank interface or financial data is used.

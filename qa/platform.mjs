@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { startSlop, slopServices } from "../emulators/slop/serve.mjs"
+import { startPlatform, platformServices } from "../emulators/platform/serve.mjs"
 
 function client(origin) {
   const request = async (path, data, status = 200, headers = {}) => {
@@ -95,12 +95,12 @@ async function provider({api,request},service) {
   assert.equal((await api("/__control/calls",undefined,200,{"x-vibestack-namespace":"other"})).unanswered.length,1)
 }
 
-export async function runSlopSmoke() {
-  await assert.rejects(startSlop("constructor"),/Choose a service/)
-  await assert.rejects(startSlop("github",443),/port/)
+export async function runPlatformSmoke() {
+  await assert.rejects(startPlatform("constructor"),/Choose a service/)
+  await assert.rejects(startPlatform("github",443),/port/)
   const passed = []
-  for (const id of Object.keys(slopServices)) {
-    const service = await startSlop(id)
+  for (const id of Object.keys(platformServices)) {
+    const service = await startPlatform(id)
     try {
       const local = client(service.origin)
       assert.equal(new URL(service.origin).hostname,"127.0.0.1")
@@ -113,7 +113,7 @@ export async function runSlopSmoke() {
       else await provider(local,id)
       passed.push(id)
     } catch (cause) {
-      throw new Error("Slop smoke failed for " + id,{cause})
+      throw new Error("Platform smoke failed for " + id,{cause})
     } finally {
       await service.stop()
     }
@@ -122,6 +122,6 @@ export async function runSlopSmoke() {
 }
 
 if (import.meta.main) {
-  const passed = await runSlopSmoke()
-  process.stdout.write("Verified " + passed.length + " local Slop services · " + passed.join(", ") + "\n")
+  const passed = await runPlatformSmoke()
+  process.stdout.write("Verified " + passed.length + " local platform services · " + passed.join(", ") + "\n")
 }

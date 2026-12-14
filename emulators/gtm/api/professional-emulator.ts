@@ -190,7 +190,7 @@ export async function startProfessionalEmulator(port = 0, sequence = 100000, see
   let origin = "";
   const instance = randomBytes(16).toString("hex");
   const server = createServer({ headersTimeout: 5000, requestTimeout: 10000, maxHeaderSize: 16384 }, (req, res) => {
-    if (req.url === "/health") res.setHeader("x-autogtm-instance",instance);
+    if (req.url === "/health") res.setHeader("x-emulator-instance",instance);
     void handle(state, origin, req, res).catch(() => reply(res, 400));
   });
   server.maxConnections = 32;

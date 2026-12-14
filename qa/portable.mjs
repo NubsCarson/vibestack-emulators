@@ -6,7 +6,7 @@ import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs"
 import { dataServices } from "../emulators/data/index.ts"
 import { verifyRequestLog } from "./request-log.mjs"
 import { runDataSmoke } from "./data.mjs"
-import { runSlopSmoke } from "./slop.mjs"
+import { runPlatformSmoke } from "./platform.mjs"
 
 const file = path => new URL("../"+path,import.meta.url)
 const { name, scripts } = JSON.parse(readFileSync(file("package.json"),"utf8"))
@@ -43,9 +43,9 @@ try {
   else assert.doesNotMatch(registry,/pnpm gtm:provider /)
   const launch = JSON.parse(await get("/api/emulators"))
   assert.deepEqual(launch.baseUrlAliases["google-places"],["GOOGLE_PLACES_API_URL"])
-  assert.equal(launch.baseUrlPaths.network.ATS_GREENHOUSE_BASE_URL,"/ats/greenhouse")
-  assert.equal(launch.baseUrlPaths.network.INDEED_MCP_URL,"/mcp/jobs")
-  for (const [key,path] of Object.entries(launch.baseUrlPaths.network)) {
+  assert.equal(launch.baseUrlPaths.discovery.ATS_GREENHOUSE_BASE_URL,"/ats/greenhouse")
+  assert.equal(launch.baseUrlPaths.discovery.INDEED_MCP_URL,"/mcp/jobs")
+  for (const [key,path] of Object.entries(launch.baseUrlPaths.discovery)) {
     assert.ok(registry.includes(key),key)
     assert.ok(registry.includes("{origin}"+path),path)
   }
@@ -55,7 +55,7 @@ try {
   }
   assert.deepEqual(launch.services,services.map(({service,kind,baseUrlEnv,port,healthPath,startCommand}) =>
     ({service,kind,baseUrlEnv,port,healthPath,startCommand})))
-  for (const entry of [...services,...launch.ownerServices]) assert.ok(registry.includes(entry.startCommand),entry.startCommand)
+  for (const entry of services) assert.ok(registry.includes(entry.startCommand),entry.startCommand)
   for (const site of sites) {
     assert.equal(new URL(site.url).origin,server.origin)
     const response = await fetch(site.url,{redirect:"error"})
@@ -94,6 +94,6 @@ for (const id of Object.keys(providers)) {
 }
 await runDataSmoke()
 const gtm = full ? await (await import("./gtm.mjs")).runGtmSmoke() : []
-const portable = [...Object.keys(providers),...await runSlopSmoke(),...gtm].sort()
+const portable = [...Object.keys(providers),...await runPlatformSmoke(),...gtm].sort()
 assert.deepEqual(portable,services.map(e => e.service).sort())
 process.stdout.write("Verified 17 websites and "+portable.length+" API servers · "+portable.join(", ")+"\n")

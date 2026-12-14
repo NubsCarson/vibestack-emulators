@@ -1,6 +1,6 @@
 {
   "scope": "Three anonymous GET response structures on public recruitment boards. The fixtures use invented roles. Job content, posting IDs, applicant data and response headers are excluded from the stored captures.",
-  "captureBase": "Paths are relative to this file. Explicit new recordings are staged under .cache/gtm/captures/ in the AutoGTM workspace.",
+  "captureBase": "Paths are relative to this file. Explicit new recordings are staged under .cache/gtm/captures/ in the consuming workspace.",
   "commands": {
     "offline": "node emulators/board-parity.mjs",
     "verifyRegistry": "node emulators/verify-boards.mjs",

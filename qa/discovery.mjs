@@ -1,26 +1,6 @@
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
 
-const json = path => JSON.parse(readFileSync(new URL("../emulators/"+path,import.meta.url),"utf8"))
 const post = body => ({method:"POST",body:JSON.stringify(body),headers:{"content-type":"application/json"}})
-
-function provenance() {
-  const pin = json("projects.json").find(project => project.id==="thenetwork")
-  const source = json("data/network/source.json")
-  assert.equal(source.repository,pin.repo)
-  assert.equal(source.revision,pin.revision)
-  assert.equal(source.license,"MIT")
-  const hashes = json("sources.json")
-  for (const file of source.files) {
-    assert.match(file.sha256,/^[a-f0-9]{64}$/)
-    assert.match(file.gitBlob,/^[a-f0-9]{40}$/)
-    const known = hashes["thenetwork/"+file.path]
-    if (known) assert.equal(file.gitBlob,known,file.path)
-  }
-  const license = readFileSync(new URL("../emulators/data/network/LICENSE",import.meta.url))
-  assert.equal(createHash("sha256").update(license).digest("hex"),source.files.find(f=>f.path==="LICENSE").sha256)
-}
 
 async function jobs(api,request) {
   const green = "/ats/greenhouse/v1/boards/willow/jobs"
@@ -69,7 +49,7 @@ async function jobs(api,request) {
   const path = "/mcp/jobs"
   const init = await request(path,rpc("initialize",{protocolVersion:"2025-03-26"}))
   assert.ok(init.headers.get("mcp-session-id"))
-  assert.equal((await init.json()).result.serverInfo.name,"thenetwork-jobs-mcp-twin")
+  assert.equal((await init.json()).result.serverInfo.name,"jobs-mcp-emulator")
   await request(path,rpc("notifications/initialized"),202)
   const list = await api(path,rpc("tools/list"))
   assert.deepEqual(list.result.tools.map(t=>t.name),["search_jobs","get_job_details","get_job","list_ats_boards","get_job_changes"])
@@ -244,8 +224,7 @@ async function venues(api,request,origin) {
   ]) assert.deepEqual(await api(target,options,400),{error:"Use synthetic fixtures without credentials"})
 }
 
-export async function network({request,api,state}) {
-  provenance()
+export async function discoveryService({request,api,state}) {
   const home = await request("/")
   const origin = new URL(home.url).origin
   const directory = await home.json()

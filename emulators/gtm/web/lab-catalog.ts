@@ -41,7 +41,7 @@ export type Entry = {
 };
 
 const decode = S.decodeUnknownSync(S.Struct({ feeds: S.Record(words, S.Array(feed)) }));
-export const grace = new Map(Object.entries(decode(JSON.parse(readFileSync(new URL("./grace.json", import.meta.url), "utf8"))).feeds));
+export const feeds = new Map(Object.entries(decode(JSON.parse(readFileSync(new URL("./social-feeds.json", import.meta.url), "utf8"))).feeds));
 
 const decodeReferences = S.decodeUnknownSync(S.Struct({
   date: words, revision: words, method: words,
@@ -64,7 +64,7 @@ export function channelSites(briefs: ReadonlyMap<string, Assignment> = new Map()
     if (!label || sites.has(id) || !operations.length) throw new Error("Unexpected lab surface " + id);
     if (operations.includes("record") || (operations.includes("post") && section !== "Social")) operations.push("edit", "archive");
     if (operations.includes("ad")) operations.push("archive");
-    if (grace.has(id)) operations.push("like", "save");
+    if (feeds.has(id)) operations.push("like", "save");
     if (id === "events" || id === "community") operations.push("rsvp");
     sites.set(id, { id, label, home, prompt, section, operations,
       title: brief?.title ?? prompt, deliverables: brief?.deliverables ?? [], metrics: brief?.metrics ?? [] });

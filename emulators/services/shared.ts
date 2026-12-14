@@ -41,7 +41,7 @@ export function requestCorsHeaders(req: ParsedRequest): Record<string, string> {
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
-    "access-control-expose-headers": "Retry-After, Content-Type, ETag, X-Eliza-Admission, X-Vibestack-Namespace",
+    "access-control-expose-headers": "Retry-After, Content-Type, ETag, X-Vibestack-Namespace",
     vary: "Origin",
   };
 }

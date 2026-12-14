@@ -55,7 +55,7 @@ function copy(path) {
   assert.ok(lstatSync(source).isFile(),path)
   const target = join(stage,path)
   cpSync(source,target)
-  if (/^emulators\/(?:grace|gtm|data)\/.*\.ts$/.test(path)) {
+  if (/^emulators\/(?:services|gtm|data)\/.*\.ts$/.test(path)) {
     const local = pkg => '"'+posix.relative(posix.dirname(path),"emulators/"+pkg+"/index.mjs")+'"'
     writeFileSync(target,readFileSync(target,"utf8")
       .replaceAll('"vibestack/emulate"',local("vibestack"))
@@ -66,8 +66,8 @@ function copy(path) {
 try {
   const files = new Set([
     "qa/request-log.mjs",
-    ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs","emulators/grace/LICENSE",
-    "qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/slop.mjs","qa/portable.mjs","qa/data.mjs","qa/network.mjs",...(full ? ["qa/gtm.mjs"] : [])
+    ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs",
+    "qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/platform.mjs","qa/portable.mjs","qa/data.mjs","qa/discovery.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])
   for (const path of files) copy(path)
   const lib = import.meta.resolve("vibestack/emulate")
@@ -90,7 +90,7 @@ try {
     scripts:{
       start:"node src/cli.ts",test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
       twins:"node qa/consumer.mjs",evidence:"node qa/evidence.mjs",fidelity:"node qa/fidelity.mjs",upstream:"node emulators/catalog.mjs",
-      "slop:provider":"node emulators/slop/serve.mjs --service","slop:test":"node qa/slop.mjs",
+      "platform:provider":"node emulators/platform/serve.mjs --service","platform:test":"node qa/platform.mjs",
       ...(full ? {"gtm:provider":"node emulators/gtm/service.ts","gtm:test":"node qa/gtm.mjs"} : {})
     }
   })

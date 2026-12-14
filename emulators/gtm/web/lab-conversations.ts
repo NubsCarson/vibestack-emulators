@@ -15,8 +15,8 @@ const profiles = [
 const config = new Map([
   ["linkedin", { label: "Open professional network", feed: "feed", people: "people", mail: "messaging", title: "Professional feed" }],
   ["x", { label: "Open X search", feed: "search", people: "builders", mail: "messages", title: "X Search & Builders" }],
-  ["github", { label: "Open repository discussions", feed: "studio/alpha/discussions", people: "contributors", mail: "notifications", title: "studio / alpha · Discussions" }],
-  ["discord", { label: "Open build room", feed: "channels/alpha/build-room", people: "members", mail: "channels/@me", title: "Alpha · #build-room" }],
+  ["github", { label: "Open repository discussions", feed: "studio/launch/discussions", people: "contributors", mail: "notifications", title: "studio / launch · Discussions" }],
+  ["discord", { label: "Open build room", feed: "channels/launch/build-room", people: "members", mail: "channels/@me", title: "Launch · #build-room" }],
 ]);
 const root = (site: Site) => "/" + site.id + "/web/" + site.id + "/";
 
@@ -24,7 +24,7 @@ export function conversationRoutes(site: Site) {
   const row = config.get(site.id);
   if (row) return {
     label: row.label, entry: root(site) + row.feed, directory: root(site) + row.people,
-    messages: root(site) + row.mail, source: ["x", "linkedin"].includes(site.id) ? "The Network fixture patterns" : "AutoGTM fixture",
+    messages: root(site) + row.mail, source: ["x", "linkedin"].includes(site.id) ? "Social fixture patterns" : "Workspace fixture",
   };
 }
 

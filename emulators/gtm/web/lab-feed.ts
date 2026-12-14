@@ -70,7 +70,7 @@ function discussion(site: Site, item: Article, comments: readonly string[]) {
   return `<div class="${site.id === "instagram" ? "ig-comments-list" : "fb-comments-list"}">${list}${form}</div>`;
 }
 
-export function graceCard(site: Site, item: Article, detail: boolean, entries: Entry[], replies: readonly string[], player: string) {
+export function feedCard(site: Site, item: Article, detail: boolean, entries: Entry[], replies: readonly string[], player: string) {
   const { info } = item;
   const id = html(item.id);
   const base = "/" + site.id + "/";

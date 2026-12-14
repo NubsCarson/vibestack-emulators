@@ -63,7 +63,7 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     const { projects, entries, sources } = await response.json() as {
       sources: Record<string,string>, projects: { id:string, revision:string }[], entries: { key:string, files:string[], missing?:string[] }[]
     }
-    expect(projects.map(p => p.id).sort()).toEqual(["alpha","autogtm","billworld","eliza","grace","slop.tech","slopdotcash","thenetwork","vibestack"])
+    expect(projects.map(p => p.id)).toEqual(["vibestack"])
     for (const project of projects) {
       expect(project.revision).toMatch(/^[a-f0-9]{40}$/)
       expect(entries.some(e => e.key.startsWith(project.id + "/"))).toBe(true)
@@ -78,21 +78,20 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       }
     }
     const query = async (term: string) => (await fetch(server.origin + "/registry?run=sample&q=" + encodeURIComponent(term))).text()
-    const registry = await query("grace/grocery")
+    const registry = await query("vibestack/leaderboard")
     expect(registry).toContain("pnpm provider google")
     expect(registry).toContain("pnpm gtm:provider apollo")
     expect(registry).not.toContain("pnpm provider apollo")
     expect(registry).toContain("node emulators/gtm/service.ts marketing")
     expect(registry).toContain("node emulators/providers.ts google")
     expect(registry).toContain("Restart the server")
-    expect(registry).toContain("pnpm slop:provider github")
-    expect(registry).toContain("pnpm slop:provider orbio")
+    expect(registry).toContain("pnpm platform:provider github")
+    expect(registry).toContain("pnpm platform:provider orbio")
     expect(registry).not.toContain("pnpm provider orbio")
     const launch = await (await fetch(server.origin + "/api/emulators")).json() as {
       services: {service:string,startCommand:string,healthPath:string,baseUrlEnv:string}[]
       baseUrlAliases: Record<string,string[]>
       baseUrlPaths: Record<string,Record<string,string>>
-      ownerServices: {key:string,startCommand:string}[]
     }
     expect(launch.baseUrlAliases).toEqual({
       "google-places":["GOOGLE_PLACES_API_URL"],"connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
@@ -102,10 +101,10 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
     expect(new Set(launch.services.map(s => s.service)).size).toBe(30)
-    expect(launch.services.find(row => row.service === "network")?.baseUrlEnv).toBe("MOCK_SERVICES_URL")
-    expect(launch.baseUrlPaths.network.OBSERVATORY_TILE_URL).toBe("/tiles/{z}/{x}/{y}.png")
-    expect(registry).toContain("node emulators/providers.ts network --json")
-    for (const [name,path] of Object.entries(launch.baseUrlPaths.network)) {
+    expect(launch.services.find(row => row.service === "discovery")?.baseUrlEnv).toBe("DISCOVERY_BASE_URL")
+    expect(launch.baseUrlPaths.discovery.OBSERVATORY_TILE_URL).toBe("/tiles/{z}/{x}/{y}.png")
+    expect(registry).toContain("node emulators/providers.ts discovery --json")
+    for (const [name,path] of Object.entries(launch.baseUrlPaths.discovery)) {
       expect(registry).toContain("<code>"+name+"</code>")
       expect(registry).toContain("<code>{origin}"+path+"</code>")
     }
@@ -118,19 +117,12 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       expect(registry).toContain(healthPath)
       expect(registry).toContain(baseUrlEnv)
     }
-    expect(launch.ownerServices.map(s => s.key)).toEqual(["slopdotcash/slopbot","autogtm/lab"])
-    for (const service of launch.ownerServices) {
-      expect(registry).toContain(service.startCommand)
-      expect(entries.some(entry => entry.key === service.key)).toBe(true)
-    }
-    expect(registry).toContain("http://127.0.0.1:47850/health")
-    expect(registry).toContain("http://127.0.0.1:19105/__control/state")
-    expect(registry).toContain("pnpm upstream grace/grocery --github --export")
+    expect(registry).toContain("pnpm upstream vibestack/leaderboard --github --export")
     expect(registry).toContain('pnpm upstream --pack "$HOME/vibestack-sources"')
     expect(registry).toContain('pnpm upstream --from "$HOME/vibestack-sources" --verify')
-    expect(registry).toContain('pnpm upstream grace/grocery --from "$HOME/vibestack-sources" --export')
+    expect(registry).toContain('pnpm upstream vibestack/leaderboard --from "$HOME/vibestack-sources" --export')
     expect((await fetch(server.origin + "/inventory.json")).status).toBe(404)
-    expect(registry).not.toContain("pnpm upstream alpha/")
+    expect(registry).not.toContain("pnpm upstream vibestack/assistant-model")
     expect(registry).toContain("/?run=sample")
     const empty = await query("<h1>injected</h1>")
     expect(empty).not.toContain("<h1>injected</h1>")

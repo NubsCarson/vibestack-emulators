@@ -1,45 +1,4 @@
 {
-  "source": "gracefultechnology/grace",
-  "revision": "c87fc83cee2efcd0914910287544f97d6b7e59fb",
-  "path": "apps/app/test/fixtures/twins",
-  "views": {
-    "instagram": {
-      "path": "sites/instagram/public/instagram.js",
-      "sha256": "b12cc1ccb01e013cb239b4eb0478803411b4422e35343d2b0fece4691585666d",
-      "selectors": [
-        "ig-post",
-        "ig-media-frame",
-        "ig-caption",
-        "ig-action-bar",
-        "ig-comments-list",
-        "ig-comment-textarea"
-      ]
-    },
-    "facebook": {
-      "path": "sites/facebook/public/facebook.js",
-      "sha256": "ed0d90ff04fecbfa8cfc88e87fc6c50668c756554e3d9f327bcee289b6c29f4c",
-      "selectors": [
-        "fb-card",
-        "fb-post-header",
-        "fb-post-body",
-        "fb-reactions-row",
-        "fb-action-bar",
-        "fb-comment-input-box"
-      ]
-    },
-    "youtube": {
-      "path": "sites/youtube/public/youtube.js",
-      "sha256": "fc11cb34e4f5749aa38db09517e8c3301b2e6e2223bb771d68837c96ff58bd7d",
-      "selectors": [
-        "ytd-browse",
-        "ytd-rich-grid-renderer",
-        "ytd-rich-item-renderer",
-        "ytd-watch-flexy",
-        "ytd-watch-metadata",
-        "ytd-comments"
-      ]
-    }
-  },
   "feeds": {
     "instagram": [
       {
@@ -65,7 +24,7 @@
         "slug": "DgqSvVqn29N",
         "author": "NASA",
         "title": "Deep space telescope view of glowing blue and gold stars in the Carina Nebula",
-        "body": "The Nancy Grace Roman Space Telescope’s first deep-field mosaic captures millions of sparkling stars across the Carina Nebula Complex.",
+        "body": "The Roman Space Telescope’s first deep-field mosaic captures millions of sparkling stars across the Carina Nebula Complex.",
         "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20600%22%20width%3D%22600%22%20height%3D%22600%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22ig%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23090D2E%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231D3557%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22600%22%20fill%3D%22url(%23ig)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22240%22%20cy%3D%22230%22%20r%3D%22110%22%20fill%3D%22rgba(74%2C93%2C249%2C0.42)%22%2F%3E%3Ccircle%20cx%3D%22370%22%20cy%3D%22290%22%20r%3D%2295%22%20fill%3D%22rgba(237%2C73%2C86%2C0.34)%22%2F%3E%3Ccircle%20cx%3D%22170%22%20cy%3D%22140%22%20r%3D%224%22%20fill%3D%22%23FFF%22%2F%3E%3Ccircle%20cx%3D%22310%22%20cy%3D%22190%22%20r%3D%226%22%20fill%3D%22%23FFF9C4%22%2F%3E%3Ccircle%20cx%3D%22440%22%20cy%3D%22160%22%20r%3D%224%22%20fill%3D%22%23FFF%22%2F%3E%3Ccircle%20cx%3D%22260%22%20cy%3D%22340%22%20r%3D%225%22%20fill%3D%22%2390CAF9%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2232%22%20y%3D%22486%22%20width%3D%22536%22%20height%3D%2282%22%20rx%3D%2214%22%20fill%3D%22rgba(0%2C0%2C0%2C0.48)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2254%22%20y%3D%22522%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22-apple-system%2CBlinkMacSystemFont%2CSegoe%20UI%2CRoboto%2Csans-serif%22%20font-size%3D%2222%22%20font-weight%3D%22700%22%3ECarina%20Nebula%20Deep-Field%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2254%22%20y%3D%22548%22%20fill%3D%22rgba(255%2C255%2C255%2C0.9)%22%20font-family%3D%22-apple-system%2CBlinkMacSystemFont%2CSegoe%20UI%2CRoboto%2Csans-serif%22%20font-size%3D%2215%22%3ERoman%20Space%20Telescope%20%C2%B7%20First%20Light%20Mosaic%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
         "info": {
           "byline": "nasa",
@@ -263,12 +222,12 @@
       {
         "id": "chair-yoga-06",
         "slug": "chair-yoga-06",
-        "author": "Graceful Movement Studio",
+        "author": "Gentle Movement Studio",
         "title": "Gentle Morning Chair Yoga & Stretching for Seniors (15 Minutes)",
         "body": "Easy seated stretches for shoulders, neck, back, and ankles using any sturdy dining chair.",
-        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%233F3268%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231F1836%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%23B39DDB%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%23B39DDB%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3E15%20MIN%20STRETCH%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EGentle%20Chair%20Yoga%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3EGraceful%20Movement%20Studio%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
+        "image": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20360%22%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%233F3268%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231F1836%22%2F%3E%0A%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Crect%20width%3D%22640%22%20height%3D%22360%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22520%22%20cy%3D%2284%22%20r%3D%2292%22%20fill%3D%22%23B39DDB%22%20opacity%3D%220.25%22%2F%3E%0A%20%20%20%20%3Ccircle%20cx%3D%22110%22%20cy%3D%22290%22%20r%3D%22120%22%20fill%3D%22%23B39DDB%22%20opacity%3D%220.18%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%2244%22%20y%3D%2242%22%20rx%3D%2214%22%20width%3D%22136%22%20height%3D%2230%22%20fill%3D%22rgba(0%2C0%2C0%2C0.42)%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2260%22%20y%3D%2262%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22700%22%3E15%20MIN%20STRETCH%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22268%22%20fill%3D%22%23ffffff%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EGentle%20Chair%20Yoga%3C%2Ftext%3E%0A%20%20%20%20%3Ctext%20x%3D%2244%22%20y%3D%22304%22%20fill%3D%22rgba(255%2C255%2C255%2C0.85)%22%20font-family%3D%22Roboto%2CArial%2Csans-serif%22%20font-size%3D%2217%22%3EGentle%20Movement%20Studio%3C%2Ftext%3E%0A%20%20%3C%2Fsvg%3E",
         "info": {
-          "byline": "Graceful Movement Studio",
+          "byline": "Gentle Movement Studio",
           "age": "5 days ago",
           "likes": 22100,
           "duration": "15:10",

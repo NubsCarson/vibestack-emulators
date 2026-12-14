@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
 import { inboxFor, labStory, type Article, type Attachment, type Entry, type Packet, type Site } from "./lab-catalog.ts";
-import { activeVersion, detailPath, graceCard } from "./lab-feed.ts";
+import { activeVersion, detailPath, feedCard } from "./lab-feed.ts";
 import { eventCard, mailFolder } from "./lab-listings.ts";
 
 export const labStyles = readFileSync(new URL("./lab.css", import.meta.url), "utf8");
@@ -73,7 +73,7 @@ export function createLabPages<T extends Entry>({
       .map(entry => entry.packet.body);
     const asset = detail ? entries.find(entry => entry.packet.id === item.id)?.packet.asset : undefined;
     const player = asset?.type === "video/mp4" ? showAsset(site, asset) : "";
-    if (site.operations.includes("save")) return graceCard(site, item, detail, entries, comments, player);
+    if (site.operations.includes("save")) return feedCard(site, item, detail, entries, comments, player);
     const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>`;
     const thread = detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : "";
     if (site.operations.includes("rsvp")) return eventCard(site, item, entries, detail, heading, thread + controls);

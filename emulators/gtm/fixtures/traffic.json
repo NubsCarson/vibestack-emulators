@@ -1,5 +1,5 @@
 {
-  "scope": "Synthetic loopback traces of AutoGTM clients. No provider compatibility claim. Values and credentials omitted.",
+  "scope": "Synthetic loopback traces of example clients. No provider compatibility claim. Values and credentials omitted.",
   "records": [
     {
       "service": "professional",
@@ -2255,8 +2255,8 @@
       "auth": false,
       "headers": [
         "origin=https://field-notes.example",
-        "x-autogtm-consent=0",
-        "user-agent=AutoGTM fictional client"
+        "x-client-consent=0",
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 404,
@@ -2271,9 +2271,9 @@
       "auth": false,
       "headers": [
         "origin=https://field-notes.example",
-        "x-autogtm-consent=1",
+        "x-client-consent=1",
         "sec-gpc=1",
-        "user-agent=AutoGTM fictional client"
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 204,
@@ -2288,8 +2288,8 @@
       "auth": false,
       "headers": [
         "origin=https://field-notes.example",
-        "x-autogtm-consent=1",
-        "user-agent=AutoGTM fictional client"
+        "x-client-consent=1",
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 204,
@@ -2304,8 +2304,8 @@
       "auth": false,
       "headers": [
         "origin=https://field-notes.example",
-        "x-autogtm-consent=1",
-        "user-agent=AutoGTM fictional client"
+        "x-client-consent=1",
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 204,
@@ -2320,8 +2320,8 @@
       "auth": false,
       "headers": [
         "origin=https://field-notes.example",
-        "x-autogtm-consent=1",
-        "user-agent=AutoGTM fictional client"
+        "x-client-consent=1",
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 204,
@@ -2336,8 +2336,8 @@
       "auth": false,
       "headers": [
         "origin=https://field-notes.example",
-        "x-autogtm-consent=1",
-        "user-agent=AutoGTM fictional client"
+        "x-client-consent=1",
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 204,
@@ -2352,8 +2352,8 @@
       "auth": false,
       "headers": [
         "origin=https://field-notes.example",
-        "x-autogtm-consent=1",
-        "user-agent=AutoGTM fictional client"
+        "x-client-consent=1",
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 204,
@@ -2367,7 +2367,7 @@
       "path": "/gtm/{source}/open.gif",
       "auth": false,
       "headers": [
-        "user-agent=AutoGTM fictional client"
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 200,
@@ -2381,7 +2381,7 @@
       "path": "/gtm/{source}/open.gif",
       "auth": false,
       "headers": [
-        "user-agent=AutoGTM fictional client"
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 200,
@@ -2395,7 +2395,7 @@
       "path": "/gtm/{source}/click",
       "auth": false,
       "headers": [
-        "user-agent=AutoGTM fictional client"
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 302,
@@ -2409,7 +2409,7 @@
       "path": "/gtm/{source}/open.gif",
       "auth": false,
       "headers": [
-        "user-agent=AutoGTM fictional client"
+        "user-agent=Fictional GTM client"
       ],
       "request": null,
       "status": 200,

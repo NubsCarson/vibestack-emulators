@@ -84,7 +84,7 @@ async function open(id: string) {
 // spec/index.md, "Story: Exchange messages"
 // spec/index.md, "Story: Participate on a site"
 // spec/index.md, "Story: Enter a simulation"
-test("Billworld inbox filters, reads and stars the same thread in Chromium and the Gmail API", async () => {
+test("The mail inbox filters, reads and stars the same thread in Chromium and the Gmail API", async () => {
   await open("gmail")
   const skip = await page.$('nav.TemplateHeader_headerNav > a.TemplateHeader_headerSkipDesktop')
   await skip!.press("Enter")
@@ -162,7 +162,7 @@ test("Gmail accepts only local recipient chips and reports the persisted Network
   expect(await page.$("[data-hovercard-id]")).toBeNull()
   await activate("Send (Ctrl-Enter)","writeMessage","[data-testid=compose-send]",400)
   expect(await state()).toMatchObject({history:[]})
-  expect(await page.$("[data-ntwrk-sent-toast]")).toBeNull()
+  expect(await page.$("[data-sent-toast]")).toBeNull()
   await page.locator(to).fill("Maya Chen")
   await page.focus(to)
   await page.keyboard.press("Enter")
@@ -180,7 +180,7 @@ test("Gmail accepts only local recipient chips and reports the persisted Network
   await page.keyboard.down("Control")
   await navigate(() => page.keyboard.press("Enter"))
   await page.keyboard.up("Control")
-  const id = await page.$eval('[role=alert][data-ntwrk-sent-toast="1"]',el => el.getAttribute("data-ntwrk-thread-id"))
+  const id = await page.$eval('[role=alert][data-sent-toast="1"]',el => el.getAttribute("data-sent-thread-id"))
   expect(id).toBe("sent-0")
   expect(await get(gmail + "/" + id)).toMatchObject({threadId:id,snippet:"Local note",payload:{headers:expect.arrayContaining([{name:"To",value:"sam.rivera@example.test"}])}})
   await page.reload()
@@ -246,7 +246,7 @@ test("The public month widget navigates weeks, filters a calendar and opens the 
 },120000)
 
 // spec/index.md, "Story: Exchange messages"
-test.each([["linkedin","Send Message","Compose message"],["x","Send DM","Send DM"]])("The Network can address local %s handles", async (id,send,label) => {
+test.each([["linkedin","Send Message","Compose message"],["x","Send DM","Send DM"]])("An API client can address local %s handles", async (id,send,label) => {
   await open(id)
   await activate("Messages","messages")
   const form = `form[aria-label="${label}"]`
@@ -277,7 +277,7 @@ test.each([["linkedin","Send Message","Compose message"],["x","Send DM","Send DM
 },120000)
 
 // spec/index.md, "Story: Participate on a site"
-test("X accepts The Network's text-only posts and still requires a body", async () => {
+test("X accepts text-only API posts and still requires a body", async () => {
   await open("x")
   const form = 'form[aria-label="Compose post"]'
   expect(await page.$eval(form,el => (el as HTMLFormElement).checkValidity())).toBe(false)
@@ -294,7 +294,7 @@ test("X accepts The Network's text-only posts and still requires a body", async 
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Review and confirm"
 // spec/index.md, "Story: Exchange messages"
-test("Billworld practice keeps payment reviews reversible and messages local", async () => {
+test("The bill desk practice keeps payment reviews reversible and messages local", async () => {
   await open("chase")
   const current = async () => page.$eval("#activity-available-balance",el => el.textContent)
   const refuse = async (input: Record<string,string>, status: number) => {

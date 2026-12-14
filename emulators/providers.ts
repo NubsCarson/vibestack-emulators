@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs"
 import { dataProviders } from "./data/index.ts"
 import { baseUrlNames, baseUrlPaths } from "./environment.ts"
-import { createGoogleEmulator } from "./grace/google.ts"
-import { createGroceryEmulator } from "./grace/grocery.ts"
-import { createGooglePlacesEmulator } from "./grace/google-places.ts"
-import { createRideDispatchEmulator } from "./grace/shared.ts"
-import { createCartesiaEmulator } from "./grace/cartesia.ts"
-import { createOpenAiEmulator } from "./grace/openai.ts"
-import { createCerebrasEmulator } from "./grace/cerebras.ts"
-import { createCloudflareAiEmulator } from "./grace/cloudflare-ai.ts"
+import { createGoogleEmulator } from "./services/google.ts"
+import { createGroceryEmulator } from "./services/grocery.ts"
+import { createGooglePlacesEmulator } from "./services/google-places.ts"
+import { createRideDispatchEmulator } from "./services/shared.ts"
+import { createCartesiaEmulator } from "./services/cartesia.ts"
+import { createOpenAiEmulator } from "./services/openai.ts"
+import { createCerebrasEmulator } from "./services/cerebras.ts"
+import { createCloudflareAiEmulator } from "./services/cloudflare-ai.ts"
 
 export const providers = {
   ...dataProviders,

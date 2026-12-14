@@ -85,7 +85,7 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
     const history = s.history.flatMap((e,i) => e.kind === "writeMessage"
       ? [`<article${professional ? ` data-dm-id="sent-${i}"` : ""}><strong>To ${esc(e.target)}</strong>${e.detail ? `<h3>${esc(e.detail)}</h3>` : ""}<p>${esc(e.text)}</p></article>`] : [])
     const receipt = site.id === "gmail" && s.history.at(-1)?.kind === "writeMessage"
-      ? `<div id="toast-host"><div class="toast" role="alert" data-ntwrk-sent-toast="1" data-ntwrk-thread-id="sent-${s.history.length-1}">Message sent</div></div>` : ""
+      ? `<div id="toast-host"><div class="toast" role="alert" data-sent-toast="1" data-sent-thread-id="sent-${s.history.length-1}">Message sent</div></div>` : ""
     return `${receipt}<section aria-label="${site.id === "x" ? "DM history" : "Sent messages"}"><h2>Sent</h2>${history.reverse().join("") || "<p>No sent messages.</p>"}</section>`
   }
   return {mailbox,mailThread,draft,direct,sent}

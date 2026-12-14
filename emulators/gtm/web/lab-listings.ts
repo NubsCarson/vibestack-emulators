@@ -77,7 +77,7 @@ export function mailFolder(site: Site, bucket: "inbox" | "sent" | "drafts", entr
     id: item.id, author: item.author, email: item.id === "workshop" ? "mira@market.example" : "editor@studio.example",
     subject: item.title, body: item.body, bounce: "", route: site.home + "/inbox/" + item.slug,
   })));
-  const messages = rows.map(row => `<tr class="zA" role="row" data-legacy-thread-id="${html(row.id)}"${row.bounce ? ` data-ntwrk-bounce-to="${html(row.bounce)}"` : ""}>
+  const messages = rows.map(row => `<tr class="zA" role="row" data-legacy-thread-id="${html(row.id)}"${row.bounce ? ` data-bounce-to="${html(row.bounce)}"` : ""}>
     <td class="yW"><span email="${html(row.email)}">${html(row.author)}</span></td>
     <td><a href="${root + row.route}" ${binding}><span class="bog">${html(row.subject)}</span></a>
     <span class="y2"> - ${html(row.body.slice(0, 72))}</span></td><td class="xW"><span title="This session">Now</span></td></tr>`);

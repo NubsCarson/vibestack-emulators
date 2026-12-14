@@ -107,7 +107,7 @@ export function billDesk(site: Site, state: Workspace["state"], c: BillControls)
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
     </a></li></ul>`
   return `<div class="billdesk">${skip}
-    <header>${glyph("desk")}<h1>Billworld</h1><span>Practice only</span>${c.nav}</header>
+    <header>${glyph("desk")}<h1>Bill desk</h1><span>Practice only</span>${c.nav}</header>
     <div class="demo-banner"><strong>Bill payment simulation</strong><span>Fictional bills and messages. No real money moves.</span>${shortcut}</div>
     <div class="bill-tools">${home("Pay bills","tab-schedule-payment")}<a id="tab-payment-activity" href="#payment-activity">Payment activity</a>${search}</div>
     <div class="bill-layout"><div class="bill-main" id="practice-bills" tabindex="-1">${view()}</div>

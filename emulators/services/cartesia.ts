@@ -66,7 +66,7 @@ export async function createCartesiaEmulator(
           data: [
             {
               id: defaultVoiceId,
-              name: "Grace Warm Voice",
+              name: "Warm Voice",
               language: "en",
               model_id: defaultModelId,
             },
@@ -76,7 +76,7 @@ export async function createCartesiaEmulator(
       }
       if (req.method === "POST" && req.pathname === "/tts/bytes") {
         const body = asRecord(req.body);
-        const transcript = asString(body?.transcript) ?? "Hello from Grace.";
+        const transcript = asString(body?.transcript) ?? "Hello from the voice emulator.";
         state.ttsCalls += 1;
         state.lastTranscript = transcript;
         const wav = createWavFixture({ durationMs: 120, sampleRate: 16000, transcriptTag: transcript });
@@ -89,7 +89,7 @@ export async function createCartesiaEmulator(
         const scripted = !tagged ? state.scriptedTranscripts.shift() : undefined;
         const mapped = transcripts.transcribe(req.rawBytes);
         const body = asRecord(req.body);
-        const text = tagged ?? scripted ?? mapped ?? asString(body?.transcript) ?? "Hello Grace";
+        const text = tagged ?? scripted ?? mapped ?? asString(body?.transcript) ?? "Hello there";
         state.lastTranscript = text;
         sendJson(res, 200, { text, language: "en", duration: 0.4 });
         return;
@@ -109,7 +109,7 @@ export async function createCartesiaEmulator(
         onText: (data, ws) => {
           if (pathname === "/tts/websocket") {
             let contextId = "ctx-1";
-            let transcript = "Hello from Grace.";
+            let transcript = "Hello from the voice emulator.";
             let container = "wav";
             try {
               const parsed = asRecord(JSON.parse(data) as unknown);
@@ -146,7 +146,7 @@ export async function createCartesiaEmulator(
           state.sttCalls += 1;
           const tagged = extractWavTranscriptTag(data);
           const scripted = !tagged ? state.scriptedTranscripts.shift() : undefined;
-          const text = tagged ?? scripted ?? transcripts.transcribe(data) ?? "Hello Grace";
+          const text = tagged ?? scripted ?? transcripts.transcribe(data) ?? "Hello there";
           state.lastTranscript = text;
           ws.sendText(JSON.stringify({ type: "transcript", is_final: true, text, language: "en" }));
         },

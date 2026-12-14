@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { startProvider } from "../emulators/providers.ts"
 import { dataServices } from "../emulators/data/index.ts"
-import { network } from "./network.mjs"
+import { discoveryService } from "./discovery.mjs"
 
 const post = value => ({method:"POST",body:JSON.stringify(value),headers:{"content-type":"application/json"}})
 const range = bytes => ({headers:{range:"bytes="+bytes}})
@@ -150,7 +150,7 @@ async function maps({request,api}) {
   assert.equal(bytes.readUInt32BE(20),session.tileHeight)
 }
 
-const tests = {radio,"connectivity-check":connectivity,"redis-rest":redis,"open-meteo":openMeteo,nominatim,met,"google-maps":maps,network}
+const tests = {radio,"connectivity-check":connectivity,"redis-rest":redis,"open-meteo":openMeteo,nominatim,met,"google-maps":maps,discovery:discoveryService}
 
 export async function runDataSmoke() {
   assert.deepEqual(Object.keys(tests).sort(),Object.keys(dataServices).sort())

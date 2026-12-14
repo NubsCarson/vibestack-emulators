@@ -158,7 +158,7 @@ export async function createCloudflareAiEmulator(
           success: true,
           errors: [],
           messages: [],
-          result: [{ id: state.accountId, name: "Grace Emulated Account" }],
+          result: [{ id: state.accountId, name: "Emulated Account" }],
         });
         return;
       }

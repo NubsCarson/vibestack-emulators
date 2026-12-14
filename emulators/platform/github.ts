@@ -101,7 +101,7 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
   const world = new GitHubWorld(now);
   const app = world.addApp({
     id: options.appId ?? "1001",
-    slug: options.appSlug ?? "slop-fake",
+    slug: options.appSlug ?? "local-app",
     botId: options.appBotId ?? 41_000_001,
     ...(options.appPrivateKeyPem === undefined ? {} : { privateKeyPem: options.appPrivateKeyPem }),
     ...(options.webhookSecret === undefined ? {} : { webhookSecret: options.webhookSecret }),

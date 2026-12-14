@@ -5,7 +5,7 @@ import { seedGithubWorld, registerProviderReply } from "./controls.ts"
 import { githubFake } from "./github.ts"
 import { providerFake } from "./providers.ts"
 
-export const slopServices = Object.freeze({
+export const platformServices = Object.freeze({
   github: "GITHUB_API_BASE_URL",
   githubusercontent: "GITHUB_RAW_BASE_URL",
   orbio: "ORBIO_BASE_URL",
@@ -85,8 +85,8 @@ function controls(service, namespace, run, req, body, path, reset) {
   return reject("Unknown control",404)
 }
 
-export async function startSlop(service, port = 0) {
-  if (!Object.hasOwn(slopServices,service)) throw new Error("Choose a service: " + Object.keys(slopServices).join(", "))
+export async function startPlatform(service, port = 0) {
+  if (!Object.hasOwn(platformServices,service)) throw new Error("Choose a service: " + Object.keys(platformServices).join(", "))
   if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535) throw new Error("Invalid port")
   const github = service === "github" || service === "githubusercontent"
   const worlds = new Map()
@@ -162,7 +162,7 @@ export async function startSlop(service, port = 0) {
 
 if (import.meta.main) {
   const {values} = parseArgs({options:{service:{type:"string"},port:{type:"string"}}})
-  const service = await startSlop(values.service,Number(values.port ?? process.env.PORT ?? 0))
+  const service = await startPlatform(values.service,Number(values.port ?? process.env.PORT ?? 0))
   process.stdout.write(service.service + " · " + service.origin + "\n")
   for (const signal of ["SIGINT","SIGTERM"]) process.once(signal,() => void service.stop())
 }

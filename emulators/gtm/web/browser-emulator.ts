@@ -32,7 +32,7 @@ type State = ReturnType<typeof newState>;
 const demoScope = digest(["demo", "operator"]);
 const bind = `data-story="${html(story)}" data-quint="rehearse"`;
 const page = (res: ServerResponse, status: number, content: string) => {
-  sendHtml(res, status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AutoGTM rehearsal</title>
+  sendHtml(res, status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Channel rehearsal</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"><style>
   :root{--background:#f6f7fb;--card:#fff;--foreground:#191b30;--quiet:#62677e;--border:#e3e5ee;--primary:#5044d9;--accent:#eeedff}
   body{background:var(--background);color:var(--foreground);font:.9rem/1.5 ui-sans-serif,system-ui,sans-serif;margin:auto;max-width:48rem;padding:1.5rem}
@@ -40,7 +40,7 @@ const page = (res: ServerResponse, status: number, content: string) => {
   nav{display:flex;gap:.8rem;flex-wrap:wrap}label{display:block;margin-bottom:1rem;font-weight:600}button,input,textarea,select{box-sizing:border-box;font:inherit;padding:.55rem .75rem;width:100%;border:1px solid var(--border);border-radius:.6rem}
   textarea{min-height:10rem}button{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600;cursor:pointer}a{color:var(--primary)}p{overflow-wrap:anywhere;white-space:pre-wrap}
   header strong{font-size:1.25rem;letter-spacing:-.05em}.pill{display:inline-block;margin-left:.5rem;padding:.2rem .6rem;border-radius:2rem;background:var(--accent);color:var(--primary);font-size:.78rem;font-weight:600}
-  </style></head><body><header><strong>AutoGTM</strong><span class="pill">Rehearsal</span></header><main ${bind}>${content}</main></body></html>`, {
+  </style></head><body><header><strong>Channel desk</strong><span class="pill">Rehearsal</span></header><main ${bind}>${content}</main></body></html>`, {
     "cache-control": "no-store",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     "access-control-allow-origin": "http://127.0.0.1:" + String(res.socket?.localPort),
@@ -193,7 +193,7 @@ function perform(req: ParsedRequest, res: ServerResponse, state: State, channel:
 
 function serve(req: ParsedRequest, res: ServerResponse, state: State) {
   if (req.headers.host !== "127.0.0.1:" + String(res.socket?.localPort)) return outcome(res, "rejected", "Unknown rehearsal host", undefined, false, 403);
-  if (req.pathname === "/health" && req.method === "GET") return sendJson(res, 200, { service: "autogtm-rehearsal", version: 1 });
+  if (req.pathname === "/health" && req.method === "GET") return sendJson(res, 200, { service: "gtm-rehearsal", version: 1 });
   if (req.method !== "GET" && req.method !== "POST") return outcome(res, "rejected", "Invalid method", undefined, false, 405);
   if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return outcome(res, "rejected", "Local requests only", undefined, false, 403);
   if (req.pathname === "/" && req.method === "GET") {
