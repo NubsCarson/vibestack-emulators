@@ -39,6 +39,10 @@
     },
     {
       "service": "apollo",
+      "scenario": "match/denied"
+    },
+    {
+      "service": "apollo",
       "scenario": "match/invalid"
     },
     {
