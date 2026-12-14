@@ -186,7 +186,10 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       await fill("q","lantern")
       expect((await step("Google Search","search")).query).toBe("lantern")
     }
-    if (id === "taskrabbit") expect((await step("Furniture Assembly","search")).results.map(r => r.id)).toEqual(["desk"])
+    if (id === "taskrabbit") {
+      expect(await page.$('form[role=search] button[data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
+      expect((await step("Furniture Assembly","search")).results.map(r => r.id)).toEqual(["desk"])
+    }
     if (id === "tiktok") {
       expect((await step("Education","search")).results.map(r => r.id)).toEqual(["sky"])
       expect((await step("Watch in full screen","selectItem")).selected).toBe("sky")

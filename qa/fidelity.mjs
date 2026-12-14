@@ -101,7 +101,18 @@ async function inspect(page,site,origin) {
   }
   const checks = async stage => {
     for (const anchor of profiles.controls[id] ?? []) {
-      if (anchor.stage === stage) compare(row,anchor.slot,await measure(page,anchor.selector,0),anchor)
+      if (anchor.stage !== stage) continue
+      const original = await measure(page,anchor.selector,0)
+      if (!anchor.adapter) {
+        compare(row,anchor.slot,original,anchor)
+        continue
+      }
+      assert.equal(id,"taskrabbit")
+      assert.equal(anchor.slot,"search submit")
+      assert.equal(original.count,0)
+      const adapted = await measure(page,anchor.adapter.selector,0)
+      compare(row,anchor.slot,adapted,{...anchor,attrs:{type:"submit"}})
+      row.controls.at(-1).adaptation = {publicSelector:anchor.selector,publicMatch:false,...anchor.adapter}
     }
   }
   await action({action:"signIn"})
@@ -152,13 +163,14 @@ try {
   for (const site of sites) await inspect(page,site,server.origin)
   const controls = report.flatMap(row => row.controls)
   const counts = {sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
-    controls:controls.length,selectorMismatches:issues.length,geometryOrTypeDifferences:controls.filter(c => c.differences.length).length}
+    controls:controls.length,documentedAdaptations:controls.filter(c => c.adaptation).length,unexpectedMismatches:issues.length,geometryOrTypeDifferences:controls.filter(c => c.differences.length).length}
   mkdirSync(root,{recursive:true})
   writeFileSync(resolve(root,"fidelity.json"),JSON.stringify({version:1,browser:await browser.version(),counts,report,errors},null,2)+"\n")
   process.stdout.write(JSON.stringify(counts)+"\n")
   assert.deepEqual(errors,[])
   assert.deepEqual(issues,[])
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 11)
+  assert.equal(counts.documentedAdaptations,1)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 13 && counts.controls >= 31)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

@@ -235,7 +235,11 @@
         "slot": "search submit",
         "selector": "button.TRButton-Root[data-testid=searchButton][type=button]",
         "source": "Anonymous Chrome",
-        "many": false
+        "many": false,
+        "adapter": {
+          "selector": "button.TRButton-Root[data-testid=searchButton][type=submit]:not([data-submit])",
+          "reason": "The app walkthrough checks native form submission against the exact approved request. The public JavaScript button has no native submitter."
+        }
       },
       {
         "stage": "home",
