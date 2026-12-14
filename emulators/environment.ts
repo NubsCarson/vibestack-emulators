@@ -29,6 +29,7 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   discord:{ DISCORD_API_URL:"/api" },
   telegram:{ TELEGRAM_BOT_API_URL:"/bot", TELEGRAM_FILE_API_URL:"/file/bot" },
   cloudflare:{ CLOUDFLARE_BASE_URL:"/client/v4", CLOUDFLARE_API_BASE_URL:"/client/v4", CLOUDFLARE_ACCESS_CERTS_URL:"/cdn-cgi/access/certs" },
+  cloudflare:{ CLOUDFLARE_BASE_URL:"/client/v4", CLOUDFLARE_ACCESS_CERTS_URL:"/cdn-cgi/access/certs" },
   turnstile:{ TURNSTILE_SITEVERIFY_URL:"/turnstile/v0/siteverify", TURNSTILE_SCRIPT_URL:"/turnstile/v0/api.js" },
   fcm:{ GOOGLE_OAUTH_TOKEN_URL:"/token" },
   daily:{ DAILY_API_URL:"/v1" },

@@ -179,6 +179,7 @@ export async function createCloudflareEmulator(options: EmulatorOptions = {}): P
   return createFixtureServer<CloudflareEmulatorState>({
     options,
     createInitial: seed,
+    serializeState: (state) => ({ ...state, hyperdrive: state.hyperdrive.map(hyperdriveView), accessTokens: state.accessTokens.map(({ email, aud }) => ({ email, aud })) }),
     onControl: (req, res, ctx) => {
       if (req.method !== "POST" || req.pathname !== "/__control/access/token") return false;
       const body = asRecord(req.body) ?? {};

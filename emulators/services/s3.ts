@@ -176,7 +176,11 @@ function range(header: string | undefined, size: number): [number, number] | und
 }
 
 function storedHeaders(headers: Record<string, string>, trailers: Record<string, string> = {}): Record<string, string> {
-  return Object.fromEntries(Object.entries({ ...headers, ...trailers }).filter(([k]) => kept.test(k)));
+  const stored = Object.fromEntries(Object.entries({ ...headers, ...trailers }).filter(([k]) => kept.test(k)));
+  const encoding = (stored["content-encoding"] ?? "").split(",").map((token) => token.trim()).filter((token) => token && token.toLowerCase() !== "aws-chunked").join(", ");
+  if (encoding) stored["content-encoding"] = encoding;
+  else delete stored["content-encoding"];
+  return stored;
 }
 
 export async function createS3Emulator(options: EmulatorOptions = {}): Promise<RunningEmulator<S3EmulatorState>> {
@@ -350,7 +354,7 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
         const checksumMode = req.headers["x-amz-checksum-mode"] === "ENABLED";
         const headers = {
           "content-type": "binary/octet-stream",
-          ...Object.fromEntries(Object.entries(existing.headers).filter(([k]) => checksumMode || !k.startsWith("x-amz-checksum-"))),
+          ...Object.fromEntries(Object.entries(existing.headers).filter(([k]) => (checksumMode && !window) || !k.startsWith("x-amz-checksum-"))),
           ...overrides, etag: existing.etag, "last-modified": existing.lastModified.toUTCString(), "accept-ranges": "bytes",
           ...(existing.parts ? { "x-amz-mp-parts-count": String(existing.parts) } : {}),
           ...(window ? { "content-range": `bytes ${String(window[0])}-${String(window[1])}/${String(existing.body.length)}` } : {}),

@@ -1,10 +1,13 @@
 // spec/index.md, "Story: Enter a simulation"
-import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign, verify, type KeyObject } from "node:crypto"
+import { constants, createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign, verify, type KeyObject } from "node:crypto"
 import { once } from "node:events"
+import { readFileSync } from "node:fs"
 import { createServer, request } from "node:http"
+import { connect } from "node:http2"
 import { crc32 } from "node:zlib"
 import puppeteer from "puppeteer-core"
 import { expect, test } from "vitest"
+import { baseUrlNames, baseUrlPaths } from "../emulators/environment.ts"
 import { startProvider } from "../emulators/providers.ts"
 import { sigV4Signature } from "../emulators/services/infra.ts"
 
@@ -68,6 +71,18 @@ function presign(origin: string, method: string, path: string, expires = 300, da
 const xmlValues = (text: string, tag: string) => [...text.matchAll(new RegExp(`<${tag}>([^<]*)</${tag}>`, "g"))]
   .map(m => (m[1] ?? "").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"))
 
+test("Each cloud infrastructure base URL variable belongs to one service", () => {
+  const manifest: { entries: { service: string, baseUrlEnv: string }[] } = JSON.parse(readFileSync(new URL("../emulators/manifest.json", import.meta.url), "utf8"))
+  const owners = new Map<string, string[]>()
+  for (const entry of manifest.entries) {
+    for (const name of [...baseUrlNames(entry), ...Object.keys(baseUrlPaths[entry.service] ?? {})]) owners.set(name, [...owners.get(name) ?? [], entry.service])
+  }
+  const infra = ["cloudflare", "turnstile", "s3", "kms", "apns", "fcm", "livekit", "daily", "google-dns"]
+  expect(infra.every(service => manifest.entries.some(entry => entry.service === service))).toBe(true)
+  expect([...owners].filter(([, services]) => services.length > 1 && services.some(service => infra.includes(service)))).toEqual([])
+  expect(owners.get("CLOUDFLARE_API_BASE_URL")).toEqual(["cloudflare-ai"])
+})
+
 test("AWS SigV4 signing reproduces the documented example signatures", () => {
   const vector = { amzDate: "20130524T000000Z", region: "us-east-1", service: "s3", secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" }
   const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -113,6 +128,10 @@ test("S3 and R2 clients store objects with SigV4, presigned URLs, multipart uplo
     crc.writeUInt32BE(crc32(Buffer.from(text)))
     expect((await s3(origin, { method: "PUT", path: "/photos/albums/2026/dog.txt", body: text, headers: { "x-amz-checksum-crc32": crc.toString("base64") } })).headers["x-amz-checksum-crc32"]).toBe(crc.toString("base64"))
     expect(code(await s3(origin, { method: "PUT", path: "/photos/crc.txt", body: text, headers: { "x-amz-checksum-crc32": "AAAAAA==" } }))).toBe("BadDigest")
+    const checked = await s3(origin, { method: "GET", path: "/photos/albums/2026/dog.txt", headers: { "x-amz-checksum-mode": "ENABLED" } })
+    expect([checked.status, checked.headers["x-amz-checksum-crc32"]]).toEqual([200, crc.toString("base64")])
+    const slice = await s3(origin, { method: "GET", path: "/photos/albums/2026/dog.txt", headers: { "x-amz-checksum-mode": "ENABLED", range: "bytes=0-4" } })
+    expect([slice.status, slice.text, slice.headers["x-amz-checksum-crc32"]]).toEqual([206, "Hello", undefined])
     const guarded = await s3(origin, { method: "PUT", path: "/photos/albums/2026/dog.txt", body: "x", headers: { "if-none-match": "*" } })
     expect([guarded.status, code(guarded)]).toEqual([412, "PreconditionFailed"])
 
@@ -174,7 +193,8 @@ test("S3 and R2 clients store objects with SigV4, presigned URLs, multipart uplo
       return raw(origin, "PUT", "/photos/streamed.txt", signed.headers, Buffer.concat(frames))
     }
     expect((await streamed(false)).status).toBe(200)
-    expect((await s3(origin, { method: "GET", path: "/photos/streamed.txt" })).body.equals(Buffer.concat(chunks))).toBe(true)
+    const decoded = await s3(origin, { method: "GET", path: "/photos/streamed.txt" })
+    expect([decoded.body.equals(Buffer.concat(chunks)), decoded.headers["content-encoding"]]).toEqual([true, undefined])
     expect(code(await streamed(true))).toBe("SignatureDoesNotMatch")
 
     const created = await s3(origin, { method: "POST", path: "/photos/big.bin?uploads", headers: { "content-type": "application/octet-stream" } })
@@ -269,6 +289,33 @@ test("KMS keys encrypt, decrypt, generate data keys, sign and verify with KMS er
     expect(verify("sha256", Buffer.from("release v1.2.3"), ecPublic, Buffer.from(ecSignature, "base64"))).toBe(true)
     expect((await kms("CreateKey", { KeySpec: "ECC_NIST_P256", KeyUsage: "ENCRYPT_DECRYPT" })).__type).toBe("ValidationException")
 
+    const pssDigest = b64(digest)
+    const pssSigned = (await kms("Sign", { KeyId: rsa.KeyId, Message: pssDigest, MessageType: "DIGEST", SigningAlgorithm: "RSASSA_PSS_SHA_256" })).Signature
+    expect(verify("sha256", Buffer.from("release v1.2.3"), { key: rsaPublic, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 }, Buffer.from(pssSigned, "base64"))).toBe(true)
+    const pssRaw = (await kms("Sign", { KeyId: rsa.KeyId, Message: message, SigningAlgorithm: "RSASSA_PSS_SHA_256" })).Signature
+    for (const signature of [pssSigned, pssRaw]) {
+      expect((await kms("Verify", { KeyId: rsa.KeyId, Message: pssDigest, MessageType: "DIGEST", Signature: signature, SigningAlgorithm: "RSASSA_PSS_SHA_256" })).SignatureValid).toBe(true)
+    }
+    expect((await kms("Verify", { KeyId: rsa.KeyId, Message: b64(createHash("sha256").update("other").digest()), MessageType: "DIGEST", Signature: pssSigned, SigningAlgorithm: "RSASSA_PSS_SHA_256" })).__type).toBe("KMSInvalidSignatureException")
+    for (const [spec, hash] of [["ECC_SECG_P256K1", "sha256"], ["ECC_NIST_P256", "sha256"], ["ECC_NIST_P384", "sha384"], ["ECC_NIST_P521", "sha512"]] as const) {
+      const signer = (await kms("CreateKey", { KeySpec: spec, KeyUsage: "SIGN_VERIFY" }, { ns: "digests" })).KeyMetadata
+      const algorithm = "ECDSA_SHA_" + hash.slice(3)
+      const call = (target: string, data: object) => kms(target, { KeyId: signer.KeyId, SigningAlgorithm: algorithm, ...data }, { ns: "digests" })
+      const prehashed = b64(createHash(hash).update("transfer 1 unit").digest())
+      const signed = await call("Sign", { Message: prehashed, MessageType: "DIGEST" })
+      expect([signed.status, signed.SigningAlgorithm]).toEqual([200, algorithm])
+      const publicKey = createPublicKey({ key: Buffer.from((await call("GetPublicKey", {})).PublicKey, "base64"), format: "der", type: "spki" })
+      expect(verify(hash, Buffer.from("transfer 1 unit"), publicKey, Buffer.from(signed.Signature, "base64"))).toBe(true)
+      const rawSigned = (await call("Sign", { Message: b64("transfer 1 unit") })).Signature
+      for (const signature of [signed.Signature, rawSigned]) expect((await call("Verify", { Message: prehashed, MessageType: "DIGEST", Signature: signature })).SignatureValid).toBe(true)
+      expect((await call("Verify", { Message: b64("transfer 1 unit"), Signature: signed.Signature })).SignatureValid).toBe(true)
+      const forged = await call("Verify", { Message: b64(createHash(hash).update("transfer 9 units").digest()), MessageType: "DIGEST", Signature: signed.Signature })
+      expect([forged.status, forged.__type]).toEqual([400, "KMSInvalidSignatureException"])
+      expect((await call("Verify", { Message: prehashed, MessageType: "DIGEST", Signature: b64("not der") })).__type).toBe("KMSInvalidSignatureException")
+      expect((await call("Sign", { Message: b64(Buffer.alloc(20)), MessageType: "DIGEST" })).__type).toBe("ValidationException")
+    }
+    expect((await kms("ListKeys", {}, { ns: "digests" })).Keys).toHaveLength(4)
+
     const wrap = (await kms("CreateKey", { KeySpec: "RSA_2048", KeyUsage: "ENCRYPT_DECRYPT" })).KeyMetadata
     const wrapped = await kms("Encrypt", { KeyId: wrap.KeyId, Plaintext: b64("session key"), EncryptionAlgorithm: "RSAES_OAEP_SHA_256" })
     const unwrapped = await kms("Decrypt", { KeyId: wrap.KeyId, CiphertextBlob: wrapped.CiphertextBlob, EncryptionAlgorithm: "RSAES_OAEP_SHA_256" })
@@ -343,6 +390,8 @@ test("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers dom
     expect(await cf("POST", hyperdrive, { name: "app-db", origin: origin1 })).toMatchObject({ status: 409, errors: [{ code: 2017 }] })
     expect((await cf("POST", hyperdrive, { name: "second", origin: { ...origin1, host: undefined } })).status).toBe(400)
     expect((await cf("PATCH", hyperdrive + "/" + config.result.id, { caching: { disabled: true } })).result.caching).toEqual({ disabled: true })
+    const inspected = await snapshot(origin, "edge")
+    expect([inspected.hyperdrive.map((c: { name: string }) => c.name), JSON.stringify(inspected)]).toEqual([["app-db"], expect.not.stringContaining("pw-123")])
     expect((await cf("GET", hyperdrive)).result.map((c: { name: string }) => c.name)).toEqual(["app-db"])
     expect((await cf("GET", "/accounts/" + "f".repeat(32) + "/hyperdrive/configs")).errors[0].code).toBe(9109)
     expect((await cf("DELETE", hyperdrive + "/" + config.result.id)).success).toBe(true)
@@ -372,6 +421,7 @@ test("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers dom
     expect(JSON.parse(Buffer.from(claims, "base64url").toString())).toMatchObject({ aud: ["aud-tag-123"], email: "ada@example.com", iss: origin, type: "app" })
     const identity = await raw(origin, "GET", "/cdn-cgi/access/get-identity", { cookie: "CF_Authorization=" + issued.token, "x-vibestack-namespace": "edge" })
     expect([identity.status, identity.json().email]).toEqual([200, "ada@example.com"])
+    expect((await snapshot(origin, "edge")).accessTokens).toEqual([{ email: "ada@example.com", aud: "aud-tag-123" }])
     expect((await raw(origin, "GET", "/cdn-cgi/access/get-identity", { cookie: "CF_Authorization=" + issued.token.slice(0, -4) + "AAAA", "x-vibestack-namespace": "edge" })).status).toBe(401)
     expect((await raw(origin, "POST", "/__control/access/token", { "content-type": "application/json" }, JSON.stringify({ email: "ada@example.com" }))).status).toBe(400)
 
@@ -408,6 +458,14 @@ test("Turnstile widget tokens pass siteverify once and the published test keys b
     expect(await verifyToken("2x0000000000000000000000000000000AA", "XXXX.DUMMY.TOKEN.XXXX")).toEqual({ success: false, "error-codes": ["invalid-input-response"] })
     expect(await verifyToken("3x0000000000000000000000000000000AA", "XXXX.DUMMY.TOKEN.XXXX")).toEqual({ success: false, "error-codes": ["timeout-or-duplicate"] })
     expect(await verifyToken("0x4AAAAAAAsimTurnstileSecretKey", "XXXX.DUMMY.TOKEN.XXXX")).toEqual({ success: false, "error-codes": ["invalid-input-response"] })
+    const multipart = async (fields: Record<string, string>, ns = "widget") => {
+      const form = new FormData()
+      for (const [name, value] of Object.entries(fields)) form.append(name, value)
+      return (await fetch(origin + "/turnstile/v0/siteverify", { method: "POST", body: form, headers: { "x-vibestack-namespace": ns } })).json()
+    }
+    expect(await multipart({ secret: "1x0000000000000000000000000000000AA", response: "XXXX.DUMMY.TOKEN.XXXX" })).toMatchObject({ success: true, "error-codes": [] })
+    expect(await multipart({ response: "XXXX.DUMMY.TOKEN.XXXX" })).toEqual({ success: false, "error-codes": ["missing-input-secret"] })
+    expect(await multipart({ secret: "2x0000000000000000000000000000000AA", response: "XXXX.DUMMY.TOKEN.XXXX" })).toEqual({ success: false, "error-codes": ["invalid-input-response"] })
 
     const issue = async (sitekey: string, ns = "widget") => raw(origin, "POST", "/cdn-cgi/challenge-platform/turnstile/token",
       { "content-type": "application/json", "x-vibestack-namespace": ns }, JSON.stringify({ sitekey, action: "login", hostname: "app.example.com" }))
@@ -430,7 +488,7 @@ test("Turnstile widget tokens pass siteverify once and the published test keys b
 
     const second = (await issue("0x4AAAAAAAsimTurnstileSite")).json().token
     const key = randomUUID()
-    expect(await verifyToken("0x4AAAAAAAsimTurnstileSecretKey", second, "widget", { idempotency_key: key })).toMatchObject({ success: true, action: "login", hostname: "app.example.com" })
+    expect(await multipart({ secret: "0x4AAAAAAAsimTurnstileSecretKey", response: second, idempotency_key: key })).toMatchObject({ success: true, action: "login", hostname: "app.example.com" })
     expect(await verifyToken("0x4AAAAAAAsimTurnstileSecretKey", second, "widget", { idempotency_key: key })).toMatchObject({ success: true })
     expect(await verifyToken("0x4AAAAAAAsimTurnstileSecretKey", second, "widget", { idempotency_key: randomUUID() })).toMatchObject({ success: false, "error-codes": ["timeout-or-duplicate"] })
     const state = (await raw(origin, "GET", "/__control/state", { "x-vibestack-namespace": "widget" })).json().state
@@ -471,11 +529,28 @@ test("APNs and FCM accept signed provider credentials, record deliveries and ans
     expect(await reason(push(device, auth, ""))).toEqual([400, "PayloadEmpty"])
     expect(await reason(push(device, auth, JSON.stringify({ aps: { alert: "x".repeat(5000) } })))).toEqual([413, "PayloadTooLarge"])
     expect(await reason(push(device, auth, "", "GET"))).toEqual([405, "MethodNotAllowed"])
+    const h2 = connect(apns.origin)
+    const h2push = (headers: Record<string, string>, body: string) => new Promise<[number, string | string[] | undefined, string]>((resolve, reject) => {
+      const stream = h2.request({ ":method": "POST", ":path": "/3/device/" + device, "x-vibestack-namespace": "phones", "apns-topic": "com.example.app", ...headers })
+      let text = ""
+      stream.on("response", reply => stream.on("data", (chunk: Buffer) => { text += chunk.toString() }).on("end", () => resolve([Number(reply[":status"]), reply["apns-id"], text])))
+      stream.on("error", reject)
+      stream.end(body)
+    })
+    try {
+      const pinned = randomUUID()
+      expect(await h2push({ ...auth, "apns-id": pinned, "apns-push-type": "background", "apns-priority": "5" }, JSON.stringify({ aps: { "content-available": 1 } }))).toEqual([200, pinned, ""])
+      const refused = await h2push({}, JSON.stringify({ aps: { alert: "Hi" } }))
+      expect([refused[0], JSON.parse(refused[2]).reason]).toEqual([403, "MissingProviderToken"])
+      const forged = await h2push({ ...auth, ":authority": "example.com:" + new URL(apns.origin).port }, JSON.stringify({ aps: { alert: "Hi" } }))
+      expect([forged[0], JSON.parse(forged[2]).reason]).toEqual([403, "Forbidden"])
+    } finally { h2.close() }
+    expect((await snapshot(apns.origin, "phones")).deliveries.map((d: { id: string, pushType: string }) => d.pushType)).toEqual(["alert", "background"])
     await raw(apns.origin, "POST", "/__control/apns/unregister", { "content-type": "application/json", "x-vibestack-namespace": "phones" }, JSON.stringify({ token: device }))
     const gone = await push(device, auth)
     expect([gone.status, gone.json()]).toEqual([410, { reason: "Unregistered", timestamp: expect.any(Number) }])
     expect((await push(device, auth).then(() => raw(apns.origin, "GET", "/__control/state", { "x-vibestack-namespace": "phones" }))).json().state.deliveries)
-      .toMatchObject([{ token: device, topic: "com.example.app", pushType: "alert", priority: 10, collapseId: "news", payload: { aps: { alert: "Hi" } } }])
+      .toMatchObject([{ token: device, topic: "com.example.app", pushType: "alert", priority: 10, collapseId: "news", payload: { aps: { alert: "Hi" } } }, { pushType: "background", priority: 5 }])
     expect((await snapshot(apns.origin, "other")).deliveries).toEqual([])
     await raw(apns.origin, "POST", "/__control/reset", { "x-vibestack-namespace": "phones" }, "{}")
     expect(await snapshot(apns.origin, "phones")).toEqual({ deliveries: [], unregistered: {} })

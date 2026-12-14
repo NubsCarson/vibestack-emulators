@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import { asNumber, asRecord, asString, bearerToken, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker, markerValue } from "../data/markers.ts";
-import { decodeJwt, isLoopbackHost, nowSeconds, seededP256, verifyJwt } from "./infra.ts";
+import { decodeJwt, isLoopbackHost, nowSeconds, seededP256, servePriorKnowledgeHttp2, verifyJwt } from "./infra.ts";
 
 type Delivery = { id: string; token: string; at: string; payload: unknown; [header: string]: unknown };
 
@@ -36,8 +36,8 @@ function unregister(req: ParsedRequest, res: ServerResponse, apply: (token: stri
 }
 
 export async function createApnsEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<ApnsEmulatorState>> {
-  return createFixtureServer<ApnsEmulatorState>({
-    options,
+  return servePriorKnowledgeHttp2(options, (inner) => createFixtureServer<ApnsEmulatorState>({
+    options: inner,
     createInitial: () => ({ deliveries: [], unregistered: {} }),
     onControl: (req, res, ctx) => {
       if (req.method === "GET" && req.pathname === "/__control/apns/key") {
@@ -91,7 +91,7 @@ export async function createApnsEmulator(options: EmulatorOptions = {}): Promise
       res.writeHead(200, { "apns-id": apnsId, "apns-unique-id": randomUUID(), "content-length": "0" });
       res.end();
     },
-  });
+  }));
 }
 
 const googleError = (res: ServerResponse, code: number, status: string, message: string, fcm?: string, violation?: string) =>

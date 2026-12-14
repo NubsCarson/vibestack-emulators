@@ -31,6 +31,117 @@ const DIGEST_INFO: Readonly<Record<string, string>> = {
   sha256: "3031300d060960864801650304020105000420", sha384: "3041300d060960864801650304020205000430", sha512: "3051300d060960864801650304020305000440",
 };
 
+type Curve = { p: bigint; a: bigint; n: bigint; g: Point };
+type Point = readonly [bigint, bigint, bigint] | undefined;
+type Plan = { hash: string; message: Buffer; pss: { padding?: number } };
+const CURVES: Readonly<Record<string, Curve>> = {
+  "P-256": {
+    p: 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn, a: -3n, n: 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n,
+    g: [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n, 1n],
+  },
+  "P-384": {
+    p: 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffffn, a: -3n,
+    n: 0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973n,
+    g: [0xaa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7n, 0x3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5fn, 1n],
+  },
+  "P-521": {
+    p: (1n << 521n) - 1n, a: -3n,
+    n: 0x01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409n,
+    g: [0x00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66n, 0x011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650n, 1n],
+  },
+  secp256k1: {
+    p: 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn, a: 0n, n: 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n,
+    g: [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n, 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n, 1n],
+  },
+};
+const mod = (x: bigint, m: bigint) => ((x % m) + m) % m;
+const big = (bytes: Buffer) => BigInt("0x" + (bytes.toString("hex") || "0"));
+const jwkInt = (value: unknown) => big(Buffer.from(String(value), "base64url"));
+const inverse = (x: bigint, m: bigint) => {
+  let [result, base, exponent] = [1n, mod(x, m), m - 2n];
+  for (; exponent > 0n; exponent >>= 1n, base = (base * base) % m) if (exponent & 1n) result = (result * base) % m;
+  return result;
+};
+const double = ({ p, a }: Curve, point: Point): Point => {
+  if (!point || point[1] === 0n) return undefined;
+  const [x, y, z] = point;
+  const yy = (y * y) % p, s = (4n * x * yy) % p, zz = (z * z) % p, m = mod(3n * x * x + a * zz * zz, p), x3 = mod(m * m - 2n * s, p);
+  return [x3, mod(m * (s - x3) - 8n * yy * yy, p), (2n * y * z) % p];
+};
+const add = (curve: Curve, left: Point, right: Point): Point => {
+  if (!left || !right) return left ?? right;
+  const { p } = curve;
+  const z1 = (left[2] * left[2]) % p, z2 = (right[2] * right[2]) % p;
+  const u1 = (left[0] * z2) % p, u2 = (right[0] * z1) % p, s1 = (left[1] * z2 * right[2]) % p, s2 = (right[1] * z1 * left[2]) % p;
+  if (u1 === u2) return s1 === s2 ? double(curve, left) : undefined;
+  const h = mod(u2 - u1, p), r = mod(s2 - s1, p), hh = (h * h) % p, hhh = (h * hh) % p, v = (u1 * hh) % p, x3 = mod(r * r - hhh - 2n * v, p);
+  return [x3, mod(r * (v - x3) - s1 * hhh, p), (h * left[2] * right[2]) % p];
+};
+const multiply = (curve: Curve, scalar: bigint, point: Point) =>
+  [...scalar.toString(2)].reduce<Point>((acc, bit) => (bit === "1" ? add(curve, double(curve, acc), point) : double(curve, acc)), undefined);
+const affineX = ({ p }: Curve, point: Point) => (point ? (point[0] * inverse((point[2] * point[2]) % p, p)) % p : undefined);
+const digestInt = ({ n }: Curve, digest: Buffer) => big(digest) >> BigInt(Math.max(0, digest.length * 8 - n.toString(2).length));
+const derInt = (value: bigint) => {
+  const bytes = Buffer.from(value.toString(16).padStart(Math.ceil(value.toString(16).length / 2) * 2, "0"), "hex");
+  return (bytes[0] ?? 0) & 0x80 ? Buffer.concat([Buffer.from([0]), bytes]) : bytes;
+};
+const tlv = (tag: number, body: Buffer) => Buffer.concat([Buffer.from(body.length < 128 ? [tag, body.length] : [tag, 0x81, body.length]), body]);
+const derIntegers = (signature: Buffer) => {
+  let at = signature[1] === 0x81 ? 3 : 2;
+  const values: bigint[] = [];
+  while (signature[0] === 0x30 && values.length < 2 && signature[at] === 2) {
+    const length = signature[at + 1] ?? 0;
+    values.push(big(signature.subarray(at + 2, at + 2 + length)));
+    at += 2 + length;
+  }
+  return values.length === 2 && at === signature.length ? values : [];
+};
+const mgf1 = (seed: Buffer, length: number, hash: string) =>
+  Buffer.concat(Array.from({ length: Math.ceil(length / createHash(hash).digest().length) }, (_, i) => createHash(hash).update(seed).update(Buffer.from([i >>> 24, (i >>> 16) & 255, (i >>> 8) & 255, i & 255])).digest())).subarray(0, length);
+const pssEncode = (digest: Buffer, hash: string, bits: number, salt: Buffer) => {
+  const length = Math.ceil(bits / 8);
+  const h = createHash(hash).update(Buffer.alloc(8)).update(digest).update(salt).digest();
+  const mask = mgf1(h, length - h.length - 1, hash);
+  const db = Buffer.concat([Buffer.alloc(length - salt.length - h.length - 2), Buffer.from([1]), salt]).map((byte, i) => byte ^ (mask[i] ?? 0));
+  db[0] = (db[0] ?? 0) & (0xff >> (8 * length - (bits - 1)));
+  return Buffer.concat([db, h, Buffer.from([0xbc])]);
+};
+
+function signDigest(key: Key, { hash, message, pss }: Plan): Buffer {
+  const privateKey = key.privateKey as KeyObject;
+  const curve = CURVES[SPECS[key.spec]?.curve ?? ""];
+  if (curve) {
+    const k = mod(big(randomBytes(Math.ceil(curve.n.toString(16).length / 2) + 8)), curve.n - 1n) + 1n;
+    const r = mod(affineX(curve, multiply(curve, k, curve.g)) ?? 0n, curve.n);
+    const s = mod(inverse(k, curve.n) * (digestInt(curve, message) + r * jwkInt(privateKey.export({ format: "jwk" }).d)), curve.n);
+    return tlv(0x30, Buffer.concat([tlv(2, derInt(r)), tlv(2, derInt(s))]));
+  }
+  if (!pss.padding) return privateEncrypt({ key: privateKey, padding: constants.RSA_PKCS1_PADDING }, Buffer.concat([Buffer.from(DIGEST_INFO[hash] ?? "", "hex"), message]));
+  const bits = privateKey.asymmetricKeyDetails?.modulusLength ?? 0;
+  return privateEncrypt({ key: privateKey, padding: constants.RSA_NO_PADDING }, pssEncode(message, hash, bits, randomBytes(message.length)));
+}
+
+function verifyDigest(key: Key, { hash, message, pss }: Plan, signature: Buffer): boolean {
+  const publicKey = key.publicKey as KeyObject;
+  const curve = CURVES[SPECS[key.spec]?.curve ?? ""];
+  if (curve) {
+    const [r = 0n, s = 0n] = derIntegers(signature);
+    if (r < 1n || s < 1n || r >= curve.n || s >= curve.n) return false;
+    const { x, y } = publicKey.export({ format: "jwk" });
+    const w = inverse(s, curve.n);
+    const point = add(curve, multiply(curve, mod(digestInt(curve, message) * w, curve.n), curve.g), multiply(curve, mod(r * w, curve.n), [jwkInt(x), jwkInt(y), 1n]));
+    const rx = affineX(curve, point);
+    return rx !== undefined && mod(rx, curve.n) === r;
+  }
+  if (!pss.padding) return safeEqual(publicDecrypt({ key: publicKey, padding: constants.RSA_PKCS1_PADDING }, signature), Buffer.concat([Buffer.from(DIGEST_INFO[hash] ?? "", "hex"), message]));
+  const bits = publicKey.asymmetricKeyDetails?.modulusLength ?? 0;
+  const em = publicDecrypt({ key: publicKey, padding: constants.RSA_NO_PADDING }, signature).subarray(-Math.ceil(bits / 8));
+  const h = em.subarray(-message.length - 1, -1);
+  const mask = mgf1(h, em.length - message.length - 1, hash);
+  const salt = Buffer.from(em.subarray(0, -message.length - 1).map((byte, i) => byte ^ (mask[i] ?? 0))).subarray(-message.length);
+  return safeEqual(pssEncode(message, hash, bits, salt), em);
+}
+
 class KmsError extends Error {
   readonly type: string;
   constructor(type: string, message: string) {
@@ -130,7 +241,6 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
         const digest = (body.MessageType ?? "RAW") === "DIGEST";
         if (!["RAW", "DIGEST"].includes(String(body.MessageType ?? "RAW"))) throw new KmsError("ValidationException", "MessageType must be RAW or DIGEST");
         if (digest && message.length !== createHash(hash).digest().length) throw new KmsError("ValidationException", `Digest is invalid length for algorithm ${algorithm}.`);
-        if (digest && !algorithm.startsWith("RSASSA_PKCS1")) throw new KmsError("UnsupportedOperationException", "This emulator signs DIGEST messages with RSASSA_PKCS1_V1_5 algorithms only.");
         const pss = algorithm.startsWith("RSASSA_PSS") ? { padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: constants.RSA_PSS_SALTLEN_DIGEST } : {};
         return { hash, message, digest, pss, algorithm };
       };
@@ -232,22 +342,16 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
           case "Sign": {
             const key = usable(find(body.KeyId) as Key, "SIGN_VERIFY");
             const plan = signing(key, body.SigningAlgorithm);
-            const privateKey = key.privateKey as KeyObject;
-            const signature = plan.digest
-              ? privateEncrypt({ key: privateKey, padding: constants.RSA_PKCS1_PADDING }, Buffer.concat([Buffer.from(DIGEST_INFO[plan.hash] ?? "", "hex"), plan.message]))
-              : sign(plan.hash, plan.message, { key: privateKey, ...plan.pss });
+            const signature = plan.digest ? signDigest(key, plan) : sign(plan.hash, plan.message, { key: key.privateKey as KeyObject, ...plan.pss });
             return ok({ KeyId: arnOf(key.id), Signature: signature.toString("base64"), SigningAlgorithm: plan.algorithm });
           }
           case "Verify": {
             const key = usable(find(body.KeyId) as Key, "SIGN_VERIFY");
             const plan = signing(key, body.SigningAlgorithm);
             const signature = blob(body.Signature, "Signature", 6144);
-            const publicKey = key.publicKey as KeyObject;
             let valid: boolean;
             try {
-              valid = plan.digest
-                ? safeEqual(publicDecrypt({ key: publicKey, padding: constants.RSA_PKCS1_PADDING }, signature), Buffer.concat([Buffer.from(DIGEST_INFO[plan.hash] ?? "", "hex"), plan.message]))
-                : verify(plan.hash, plan.message, { key: publicKey, ...plan.pss }, signature);
+              valid = plan.digest ? verifyDigest(key, plan, signature) : verify(plan.hash, plan.message, { key: key.publicKey as KeyObject, ...plan.pss }, signature);
             } catch {
               valid = false;
             }

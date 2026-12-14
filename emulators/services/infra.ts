@@ -1,6 +1,9 @@
 import { createECDH, createHash, createHmac, createPrivateKey, createPublicKey, timingSafeEqual, verify, type KeyObject } from "node:crypto";
-import type { ServerResponse } from "node:http";
-import { asRecord, type ParsedRequest } from "vibestack/emulate";
+import { createServer as createHttpServer, request, type IncomingHttpHeaders, type OutgoingHttpHeaders, type ServerResponse } from "node:http";
+import { createServer as createHttp2Server } from "node:http2";
+import { createServer as createTcpServer, type AddressInfo, type Socket } from "node:net";
+import { Duplex, type Readable, type Writable } from "node:stream";
+import { asRecord, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 
 export const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 export const digestId = (seed: string, length = 32) => sha256(seed).slice(0, length);
@@ -159,4 +162,62 @@ export function verifySigV4(req: ParsedRequest, service: string, secretFor: (acc
   const signingKey = [amzDate.slice(0, 8), region, service, "aws4_request"]
     .reduce<Buffer>((k, part) => createHmac("sha256", k).update(part).digest(), Buffer.from("AWS4" + secret));
   return { accessKeyId, region, payloadHash, amzDate, presigned, signature, signingKey, scope: scope.slice(1).join("/") };
+}
+
+const hopByHop = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "host", "http2-settings", "te"]);
+type Incoming = Readable & { headers: IncomingHttpHeaders; method?: string; url?: string };
+type Outgoing = Writable & { headersSent: boolean; writeHead(status: number, headers: OutgoingHttpHeaders): unknown };
+
+export async function servePriorKnowledgeHttp2<S>(options: EmulatorOptions, start: (inner: EmulatorOptions) => Promise<RunningEmulator<S>>): Promise<RunningEmulator<S>> {
+  const inner = await start({ ...options, host: "127.0.0.1", port: 0 });
+  const sockets = new Set<Socket>();
+  let port = 0;
+  const forward = (req: Incoming, res: Outgoing) => {
+    const authority = String(req.headers[":authority"] ?? req.headers.host ?? "");
+    const suffix = ":" + String(port);
+    const host = authority.endsWith(suffix) ? authority.slice(0, -suffix.length) + ":" + String(inner.port) : "invalid";
+    const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(":") && !hopByHop.has(name)));
+    const upstream = request({ host: "127.0.0.1", port: inner.port, method: req.method, path: req.url, headers: { ...headers, host } }, (reply) => {
+      res.writeHead(reply.statusCode ?? 502, Object.fromEntries(Object.entries(reply.headers).filter(([name]) => !hopByHop.has(name))));
+      reply.pipe(res);
+    });
+    upstream.on("error", () => {
+      if (!res.headersSent) res.writeHead(502, {});
+      res.end();
+    });
+    req.pipe(upstream);
+  };
+  const [http1, http2] = [createHttpServer(forward), createHttp2Server(forward)];
+  const front = createTcpServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.once("data", (chunk: Buffer) => {
+      socket.pause();
+      if (chunk.subarray(0, 4).toString("latin1") !== "PRI ") {
+        socket.unshift(chunk);
+        http1.emit("connection", socket);
+        socket.resume();
+        return;
+      }
+      const tunnel = new Duplex({
+        read: () => { socket.resume(); },
+        write: (data: Buffer, _encoding, done) => { socket.write(data, done); },
+        final: (done) => { socket.end(done); },
+        destroy: (error, done) => { socket.destroy(error ?? undefined); done(error); },
+      });
+      tunnel.push(chunk);
+      socket.on("data", (data: Buffer) => { if (!tunnel.push(data)) socket.pause(); }).on("end", () => tunnel.push(null)).on("close", () => tunnel.destroy());
+      http2.emit("connection", tunnel);
+    });
+  });
+  await new Promise<void>((resolve, reject) => front.once("error", reject).listen(options.port ?? 0, options.host ?? "127.0.0.1", resolve));
+  port = (front.address() as AddressInfo).port;
+  return {
+    ...inner, port, origin: inner.origin.replace(/:\d+$/, ":" + String(port)),
+    stop: async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve) => front.close(resolve));
+      await inner.stop();
+    },
+  };
 }

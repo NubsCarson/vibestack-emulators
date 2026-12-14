@@ -100,7 +100,7 @@ export async function createTurnstileEmulator(options: EmulatorOptions = {}): Pr
     options,
     createInitial: () => ({ tokens: {}, verifications: [] }),
     serializeState: (state) => ({ issued: Object.keys(state.tokens).length, spent: Object.values(state.tokens).filter((t) => t.spentWith !== undefined).length, verifications: state.verifications }),
-    onRequest: (req, res, ctx) => {
+    onRequest: async (req, res, ctx) => {
       if (!isLoopbackHost(req, res)) return sendJson(res, 403, { success: false, "error-codes": ["bad-request"] });
       const state = ctx.getState();
       if (req.method === "GET" && req.pathname === "/turnstile/v0/api.js") {
@@ -121,7 +121,11 @@ export async function createTurnstileEmulator(options: EmulatorOptions = {}): Pr
       }
       if (req.pathname !== "/turnstile/v0/siteverify") return sendJson(res, 404, { success: false, "error-codes": ["bad-request"] });
       if (req.method !== "POST") return sendJson(res, 405, { success: false, "error-codes": ["bad-request"] });
-      const body = asRecord(req.body) ?? {};
+      const type = req.headers["content-type"] ?? "";
+      const form = /^multipart\/form-data/i.test(type)
+        ? await new Response(new Uint8Array(req.rawBytes), { headers: { "content-type": type } }).formData().catch(() => new FormData())
+        : undefined;
+      const body = form ? Object.fromEntries([...form].filter(([, value]) => typeof value === "string")) : asRecord(req.body) ?? {};
       const [secret, response, key] = [asString(body.secret), asString(body.response), asString(body.idempotency_key)];
       const answer = (success: boolean, errors: string[], token?: Token) => {
         state.verifications.push({ success, errors });
