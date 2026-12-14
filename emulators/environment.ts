@@ -7,7 +7,8 @@ export const baseUrlAliases: Readonly<Record<string,readonly string[]>> = {
   "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],
   reddit:["REDDIT_URL"],
   s3:["AWS_ENDPOINT_URL_S3"],
-  kms:["AWS_ENDPOINT_URL_KMS"]
+  kms:["AWS_ENDPOINT_URL_KMS"],
+  video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"]
 }
 
 export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:string}) {
@@ -37,6 +38,7 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   "tiktok-ads":{ TIKTOK_BUSINESS_API_URL:"/open_api/v1.3" },
   "reddit-ads":{ REDDIT_ADS_API_URL:"/api/v3" },
   "x-ads":{ X_ADS_API_URL:"/12" },
+  video:{ HEDRA_BASE_URL:"/web-app/public" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"

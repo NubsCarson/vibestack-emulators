@@ -2,7 +2,7 @@ import { computeContractHash } from "vibestack/emulate"
 import { readFileSync, writeFileSync, readdirSync } from "node:fs"
 import { resolve, relative, sep } from "node:path"
 import { dataServices } from "./data/index.ts"
-import { markerNotes } from "./data/markers.ts"
+import { klingKeys, markerNotes } from "./data/markers.ts"
 import { platformServices } from "./platform/serve.mjs"
 import { socialExamples } from "./gtm/api/social-fixtures.ts"
 import { telnyxPublicKey } from "./services/telnyx.ts"
@@ -18,13 +18,13 @@ import { CLOUDFLARE_ACCOUNT_ID } from "./services/cloudflare.ts"
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
 const catalog = [
-  ["google", "http", "GOOGLE_API_BASE_URL", ["google","google-mime","calendar","seed-data",shared]],
+  ["google", "http", "GOOGLE_API_BASE_URL", ["google","google-mime","calendar","google-workspace","seed-data",shared]],
   ["grocery", "http", "GROCERY_API_URL", ["grocery","seed-data",shared]],
   ["rides", "http", "RIDES_API_URL", [shared]],
   ["google-places", "maps", "GOOGLE_PLACES_BASE_URL", ["google-places"]],
   ["cloudflare-ai", "llm", "CLOUDFLARE_AI_BASE_URL", ["cloudflare-ai",shared], ["emulators/data/decision/index.ts"]],
   ["cartesia", "voice", "CARTESIA_BASE_URL", ["cartesia",shared,"data/markers"]],
-  ["openai", "llm", "OPENAI_BASE_URL", ["openai",shared]],
+  ["openai", "llm", "OPENAI_BASE_URL", ["openai","openai-media","media","cartesia",shared]],
   ["cerebras", "llm", "CEREBRAS_BASE_URL", ["cerebras",shared]]
 ]
 const messaging = [
@@ -59,6 +59,10 @@ const infra = [
   ["daily","DAILY_BASE_URL",["daily"],"Daily REST at DAILY_API_URL (origin + /v1): rooms create, list, get, update and delete, and meeting tokens create and validate (HS256 tokens signed with the API key), with Daily error bodies."],
   ["google-dns","GOOGLE_DNS_BASE_URL",["google-dns"],"Google Public DNS JSON API: GET /resolve?name=&type= (A, AAAA, CNAME, MX, NS, SOA, SRV, TXT, ANY) from the fixture zone example.test, following CNAMEs; other names are NXDOMAIN (Status 3). POST /__control/records with name, type, data and ttl adds records to the run namespace."]
 ]
+const catalogNotes = {
+  google:"Synthetic API fixtures only. Gmail, Calendar, Drive v3 (/drive/v3/files with q, fields, orderBy and pageToken; /upload/drive/v3/files with uploadType media, multipart or resumable; alt=media; permissions), People v1 (people:searchContacts, people/me/connections, otherContacts:search) and Meet v2 (spaces, conferenceRecords; POST /__control/meet/conference {space} starts or ends a conference). Bearer ya29.emu-default-token carries the drive, contacts and meet scopes; issued tokens need the matching https://www.googleapis.com/auth/ scope.",
+  openai:"Synthetic API fixtures only. Chat, responses, embeddings, POST /v1/images/generations and /v1/images/edits (url or b64_json; png, jpeg or webp), POST /v1/audio/speech (mp3, opus, aac, flac, wav or pcm; stream_format sse) and POST /v1/audio/transcriptions and /v1/audio/translations (json, text, srt, verbose_json or vtt). Audio from /v1/audio/speech transcribes back to its input."
+}
 const gtm = [
   ["marketing","MARKETING_BASE_URL",47833],["apollo","APOLLO_BASE_URL",47834],
   ["social","SOCIAL_BASE_URL",47835],["boards","BOARDS_BASE_URL",47836],
@@ -106,7 +110,7 @@ const entries = [{
     ...modules.map(id => "emulators/" + (id.includes("/") ? id : "services/" + id) + ".ts"),...extra],
   notes:[service === "google-places"
     ? "POST /v1/places:searchText, POST /v1/places:searchNearby and GET /v1/places/{id} with an X-Goog-FieldMask. Synthetic places only."
-    : "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+    : [catalogNotes[service] ?? "Synthetic API fixtures only.","Supply a local namespace via x-vibestack-namespace."].join(" "),
     ...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"jev",kind:"llm",baseUrlEnv:"TYPESAFE_BASE_URL",port:4328,healthPath:"/__control/state",
@@ -155,6 +159,13 @@ const entries = [{
   service,kind:"http",baseUrlEnv,port:4400 + index,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[...modules,"infra"].map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...[
+  ["elevenlabs","voice","ELEVENLABS_BASE_URL",4420,"Pass the origin as the ElevenLabs SDK baseUrl (ELEVENLABS_BASE_URL). POST /v1/text-to-speech/{voice_id} plus /stream, /with-timestamps and /stream/with-timestamps with ?output_format=mp3_44100_128, pcm_24000, ulaw_8000, opus_48000_64 or wav_24000 return valid generated audio; GET /v1/voices, /v2/voices, /v1/voices/{voice_id}, /v1/models and /v1/user/subscription. Requests must use a loopback Host and no foreign Origin."],
+  ["video","http","VIDEO_GENERATION_BASE_URL",4421,"Async video jobs for Runway (RUNWAYML_BASE_URL; POST /v1/image_to_video, GET or DELETE /v1/tasks/{id}, X-Runway-Version: 2024-11-06), Kling (KLING_BASE_URL; /v1/videos/text2video and /v1/videos/image2video with an HS256 JWT signed by access key " + klingKeys.accessKey + " and secret key " + klingKeys.secretKey + "), HeyGen (HEYGEN_BASE_URL; POST /v2/video/generate, GET /v1/video_status.get, /v1/webhook/endpoint.add signs avatar_video events with the returned secret in the Signature header) and Hedra (HEDRA_BASE_URL; assets, uploads, generations and generations/{id}/status). Each status poll advances queued, running, done; POST /__control/video {id,status} sets a job to queued, running, succeeded or failed. Callbacks and webhooks go only to loopback URLs, are sent after the response that causes them and are recorded with their reply status in /__control/state deliveries. Requests must use a loopback Host and no foreign Origin. Results are small valid MP4, PNG and MP3 files served under /media/."]
+].map(([service,kind,baseUrlEnv,port,notes]) => ({
+  service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"media","cartesia"].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
