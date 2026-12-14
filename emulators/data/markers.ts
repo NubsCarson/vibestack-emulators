@@ -3,6 +3,11 @@ type Marker = { service: string, route: RegExp, name: string, values: readonly s
 const bearer = (service: string, route: RegExp, token: string): Marker =>
   ({ service, route, name: "authorization", values: ["Bearer " + token] })
 
+export const twilioAccount = {
+  sid: "AC5ea1c0de5ea1c0de5ea1c0de5ea1c0de", authToken: "sim-twilio-auth-token",
+  apiKey: "SK5ea1c0de5ea1c0de5ea1c0de5ea1c0de", apiSecret: "sim-twilio-api-key-secret"
+} as const
+
 export const markers: readonly Marker[] = [
   { service: "discovery", route: /^(?:POST \/(?:google\/places|venues\/google)\/v1\/places:(?:searchNearby|searchText)|GET \/(?:google\/places|venues\/google)\/v1\/places\/[\w-]+)$/,
     name: "x-goog-api-key", values: ["sim-google-places-api-key", "mock-twin-google-places-key"] },
@@ -35,6 +40,10 @@ export const markers: readonly Marker[] = [
     ({ service: "uber-health", route: /^POST \/oauth\/v2\/token$/, name, values: [value] })),
   bearer("uber-health", /^(?:GET|POST|DELETE) \/v1\/health\//, "sim-uber-health-access-token"),
   { service: "openfda", route: /^GET \/drug\/label\.json$/, name: "?api_key", values: ["sim-openfda-api-key"] },
+  { service: "twilio", route: /^(?:GET|POST|DELETE) \/(?:2010-04-01|v2)\//, name: "basic auth",
+    values: [twilioAccount.sid + ":" + twilioAccount.authToken, twilioAccount.apiKey + ":" + twilioAccount.apiSecret] },
+  bearer("telnyx", /^(?:GET|POST|PATCH) \/v2\//, "KEYSIMTELNYX_sim-telnyx-api-key"),
+  bearer("blooio", /^(?:GET|POST|DELETE) \/v4\//, "sim-blooio-api-key"),
   { service: "apollo", route: /^(?:GET|POST) \/api\/v1\//, name: "x-api-key", values: ["sim-apollo-api-key"] },
 ]
 

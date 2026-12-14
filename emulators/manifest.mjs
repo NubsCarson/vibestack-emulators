@@ -5,6 +5,9 @@ import { dataServices } from "./data/index.ts"
 import { markerNotes } from "./data/markers.ts"
 import { platformServices } from "./platform/serve.mjs"
 import { socialExamples } from "./gtm/api/social-fixtures.ts"
+import { telnyxPublicKey } from "./services/telnyx.ts"
+import { blooioSigningSecret } from "./services/blooio.ts"
+import { verifyTestCode } from "./services/twilio.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
@@ -17,6 +20,21 @@ const catalog = [
   ["cartesia", "voice", "CARTESIA_BASE_URL", ["cartesia",shared,"data/markers"]],
   ["openai", "llm", "OPENAI_BASE_URL", ["openai",shared]],
   ["cerebras", "llm", "CEREBRAS_BASE_URL", ["cerebras",shared]]
+]
+const messaging = [
+  ["twilio","http","TWILIO_BASE_URL",4370,[],["Point twilio-node at TWILIO_BASE_URL by setting client.api.baseUrl, client.lookups.baseUrl and client.verify.baseUrl.",
+    "Form-encoded /2010-04-01/Accounts/{AccountSid}/Messages.json, Calls.json and IncomingPhoneNumbers.json, Lookup GET /v2/PhoneNumbers/{number}?Fields=line_type_intelligence, and Verify /v2/Services, /v2/Services/{sid}/Verifications and VerificationCheck.",
+    "The account owns +12065550100 and +12065550101. Each GET of a message moves it queued, sent, delivered; each GET of a call moves it queued, ringing, in-progress, which fetches TwiML from Url.",
+    "POST /__control/advance {Sid, Status?, Digits?} forces a status or answers a <Gather>; POST /__control/inbound {From, To, Body} posts a signed inbound SMS to the number's SmsUrl and queues its <Message> replies.",
+    "StatusCallback, Url and SmsUrl must be loopback URLs; requests carry X-Twilio-Signature (HMAC-SHA1 of the URL and sorted parameters, keyed by the auth token).",
+    "Verify test code " + verifyTestCode(6) + " (the first CodeLength digits of 1234567890)."]],
+  ["telnyx","voice","TELNYX_API_ORIGIN",4371,[],["Call Control v2 at TELNYX_BASE_URL, which the telnyx SDK reads: POST /calls, GET /calls/{call_control_id} and POST /calls/{call_control_id}/actions/answer, hangup, speak, gather_using_speak, playback_start or transfer.",
+    "Use connection_id 2000000000000000001 or POST /call_control_applications; set webhook_event_url (or webhook_url on dial) to a loopback URL.",
+    "Webhooks carry telnyx-signature-ed25519 over {telnyx-timestamp}|{body}; verify with public key " + telnyxPublicKey + ".",
+    "POST /__control/inbound {from, to, connection_id?} rings an incoming call; POST /__control/advance {call_control_id, event: answered, hangup or gather, digits?} acts for the far end."]],
+  ["blooio","http","BLOOIO_API_ORIGIN",4372,[shared],["Messaging v4 at BLOOIO_BASE_URL: POST /messages (Idempotency-Key), GET /chats, GET /chats/{chat_id}/messages, POST /chats/{chat_id}/messages, GET /chats/{chat_id}/messages/{message_id}/status and /webhooks.",
+    "The channel is +12065550142. Each status GET moves an outbound message queued, sent, delivered; POST /__control/advance {message_id, status?} and POST /__control/inbound {from, text} drive the rest.",
+    "Webhooks go only to loopback URLs with X-Blooio-Signature t={unix},v1={hex HMAC-SHA256 of t.body}; the signing_secret is " + blooioSigningSecret + "."]]
 ]
 const gtm = [
   ["marketing","MARKETING_BASE_URL",47833],["apollo","APOLLO_BASE_URL",47834],
@@ -71,6 +89,9 @@ const entries = [{
   service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[module,shared].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+}, ...messaging.map(([service,kind,baseUrlEnv,port,modules,notes]) => ({
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"webhooks",...modules].map(id => "emulators/services/" + id + ".ts")],
+  notes:[...notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts slack",files:[...providerFiles,fixtureServer,...files("data/slack")],

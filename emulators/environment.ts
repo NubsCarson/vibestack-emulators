@@ -17,6 +17,8 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   "cloudflare-ai":{ CLOUDFLARE_API_BASE_URL:"/client/v4" },
   rxnav:{ RXNORM_API_URL:"/REST" },
   openfreemap:{ MAP_STYLE_URL:"/styles/liberty", OPENMAPTILES_TILEJSON_URL:"/planet" },
+  telnyx:{ TELNYX_BASE_URL:"/v2" },
+  blooio:{ BLOOIO_BASE_URL:"/v4" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"

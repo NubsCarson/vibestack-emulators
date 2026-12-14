@@ -15,6 +15,9 @@ import { createAnthropicEmulator } from "./services/anthropic.ts"
 import { createUberHealthEmulator } from "./services/uber-health.ts"
 import { createOpenFdaEmulator, createRxNavEmulator } from "./services/drugs.ts"
 import { createVectorTileEmulator } from "./services/vector-tiles.ts"
+import { createTwilioEmulator } from "./services/twilio.ts"
+import { createTelnyxEmulator } from "./services/telnyx.ts"
+import { createBlooioEmulator } from "./services/blooio.ts"
 
 export const providers = {
   ...dataProviders,
@@ -35,6 +38,9 @@ export const providers = {
   rxnav: createRxNavEmulator,
   openfda: createOpenFdaEmulator,
   openfreemap: createVectorTileEmulator
+  twilio: createTwilioEmulator,
+  telnyx: createTelnyxEmulator,
+  blooio: createBlooioEmulator
 }
 
 export async function startProvider(id: string, port = 0) {
