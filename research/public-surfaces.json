@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
-  "method": "Read-only Chrome visits in clean contexts. Observed element types and accessibility roles only. Authenticated workflows are synthetic. No signed-in DOM or private content was used.",
+  "method": "Anonymous Chrome landing-page status plus manual public profile observations using Chrome. Only public labels, roles and layout attributes inform the local controls. Private data and signed-in page dumps are excluded.",
   "sites": [
     {
       "id": "chase",
@@ -50,7 +50,13 @@
         "button",
         "input[type=text]"
       ],
-      "searchControl": "input[type=text]"
+      "searchControl": "input[type=text]",
+      "fixture": {
+        "source": "https://github.com/eliza-research/thenetwork/blob/a720c1c19ecb442dfbc7547e4ed6dc51943e9206/emulators/captures/exchange/craigslist-nyc.json",
+        "capturedAt": "2026-12-06T10:18:42.977Z",
+        "bodySHA256": "e03ba28d6e6b00d606777387481368223ed8fc2046a3e153b104d636405a55fb",
+        "use": "Static search list structure with synthetic titles, prices, links and locations."
+      }
     },
     {
       "id": "facebook",
@@ -153,7 +159,7 @@
       "id": "instagram",
       "url": "https://www.instagram.com",
       "httpStatus": 200,
-      "scope": "Public sign-in page.",
+      "scope": "Public landing page plus the Follow and Message controls on a public profile.",
       "observed": [
         "div[role=banner]",
         "i[role=img]",
@@ -168,13 +174,14 @@
         "footer[role=contentinfo]",
         "a",
         "select"
-      ]
+      ],
+      "publicPage": "https://www.instagram.com/nasa/"
     },
     {
       "id": "linkedin",
       "url": "https://www.linkedin.com",
       "httpStatus": 200,
-      "scope": "Public sign-in page and discovery links.",
+      "scope": "Public landing page and the Follow, Comment and Repost controls on a public organization profile.",
       "observed": [
         "a",
         "form",
@@ -186,7 +193,8 @@
         "button",
         "header",
         "li[role=presentation]"
-      ]
+      ],
+      "publicPage": "https://www.linkedin.com/company/nasa/"
     },
     {
       "id": "spotify",
@@ -218,7 +226,8 @@
         "div[role=div]",
         "span[role=img]"
       ],
-      "searchControl": "input[role=combobox][type=search]"
+      "searchControl": "input[role=combobox][type=search]",
+      "publicPage": "https://open.spotify.com/search"
     },
     {
       "id": "taskrabbit",
@@ -305,8 +314,17 @@
       "id": "x",
       "url": "https://x.com",
       "httpStatus": 403,
-      "scope": "Request refused. Workflow from help documentation.",
-      "observed": []
+      "scope": "Anonymous root returned 403. The public NASA profile rendered in the existing Chrome profile.",
+      "observed": [
+        "input[role=combobox][type=text]",
+        "button[role=button]",
+        "a[role=link]",
+        "a[role=tab]",
+        "article",
+        "nav"
+      ],
+      "publicPage": "https://x.com/NASA",
+      "searchControl": "input[role=combobox][type=text]"
     },
     {
       "id": "youtube",

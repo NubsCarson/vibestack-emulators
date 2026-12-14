@@ -191,10 +191,49 @@
       "aria-label": "What do you want to play?",
       "placeholder": "What do you want to play?",
       "aria-expanded": "false",
-      "aria-autocomplete": "list"
+      "data-testid": "search-input",
+      "spellcheck": "false",
+      "tabindex": "0"
     },
-    "wrappers": [],
+    "wrappers": [
+      {
+        "class": "v7y8KylpRn9udNgOgj0r"
+      }
+    ],
+    "form": {
+      "role": "search"
+    },
+    "evidence": "Public search in Chrome"
+  },
+  "x": {
+    "tag": "input",
+    "attrs": {
+      "class": "r-30o5oe r-1dz5y72 r-1niwhzg r-17gur6a r-1yadl64 r-deolkf r-nf76sl r-homxoj r-poiln3 r-1b43r93 r-1cwl3u0 r-ero68b r-1ny4l3l r-1c4vpko r-1noe1sz r-p1pxzi r-1mnahxq r-1mdbw0j r-wk8lta r-13qz1uu r-fdjqy7",
+      "aria-autocomplete": "list",
+      "aria-label": "Search query",
+      "autocapitalize": "sentences",
+      "autocomplete": "off",
+      "data-testid": "SearchBox_Search_Input",
+      "dir": "auto",
+      "placeholder": "Search",
+      "role": "combobox",
+      "spellcheck": "false",
+      "type": "text"
+    },
+    "wrappers": [
+      {
+        "class": "css-146c3p1 r-bcqeeo r-1ttztb7 r-qvutc0 r-37j5jr r-a023e6 r-rjixqe r-16dba41 r-6koalj",
+        "dir": "ltr"
+      },
+      {
+        "class": "css-g5y9jx r-1wbh5a2 r-16y2uox"
+      },
+      {
+        "class": "css-g5y9jx r-1dqbpge r-13awgt0 r-18u37iz",
+        "data-testid": "SearchBox_Search_Input_label"
+      }
+    ],
     "form": {},
-    "evidence": "public Chrome"
+    "evidence": "Public NASA profile in Chrome"
   }
 }

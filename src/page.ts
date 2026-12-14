@@ -61,10 +61,26 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const url = site.path + "?run=" + run
-  function form(action: string, label: string, fields = "", style = "inline") {
-    if (!supports(action)) return ""
+  function localControl(action: string, label: string) {
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
+    const observed = (extra: string) => control.replace('<button type="submit"',() => '<button ' + extra)
+    if (site.id === "x") {
+      const ids: Record<string,string> = { like:"like",save:"bookmark",comment:"reply" }
+      const id = label === "Message" ? "sendDMFromProfile" : ids[action]
+      if (id) return observed(`type="button" role="button" data-testid="${id}" aria-label="${esc(label)}" data-submit=""`)
+    }
+    if (site.id === "linkedin" && action === "follow") return observed('type="button" aria-label="Follow" data-submit=""')
+    if (site.id === "instagram" && action === "compose" && label === "Message")
+      return control.replace('<button type="submit"','<div role="button" tabindex="0" data-submit=""').replace("</button>","</div>")
+    if (site.id === "spotify" && label === "Search")
+      return observed('type="submit" data-testid="search-icon" aria-label="Search" tabindex="-1"')
+    if (site.id === "spotify" && label === "Home") return observed('type="submit" data-testid="home-button" aria-label="Home"')
+    return control
+  }
+  function form(action: string, label: string, fields = "", style = "inline") {
+    if (!supports(action)) return ""
+    const control = localControl(action,label)
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
     const classes = [style,formAttrs?.class].filter(Boolean).join(" ")
     const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : ""
@@ -77,7 +93,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const completed = site.readOnly ? "✓ Research complete" : "✓ Task completed"
   const exercise = `<details class="mission"><summary>${mission.completed ? completed : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
   const flash = error ? `<p role="alert">${esc(error)}</p>` : ""
-  const shell = (body: string) => documentPage(site.title, run, `<main>${flash}${body}${exercise}</main>`, site.id)
+  const controls = s.phase === "Active" && ["craigslist","instagram","linkedin","x"].includes(site.id)
+    ? '<script src="/controls.js" defer></script>' : ""
+  const shell = (body: string) => documentPage(site.title, run, `${controls}<main>${flash}${body}${exercise}</main>`, site.id)
   const heading = `<span class="eyebrow">${site.category} simulation${site.readOnly ? " · Read-only research" : ""}</span><h1>${site.title}</h1>`
   if (s.phase === "Guest") return shell(`<section class="login">${heading}<p>Practice with the demo account.</p><article><strong>Riley Park</strong><p>riley@example.test</p>${form("signIn","Sign in")}</article><p>No real password or personal details are needed.</p></section>`)
   if (s.phase === "Challenge") return shell(`<section class="login">${heading}<h2>Two-step verification</h2><p>Choose the response from your simulated device.</p>
@@ -174,7 +192,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   function socialTools(row: Item) {
     const comments = s.history.filter(e => e.kind === "comment" && e.target === row.id)
     const lists = s.history.filter(e => e.kind === "playlist" && e.target === row.id)
-    return `<div class="tools">${toggle(row,"like","Like","Unlike")}${toggle(row,"save","Save","Unsave")}
+    return `<div class="tools">${toggle(row,"like","Like","Unlike")}${toggle(row,"save",site.id === "x" ? "Bookmark" : "Save",site.id === "x" ? "Remove Bookmark" : "Unsave")}
       ${site.id === "craigslist" ? form("compose","Reply to listing") : ""}</div>
       ${lists.map(e => `<p>In playlist · ${esc(e.text)}</p>`).join("")}
       ${form("playlist","Add to playlist",actionId(row.id) + input("Playlist name","text"),"stack")}
@@ -228,9 +246,24 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       ${form("respond","Save response",actionId(row.id) + select("Going?","text",["Yes","No","Maybe"]),"stack")}
       ${latest(s,row.id,"respond")?.text ?? ""}${button("deleteEvent","Delete event",row.id)}</article>`
   }
+  // spec/index.md, "Story: Find and select"
+  function listings() {
+    const rows = matches.map(row => {
+      const title = esc(row.title)
+      const ref = "listing-" + esc(row.id)
+      const contents = `<div class="title">${title}</div><div class="details"><div class="price">${row.cents ? money(row.cents) : ""}</div><div class="location">${esc(row.body.split(" · ")[0])}</div></div>`
+      const link = localControl("selectItem",row.title).replace('<button type="submit"',() =>
+        `<a href="#${ref}" data-submit="${ref}" aria-label="${title}"`)
+        .replace(">" + title + "</button>",() => ">" + contents + "</a>")
+      return `<li class="cl-static-search-result" title="${title}">${link}${thumbnail(row)}
+        <form id="${ref}" method="post" action="${url}">${hidden("version",w.version)}${hidden("operation","selectItem")}${actionId(row.id)}
+          <noscript>${localControl("selectItem",row.title)}</noscript></form></li>`
+    })
+    return `<div class="cl-content"><ol id="results" class="cl-static-search-results">${rows.join("")}</ol>${rows.length ? "" : empty}</div>`
+  }
   function feed() {
     const composer = form("post",site.id === "craigslist" ? "Post listing" : "Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
-    const body = site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
+    const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
     return `<h2>${site.heading}</h2>${site.id === "chase" ? `<p>Available demo balance · ${money(balance(s))}</p>` : ""}
       ${query}${body}${composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`

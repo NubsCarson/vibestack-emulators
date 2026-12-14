@@ -13,6 +13,7 @@ import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 import { registry, upstream } from "./registry.ts"
 
 const css = readFileSync(new URL("./styles.css", import.meta.url))
+const controls = readFileSync(new URL("./controls.js", import.meta.url))
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
 async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
@@ -59,7 +60,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
     res.setHeader("X-Content-Type-Options", "nosniff")
     res.setHeader("Referrer-Policy", "same-origin")
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
-    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     try {
       const host = req.headers.host
       if (!host || !["127.0.0.1", "localhost"].some(h => host === h + ":" + req.socket.localPort))
@@ -112,6 +113,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
           if (!art) throw new Refusal("Unknown preview.",404)
           return send(res,200,art,"image/svg+xml")
         }
+        if (path === "/controls.js") return send(res, 200, controls, "text/javascript")
         if (path === "/styles.css") return send(res, 200, css, "text/css")
         if (path === "/favicon.ico") return send(res, 204, "")
         if (path === "/") return send(res, 200, directory(run,available()), "text/html")

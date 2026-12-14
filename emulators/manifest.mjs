@@ -29,7 +29,7 @@ const entries = [{
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
   files:["spec/index.md","src/cli.ts","src/catalog.ts","src/surfaces.json","src/server.ts","src/bridge.ts","src/illustrations.ts",
     ...["portal.mjs","portal.html","portal.css","NOTICE","LICENSE","assets/Wikipedia-logo-v2.png","assets/Wikipedia-logo-v2-2x.png","assets/sprite-e49fbf32.svg"].map(f => "emulators/wikipedia/" + f),
-    "src/media.ts",...["solar.webm","sky.webm","eclipse.webm","moon.ogg","summer.ogg","blue.ogg"].map(f => "src/media/" + f),"src/registry.ts","src/page.ts","src/tasks.ts","src/buttons.html","src/styles.css","src/workspace.ts","emulators/projects.json","emulators/upstream.json","emulators/sources.json"]
+    "src/media.ts",...["solar.webm","sky.webm","eclipse.webm","moon.ogg","summer.ogg","blue.ogg"].map(f => "src/media/" + f),"src/registry.ts","src/page.ts","src/tasks.ts","src/buttons.html","src/controls.js","src/styles.css","src/workspace.ts","emulators/projects.json","emulators/upstream.json","emulators/sources.json"]
 }, ...catalog.map(([service,kind,baseUrlEnv,modules],index) => ({
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
   files:["emulators/providers.ts",...modules.map(id => "emulators/grace/" + id + ".ts")],

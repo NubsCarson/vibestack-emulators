@@ -88,11 +88,13 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
         : ["readMessage","reply","writeMessage","messages","compose"].includes(action) ? "Exchange messages"
         : ["addToCart","removeFromCart","checkout","review"].includes(action) ? "Review and confirm" : "Participate on a site"
       const quint = story === "Participate on a site" ? "participate" : action
-      const selector = `::-p-aria([role="button"][name="${name}"])`
+      const listing = id === "craigslist" && action === "selectItem"
+      const message = id === "instagram" && name === "Message"
+      const selector = `::-p-aria([role="${listing ? "link" : "button"}"][name="${name}"])`
       const button = await page.$(selector)
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
       expect(await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
-        .toEqual(["BUTTON",`spec/index.md, "Story: ${story}"`,quint,action])
+        .toEqual([listing ? "A" : message ? "DIV" : "BUTTON",`spec/index.md, "Story: ${story}"`,quint,action])
       const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), button.click()])
       expect(navigation?.status(), `${name} on ${id}`).toBe(status)
       expect(page.url()).toBe(root)
@@ -129,7 +131,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     const queryName = id === "wikipedia" || id === "taskrabbit" ? "search" : id === "youtube" ? "search_query" : "q"
     const queryLabel = id === "wikipedia" ? "Search Wikipedia" : id === "uber" ? "Dropoff location needs to be filled in"
-      : id === "spotify" ? "What do you want to play?" : "Search"
+      : id === "spotify" ? "What do you want to play?" : id === "x" ? "Search query" : "Search"
     const nativeSearch = await page.$('form[role="search"] [name="' + queryName + '"]')
     expect(await nativeSearch?.evaluate(el => el.getAttribute("aria-label"))).toBe(queryLabel)
     const observed = observations.sites.find(site => site.id === id)
@@ -138,6 +140,12 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(observed.observed).toContain(observed.searchControl)
       expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="' + queryName + '"]')).toBeTruthy()
     }
+    if (id === "craigslist") {
+      const count = await page.$$(".cl-content ol.cl-static-search-results > li.cl-static-search-result > a > .title + .details > .price + .location")
+      expect(count).toHaveLength(active.results.length)
+    }
+    if (id === "spotify") expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
+    if (id === "x") expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
     const previews = await page.$$eval("img.art",imgs => imgs.map(img => [img.naturalWidth,img.naturalHeight,img.alt]))
     if (["instagram","facebook","tiktok","youtube","spotify","instacart","craigslist"].includes(id)) {
       expect(previews).toHaveLength(active.results.length)
@@ -174,6 +182,14 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (supports("profile")) {
       expect((await step(row.author,"profile")).view).toBe("profile")
+      if (id === "x" || id === "instagram") {
+        if (id === "x") expect(await page.$('button[role=button][data-testid=sendDMFromProfile]')).toBeTruthy()
+        expect((await step("Message","compose")).view).toBe("compose")
+        expect(await page.$eval('[name=item]',el => (el as HTMLSelectElement).value)).toBe(row.author)
+        await home()
+        await open(row)
+        await step(row.author,"profile")
+      }
       if (supports("follow")) {
         expect((await step(id === "youtube" ? "Subscribe" : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
         await step(id === "youtube" ? "Unsubscribe" : "Unfollow","unfollow")
@@ -190,8 +206,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       await step("Unlike","unlike")
     }
     if (supports("save")) {
-      expect((await step("Save","save")).history.at(-1)?.target).toBe(row.id)
-      await step("Unsave","unsave")
+      expect((await step(id === "x" ? "Bookmark" : "Save","save")).history.at(-1)?.target).toBe(row.id)
+      await step(id === "x" ? "Remove Bookmark" : "Unsave","unsave")
     }
     if (supports("play")) {
       await step("Play","play")
