@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { readFileSync, mkdtempSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -10,14 +11,32 @@ const out = join(root,"dist")
 const stage = mkdtempSync(join(tmpdir(),"vibestack-websites-"))
 try {
   mkdirSync(out,{recursive:true})
-  for (const path of [
-    "src","LICENSE","gen/_machine.ts","gen/index.ts","gen/index.store.ts",
-    "emulators/projects.json","emulators/manifest.json","emulators/sources.json","emulators/catalog.mjs","emulators/upstream.json","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs"
-  ]) cpSync(join(root,path),join(stage,path),{ recursive:true })
+  const {entries} = JSON.parse(readFileSync(join(root,"emulators/manifest.json"),"utf8"))
+  const serviceFiles = entries.flatMap(entry => entry.files)
+  const bundled = new Set([
+    ...serviceFiles,"LICENSE","gen/_machine.ts","gen/index.ts","gen/index.store.ts",
+    "emulators/manifest.json","emulators/catalog.mjs","emulators/grace/LICENSE",
+    "qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs"
+  ])
+  for (const path of bundled) {
+    assert.match(path,/^(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+$/)
+    assert.ok(!path.includes(".."))
+    const file = join(stage,path)
+    cpSync(join(root,path),file)
+    if (path.startsWith("emulators/grace/") && path.endsWith(".ts")) {
+      writeFileSync(file,readFileSync(file,"utf8").replaceAll('"vibestack/emulate"','"../vibestack/index.mjs"'))
+    }
+  }
+  const lib = import.meta.resolve("vibestack/emulate")
+  const runtime = join(stage,"emulators/vibestack")
+  mkdirSync(runtime)
+  for (const js of ["server.js","fixtures.js"]) cpSync(new URL(js,lib),join(runtime,js))
+  cpSync(new URL("../../LICENSE",lib),join(runtime,"LICENSE"))
+  writeFileSync(join(runtime,"index.mjs"),'export * from "./server.js"\nexport * from "./fixtures.js"\n')
   writeFileSync(join(stage,"package.json"),JSON.stringify({
     name:"vibestack-websites",private:true,type:"module",engines:{node:">=26"},
     devDependencies:{"puppeteer-core":JSON.parse(readFileSync(join(root,"package.json"),"utf8")).devDependencies["puppeteer-core"]},
-    scripts:{start:"node src/cli.ts",twins:"node qa/consumer.mjs",upstream:"node emulators/catalog.mjs"}
+    scripts:{start:"node src/cli.ts",provider:"node emulators/providers.ts",twins:"node qa/consumer.mjs",upstream:"node emulators/catalog.mjs"}
   },null,2) + "\n")
   const { startTwins } = await import(pathToFileURL(join(stage,"src/server.ts")).href)
   const { discoverWebsiteTwins, practiceTasks } = await import(pathToFileURL(join(stage,"qa/consumer.mjs")).href)
@@ -34,9 +53,25 @@ try {
       assert.match(await response.text(), /data-quint="signIn"/)
     }
   } finally { await server.close() }
+  const {providers,startProvider} = await import(pathToFileURL(join(stage,"emulators/providers.ts")).href)
+  assert.deepEqual(Object.keys(providers).sort(),entries.map(e => e.service).filter(id => id !== "websites").sort())
+  for (const id of Object.keys(providers)) {
+    const provider = await startProvider(id)
+    try {
+      const headers = { "x-vibestack-namespace":"archive" }
+      const state = await fetch(provider.origin + "/__control/state",{headers})
+      assert.equal(state.status,200,id)
+      await state.json()
+      const reset = await fetch(provider.origin + "/__control/reset",{method:"POST",body:"{}",headers:{...headers,"Content-Type":"application/json"}})
+      assert.equal(reset.status,200,id)
+      await reset.body?.cancel()
+    } finally { await provider.stop() }
+  }
   const archive = join(out,"vibestack-websites.tar.gz")
   execFileSync("tar",[...(process.platform === "darwin" ? ["--no-xattrs"] : []),"-czf",archive,"-C",stage,"."],{env:{...process.env,COPYFILE_DISABLE:"1"}})
-  process.stdout.write("Verified standalone websites at " + archive + "\n")
+  const digest = createHash("sha256").update(readFileSync(archive)).digest("hex")
+  writeFileSync(archive + ".sha256",digest + "  vibestack-websites.tar.gz\n")
+  process.stdout.write("Verified 17 websites and " + Object.keys(providers).length + " API servers at " + archive + "\n" + digest + "\n")
 } finally {
   rmSync(stage,{force:true,recursive:true})
 }

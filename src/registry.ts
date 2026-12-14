@@ -43,7 +43,7 @@ export function registry(run: string, query: string) {
     <tbody>${apiRoutes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
     <p><a href="/api/providers">Provider routes JSON</a></p>
     <h2>Local API servers</h2>
-    <p>Use an installed vibestack-emulators checkout to run these commands. Each server prints its own loopback URL. Set the matching variable in your app and pass
+    <p>Use a checkout or the unpacked archive. With just Node 26, replace <code>pnpm provider</code> with <code>node emulators/providers.ts</code>. Each server prints its own loopback URL. Set the matching variable in your app and pass
     <code>x-vibestack-namespace</code> to keep clients separate. Each provider has its own state.
     For the same data as your browser, use <code>/api/{site}/state?run=${run}</code> and the website actions endpoint.</p>
     <div class="scroll"><table><thead><tr><th>Service</th><th>Start</th><th>App variable</th><th>Inspect</th></tr></thead>
