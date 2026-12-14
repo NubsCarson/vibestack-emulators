@@ -12,6 +12,9 @@ import { createOpenAiEmulator } from "./services/openai.ts"
 import { createCerebrasEmulator } from "./services/cerebras.ts"
 import { createCloudflareAiEmulator } from "./services/cloudflare-ai.ts"
 import { createAnthropicEmulator } from "./services/anthropic.ts"
+import { createUberHealthEmulator } from "./services/uber-health.ts"
+import { createOpenFdaEmulator, createRxNavEmulator } from "./services/drugs.ts"
+import { createVectorTileEmulator } from "./services/vector-tiles.ts"
 
 export const providers = {
   ...dataProviders,
@@ -27,7 +30,11 @@ export const providers = {
   openai: createOpenAiEmulator,
   cerebras: createCerebrasEmulator,
   "cloudflare-ai": createCloudflareAiEmulator,
-  anthropic: createAnthropicEmulator
+  anthropic: createAnthropicEmulator,
+  "uber-health": createUberHealthEmulator,
+  rxnav: createRxNavEmulator,
+  openfda: createOpenFdaEmulator,
+  openfreemap: createVectorTileEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

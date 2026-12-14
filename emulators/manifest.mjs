@@ -58,7 +58,20 @@ const entries = [{
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...["anthropic",shared].map(id => "emulators/services/" + id + ".ts")],
   notes:["Messages API: POST /v1/messages (JSON or SSE), POST /v1/messages/count_tokens, GET /v1/models. Send anthropic-version: 2023-06-01. POST /__control/script queues replies.",
     ...markerNotes("anthropic").map(marker => "Test credential " + marker + ".")].join(" ")
-}, {
+}, ...[
+  ["uber-health","http","UBER_HEALTH_BASE_URL",4360,"uber-health",
+    "Uber Health: POST /oauth/v2/token (client_credentials, scope health), GET or POST /v1/health/trips/estimates, POST and GET /v1/health/trips, GET /v1/health/trips/{id}, POST /v1/health/trips/{id}/cancel or DELETE /v1/health/trips/{id}. Idempotency-Key or X-Uber-Idempotency-Key replays a create. UBER_API_BASE_URL and UBER_AUTH_BASE_URL point at the same origin. POST /__control/advance {request_id,status?} moves a trip; /__control/polling {advance:true} advances on each GET; /__control/clock {advance_seconds} ages fares; /__control/webhook {url} registers a loopback callback that receives requests.status_changed events signed with X-Uber-Signature (hex HMAC-SHA256 of the body keyed by the client secret)."],
+  ["rxnav","http","RXNAV_BASE_URL",4361,"drugs",
+    "RxNorm REST at RXNORM_API_URL (/REST): rxcui.json?name=, drugs.json?name=, approximateTerm.json?term=, spellingsuggestions.json?name=, rxcui/{rxcui}/allrelated.json, properties.json and ndcs.json. JSON only; the retired interaction API is absent. Keyless, like the public API. Synthetic fixtures for six generic ingredients."],
+  ["openfda","http","OPENFDA_BASE_URL",4362,"drugs",
+    "openFDA GET /drug/label.json with search (field:term, quoted phrases, AND/OR, .exact, _exists_, [a TO b]), limit, skip, sort and count. Keyless; an api_key must be the synthetic marker. Synthetic label text only."],
+  ["openfreemap","maps","OPENFREEMAP_BASE_URL",4363,"vector-tiles",
+    "OpenFreeMap-style vector maps: GET /styles/liberty|bright|positron (MapLibre style at MAP_STYLE_URL), /planet (TileJSON), /tiles/{z}/{x}/{y}.pbf (OpenMapTiles-schema Mapbox Vector Tiles, z0-14, synthetic town at -122.42,37.77), /fonts/{fontstack}/{start}-{end}.pbf (block-shaped SDF glyphs for 32-126) and /sprites/ofm[@2x].json|png. CORS open for browser maps; Host must be loopback. Keyless."]
+].map(([service,kind,baseUrlEnv,port,module,notes]) => ({
+  service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[module,shared].map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts slack",files:[...providerFiles,fixtureServer,...files("data/slack")],
   notes:"Messaging and team fixtures. Use SLACK_API_URL with the demo-only marker or a token from GET /oauth/v2/authorize and oauth.v2.access (client 1000000001.2000000001, or 1000000001.2000000002 with token rotation; secret demo-only; loopback redirect_uri). No uploads or event delivery."

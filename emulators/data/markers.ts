@@ -31,6 +31,10 @@ export const markers: readonly Marker[] = [
   ...["x-goog-api-key", "?key"].map(name => ({ service: "google-places", route: /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/, name,
     values: ["demo-only", "gplaces-test-key", "places-loopback-key", "places-key", "k_places", "sim-google-places-api-key", "sim-google-maps-key"] })),
   bearer("google-places", /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/, "demo-only"),
+  ...[["?client_id", "sim-uber-health-client-id"], ["?client_secret", "sim-uber-health-client-secret"]].map(([name = "", value = ""]) =>
+    ({ service: "uber-health", route: /^POST \/oauth\/v2\/token$/, name, values: [value] })),
+  bearer("uber-health", /^(?:GET|POST|DELETE) \/v1\/health\//, "sim-uber-health-access-token"),
+  { service: "openfda", route: /^GET \/drug\/label\.json$/, name: "?api_key", values: ["sim-openfda-api-key"] },
   { service: "apollo", route: /^(?:GET|POST) \/api\/v1\//, name: "x-api-key", values: ["sim-apollo-api-key"] },
 ]
 

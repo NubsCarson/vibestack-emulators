@@ -3,7 +3,8 @@ export const baseUrlAliases: Readonly<Record<string,readonly string[]>> = {
   "google-places":["GOOGLE_PLACES_API_URL"],
   "connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
   google:["VITE_GOOGLE_API_BASE_URL"],
-  grocery:["INSTACART_BASE_URL"]
+  grocery:["INSTACART_BASE_URL"],
+  "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"]
 }
 
 export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:string}) {
@@ -14,6 +15,8 @@ export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:st
 export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>>>> = {
   slack:{ SLACK_API_URL:"/api/" },
   "cloudflare-ai":{ CLOUDFLARE_API_BASE_URL:"/client/v4" },
+  rxnav:{ RXNORM_API_URL:"/REST" },
+  openfreemap:{ MAP_STYLE_URL:"/styles/liberty", OPENMAPTILES_TILEJSON_URL:"/planet" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"
