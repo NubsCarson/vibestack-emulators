@@ -95,7 +95,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "1cb46364ac4bbec94e7f63f1f4841043ae27d6b24715701c4236e15fd975cb06"
+      "contractHash": "ccfe2e9b5565aef2c7822c692cc52d51b9ec91f8e197063ea7faba36d6c3ad60"
     },
     {
       "service": "grocery",
@@ -113,7 +113,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9edd0c0c963ccb74aaf06dbc8bfac9d5f8f974f7b223b32148f68167ba408334"
+      "contractHash": "2d2f3093e82ea0bb7dfe3527210ee107408caabbda228b7bcc405897c6634695"
     },
     {
       "service": "rides",
@@ -129,7 +129,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "718188f7aef89916864cd390b3c8ae891b454bebf351342830042eaacd811f7f"
+      "contractHash": "7eee9707ac168da05d6dc8cae232b1bfe47d9ac6de23442522454f2451ddcdb9"
     },
     {
       "service": "google-places",
@@ -145,7 +145,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "1bfa33bffede348b50a1e065cedab982cbf370bdaabcbedceeeaca88cf56b8fd"
+      "contractHash": "7b5a2e183acd7b2326d4a5c125b44016a477df3ae6ed94020658e045cb41e3bf"
     },
     {
       "service": "cloudflare-ai",
@@ -162,7 +162,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "5d1420e8e1dc077e241a42c94cd90f2f8c4e74cf7ff85b18e9fab8a08da68cd1"
+      "contractHash": "0aca1303f7b2de7f1eef36fc46cf67bc2590c0ec61f988ea09af2275711b064c"
     },
     {
       "service": "cartesia",
@@ -179,7 +179,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "153d43dab3b2b444a07306a1987d55f5e8d00d712bc2a38d76d863b2daf606e9"
+      "contractHash": "953c123707bab0e5b59da344a1584a7e4821435af7ac6ae24ebb4e15d654fb33"
     },
     {
       "service": "openai",
@@ -196,7 +196,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d541851cc82c0a2662d3b621617684be533c900dabf2ed502b4d9719c90c40b8"
+      "contractHash": "a46e1d3179cf8964b6a38e1782dd94dc768c82c68680f910adce75ff2365ebcf"
     },
     {
       "service": "cerebras",
@@ -213,7 +213,7 @@
       "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8523f5ca5ab903b3205c09a73f231579ed83a58dfa83985c61a7db33e1baafc5"
+      "contractHash": "1c7ca25fb3e4a4a0200d1267a1dd807ea1f2c2b9fae06a13324f2d149c18af63"
     },
     {
       "service": "github",
@@ -314,6 +314,167 @@
       "provider": "vibestack-custom",
       "status": "unverified",
       "contractHash": "47ab8c13ac9cccdfb862908e0ff9a2694d5c0a2121c57eba14ec83aab88a5d5a"
+    },
+    {
+      "service": "radio",
+      "kind": "http",
+      "baseUrlEnv": "VITE_RADIO_STREAM_ORIGIN",
+      "port": 4334,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/data/LICENSE.alpha",
+        "emulators/data/LICENSE.grace",
+        "emulators/data/google-maps.ts",
+        "emulators/data/index.ts",
+        "emulators/data/radio.ts",
+        "emulators/data/redis-rest.ts",
+        "emulators/data/source.json",
+        "emulators/data/weather.ts"
+      ],
+      "startCommand": "node emulators/providers.ts radio",
+      "notes": "Grace. GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+    },
+    {
+      "service": "connectivity-check",
+      "kind": "http",
+      "baseUrlEnv": "CONNECTIVITY_CHECK_BASE_URL",
+      "port": 4335,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/data/LICENSE.alpha",
+        "emulators/data/LICENSE.grace",
+        "emulators/data/google-maps.ts",
+        "emulators/data/index.ts",
+        "emulators/data/radio.ts",
+        "emulators/data/redis-rest.ts",
+        "emulators/data/source.json",
+        "emulators/data/weather.ts"
+      ],
+      "startCommand": "node emulators/providers.ts connectivity-check",
+      "notes": "Grace. GET /generate_204 and POST /__control/mode with mode online or offline.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+    },
+    {
+      "service": "redis-rest",
+      "kind": "http",
+      "baseUrlEnv": "INFERENCE_CACHE_REST_URL",
+      "port": 4336,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/data/LICENSE.alpha",
+        "emulators/data/LICENSE.grace",
+        "emulators/data/google-maps.ts",
+        "emulators/data/index.ts",
+        "emulators/data/radio.ts",
+        "emulators/data/redis-rest.ts",
+        "emulators/data/source.json",
+        "emulators/data/weather.ts"
+      ],
+      "startCommand": "node emulators/providers.ts redis-rest",
+      "notes": "Grace. POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts or credentials.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+    },
+    {
+      "service": "open-meteo",
+      "kind": "http",
+      "baseUrlEnv": "ALPHA_WEATHER_BASE_URL",
+      "port": 4337,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/data/LICENSE.alpha",
+        "emulators/data/LICENSE.grace",
+        "emulators/data/google-maps.ts",
+        "emulators/data/index.ts",
+        "emulators/data/radio.ts",
+        "emulators/data/redis-rest.ts",
+        "emulators/data/source.json",
+        "emulators/data/weather.ts"
+      ],
+      "startCommand": "node emulators/providers.ts open-meteo",
+      "notes": "Alpha. GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+    },
+    {
+      "service": "nominatim",
+      "kind": "http",
+      "baseUrlEnv": "NOMINATIM_BASE_URL",
+      "port": 4338,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/data/LICENSE.alpha",
+        "emulators/data/LICENSE.grace",
+        "emulators/data/google-maps.ts",
+        "emulators/data/index.ts",
+        "emulators/data/radio.ts",
+        "emulators/data/redis-rest.ts",
+        "emulators/data/source.json",
+        "emulators/data/weather.ts"
+      ],
+      "startCommand": "node emulators/providers.ts nominatim",
+      "notes": "Alpha. GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+    },
+    {
+      "service": "met",
+      "kind": "http",
+      "baseUrlEnv": "MET_BASE_URL",
+      "port": 4339,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/data/LICENSE.alpha",
+        "emulators/data/LICENSE.grace",
+        "emulators/data/google-maps.ts",
+        "emulators/data/index.ts",
+        "emulators/data/radio.ts",
+        "emulators/data/redis-rest.ts",
+        "emulators/data/source.json",
+        "emulators/data/weather.ts"
+      ],
+      "startCommand": "node emulators/providers.ts met",
+      "notes": "Alpha. GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
+    },
+    {
+      "service": "google-maps",
+      "kind": "maps",
+      "baseUrlEnv": "GOOGLE_MAPS_BASE_URL",
+      "port": 4340,
+      "healthPath": "/__control/state",
+      "files": [
+        "emulators/providers.ts",
+        "emulators/data/LICENSE.alpha",
+        "emulators/data/LICENSE.grace",
+        "emulators/data/google-maps.ts",
+        "emulators/data/index.ts",
+        "emulators/data/radio.ts",
+        "emulators/data/redis-rest.ts",
+        "emulators/data/source.json",
+        "emulators/data/weather.ts"
+      ],
+      "startCommand": "node emulators/providers.ts google-maps",
+      "notes": "Alpha. Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys.",
+      "provider": "vibestack-custom",
+      "status": "unverified",
+      "contractHash": "2305d7c8c2aac1ecc965c8beaeb1ef9ffcc0612448f1a07c3a74f50bb408dcdc"
     },
     {
       "service": "marketing",

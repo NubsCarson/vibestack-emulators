@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "repository": "gracefultechnology/grace",
+      "revision": "d59bc60e6fd2ee70881f07bb80aa82de972490e6",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "LICENSE",
+          "gitBlob": "f13b6048ee160b8f2451b26260af369ca4461ee0",
+          "sha256": "fe7af7798230b5b9b6b68de94c34366ef3b166151da34746a4f6a9fd53a448da"
+        },
+        {
+          "path": "emulators/radio.ts",
+          "gitBlob": "ca381ee3b155d89d5bc084d6b8613aed0310e326",
+          "sha256": "d1e8f1e0202e9354fe2b9a0071d99be75564fe43813c884922b3088c9e495ff2"
+        },
+        {
+          "path": "emulators/connectivity.ts",
+          "gitBlob": "6e1d2667d452a57db864cf3ed2cd9cf9937ba540",
+          "sha256": "f87c8626923fd6394587d80f97480c11e4ad42da47428fc8a8ae8bf04eaeaaa3"
+        },
+        {
+          "path": "emulators/redis-rest.ts",
+          "gitBlob": "5b30b75b861133ea4f30e84d61637f0a6a5e99c5",
+          "sha256": "8bb70358c50725ace2ec86d7048385b8184f495418ed46c00f5d1355aa06b9bd"
+        }
+      ]
+    },
+    {
+      "repository": "AlphaPhone/alpha",
+      "revision": "eb946292b5d8dfc51ab03846f6d3358a0c94859a",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "LICENSE",
+          "gitBlob": "f13b6048ee160b8f2451b26260af369ca4461ee0",
+          "sha256": "fe7af7798230b5b9b6b68de94c34366ef3b166151da34746a4f6a9fd53a448da"
+        },
+        {
+          "path": "apps/agent/test/contacts-weather.test.ts",
+          "gitBlob": "6fc8b236fe2a7b29a39d8e61cc8be83675da57ff",
+          "sha256": "98ed78fad2bedf3442013327a6adc1c935e91cf5a3d149129f4ab8369f4c3ddc"
+        },
+        {
+          "path": "apps/agent/test/fakes/met-weather.ts",
+          "gitBlob": "9717683f77577a206e623b9e7f405509f3f44bc1",
+          "sha256": "74b6cfb2bad912c7d2332f6a849da8b9ce8d25e85e8a95de556399b2435a769b"
+        },
+        {
+          "path": "apps/agent/test/fakes/open-meteo.ts",
+          "gitBlob": "76c2f804e36b43a9a931c220b1a7e76c1259c729",
+          "sha256": "88dcfe9cb004b88999d46900a168c37494adecd18e374f91243312b33a8c33e2"
+        },
+        {
+          "path": "packages/eliza-harness/src/providers/google-maps.ts",
+          "gitBlob": "a5c878dc9ec591f130343566fd04fa248e3dad6f",
+          "sha256": "a8e56adf47b0c351b491220ce73d89a2d79dc66b0360b2f0865a63b04e98d3af"
+        }
+      ]
+    }
+  ],
+  "adaptations": [
+    "Grace provides the radio station list, audio and byte range behavior, the online and offline connectivity checks and the in-memory Redis command handlers. The portable server omits the portal, token checks, script emulation, external execution and persistence. It limits command counts and uses isolated key spaces.",
+    "Alpha provides synthetic weather responses, Open-Meteo, Nominatim and MET routes, and the Google Maps search, geocode, route and tile handlers. The portable server takes no keys, stores no request logs and rejects missing or invalid coordinates.",
+    "These services use the shared Node loopback adapter, an isolated x-vibestack-namespace, and bounded synthetic state. POST /__control/reset clears the current namespace."
+  ]
+}

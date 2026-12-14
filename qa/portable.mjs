@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { startTwins } from "../src/server.ts"
 import { providers, startProvider } from "../emulators/providers.ts"
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs"
+import { runDataSmoke } from "./data.mjs"
 import { runSlopSmoke } from "./slop.mjs"
 
 const file = path => new URL("../"+path,import.meta.url)
@@ -10,7 +11,7 @@ const { name, scripts } = JSON.parse(readFileSync(file("package.json"),"utf8"))
 const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
-assert.equal(services.length,full ? 22 : 12)
+assert.equal(services.length,full ? 29 : 19)
 assert.equal(Boolean(scripts["gtm:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
 assert.equal(existsSync(file("emulators/effect")),full)
@@ -68,6 +69,7 @@ for (const id of Object.keys(providers)) {
     await reset.body?.cancel()
   } finally { await provider.stop() }
 }
+await runDataSmoke()
 const gtm = full ? await (await import("./gtm.mjs")).runGtmSmoke() : []
 const portable = [...Object.keys(providers),...await runSlopSmoke(),...gtm].sort()
 assert.deepEqual(portable,services.map(e => e.service).sort())

@@ -1,3 +1,4 @@
+import { dataProviders } from "./data/index.ts"
 import { createGoogleEmulator } from "./grace/google.ts"
 import { createGroceryEmulator } from "./grace/grocery.ts"
 import { createGooglePlacesEmulator } from "./grace/google-places.ts"
@@ -8,6 +9,7 @@ import { createCerebrasEmulator } from "./grace/cerebras.ts"
 import { createCloudflareAiEmulator } from "./grace/cloudflare-ai.ts"
 
 export const providers = {
+  ...dataProviders,
   google: createGoogleEmulator,
   grocery: createGroceryEmulator,
   "google-places": createGooglePlacesEmulator,

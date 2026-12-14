@@ -55,7 +55,7 @@ function copy(path) {
   assert.ok(lstatSync(source).isFile(),path)
   const target = join(stage,path)
   cpSync(source,target)
-  if (/^emulators\/(?:grace|gtm)\/.*\.ts$/.test(path)) {
+  if (/^emulators\/(?:grace|gtm|data)\/.*\.ts$/.test(path)) {
     const local = pkg => '"'+posix.relative(posix.dirname(path),"emulators/"+pkg+"/index.mjs")+'"'
     writeFileSync(target,readFileSync(target,"utf8")
       .replaceAll('"vibestack/emulate"',local("vibestack"))
@@ -66,7 +66,7 @@ function copy(path) {
 try {
   const files = new Set([
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs","emulators/grace/LICENSE",
-    "qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/slop.mjs","qa/portable.mjs",...(full ? ["qa/gtm.mjs"] : [])
+    "qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/slop.mjs","qa/portable.mjs","qa/data.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])
   for (const path of files) copy(path)
   const lib = import.meta.resolve("vibestack/emulate")
@@ -87,7 +87,7 @@ try {
     name,private:true,type:"module",engines:{node:">=26"},
     devDependencies:{"puppeteer-core":JSON.parse(readFileSync(join(root,"package.json"),"utf8")).devDependencies["puppeteer-core"]},
     scripts:{
-      start:"node src/cli.ts",test:"node qa/portable.mjs",provider:"node emulators/providers.ts",
+      start:"node src/cli.ts",test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
       twins:"node qa/consumer.mjs",upstream:"node emulators/catalog.mjs",
       "slop:provider":"node emulators/slop/serve.mjs --service","slop:test":"node qa/slop.mjs",
       ...(full ? {"gtm:provider":"node emulators/gtm/service.ts","gtm:test":"node qa/gtm.mjs"} : {})

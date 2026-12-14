@@ -72,7 +72,11 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       services: {service:string,startCommand:string,healthPath:string,baseUrlEnv:string}[]
       ownerServices: {key:string,startCommand:string}[]
     }
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(22)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(29)
+    for (const id of ["radio","connectivity-check","redis-rest","open-meteo","nominatim","met","google-maps"]) {
+      expect(registry).toContain("pnpm provider " + id)
+      expect(launch.services.find(row => row.service === id)?.startCommand).toBe("node emulators/providers.ts " + id)
+    }
     for (const {startCommand,healthPath,baseUrlEnv} of launch.services) {
       expect(registry).toContain(startCommand)
       expect(registry).toContain(healthPath)

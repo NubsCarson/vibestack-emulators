@@ -1,6 +1,7 @@
 import { computeContractHash } from "vibestack/emulate"
 import { readFileSync, writeFileSync, readdirSync } from "node:fs"
 import { resolve, relative, sep } from "node:path"
+import { dataServices } from "./data/index.ts"
 import { slopServices } from "./slop/serve.mjs"
 
 const root = resolve(import.meta.dirname, "..")
@@ -27,6 +28,7 @@ const files = name => readdirSync(resolve(root,"emulators",name),{recursive:true
   .map(entry => relative(root, resolve(entry.parentPath,entry.name)).split(sep).join("/")).sort()
 const gtmFiles = files("gtm")
 const slopFiles = files("slop")
+const dataFiles = ["emulators/providers.ts",...files("data")]
 const entries = [{
   service:"websites", kind:"http", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
@@ -42,6 +44,9 @@ const entries = [{
   service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,
   healthPath:"/__control/state",files:slopFiles,startCommand:"node emulators/slop/serve.mjs --service " + service,
   notes:"Synthetic SlopDotCash fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace."
+})), ...Object.entries(dataServices).map(([service,[kind,baseUrlEnv,notes]],index) => ({
+  service,kind,baseUrlEnv,port:4334 + index,healthPath:"/__control/state",files:dataFiles,
+  startCommand:"node emulators/providers.ts " + service,notes
 })), ...gtm.map(([service,baseUrlEnv,port]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/health",files:gtmFiles,
   startCommand:"node emulators/gtm/service.ts " + service,
