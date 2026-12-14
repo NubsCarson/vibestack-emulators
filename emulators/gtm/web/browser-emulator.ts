@@ -1,5 +1,6 @@
+import { createFixtureServer } from "../../data/fixture-server.ts";
 import type { ServerResponse } from "node:http";
-import { createEmulatorServer, escapeHtml as html, sendHtml, sendJson, type ParsedRequest } from "vibestack/emulate";
+import { escapeHtml as html, sendHtml, sendJson, type ParsedRequest } from "vibestack/emulate";
 import {
   accountStates, actionDigest, digest, forms, scenarios, story, surfaces, validateAction,
   type AccountState, type BrowserAction, type BrowserOutcome, type BrowserReply,
@@ -231,7 +232,7 @@ function serve(req: ParsedRequest, res: ServerResponse, state: State) {
 }
 
 export function startBrowserEmulator(port = 0) {
-  return createEmulatorServer({
+  return createFixtureServer({
     options: { host: "127.0.0.1", port, maxBodyBytes: 256 * 1024, maxRequestLog: 1 },
     createInitial: newState,
     serializeState: state => ({

@@ -1,4 +1,5 @@
-import { createEmulatorServer, sendJson } from "vibestack/emulate";
+import { createFixtureServer } from "../../data/fixture-server.ts";
+import { sendJson } from "vibestack/emulate";
 import { apolloFilters, arrays, invalid, matchPath, maxQueryBytes, searchPath, switches, validApolloId } from "./apollo-query.ts";
 
 function readSearch(params: URLSearchParams) {
@@ -66,7 +67,7 @@ type EmulatorState = { searches: number; matches: number; credits: number; recei
 
 export async function startApolloEmulator(port = 0): Promise<{ origin: string; close: () => Promise<void> }> {
   if (port !== 0 && (!Number.isSafeInteger(port) || port < 1024 || port > 65535)) throw new Error("Invalid Apollo emulator port.");
-  const server = await createEmulatorServer<EmulatorState>({
+  const server = await createFixtureServer<EmulatorState>({
     options: { host: "127.0.0.1", port, maxBodyBytes: 256 * 1024, maxRequestLog: 1 },
     createInitial: () => ({ searches: 0, matches: 0, credits: 0, receipts: [], timeout: false }),
     onControl(req, res, ctx) {

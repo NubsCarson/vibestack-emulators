@@ -1,3 +1,4 @@
+import { verifyRequestLog } from "./request-log.mjs";
 import { referencePage, sourceDetails } from "../emulators/gtm/web/lab-reference.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -213,6 +214,7 @@ export async function runGtmSmoke() {
       const identities = { marketing: "autogtm-rehearsal", pinterest: "pins" };
       assert.equal(health.service, identities[name] ?? name);
       await scenarios[name](local);
+      if (["apollo","boards","marketing"].includes(name)) await verifyRequestLog(service.origin);
       passed.push(name);
     } catch (cause) {
       throw new Error("GTM service smoke failed for " + name, { cause });

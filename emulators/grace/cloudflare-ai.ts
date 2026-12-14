@@ -1,8 +1,8 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import {
   asBoolean,
   asRecord,
   asString,
-  createEmulatorServer,
   sendJson,
   type EmulatorOptions,
   type RunningEmulator,
@@ -140,7 +140,7 @@ export async function createCloudflareAiEmulator(
 ): Promise<RunningEmulator<CloudflareAiEmulatorState>> {
   const defaultAccountId = options.accountId ?? "cf-emu-account-001";
 
-  return createEmulatorServer<CloudflareAiEmulatorState>({
+  return createFixtureServer<CloudflareAiEmulatorState>({
     options,
     createInitial: () => ({
       runs: 0,

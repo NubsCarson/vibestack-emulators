@@ -1,7 +1,7 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import {
   asRecord,
   asString,
-  createEmulatorServer,
   sendJson,
   type EmulatorOptions,
   type RunningEmulator,
@@ -140,27 +140,42 @@ function projectPlaceByFieldMask(place: EmulatedPlace, fieldMaskHeader: string):
   return out;
 }
 
+const fixtureKeys = new Set(["demo-only", "gplaces-test-key", "places-loopback-key", "places-key", "k_places"]);
+
 export async function createGooglePlacesEmulator(
   options: GooglePlacesEmulatorOptions = {},
 ): Promise<RunningEmulator<GooglePlacesEmulatorState>> {
   const requireApiKey = options.requireApiKey ?? true;
 
-  return createEmulatorServer<GooglePlacesEmulatorState>({
+  return createFixtureServer<GooglePlacesEmulatorState>({
     options,
     createInitial: () => ({
       places: createSeedPlaces(),
       searches: [],
     }),
     onRequest: (req, res, ctx) => {
-      if (req.method === "POST" && req.pathname === "/v1/places:searchText") {
+      const detail = req.method === "GET" && /^\/v1\/places\/([A-Za-z0-9_-]+)$/.exec(req.pathname);
+      if (detail || (req.method === "POST" && req.pathname === "/v1/places:searchText")) {
         const apiKey = req.headers["x-goog-api-key"];
         const fieldMask = req.headers["x-goog-fieldmask"];
-        if (requireApiKey && (typeof apiKey !== "string" || apiKey.trim() === "")) {
-          sendJson(res, 403, { error: { code: 403, message: "X-Goog-Api-Key header is required" } });
+        const origin = "http://127.0.0.1:" + res.socket?.localPort;
+        if (req.headers.host !== origin.slice(7) || (req.headers.origin && req.headers.origin !== origin) ||
+            req.headers["sec-fetch-site"] === "cross-site" || req.headers.cookie !== undefined ||
+            req.headers["x-api-key"] !== undefined || req.headers["proxy-authorization"] !== undefined ||
+            (req.headers.authorization !== undefined && req.headers.authorization !== "Bearer demo-only") ||
+            (apiKey === undefined ? requireApiKey : !fixtureKeys.has(apiKey)) ||
+            [...req.url.searchParams.keys()].some(key => /^(?:key|api[_-]?key|token|access_token)$/i.test(key))) {
+          sendJson(res, 403, { error: { code: 403, message: "Use a local fixture marker" } });
           return;
         }
         if (typeof fieldMask !== "string" || fieldMask.trim() === "") {
           sendJson(res, 400, { error: { code: 400, message: "X-Goog-FieldMask header is required" } });
+          return;
+        }
+        if (detail) {
+          const place = ctx.getState().places.find(item => item.id === detail[1]);
+          if (place) sendJson(res, 200, projectPlaceByFieldMask(place, fieldMask));
+          else sendJson(res, 404, { error: { code: 404, status: "NOT_FOUND", message: "Place not found" } });
           return;
         }
         const body = asRecord(req.body);

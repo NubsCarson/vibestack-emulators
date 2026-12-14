@@ -1,3 +1,4 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import { createHash } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import {
@@ -5,7 +6,6 @@ import {
   asRecord,
   asString,
   bearerToken,
-  createEmulatorServer,
   sendJson,
   sendSseStream,
   type EmulatorOptions,
@@ -338,7 +338,7 @@ export async function createRideDispatchEmulator(
   const requireAuth = options.requireAuth ?? true;
   const seedTripId = `${config.tripPrefix}-seed-1`;
 
-  return createEmulatorServer<RideDispatchEmulatorState>({
+  return createFixtureServer<RideDispatchEmulatorState>({
     options,
     createInitial: () => {
       config.onResetExtra?.();

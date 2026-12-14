@@ -1,3 +1,4 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import type { ServerResponse } from "node:http";
 import {
   asBoolean,
@@ -6,7 +7,6 @@ import {
   asString,
   asStringArray,
   bearerToken,
-  createEmulatorServer,
   paginateSlice,
   randomToken,
   sendHtml,
@@ -1033,7 +1033,7 @@ function handleGoogleControl(
 export async function createGoogleEmulator(
   options: GoogleEmulatorOptions = {},
 ): Promise<RunningEmulator<GoogleEmulatorState>> {
-  return createEmulatorServer<GoogleEmulatorState>({
+  return createFixtureServer<GoogleEmulatorState>({
     options,
     createInitial: () => defaultGoogleState(options),
     onReset: (params, ctx) => {
