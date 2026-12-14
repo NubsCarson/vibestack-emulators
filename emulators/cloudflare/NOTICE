@@ -1,0 +1,37 @@
+Cloudflare DNS documentation
+
+The source for this local reference is Cloudflare Docs
+https://developers.cloudflare.com/dns/
+https://github.com/cloudflare/cloudflare-docs/tree/6463251b46ebe7d56fbf1333d21e1d5fadd837b6
+https://github.com/cloudflare/cloudflare-docs/blob/6463251b46ebe7d56fbf1333d21e1d5fadd837b6/src/content/docs/dns/index.mdx
+Document blob 14401649d60d97c609246cb7360719cb7035b7a2
+
+Cloudflare, Inc. and contributors
+Content under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/ (LICENSE.content)
+Code under MIT (LICENSE.code). Phosphor icons under MIT (LICENSE.icons).
+Cloudflare names and marks identify the simulated service. No endorsement is implied.
+
+A local, modified excerpt of the public HTML and documentation from 2026-12-14.
+The text inside the overview article was checked against the anonymous Chrome
+capture. The CSS, interactions, navigation and local previews are adapted.
+The snapshot omits upstream runtime code, sign-in, tracking and remote services.
+The article, navigation and labels are a subset of the public documentation.
+Sidebar previews show titles and descriptions from the public index. Article
+source links refer to the original pages. Some links have local explanations.
+
+HTML source SHA-256
+85472bb14e6c3484b50a3380305a039a1ca738fdb353937c884302af31dbf704
+Overview excerpt from https://developers.cloudflare.com/dns/index.md
+Page descriptions from https://developers.cloudflare.com/dns/llms.txt
+Logo from https://developers.cloudflare.com/_astro/logo.te5VL_aD.svg
+ca5df5ab3c083f8eddcf588c7dc883861abd8650d2cb6937cf94fc112aed37a3
+
+Inter Latin variable and JetBrains Mono Latin variable, SIL OFL 1.1.
+The font files served by the site match those in @fontsource-variable/inter
+5.3.0 and @fontsource-variable/jetbrains-mono 5.3.0, byte for byte.
+https://developers.cloudflare.com/_astro/inter-latin-wght-normal.Dx4kXJAl.woff2
+3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62
+https://developers.cloudflare.com/_astro/jetbrains-mono-latin-wght-normal.B9CIFXIH.woff2
+18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e
+See LICENSE.inter and LICENSE.jetbrains-mono.

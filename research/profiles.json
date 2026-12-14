@@ -4700,6 +4700,1536 @@
           267,
           34
         ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "header row",
+        "selector": "header.border-border > div.relative",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 11,
+        "tag": "div",
+        "attrs": {
+          "class": "relative mx-auto flex h-14 items-center justify-between px-4 lg:px-6"
+        },
+        "size": [
+          1440,
+          56
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "brand and navigation",
+        "selector": "header.border-border > div.relative > div:first-child",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 12,
+        "tag": "div",
+        "attrs": {
+          "class": "flex items-center gap-3"
+        },
+        "size": [
+          547.71875,
+          24
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Cloudflare logo",
+        "selector": "header a[aria-label=\"Cloudflare Docs\"] > img",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 14,
+        "tag": "img",
+        "attrs": {
+          "class": "h-[20px] w-auto"
+        },
+        "size": [
+          44,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Cloudflare wordmark",
+        "selector": "header a[aria-label=\"Cloudflare Docs\"] > svg",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 15,
+        "tag": "svg",
+        "attrs": {
+          "class": "text-foreground group-hover:text-primary hidden h-[11px] w-auto transition-colors sm:block",
+          "role": "img",
+          "aria-label": "Cloudflare"
+        },
+        "label": "Cloudflare",
+        "size": [
+          134.046875,
+          11
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Docs badge",
+        "selector": "header a[aria-label=\"Cloudflare Docs\"] > span",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 26,
+        "tag": "span",
+        "attrs": {
+          "class": "text-foreground/70 border-border-strong hidden rounded-md border px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-[0.08em] uppercase sm:inline-block md:hidden lg:inline-block"
+        },
+        "size": [
+          49.1875,
+          17
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Directory link",
+        "selector": "header nav[aria-label=\"Sections\"] > a:nth-child(1)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 28,
+        "tag": "a",
+        "attrs": {
+          "class": "rounded-md px-2 py-1 text-[0.8125rem] font-medium no-underline transition-colors text-muted-foreground hover:text-foreground hover:bg-accent/60"
+        },
+        "label": "Directory",
+        "size": [
+          73.4375,
+          27.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "API link",
+        "selector": "header nav[aria-label=\"Sections\"] > a:nth-child(2)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 29,
+        "tag": "a",
+        "attrs": {
+          "class": "rounded-md px-2 py-1 text-[0.8125rem] font-medium no-underline transition-colors text-muted-foreground hover:text-foreground hover:bg-accent/60"
+        },
+        "label": "API",
+        "size": [
+          37.109375,
+          27.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "SDKs link",
+        "selector": "header nav[aria-label=\"Sections\"] > a:nth-child(3)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 30,
+        "tag": "a",
+        "attrs": {
+          "class": "rounded-md px-2 py-1 text-[0.8125rem] font-medium no-underline transition-colors text-muted-foreground hover:text-foreground hover:bg-accent/60"
+        },
+        "label": "SDKs",
+        "size": [
+          49.734375,
+          27.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Changelog link",
+        "selector": "header nav[aria-label=\"Sections\"] > a:nth-child(4)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 31,
+        "tag": "a",
+        "attrs": {
+          "class": "rounded-md px-2 py-1 text-[0.8125rem] font-medium no-underline transition-colors text-muted-foreground hover:text-foreground hover:bg-accent/60"
+        },
+        "label": "Changelog",
+        "size": [
+          83.4375,
+          27.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "search component",
+        "selector": "header cfdocs-search#search",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 33,
+        "tag": "cfdocs-search",
+        "attrs": {
+          "id": "search"
+        },
+        "size": [
+          152.46875,
+          36
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "search icon",
+        "selector": "cfdocs-search .search-icon",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 35,
+        "tag": "svg",
+        "attrs": {
+          "class": "search-icon"
+        },
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "search prompt",
+        "selector": "cfdocs-search .search-placeholder",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 37,
+        "tag": "span",
+        "attrs": {
+          "class": "search-placeholder"
+        },
+        "size": [
+          46.46875,
+          21
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "shortcut group",
+        "selector": "cfdocs-search .search-keys",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 38,
+        "tag": "span",
+        "attrs": {
+          "class": "search-keys"
+        },
+        "size": [
+          42,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "modifier key",
+        "selector": "cfdocs-search .search-keys kbd:first-child",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 39,
+        "tag": "kbd",
+        "attrs": {
+          "class": "search-key"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "K key",
+        "selector": "cfdocs-search .search-keys kbd:nth-child(2)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 40,
+        "tag": "kbd",
+        "attrs": {
+          "class": "search-key"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "GitHub source",
+        "selector": "header a[aria-label=\"GitHub\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 42,
+        "tag": "a",
+        "attrs": {
+          "aria-label": "GitHub"
+        },
+        "label": "GitHub",
+        "size": [
+          36,
+          36
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "theme toggle",
+        "selector": "header button[aria-label^=\"Theme:\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 45,
+        "tag": "button",
+        "attrs": {
+          "class": "group flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors",
+          "aria-label": "Theme: system. Activate to switch to light."
+        },
+        "label": "Theme: system. Activate to switch to light.",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "article column",
+        "selector": "main#main-content > div.mx-auto",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 64,
+        "tag": "div",
+        "attrs": {
+          "class": "mx-auto px-4 pt-6 pb-12 lg:px-6 max-w-(--nb-content-max)"
+        },
+        "size": [
+          696,
+          1614.03125
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "breadcrumb list",
+        "selector": "nav[aria-label=\"Breadcrumb\"] ol",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 66,
+        "tag": "ol",
+        "attrs": {
+          "class": "text-muted-foreground flex items-center"
+        },
+        "size": [
+          648,
+          16
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "home link",
+        "selector": "nav[aria-label=\"Breadcrumb\"] li:first-child a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 68,
+        "tag": "a",
+        "attrs": {
+          "class": "hover:text-foreground whitespace-nowrap transition-colors"
+        },
+        "label": "Home",
+        "size": [
+          33.890625,
+          16
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "overview container",
+        "selector": "main#main-content #_top",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 72,
+        "tag": "div",
+        "attrs": {
+          "id": "_top"
+        },
+        "size": [
+          648,
+          1385.03125
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "heading container",
+        "selector": "main #_top > div.mt-6",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 73,
+        "tag": "div",
+        "attrs": {
+          "class": "mt-6 flex flex-wrap items-center gap-3"
+        },
+        "size": [
+          648,
+          43.75
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "last update",
+        "selector": "nav[aria-label=\"Page actions\"] time",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 79,
+        "tag": "time",
+        "size": [
+          81.0625,
+          19.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Markdown selection",
+        "selector": "nav[aria-label=\"Page actions\"] > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 81,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-label": "Copy Page as Markdown"
+        },
+        "label": "Copy Page as Markdown",
+        "size": [
+          154.609375,
+          27.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Markdown preview",
+        "selector": "a[aria-label=\"View Page as Markdown\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 88,
+        "tag": "a",
+        "attrs": {
+          "aria-label": "View Page as Markdown"
+        },
+        "label": "View Page as Markdown",
+        "size": [
+          152.40625,
+          27.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "agent setup",
+        "selector": "a[aria-label=\"Setup your agent to build on Cloudflare\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 92,
+        "tag": "a",
+        "attrs": {
+          "aria-label": "Setup your agent to build on Cloudflare"
+        },
+        "label": "Setup your agent to build on Cloudflare",
+        "size": [
+          110.453125,
+          27.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "lead block",
+        "selector": "article.docs-content > div.mt-2",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 105,
+        "tag": "div",
+        "attrs": {
+          "class": "mt-2"
+        },
+        "size": [
+          648,
+          56
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "lead paragraph",
+        "selector": "article.docs-content .mt-2 > p",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 106,
+        "tag": "p",
+        "size": [
+          648,
+          56
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "plan availability",
+        "selector": "article.docs-content > div.text-info",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 107,
+        "tag": "div",
+        "attrs": {
+          "class": "text-info font-semibold"
+        },
+        "size": [
+          648,
+          28
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "overview text",
+        "selector": "article.docs-content > p:first-of-type",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 108,
+        "tag": "p",
+        "size": [
+          648,
+          112
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "get started",
+        "selector": "article.docs-content > p:first-of-type > a:last-child",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 113,
+        "tag": "a",
+        "label": "Get started",
+        "size": [
+          85.328125,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "enterprise overview",
+        "selector": "article.docs-content > p:nth-of-type(2)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 114,
+        "tag": "p",
+        "size": [
+          648,
+          56
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "internal DNS",
+        "selector": "article.docs-content > p:nth-of-type(2) > a:first-child",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 115,
+        "tag": "a",
+        "label": "Internal DNS",
+        "size": [
+          96.046875,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "private origins",
+        "selector": "article.docs-content > p:nth-of-type(2) > a:nth-child(2)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 116,
+        "tag": "a",
+        "label": "private origins (Beta)",
+        "size": [
+          160.140625,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "feature heading wrapper",
+        "selector": "article.docs-content > .heading-wrapper:has(#features)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 118,
+        "tag": "div",
+        "attrs": {
+          "class": "heading-wrapper level-h2",
+          "tabindex": "-1"
+        },
+        "size": [
+          648,
+          36.390625
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "feature heading",
+        "selector": "article.docs-content h2#features",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 119,
+        "tag": "h2",
+        "attrs": {
+          "id": "features"
+        },
+        "label": "Features",
+        "size": [
+          648,
+          36.390625
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNS records feature",
+        "selector": "article.docs-content > :nth-child(1 of div.feature)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 124,
+        "tag": "div",
+        "attrs": {
+          "class": "feature group border-border relative my-0! border-t py-4 transition-colors motion-reduce:transition-none"
+        },
+        "size": [
+          648,
+          146
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNS records link",
+        "selector": "article.docs-content > :nth-child(1 of div.feature) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 125,
+        "tag": "a",
+        "attrs": {
+          "class": "text-foreground! focus-visible:outline-ring block text-base font-semibold no-underline after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        },
+        "label": "DNS records",
+        "size": [
+          648,
+          24
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNS records summary",
+        "selector": "article.docs-content > :nth-child(1 of div.feature) > .feature-description",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 126,
+        "tag": "div",
+        "attrs": {
+          "class": "feature-description text-foreground/90 mt-1.5 text-base leading-relaxed [&_a]:relative [&_a]:z-[1]"
+        },
+        "size": [
+          648,
+          52
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNS records action",
+        "selector": "article.docs-content > :nth-child(1 of div.feature) > span",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 128,
+        "tag": "span",
+        "attrs": {
+          "class": "mt-2 inline-block text-sm font-medium text-[var(--color-primary)]"
+        },
+        "size": [
+          114.578125,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNSSEC feature",
+        "selector": "article.docs-content > :nth-child(2 of div.feature)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 129,
+        "tag": "div",
+        "attrs": {
+          "class": "feature group border-border relative my-0! border-t py-4 transition-colors motion-reduce:transition-none"
+        },
+        "size": [
+          648,
+          178
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNSSEC link",
+        "selector": "article.docs-content > :nth-child(2 of div.feature) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 130,
+        "tag": "a",
+        "attrs": {
+          "class": "text-foreground! focus-visible:outline-ring block text-base font-semibold no-underline after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        },
+        "label": "DNSSEC",
+        "size": [
+          648,
+          24
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNSSEC summary",
+        "selector": "article.docs-content > :nth-child(2 of div.feature) > .feature-description",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 131,
+        "tag": "div",
+        "attrs": {
+          "class": "feature-description text-foreground/90 mt-1.5 text-base leading-relaxed [&_a]:relative [&_a]:z-[1]"
+        },
+        "size": [
+          648,
+          84
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNSSEC action",
+        "selector": "article.docs-content > :nth-child(2 of div.feature) > span",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 135,
+        "tag": "span",
+        "attrs": {
+          "class": "mt-2 inline-block text-sm font-medium text-[var(--color-primary)]"
+        },
+        "size": [
+          87.359375,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "CNAME flattening feature",
+        "selector": "article.docs-content > :nth-child(3 of div.feature)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 136,
+        "tag": "div",
+        "attrs": {
+          "class": "feature group border-border relative my-0! border-t py-4 transition-colors motion-reduce:transition-none"
+        },
+        "size": [
+          648,
+          172
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "CNAME flattening link",
+        "selector": "article.docs-content > :nth-child(3 of div.feature) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 137,
+        "tag": "a",
+        "attrs": {
+          "class": "text-foreground! focus-visible:outline-ring block text-base font-semibold no-underline after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        },
+        "label": "CNAME flattening",
+        "size": [
+          648,
+          24
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "CNAME flattening summary",
+        "selector": "article.docs-content > :nth-child(3 of div.feature) > .feature-description",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 138,
+        "tag": "div",
+        "attrs": {
+          "class": "feature-description text-foreground/90 mt-1.5 text-base leading-relaxed [&_a]:relative [&_a]:z-[1]"
+        },
+        "size": [
+          648,
+          78
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "CNAME flattening action",
+        "selector": "article.docs-content > :nth-child(3 of div.feature) > span",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 141,
+        "tag": "span",
+        "attrs": {
+          "class": "mt-2 inline-block text-sm font-medium text-[var(--color-primary)]"
+        },
+        "size": [
+          148.984375,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "multi-signer DNSSEC",
+        "selector": "article.docs-content .feature-description p a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 134,
+        "tag": "a",
+        "label": "Multi-signer DNSSEC",
+        "size": [
+          163.109375,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "example domain",
+        "selector": "article.docs-content code",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 140,
+        "tag": "code",
+        "size": [
+          106.40625,
+          24
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "related products heading",
+        "selector": "article.docs-content h2#related-products",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 144,
+        "tag": "h2",
+        "attrs": {
+          "id": "related-products"
+        },
+        "label": "Related products",
+        "size": [
+          648,
+          36.390625
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Registrar row",
+        "selector": "article.docs-content > div.group:not(.feature):has(+ div.group)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 149,
+        "tag": "div",
+        "attrs": {
+          "class": "group relative my-0! grid grid-cols-[44px_1fr] items-start gap-4 rounded-lg py-4 pr-3 transition-colors motion-reduce:transition-none"
+        },
+        "size": [
+          648,
+          114
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Registrar link",
+        "selector": "article.docs-content > div.group:not(.feature):has(+ div.group) a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 155,
+        "tag": "a",
+        "attrs": {
+          "class": "text-foreground! focus-visible:outline-ring block text-base font-semibold no-underline after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        },
+        "label": "Registrar",
+        "size": [
+          576,
+          24
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Resolver row",
+        "selector": "article.docs-content > div.group:last-child",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 158,
+        "tag": "div",
+        "attrs": {
+          "class": "group relative my-0! grid grid-cols-[44px_1fr] items-start gap-4 rounded-lg py-4 pr-3 transition-colors motion-reduce:transition-none"
+        },
+        "size": [
+          648,
+          140
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Resolver link",
+        "selector": "article.docs-content > div.group:last-child a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 163,
+        "tag": "a",
+        "attrs": {
+          "class": "text-foreground! focus-visible:outline-ring block text-base font-semibold no-underline after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        },
+        "label": "DNS Resolver",
+        "size": [
+          576,
+          24
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "pagination",
+        "selector": "main#main-content nav[aria-label=\"Pagination\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 166,
+        "tag": "nav",
+        "attrs": {
+          "class": "border-border mt-12 flex items-center justify-between border-t pt-6",
+          "aria-label": "Pagination"
+        },
+        "label": "Pagination",
+        "size": [
+          648,
+          61
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "next page",
+        "selector": "main#main-content nav[aria-label=\"Pagination\"] a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 168,
+        "tag": "a",
+        "attrs": {
+          "class": "group text-muted-foreground hover:text-foreground flex items-center gap-2 text-right text-sm transition-colors"
+        },
+        "label": "NextGet started",
+        "renderedLabel": "Next\nGet started",
+        "size": [
+          98.65625,
+          36
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "contents column",
+        "selector": "aside.sticky:has(#nb-on-this-page)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 198,
+        "tag": "aside",
+        "attrs": {
+          "class": "sticky top-14 hidden max-h-[calc(100vh-3.5rem)] w-(--nb-toc-width) shrink-0 overflow-y-auto xl:block"
+        },
+        "size": [
+          288,
+          844
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "contents panel",
+        "selector": "aside div.toc-container",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 200,
+        "tag": "div",
+        "attrs": {
+          "class": "toc-container"
+        },
+        "size": [
+          232,
+          117.625
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "contents navigation",
+        "selector": "aside div.toc-container nav",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 202,
+        "tag": "nav",
+        "attrs": {
+          "class": "relative"
+        },
+        "size": [
+          232,
+          89.625
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Overview chapter",
+        "selector": "aside .toc-container li:nth-child(1) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 207,
+        "tag": "a",
+        "label": "Overview",
+        "size": [
+          234,
+          29.875
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Features chapter",
+        "selector": "aside .toc-container li:nth-child(2) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 209,
+        "tag": "a",
+        "label": "Features",
+        "size": [
+          234,
+          29.875
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Related products chapter",
+        "selector": "aside .toc-container li:nth-child(3) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 211,
+        "tag": "a",
+        "label": "Related products",
+        "size": [
+          234,
+          29.875
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "feedback",
+        "selector": "aside #feedback-form-toc",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 214,
+        "tag": "div",
+        "attrs": {
+          "id": "feedback-form-toc"
+        },
+        "size": [
+          232,
+          60.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "positive feedback",
+        "selector": "aside #feedback-form-toc button:first-child",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 217,
+        "tag": "button",
+        "label": "Yes",
+        "size": [
+          72.546875,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "negative feedback",
+        "selector": "aside #feedback-form-toc button:nth-child(2)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 222,
+        "tag": "button",
+        "label": "No",
+        "size": [
+          67.6875,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "page links",
+        "selector": "aside nav[aria-label=\"Page links\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 227,
+        "tag": "nav",
+        "attrs": {
+          "class": "flex flex-col gap-3",
+          "aria-label": "Page links"
+        },
+        "label": "Page links",
+        "size": [
+          232,
+          51
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "edit page",
+        "selector": "aside nav[aria-label=\"Page links\"] a:first-child",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 228,
+        "tag": "a",
+        "attrs": {
+          "class": "group inline-flex items-center gap-2 text-[13px] text-muted-foreground no-underline transition-colors hover:text-foreground"
+        },
+        "label": "Edit page",
+        "size": [
+          232,
+          19.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "report issue",
+        "selector": "aside nav[aria-label=\"Page links\"] a:nth-child(2)",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 232,
+        "tag": "a",
+        "attrs": {
+          "class": "group inline-flex items-center gap-2 text-[13px] text-muted-foreground no-underline transition-colors hover:text-foreground"
+        },
+        "label": "Report issue",
+        "size": [
+          232,
+          19.5
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "desktop sidebar",
+        "selector": "aside#desktop-sidebar nav",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 238,
+        "tag": "nav",
+        "attrs": {
+          "class": "flex-1 pb-12 max-lg:pb-8"
+        },
+        "size": [
+          299,
+          840
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "sidebar tools",
+        "selector": "aside#desktop-sidebar nav > .bg-background",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 239,
+        "tag": "div",
+        "attrs": {
+          "class": "bg-background z-10 px-4 pb-3 lg:sticky lg:top-0"
+        },
+        "size": [
+          299,
+          106
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "product list",
+        "selector": "aside#desktop-sidebar a[aria-label=\"All products\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 241,
+        "tag": "a",
+        "attrs": {
+          "aria-label": "All products"
+        },
+        "label": "All products",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNS index",
+        "selector": "aside#desktop-sidebar nav > .bg-background a:last-child",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 245,
+        "tag": "a",
+        "label": "DNS",
+        "size": [
+          214,
+          40
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "filter hotkey",
+        "selector": "aside#desktop-sidebar kbd",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 249,
+        "tag": "kbd",
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "sidebar links",
+        "selector": "aside#desktop-sidebar ul.top-level",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 252,
+        "tag": "ul",
+        "attrs": {
+          "class": "top-level flex list-none flex-col gap-0.5 p-0"
+        },
+        "size": [
+          267,
+          678
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Overview sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(1) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 254,
+        "tag": "a",
+        "label": "Overview",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Get started sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(2) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 257,
+        "tag": "a",
+        "label": "Get started",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Concepts sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(3) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 260,
+        "tag": "a",
+        "label": "Concepts",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNS setups sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(4) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 264,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "DNS setups",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Foundation DNS sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(5) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 495,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Foundation DNS",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Nameservers sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(6) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 516,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Nameservers",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNS records sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(7) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 562,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "DNS records",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Proxy status sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(8) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 667,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Proxy status",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNSSEC sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(9) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 688,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "DNSSEC",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "CNAME flattening sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(10) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 730,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "CNAME flattening",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Additional options sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(11) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 748,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Additional options",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Private origins sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(12) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 766,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Private origins",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Internal DNS sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(13) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 793,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Internal DNS",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "DNS Firewall sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(14) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 838,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "DNS Firewall",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Reference sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(15) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 877,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Reference",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Troubleshooting sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(16) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 899,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Troubleshooting",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "FAQ sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(17) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 925,
+        "tag": "a",
+        "label": "FAQ",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Changelog sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(18) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 928,
+        "tag": "a",
+        "label": "Changelog",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Glossary sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(19) > a",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 931,
+        "tag": "a",
+        "label": "Glossary",
+        "size": [
+          267,
+          32
+        ]
+      },
+      {
+        "stage": "documentation",
+        "slot": "Agent resources sidebar",
+        "selector": "aside#desktop-sidebar ul.top-level > li:nth-child(20) > div > button",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 935,
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "aria-expanded": "false"
+        },
+        "label": "Agent resources",
+        "size": [
+          267,
+          32
+        ]
       }
     ],
     "tiktok": [

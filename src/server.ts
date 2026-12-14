@@ -10,13 +10,14 @@ import { preview } from "./illustrations.ts"
 import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
-import { directory, page } from "./page.ts"
+import { directory, documentPage, page } from "./page.ts"
+import { dnsOverview, docsAsset } from "./cloudflare.ts"
 import { type Fields, type Workspace, Workspaces, Refusal, snapshot, results, records } from "./workspace.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.ts"
 
-const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./video.css","./market.css","./productivity.css","./reference.css","./billdesk.css","./calendar.css"].map(file => readFileSync(new URL(file, import.meta.url))))
-const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./video.js","./ride.js","./productivity.js","./reference.js","./calendar.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
+const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./video.css","./market.css","./productivity.css","./reference.css","./cloudflare.css","./billdesk.css","./calendar.css"].map(file => readFileSync(new URL(file, import.meta.url))))
+const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./video.js","./ride.js","./productivity.js","./reference.js","./cloudflare.js","./calendar.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
 async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
@@ -78,7 +79,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
     res.setHeader("X-Content-Type-Options", "nosniff")
     res.setHeader("Referrer-Policy", "same-origin")
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
-    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     try {
       const host = req.headers.host
       if (!host || !["127.0.0.1", "localhost"].some(h => host === h + ":" + req.socket.localPort))
@@ -123,14 +124,21 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         }
         if (path === "/guide") return send(res, 200, guide(run,base,available(),id => runs.read(id + ":" + run)), "text/html")
         if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
+        if (path === "/sites/cloudflare/dns/") {
+          if (runs.read("cloudflare:"+run).state.phase !== "Active") {
+            res.writeHead(303,{location:"/sites/cloudflare/?run="+run})
+            return res.end()
+          }
+          return send(res,200,documentPage("Cloudflare DNS · Cloudflare DNS docs",run,dnsOverview(run),"cloudflare"),"text/html")
+        }
         if (path === "/api/emulators") return send(res, 200, serviceCatalog)
         if (path === "/api/upstream") return send(res, 200, upstream)
         if (path === "/api/providers") return send(res, 200, {version:1,routes:routes()})
         if (path === "/api/catalog") return send(res, 200, catalog(available()))
-        if (path.startsWith("/portal/") || path.startsWith("/marks/") || path.startsWith("/art/")) {
-          const resource = portalAsset(path) ?? publicMark(path) ?? marketAsset(path)
+        if (path.startsWith("/portal/") || path.startsWith("/marks/") || path.startsWith("/art/") || path.startsWith("/sites/cloudflare/dns/")) {
+          const resource = portalAsset(path) ?? publicMark(path) ?? marketAsset(path) ?? docsAsset(path)
           if (!resource) throw new Refusal("Unknown asset.",404)
-          if (path.startsWith("/marks/") || path.startsWith("/art/")) res.setHeader("Content-Security-Policy","default-src 'none'; sandbox")
+          if (path.startsWith("/marks/") || path.startsWith("/art/") || path.startsWith("/sites/cloudflare/dns/")) res.setHeader("Content-Security-Policy","default-src 'none'; sandbox")
           res.writeHead(200,{"Content-Type":resource.type})
           res.end(resource.body)
           return

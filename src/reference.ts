@@ -128,12 +128,12 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
 }
 
 type Dns = Shared & {
-  row?: Item, zones: Item[], query: string, records: string, readOnly: boolean
+  row?: Item, zones: Item[], query: string, records: string, readOnly: boolean, run: string
 }
 
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Participate on a site"
-export function dnsDocs({row,zones,query,records,readOnly,search,home,session,flash,esc,button}: Dns) {
+export function dnsDocs({run,row,zones,query,records,readOnly,search,home,session,flash,esc,button}: Dns) {
   const sections = [["dns-records",row ? "DNS records" : "Websites"],["reference","Reference"]]
   const links = sections.map(([id,label]) => `<li><a href="#${id}">${label}</a></li>`).join("")
   const title = row ? esc(row.title) : "Cloudflare DNS"
@@ -146,7 +146,7 @@ export function dnsDocs({row,zones,query,records,readOnly,search,home,session,fl
     <a class="skip-dns" href="#main-content">Skip to content</a>
     <header class="border-border sticky top-0 z-30 border-b">
       <div class="relative mx-auto flex h-14 items-center justify-between px-4 lg:px-6">
-        <a class="cf-logo" href="#main-content" aria-label="Cloudflare Docs">
+        <a class="cf-logo" href="/sites/cloudflare/dns/?run=${run}" aria-label="Cloudflare Docs">
           <svg viewBox="0 0 44 20" width="44" height="20" role="img" aria-label="Cloudflare"><path fill="#ff600e" d="M0 20a7 7 0 0 1 6-7 6 6 0 0 1 8-6 11 11 0 0 1 21 6l-3 3H12l18 1-1 3Z"/><path fill="#ff991d" d="M32 20l2-4 3-6a10 10 0 0 1 7 10Z"/></svg>
           <strong>Cloudflare</strong><span>Docs</span>
         </a>

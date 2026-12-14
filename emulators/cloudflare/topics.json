@@ -1,0 +1,727 @@
+{
+  "topic-1": [
+    "/fundamentals/api/reference/sdks/",
+    "SDKs",
+    "Use the Cloudflare client with the local API base below. The zones endpoint lists the test domains. DNS record creation and deletion share state with the dashboard."
+  ],
+  "topic-2": [
+    "/changelog/",
+    "Changelog",
+    "This snapshot uses the DNS overview updated August 14, 2026. Edits to test records stay in this run."
+  ],
+  "topic-3": [
+    "https://github.com/cloudflare/cloudflare-docs",
+    "Cloudflare Docs on GitHub",
+    "The local DNS overview uses the publicly licensed Cloudflare Docs project. The snapshot and original source paths appear below."
+  ],
+  "topic-4": [
+    "/agent-setup/",
+    "Agent setup",
+    "Open Dashboard to work with the sample zones in this run. Use the JSON catalog to discover the available actions and their browser controls."
+  ],
+  "topic-5": [
+    "https://www.cloudflare.com/learning/ddos/what-is-a-ddos-attack/",
+    "DDoS attacks ↗︎",
+    "This link points outside the DNS overview. The source address is shown for reference. This simulation stays offline."
+  ],
+  "topic-6": [
+    "https://www.cloudflare.com/learning/security/glossary/bgp-hijacking/",
+    "route leaks and hijacking ↗︎",
+    "This link points outside the DNS overview. The source address is shown for reference. This simulation stays offline."
+  ],
+  "topic-7": [
+    "/dns/get-started/",
+    "Get started",
+    "Set up Cloudflare DNS for your domain."
+  ],
+  "topic-8": [
+    "/dns/internal-dns/",
+    "Internal DNS",
+    "Resolve private hostnames within your network with Internal DNS."
+  ],
+  "topic-9": [
+    "/dns/private-origins/",
+    "Cloudflare Services for Private Origins",
+    "Connect Cloudflare's application services to your private network by proxying public hostnames to private origins."
+  ],
+  "topic-10": [
+    "/dns/manage-dns-records/how-to/create-dns-records/",
+    "Manage DNS records",
+    "Create, edit, and delete DNS records for your zone."
+  ],
+  "topic-11": [
+    "/dns/dnssec/",
+    "DNSSEC",
+    "Protect your domain from DNS spoofing with DNSSEC."
+  ],
+  "topic-12": [
+    "/dns/dnssec/multi-signer-dnssec/",
+    "About",
+    "How multi-signer DNSSEC works with multiple DNS providers."
+  ],
+  "topic-13": [
+    "/dns/cname-flattening/",
+    "CNAME flattening",
+    "Resolve CNAME records at the zone apex to comply with DNS standards."
+  ],
+  "topic-14": [
+    "/registrar/",
+    "Registrar",
+    "Manage domain registrations and renewals. The dashboard lists the domains available in this run."
+  ],
+  "topic-15": [
+    "/1.1.1.1/",
+    "DNS Resolver",
+    "A recursive resolver looks up records for clients. The local dashboard edits authoritative DNS records."
+  ],
+  "topic-16": [
+    "https://github.com/cloudflare/cloudflare-docs/edit/production/src/content/docs/dns/index.mdx",
+    "Edit page",
+    "This link points outside the DNS overview. The source address is shown for reference. This simulation stays offline."
+  ],
+  "topic-17": [
+    "https://github.com/cloudflare/cloudflare-docs/issues/new/choose",
+    "Report issue",
+    "This link points outside the DNS overview. The source address is shown for reference. This simulation stays offline."
+  ],
+  "topic-18": [
+    "/dns/concepts/",
+    "Concepts",
+    "Understand key DNS concepts with Cloudflare's technical documentation. Learn about nameservers, DNS records, DNSSEC, and more."
+  ],
+  "topic-19": [
+    "/dns/zone-setups/",
+    "DNS setups",
+    "Available DNS zone setup types and how to configure them."
+  ],
+  "topic-20": [
+    "/dns/zone-setups/full-setup/",
+    "Primary setup (Full)",
+    "Use Cloudflare as your primary DNS provider."
+  ],
+  "topic-21": [
+    "/dns/zone-setups/full-setup/setup/",
+    "Set up a primary zone (Full setup)",
+    "If you want to use Cloudflare as your primary DNS provider and manage your DNS records, your domain should be using a full setup."
+  ],
+  "topic-22": [
+    "/dns/zone-setups/full-setup/troubleshooting/",
+    "Troubleshooting",
+    "Learn how to troubleshoot issues with a primary setup (full)"
+  ],
+  "topic-23": [
+    "/dns/zone-setups/partial-setup/",
+    "CNAME setup (Partial)",
+    "Use Cloudflare with your existing DNS provider via CNAME setup."
+  ],
+  "topic-24": [
+    "/dns/zone-setups/partial-setup/setup/",
+    "Setup",
+    "A CNAME setup (also known as partial) allows you to use Cloudflare's reverse proxy while maintaining your primary and authoritative DNS provider."
+  ],
+  "topic-25": [
+    "/dns/zone-setups/partial-setup/dns-resolution/",
+    "DNS resolution",
+    "How DNS resolution works for partial CNAME setups."
+  ],
+  "topic-26": [
+    "/dns/zone-setups/zone-transfers/",
+    "DNS Zone transfers",
+    "Transfer DNS zones between Cloudflare and other providers."
+  ],
+  "topic-27": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-primary/",
+    "Cloudflare as Primary",
+    "Use Cloudflare as the primary DNS with zone transfers to secondaries."
+  ],
+  "topic-28": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-primary/setup/",
+    "Setup",
+    "With outgoing zone transfers, you can keep Cloudflare as your primary DNS provider and use one or more secondary providers for increased availability."
+  ],
+  "topic-29": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-primary/dnssec-for-primary/",
+    "Set up DNSSEC with Cloudflare as Primary",
+    "With outgoing zone transfers, you keep Cloudflare as your primary DNS provider and use one or more secondary providers for increased availability and fault tolerance."
+  ],
+  "topic-30": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-primary/transfer-criteria/",
+    "Records transfer",
+    "Which records transfer when Cloudflare is primary."
+  ],
+  "topic-31": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-secondary/",
+    "Cloudflare as Secondary",
+    "Use Cloudflare as a secondary DNS provider."
+  ],
+  "topic-32": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-secondary/setup/",
+    "Setup",
+    "With incoming zone transfers, you can keep your primary DNS provider and use Cloudflare as a secondary DNS provider."
+  ],
+  "topic-33": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-secondary/proxy-traffic/",
+    "Proxy traffic",
+    "Proxy traffic through Cloudflare on secondary zones."
+  ],
+  "topic-34": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-secondary/dnssec-for-secondary/",
+    "DNSSEC options",
+    "DNSSEC options for secondary DNS zones."
+  ],
+  "topic-35": [
+    "/dns/zone-setups/zone-transfers/cloudflare-as-secondary/alerts/",
+    "Alerts",
+    "Set up alerts for secondary DNS zone transfer events."
+  ],
+  "topic-36": [
+    "/dns/zone-setups/zone-transfers/access-control-lists/",
+    "Access Control Lists (ACLs)",
+    "Manage access control lists for DNS zone transfers."
+  ],
+  "topic-37": [
+    "/dns/zone-setups/zone-transfers/access-control-lists/cloudflare-ip-addresses/",
+    "Cloudflare IP addresses",
+    "IP addresses used by Cloudflare for DNS zone transfers and NOTIFY messages."
+  ],
+  "topic-38": [
+    "/dns/zone-setups/zone-transfers/access-control-lists/create-new-list/",
+    "Create ACL",
+    "Create an ACL for DNS zone transfers."
+  ],
+  "topic-39": [
+    "/dns/zone-setups/zone-transfers/troubleshooting/",
+    "Troubleshooting",
+    "Learn how to troubleshoot issues with secondary nameservers."
+  ],
+  "topic-40": [
+    "/dns/zone-setups/subdomain-setup/",
+    "Subdomain setup",
+    "Add a subdomain as a standalone zone in Cloudflare."
+  ],
+  "topic-41": [
+    "/dns/zone-setups/subdomain-setup/setup/",
+    "Setup",
+    "Set up a subdomain zone in Cloudflare."
+  ],
+  "topic-42": [
+    "/dns/zone-setups/subdomain-setup/setup/parent-on-full/",
+    "Parent zone on full setup",
+    "Set up subdomain zone when parent uses full setup."
+  ],
+  "topic-43": [
+    "/dns/zone-setups/subdomain-setup/setup/parent-on-partial/",
+    "Parent zone on partial setup",
+    "Set up subdomain zone when parent uses partial setup."
+  ],
+  "topic-44": [
+    "/dns/zone-setups/subdomain-setup/dnssec/",
+    "Enable DNSSEC",
+    "Enable DNSSEC for a subdomain zone."
+  ],
+  "topic-45": [
+    "/dns/zone-setups/subdomain-setup/move-to-new-account/",
+    "Migrate to new account",
+    "Move a subdomain zone to a different Cloudflare account."
+  ],
+  "topic-46": [
+    "/dns/zone-setups/subdomain-setup/rollback/",
+    "Rollback",
+    "Roll back a subdomain zone setup."
+  ],
+  "topic-47": [
+    "/dns/zone-setups/reference/dns-quick-scan/",
+    "Records quick scan",
+    "How Cloudflare scans and imports DNS records automatically."
+  ],
+  "topic-48": [
+    "/dns/zone-setups/reference/domain-status/",
+    "Zone status",
+    "Zone status values and what they mean."
+  ],
+  "topic-49": [
+    "/dns/zone-setups/troubleshooting/cannot-add-domain/",
+    "Cannot add domain",
+    "Troubleshoot issues when adding a domain to Cloudflare, including DNSSEC conflicts, registrar errors, and restriction codes."
+  ],
+  "topic-50": [
+    "/dns/zone-setups/troubleshooting/delete-all-records/",
+    "Delete all DNS records",
+    "Learn how to bulk delete DNS records in Cloudflare with a script so you can start from zero instead of using the quick scan results."
+  ],
+  "topic-51": [
+    "/dns/zone-setups/troubleshooting/domain-deleted/",
+    "Domain deleted from Cloudflare",
+    "Learn why a domain may be removed from Cloudflare and how to recover it using audit logs and registrar verification."
+  ],
+  "topic-52": [
+    "/dns/zone-setups/troubleshooting/pending-nameservers/",
+    "Zone stuck in Pending Nameserver Update",
+    "Troubleshoot a Cloudflare zone that stays in Pending Nameserver Update status, including how to verify the delegation at your registrar and check for stale DNSSEC DS records."
+  ],
+  "topic-53": [
+    "/dns/zone-setups/conversions/convert-full-to-partial/",
+    "Convert full setup to partial setup",
+    "Convert a full DNS setup to a partial CNAME setup."
+  ],
+  "topic-54": [
+    "/dns/zone-setups/conversions/convert-full-to-secondary/",
+    "Convert full setup to secondary setup",
+    "If you initially configured a full setup you can later convert your zone to use incoming zone transfers (Cloudflare as secondary)."
+  ],
+  "topic-55": [
+    "/dns/zone-setups/conversions/convert-partial-to-full/",
+    "Convert partial setup to full setup",
+    "If you initially set up a partial domain on Cloudflare, you can later migrate it to a full setup."
+  ],
+  "topic-56": [
+    "/dns/zone-setups/conversions/convert-partial-to-secondary/",
+    "Convert partial setup to secondary setup",
+    "If you initially set up a partial zone on Cloudflare, you can later convert it to use a secondary setup."
+  ],
+  "topic-57": [
+    "/dns/zone-setups/conversions/convert-secondary-to-full/",
+    "Convert secondary setup to full setup",
+    "If you initially set up incoming zone transfers (Cloudflare as secondary), you can later convert your zone to use a full setup."
+  ],
+  "topic-58": [
+    "/dns/zone-setups/conversions/convert-secondary-to-partial/",
+    "Convert secondary setup to partial setup",
+    "If you initially set up incoming zone transfers (Cloudflare as secondary), you can later convert your zone to use a partial setup."
+  ],
+  "topic-59": [
+    "/dns/zone-setups/removal/",
+    "Zone removal",
+    "Remove a zone from your Cloudflare account."
+  ],
+  "topic-60": [
+    "/dns/foundation-dns/",
+    "Foundation DNS",
+    "Enterprise DNS with advanced nameservers and DNSSEC controls."
+  ],
+  "topic-61": [
+    "/dns/foundation-dns/advanced-nameservers/",
+    "Advanced nameservers",
+    "Advanced nameserver options for Enterprise zones."
+  ],
+  "topic-62": [
+    "/dns/foundation-dns/setup/",
+    "Set up advanced nameservers",
+    "Set up advanced nameservers for your Foundation DNS zone."
+  ],
+  "topic-63": [
+    "/dns/foundation-dns/dnssec-keys/",
+    "DNSSEC keys",
+    "DNSSEC key management for Foundation DNS zones."
+  ],
+  "topic-64": [
+    "/dns/nameservers/",
+    "Nameservers",
+    "Manage Cloudflare nameservers for your zones."
+  ],
+  "topic-65": [
+    "/dns/nameservers/update-nameservers/",
+    "Update nameservers",
+    "Update your domain registrar to use Cloudflare nameservers."
+  ],
+  "topic-66": [
+    "/dns/nameservers/nameserver-options/",
+    "Nameserver options",
+    "Available nameserver configuration options."
+  ],
+  "topic-67": [
+    "/dns/nameservers/custom-nameservers/",
+    "Custom nameservers",
+    "Use your own branded nameservers with Cloudflare."
+  ],
+  "topic-68": [
+    "/dns/nameservers/custom-nameservers/nameserver-sets/",
+    "Nameserver sets",
+    "Create standard or Advanced Custom Nameserver sets and assign them to zones in your account."
+  ],
+  "topic-69": [
+    "/dns/nameservers/custom-nameservers/zone-custom-nameservers/",
+    "Set up zone custom nameservers",
+    "With zone-level custom nameservers, each custom nameserver name must be a subdomain of the zone where the custom nameservers are configured. These custom nameservers can only be used within the respective zone."
+  ],
+  "topic-70": [
+    "/dns/nameservers/custom-nameservers/account-custom-nameservers/",
+    "Set up account custom nameservers",
+    "With account-level custom nameservers, you can use the same custom nameservers for different zones in the account. The domain or domains that provide the nameservers names do not have to exist as zones in Cloudflare."
+  ],
+  "topic-71": [
+    "/dns/nameservers/custom-nameservers/tenant-custom-nameservers/",
+    "Set up tenant custom nameservers",
+    "With tenant-level custom nameservers, you can use the same custom nameservers for different zones and across different accounts, as long as the accounts are part of the [tenant](/tenant/). The domain or domains that provide the nameservers names do not have to exist as zones in Cloudflare."
+  ],
+  "topic-72": [
+    "/dns/manage-dns-records/",
+    "DNS records",
+    "Manage DNS records for your Cloudflare zones."
+  ],
+  "topic-73": [
+    "/dns/manage-dns-records/how-to/create-zone-apex/",
+    "Create zone apex record",
+    "Create a DNS record for your zone apex."
+  ],
+  "topic-74": [
+    "/dns/manage-dns-records/how-to/create-subdomain/",
+    "Create subdomain records",
+    "Add DNS records for subdomains."
+  ],
+  "topic-75": [
+    "/dns/manage-dns-records/how-to/email-records/",
+    "Set up email records",
+    "Configure MX, SPF, DKIM, and DMARC records for email."
+  ],
+  "topic-76": [
+    "/dns/manage-dns-records/how-to/set-up-google-workspace/",
+    "Set up Google Workspace DNS records",
+    "Add the DNS records required to verify and use your domain with Google Workspace."
+  ],
+  "topic-77": [
+    "/dns/manage-dns-records/how-to/import-and-export/",
+    "Import and export records",
+    "Import and export DNS records using zone files."
+  ],
+  "topic-78": [
+    "/dns/manage-dns-records/how-to/batch-record-changes/",
+    "Batch record changes",
+    "Create, update, and delete multiple DNS records at once."
+  ],
+  "topic-79": [
+    "/dns/manage-dns-records/how-to/managing-dynamic-ip-addresses/",
+    "Dynamically update DNS records",
+    "Update DNS records automatically for dynamic IP addresses."
+  ],
+  "topic-80": [
+    "/dns/manage-dns-records/how-to/round-robin-dns/",
+    "Round-robin DNS",
+    "Distribute traffic across multiple origins with round-robin DNS."
+  ],
+  "topic-81": [
+    "/dns/manage-dns-records/how-to/subdomains-outside-cloudflare/",
+    "Delegate subdomains",
+    "Delegate subdomains to external DNS providers."
+  ],
+  "topic-82": [
+    "/dns/manage-dns-records/reference/dns-record-types/",
+    "DNS record types",
+    "DNS record types supported by Cloudflare."
+  ],
+  "topic-83": [
+    "/dns/manage-dns-records/reference/ttl/",
+    "Time to Live (TTL)",
+    "How DNS Time to Live values affect record caching."
+  ],
+  "topic-84": [
+    "/dns/manage-dns-records/reference/record-attributes/",
+    "Record attributes",
+    "Attributes and metadata for DNS records."
+  ],
+  "topic-85": [
+    "/dns/manage-dns-records/reference/wildcard-dns-records/",
+    "Wildcard DNS records",
+    "How wildcard DNS records work on Cloudflare."
+  ],
+  "topic-86": [
+    "/dns/manage-dns-records/reference/shadowed-records/",
+    "Shadowed records",
+    "DNS records at or below a subdomain delegation point, where authority belongs to the delegated nameservers rather than your zone."
+  ],
+  "topic-87": [
+    "/dns/manage-dns-records/reference/vendor-specific-records/",
+    "Vendor-specific DNS records",
+    "DNS records for common third-party services."
+  ],
+  "topic-88": [
+    "/dns/manage-dns-records/troubleshooting/records-with-same-name/",
+    "Records with the same name",
+    "Handle multiple DNS records with the same name."
+  ],
+  "topic-89": [
+    "/dns/manage-dns-records/troubleshooting/unexpected-dns-records/",
+    "Unexpected DNS records",
+    "Identify and remove unexpected DNS records."
+  ],
+  "topic-90": [
+    "/dns/manage-dns-records/troubleshooting/exposed-ip-address/",
+    "Exposed IP addresses",
+    "Understand and resolve warnings about DNS records that expose your origin server IP address."
+  ],
+  "topic-91": [
+    "/dns/manage-dns-records/troubleshooting/cname-domain-verification/",
+    "Verify a domain with CNAME",
+    "Troubleshoot domain verification failures caused by proxied CNAME records, CNAME flattening, or NS record conflicts."
+  ],
+  "topic-92": [
+    "/dns/manage-dns-records/troubleshooting/existing-ns-record/",
+    "NS records already exist",
+    "Resolve conflicts with existing NS records."
+  ],
+  "topic-93": [
+    "/dns/manage-dns-records/troubleshooting/stale-response/",
+    "Stale response for upstream DNS resolution",
+    "Fix stale DNS responses from upstream resolvers."
+  ],
+  "topic-94": [
+    "/dns/proxy-status/",
+    "Proxy status",
+    "Control whether Cloudflare proxies traffic for DNS records."
+  ],
+  "topic-95": [
+    "/dns/proxy-status/use-cases/",
+    "Use cases",
+    "Common scenarios for proxied and DNS-only records."
+  ],
+  "topic-96": [
+    "/dns/proxy-status/limitations/",
+    "Proxying limitations",
+    "Limitations when proxying DNS records through Cloudflare."
+  ],
+  "topic-97": [
+    "/dns/proxy-status/enforce-dns-only/",
+    "Enforce DNS-only",
+    "Bypass Cloudflare's reverse proxy for all zones at once."
+  ],
+  "topic-98": [
+    "/dns/dnssec/multi-signer-dnssec/about/",
+    "About",
+    "How multi-signer DNSSEC works with multiple DNS providers."
+  ],
+  "topic-99": [
+    "/dns/dnssec/multi-signer-dnssec/setup/",
+    "Set up multi-signer DNSSEC",
+    "Configure multi-signer DNSSEC for your zone."
+  ],
+  "topic-100": [
+    "/dns/dnssec/dnssec-states/",
+    "DNSSEC states",
+    "Possible DNSSEC states and their meanings."
+  ],
+  "topic-101": [
+    "/dns/dnssec/dnssec-active-migration/",
+    "Migrate an existing zone with DNSSEC enabled",
+    "Follow this tutorial to migrate an existing DNS zone to Cloudflare without having to disable DNSSEC."
+  ],
+  "topic-102": [
+    "/dns/dnssec/enable-nsec3/",
+    "NSEC3 support",
+    "Learn how to enable NSEC3 support with Cloudflare to meet compliance requirements."
+  ],
+  "topic-103": [
+    "/dns/dnssec/validation-and-key-management/",
+    "Validation and keys",
+    "DNSSEC key types, rotation, and validation behavior."
+  ],
+  "topic-104": [
+    "/dns/dnssec/troubleshooting/",
+    "Troubleshooting",
+    "Learn how to troubleshoot issues with DNSSEC"
+  ],
+  "topic-105": [
+    "/dns/cname-flattening/set-up-cname-flattening/",
+    "Setup",
+    "Configure CNAME flattening for your zone."
+  ],
+  "topic-106": [
+    "/dns/cname-flattening/cname-flattening-diagram/",
+    "Example diagram",
+    "Consider an example use case and the main steps involved in CNAME flattening."
+  ],
+  "topic-107": [
+    "/dns/additional-options/dns-zone-defaults/",
+    "Configure DNS zone defaults",
+    "Set default DNS settings applied to new zones in your account."
+  ],
+  "topic-108": [
+    "/dns/additional-options/analytics/",
+    "Analytics and logs",
+    "View DNS query analytics and configure Logpush for DNS logs."
+  ],
+  "topic-109": [
+    "/dns/additional-options/reverse-zones/",
+    "Reverse zones and PTR records",
+    "Set up reverse DNS zones and PTR records."
+  ],
+  "topic-110": [
+    "/dns/private-origins/set-up-via-cloudflare-wan/",
+    "Set up a private origin via Cloudflare WAN",
+    "Proxy public hostnames to private origins through Cloudflare WAN (IPsec, GRE, or CNI)."
+  ],
+  "topic-111": [
+    "/dns/private-origins/set-up-via-cloudflare-tunnel/",
+    "Set up a private origin via Cloudflare Tunnel",
+    "Proxy public hostnames to private origins through Cloudflare Tunnel."
+  ],
+  "topic-112": [
+    "/dns/private-origins/set-up-via-cloudflare-mesh/",
+    "Set up a private origin via Cloudflare Mesh",
+    "Proxy public hostnames to private origins through Cloudflare Mesh."
+  ],
+  "topic-113": [
+    "/dns/private-origins/private-network-routing/",
+    "Private network routing",
+    "Route DNS record traffic to private origins through tunnels."
+  ],
+  "topic-114": [
+    "/dns/private-origins/troubleshooting/",
+    "Troubleshooting",
+    "Troubleshoot common private network routing and private origin issues."
+  ],
+  "topic-115": [
+    "/dns/internal-dns/get-started/",
+    "Get started",
+    "Set up Internal DNS for private name resolution."
+  ],
+  "topic-116": [
+    "/dns/internal-dns/internal-zones/",
+    "Internal zones",
+    "Explore internal DNS zones in Cloudflare. These zones organize DNS records for resources accessible only within your private network, queried via Cloudflare Gateway."
+  ],
+  "topic-117": [
+    "/dns/internal-dns/internal-zones/setup/",
+    "Manage internal zones",
+    "Understand how to set up and manage internal DNS zones with Cloudflare. Explore configuration conditions, zone creation, and available API endpoints."
+  ],
+  "topic-118": [
+    "/dns/internal-dns/internal-zones/internal-dns-records/",
+    "Manage internal DNS records",
+    "Manage internal DNS records in Cloudflare. Learn about supported DNS record types and CNAME flattening."
+  ],
+  "topic-119": [
+    "/dns/internal-dns/internal-zones/reference-zones/",
+    "Reference zones",
+    "Learn about reference zones. Cloudflare Internal DNS allows zones to reference others for query resolution when no direct record is found."
+  ],
+  "topic-120": [
+    "/dns/internal-dns/dns-views/",
+    "Manage DNS views",
+    "Manage DNS views to return different responses by network."
+  ],
+  "topic-121": [
+    "/dns/internal-dns/connectivity/",
+    "Connect to Gateway resolver",
+    "Connect to the Internal DNS Gateway resolver."
+  ],
+  "topic-122": [
+    "/dns/internal-dns/analytics/",
+    "Analytics and logs",
+    "View analytics and logs for Internal DNS queries."
+  ],
+  "topic-123": [
+    "/dns/dns-firewall/",
+    "DNS Firewall",
+    "Protect and accelerate authoritative nameservers with DNS-level caching and DDoS mitigation."
+  ],
+  "topic-124": [
+    "/dns/dns-firewall/setup/",
+    "Setup",
+    "Set up DNS Firewall to protect upstream nameservers from DDoS attacks and reduce load by caching DNS responses."
+  ],
+  "topic-125": [
+    "/dns/dns-firewall/analytics/",
+    "Analytics and logs",
+    "Access DNS Firewall query analytics and configure Logpush for DNS logs."
+  ],
+  "topic-126": [
+    "/dns/dns-firewall/faq/",
+    "DNS Firewall FAQ",
+    "Find answers to common questions about Cloudflare's DNS Firewall, including cache behavior, EDNS support, and setting PTR records."
+  ],
+  "topic-127": [
+    "/dns/dns-firewall/random-prefix-attacks/",
+    "Random prefix attack mitigation",
+    "Block random prefix DNS queries that target your upstream authoritative nameservers."
+  ],
+  "topic-128": [
+    "/dns/dns-firewall/random-prefix-attacks/about/",
+    "About",
+    "Learn about random prefix attacks. As part of DNS Firewall, Cloudflare can protect your upstream authoritative nameservers from these attacks."
+  ],
+  "topic-129": [
+    "/dns/dns-firewall/random-prefix-attacks/setup/",
+    "Setup",
+    "Enable automatic mitigation of random prefix attacks in the Cloudflare dashboard or via the API."
+  ],
+  "topic-130": [
+    "/dns/reference/analytics-api-properties/",
+    "Analytics API properties",
+    "API properties that you can use in API requests for Cloudflare DNS analytics."
+  ],
+  "topic-131": [
+    "/dns/reference/recommended-third-party-tools/",
+    "Recommended third-party tools",
+    "List of recommended third-party tools for DNS testing and troubleshooting."
+  ],
+  "topic-132": [
+    "/learning-paths/dns-best-practices/concepts/",
+    "Migrate DNS from BIND ↗︎",
+    "This link points outside the DNS overview. The source address is shown for reference. This simulation stays offline."
+  ],
+  "topic-133": [
+    "/dns/reference/domain-connect/",
+    "Domain Connect",
+    "Learn how to onboard your templates to use Domain Connect with Cloudflare as DNS provider."
+  ],
+  "topic-134": [
+    "/dns/troubleshooting/",
+    "Troubleshooting",
+    "Troubleshoot common Cloudflare DNS issues."
+  ],
+  "topic-135": [
+    "/dns/troubleshooting/dns-issues/",
+    "General DNS issues",
+    "Troubleshoot common DNS resolution errors like \"This site can't be reached\", err_name_not_resolved, and Error 1001 when using Cloudflare."
+  ],
+  "topic-136": [
+    "/dns/troubleshooting/dns-probe-finished-nxdomain/",
+    "DNS_PROBE_FINISHED_NXDOMAIN",
+    "Learn how to fix the DNS_PROBE_FINISHED_NXDOMAIN browser error, which indicates the domain does not exist."
+  ],
+  "topic-137": [
+    "/dns/troubleshooting/dns-probe-possible/",
+    "DNS_PROBE_POSSIBLE",
+    "Learn how to fix the DNS_PROBE_POSSIBLE browser error when using Cloudflare DNS."
+  ],
+  "topic-138": [
+    "/dns/troubleshooting/email-issues/",
+    "Email issues",
+    "Resolve email delivery issues related to DNS configuration."
+  ],
+  "topic-139": [
+    "/dns/troubleshooting/dns-debug-endpoints/",
+    "Available debug endpoints",
+    "Use dig commands against Cloudflare nameservers to find your public IP, connected data center, DNS software version, and more."
+  ],
+  "topic-140": [
+    "/dns/faq/",
+    "FAQ",
+    "Find answers to common questions about Cloudflare's authoritative DNS."
+  ],
+  "topic-141": [
+    "/dns/changelog/",
+    "Changelog",
+    "Track the latest updates and changes to Cloudflare DNS features."
+  ],
+  "topic-142": [
+    "/dns/glossary/",
+    "Glossary",
+    "Definitions for terms used across Cloudflare DNS documentation."
+  ],
+  "topic-143": [
+    "https://github.com/cloudflare/skills",
+    "Cloudflare Skills ↗︎",
+    "This link points outside the DNS overview. The source address is shown for reference. This simulation stays offline."
+  ],
+  "topic-144": [
+    "https://github.com/cloudflare/mcp",
+    "Code Mode MCP Server ↗︎",
+    "This link points outside the DNS overview. The source address is shown for reference. This simulation stays offline."
+  ],
+  "topic-145": [
+    "https://github.com/cloudflare/mcp-server-cloudflare",
+    "Domain-specific MCP Servers ↗︎MCP",
+    "This link points outside the DNS overview. The source address is shown for reference. This simulation stays offline."
+  ]
+}

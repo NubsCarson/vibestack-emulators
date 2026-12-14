@@ -460,7 +460,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
         discussion:supports("comment"),editable:supports("editArticle")})
       return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 skin--responsive skin-vector",task)
     }
-    const body = dnsDocs({...shared,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
+    const body = dnsDocs({...shared,run,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
     return documentPage(site.title,run,controls + body,site.id,task)
   }
   const saved = all.filter(r => has("save",r.id))

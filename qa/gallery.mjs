@@ -140,6 +140,7 @@ try {
     const state = await action({action:"verify",approved:true})
     await capture(page,url,id,"home",title+" · Home")
     if (id === "gcal") await capture(page,url,id,"embed",title+" · Expanded calendar")
+    if (id === "cloudflare") await capture(page,url+"dns/",id,"docs",title+" · DNS documentation")
     const item = state.results[0]
     const show = (stage,description) => capture(page,url,id,stage,title+" · "+description)
     const found = await action({action:"search",q:item.title})
@@ -190,10 +191,10 @@ try {
   const version = await browser.version()
   const images = records.flatMap(record=>record.frames)
   assert.equal(records.filter(row => ["directory","signin","verify","home","detail"].includes(row.stage)).flatMap(row=>row.frames).length,74)
-  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed"].map(stage =>
+  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","docs"].map(stage =>
     [stage,records.filter(row => row.stage === stage).length]))
-  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:4,confirmation:4,inbox:11,thread:11,compose:11,embed:1})
-  assert.equal(images.length,212)
+  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:4,confirmation:4,inbox:11,thread:11,compose:11,embed:1,docs:1})
+  assert.equal(images.length,214)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
   writeFileSync(resolve(root,"checks.json"),JSON.stringify({version:1,browser:version,synthetic:true,records,problems},null,2)+"\n")
   writeFileSync(resolve(root,"index.html"),render(sites,version))

@@ -219,6 +219,27 @@ test("provider requests and browser forms operate on the same scoped data",async
   expect(await send("/2/tweets",{text:"Project Luna"},201)).toMatchObject({data:{id:"local-0"}})
   expect(await html("x")).toContain("Project Luna")
   expect(await send("/2/tweets/search/recent?query=Luna")).toMatchObject({meta:{result_count:1}})
+  const docs = server.origin+"/sites/cloudflare/dns/"
+  const guest = await fetch(docs+"?run=guest-docs",{redirect:"manual"})
+  expect(guest.status).toBe(303)
+  expect(guest.headers.get("location")).toBe("/sites/cloudflare/?run=guest-docs")
+  expect((await read("cloudflare","guest-docs")).phase).toBe("guest")
+  const guide = await fetch(docs+"?run="+run)
+  expect(guide.status).toBe(200)
+  expect(guide.headers.get("content-security-policy")).toContain("font-src 'self'")
+  const content = await guide.text()
+  expect(content).toContain("Cloudflare DNS")
+  expect(content).not.toMatch(/(?:src|href|action|srcset)="(?:https?:|\/\/|javascript:|data:)|<iframe|<style|\son\w+=/i)
+  expect(content.match(/<script\b/g)).toHaveLength(1)
+  expect(content).toContain('<script src="/controls.js" defer></script>')
+  for (const asset of ["logo.svg","inter.woff2","mono.woff2"]) {
+    const response = await fetch(docs+asset)
+    expect(response.headers.get("content-type")).toBe(asset === "logo.svg" ? "image/svg+xml" : "font/woff2")
+    expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(1500)
+  }
+  for (const unlisted of ["dns.html","topics.json","overview.txt","NOTICE","account"]) {
+    expect((await fetch(docs+unlisted)).status).toBe(404)
+  }
   const dns = "/client/v4/zones/lantern/dns_records"
   const record = {type:"A",name:"app.lantern.test",content:"192.0.2.20"}
   await send(dns,{...record,content:"127.0.0.1"},400)

@@ -151,6 +151,12 @@ async function inspect(page,site,origin) {
     for (const anchor of profiles.controls[id] ?? []) {
       if (anchor.stage !== stage) continue
       const original = await measure(page,anchor.selector,0,anchor.keyboardOnly)
+      if (anchor.renderedLabel) {
+        const text = await page.$eval(anchor.selector,node => node.textContent.trim())
+        assert.equal(text,anchor.label,anchor.slot+" DOM text")
+        compare(row,anchor.slot,original,{...anchor,label:anchor.renderedLabel})
+        continue
+      }
       if (anchor.creatorLabel) {
         assert.equal(id,"tiktok")
         assert.equal(anchor.slot,"follow")
@@ -201,6 +207,21 @@ async function inspect(page,site,origin) {
     row.expandedCalendar = expanded.controls
     await page.click(".calendar-back")
     await page.waitForSelector(".productivity .mast",{visible:true})
+  }
+  if (id === "cloudflare") {
+    const href = await page.$eval('a[aria-label="Cloudflare Docs"]',link => link.href)
+    assert.equal(href,origin+site.path+"dns/"+route)
+    const response = await page.goto(href,{waitUntil:"load"})
+    assert.equal(response.status(),200)
+    await page.evaluate(async () => { await document.fonts.ready })
+    await checks("documentation")
+    const overview = {id,controls:[]}
+    for (const entry of profiles.controls[id].filter(item => item.capture === "cf-public" && item.stage !== "documentation")) {
+      const actual = await measure(page,entry.selector,0)
+      compare(overview,entry.slot,actual,entry)
+    }
+    row.documentation = overview.controls
+    await show()
   }
   const measured = fieldContract(id)
   if (measured) {
@@ -272,8 +293,10 @@ try {
   for (const site of sites) await inspect(page,site,server.origin)
   const controls = report.flatMap(row => row.controls)
   const expanded = report.find(row => row.id === "gcal").expandedCalendar
+  const documentation = report.find(row => row.id === "cloudflare").documentation
   const counts = {sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
     controls:controls.length,archivedNodes:seen.size,
+    documentationChecks:documentation.length,documentationDifferences:documentation.filter(c => c.differences.length > 0).length,
     expandedCalendarChecks:expanded.length,expandedCalendarDifferences:expanded.filter(c => c.differences.length > 0).length,
     pointerTargets:controls.reduce((n,c) => n + (c.actual.interaction?.method === "pointer" ? c.actual.interaction.tested : 0),0),
     keyboardTargets:controls.reduce((n,c) => n + (c.actual.interaction?.method === "keyboard" ? c.actual.interaction.tested : 0),0),
@@ -284,7 +307,8 @@ try {
   assert.deepEqual(errors,[])
   assert.deepEqual(issues,[])
   assert.equal(counts.documentedAdaptations,1)
-  assert.equal(controls.filter(c => c.capture === "cf-public").length,12)
+  assert.equal(controls.filter(c => c.capture === "cf-public").length,107)
+  assert.equal(counts.documentationChecks,12)
   assert.equal(controls.filter(c => c.capture === "wiki-solar").length,99)
   assert.equal(controls.filter(c => c.capture === "fb-public").length,8)
   assert.equal(controls.filter(c => c.capture === "ig-public").length,19)
@@ -298,9 +322,9 @@ try {
   assert.equal(controls.filter(c => c.capture === "home-gmail").length,3)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)
   assert.equal(controls.filter(c => c.capture === "home-craigslist").length,23)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 363)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 458)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 308)
+  assert.ok(controls.filter(c => c.capture).length >= 403)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

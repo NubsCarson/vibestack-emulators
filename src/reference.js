@@ -1,5 +1,5 @@
 // spec/index.md, "Story: Find and select"
-const dnsMenu = document.querySelector("#desktop-sidebar nav")
+const dnsMenu = document.querySelector(".cf-reference #desktop-sidebar nav")
 if (dnsMenu) {
   const filter = dnsMenu.querySelector("input")
   const links = [...dnsMenu.querySelectorAll("li")]
