@@ -6,7 +6,7 @@ function requireThat(value: unknown, reason: string): asserts value {
   if (!value) throw new Error(reason);
 }
 
-const attr = bind("labCommit");
+const attr = bind("participate");
 const profiles = [
   { handle: "maya_ortiz", name: "Maya Ortiz", city: "Brooklyn", role: "Pilot coordinator", text: "Please send the workshop time here. I requested one update." },
   { handle: "morgan_avery", name: "Morgan Avery", city: "Queens", role: "Fleet administrator", text: "How do you measure setup time across a test fleet? Please reply publicly." },

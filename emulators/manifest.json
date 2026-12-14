@@ -769,7 +769,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "apollo",
@@ -831,7 +831,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "social",
@@ -893,7 +893,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "boards",
@@ -955,7 +955,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "community",
@@ -1017,7 +1017,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "mail",
@@ -1079,7 +1079,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "page-reels",
@@ -1141,7 +1141,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "professional",
@@ -1203,7 +1203,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "threads",
@@ -1265,7 +1265,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     },
     {
       "service": "pinterest",
@@ -1327,7 +1327,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d6ad209f52a63614ae99299c4407dcc77eab07b5c30190007cc2fc6392f7edb0"
+      "contractHash": "b7bffe2d68dd3727e84c1298bd61a5c2d52fd31ff9bbe0cce893e336fb9d07ed"
     }
   ]
 }

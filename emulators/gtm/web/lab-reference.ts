@@ -22,7 +22,7 @@ const product = S.Struct({
 });
 const decode = S.decodeUnknownSync(S.Struct({ date: text, inputs: S.Record(text, sha), products: S.Record(key, product) }));
 const hash = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
-const bind = `data-story="${html(labStory)}" data-quint="labCommit"`;
+const bind = `data-story="${html(labStory)}" data-quint="participate"`;
 const portrait = "(max-width:700px) and (orientation:portrait),(max-aspect-ratio:4/5)";
 
 export function referenceCapture(data: unknown, scenes: URL) {

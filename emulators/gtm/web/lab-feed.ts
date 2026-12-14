@@ -1,7 +1,7 @@
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory, type Article, type Entry, type Site } from "./lab-catalog.ts";
 
-const binding = `data-story="${html(labStory)}" data-quint="labCommit"`;
+const binding = `data-story="${html(labStory)}" data-quint="participate"`;
 export function selected(entries: Entry[], target: string, kind: "like" | "save") {
   return entries.find(row => row.packet.kind === kind && row.packet.target === target &&
     row.result.state === "confirmed")?.packet.body === (kind === "like" ? "Like" : "Save");

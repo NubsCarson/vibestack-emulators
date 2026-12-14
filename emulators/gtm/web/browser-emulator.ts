@@ -30,7 +30,7 @@ function newState() {
 
 type State = ReturnType<typeof newState>;
 const demoScope = digest(["demo", "operator"]);
-const bind = `data-story="${html(story)}" data-quint="rehearse"`;
+const bind = `data-story="${html(story)}" data-quint="participate"`;
 const page = (res: ServerResponse, status: number, content: string) => {
   sendHtml(res, status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Channel rehearsal</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"><style>

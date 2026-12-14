@@ -62,7 +62,7 @@ export function workspaceExamples(site: Site): Article[] {
   return records;
 }
 
-const binding = `data-story="${html(labStory)}" data-quint="labCommit"`;
+const binding = `data-story="${html(labStory)}" data-quint="participate"`;
 export function mailFolder(site: Site, bucket: "inbox" | "sent" | "drafts", entries: Entry[]) {
   const root = "/" + site.id + "/";
   const outgoing = bucket !== "inbox";
