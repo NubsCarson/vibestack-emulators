@@ -50,7 +50,7 @@ export function chatPrompt(messages: unknown): string {
   return messageText(last?.content);
 }
 
-function parseJson(text: string): unknown {
+export function parseJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {
@@ -622,10 +622,7 @@ function buildDriverFields(driver: (typeof RIDE_DRIVER_ROSTER)[number]) {
 
 const LOOPBACK_HOSTNAMES = ["127.0.0.1", "localhost", "[::1]"];
 
-export function isLoopbackHost(req: ParsedRequest, res: ServerResponse): boolean {
-  const port = String(res.socket?.localPort ?? "");
-  return LOOPBACK_HOSTNAMES.some((name) => req.headers.host === `${name}:${port}`);
-}
+export const isLoopbackHost = (req: ParsedRequest, res: ServerResponse) => isLoopbackAuthority(req.headers.host, res.socket?.localPort);
 
 export function loopbackUrl(raw: unknown): URL | undefined {
   if (typeof raw !== "string" || !URL.canParse(raw)) return undefined;
@@ -864,4 +861,50 @@ export function stripWavHeaderToPcm(wavBytes: Buffer, alignEven = false): Buffer
     return payload.subarray(0, payload.byteLength - 1);
   }
   return payload;
+}
+
+export const isLoopbackAuthority = (host: string | undefined, port: number | undefined) =>
+  host !== undefined && port !== undefined && LOOPBACK_HOSTNAMES.some((name) => host === `${name}:${String(port)}`);
+
+export const isLoopbackUrl = (raw: unknown) => loopbackUrl(raw) !== undefined;
+
+export async function readMultipart(req: ParsedRequest): Promise<FormData | undefined> {
+  const type = req.headers["content-type"] ?? "";
+  if (!type.toLowerCase().startsWith("multipart/form-data")) return undefined;
+  return new Response(new Uint8Array(req.rawBytes), { headers: { "content-type": type } }).formData().catch(() => undefined);
+}
+
+export async function deliverLoopback(url: string, body: string, headers: Readonly<Record<string, string>>) {
+  if (!isLoopbackUrl(url)) return { status: 0, text: "", error: "Callback URL is not a loopback address" };
+  try {
+    const response = await fetch(url, { method: "POST", redirect: "manual", headers: { "content-type": "application/json", ...headers }, body });
+    return { status: response.status, text: await response.text(), error: undefined };
+  } catch (cause) {
+    return { status: 0, text: "", error: cause instanceof Error ? cause.message : String(cause) };
+  }
+}
+
+export function handleClockControl(req: ParsedRequest, res: ServerResponse, state: { clockOffsetMs: number }): boolean {
+  if (req.pathname !== "/__control/clock" || req.method !== "POST") return false;
+  const advance = asNumber(asRecord(req.body)?.advance_ms);
+  if (advance === undefined || advance < 0) sendJson(res, 400, { ok: false, error: "advance_ms must be a non-negative number" });
+  else {
+    state.clockOffsetMs += advance;
+    sendJson(res, 200, { ok: true, now: new Date(Date.now() + state.clockOffsetMs).toISOString() });
+  }
+  return true;
+}
+
+export function redactRequestPaths(server: RunningEmulator<unknown>, rewrite: (path: string) => string) {
+  const record = server.requests.record.bind(server.requests);
+  server.requests.record = (req) => record({ ...req, pathname: rewrite(req.pathname) });
+}
+
+export class Refusal {
+  readonly status: number;
+  readonly body: Record<string, unknown>;
+  constructor(status: number, body: Record<string, unknown>) {
+    this.status = status;
+    this.body = body;
+  }
 }

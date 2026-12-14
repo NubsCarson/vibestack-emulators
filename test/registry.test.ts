@@ -110,12 +110,15 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       jev:["TYPESAFE_API_BASE_URL"],
       "google-places":["GOOGLE_PLACES_API_URL"],"connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
       google:["VITE_GOOGLE_API_BASE_URL"],grocery:["INSTACART_BASE_URL"],
-      "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"]
+      "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],reddit:["REDDIT_URL"]
     })
+    expect(launch.baseUrlPaths.discord).toEqual({DISCORD_API_URL:"/api"})
+    expect(launch.baseUrlPaths.telegram).toEqual({TELEGRAM_BOT_API_URL:"/bot",TELEGRAM_FILE_API_URL:"/file/bot"})
+    expect(registry).toContain("node emulators/providers.ts reddit --json")
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(50)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(53)
     expect(launch.services.find(row => row.service === "slack")?.baseUrlEnv).toBe("SLACK_BASE_URL")
     expect(launch.baseUrlPaths.slack).toEqual({SLACK_API_URL:"/api/"})
     expect(launch.baseUrlPaths["cloudflare-ai"]).toEqual({CLOUDFLARE_API_BASE_URL:"/client/v4"})

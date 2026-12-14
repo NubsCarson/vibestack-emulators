@@ -48,6 +48,9 @@ const fixtures: Record<string,string[]> = {
   "google-places":["POST /v1/places:searchText","textQuery: plumber","GET /v1/places/{id}","X-Goog-Api-Key: demo-only","X-Goog-FieldMask: places.id","X-Goog-FieldMask: id,displayName,rating"],
   github:["POST /__control/seed"],
   anthropic:["POST /v1/messages","GET /v1/models","x-api-key: sim-anthropic-api-key","anthropic-version: 2023-06-01"],
+  discord:["GET /api/v10/gateway/bot","POST /api/v10/channels/{id}/messages","POST /__control/message","POST /__control/interaction"],
+  telegram:["POST /bot{token}/sendMessage","POST /bot{token}/getUpdates","POST /__control/message","POST /__control/callback_query"],
+  reddit:["POST /api/v1/access_token","GET /r/{sub}/new.json","POST /api/submit","POST /__control/message"],
   slack:["Authorization: Bearer demo-only","GET /api/users.conversations","GET /api/conversations.history?channel=C01GENERAL"]
 }
 const gateways = ["POST /__control/reply","GET /__control/calls"]

@@ -28,6 +28,9 @@ import { createStripeEmulator } from "./services/stripe.ts"
 import { createPlaidEmulator } from "./services/plaid.ts"
 import { createCheckbookEmulator } from "./services/checkbook.ts"
 import { createTremendousEmulator } from "./services/tremendous.ts"
+import { createDiscordEmulator } from "./services/discord.ts"
+import { createTelegramEmulator } from "./services/telegram.ts"
+import { createRedditEmulator } from "./services/reddit.ts"
 
 export const providers = {
   ...dataProviders,
@@ -60,7 +63,10 @@ export const providers = {
   stripe: createStripeEmulator,
   plaid: createPlaidEmulator,
   checkbook: createCheckbookEmulator,
-  tremendous: createTremendousEmulator
+  tremendous: createTremendousEmulator,
+  discord: createDiscordEmulator,
+  telegram: createTelegramEmulator,
+  reddit: createRedditEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

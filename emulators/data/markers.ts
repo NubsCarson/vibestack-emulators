@@ -57,6 +57,13 @@ export const markers: readonly Marker[] = [
   { service: "plaid", route: /^POST \//, name: "plaid-secret", values: ["sim-plaid-sandbox-secret"] },
   { service: "checkbook", route: /^(?:GET|POST|DELETE) \/v3\//, name: "authorization", values: ["sim-checkbook-key:sim-checkbook-secret"] },
   bearer("tremendous", /^(?:GET|POST) \/api\/v2\//, "TEST_sim-tremendous-api-key"),
+  { service: "discord", route: /^(?:GET|POST|PUT|PATCH|DELETE) \/api\/v(?:9|10)\//, name: "authorization",
+    values: ["Bot MTEwMDAwMDAwMDAwMDAwMDAwMQ.GsimDc.sim-discord-bot-token-000000000000000000"] },
+  { service: "telegram", route: /^(?:GET|POST) \/(?:file\/)?bot\/$/, name: "bot<token>", values: ["7000000001:AAEsimTelegramBotToken-Example12345"] },
+  { service: "reddit", route: /^POST \/api\/v1\/access_token$/, name: "authorization",
+    values: ["sim-reddit-script-id:sim-reddit-script-secret", "sim-reddit-installed-id:"].map(pair => "Basic " + Buffer.from(pair).toString("base64")) },
+  { service: "reddit", route: /^POST \/api\/v1\/access_token$/, name: "?username", values: ["sim_reader"] },
+  { service: "reddit", route: /^POST \/api\/v1\/access_token$/, name: "?password", values: ["sim-reddit-password"] },
 ]
 
 export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>
