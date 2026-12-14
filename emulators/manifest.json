@@ -351,6 +351,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -410,7 +411,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "apollo",
@@ -451,6 +452,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -510,7 +512,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "social",
@@ -551,6 +553,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -610,7 +613,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider social. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "boards",
@@ -651,6 +654,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -710,7 +714,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "community",
@@ -751,6 +755,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -810,7 +815,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "mail",
@@ -851,6 +856,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -910,7 +916,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "page-reels",
@@ -951,6 +957,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -1010,7 +1017,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "professional",
@@ -1051,6 +1058,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -1110,7 +1118,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "threads",
@@ -1151,6 +1159,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -1210,7 +1219,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     },
     {
       "service": "pinterest",
@@ -1251,6 +1260,7 @@
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
         "emulators/gtm/fixtures/research.ts",
+        "emulators/gtm/fixtures/traffic-failures.json",
         "emulators/gtm/fixtures/traffic.json",
         "emulators/gtm/service.ts",
         "emulators/gtm/web/LICENSE.alpha",
@@ -1310,7 +1320,7 @@
       "notes": "AutoGTM loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6b387bc423b445db75c702987f312867f7c65c6580c295b76256eff6d0cf9716"
+      "contractHash": "f6c3f68741e952f3fab461c624f7801e044296ffad2273e325ad09284d3e7beb"
     }
   ]
 }
