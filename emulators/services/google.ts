@@ -8,6 +8,7 @@ import {
   asString,
   asStringArray,
   bearerToken,
+  createPngFixture,
   escapeHtml,
   ownGet,
   paginateSlice,
@@ -466,11 +467,12 @@ function googleAccounts(state: GoogleEmulatorState): readonly GoogleAccount[] {
   return [{ email: state.email, name: state.name }, ...state.accounts.filter((a) => a.email.toLowerCase() !== state.email.toLowerCase())];
 }
 
-function googleProfile(state: GoogleEmulatorState, email: string) {
+function googleProfile(state: GoogleEmulatorState, email: string, issuer: string) {
   const account = googleAccounts(state).find((a) => a.email.toLowerCase() === email.toLowerCase()) ?? { email, name: state.name };
   const [givenName = "", ...family] = account.name.split(" ");
   const digits = BigInt(`0x${createHash("sha256").update(account.email.toLowerCase()).digest("hex").slice(0, 16)}`).toString().padStart(20, "0");
-  return { sub: `1${digits.slice(0, 20)}`, email: account.email, name: account.name, givenName, familyName: family.join(" ") };
+  const sub = `1${digits.slice(0, 20)}`;
+  return { sub, email: account.email, name: account.name, givenName, familyName: family.join(" "), picture: `${issuer}/a/${sub}=s96-c` };
 }
 
 function basicClientId(header: string | undefined): string | undefined {
@@ -483,7 +485,7 @@ function sendTokens(req: ParsedRequest, res: ServerResponse, state: GoogleEmulat
   const accessToken = randomToken("ya29.emu", 16);
   state.tokens[accessToken] = { email: grant.email, scope: grant.scope, revoked: false };
   const scopes = new Set(grant.scope.split(/\s+/));
-  const profile = googleProfile(state, grant.email);
+  const profile = googleProfile(state, grant.email, issuerOf(req));
   const iat = Math.floor(Date.now() / 1000);
   const idToken = scopes.has("openid")
     ? signJwt({
@@ -494,7 +496,7 @@ function sendTokens(req: ParsedRequest, res: ServerResponse, state: GoogleEmulat
         ...(scopes.has("email") ? { email: profile.email, email_verified: true } : {}),
         at_hash: createHash("sha256").update(accessToken).digest().subarray(0, 16).toString("base64url"),
         ...(grant.nonce ? { nonce: grant.nonce } : {}),
-        ...(scopes.has("profile") ? { name: profile.name, given_name: profile.givenName, family_name: profile.familyName } : {}),
+        ...(scopes.has("profile") ? { name: profile.name, picture: profile.picture, given_name: profile.givenName, family_name: profile.familyName } : {}),
         iat,
         exp: iat + 3600,
       })
@@ -641,10 +643,25 @@ function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state: Googl
       id_token_signing_alg_values_supported: ["RS256"],
       scopes_supported: ["openid", "email", "profile"],
       token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"],
-      claims_supported: ["aud", "email", "email_verified", "exp", "family_name", "given_name", "iat", "iss", "name", "sub"],
+      claims_supported: ["aud", "email", "email_verified", "exp", "family_name", "given_name", "iat", "iss", "name", "picture", "sub"],
       code_challenge_methods_supported: ["plain", "S256"],
       grant_types_supported: ["authorization_code", "refresh_token"],
     });
+    return true;
+  }
+
+  const avatar = req.method === "GET" ? /^\/a\/(\d{21})(?:=[\w-]+)?$/.exec(req.pathname)?.[1] : undefined;
+  if (avatar) {
+    const issuer = issuerOf(req);
+    const known = googleAccounts(state).some((a) => googleProfile(state, a.email, issuer).sub === avatar);
+    if (!known) {
+      sendJson(res, 404, NOT_FOUND);
+      return true;
+    }
+    const [r = 0, g = 0, b = 0] = createHash("sha256").update(avatar).digest();
+    const png = createPngFixture({ width: 96, height: 96, rgba: [r, g, b, 255] });
+    res.writeHead(200, { "content-type": "image/png", "content-length": String(png.byteLength), "cache-control": "public, max-age=86400" });
+    res.end(png);
     return true;
   }
 
@@ -656,8 +673,8 @@ function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state: Googl
   if (req.method === "GET" && req.pathname === "/oauth2/v2/userinfo") {
     const record = requireGoogleBearer(req, res, state);
     if (!record) return true;
-    const profile = googleProfile(state, record.email);
-    sendJson(res, 200, { id: profile.sub, email: profile.email, verified_email: true, name: profile.name, given_name: profile.givenName, family_name: profile.familyName });
+    const profile = googleProfile(state, record.email, issuerOf(req));
+    sendJson(res, 200, { id: profile.sub, email: profile.email, verified_email: true, name: profile.name, given_name: profile.givenName, family_name: profile.familyName, picture: profile.picture });
     return true;
   }
 
@@ -668,8 +685,8 @@ function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state: Googl
       sendJson(res, 401, { error: "invalid_token" });
       return true;
     }
-    const profile = googleProfile(state, record?.email ?? state.email);
-    sendJson(res, 200, { sub: profile.sub, email: profile.email, email_verified: true, name: profile.name, given_name: profile.givenName, family_name: profile.familyName });
+    const profile = googleProfile(state, record?.email ?? state.email, issuerOf(req));
+    sendJson(res, 200, { sub: profile.sub, name: profile.name, given_name: profile.givenName, family_name: profile.familyName, picture: profile.picture, email: profile.email, email_verified: true });
     return true;
   }
 

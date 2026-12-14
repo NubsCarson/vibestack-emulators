@@ -173,11 +173,17 @@ test("Google sign-in issues verifiable ID tokens, honours consent and scopes ref
     expect(issued).toMatchObject({token_type:"Bearer",scope:request.scope,refresh_token:expect.any(String)})
     const now = Date.now() / 1000
     expect(claimsOf(issued.id_token)).toMatchObject({iss:google.origin,aud:request.client_id,email:"avery@example.test",
-      email_verified:true,name:"Avery Stone",nonce:"n-1",sub:expect.stringMatching(/^\d{21}$/),
+      email_verified:true,name:"Avery Stone",nonce:"n-1",sub:expect.stringMatching(/^\d{21}$/),picture:expect.stringMatching(/^http:\/\/.+\/a\/\d{21}=s96-c$/),
       iat:expect.toSatisfy((t:number) => Math.abs(t - now) < 60),exp:expect.toSatisfy((t:number) => t > now)})
     const userinfo = await call("/oauth2/v2/userinfo",{headers:{authorization:"Bearer " + issued.access_token}})
-    expect(await userinfo.json()).toEqual({id:claimsOf(issued.id_token).sub,email:"avery@example.test",verified_email:true,
-      name:"Avery Stone",given_name:"Avery",family_name:"Stone"})
+    const { sub, picture } = claimsOf(issued.id_token)
+    expect(await userinfo.json()).toEqual({id:sub,email:"avery@example.test",verified_email:true,
+      name:"Avery Stone",given_name:"Avery",family_name:"Stone",picture})
+    const avatar = await fetch(picture)
+    expect(avatar.status).toBe(200)
+    expect(avatar.headers.get("content-type")).toBe("image/png")
+    expect([...new Uint8Array(await avatar.arrayBuffer()).subarray(0,4)]).toEqual([0x89,0x50,0x4e,0x47])
+    expect((await fetch(picture.replace(sub,"1".repeat(21)))).status).toBe(404)
     expect((await call("/oauth2/v2/userinfo")).status).toBe(401)
     const refreshed = await (await form("/token",{grant_type:"refresh_token",refresh_token:issued.refresh_token,client_id:request.client_id})).json()
     expect(refreshed).toMatchObject({scope:request.scope,access_token:expect.stringMatching(/^ya29\./)})
@@ -212,8 +218,8 @@ test("Gmail search understands dates, OR and grouping, and history expires past 
       ...(data ? {body:JSON.stringify(data)} : {})})
     expect((await call("/__control/reset",{clearMessages:true})).status).toBe(200)
     const day = 86400000
-    const inject = async (subject:string, age:number, labels = ["INBOX","UNREAD"]) =>
-      (await (await call("/__control/inject",{from:"maya@example.test",subject,text:subject,receivedAt:Date.now() - age * day,labels})).json()).id
+    const inject = async (subject:string, age:number, labels = ["INBOX","UNREAD"], from = "maya@example.test", to = "me@example.test") =>
+      (await (await call("/__control/inject",{from,to,subject,text:subject,receivedAt:Date.now() - age * day,labels})).json()).id
     const recent = await inject("aurora",2)
     const read = await inject("comet",3,["INBOX"])
     const old = await inject("eclipse",60)
@@ -233,6 +239,15 @@ test("Gmail search understands dates, OR and grouping, and history expires past 
     expect(await search("is:unread (subject:comet OR subject:eclipse)")).toEqual([old])
     expect(await search("subject:aurora subject:comet")).toEqual([])
     expect(await search("newer_than:soon")).toEqual([])
+    const plans = await inject("dinner plans",20,["INBOX"],"carol@example.test","alice@example.test")
+    const movie = await inject("dinner movie night",20,["INBOX"],"dave@example.test","carol@example.test")
+    expect(await search("from:(alice@example.test OR dave@example.test)")).toEqual([movie])
+    expect(await search("from:(alice@example.test OR erin@example.test)")).toEqual([])
+    expect(await search("from:{carol@example.test dave@example.test}")).toEqual([plans,movie].sort())
+    expect(await search("subject:(dinner movie)")).toEqual([movie])
+    expect(await search("subject:(movie plans)")).toEqual([])
+    expect(await search("subject:dinner -subject:(dinner movie)")).toEqual([plans])
+    expect(await search("from:")).toEqual([])
     const history = (start:string) => call("/gmail/v1/users/me/history?startHistoryId=" + start)
     const { historyId } = await (await call("/gmail/v1/users/me/profile")).json()
     expect((await history(historyId)).status).toBe(200)

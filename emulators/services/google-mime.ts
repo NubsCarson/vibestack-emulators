@@ -428,16 +428,24 @@ type GmailPredicate = (msg: GoogleEmailMessage) => boolean;
 
 function parseGmailQuery(tokens: readonly string[]): GmailPredicate {
   let i = 0;
-  const term = (token: string): GmailPredicate => {
+  const term = (token: string, prefix: string): GmailPredicate => {
     if (token === "-" && i < tokens.length) {
-      const inner = term(tokens[i++] ?? "");
+      const inner = term(tokens[i++] ?? "", prefix);
       return (msg) => !inner(msg);
     }
-    if (token === "(") return sequence(")", false);
-    if (token === "{") return sequence("}", true);
-    return (msg) => matchesSingleToken(msg, token);
+    if (token === "(") return sequence(")", false, prefix);
+    if (token === "{") return sequence("}", true, prefix);
+    const operator = /^(-?)([a-z_]+:)$/i.exec(token);
+    const open = tokens[i];
+    if (operator && prefix === "" && (open === "(" || open === "{")) {
+      i += 1;
+      const group = sequence(open === "(" ? ")" : "}", open === "{", operator[2] ?? "");
+      return operator[1] ? (msg) => !group(msg) : group;
+    }
+    const leaf = token.startsWith("-") && token.length > 1 ? `-${prefix}${token.slice(1)}` : `${prefix}${token}`;
+    return (msg) => matchesSingleToken(msg, leaf);
   };
-  const sequence = (close: string | undefined, any: boolean): GmailPredicate => {
+  const sequence = (close: string | undefined, any: boolean, prefix: string): GmailPredicate => {
     const terms: GmailPredicate[] = [];
     let alternative = false;
     while (i < tokens.length && tokens[i] !== close) {
@@ -446,7 +454,7 @@ function parseGmailQuery(tokens: readonly string[]): GmailPredicate {
         alternative = true;
         continue;
       }
-      const next = term(token);
+      const next = term(token, prefix);
       const previous = alternative ? terms.pop() : undefined;
       terms.push(previous ? (msg) => previous(msg) || next(msg) : next);
       alternative = false;
@@ -454,7 +462,7 @@ function parseGmailQuery(tokens: readonly string[]): GmailPredicate {
     i += 1;
     return any ? (msg) => terms.some((t) => t(msg)) : (msg) => terms.every((t) => t(msg));
   };
-  return sequence(undefined, false);
+  return sequence(undefined, false, "");
 }
 
 function gmailTimeBound(token: string): ((ms: number) => boolean) | undefined {
@@ -494,6 +502,8 @@ function matchesSingleToken(msg: GoogleEmailMessage, token: string): boolean {
   let matched: boolean;
   if (bound) {
     matched = bound(Number(msg.internalDate));
+  } else if (/^[a-z_]+:$/.test(lower)) {
+    matched = false;
   } else if (lower.startsWith("in:")) {
     const target = lower.slice(3);
     if (target === "anywhere") {
