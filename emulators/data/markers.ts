@@ -6,7 +6,11 @@ const bearer = (service: string, route: RegExp, token: string): Marker =>
 export const twilioAccount = {
   sid: "AC5ea1c0de5ea1c0de5ea1c0de5ea1c0de", authToken: "sim-twilio-auth-token",
   apiKey: "SK5ea1c0de5ea1c0de5ea1c0de5ea1c0de", apiSecret: "sim-twilio-api-key-secret"
-} as const
+} as const,
+export const awsKeys = [["AKIASIMULATEDKEY0001", "sim-aws-secret-access-key"]] as const
+export const awsSecret = (accessKeyId: string) => awsKeys.find(([id]) => id === accessKeyId)?.[1]
+export const turnstileSecrets = ["1x0000000000000000000000000000000AA", "2x0000000000000000000000000000000AA", "3x0000000000000000000000000000000AA", "0x4AAAAAAAsimTurnstileSecretKey"]
+export const turnstileSitekeys = ["1x00000000000000000000AA", "2x00000000000000000000AB", "1x00000000000000000000BB", "2x00000000000000000000BB", "3x00000000000000000000FF", "0x4AAAAAAAsimTurnstileSite"]
 
 export const markers: readonly Marker[] = [
   { service: "discovery", route: /^(?:POST \/(?:google\/places|venues\/google)\/v1\/places:(?:searchNearby|searchText)|GET \/(?:google\/places|venues\/google)\/v1\/places\/[\w-]+)$/,
@@ -64,7 +68,22 @@ export const markers: readonly Marker[] = [
     values: ["sim-reddit-script-id:sim-reddit-script-secret", "sim-reddit-installed-id:"].map(pair => "Basic " + Buffer.from(pair).toString("base64")) },
   { service: "reddit", route: /^POST \/api\/v1\/access_token$/, name: "?username", values: ["sim_reader"] },
   { service: "reddit", route: /^POST \/api\/v1\/access_token$/, name: "?password", values: ["sim-reddit-password"] },
+  bearer("cloudflare", /^(?:GET|POST|PUT|PATCH|DELETE) \/client\/v4\//, "sim-cloudflare-api-token"),
+  { service: "turnstile", route: /^POST \/turnstile\/v0\/siteverify$/, name: "secret", values: turnstileSecrets },
+  { service: "turnstile", route: /^GET \/turnstile\/v0\/api\.js$/, name: "sitekey", values: turnstileSitekeys },
+  ...["s3", "kms"].flatMap(service => [0, 1].map(index => ({ service, route: /^(?:GET|HEAD|PUT|POST|DELETE) \//,
+    name: index ? "aws_secret_access_key" : "aws_access_key_id", values: awsKeys.map(pair => pair[index] ?? "") }))),
+  { service: "apns", route: /^POST \/3\/device\/[^/]+$/, name: "kid", values: ["SIMKEY0001"] },
+  { service: "apns", route: /^POST \/3\/device\/[^/]+$/, name: "iss", values: ["SIMTEAM001"] },
+  ...[["client_id", "sim-fcm-client-id.apps.googleusercontent.com"], ["client_secret", "sim-fcm-client-secret"], ["refresh_token", "sim-fcm-refresh-token"]]
+    .map(([name, value]) => ({ service: "fcm", route: /^POST \/token$/, name: name ?? "", values: [value ?? ""] })),
+  { service: "livekit", route: /^POST \/twirp\//, name: "api_key", values: ["APIsimLiveKitKey"] },
+  { service: "livekit", route: /^POST \/twirp\//, name: "api_secret", values: ["sim-livekit-api-secret"] },
+  bearer("daily", /^(?:GET|POST|DELETE) \/v1\//, "sim-daily-api-key"),
 ]
+
+export const markerValue = (service: string, name: string, index = 0) =>
+  markers.find(marker => marker.service === service && marker.name === name)?.values[index]
 
 export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>
   typeof value === "string" &&

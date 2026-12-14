@@ -13,6 +13,7 @@ import { sendgridPublicKey } from "./services/sendgrid.ts"
 import { graphClients, graphTenantId } from "./services/microsoft-graph.ts"
 import { autoconfigServers } from "./services/mail-autoconfig.ts"
 import { DISCORD_VERIFY_KEY } from "./services/discord.ts"
+import { CLOUDFLARE_ACCOUNT_ID } from "./services/cloudflare.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
@@ -46,6 +47,17 @@ const payments = [
   ["plaid","PLAID_BASE_URL",4381,"Plaid sandbox: POST /link/token/create, /sandbox/public_token/create (institutions ins_109508 to ins_109512), /item/public_token/exchange, /item/get, /item/remove, /accounts/get, /auth/get, /identity/get, /transactions/sync and /sandbox/transactions/create. Set the client basePath to PLAID_BASE_URL and send client_id and secret in the JSON body or as PLAID-CLIENT-ID and PLAID-SECRET headers."],
   ["checkbook","CHECKBOOK_BASE_URL",4382,"Checkbook digital checks: POST /v3/check/digital, GET /v3/check (page, per_page, status), GET and DELETE /v3/check/{id} with Authorization: KEY:SECRET. POST /__control/checks/{id} with status IN_PROCESS, PAID, EXPIRED, FAILED or REFUNDED moves a check on."],
   ["tremendous","TREMENDOUS_BASE_URL",4383,"Tremendous rewards: GET /api/v2/products, GET /api/v2/funding_sources, POST and GET /api/v2/orders (reward or rewards; a repeated external_id returns the first order with 201), GET /api/v2/rewards/{id}, POST and GET /api/v2/webhooks with a loopback url, and POST /api/v2/webhooks/{id}/simulate. Webhooks carry Tremendous-Webhook-Signature: sha256=HMAC-SHA256 of the body keyed by the webhook private_key."]
+]
+const infra = [
+  ["cloudflare","CLOUDFLARE_ORIGIN",["cloudflare"],"Cloudflare API v4 at CLOUDFLARE_BASE_URL (origin + /client/v4) with the success, errors, messages, result and result_info envelope: GET /user/tokens/verify, /accounts, /zones and /zones/{id}; DNS records list/create/get/put/patch/delete under /zones/{id}/dns_records; Hyperdrive configs list/create/get/put/patch/delete under /accounts/{account}/hyperdrive/configs; Workers custom domains list, attach (PUT) and get/detach under /accounts/{account}/workers/domains. Account " + CLOUDFLARE_ACCOUNT_ID + " with zones example.com and example.org. The origin is also the Access team domain: GET /cdn-cgi/access/certs serves the RS256 JWKS, POST /__control/access/token with email and aud issues an Access JWT for the Cf-Access-Jwt-Assertion header or CF_Authorization cookie, and GET /cdn-cgi/access/get-identity reads it."],
+  ["turnstile","TURNSTILE_BASE_URL",["turnstile"],"POST /turnstile/v0/siteverify (form or JSON secret, response, remoteip, idempotency_key) and the GET /turnstile/v0/api.js widget (implicit .cf-turnstile or turnstile.render; add ?run=NAME to keep tokens in a namespace). Test secrets 1x...AA pass, 2x...AA fail and 3x...AA answer timeout-or-duplicate; test sitekeys yield XXXX.DUMMY.TOKEN.XXXX and 2x sitekeys block. Sitekey 0x4AAAAAAAsimTurnstileSite issues single-use tokens, valid for 300 s, that only secret 0x4AAAAAAAsimTurnstileSecretKey accepts."],
+  ["s3","S3_ENDPOINT_URL",["s3"],"S3-compatible storage for AWS S3 and Cloudflare R2 clients, path-style or <bucket>.localhost virtual hosts, any region (auto for R2). SigV4 headers, aws-chunked streaming bodies and presigned URLs. ListBuckets, CreateBucket, HeadBucket, DeleteBucket, GetBucketLocation, ListObjects and ListObjectsV2, PutObject (Content-MD5, x-amz-checksum-crc32/sha1/sha256, If-None-Match: *), GetObject and HeadObject (Range, conditionals, response-* overrides), CopyObject, DeleteObject and multipart create/upload part/complete/abort, with S3 XML errors."],
+  ["kms","KMS_ENDPOINT_URL",["kms"],"AWS KMS JSON 1.1: POST / with X-Amz-Target TrentService.CreateKey, DescribeKey, ListKeys, EnableKey, DisableKey, GetPublicKey, Encrypt, Decrypt, GenerateDataKey, GenerateDataKeyWithoutPlaintext, Sign and Verify. SYMMETRIC_DEFAULT, RSA_2048/3072/4096, ECC_NIST_P256/P384/P521 and ECC_SECG_P256K1 keys in account 111122223333, SigV4 with service kms."],
+  ["apns","APNS_BASE_URL",["push"],"APNs provider API over HTTP/1.1: POST /3/device/{token} with apns-topic, apns-push-type, apns-priority, apns-expiration, apns-collapse-id and authorization: bearer <ES256 provider token>. The test signing key is the P-256 key whose private scalar is SHA-256 of sim-apns-auth-key; GET /__control/apns/key returns it as a .p8 PEM. POST /__control/apns/unregister with a token makes later sends answer 410 Unregistered. Deliveries appear in /__control/state."],
+  ["fcm","FCM_BASE_URL",["push"],"FCM HTTP v1: POST /v1/projects/sim-fcm-project/messages:send with an OAuth token from POST /token (a jwt-bearer assertion signed by the service account from GET /__control/service-account, or the refresh_token grant). POST /__control/fcm/unregister with a token makes sends answer UNREGISTERED. Deliveries appear in /__control/state."],
+  ["livekit","LIVEKIT_URL",["livekit"],"LiveKit RoomService over Twirp JSON: POST /twirp/livekit.RoomService/CreateRoom, ListRooms, DeleteRoom, ListParticipants, RemoveParticipant, MutePublishedTrack, UpdateParticipant and SendData with an HS256 access token (iss is the API key; video grants roomCreate, roomList, roomAdmin). POST /__control/join with a roomJoin token and tracks adds a participant. No RTC signalling."],
+  ["daily","DAILY_BASE_URL",["daily"],"Daily REST at DAILY_API_URL (origin + /v1): rooms create, list, get, update and delete, and meeting tokens create and validate (HS256 tokens signed with the API key), with Daily error bodies."],
+  ["google-dns","GOOGLE_DNS_BASE_URL",["google-dns"],"Google Public DNS JSON API: GET /resolve?name=&type= (A, AAAA, CNAME, MX, NS, SOA, SRV, TXT, ANY) from the fixture zone example.test, following CNAMEs; other names are NXDOMAIN (Status 3). POST /__control/records with name, type, data and ttl adds records to the run namespace."]
 ]
 const gtm = [
   ["marketing","MARKETING_BASE_URL",47833],["apollo","APOLLO_BASE_URL",47834],
@@ -127,6 +139,11 @@ const entries = [{
 ].map(([service,baseUrlEnv,port,notes]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,shared].map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...infra.map(([service,baseUrlEnv,modules,notes],index) => ({
+  service,kind:"http",baseUrlEnv,port:4400 + index,healthPath:"/__control/state",
+  startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[...modules,"infra"].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
