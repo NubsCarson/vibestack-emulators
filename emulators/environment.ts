@@ -13,6 +13,7 @@ export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:st
 
 export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>>>> = {
   slack:{ SLACK_API_URL:"/api/" },
+  "cloudflare-ai":{ CLOUDFLARE_API_BASE_URL:"/client/v4" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { asRecord, createCannedMatcher, sendJson, UnmatchedCannedRequestError } from "vibestack/emulate"
 import { createFixtureServer } from "../fixture-server.ts"
 
@@ -84,6 +85,45 @@ function fixture(state: Record<string,unknown>, questions:Record<string,unknown>
   }
 }
 
+const words = (value:unknown):string[] => typeof value === "string" ? value.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2)
+  : Array.isArray(value) || asRecord(value) ? Object.values(value as object).flatMap(words) : []
+
+function labels(criteria:unknown):[string,string][] | undefined {
+  const entries = Array.isArray(criteria) ? criteria.map((label,index) => [String(index),label] as const)
+    : Object.entries(asRecord(criteria) ?? {})
+  const named = entries.filter((entry):entry is [string,string] => typeof entry[1] === "string")
+  return named.length >= 2 && named.length === entries.length ? named : undefined
+}
+
+function ranked(options:[string,string][], said:ReadonlySet<string>, seed:number) {
+  const scores = options.map(([key,label],index) =>
+    words(key+" "+label).filter(w => said.has(w)).length * options.length + (seed + index) % options.length)
+  const winner = scores.indexOf(Math.max(...scores))
+  const confidence = Math.round(55 + seed % 40) / 100
+  const rest = Math.floor((1 - confidence) / (options.length - 1) * 100) / 100
+  const probabilities = Object.fromEntries(options.map(([key],index) => [key,index === winner ? confidence : rest]))
+  return {key:options[winner][0],probabilities,confidence}
+}
+
+export function decisionAnswers(state:Record<string,unknown>, questions:Record<string,unknown>) {
+  const said = new Set(words(state))
+  const answers:Record<string,unknown> = {}
+  for (const [name,raw] of Object.entries(questions)) {
+    const question = asRecord(raw)
+    const seed = createHash("sha256").update(JSON.stringify([state,name,question])).digest().readUInt32LE(0)
+    const options = labels(question?.criteria)
+    if (question?.type === "noul") answers[name] = {type:"noul",noul:Math.round(5 + seed % 91) / 100}
+    else if (question?.type === "choice" && options) {
+      const {key,probabilities,confidence} = ranked(options,said,seed)
+      answers[name] = {type:"choice",choice:key,probabilities,confidence}
+    } else if (question?.type === "score" && options && Array.isArray(question.criteria)) {
+      const {key,probabilities,confidence} = ranked(options,said,seed)
+      answers[name] = {type:"score",score:Number(key),legend:Object.fromEntries(options),probabilities,confidence}
+    } else return undefined
+  }
+  return Object.keys(answers).length ? {answers,usage:{input_tokens:Math.ceil(JSON.stringify([state,questions]).length / 4),output_tokens:0}} : undefined
+}
+
 export function createDecisionServer({port}:{port:number}) {
   return createFixtureServer({
     options:{host:"127.0.0.1",port,maxBodyBytes:16384},
@@ -111,8 +151,8 @@ export function createDecisionServer({port}:{port:number}) {
           (isJev ? !/^jev-(?:2|latest)$/.test(model) : model !== selector) ||
           !validImages(isJev,body,headers["typesafe-danger-zone-images"]))
         return sendJson(res,400,{error:"invalid decision request"})
-      const answer = fixture(state,questions)
-      if (!answer) return sendJson(res,422,{error:"No matching decision fixture"})
+      const answer = fixture(state,questions) ?? decisionAnswers(state,questions)
+      if (!answer) return sendJson(res,400,{error:"invalid decision request"})
       const result = {model,...answer}
       ctx.getState().accepted += 1
       sendJson(res,200,isJev ? result : {success:true,result,errors:[],messages:[]})

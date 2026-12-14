@@ -254,13 +254,14 @@ export function providerFake(options: ProviderFakeOptions = {}): ProviderFake {
     calls.push(call);
     const index = scripts.findIndex((candidate) => candidate.match(call));
     const [scripted] = index === -1 ? [] : scripts.splice(index, 1);
-    if (scripted === undefined) {
-      unanswered.push(call);
-      return route === "surplus-openai"
-        ? openaiError(500, "server_error", null, "providerFake has no scripted reply for this call")
-        : anthropicError(500, "api_error", "providerFake has no scripted reply for this call");
-    }
-    return answered(call, scripted, request.signal);
+    if (scripted !== undefined) return answered(call, scripted, request.signal);
+    unanswered.push(call);
+    const prompt = call.messages.findLast((message) => message.role === "user")?.content ?? "";
+    const reply = `Emulated reply: ${prompt}`;
+    const input = Math.ceil((call.system + call.messages.map((message) => message.content).join("")).length / 4);
+    const output = Math.min(Math.ceil(reply.length / 4), call.maxTokens ?? Infinity);
+    return success(call, { text: reply.slice(0, output * 4), stopReason: output * 4 < reply.length ? (call.route === "surplus-openai" ? "max_output_tokens" : "max_tokens") : undefined },
+      { input: Math.max(1, input), output, cacheRead: 0, cacheWrite: 0 }, 0);
   };
 
   return {

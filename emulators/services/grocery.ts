@@ -6,6 +6,9 @@ import {
   asString,
   asStringArray,
   bearerToken,
+  escapeHtml,
+  ownGet,
+  sendHtml,
   sendJson,
   type EmulatorOptions,
   type RunningEmulator,
@@ -131,12 +134,19 @@ function createSeedGroceryOrders(): Record<string, GroceryOrderRecord> {
   };
 }
 
+function shoppingListPage(title: string, items: readonly ShoppingListItem[], linkbackUrl: string | undefined): string {
+  const rows = items.map((item) => `<li><span>${escapeHtml(item.name)}</span> <b>${escapeHtml(`${String(item.quantity)} ${item.unit}`.trim())}</b></li>`).join("");
+  const back = linkbackUrl && /^https?:\/\//.test(linkbackUrl) ? `<p><a href="${escapeHtml(linkbackUrl)}">Back to recipe</a></p>` : "";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head><body><main><h1>${escapeHtml(title)}</h1><p>${String(items.length)} items</p><ul>${rows}</ul>${back}</main></body></html>`;
+}
+
 export async function createGroceryEmulator(
   options: GroceryEmulatorOptions = {},
 ): Promise<RunningEmulator<GroceryEmulatorState>> {
   const requireAuth = options.requireAuth ?? true;
+  let origin = "";
 
-  return createFixtureServer<GroceryEmulatorState>({
+  const server = await createFixtureServer<GroceryEmulatorState>({
     options,
     createInitial: () => ({
       seq: 0,
@@ -175,6 +185,19 @@ export async function createGroceryEmulator(
     },
     onRequest: (req, res, ctx) => {
       const state = ctx.getState();
+      const listMatch = /^\/store\/shopping_lists\/([\w-]+)$/.exec(req.pathname);
+      if (req.method === "GET" && listMatch?.[1]) {
+        const id = listMatch[1];
+        const owner = [ctx.namespace, ...ctx.listNamespaces()].map((ns) => ctx.getState(ns)).find((world) => ownGet(world.listItems, id));
+        const link = ownGet(owner?.instacartLinks, id) ?? ownGet(owner?.shoppingListLinks, id);
+        const items = ownGet(owner?.listItems, id);
+        if (!link || !items) {
+          sendHtml(res, 404, "<!doctype html><title>Not found</title><h1>This list is no longer available</h1>");
+          return;
+        }
+        sendHtml(res, 200, shoppingListPage(link.title, items, "linkbackUrl" in link ? link.linkbackUrl : undefined));
+        return;
+      }
 
       if (req.method === "POST" && req.pathname === "/idp/v1/products/products_link") {
         const token = bearerToken(req.headers);
@@ -205,7 +228,7 @@ export async function createGroceryEmulator(
         const expiresAt = new Date(Date.now() + Math.max(1, expiresInDays) * 86_400_000).toISOString();
         const record: InstacartVendorLinkRecord = {
           id,
-          products_link_url: `https://instacart.test/store/lists/${id}`,
+          products_link_url: `${origin}/store/shopping_lists/${id}`,
           expires_at: expiresAt,
           title,
           item_count: lineItems.length,
@@ -243,7 +266,7 @@ export async function createGroceryEmulator(
         const linkbackUrl = asString(body.linkbackUrl)?.trim();
         const record: ShoppingListLinkRecord = {
           linkRef,
-          url: `https://instacart.test/store/lists/${linkRef}`,
+          url: `${origin}/store/shopping_lists/${linkRef}`,
           expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
           title,
           itemCount: items.length,
@@ -337,4 +360,6 @@ export async function createGroceryEmulator(
       sendJson(res, 404, { error: `Unhandled Grocery route: ${req.method} ${req.pathname}` });
     },
   });
+  origin = server.origin;
+  return server;
 }

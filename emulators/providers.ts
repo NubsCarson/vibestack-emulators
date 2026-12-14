@@ -11,6 +11,7 @@ import { createCartesiaEmulator } from "./services/cartesia.ts"
 import { createOpenAiEmulator } from "./services/openai.ts"
 import { createCerebrasEmulator } from "./services/cerebras.ts"
 import { createCloudflareAiEmulator } from "./services/cloudflare-ai.ts"
+import { createAnthropicEmulator } from "./services/anthropic.ts"
 
 export const providers = {
   ...dataProviders,
@@ -25,7 +26,8 @@ export const providers = {
   cartesia: createCartesiaEmulator,
   openai: createOpenAiEmulator,
   cerebras: createCerebrasEmulator,
-  "cloudflare-ai": createCloudflareAiEmulator
+  "cloudflare-ai": createCloudflareAiEmulator,
+  anthropic: createAnthropicEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

@@ -22,6 +22,8 @@ export const markers: readonly Marker[] = [
   { service: "cartesia", route: /^(?:GET|POST) \//, name: "x-api-key", values: ["demo-only", "sim-cartesia-api-key"] },
   ...["?api_key", "?access_token"].map(name => ({ service: "cartesia", route: /^GET \/(?:tts|stt(?:\/turns)?)\/websocket$/,
     name, values: ["demo-only", "sim-cartesia-api-key"] })),
+  { service: "anthropic", route: /^(?:GET|POST) \/v1\//, name: "x-api-key", values: ["sim-anthropic-api-key"] },
+  bearer("anthropic", /^(?:GET|POST) \/v1\//, "sim-anthropic-auth-token"),
 ]
 
 export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>

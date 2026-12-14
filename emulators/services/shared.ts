@@ -275,7 +275,7 @@ function wordsOf(text: string): string[] {
   return text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
 }
 
-function requestsTool(name: string, prompt: string): boolean {
+export function requestsTool(name: string, prompt: string): boolean {
   const wanted = wordsOf(name).filter((w) => !GENERIC_WORDS.has(w));
   const said = wordsOf(prompt);
   return wanted.length > 0 && wanted.every((w) => said.some((s) => s.startsWith(w) || (s.length >= 4 && w.startsWith(s))));
@@ -450,12 +450,14 @@ export function readFormOrJson(json: unknown, rawBody: string): Record<string, s
 }
 
 export type RideDispatchStatus =
-  | "dispatched"
-  | "en_route"
-  | "arrived"
+  | "processing"
+  | "accepted"
+  | "arriving"
   | "in_progress"
   | "completed"
-  | "cancelled";
+  | "rider_canceled"
+  | "driver_canceled"
+  | "no_drivers_available";
 
 export interface RideQuoteRecord {
   readonly quoteRef: string;
@@ -588,13 +590,16 @@ export function requireBearerAndList<T>(
   return false;
 }
 
-const RIDE_PROGRESSION: readonly RideDispatchStatus[] = [
-  "dispatched",
-  "en_route",
-  "arrived",
-  "in_progress",
-  "completed",
-];
+const RIDE_PROGRESSION: readonly RideDispatchStatus[] = ["processing", "accepted", "arriving", "in_progress", "completed"];
+const RIDE_STATUSES: readonly RideDispatchStatus[] = [...RIDE_PROGRESSION, "rider_canceled", "driver_canceled", "no_drivers_available"];
+const RIDE_TERMINAL: readonly RideDispatchStatus[] = ["completed", "rider_canceled", "driver_canceled", "no_drivers_available"];
+
+function rideMayBecome(from: RideDispatchStatus, to: RideDispatchStatus): boolean {
+  if (to === "no_drivers_available") return from === "processing";
+  if (to === "driver_canceled") return from === "accepted" || from === "arriving";
+  if (to === "rider_canceled") return from === "processing" || from === "accepted" || from === "arriving";
+  return RIDE_PROGRESSION.indexOf(to) > RIDE_PROGRESSION.indexOf(from);
+}
 
 const RIDE_DRIVER_ROSTER = [
   { driverName: "Marcus Vance", carModel: "Silver Toyota Camry", plate: "OH-GRC-412" },
@@ -656,7 +661,7 @@ export async function createRideDispatchEmulator(
             ...buildDriverFields(driver),
             fareCents: 2450,
             etaMin: 8,
-            status: "en_route",
+            status: "accepted",
             createdAt: new Date(1764000000000).toISOString(),
           },
         },
@@ -681,19 +686,22 @@ export async function createRideDispatchEmulator(
         sendJson(res, 404, { error: "trip_not_found", tripRef });
         return true;
       }
-      if (trip.status === "cancelled" || trip.status === "completed") {
+      if (RIDE_TERMINAL.includes(trip.status)) {
         sendJson(res, 409, { error: "trip_already_terminal", tripRef, status: trip.status });
         return true;
       }
-      const requested = asString(body?.status) as RideDispatchStatus | undefined;
-      if (requested && RIDE_PROGRESSION.includes(requested)) {
-        trip.status = requested;
-      } else {
-        const idx = RIDE_PROGRESSION.indexOf(trip.status);
-        trip.status = RIDE_PROGRESSION[Math.min(idx + 1, RIDE_PROGRESSION.length - 1)] ?? "completed";
+      const requested = body?.status === undefined ? RIDE_PROGRESSION[RIDE_PROGRESSION.indexOf(trip.status) + 1] : asString(body.status);
+      const next = RIDE_STATUSES.find((status) => status === requested);
+      if (!next) {
+        sendJson(res, 400, { error: "invalid_status", tripRef, allowed: RIDE_STATUSES });
+        return true;
       }
-      if (trip.status === "en_route") trip.etaMin = Math.max(1, Math.min(trip.etaMin, 6));
-      else if (trip.status === "arrived" || trip.status === "in_progress" || trip.status === "completed") trip.etaMin = 0;
+      if (!rideMayBecome(trip.status, next)) {
+        sendJson(res, 409, { error: "invalid_status_transition", tripRef, status: trip.status, requested: next });
+        return true;
+      }
+      trip.status = next;
+      trip.etaMin = next === "accepted" ? Math.max(1, Math.min(trip.etaMin, 6)) : 0;
       sendJson(res, 200, trip);
       return true;
     },
@@ -782,7 +790,7 @@ export async function createRideDispatchEmulator(
           ...buildDriverFields(driver),
           fareCents: quote?.fareCents ?? 2450,
           etaMin: Math.max(3, Math.min(pickupTimeMin, 12)),
-          status: "dispatched",
+          status: "processing",
           createdAt: new Date(1764000000000 + state.seq * 1000).toISOString(),
         };
         state.trips[tripRef] = trip;
@@ -798,11 +806,11 @@ export async function createRideDispatchEmulator(
           sendJson(res, 404, { error: "trip_not_found", tripRef });
           return;
         }
-        if (existing.status === "cancelled" || existing.status === "completed") {
+        if (!rideMayBecome(existing.status, "rider_canceled")) {
           sendJson(res, 409, { error: "trip_not_cancellable", tripRef, status: existing.status });
           return;
         }
-        existing.status = "cancelled";
+        existing.status = "rider_canceled";
         existing.etaMin = 0;
         existing.cancelledAt = new Date(1764000000000 + (state.seq + 1) * 1000).toISOString();
         sendJson(res, 200, { trip_id: tripRef, tripRef, cancelled: true, status: existing.status, feeCents: 0 });

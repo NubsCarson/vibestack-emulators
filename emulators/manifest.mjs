@@ -12,7 +12,7 @@ const catalog = [
   ["grocery", "http", "GROCERY_API_URL", ["grocery","seed-data",shared]],
   ["rides", "http", "RIDES_API_URL", [shared]],
   ["google-places", "maps", "GOOGLE_PLACES_BASE_URL", ["google-places"]],
-  ["cloudflare-ai", "llm", "CLOUDFLARE_AI_BASE_URL", ["cloudflare-ai",shared]],
+  ["cloudflare-ai", "llm", "CLOUDFLARE_AI_BASE_URL", ["cloudflare-ai",shared], ["emulators/data/decision/index.ts"]],
   ["cartesia", "voice", "CARTESIA_BASE_URL", ["cartesia",shared,"data/markers"]],
   ["openai", "llm", "OPENAI_BASE_URL", ["openai",shared]],
   ["cerebras", "llm", "CEREBRAS_BASE_URL", ["cerebras",shared]]
@@ -39,9 +39,9 @@ const entries = [{
     ...["LICENSE.web-arena-x","NOTICE"].map(f => "emulators/productivity/" + f),
     ...["portal.mjs","portal.html","portal.css","NOTICE","LICENSE","assets/Wikipedia-logo-v2.png","assets/Wikipedia-logo-v2-2x.png","assets/sprite-e49fbf32.svg","assets/wikipedia-wordmark-en-25.svg","assets/wikipedia-tagline-en-25.svg","assets/enwiki-25.svg","assets/Solar_System_True_Color_EN.png","assets/Solar_System_True_Color_EN-960.png"].map(f => "emulators/wikipedia/" + f),
     "src/music.ts","src/music.css","src/music.js","src/billdesk.ts","src/billdesk.css","src/solar.ts","src/reference.ts","src/reference.css","src/reference.js","src/media.ts",...["solar.webm","sky.webm","eclipse.webm","meteor.webm","aurora.webm","lunar.webm","moon.ogg","summer.ogg","blue.ogg"].map(f => "src/media/" + f),"src/registry.ts","src/guide.ts","research/observations.json","research/public-surfaces.json","research/profiles.json","research/control-paths.json","research/classified-directory.json","src/page.ts","src/tasks.ts","src/buttons.html","src/controls.js","src/conversations.ts","src/conversations.css","src/social.ts","src/social.css","src/social.js","src/suggestions.js","src/styles.css","src/search.css","src/search.ts","src/tools.js",...files("controls"),"src/video.ts","src/video.css","src/video.js","src/market.ts","src/stores.ts","src/market.css","src/ride.js",...files("market"),"src/calendar.ts","src/calendar.css","src/calendar.js","src/productivity.ts","src/productivity.css","src/productivity.js","src/workspace.ts","emulators/projects.json","emulators/upstream.json","emulators/sources.json"]
-}, ...catalog.map(([service,kind,baseUrlEnv,modules],index) => ({
+}, ...catalog.map(([service,kind,baseUrlEnv,modules,extra = []],index) => ({
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
-  files:[...providerFiles,fixtureServer,...modules.map(id => "emulators/" + (id.includes("/") ? id : "services/" + id) + ".ts")],
+  files:[...providerFiles,fixtureServer,...modules.map(id => "emulators/" + (id.includes("/") ? id : "services/" + id) + ".ts"),...extra],
   notes:service === "google-places"
     ? "POST /v1/places:searchText and GET /v1/places/{id} with X-Goog-Api-Key demo-only and an X-Goog-FieldMask. Synthetic places only."
     : ["Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
@@ -50,6 +50,12 @@ const entries = [{
   service:"jev",kind:"llm",baseUrlEnv:"TYPESAFE_BASE_URL",port:4328,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts jev",files:[...providerFiles,fixtureServer,...files("data/decision")],
   notes:"Routing decision fixtures. POST /v1/systemone or the Clef path under /client/v4. Local script only."
+}, {
+  service:"anthropic",kind:"llm",baseUrlEnv:"ANTHROPIC_BASE_URL",port:4342,healthPath:"/__control/state",
+  startCommand:"node emulators/providers.ts anthropic",
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...["anthropic",shared].map(id => "emulators/services/" + id + ".ts")],
+  notes:["Messages API: POST /v1/messages (JSON or SSE), POST /v1/messages/count_tokens, GET /v1/models. Send anthropic-version: 2023-06-01. POST /__control/script queues replies.",
+    ...markerNotes("anthropic").map(marker => "Test credential " + marker + ".")].join(" ")
 }, {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts slack",files:[...providerFiles,fixtureServer,...files("data/slack")],
