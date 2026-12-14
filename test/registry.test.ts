@@ -12,7 +12,7 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(await (await fetch(server.origin + "/?run=sample")).text()).toContain(path)
     const guide = async () => (await fetch(server.origin + path)).text()
     const initial = await guide()
-    expect(initial).toContain(glyph("list","Site and action combinations") + "<b>256</b>")
+    expect(initial).toContain(glyph("list","Site and action combinations") + "<b>258</b>")
     expect(initial).toContain("/references?run=sample")
     expect(initial).toContain("pnpm gallery")
     expect(initial).toContain("dist/gallery/index.html")

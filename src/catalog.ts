@@ -9,8 +9,10 @@ export const surfaces: Record<string,Surface> = JSON.parse(readFileSync(new URL(
 export type Item = { id: string, title: string, author: string, body: string, cents: number, city?: string, category?: string }
 export type Site = {
   id: string, title: string, category: string, heading: string, prompt: string,
-  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, readOnly?: true
+  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, readOnly?: true, jobs?: Item[]
 }
+
+export const headlines: Record<string,string> = { "Maya Chen":"Design lead at Lantern Labs", "Sam Rivera":"Product engineer", "Alex Morgan":"Community builder", "Riley Park":"Product designer" }
 
 const row = (id: string, title: string, author: string, body: string, cents = 0): Item =>
   ({ id, title, author, body, cents })
@@ -64,11 +66,17 @@ export const sites: Site[] = [
     ad("for sale", row("amp", "Practice guitar amp", "Rowan Blake", "East Austin · Twenty watts with a headphone jack. · for sale", 9000), "austin"),
     ad("services", row("tuneup", "Mobile bicycle tune-ups", "Dakota Reyes", "Hyde Park · Services · Repairs at your door on weekends."), "austin")
   ], [row("m1", "City bicycle, 54 cm", "Sam Rivera", "Yes, it is still available. Would Saturday work?"), ...inbox.slice(1)]),
-  site("linkedin", "LinkedIn", "Social", "Professional feed", "Search people and posts", `${social} friend`, [
+  {...site("linkedin", "LinkedIn", "Social", "Professional feed", "Search people and posts", `${social} friend ${order}`, [
     row("lantern", "Hiring a product designer", "Maya Chen", "We are growing the design team at Lantern Labs. The role is remote."),
     row("access", "Accessible charts at work", "Sam Rivera", "We added a table view and keyboard navigation to every dashboard."),
     row("meet", "Coffee with founders", "Alex Morgan", "Join us to discuss building teams across time zones.")
-  ]),
+  ]), jobs:[
+    row("designer", "Product designer", "Lantern Labs", "Harbor City · Remote · Full-time · Shape accessible tools for exploring the night sky. You will work with research and engineering on maps, charts and onboarding."),
+    row("researcher", "UX researcher", "Lantern Labs", "Harbor City · Hybrid · Contract · Plan interviews and usability studies with stargazers, then share what you learn with the design team."),
+    row("engineer", "Frontend engineer", "Harbor Analytics", "Bay Point · Hybrid · Full-time · Build dashboards with table views and keyboard navigation in a small product team."),
+    row("community", "Community manager", "Garden Collective", "Harbor City · On-site · Part-time · Organize volunteer days, welcome new members and run the weekly newsletter."),
+    row("writer", "Technical writer", "Orbit Press", "Bay Point · Remote · Full-time · Write guides and reference pages for an open astronomy data set.")
+  ]},
   site("x", "X / Twitter", "Social", "For you", "Search", social, [
     row("launch", "Lantern is live", "Maya Chen", "The night sky map just shipped. What would you add next? #astronomy"),
     row("market", "Saturday market", "Alex Morgan", "First strawberries of the season spotted on 8th Street."),

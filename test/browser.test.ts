@@ -20,6 +20,7 @@ type State = {
   selected: string, results: { id: string, author: string, title: string, body: string }[], cart: string[], totalCents?: number,
   messages: { id: string, title: string }[], actions: string[], view: string, pending: string,
   receipts: { title: string, description: string, total: number }[]
+  address?: string, jobs?: { id: string, title: string, applied: boolean, path: string }[], people?: { handle: string, name: string, path: string }[]
 }
 const scenarios = [
   ["craigslist","bicycle"], ["linkedin","designer"], ["x","sky"], ["tiktok","sky"],
@@ -85,7 +86,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     const fill = async (name: string, value: string) => {
       await page.locator(`[name="${name}"]:not([type=hidden])`).fill(value)
     }
-    const step = async (name: string, action: string, status = 200) => {
+    const step = async (name: string, action: string, status = 200, at?: string) => {
       const quint = bindings.has(action) ? action : "participate"
       const story = bindings.get(quint)
       const listing = id === "craigslist" && action === "selectItem"
@@ -101,9 +102,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         .toEqual([listing || option ? "A" : message || clip ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",story,quint,action])
       const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), message ? button.press("Enter") : button.click()])
       expect(navigation?.status(), `${name} on ${id}`).toBe(status)
-      expect(page.url()).toBe(root)
       if (status === 200) covered.add(action)
       const current = await state()
+      expect(page.url()).toBe(at ?? (current.address ? server.origin + current.address + "?run=" + run : root))
       expect(current.site).toBe(id)
       expect(current.run).toBe(run)
       steps.push({action,control:name,tag,quint:event!,story:binding!,status:navigation!.status(),phase:current.phase,view:current.view})
@@ -859,6 +860,39 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await open(event!)
       expect((await step("Delete event","deleteEvent")).results.some(r => r.id === event!.id)).toBe(false)
     }
+    // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+    if (id === "linkedin") {
+      const listing = server.origin + "/sites/linkedin/jobs/?run=" + run
+      const address = (path: string) => server.origin + path + "?run=" + run
+      expect((await step("Jobs","search",200,listing)).query).toBe("")
+      expect(await page.$$(".jobs-search__results-list .job-search-card")).toHaveLength(5)
+      await fill("keywords","nomatch7352")
+      expect((await step("Search","search",200,listing)).jobs).toEqual([])
+      expect(await body()).toContain("No matching jobs")
+      await fill("keywords","lantern")
+      const lantern = await step("Search","search",200,listing)
+      expect(lantern.jobs?.map(job => job.id)).toEqual(["designer","researcher"])
+      const opened = await step("Product designer","selectItem")
+      expect(opened).toMatchObject({view:"item",selected:"designer",address:"/sites/linkedin/jobs/view/designer/"})
+      expect(await page.$eval("h1#job-title",el => el.textContent)).toBe("Product designer")
+      expect(await page.$$eval("aside[aria-label='Similar jobs'] h3 button",nodes => nodes.map(el => el.textContent))).toEqual(["UX researcher"])
+      const maya = await step("View Maya Chen profile","profile")
+      expect(maya.address).toBe(maya.people?.find(person => person.name === "Maya Chen")?.path)
+      expect(maya.address).toBe("/sites/linkedin/in/maya-chen/")
+      expect(await page.$eval("h1.top-card-layout__title",el => el.textContent)).toBe("Maya Chen")
+      await page.goto(address("/sites/linkedin/in/sam-rivera/"),{waitUntil:"load"})
+      expect(await state()).toMatchObject({view:"profile",selected:"access"})
+      expect(await page.$eval("h1.top-card-layout__title",el => el.textContent)).toBe("Sam Rivera")
+      const missing = await page.goto(address("/sites/linkedin/in/nobody/"),{waitUntil:"load"})
+      expect(missing?.status()).toBe(404)
+      await page.goto(address("/sites/linkedin/jobs/view/designer/"),{waitUntil:"load"})
+      expect(await state()).toMatchObject({view:"item",selected:"designer",query:"lantern"})
+      await page.locator('input[name="phone"]').fill("call me")
+      expect((await step("Easy Apply","review",400,address("/sites/linkedin/jobs/view/designer/"))).pending).toBe("")
+      expect(await body()).toContain("valid phone number")
+      await page.locator('input[name="phone"]').fill("+1 555 0100")
+      await page.click('.easy-apply input[value="Riley_Park_Portfolio.pdf"]')
+    }
     if (supports("review")) {
       if (id === "instacart") {
         expect((await step("Add to cart","addToCart")).totalCents).toBe(329)
@@ -869,7 +903,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       const flow: Record<string,[string,string,number]> = {
         chase:["Review payment","Schedule payment",6420], instacart:["Check out","Place order",329],
-        taskrabbit:["Review booking","Confirm booking",4200], uber:["Review ride","Request ride",1625]
+        taskrabbit:["Review booking","Confirm booking",4200], uber:["Review ride","Request ride",1625],
+        linkedin:["Easy Apply","Submit application",0]
       }
       const [review,commit,cents] = flow[id]
       const reviewed = await step(review,"review")
@@ -879,9 +914,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(paid.receipts).toHaveLength(1)
       expect(paid.receipts[0].total).toBe(cents)
       expect(paid.cart).toHaveLength(0)
-      expect(await page.$(`.outcome[role=status] .seal[role=img][aria-label="${id === "chase" ? "Scheduled" : "Confirmed"}"]`)).toBeTruthy()
-      expect(await page.$eval(".outcome strong",el => el.textContent)).toBe("$" + (cents / 100).toFixed(2))
+      const sealed = id === "chase" ? "Scheduled" : id === "linkedin" ? "Application submitted" : "Confirmed"
+      expect(await page.$(`.outcome[role=status] .seal[role=img][aria-label="${sealed}"]`)).toBeTruthy()
+      expect(await page.$eval(".outcome strong",el => el.textContent)).toBe(id === "linkedin" ? "Product designer" : "$" + (cents / 100).toFixed(2))
       await verifyTask(true)
+      if (id === "linkedin") {
+        expect(paid.receipts[0]).toEqual({title:"Product designer",description:"Lantern Labs · riley@example.test · +1 555 0100 · Riley_Park_Portfolio.pdf",total:0})
+        await page.reload({waitUntil:"load"})
+        expect((await state()).view).toBe("receipt")
+        const listed = await step("Done","search",200,server.origin + "/sites/linkedin/jobs/?run=" + run)
+        expect(listed.jobs?.filter(job => job.applied).map(job => job.id)).toEqual(["designer"])
+        expect(await page.$('[data-job-id="designer"] .applied[role=img][aria-label="Applied"]')).toBeTruthy()
+        await step("Product designer","selectItem")
+        expect(await page.$(".easy-apply")).toBeNull()
+        expect(await body()).toContain("Applied")
+      }
       if (supports("cancelBooking")) {
         await step("Cancel booking","cancelBooking")
         expect(await page.$('.cancelled .outcome .seal[role=img][aria-label="Booking cancelled"]')).toBeTruthy()

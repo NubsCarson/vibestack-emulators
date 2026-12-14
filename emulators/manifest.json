@@ -101,6 +101,7 @@
         "src/conversations.ts",
         "src/conversations.css",
         "src/social.ts",
+        "src/jobs.ts",
         "src/social.css",
         "src/social.js",
         "src/suggestions.js",
@@ -179,7 +180,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2a94ad4b13a77cf926ade2c27703e524dab7c5236f51e2c56b9d80d76deee8ef"
+      "contractHash": "a7dbbf31a0011ae5d29c8796c7289846504d7def1486bd9d8e1a97d7e168ed35"
     },
     {
       "service": "google",

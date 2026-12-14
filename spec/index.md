@@ -45,9 +45,11 @@ pure def sometimesSignedIn(s: Session): bool = s.phase == Active
 
 > I search a site's own data, open a result or a profile, and go home to the
 > full list. On a classifieds site I switch cities, and each city lists only
-> its own listings. A run can make a site read-only: then I can still sign in,
-> search, open results and read messages, every other action is refused, and
-> the practice task is a search.
+> its own listings. On a professional network I also search job openings,
+> open one, and open a person's profile or a job by its own address. A run
+> can make a site read-only: then I can still sign in, search, open results
+> and read messages, every other action is refused, and the practice task is
+> a search.
 
 ### Search and navigation require an active account and clear any pending review
 
@@ -62,6 +64,21 @@ pure def canProfile(s: Session, refId: str): bool = canSelectItem(s, refId)
 pure def profile(s: Session, refId: str): Session =
   { ...s, selected: refId, view: "profile", pending: "" }
 pure def sometimesSelected(s: Session): bool = s.selected != ""
+```
+
+### An address opens what it names unless it is already open
+
+Opening `/in/{handle}/` opens that person's profile, `/jobs/view/{job}/` that
+job and `/jobs/` the job openings for the current search, as the matching
+navigation would. An address already on screen changes nothing, so reloading
+it keeps an open review. A job stays on screen while it is reviewed and
+after its receipt.
+
+```quint
+pure val jobViews = Set("item", "review", "receipt")
+pure def shows(s: Session, refId: str, view: str): bool =
+  s.phase == Active and s.selected == refId and (if (view == "item") jobViews.contains(s.view) else s.view == view)
+pure def showsList(s: Session): bool = s.phase == Active and s.view == "home"
 ```
 
 ### A read-only site offers only browsing actions
@@ -140,8 +157,10 @@ pure def isListing(city: str, category: str, dollars: int): bool =
 
 ## Story: Review and confirm
 
-> I fill a grocery cart, request a ride, book a task or schedule a bill
-> payment. I see the total before I confirm, and I confirm it once.
+> I fill a grocery cart, request a ride, book a task, schedule a bill
+> payment or apply to a job with my contact details and a resume. I see the
+> total or the application before I confirm, and I confirm it once. A bill
+> is paid and a job applied to only once, and the receipt stays in the run.
 
 ### Cart edits invalidate a previous review
 
@@ -179,4 +198,13 @@ pure def stepConfirmationNeedsReview(before: Session, after: Session): bool =
   (after.view == "receipt" and before.view != "receipt") implies before.pending != ""
 pure def sometimesReceipt(s: Session): bool = s.view == "receipt"
 pure val eval_witness_sometimesReceipt = ("signIn", ("verify", true), ("selectItem", "first"), ("review", "hello", false), "checkout")
+```
+
+### A bill or a job application is committed once
+
+A second review of a scheduled bill or a job already applied to is refused.
+
+```quint
+pure def committed(s: Session, refId: str): bool =
+  s.history.some(e => e.kind == "checkout" and e.target == refId)
 ```

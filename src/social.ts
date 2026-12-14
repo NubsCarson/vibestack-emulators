@@ -1,6 +1,8 @@
-import type { Item, Site } from "./catalog.ts"
+import { headlines, type Item, type Site } from "./catalog.ts"
 import { icon, iconize, tip, withIcon, type IconName } from "./ui.ts"
-import { handle, marked, type Workspace } from "./workspace.ts"
+import { handle, jobOf, jobs, marked, type Workspace } from "./workspace.ts"
+import { shows } from "../gen/index.ts"
+import { jobList, jobsNav, jobsPage } from "./jobs.ts"
 
 type SocialControls = {
   esc(value: string): string
@@ -10,7 +12,8 @@ type SocialControls = {
   thumbnail(row: Item): string
   person(row: Item): string
   area(): string
-  all: Item[], matches: Item[], query: string, search: string, nav: string
+  hidden(name: string, value: string): string
+  all: Item[], matches: Item[], query: string, search: string, nav: string, sub: string
 }
 
 export function avatar(name: string) {
@@ -37,9 +40,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   const saved = all.filter(row => marked(s,row.id,"save"))
   const followed = (row: Item) => marked(s,row.author,"follow")
   const handleOf = (name: string) => "@" + handle(name === "You" ? "Riley Park" : name)
-  const subline = (name: string) => linked
-    ? name === "Maya Chen" ? "Design lead at Lantern Labs" : name === "Alex Morgan" ? "Community builder" : name === "Sam Rivera" ? "Product engineer" : "Product designer"
-    : fb ? "" : esc(handleOf(name))
+  const subline = (name: string) => linked ? headlines[name === "You" ? "Riley Park" : name] ?? "" : fb ? "" : esc(handleOf(name))
   const small = (text: string) => text ? `<small>${text}</small>` : ""
   const iconic = (control: string, label: string, name: IconName, extra = "", filled = false, text = "") =>
     control.replace(">" + esc(label) + "</button>",() =>
@@ -49,7 +50,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   const nav = x ? c.nav
     .replace('<nav aria-label="Workspace">','<nav aria-label="Primary" role="navigation">')
     .replace("<form ",`<a role="link" aria-label="Home" data-testid="AppTabBar_Home_Link" class="css-g5y9jx r-6koalj r-eqz5dr r-16y2uox r-1habvwh r-cnw61z r-13qz1uu r-1ny4l3l r-1loqt21" href="#x-home" data-submit="x-home" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search">${icon("home")}<span>Home</span></a><form hidden id="x-home" `)
-    : c.nav
+    : linked ? c.nav.replace("</form>",() => "</form>" + jobsNav(c)) : c.nav
   const create = !ig ? "" : s.view === "home" ? `<a href="#social-editor"${tip("Create")}>${icon("plus")}<span>Create</span></a>`
     : iconic(form("search","Create",'<input type="hidden" name="q" value="">'),"Create","plus","",false,"<span>Create</span>")
   const search = iconize(ig ? c.search.replace('placeholder="Search people and posts"','placeholder="Search"') : c.search,"Search","search")
@@ -119,7 +120,8 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
 
   function post(row: Item, detail = false) {
     const art = row.id === "launch" && x ? '<img class="art" src="/previews/sky.svg" width="480" height="300" alt="Lantern night sky preview">'
-      : row.id === "lantern" && linked ? '<div class="hiring"><small>Lantern Labs</small><strong>Product designer</strong><span>Remote</span></div>'
+      : row.id === "lantern" && linked ? button("selectItem","Product designer","designer").replace(">Product designer</button>",() =>
+        ' class="hiring"><small>Lantern Labs</small><strong>Product designer</strong><span>Remote</span></button>')
         : c.thumbnail(row)
     const media = ig && art ? `<div class="ig-media-frame">${art}</div>` : fb ? art.replace('class="art"','class="art fb-post-media"') : art
     const title = detail ? `<h2>${esc(row.title)}</h2>` : `<h3>${button("selectItem",row.title,row.id)}</h3>`
@@ -238,7 +240,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       </section><div class="ln-sections"><nav aria-label="Secondary" data-test-id="nav-tabs" class="tabs mt-3 babybear:mt-0.5"><ul class="tabs__list">${sections}</ul></nav>
       ${panel(0,`<section class="core-section-container core-section-container--with-border" data-test-id="about-us"><h2 class="core-section-container__title section-title">About us</h2>
         <p>Our team at Lantern Labs builds accessible tools for exploring the night sky. We work across time zones and share new research, events and open roles here.</p></section>${postList}`)}
-      ${panel(1,job ? post(job) : `<p class="empty">${icon("briefcase")}No jobs</p>`)}
+      ${panel(1,jobList(jobs(site).filter(opening => opening.author === "Lantern Labs"),s,button) + (job ? post(job) : ""))}
       ${panel(2,`<h2>Life at Lantern Labs</h2><p>Weekly coffee meetups and design reviews bring our remote team together.</p>${links}`)}</div></section>
       <section class="right-rail">${side("Affiliated pages",contactRows.slice(0,1))}${side("Similar pages",contactRows.slice(1))}</section></div>`)
   }
@@ -268,6 +270,8 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     return c.area()
   }
 
+  if (linked && (c.sub.startsWith("jobs/") || jobOf(site,s.selected) && shows(s,s.selected,"item")))
+    return jobsPage(site,s,c.sub,{button,form,hidden:c.hidden,contact:row => contact(row),brand,nav})
   if (!x && s.view === "profile" && selected && site.items.some(item => item.id === selected.id)) return publicProfile(selected)
   const contacts = site.items.filter(row => s.view !== "profile" || row.author !== selected?.author)
   const people = ig ? "Suggested for you" : x ? "Who to follow" : linked ? "People you may know" : "Contacts"

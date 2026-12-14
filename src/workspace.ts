@@ -1,5 +1,6 @@
 import { apply, decodeEvent, initial, type Entry, type Event, type Session } from "../gen/index.store.ts"
-import type { Item, Site } from "./catalog.ts"
+import { committed, showsList, shows } from "../gen/index.ts"
+import { headlines, type Item, type Site } from "./catalog.ts"
 import { stockLabels } from "./stores.ts"
 import { city, listing, listingEntry } from "./classifieds.ts"
 
@@ -47,6 +48,40 @@ export function records(site: Site, state: Session): Item[] {
 // spec/index.md, "Story: Find and select"
 export const mailAddress = (author: string) => author.toLowerCase().replaceAll(" ",".") + "@example.test"
 export const handle = (author: string) => author.toLowerCase().replaceAll(" ","_")
+export const slug = (author: string) => handle(author).replaceAll("_","-")
+
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+export const jobs = (site: Site) => site.jobs ?? []
+export const jobOf = (site: Site, id: string) => jobs(site).find(job => job.id === id)
+export const people = (site: Site) => [...new Set(site.items.map(row => row.author))].map(name =>
+  ({ handle: slug(name), name, headline: headlines[name] ?? "", path: `${site.path}in/${slug(name)}/` }))
+export const jobResults = (site: Site, s: Session) =>
+  jobs(site).filter(job => matching(s.query,[job.title,job.author,job.body]))
+export function address(site: Site, s: Session, sub: string): { sub: string, event?: Event } {
+  const parts = sub.split("/").filter(Boolean)
+  if (!parts.length) return { sub: "" }
+  const canonical = parts.join("/") + "/"
+  const active = s.phase === "Active"
+  if (jobs(site).length && canonical === "jobs/") return { sub: canonical, ...(active && !showsList(s) ? { event: { type: "search", q: s.query } } : {}) }
+  const job = jobs(site).length && parts.length === 3 && parts[0] === "jobs" && parts[1] === "view" ? jobOf(site,parts[2]) : undefined
+  if (job) return { sub: canonical, ...(active && !shows(s,job.id,"item") ? { event: { type: "selectItem", refId: job.id } } : {}) }
+  const person = jobs(site).length && parts.length === 2 && parts[0] === "in"
+    ? site.items.find(row => slug(row.author) === parts[1].replaceAll("_","-")) : undefined
+  if (!person) throw new Refusal("Unknown page.", 404)
+  const open = records(site,s).find(row => row.id === s.selected && row.author === person.author)
+  return { sub: `in/${slug(person.author)}/`, ...(active && !(open && shows(s,open.id,"profile")) ? { event: { type: "profile", refId: person.id } } : {}) }
+}
+export function location(site: Site, before: Session, after: Session, sub: string, f: Fields) {
+  if (!jobs(site).length) return ""
+  if (before.phase !== "Active" && after.phase !== "Active") return sub
+  const person = after.view === "profile" ? records(site,after).find(row => row.id === after.selected) : undefined
+  if (person && person.author !== "You") return `in/${slug(person.author)}/`
+  const job = jobOf(site,after.selected)
+  if (job && shows(after,job.id,"item")) return `jobs/view/${job.id}/`
+  if (f.action === "search" && f.keywords !== undefined) return "jobs/"
+  if (before.phase !== "Active" && after.phase === "Active") return sub
+  return ""
+}
 
 export function mailLabels(s: Session, id: string) {
   const labels: string[] = []
@@ -79,8 +114,13 @@ export function mailFilter(query: string) {
   }
 }
 
+// spec/index.md, "Story: Find and select"
+export function matching(query: string, fields: string[]) {
+  const text = fields.join(" ").toLowerCase()
+  return query.toLowerCase().split(/\s+/).every(term => text.includes(term))
+}
+
 export function results(site: Site, state: Session, place = "sfbay") {
-  const terms = state.query.toLowerCase().split(/\s+/)
   const mail = site.id === "gmail" ? mailFilter(state.query) : undefined
   return records(site, state).filter(r => {
     if (site.id === "gmail" && !state.query && latest(state, r.id, "archive")) return false
@@ -88,8 +128,7 @@ export function results(site: Site, state: Session, place = "sfbay") {
     const detail = state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)
     if (mail) return mail({from:mailAddress(r.author),subject:r.title,text:[r.body,...detail].join(" "),labels:mailLabels(state,r.id)})
     const stock = site.id === "instacart" ? stockLabels(r.id) : ""
-    const text = [r.title, r.body, r.author, stock, r.category ?? "", ...detail].join(" ").toLowerCase()
-    return terms.every(term => text.includes(term))
+    return matching(state.query, [r.title, r.body, r.author, stock, r.category ?? "", ...detail])
   })
 }
 
@@ -138,10 +177,19 @@ export const cartTotal = (site: Site, s: Session) => basket(site, s).reduce((v, 
 export const windows = ["Today 4–6 pm", "Today 6–8 pm", "Tomorrow 9–11 am"]
 export const routes = ["Home", "Lantern Observatory", "Harbor Market"]
 export const tiers = ["UberX", "Comfort", "UberXL"]
+export const emails = ["riley@example.test"]
+export const resumes = ["Riley_Park_Resume.pdf", "Riley_Park_Portfolio.pdf"]
 function prepare(site: Site, s: Session, f: Fields): Quote {
   if (site.id === "instacart") {
     const slot = choice(f.slot, windows)
     return { title: "Grocery delivery", description: basket(site, s).map(r => r.title).join(", ") + " · " + slot, total: cartTotal(site, s) }
+  }
+  if (site.id === "linkedin") {
+    const job = byId(jobs(site), s.selected)
+    if (committed(s, job.id)) throw new Refusal("Already applied.", 409)
+    const phone = need(f.phone, "a phone number")
+    if (!/^\+?[0-9][0-9 ().-]{6,19}$/.test(phone)) throw new Refusal("Enter a valid phone number.")
+    return { title: job.title, description: [job.author, choice(f.email, emails), phone, choice(f.resume, resumes)].join(" · "), total: 0 }
   }
   const selected = byId(site.items, s.selected)
   if (site.id === "uber") {
@@ -154,7 +202,7 @@ function prepare(site: Site, s: Session, f: Fields): Quote {
     return { title: selected.title, description: `${selected.author} · ${localDate(f.date)} ${time(f.time)} · ${hours} hr`, total: selected.cents * hours }
   }
   if (site.id !== "chase") throw new Refusal("No checkout available.")
-  if (receipts(s).some(e => e.target === selected.id)) throw new Refusal("Bill already scheduled.", 409)
+  if (committed(s, selected.id)) throw new Refusal("Bill already scheduled.", 409)
   const date = localDate(f.date)
   if (date < "2026-12-14") throw new Refusal("Choose today or a later day.")
   if (selected.cents > balance(s)) throw new Refusal("Insufficient balance.")
@@ -227,8 +275,9 @@ function decode(site: Site, s: Session, f: Fields): Event {
     case "reset": case "signIn": case "signOut": case "messages": case "compose": case "checkout":
       return { type }
     case "verify": return { type, approved: f.approved === "true" }
-    case "search": return { type, q: f.q?.trim() ?? "" }
-    case "profile": case "selectItem": case "addToCart":
+    case "search": return { type, q: (f.q ?? f.keywords)?.trim() ?? "" }
+    case "selectItem": return { type, refId: byId([...records(site, s), ...jobs(site)], f.item).id }
+    case "profile": case "addToCart":
       return { type, refId: byId(records(site, s), f.item).id }
     case "removeFromCart": {
       if (!/^\d+$/.test(f.position)) throw new Refusal("Invalid cart position.")
@@ -281,5 +330,7 @@ export function snapshot(site: Site, run: string, w: Workspace, place = "sfbay")
     actions: site.actions, readOnly: site.readOnly, receipts: receipts(s).map(quote),
     ...(site.id === "instacart" ? { totalCents: cartTotal(site, s) } : {}),
     ...(site.id === "chase" ? { balanceCents: balance(s) } : {}),
+    ...(jobs(site).length ? { jobs: s.phase === "Active" ? jobResults(site, s).map(job => ({ ...job, path: `${site.path}jobs/view/${job.id}/`, applied: committed(s, job.id) })) : [],
+      people: people(site), address: site.path + location(site, s, s, "", {}) } : {}),
     ...(site.id === "craigslist" ? { city: place } : {}) }
 }

@@ -48,11 +48,11 @@ export function directory(run: string, available = sites) {
     ${directoryMark(site.id)}<h2>${site.title}</h2><span class="tile-meta">${glyph(categories[site.category] ?? "globe",site.category)}${site.readOnly ? glyph("eye","Read-only") : ""}</span></a>`).join("")}</nav></main>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
-  const url = cityPath(site.path, here.id, place.posting) + "?run=" + run
+  const url = (place.sub ? site.path + place.sub : cityPath(site.path, here.id, place.posting)) + "?run=" + run
   function localControl(action: string, label: string) {
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
@@ -438,7 +438,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place = 
     }))
   }
   if (socialSite(site.id)) return shell(social(site,s,{
-    esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav
+    esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden
   }))
   if (site.id === "gmail" || site.id === "gcal") {
     const draft = site.id === "gmail" && s.view === "compose"

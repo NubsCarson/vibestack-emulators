@@ -73,6 +73,65 @@ test("text posts on social profiles never reference a missing preview", async ()
   }
 },30000)
 
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+// spec/index.md, "Story: Review and confirm / A bill or a job application is committed once"
+test("LinkedIn people and jobs have their own addresses and a job application is reviewed, confirmed and kept once", async () => {
+  const run = "jobs"
+  const origin = server.origin + "/sites/linkedin/"
+  const page = (path: string) => fetch(origin + path + "?run=" + run,{redirect:"manual"})
+  const submit = async (path: string, fields: Record<string,string>) => {
+    const {version} = await read("linkedin",run)
+    return fetch(origin + path + "?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({version,...fields})})
+  }
+  const where = (response: Response) => response.headers.get("location")
+  const state = () => fetch(server.origin + "/api/linkedin/state?run=" + run).then(r => r.json()) as Promise<{
+    view:string, selected:string, query:string, pending:string, address:string, receipts:unknown[],
+    jobs:{id:string,applied:boolean,path:string}[], people:{handle:string,name:string,headline:string,path:string}[]
+  }>
+  expect((await page("in/maya-chen/")).status).toBe(200)
+  expect((await state()).view).toBe("home")
+  expect(where(await submit("in/maya-chen/",{operation:"signIn"}))).toBe("/sites/linkedin/in/maya-chen/?run=" + run)
+  expect(where(await submit("in/maya-chen/",{operation:"verify",approved:"true"}))).toBe("/sites/linkedin/in/maya-chen/?run=" + run)
+  const profile = await page("in/maya-chen/")
+  expect(profile.status).toBe(200)
+  expect(await profile.text()).toContain(`action="/sites/linkedin/in/maya-chen/?run=${run}"`)
+  const opened = await state()
+  expect(opened).toMatchObject({view:"profile",selected:"lantern",address:"/sites/linkedin/in/maya-chen/"})
+  expect(opened.people.map(person => [person.handle,person.path])).toEqual([["maya-chen","/sites/linkedin/in/maya-chen/"],
+    ["sam-rivera","/sites/linkedin/in/sam-rivera/"],["alex-morgan","/sites/linkedin/in/alex-morgan/"]])
+  const {version} = await read("linkedin",run)
+  await page("in/maya_chen")
+  expect((await read("linkedin",run)).version).toBe(version)
+  expect(where(await submit("in/maya-chen/",{operation:"follow",item:"lantern"}))).toBe("/sites/linkedin/in/maya-chen/?run=" + run)
+  expect(where(await submit("in/maya-chen/",{operation:"search",q:""}))).toBe("/sites/linkedin/?run=" + run)
+  for (const path of ["in/nobody/","jobs/view/missing/","jobs/search/","in/"]) expect((await page(path)).status).toBe(404)
+  expect((await fetch(server.origin + "/sites/x/jobs/?run=" + run)).status).toBe(404)
+  expect(where(await submit("",{operation:"search",keywords:"hybrid"}))).toBe("/sites/linkedin/jobs/?run=" + run)
+  expect((await state()).jobs.map(job => job.id)).toEqual(["researcher","engineer"])
+  expect(await (await page("jobs/")).text()).toContain("Frontend engineer")
+  expect(where(await submit("jobs/",{operation:"selectItem",item:"engineer"}))).toBe("/sites/linkedin/jobs/view/engineer/?run=" + run)
+  expect(where(await submit("jobs/view/engineer/",{operation:"review",email:"riley@example.test",phone:"555 0101",resume:"Riley_Park_Resume.pdf"})))
+    .toBe("/sites/linkedin/jobs/view/engineer/?run=" + run)
+  expect((await state()).pending).toContain("Harbor Analytics")
+  expect((await page("jobs/view/engineer/")).status).toBe(200)
+  expect((await state()).view).toBe("review")
+  expect(where(await submit("jobs/view/engineer/",{operation:"checkout"}))).toBe("/sites/linkedin/jobs/view/engineer/?run=" + run)
+  const applied = await state()
+  expect(applied.receipts).toEqual([{title:"Frontend engineer",description:"Harbor Analytics · riley@example.test · 555 0101 · Riley_Park_Resume.pdf",total:0}])
+  expect(applied.jobs.find(job => job.id === "engineer")).toMatchObject({applied:true,path:"/sites/linkedin/jobs/view/engineer/"})
+  const again = {action:"review",email:"riley@example.test",phone:"555 0101",resume:"Riley_Park_Resume.pdf"}
+  expect((await post("linkedin",run,{action:"selectItem",item:"engineer"})).status).toBe(200)
+  const twice = await post("linkedin",run,again)
+  expect([twice.status,await twice.json()]).toEqual([409,{error:"Already applied."}])
+  expect((await post("linkedin",run,{action:"selectItem",item:"designer"})).status).toBe(200)
+  for (const fields of [{email:"other@example.test"},{phone:"call me"},{resume:"Other.pdf"}])
+    expect((await post("linkedin",run,{...again,...fields})).status).toBe(400)
+  expect((await post("linkedin",run,{action:"profile",item:"designer"})).status).toBe(404)
+  expect((await state()).receipts).toHaveLength(1)
+  await post("linkedin",run,{},"reset")
+  expect((await state()).jobs).toEqual([])
+}, 30000)
+
 test("read-only runs keep browsing and reject writes from forms, JSON and provider APIs, even after reset", async () => {
   const run = "restricted"
   const request = (path: string, data?: object | "DELETE") => fetch(server.origin + path,{

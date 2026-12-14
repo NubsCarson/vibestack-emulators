@@ -63,6 +63,7 @@ const paths = {
   clock:ring(9) + "M12 7v5l3 2",
   card:"M3 6h18v12H3ZM3 10h18M7 15h3",
   receipt:"M5 21V3h14v18l-3-2-4 2-4-2ZM9 8h6m-6 4h4",
+  file:"M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6M9 16h6",
   bolt:"M13 2 4 14h7l-1 8 9-12h-7Z",
   wifi:"M2 9q10-9 20 0M5.5 12.5q6.5-6 13 0M9 16q3-3 6 0M12 20v.01",
   drop:"M12 3Q4 13 5 16a7 7 0 0 0 14 0Q20 13 12 3Z",
