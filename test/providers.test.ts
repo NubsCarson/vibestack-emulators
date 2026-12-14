@@ -619,6 +619,34 @@ test("the Google Places command gives both client variable names the same resett
     const missingPlace = await detail("id",{},"unlisted")
     expect(missingPlace.status).toBe(404)
     expect(await missingPlace.json()).toMatchObject({error:{status:"NOT_FOUND"}})
+    const malformed = await detail("id",{},"not.a.place")
+    expect(malformed.status).toBe(400)
+    expect(await malformed.json()).toMatchObject({error:{code:400,status:"INVALID_ARGUMENT"}})
+    const hours = await (await detail("businessStatus,websiteUri,currentOpeningHours,regularOpeningHours.weekdayDescriptions,location",{},"place-maple-handyman")).json()
+    expect(hours).toMatchObject({businessStatus:"OPERATIONAL",websiteUri:"https://maple-street-repair.example/",
+      location:{latitude:39.1124,longitude:-84.5098},currentOpeningHours:{openNow:expect.any(Boolean)},
+      regularOpeningHours:{weekdayDescriptions:expect.arrayContaining(["Saturday: 9:00 AM – 3:00 PM","Sunday: Closed"])}})
+    expect(hours.currentOpeningHours.periods).toHaveLength(6)
+    expect(hours.currentOpeningHours.periods[0]).toMatchObject({open:{hour:8,minute:0,date:{year:expect.any(Number)}},close:{hour:18}})
+    const keyed = await fetch(environment.GOOGLE_PLACES_API_URL+"/v1/places/"+id+"?key=sim-google-places-api-key",{headers:{...headers,"x-goog-fieldmask":"id"},redirect:"error"})
+    expect(await keyed.json()).toEqual({id})
+    const liveKey = await fetch(environment.GOOGLE_PLACES_API_URL+"/v1/places/"+id+"?key=test-denied",{headers:{...headers,"x-goog-fieldmask":"id"},redirect:"error"})
+    expect(liveKey.status).toBe(403)
+    expect(await liveKey.text()).not.toContain("test-denied")
+    const nearby = (body:object,mask = "places.id,places.primaryType") => fetch(origin+"/v1/places:searchNearby",{method:"POST",
+      headers:{...headers,"x-goog-api-key":"demo-only","x-goog-fieldmask":mask},body:JSON.stringify(body),redirect:"error"})
+    const center = {latitude:39.1031,longitude:-84.5120}
+    const close = await nearby({locationRestriction:{circle:{center,radius:1500}},includedTypes:["plumber"],rankPreference:"DISTANCE"})
+    expect(close.status).toBe(200)
+    expect(await close.json()).toEqual({places:[{id,primaryType:"plumber"},{id:"place-buckeye-pipes",primaryType:"plumber"}]})
+    const capped = await (await nearby({locationRestriction:{circle:{center,radius:5000}},maxResultCount:2},"places.userRatingCount")).json()
+    expect(capped).toEqual({places:[{userRatingCount:311},{userRatingCount:284}]})
+    expect(await (await nearby({locationRestriction:{circle:{center:{latitude:0,longitude:0},radius:100}}})).json()).toEqual({})
+    for (const body of [{},{locationRestriction:{circle:{center,radius:0}}},{locationRestriction:{circle:{center,radius:100}},maxResultCount:21}]) {
+      const refused = await nearby(body)
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toMatchObject({error:{status:"INVALID_ARGUMENT"}})
+    }
     const empty = await detail("")
     expect(empty.status).toBe(400)
     await empty.body?.cancel()

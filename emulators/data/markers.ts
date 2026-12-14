@@ -28,6 +28,9 @@ export const markers: readonly Marker[] = [
     name, values: ["demo-only", "sim-cartesia-api-key"] })),
   { service: "anthropic", route: /^(?:GET|POST) \/v1\//, name: "x-api-key", values: ["sim-anthropic-api-key"] },
   bearer("anthropic", /^(?:GET|POST) \/v1\//, "sim-anthropic-auth-token"),
+  ...["x-goog-api-key", "?key"].map(name => ({ service: "google-places", route: /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/, name,
+    values: ["demo-only", "gplaces-test-key", "places-loopback-key", "places-key", "k_places", "sim-google-places-api-key", "sim-google-maps-key"] })),
+  bearer("google-places", /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/, "demo-only"),
 ]
 
 export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>
