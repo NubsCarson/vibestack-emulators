@@ -235,7 +235,11 @@
         "data-testid": "SearchBox_Search_Input_label"
       }
     ],
-    "form": {},
+    "form": {
+      "class": "r-1niwhzg r-vqxq0j r-deolkf r-6koalj r-1mlwlqe r-eqz5dr r-1ebb2ja r-crgep1 r-ifefl9 r-bcqeeo r-t60dpp r-bnwqim r-13wfysu r-417010 r-1oszu61 r-1pz39u2 r-13awgt0 r-13qz1uu",
+      "role": "search",
+      "aria-label": "Search"
+    },
     "evidence": "Public NASA profile in Chrome"
   },
   "gmail": {

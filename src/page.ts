@@ -72,9 +72,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       }
     }
     if (site.id === "x") {
-      const ids: Record<string,string> = { like:"like",save:"bookmark",comment:"reply" }
+      const ids: Record<string,string> = { like:"like",unlike:"unlike",save:"bookmark",unsave:"removeBookmark",comment:"reply" }
       const id = action === "compose" && label === "Message" ? "sendDMFromProfile" : ids[action]
-      if (id) return observed(`type="button" role="button" data-testid="${id}" aria-label="${esc(label)}" data-submit=""`)
+      if (id) return observed(`type="button" role="button" class="css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l" data-testid="${id}" aria-label="${esc(label)}" data-submit=""`)
     }
     if (site.id === "tiktok" && action === "compose" && label === "Message")
       return observed('type="button" class="tux-button__element__ZBq38f_v1_8_0" data-e2e="message-button" data-testid="tux-web-button" data-submit=""')
@@ -91,7 +91,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const control = localControl(action,label)
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
     const classes = [style,formAttrs?.class].filter(Boolean).join(" ")
-    const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : ""
+    const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : formAttrs?.["aria-label"] ? `aria-label="${esc(formAttrs["aria-label"])}"` : ""
     const submit = style === "search" && ["youtube","instacart","taskrabbit"].includes(site.id)
       ? searchIcon(control,site.id + "-find") : control
     const content = style === "search" && ["gmail","gcal"].includes(site.id)

@@ -98,21 +98,232 @@
         "slot": "bookmark",
         "selector": "article button[data-testid=bookmark]",
         "tag": "button",
-        "source": "Chrome public profile"
+        "source": "Chrome public profile",
+        "attrs": {
+          "role": "button",
+          "class": "css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l",
+          "aria-label": "Bookmark"
+        }
       },
       {
         "stage": "item",
         "slot": "reply",
         "selector": "article button[data-testid=reply]",
         "tag": "button",
-        "source": "Chrome public profile"
+        "source": "Chrome public profile",
+        "attrs": {
+          "role": "button",
+          "class": "css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l"
+        }
       },
       {
         "stage": "item",
         "slot": "like",
         "selector": "article button[data-testid=like]",
         "tag": "button",
-        "source": "Chrome public profile"
+        "source": "Chrome public profile",
+        "attrs": {
+          "role": "button",
+          "class": "css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l",
+          "aria-label": "Like"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "home navigation",
+        "selector": "header nav[role=navigation] > a[role=link][data-testid=AppTabBar_Home_Link]",
+        "tag": "a",
+        "source": "Public X profile controls observed in Chrome",
+        "attrs": {
+          "aria-label": "Home",
+          "class": "css-g5y9jx r-6koalj r-eqz5dr r-16y2uox r-1habvwh r-cnw61z r-13qz1uu r-1ny4l3l r-1loqt21"
+        },
+        "size": [
+          259,
+          58.25
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "new post",
+        "selector": "header a[role=link][data-testid=SideNav_NewTweet_Button]",
+        "tag": "a",
+        "source": "Public X profile controls observed in Chrome",
+        "attrs": {
+          "aria-label": "Post"
+        },
+        "size": [
+          233,
+          52
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "feed",
+        "selector": "div[data-testid=primaryColumn]",
+        "tag": "div",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "home",
+        "slot": "sidebar",
+        "selector": "div[data-testid=sidebarColumn]",
+        "tag": "div",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "home",
+        "slot": "search form",
+        "selector": "form[role=search][aria-label=Search].r-1niwhzg.r-vqxq0j.r-deolkf.r-6koalj.r-1mlwlqe.r-eqz5dr.r-1ebb2ja.r-crgep1.r-ifefl9.r-bcqeeo.r-t60dpp.r-bnwqim.r-13wfysu.r-417010.r-1oszu61.r-1pz39u2.r-13awgt0.r-13qz1uu",
+        "tag": "form",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "item",
+        "slot": "post root",
+        "selector": "[data-testid=primaryColumn] article[role=article][tabindex=\"0\"][data-testid=tweet]",
+        "tag": "article",
+        "source": "Public X profile controls observed in Chrome",
+        "attrs": {
+          "class": "css-g5y9jx r-18u37iz r-1udh08x r-1c4vpko r-1c7gwzm r-o7ynqc r-6416eg r-1ny4l3l r-1loqt21"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "author",
+        "selector": "[data-testid=primaryColumn] article[role=article][tabindex=\"0\"][data-testid=tweet] div[data-testid=User-Name]",
+        "tag": "div",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "item",
+        "slot": "post body",
+        "selector": "[data-testid=primaryColumn] article[role=article][tabindex=\"0\"][data-testid=tweet] div[data-testid=tweetText]",
+        "tag": "div",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "item",
+        "slot": "post menu",
+        "selector": "[data-testid=primaryColumn] article[role=article][tabindex=\"0\"][data-testid=tweet] button[data-testid=caret][aria-haspopup=menu]",
+        "tag": "button",
+        "source": "Public X profile controls observed in Chrome",
+        "attrs": {
+          "role": "button",
+          "aria-label": "More",
+          "class": "css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "repost",
+        "selector": "[data-testid=primaryColumn] article[role=article][tabindex=\"0\"][data-testid=tweet] button[data-testid=retweet][aria-haspopup=menu]",
+        "tag": "button",
+        "source": "Public X profile controls observed in Chrome",
+        "attrs": {
+          "role": "button",
+          "aria-label": "Repost",
+          "class": "css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l"
+        }
+      },
+      {
+        "stage": "profile",
+        "slot": "profile name",
+        "selector": "div[data-testid=UserName]",
+        "tag": "div",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "profile",
+        "slot": "profile biography",
+        "selector": "div[data-testid=UserDescription]",
+        "tag": "div",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "profile",
+        "slot": "additional details",
+        "selector": "div[data-testid=UserProfileHeader_Items]",
+        "tag": "div",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "profile",
+        "slot": "join date",
+        "selector": "a[role=none][data-testid=UserJoinDate]",
+        "tag": "a",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "profile",
+        "slot": "profile photo",
+        "selector": "div[data-testid^=UserAvatar-Container-]",
+        "tag": "div",
+        "source": "Public X profile controls observed in Chrome",
+        "many": true
+      },
+      {
+        "stage": "profile",
+        "slot": "profile menu",
+        "selector": "button[data-testid=userActions][role=button][aria-haspopup=menu][aria-label=More]",
+        "tag": "button",
+        "source": "Public X profile controls observed in Chrome",
+        "size": [
+          36,
+          36
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile follow",
+        "selector": "button[data-testid$=\"-follow\"][role=button][aria-label^=\"Follow @\"]",
+        "tag": "button",
+        "source": "Public X profile controls observed in Chrome"
+      },
+      {
+        "stage": "profile",
+        "slot": "timeline posts",
+        "selector": "[role=tablist] > div[role=presentation]:nth-child(1) > a[role=tab]",
+        "tag": "a",
+        "source": "Public X profile controls observed in Chrome",
+        "label": "Posts",
+        "attrs": {
+          "aria-selected": "true",
+          "aria-haspopup": "menu"
+        }
+      },
+      {
+        "stage": "profile",
+        "slot": "timeline replies",
+        "selector": "[role=tablist] > div[role=presentation]:nth-child(2) > a[role=tab]",
+        "tag": "a",
+        "source": "Public X profile controls observed in Chrome",
+        "label": "Replies",
+        "attrs": {
+          "aria-selected": "false"
+        }
+      },
+      {
+        "stage": "profile",
+        "slot": "timeline reposts",
+        "selector": "[role=tablist] > div[role=presentation]:nth-child(3) > a[role=tab]",
+        "tag": "a",
+        "source": "Public X profile controls observed in Chrome",
+        "label": "Reposts",
+        "attrs": {
+          "aria-selected": "false"
+        }
+      },
+      {
+        "stage": "profile",
+        "slot": "timeline media",
+        "selector": "[role=tablist] > div[role=presentation]:nth-child(4) > a[role=tab]",
+        "tag": "a",
+        "source": "Public X profile controls observed in Chrome",
+        "label": "Media",
+        "attrs": {
+          "aria-selected": "false"
+        }
       }
     ],
     "instagram": [

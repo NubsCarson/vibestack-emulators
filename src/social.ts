@@ -45,11 +45,15 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     control.replace(">" + esc(label) + "</button>",() =>
       `${/<button[^>]*aria-label=/.test(control) ? ` title="${esc(label)}"` : tip(label)}${extra}>${icon(name,filled)}${text}</button>`)
   const requested = `<span role="status" class="requested">${icon("check")}Request sent</span>`
-  const nav = c.nav
+  const writable = site.actions.includes("post")
+  const nav = x ? c.nav
+    .replace('<nav aria-label="Workspace">','<nav aria-label="Primary" role="navigation">')
+    .replace("<form ",`<a role="link" aria-label="Home" data-testid="AppTabBar_Home_Link" class="css-g5y9jx r-6koalj r-eqz5dr r-16y2uox r-1habvwh r-cnw61z r-13qz1uu r-1ny4l3l r-1loqt21" href="#x-home" data-submit="x-home" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search">${icon("home")}<span>Home</span></a><form hidden id="x-home" `)
+    : c.nav
   const create = !ig ? "" : s.view === "home" ? `<a href="#social-editor"${tip("Create")}>${icon("plus")}<span>Create</span></a>`
     : iconic(form("search","Create",'<input type="hidden" name="q" value="">'),"Create","plus","",false,"<span>Create</span>")
   const search = iconize(ig ? c.search.replace('placeholder="Search people and posts"','placeholder="Search"') : c.search,"Search","search")
-  const brand = `<h1 class="wordmark" aria-label="${esc(site.title)}">${x ? "𝕏" : linked ? "in" : fb ? "f" : "Instagram"}</h1>`
+  const brand = `<h1 class="wordmark" aria-label="${esc(site.title)}">${x ? '<img src="/marks/x.svg" alt="X" width="30" height="31">' : linked ? "in" : fb ? "f" : "Instagram"}</h1>`
   const account = `<div class="account">${avatar("Riley Park")}<div><strong>Riley Park</strong>${small(subline("You"))}</div></div>`
 
   function contact(row: Item, story = false) {
@@ -59,7 +63,21 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       `${tip(label)}><span class="circle">${avatar(row.author)}</span><span>${esc(row.author)}${story ? "" : small(state)}</span></button>`)
   }
 
+  const itemClass = "css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l"
+  function menu(identity:string,trigger:string,label:string,items:string) {
+    if (!items) return ""
+    const choice = items.replaceAll(/<button\b([^>]*)>/g,(_,attributes:string) =>
+      `<button role="menuitem"${attributes.replace(' role="button"',"")}>`)
+    return `<div class="x-menu"><button type="button" class="${itemClass}" role="button" data-testid="${trigger}" aria-label="${label}" aria-haspopup="menu" aria-expanded="false" aria-controls="${identity}">${icon(trigger === "retweet" ? "repost" : "more")}</button>
+      <div id="${identity}" role="menu" aria-label="${label}" hidden>${choice}</div></div>`
+  }
   function byline(row: Item) {
+    if (x) {
+      const name = row.author === "You" ? "Riley Park" : row.author
+      const actions = button("selectItem","View post",row.id) + (row.author === "You" ? "" : button("profile","View profile",row.id))
+      return `<div class="post-byline"><div data-testid="UserAvatar-Container-${esc(handle(name))}">${avatar(name)}</div>
+        <div data-testid="User-Name">${c.person(row)} <small>${subline(name)}</small></div>${menu("more-" + row.id,"caret","More",actions)}</div>`
+    }
     const audience = fb ? `<span class="audience" role="img"${tip("Public")}>${icon("globe")}</span>` : subline(row.author)
     const tag = row.author !== "You" && followed(row) ? `<span class="following" role="img"${tip("Following")}>${icon("check")}</span>` : ""
     return `<div class="post-byline${fb ? " fb-post-header" : ig ? " ig-post-header" : ""}">${avatar(row.author)}<div>${row.author === "You" ? `<strong>${c.person(row)}</strong>` : c.person(row)}<small>${audience}${tag}</small></div></div>`
@@ -69,16 +87,23 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   function reaction(row: Item, action: "like" | "save" | "selectItem", detail = false) {
     const active = action !== "selectItem" && marked(s,row.id,action)
     const name = action === "selectItem" ? "Comment" : action === "save" ? x ? active ? "Remove Bookmark" : "Bookmark" : active ? "Unsave" : "Save" : active ? "Unlike" : "Like"
-    const label = detail ? name : name + " " + row.title
+    const label = x ? action === "selectItem" ? "Reply" : name : detail ? name : name + " " + row.title
     const symbol: IconName = action === "selectItem" ? "comment" : action === "save" ? "bookmark" : linked || fb ? "like" : "heart"
     const count = s.history.filter(entry => entry.kind === "comment" && entry.target === row.id).length
     const tally = action === "selectItem" && count ? `<b>${count}</b>` : ""
     const pressed = action === "selectItem" ? "" : ` aria-pressed="${active}"`
-    return iconic(button(active ? "un" + action : action,label,row.id),label,symbol,pressed,active,`<span>${name}</span>${tally}`)
+    const control = iconic(button(active ? "un" + action : action,label,row.id),label,symbol,pressed,active,`<span>${name}</span>${tally}`)
+    return x && action === "selectItem" ? control.replace('<button type="submit"',`<button type="button" data-submit="" class="${itemClass}" role="button" data-testid="reply"`) : control
   }
 
   function toolbar(row: Item, detail = false) {
     const [like,comment,save] = [reaction(row,"like",detail),detail ? "" : reaction(row,"selectItem"),reaction(row,"save",detail)]
+    if (x) {
+      const reference = `${handleOf(row.author)}: ${row.body}`.slice(0,1500)
+      const fields = `<input type="hidden" name="text" value="${esc(reference)}"><input type="hidden" name="detail" value="Reposted ${esc(handleOf(row.author))}">`
+      const repost = row.author === "You" ? "" : menu("retweet-" + row.id,"retweet","Repost",form("post","Repost",fields))
+      return `<div class="reactions" role="group">${comment}${repost}${like}${save}</div>`
+    }
     return `<div class="reactions${ig ? " ig-action-bar" : fb ? " fb-action-bar" : ""}">${x ? comment + like : like + comment}${save}</div>`
   }
 
@@ -98,16 +123,41 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
         : c.thumbnail(row)
     const media = ig && art ? `<div class="ig-media-frame">${art}</div>` : fb ? art.replace('class="art"','class="art fb-post-media"') : art
     const title = detail ? `<h2>${esc(row.title)}</h2>` : `<h3>${button("selectItem",row.title,row.id)}</h3>`
-    const caption = `<div class="caption${ig ? " ig-caption" : fb ? " fb-post-body" : ""}">${title}<p>${esc(row.body)}</p></div>`
-    const attributes = x ? ' data-testid="tweet"' : ""
+    const caption = `<div${x ? ' data-testid="tweetText" dir="auto"' : ""} class="caption${ig ? " ig-caption" : fb ? " fb-post-body" : ""}">${title}<p>${esc(row.body)}</p></div>`
+    const attributes = x ? ' role="article" tabindex="0" data-testid="tweet"' : ""
     const controls = detail ? discussion(row) : toolbar(row)
     const card = ig ? " ig-post" : fb ? " fb-card" : ""
-    return `<article${attributes} class="social-post${card}${detail ? " detail" : ""}" data-post-id="${esc(row.id)}" data-following="${followed(row)}">
+    const classes = x ? "css-g5y9jx r-18u37iz r-1udh08x r-1c4vpko r-1c7gwzm r-o7ynqc r-6416eg r-1ny4l3l r-1loqt21" : `social-post${card}${detail ? " detail" : ""}`
+    return `<article${attributes} class="${classes}" data-post-id="${esc(row.id)}" data-following="${followed(row)}">
       ${byline(row)}${ig ? media + (detail ? caption + controls : controls + caption) : caption + media + controls}</article>`
   }
 
   function profile(row: Item) {
     const authored = all.filter(item => item.author === row.author)
+    if (x) {
+      const username = handle(row.author)
+      const screen = esc(handleOf(row.author))
+      const following = followed(row)
+      const identity = String(20000 + site.items.findIndex(item => item.author === row.author))
+      const follow = c.toggle(row,"follow","Follow","Unfollow",row.author)
+        .replace('<button type="submit"',`<button type="button" data-submit="" role="button" data-testid="${identity}-${following ? "unfollow" : "follow"}" aria-label="${following ? "Unfollow" : "Follow"} ${screen}"`)
+      const message = iconic(form("compose","Message"),"Message","messages")
+      const actions = menu("profile-actions","userActions","More",button("selectItem","Open latest post",row.id) + form("messages","Go to inbox"))
+      const tabs = ["Posts","Replies","Reposts","Media"]
+      const headers = tabs.map((title,i)=>`<div role="presentation"><a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="${i ? "-1" : "0"}" aria-controls="panel-${i}"${i ? "" : ' aria-haspopup="menu"'}>${title}</a></div>`)
+      const recent = authored.map(item => post(item)).join("")
+      const media = authored.filter(item => item.id === "launch").map(item => button("selectItem",item.title,item.id)
+        .replace(">" + esc(item.title) + "</button>",() => `><img src="/previews/sky.svg" alt="${esc(item.title)}"></button>`)).join("")
+      const panes = [recent,"","",media].map((content,i)=>`<div id="panel-${i}" role="tabpanel" aria-labelledby="tab-${i}"${i ? " hidden" : ""}>${content || `<p class="empty">No ${tabs[i].toLowerCase()}</p>`}</div>`)
+      const name = esc(row.author)
+      const bio = row.author === "Maya Chen" ? "Building Lantern, a map of the night sky. Here for the stars." : row.author === "Alex Morgan" ? "Farmers markets, city walks and community gardens." : "Book club organizer. Send me your next read."
+      return `<div class="x-profile"><div class="x-namebar"><h2>${name}</h2><small>${authored.length} ${authored.length === 1 ? "post" : "posts"}</small></div>
+        <div class="cover"></div><div class="x-bio"><div class="x-actions"><div data-testid="UserAvatar-Container-${esc(username)}">${avatar(row.author)}</div>
+        ${actions}${message}${follow}</div><div data-testid="UserName"><strong>${name}</strong><small>${screen}</small></div>
+        <div data-testid="UserDescription">${bio}</div><div data-testid="UserProfileHeader_Items">${icon("pin")}Harbor City <a role="none" data-testid="UserJoinDate">${icon("calendar")}Joined April 2021</a></div>
+        <div class="x-stats"><b>83</b> Following <b>${384+Number(following)}</b> Followers</div></div>
+        <div role="tablist" aria-label="Profile timelines">${headers.join("")}</div>${panes.join("")}</div>`
+    }
     const friend = marked(s,row.author,"friend") ? requested : button("friend",linked ? "Connect" : "Add friend",row.id)
     const tools = c.toggle(row,"follow","Follow","Unfollow",row.author) + friend + iconic(form("compose","Message"),"Message","messages")
     return `<article class="social-profile"><div class="cover"></div><div class="identity">${avatar(row.author)}<div><h2>${esc(row.author)}</h2>${small(subline(row.author))}
@@ -194,6 +244,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   }
 
   function editor() {
+    if (!writable) return ""
     const prompt = x ? "What’s happening?" : linked ? "Start a post" : ig ? "Write a caption…" : "What’s on your mind, Riley?"
     const content = `<input aria-label="Title" name="detail" maxlength="160" placeholder="Title">
       <textarea aria-label="${x ? "New post" : "What's on your mind?"}" name="text" required rows="2" maxlength="1500" placeholder="${prompt}"></textarea>`
@@ -223,12 +274,14 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   const open = (row: Item) => button("selectItem","Open " + row.title,row.id).replace(">" + esc("Open " + row.title) + "</button>",() =>
     `${tip("Open " + row.title)}>${icon("bookmark",true)}${esc(row.title)}</button>`)
   const library = saved.length ? `<section aria-label="Saved"><h3>${x ? "Bookmarks" : "Saved"}</h3>${saved.map(open).join("")}</section>` : ""
+  const compose = x && writable ? `<a role="link" href="#social-editor" data-testid="SideNav_NewTweet_Button" aria-label="Post">Post</a>` : ""
+  const modal = compose && s.view !== "home" ? `<dialog class="x-composer" aria-label="New post"><button type="button" aria-label="Close">${icon("close")}</button>${editor()}</dialog>` : ""
   return `<div class="social">
-    <header role="banner">${brand}${x ? "" : search}${nav}${create}</header>
+    <header role="banner">${brand}${x ? "" : search}${nav}${create}${compose}</header>
     <div class="social-grid">
-      <section class="social-main" aria-label="${site.heading}">${body()}</section>
+      ${x ? `<div class="social-main" data-testid="primaryColumn">${body()}</div>` : `<section class="social-main" aria-label="${site.heading}">${body()}</section>`}
       ${linked || fb ? `<div class="social-left"><div class="cover"></div>${account}${library}</div>` : ""}
-      <aside aria-label="People">${x ? search : ig ? account : ""}<section><h3>${people}</h3>${contacts.map(row => contact(row)).join("")}</section>
-        ${x || ig ? library : ""}${x ? account : ""}</aside>
-    </div></div>`
+      <aside aria-label="People">${x ? '<div data-testid="sidebarColumn">' + search : ig ? account : ""}<section><h3>${people}</h3>${contacts.map(row => contact(row)).join("")}</section>
+        ${x || ig ? library : ""}${x ? account + "</div>" : ""}</aside>
+    </div>${modal}</div>`
 }

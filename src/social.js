@@ -27,7 +27,7 @@ function attachTimeline(list) {
 }
 for (const list of document.querySelectorAll('.social [role="tablist"][aria-label=Timeline]')) attachTimeline(list)
 
-function attachProfile(root) {
+function attachProfileMenu(root) {
   const menu = root.querySelector('[aria-controls="profile-options"]')
   const options = root.querySelector("#profile-options")
   const toggle = open => {
@@ -48,6 +48,10 @@ function attachProfile(root) {
     toggle(false)
     menu.focus()
   })
+}
+
+function attachProfile(root) {
+  if (root.querySelector("#profile-options")) attachProfileMenu(root)
   const tabs = [...root.querySelectorAll('a[aria-controls^="panel-"]')]
   function select(tab) {
     for (const item of tabs) {
@@ -104,4 +108,64 @@ function attachProfile(root) {
     })
   }
 }
-for (const root of document.querySelectorAll(".viewing-profile")) attachProfile(root)
+for (const root of document.querySelectorAll(".viewing-profile, .x-profile")) attachProfile(root)
+
+function attachXMenus(root) {
+  let open
+  function close(restore = false) {
+    if (!open) return
+    const {trigger,list} = open
+    list.hidden = true
+    trigger.setAttribute("aria-expanded","false")
+    open = undefined
+    if (restore) trigger.focus()
+  }
+  for (const menu of root.querySelectorAll(".x-menu")) {
+    const trigger = menu.querySelector("[aria-controls]")
+    const list = menu.querySelector('[role="menu"]')
+    const buttons = [...list.querySelectorAll('[role="menuitem"]')]
+    trigger.addEventListener("click",() => {
+      if (!list.hidden) return close(true)
+      close()
+      list.hidden = false
+      trigger.setAttribute("aria-expanded","true")
+      open = {trigger,list}
+      buttons[0].focus()
+    })
+    list.addEventListener("keydown",event => {
+      if (!["ArrowUp","ArrowDown","Home","End"].includes(event.key)) return
+      event.preventDefault()
+      const n = buttons.length
+      const offset = event.key === "ArrowUp" ? -1 : 1
+      const index = event.key === "Home" ? 0 : event.key === "End" ? n - 1 : (buttons.indexOf(document.activeElement) + n + offset) % n
+      buttons[index].focus()
+    })
+  }
+  document.addEventListener("keydown",event => {
+    if (event.key === "Escape" && open) close(true)
+  })
+  document.addEventListener("focusin",event => {
+    if (open && !open.trigger.parentElement.contains(event.target)) close()
+  })
+  document.addEventListener("click",event => {
+    if (!event.target.closest(".x-menu")) close()
+  })
+  for (const post of root.querySelectorAll('article[data-testid="tweet"]')) {
+    const link = post.querySelector(".caption [data-action=selectItem]")
+    if (!link) continue
+    post.addEventListener("keydown",event => {
+      if (event.key === "Enter" && event.target === post) link.click()
+    })
+    post.addEventListener("click",event => {
+      if (!event.target.closest("a,button,form,textarea,.x-menu") && !window.getSelection()?.toString()) link.click()
+    })
+  }
+  const dialog = root.querySelector("dialog.x-composer")
+  dialog?.querySelector("button").addEventListener("click",() => dialog.close())
+  root.querySelector('[data-testid="SideNav_NewTweet_Button"]')?.addEventListener("click",event => {
+    event.preventDefault()
+    dialog?.showModal()
+    root.querySelector("#social-editor textarea").focus()
+  })
+}
+for (const root of document.querySelectorAll(".x .social")) attachXMenus(root)

@@ -90,7 +90,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const listing = id === "craigslist" && action === "selectItem"
       const message = id === "instagram" && name === "Message" || id === "gmail" && ["Compose","Send (Ctrl-Enter)"].includes(name)
       const clip = id === "tiktok" && name === "Watch in full screen"
-      const option = id === "taskrabbit" && name === "Furniture Assembly"
+      const option = id === "taskrabbit" && name === "Furniture Assembly" || id === "x" && name === "Home"
       const selector = `::-p-aria([role="${listing || option ? "link" : "button"}"][name="${name}"])`
       const scope = id === "cloudflare" && name === "Search" ? "form[role=search] " : ""
       const button = await page.$(scope + selector)
@@ -189,6 +189,29 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     if (id === "spotify") expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
     if (id === "x") {
       expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
+      const postLink = await page.$('header ::-p-aria([role="link"][name="Post"])')
+      expect(await postLink?.evaluate(el => el.getAttribute("data-testid"))).toBe("SideNav_NewTweet_Button")
+      await postLink!.press("Enter")
+      expect(await page.$eval("#social-editor textarea",el => el === document.activeElement)).toBe(true)
+      const tweet = 'article[data-post-id="launch"][data-testid="tweet"]'
+      const more = tweet + ' button[aria-label="More"]'
+      await page.click(more)
+      expect(await page.$eval(more,el => el.getAttribute("aria-expanded"))).toBe("true")
+      await page.keyboard.press("ArrowDown")
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("View profile")
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(more,el => el === document.activeElement)).toBe(true)
+      const reply = await page.$(tweet + ' ::-p-aria([role="button"][name="Reply"])')
+      expect(await reply?.evaluate(el => [el.getAttribute("data-testid"),el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual(["reply",bindings.get("selectItem"),"selectItem"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),reply!.click()])
+      expect((await state()).selected).toBe("launch")
+      expect(await page.$('textarea[placeholder="Post your reply"]')).toBeTruthy()
+      await page.click('[data-testid="SideNav_NewTweet_Button"]')
+      expect(await page.$eval("dialog[open] textarea",el => el === document.activeElement)).toBe(true)
+      await page.keyboard.press("Escape")
+      expect(await page.$("dialog[open]")).toBeNull()
+      await home()
       await page.focus('[role=tab][aria-selected=true]')
       await page.keyboard.press("ArrowRight")
       expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Following")
@@ -502,6 +525,25 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (supports("profile")) {
       expect((await step(row.author,"profile")).view).toBe("profile")
+      if (id === "x") {
+        const before = await state()
+        const actions = 'button[data-testid="userActions"][aria-label="More"]'
+        await page.click(actions)
+        expect(await page.$eval(actions,el=>el.getAttribute("aria-expanded"))).toBe("true")
+        await page.keyboard.press("Escape")
+        await page.focus('[role=tab][aria-selected=true]')
+        await page.keyboard.press("ArrowRight")
+        expect(await body()).toContain("No replies")
+        await page.keyboard.press("ArrowRight")
+        expect(await body()).toContain("No reposts")
+        await page.keyboard.press("End")
+        expect(await page.$eval("[role=tab][aria-selected=true]",el=>el.textContent)).toBe("Media")
+        expect(await page.$eval("#panel-3 img",el=>el.getAttribute("alt"))).toBe(row.title)
+        await page.keyboard.press("Home")
+        expect(await page.$eval("[data-testid=UserName]",el=>el.textContent)).toContain(row.author)
+        expect(await page.$eval("[data-testid=UserDescription]",el=>el.textContent)).toContain("Lantern")
+        expect(await state()).toEqual(before)
+      }
       if (["instagram","linkedin","facebook"].includes(id)) {
         const original = await state()
         const menu = id === "instagram" ? "Options" : id === "linkedin" ? "Open menu" : "Profile settings see more options"
@@ -564,7 +606,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       }
       if (supports("follow")) {
         if (id === "tiktok") expect(await page.$eval("[data-e2e=follow-button]",el => el.textContent)).toBe("Follow")
-        expect((await step(id === "youtube" ? "Subscribe" : id === "tiktok" ? "Follow " + row.author : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
+        expect((await step(id === "youtube" ? "Subscribe" : id === "tiktok" ? "Follow " + row.author : id === "x" ? "Follow @maya_chen" : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
         if (id === "x") {
           await home()
           await page.click('[role=tab][aria-selected=false]')
@@ -572,7 +614,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
           expect(shown).toEqual([row.id])
           await step(row.author,"profile")
         }
-        await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : "Unfollow","unfollow")
+        await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : id === "x" ? "Unfollow @maya_chen" : "Unfollow","unfollow")
       }
       if (supports("friend")) {
         await step(id === "linkedin" ? "Connect" : "Add friend","friend")
@@ -811,7 +853,20 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const published = await step(id === "craigslist" ? "Post listing" : "Post","post")
       expect(published.results[0].title).toBe("Community garden")
       expect(await body()).toContain("Join us this weekend!")
-      if (id === "x") expect(await fromProvider("/2/tweets/search/recent?query=weekend")).toMatchObject({data:[{text:"Join us this weekend!"}]})
+      if (id === "x") {
+        expect(await fromProvider("/2/tweets/search/recent?query=weekend")).toMatchObject({data:[{text:"Join us this weekend!"}]})
+        const post = 'article[data-post-id="launch"]'
+        const trigger = post + ' button[data-testid="retweet"][aria-label="Repost"]'
+        await page.click(trigger)
+        expect((await state()).history).toEqual(published.history)
+        const repost = await page.$(post + ' ::-p-aria([role="menuitem"][name="Repost"])')
+        expect(await repost?.evaluate(el => [el.getAttribute("data-action"),el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+          .toEqual(["post",bindings.get("participate"),"participate"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),repost!.press("Enter")])
+        await page.reload({waitUntil:"load"})
+        expect((await state()).history.at(-1)).toMatchObject({kind:"post",detail:"Reposted @maya_chen",text:expect.stringContaining("night sky map")})
+        expect(await body()).toContain("Reposted @maya_chen")
+      }
     }
     if (!supports("review") && id !== "cloudflare") await verifyTask(true)
     expect((await step("Sign out","signOut")).phase).toBe("guest")
