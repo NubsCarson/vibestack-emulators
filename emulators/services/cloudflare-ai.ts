@@ -1,6 +1,5 @@
 import { createFixtureServer } from "../data/fixture-server.ts";
 import {
-  asBoolean,
   asRecord,
   asString,
   sendJson,
@@ -8,10 +7,10 @@ import {
   type RunningEmulator,
 } from "vibestack/emulate";
 import {
-  formatEmulatedReply,
+  embeddingVector,
   handleScriptControl,
   requireBearerAuth,
-  sendChatCompletionResponse,
+  sendChatCompletion,
 } from "./shared.ts";
 
 export interface CloudflareAiEmulatorState {
@@ -23,15 +22,6 @@ export interface CloudflareAiEmulatorState {
 export interface CloudflareAiEmulatorOptions extends EmulatorOptions {
   readonly accountId?: string;
   readonly requireAuth?: boolean;
-}
-
-function deterministicVector(text: string, size = 16): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < size; i += 1) {
-    const ch = text.charCodeAt(i % Math.max(1, text.length)) || 97;
-    out.push(Number((((ch * 31 + i * 13) % 200 - 100) / 100).toFixed(4)));
-  }
-  return out;
 }
 
 function promptFromBody(body: Record<string, unknown> | undefined): string {
@@ -166,16 +156,12 @@ export async function createCloudflareAiEmulator(
       const chatMatch = /^\/client\/v4\/accounts\/[^/]+\/ai\/v1\/chat\/completions$/.exec(req.pathname);
       if (req.method === "POST" && chatMatch) {
         state.runs += 1;
-        const prompt = promptFromBody(body);
-        const rawReply = state.scriptedReplies.shift() ?? `Cloudflare AI reply: ${prompt}`;
-        const reply = formatEmulatedReply(rawReply, body?.response_format);
-        await sendChatCompletionResponse(res, {
+        await sendChatCompletion(res, body, {
           id: `cf-chat-${String(state.runs)}`,
           model: asString(body?.model) ?? "@cf/qwen/qwen3.8-27b",
-          reply,
           created: 1764000000 + state.runs,
-          stream: asBoolean(body?.stream) ?? false,
-          prompt,
+          scriptedReplies: state.scriptedReplies,
+          reply: (prompt) => `Cloudflare AI reply: ${prompt || promptFromBody(body)}`,
         });
         return;
       }
@@ -188,11 +174,12 @@ export async function createCloudflareAiEmulator(
           const texts = Array.isArray(rawText)
             ? rawText.filter((item): item is string => typeof item === "string")
             : [typeof rawText === "string" ? rawText : ""];
+          const size = modelId.includes("small") ? 384 : modelId.includes("large") || modelId.includes("m3") ? 1024 : 768;
           sendJson(res, 200, {
             success: true,
             errors: [],
             messages: [],
-            result: { shape: [texts.length, 16], data: texts.map((t) => deterministicVector(t)) },
+            result: { shape: [texts.length, size], data: texts.map((t) => embeddingVector(t, size)) },
           });
           return;
         }

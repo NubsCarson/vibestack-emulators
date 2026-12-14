@@ -18,31 +18,320 @@ interface ScriptableState {
   scriptedReplies: string[];
 }
 
-interface ChatCompletionPayload {
+type Message = Record<string, unknown>
+type Tool = { readonly name: string; readonly parameters: unknown; readonly strict: boolean }
+
+export interface ChatCompletionOptions {
   readonly id: string;
   readonly model: string;
-  readonly reply: string;
   readonly created: number;
-  readonly stream: boolean;
-  readonly prompt: string;
+  readonly scriptedReplies: string[];
+  readonly reply: (prompt: string) => string;
+  readonly reasoning?: boolean;
+  readonly errorBody?: (message: string, param: string | null, code: string | null) => unknown;
   readonly extraFields?: Readonly<Record<string, unknown>>;
   readonly extraUsage?: Readonly<Record<string, unknown>>;
-  readonly extraHeaders?: Readonly<Record<string, string>>;
 }
 
-export function formatEmulatedReply(reply: string, responseFormat: unknown): string {
-  const formatType = asString(asRecord(responseFormat)?.type);
-  if (formatType !== "json_object") return reply;
-  const trimmed = reply.trim();
-  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (asRecord(parsed)) return trimmed;
-    } catch {
-      return JSON.stringify({ text: reply, isQuestion: trimmed.endsWith("?"), answers: [], actions: [] });
+export function openAiError(message: string, param: string | null, code: string | null = null): unknown {
+  return { error: { message, type: "invalid_request_error", param, code } };
+}
+
+export function messageText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((part) => asString(asRecord(part)?.text) ?? "").filter(Boolean).join("\n");
+}
+
+export function chatPrompt(messages: unknown): string {
+  const list = Array.isArray(messages) ? messages.map((m) => asRecord(m) ?? {}) : [];
+  const last = list.findLast((m) => m.role === "user") ?? list.at(-1);
+  return messageText(last?.content);
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+const STRING_FORMATS: Readonly<Record<string, string>> = {
+  "date-time": "2025-01-01T00:00:00Z",
+  date: "2025-01-01",
+  time: "00:00:00",
+  email: "user@example.com",
+  uri: "https://example.com/",
+  uuid: "00000000-0000-4000-8000-000000000000",
+  hostname: "example.com",
+  ipv4: "192.0.2.1",
+  ipv6: "2001:db8::1",
+};
+
+function resolveSchema(raw: unknown, root: unknown): Record<string, unknown> {
+  const schema = asRecord(raw) ?? {};
+  const ref = asString(schema.$ref);
+  if (!ref?.startsWith("#")) return schema;
+  const keys = ref.slice(1).split("/").filter(Boolean).map((key) => key.replaceAll("~1", "/").replaceAll("~0", "~"));
+  return asRecord(keys.reduce<unknown>((node, key) => asRecord(node)?.[key], root)) ?? {};
+}
+
+export function sampleSchema(raw: unknown, text: string, root: unknown = raw, depth = 0): unknown {
+  const schema = resolveSchema(raw, root);
+  const next = (child: unknown) => sampleSchema(child, text, root, depth + 1);
+  if ("const" in schema) return schema.const;
+  if (Array.isArray(schema.enum)) return schema.enum[0];
+  const variants = Array.isArray(schema.anyOf) ? schema.anyOf : Array.isArray(schema.oneOf) ? schema.oneOf : undefined;
+  if (variants) return next(variants.find((v) => resolveSchema(v, root).type !== "null") ?? variants[0]);
+  if (Array.isArray(schema.allOf)) {
+    const parts = schema.allOf.map((part) => resolveSchema(part, root));
+    if (parts.length === 1 && !schema.properties) return next(parts[0]);
+    return next({ type: "object", properties: Object.assign({}, asRecord(schema.properties), ...parts.map((p) => asRecord(p.properties) ?? {})) });
+  }
+  const types = (Array.isArray(schema.type) ? schema.type : [schema.type]).filter((t): t is string => typeof t === "string");
+  const type = types.find((t) => t !== "null") ?? types[0] ?? (schema.properties ? "object" : schema.items ? "array" : undefined);
+  switch (type) {
+    case "object":
+      return Object.fromEntries(Object.entries(asRecord(schema.properties) ?? {}).map(([key, child]) => [key, next(child)]));
+    case "array": {
+      const least = asNumber(schema.minItems) ?? 0;
+      const count = Math.min(depth > 8 && least === 0 ? 0 : Math.max(least, 1), asNumber(schema.maxItems) ?? Infinity);
+      return Array.from({ length: count }, () => next(schema.items));
+    }
+    case "integer":
+    case "number": {
+      const low = asNumber(schema.minimum) ?? (asNumber(schema.exclusiveMinimum) ?? -1) + 1;
+      const high = asNumber(schema.maximum) ?? (asNumber(schema.exclusiveMaximum) ?? Infinity) - 1;
+      if (type === "number") return Math.min(low, high);
+      return low <= high ? Math.ceil(low) : Math.floor(high);
+    }
+    case "boolean":
+      return false;
+    case "null":
+      return null;
+    default: {
+      const value = STRING_FORMATS[asString(schema.format) ?? ""] ?? text;
+      return value.padEnd(asNumber(schema.minLength) ?? 0, ".").slice(0, asNumber(schema.maxLength));
     }
   }
-  return JSON.stringify({ text: reply, isQuestion: trimmed.endsWith("?"), answers: [], actions: [] });
+}
+
+function strictProblem(raw: unknown, path: readonly (string | number)[] = []): string | undefined {
+  const schema = asRecord(raw);
+  if (!schema) return undefined;
+  const context = `In context=(${path.map((p) => (typeof p === "number" ? String(p) : `'${p}'`)).join(", ")}${path.length === 1 ? "," : ""})`;
+  const properties = asRecord(schema.properties);
+  if (schema.type === "object" || properties) {
+    if (schema.additionalProperties !== false) return `${context}, 'additionalProperties' is required to be supplied and to be false.`;
+    const required: unknown[] = Array.isArray(schema.required) ? schema.required : [];
+    const missing = Object.keys(properties ?? {}).find((key) => !required.includes(key));
+    if (missing) return `${context}, 'required' is required to be supplied and to be an array including every key in properties. Missing '${missing}'.`;
+  }
+  const children: [readonly (string | number)[], unknown][] = [
+    ...Object.entries(properties ?? {}).map(([key, child]): [string[], unknown] => [["properties", key], child]),
+    [["items"], schema.items],
+    ...["anyOf", "$defs", "definitions"].flatMap((group) => {
+      const value = schema[group];
+      if (typeof value !== "object" || value === null) return [];
+      return Object.entries(value).map(([key, child]): [(string | number)[], unknown] => [[group, Array.isArray(value) ? Number(key) : key], child]);
+    }),
+  ];
+  for (const [segments, child] of children) {
+    const problem = strictProblem(child, [...path, ...segments]);
+    if (problem) return problem;
+  }
+  return undefined;
+}
+
+function jsonExample(text: string): Record<string, unknown> | undefined {
+  for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    let depth = 0;
+    let quoted = false;
+    for (let i = start; i < text.length; i += 1) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === "\\") i += 1;
+        else if (ch === '"') quoted = false;
+      } else if (ch === '"') quoted = true;
+      else if (ch === "{") depth += 1;
+      else if (ch === "}") {
+        depth -= 1;
+        if (depth > 0) continue;
+        const example = asRecord(parseJson(text.slice(start, i + 1)));
+        if (example && Object.keys(example).length > 0) return example;
+        break;
+      }
+    }
+  }
+  return undefined;
+}
+
+function mirror(value: unknown, text: string): unknown {
+  if (typeof value === "string") return text;
+  if (Array.isArray(value)) return value.map((item) => mirror(item, text));
+  const record = asRecord(value);
+  return record ? Object.fromEntries(Object.entries(record).map(([key, item]) => [key, mirror(item, text)])) : value;
+}
+
+function formatContent(reply: string, format: Record<string, unknown> | undefined, messages: readonly Message[]): string {
+  const type = asString(format?.type);
+  if (type !== "json_object" && type !== "json_schema") return reply;
+  const parsed = parseJson(reply.trim());
+  if (type === "json_schema") {
+    const schema = asRecord(format?.json_schema)?.schema;
+    return typeof parsed === "object" && parsed !== null ? reply.trim() : JSON.stringify(sampleSchema(schema, reply));
+  }
+  if (asRecord(parsed)) return reply.trim();
+  const example = messages.map((m) => jsonExample(messageText(m.content))).find(Boolean);
+  return JSON.stringify(example ? mirror(example, reply) : { text: reply });
+}
+
+const GENERIC_WORDS = new Set(["get", "set", "fetch", "list", "find", "search", "lookup", "create", "make", "run", "call", "the", "for", "and", "with", "from"]);
+
+function wordsOf(text: string): string[] {
+  return text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+}
+
+function requestsTool(name: string, prompt: string): boolean {
+  const wanted = wordsOf(name).filter((w) => !GENERIC_WORDS.has(w));
+  const said = wordsOf(prompt);
+  return wanted.length > 0 && wanted.every((w) => said.some((s) => s.startsWith(w) || (s.length >= 4 && w.startsWith(s))));
+}
+
+function chatRequestProblem(body: Record<string, unknown> | undefined, messages: readonly Message[], tools: readonly Tool[]): [string, string | null, string | null] | undefined {
+  if (body?.stream_options !== undefined && body.stream_options !== null && body.stream !== true) {
+    return ["The 'stream_options' parameter is only allowed when 'stream' is enabled.", "stream_options", null];
+  }
+  const choice = body?.tool_choice;
+  if (choice !== undefined && choice !== null && tools.length === 0) {
+    return ["Invalid value for 'tool_choice': 'tool_choice' is only allowed when 'tools' are specified.", "tool_choice", null];
+  }
+  const named = asString(asRecord(asRecord(choice)?.function)?.name);
+  if (named && !tools.some((t) => t.name === named)) {
+    return [`Invalid value for 'tool_choice': function '${named}' was not found in 'tools'.`, "tool_choice", null];
+  }
+  for (const [index, tool] of tools.entries()) {
+    const problem = tool.strict ? strictProblem(tool.parameters) : undefined;
+    if (problem) return [`Invalid schema for function '${tool.name}': ${problem}`, `tools[${String(index)}].function.parameters`, "invalid_function_parameters"];
+  }
+  const format = asRecord(body?.response_format);
+  if (format?.type === "json_schema") {
+    const jsonSchema = asRecord(format.json_schema);
+    const name = asString(jsonSchema?.name);
+    if (!jsonSchema || !name) {
+      const param = jsonSchema ? "response_format.json_schema.name" : "response_format.json_schema";
+      return [`Missing required parameter: '${param}'.`, param, "missing_required_parameter"];
+    }
+    const problem = jsonSchema.strict === true ? strictProblem(jsonSchema.schema) : undefined;
+    if (problem) return [`Invalid schema for response_format '${name}': ${problem}`, "response_format", null];
+  }
+  let pending = new Set<string>();
+  for (const [index, message] of messages.entries()) {
+    const param = `messages.[${String(index)}]`;
+    if (message.role === "tool") {
+      const callId = asString(message.tool_call_id);
+      if (!callId) return ["Missing parameter 'tool_call_id': messages with role 'tool' must have a 'tool_call_id'.", `${param}.tool_call_id`, "missing_required_parameter"];
+      if (!pending.delete(callId)) return ["Invalid parameter: messages with role 'tool' must be a response to a preceeding message with 'tool_calls'.", `${param}.role`, null];
+      continue;
+    }
+    if (pending.size > 0) {
+      return [`An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'. The following tool_call_ids did not have response messages: ${[...pending].join(", ")}`, `${param}.role`, null];
+    }
+    const calls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
+    pending = new Set(calls.map((call) => asString(asRecord(call)?.id)).filter((id): id is string => id !== undefined));
+  }
+  if (pending.size > 0) {
+    return [`An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'. The following tool_call_ids did not have response messages: ${[...pending].join(", ")}`, `messages.[${String(messages.length - 1)}].role`, null];
+  }
+  return undefined;
+}
+
+export async function sendChatCompletion(res: ServerResponse, body: Record<string, unknown> | undefined, options: ChatCompletionOptions): Promise<void> {
+  const { id, model, created } = options;
+  const messages = Array.isArray(body?.messages) ? body.messages.map((m) => asRecord(m) ?? {}) : [];
+  const tools: Tool[] = (Array.isArray(body?.tools) ? body.tools : []).flatMap((entry) => {
+    const fn = asRecord(asRecord(entry)?.function);
+    const name = asString(fn?.name);
+    return name ? [{ name, parameters: fn?.parameters ?? { type: "object", properties: {} }, strict: fn?.strict === true }] : [];
+  });
+  const problem = chatRequestProblem(body, messages, tools);
+  if (problem) {
+    sendJson(res, 400, (options.errorBody ?? openAiError)(...problem));
+    return;
+  }
+  const prompt = chatPrompt(messages);
+  const named = asString(asRecord(asRecord(body?.tool_choice)?.function)?.name);
+  const matched = tools.filter((tool) => requestsTool(tool.name, prompt));
+  const chosen = named
+    ? tools.filter((tool) => tool.name === named)
+    : body?.tool_choice === "required"
+      ? matched.length > 0 ? matched : tools.slice(0, 1)
+      : body?.tool_choice !== "none" && messages.at(-1)?.role === "user" && options.scriptedReplies.length === 0
+        ? matched
+        : [];
+  const calls = body?.parallel_tool_calls === false ? chosen.slice(0, 1) : chosen;
+  const toolCalls = calls.map((tool, index) => ({
+    id: `call_${createHash("sha256").update(`${id}:${String(index)}`).digest("hex").slice(0, 24)}`,
+    type: "function",
+    function: { name: tool.name, arguments: JSON.stringify(sampleSchema(tool.parameters, prompt)) },
+  }));
+  const callNames = new Map(messages.flatMap((m) => (Array.isArray(m.tool_calls) ? m.tool_calls : []).map((call) => {
+    const rec = asRecord(call);
+    return [asString(rec?.id) ?? "", asString(asRecord(rec?.function)?.name) ?? "tool"] as const;
+  })));
+  const trailing = messages.slice(messages.findLastIndex((m) => m.role !== "tool") + 1);
+  const followUp = trailing.map((m) => `The ${callNames.get(asString(m.tool_call_id) ?? "") ?? "tool"} tool returned: ${messageText(m.content)}`).join(" ");
+  const content = toolCalls.length > 0
+    ? ""
+    : formatContent(options.scriptedReplies.shift() ?? (followUp || options.reply(prompt)), asRecord(body?.response_format), messages);
+  const hidden = body?.reasoning_format === "hidden" || body?.reasoning_format === "none" || body?.disable_reasoning === true;
+  const plan = toolCalls.length > 0 ? `I will call ${calls.map((t) => t.name).join(" and ")}.` : followUp ? "I will summarize the tool results." : "I will answer directly.";
+  const reasoning = options.reasoning && !hidden ? `The user asked: ${prompt} ${plan}` : undefined;
+  const completion = content.length + toolCalls.reduce((sum, call) => sum + call.function.arguments.length, 0);
+  const usage = {
+    prompt_tokens: Math.max(1, prompt.length),
+    completion_tokens: Math.max(1, completion + (reasoning?.length ?? 0)),
+    total_tokens: Math.max(2, prompt.length + completion + (reasoning?.length ?? 0)),
+    completion_tokens_details: { reasoning_tokens: reasoning?.length ?? 0 },
+    ...options.extraUsage,
+  };
+  const finish = toolCalls.length > 0 ? "tool_calls" : "stop";
+  if (body?.stream !== true) {
+    const message = { role: "assistant", content: toolCalls.length > 0 ? null : content, ...(reasoning ? { reasoning } : {}), ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}) };
+    sendJson(res, 200, { id, object: "chat.completion", created, model, choices: [{ index: 0, message, finish_reason: finish }], usage, ...options.extraFields });
+    return;
+  }
+  const includeUsage = asRecord(body.stream_options)?.include_usage === true;
+  const words = (text: string) => text.split(" ").map((word, index) => (index === 0 ? word : ` ${word}`));
+  const chunk = (choices: unknown[], extra: Record<string, unknown> = {}): SseEnvelope => ({
+    data: { id, object: "chat.completion.chunk", created, model, choices, ...(includeUsage ? { usage: null } : {}), ...extra },
+  });
+  const deltas: Record<string, unknown>[] = [
+    ...(reasoning ? words(reasoning).map((piece) => ({ reasoning: piece })) : []),
+    ...(toolCalls.length > 0
+      ? toolCalls.flatMap((call, index) => [
+          { ...(index === 0 ? { content: null } : {}), tool_calls: [{ index, id: call.id, type: "function", function: { name: call.function.name, arguments: "" } }] },
+          ...(call.function.arguments.match(/[\s\S]{1,16}/g) ?? []).map((piece) => ({ tool_calls: [{ index, function: { arguments: piece } }] })),
+        ])
+      : words(content).map((piece) => ({ content: piece }))),
+  ];
+  const frames = deltas.map((delta, index) => chunk([{ index: 0, delta: index === 0 ? { role: "assistant", ...delta } : delta, finish_reason: null }]));
+  frames.push(chunk([{ index: 0, delta: {}, finish_reason: finish }]));
+  if (includeUsage) frames.push(chunk([], { usage }));
+  await sendSseStream(res, frames, { doneSentinel: true });
+}
+
+export function embeddingVector(text: string, size: number, native = size): number[] {
+  let x = createHash("sha256").update(text).digest().readUInt32LE(0) || 1;
+  const raw = Array.from({ length: native }, () => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    return ((x >>> 0) / 0xffffffff) * 2 - 1;
+  }).slice(0, size);
+  const norm = Math.sqrt(raw.reduce((sum, v) => sum + v * v, 0)) || 1;
+  return raw.map((v) => v / norm);
 }
 
 export function handleScriptControl(
@@ -58,65 +347,6 @@ export function handleScriptControl(
   ctx.getState().scriptedReplies = [...replies];
   sendJson(res, 200, { ok: true, queued: replies.length });
   return true;
-}
-
-export async function sendChatCompletionResponse(res: ServerResponse, payload: ChatCompletionPayload): Promise<void> {
-  const { id, model, reply, created, stream, prompt } = payload;
-  if (stream) {
-    const words = reply.split(" ");
-    const frames: SseEnvelope[] = words.map((word, idx) => ({
-      data: {
-        id,
-        object: "chat.completion.chunk",
-        created,
-        model,
-        choices: [
-          {
-            index: 0,
-            delta: {
-              ...(idx === 0 ? { role: "assistant" } : {}),
-              content: idx === 0 ? word : ` ${word}`,
-            },
-            finish_reason: null,
-          },
-        ],
-      },
-    }));
-    frames.push({
-      data: {
-        id,
-        object: "chat.completion.chunk",
-        created,
-        model,
-        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-      },
-    });
-    await sendSseStream(res, frames, {
-      doneSentinel: true,
-      ...(payload.extraHeaders ? { extraHeaders: payload.extraHeaders } : {}),
-    });
-    return;
-  }
-
-  sendJson(
-    res,
-    200,
-    {
-      id,
-      object: "chat.completion",
-      created,
-      model,
-      choices: [{ index: 0, message: { role: "assistant", content: reply }, finish_reason: "stop" }],
-      usage: {
-        prompt_tokens: Math.max(1, prompt.length),
-        completion_tokens: Math.max(1, reply.length),
-        total_tokens: Math.max(2, prompt.length + reply.length),
-        ...payload.extraUsage,
-      },
-      ...payload.extraFields,
-    },
-    payload.extraHeaders,
-  );
 }
 
 export function readFormOrJson(json: unknown, rawBody: string): Record<string, string> {

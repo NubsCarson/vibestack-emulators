@@ -1,6 +1,5 @@
 import { createFixtureServer } from "../data/fixture-server.ts";
 import {
-  asBoolean,
   asRecord,
   asString,
   sendJson,
@@ -8,11 +7,13 @@ import {
   type RunningEmulator,
 } from "vibestack/emulate";
 import {
-  formatEmulatedReply,
+  chatPrompt,
+  embeddingVector,
   handleModelsList,
   handleScriptControl,
+  openAiError,
   requireBearerAuth,
-  sendChatCompletionResponse,
+  sendChatCompletion,
 } from "./shared.ts";
 
 export interface OpenAiEmulatorState {
@@ -25,29 +26,25 @@ export interface OpenAiEmulatorOptions extends EmulatorOptions {
   readonly defaultModel?: string;
 }
 
-function deterministicEmbedding(input: string, dimensions = 8): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < dimensions; i += 1) {
-    const code = input.charCodeAt(i % Math.max(1, input.length)) || 65;
-    out.push(Number((((code + i * 17) % 100) / 100).toFixed(4)));
+const EMBEDDING_SIZES: Readonly<Record<string, number>> = {
+  "text-embedding-3-small": 1536,
+  "text-embedding-3-large": 3072,
+  "text-embedding-ada-002": 1536,
+};
+
+function dimensionsProblem(model: string, native: number, dimensions: unknown): [string, string | null] | undefined {
+  if (dimensions === undefined || dimensions === null) return undefined;
+  if (model === "text-embedding-ada-002") return ["This model does not support specifying dimensions.", null];
+  if (typeof dimensions !== "number" || !Number.isInteger(dimensions)) {
+    return [`Invalid type for 'dimensions': expected an integer, but got ${typeof dimensions === "number" ? "a decimal number" : typeof dimensions} instead.`, "invalid_type"];
   }
-  return out;
+  if (dimensions < 1) return [`Invalid 'dimensions': integer below minimum value. Expected a value >= 1, but got ${String(dimensions)} instead.`, "integer_below_min_value"];
+  if (dimensions > native) return [`Invalid 'dimensions': integer above maximum value. Expected a value <= ${String(native)}, but got ${String(dimensions)} instead.`, "integer_above_max_value"];
+  return undefined;
 }
 
 function extractPrompt(body: Record<string, unknown> | undefined): string {
-  const input = body?.input;
-  if (typeof input === "string") return input;
-  const messages = body?.messages;
-  if (Array.isArray(messages)) {
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      const msg = asRecord(messages[i]);
-      if (msg && asString(msg.role) === "user") {
-        const content = msg.content;
-        if (typeof content === "string") return content;
-      }
-    }
-  }
-  return "ok";
+  return asString(body?.input) ?? (chatPrompt(body?.messages) || "ok");
 }
 
 export async function createOpenAiEmulator(
@@ -79,16 +76,12 @@ export async function createOpenAiEmulator(
       const state = ctx.getState();
       if (req.method === "POST" && (req.pathname === "/v1/chat/completions" || req.pathname === "/chat/completions")) {
         state.requests += 1;
-        const prompt = extractPrompt(body);
-        const rawReply = state.scriptedReplies.shift() ?? `OpenAI emulated reply: ${prompt}`;
-        const reply = formatEmulatedReply(rawReply, body?.response_format);
-        await sendChatCompletionResponse(res, {
+        await sendChatCompletion(res, body, {
           id: `chatcmpl-openai-${String(state.requests)}`,
           model: asString(body?.model) ?? defaultModel,
-          reply,
           created: 1764000000 + state.requests,
-          stream: asBoolean(body?.stream) ?? false,
-          prompt,
+          scriptedReplies: state.scriptedReplies,
+          reply: (prompt) => `OpenAI emulated reply: ${prompt || "ok"}`,
         });
         return;
       }
@@ -108,14 +101,24 @@ export async function createOpenAiEmulator(
       }
       if (req.method === "POST" && (req.pathname === "/v1/embeddings" || req.pathname === "/embeddings")) {
         state.requests += 1;
+        const model = asString(body?.model) ?? "text-embedding-3-small";
+        const native = EMBEDDING_SIZES[model] ?? 1536;
+        const problem = dimensionsProblem(model, native, body?.dimensions);
+        if (problem) {
+          sendJson(res, 400, openAiError(problem[0], "dimensions", problem[1]));
+          return;
+        }
+        const size = typeof body?.dimensions === "number" ? body.dimensions : native;
         const rawInput = body?.input;
         const inputs = Array.isArray(rawInput)
           ? rawInput.filter((item): item is string => typeof item === "string")
           : [typeof rawInput === "string" ? rawInput : ""];
+        const encode = (vector: number[]) =>
+          body?.encoding_format === "base64" ? Buffer.from(new Float32Array(vector).buffer).toString("base64") : vector;
         sendJson(res, 200, {
           object: "list",
-          model: asString(body?.model) ?? "text-embedding-3-small",
-          data: inputs.map((text, index) => ({ object: "embedding", index, embedding: deterministicEmbedding(text) })),
+          model,
+          data: inputs.map((text, index) => ({ object: "embedding", index, embedding: encode(embeddingVector(text, size, native)) })),
           usage: { prompt_tokens: inputs.join("").length, total_tokens: inputs.join("").length },
         });
         return;
