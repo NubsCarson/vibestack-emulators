@@ -54,7 +54,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   const create = !ig ? "" : s.view === "home" ? `<a href="#social-editor"${tip("Create")}>${icon("plus")}<span>Create</span></a>`
     : iconic(form("search","Create",'<input type="hidden" name="q" value="">'),"Create","plus","",false,"<span>Create</span>")
   const search = iconize(ig ? c.search.replace('placeholder="Search people and posts"','placeholder="Search"') : c.search,"Search","search")
-  const brand = `<h1 class="wordmark" aria-label="${esc(site.title)}">${x ? '<img src="/marks/x.svg" alt="X" width="30" height="31">' : linked ? "in" : fb ? "f" : "Instagram"}</h1>`
+  const brand = `<h1 class="wordmark" aria-label="${esc(site.title)}">${x ? '<img src="/marks/x.svg" alt="X" width="30" height="31">' : linked ? "in" : fb ? '<img src="/marks/facebook.ico" alt="Facebook" width="40" height="40">' : "Instagram"}</h1>`
   const account = `<div class="account">${avatar("Riley Park")}<div><strong>Riley Park</strong>${small(subline("You"))}</div></div>`
 
   function contact(row: Item, story = false) {
@@ -72,7 +72,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     return `<div class="x-menu"><button type="button" class="${itemClass}" role="button" data-testid="${trigger}" aria-label="${label}" aria-haspopup="menu" aria-expanded="false" aria-controls="${identity}">${icon(trigger === "retweet" ? "repost" : "more")}</button>
       <div id="${identity}" role="menu" aria-label="${label}" hidden>${choice}</div></div>`
   }
-  function byline(row: Item) {
+  function byline(row: Item, detail: boolean) {
     if (x) {
       const name = row.author === "You" ? "Riley Park" : row.author
       const actions = button("selectItem","View post",row.id) + (row.author === "You" ? "" : button("profile","View profile",row.id))
@@ -83,8 +83,11 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     }
     const audience = fb ? `<span class="audience" role="img"${tip("Public")}>${icon("globe")}</span>` : subline(row.author)
     const tag = row.author !== "You" && followed(row) ? `<span class="following" role="img"${tip("Following")}>${icon("check")}</span>` : ""
-    return `<div class="post-byline${fb ? " fb-post-header" : ig ? " ig-post-header" : ""}">${avatar(row.author)}<div>${row.author === "You" ? `<strong>${c.person(row)}</strong>` : c.person(row)}<small>${audience}${tag}</small></div></div>`
+    return `<div class="post-byline${fb ? " fb-post-header" : ig ? " ig-post-header" : ""}">${avatar(row.author)}<div>${row.author === "You" ? `<strong>${c.person(row)}</strong>` : c.person(row)}<small>${audience}${tag}</small></div>${fb && !detail ? reaction(row,"save") : ""}</div>`
   }
+
+  const fbHover = '<div role="none" data-visualcompletion="ignore" class="x1ey2m1c xtijo5x x1o0tod xg01cxk x47corl x10l6tqk x13vifvy x1ebt8du x19991ni x1dhq9h x1fmog5m xu25z0z x140muxe xo1y3bh"></div>'
+  const fbText = "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f"
 
   // spec/index.md, "Story: Participate on a site"
   function reaction(row: Item, action: "like" | "save" | "selectItem", detail = false) {
@@ -95,12 +98,28 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const count = s.history.filter(entry => entry.kind === "comment" && entry.target === row.id).length
     const tally = action === "selectItem" && count ? `<b>${count}</b>` : ""
     const pressed = action === "selectItem" ? "" : ` aria-pressed="${active}"`
-    const control = iconic(button(active ? "un" + action : action,label,row.id),label,symbol,pressed,active,`<span>${name}</span>${tally}`)
+    const submit = button(active ? "un" + action : action,label,row.id)
+    if (fb && !detail && action !== "save" && submit) {
+      const key = "fb-" + action + "-" + esc(row.id)
+      const body = `<div class="x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli xl56j7k x6s0dn4 xozqiw3 x1q0g3np xpdmqnj x1g0dm76 x18d9i69 xexx8yu x1lxpwgx x165d6jo x4cne27 xifccgj xn3w4p2 xuxw1ft"><div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn">
+        <i data-visualcompletion="css-img" class="x15mokao x1ga7v0g x16uus16 xbiv7yw x1b0d499 x1d69dk1">${icon(symbol,active)}</i></div>
+        <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"><span class="${fbText} xi81zsa" dir="auto">${name}</span>${tally}</div></div>`
+      const start = submit.indexOf('<button type="submit"')
+      const end = submit.indexOf(">",start)
+      const binding = submit.slice(start + '<button type="submit"'.length,end)
+      const fields = submit.slice(0,start).replace("<form ",() => `<form hidden id="${key}" `)
+      return `<div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x14vy60q xyiysdx x10b6aqq x1yrsyyn">
+        <div role="button" tabindex="0" title="${esc(label)}" aria-label="${name}" data-submit="${key}"${binding}${pressed}>${body}${fbHover}</div>${fields}</form></div>`
+    }
+    const control = iconic(submit,label,symbol,pressed,active,`<span>${name}</span>${tally}`)
     return x && action === "selectItem" ? control.replace('<button type="submit"',`<button type="button" data-submit="" class="${itemClass}" role="button" data-testid="reply"`) : control
   }
 
   function toolbar(row: Item, detail = false) {
-    const [like,comment,save] = [reaction(row,"like",detail),detail ? "" : reaction(row,"selectItem"),reaction(row,"save",detail)]
+    const like = reaction(row,"like",detail)
+    const comment = detail ? "" : reaction(row,"selectItem")
+    if (fb && !detail) return `<div class="fb-action-bar"><div class="x78zum5 xdj266r x1ys307a xat24cr xyqm7xq x21xpn4 x1iorvi4 xyri2b xjkvuk6 x1c1uobl"><div class="x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli x1qughib x1qjc9v5 xozqiw3 x1q0g3np xyri2b x1c1uobl x18d9i69 xexx8yu x11lt19s xe9ewy2 x4cne27 xifccgj">${like}${comment}</div></div></div>`
+    const save = reaction(row,"save",detail)
     if (x) {
       const reference = `${handleOf(row.author)}: ${row.body}`.slice(0,1500)
       const fields = `<input type="hidden" name="text" value="${esc(reference)}"><input type="hidden" name="detail" value="Reposted ${esc(handleOf(row.author))}">`
@@ -133,7 +152,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const card = ig ? " ig-post" : fb ? " fb-card" : ""
     const classes = x ? "css-g5y9jx r-18u37iz r-1udh08x r-1c4vpko r-1c7gwzm r-o7ynqc r-6416eg r-1ny4l3l r-1loqt21" : `social-post${card}${detail ? " detail" : ""}`
     return `<article${attributes} class="${classes}" data-post-id="${esc(row.id)}" data-following="${followed(row)}">
-      ${byline(row)}${ig ? media + (detail ? caption + controls : controls + caption) : caption + media + controls}</article>`
+      ${byline(row,detail)}${ig ? media + (detail ? caption + controls : controls + caption) : caption + media + controls}</article>`
   }
 
   function profile(row: Item) {
@@ -183,12 +202,12 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const followers = (row.author === "Maya Chen" ? 384 : row.author === "Sam Rivera" ? 182 : 276) + Number(followed(row))
     const links = contactRows.map(item => contact(item)).join("")
     const menuLabel = fb ? "Profile settings see more options" : linked ? "Open menu" : "Options"
-    const ellipsis = `<svg class="x1lliihq x1n2onr6 x5n08af" role="img" aria-label="Options" viewBox="0 0 32 32" fill="currentColor"><circle cx="8" cy="16" r="2"/><circle cx="16" cy="16" r="2"/><circle cx="24" cy="16" r="2"/></svg>`
+    const ellipsis = fb ? `<div role="none" class="x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x6s0dn4 xozqiw3 x1q0g3np x14ldlfn x1b1wa69 xws8118 x5fzff1 x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1qhmfi1 x1r1pt67 x7at6mh xkde5i4"><div class="html-div xdj266r xat24cr xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k x14ayic xwyz465 x1n2onr6 x1e0frkt x1vjfegm"><div role="none" class="x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x6s0dn4 x78zum5 x2lah0s xsqbvy7 xb9jzoj"><svg class="x14rh7hd x1lliihq x1tzjh5l x1k90msu x2h7rmj x1qfuztq" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.667"/><circle cx="8" cy="8" r="1.667"/><circle cx="13" cy="8" r="1.667"/></svg></div></div>${fbHover}</div>` : `<svg class="x1lliihq x1n2onr6 x5n08af" role="img" aria-label="Options" viewBox="0 0 32 32" fill="currentColor"><circle cx="8" cy="16" r="2"/><circle cx="16" cy="16" r="2"/><circle cx="24" cy="16" r="2"/></svg>`
     const more = `<div class="profile-menu"><${linked ? 'button type="button" class="ellipsis-menu__trigger collapsible-dropdown__button"' : 'div role="button"'} aria-label="${menuLabel}" aria-expanded="false" aria-controls="profile-options" tabindex="0">${ellipsis}</${linked ? "button" : "div"}>
       <div id="profile-options" hidden>${button("selectItem","Open latest post",row.id)}${form("messages","Go to inbox")}</div></div>`
     const shell = (content: string) => `<div class="social viewing-profile"><header role="banner">${brand}${search}${nav}${create}</header>${content}</div>`
     const tabs = (labels: string[]) => labels.map((label,i) =>
-      `<a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="${i ? "-1" : "0"}" aria-controls="panel-${i}">${label}</a>`).join("")
+      `<a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="${i ? "-1" : "0"}" aria-controls="panel-${i}"><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"><span dir="auto" class="${fbText} ${i ? "xi81zsa" : "x1qq9wsj"}">${label}</span><div class="${i ? "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl xholzvs x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk" : "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk xl8spv7"}"></div></div>${i ? fbHover : ""}</a>`).join("")
     const panel = (i: number, html: string) => `<div id="panel-${i}" role="tabpanel" aria-labelledby="tab-${i}"${i ? " hidden" : ""}>${html}</div>`
     const dialog = `<dialog aria-label="Photo viewer"><button type="button" class="icon-btn"${tip("Close")}>${icon("close")}</button><img src="${portrait(row.author)}" alt="${name}"><p>${name}</p></dialog>`
     if (fb) {
@@ -199,7 +218,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
           <div class="fb-id x1jx94hy x1c9tyrk xeusxvb x1pahc9y x1ertn4p x1iorvi4 x11lfxj5 xjkvuk6 x135b78x x1n2onr6"><a href="#photo" role="link" tabindex="0" aria-label="${name}" data-photo><img src="${portrait(row.author)}" alt="${name}"></a>
           <div><h1 class="html-h1 xdj266r x14z9mp xat24cr x1lziwak">${name}</h1><p><strong>${followers}</strong> followers · <strong>78</strong> following</p>
           <div class="profile-actions">${friend}${message}${follow}</div></div></div>
-          <div class="fb-sections"><div class="x1itg65n x6ikm8r x10wlt62 x1n2onr6 xh8yej3 x1ja2u2z x1a2a7pz" role="tablist" aria-label="Profile"><div class="x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"><div class="x1n2onr6 x16dsc37 x192njpj x1x4j4od xyhpeqk x2lwn1j x6ikm8r x10wlt62 x3nfvp2"></div>${tabs(["Posts","About","Photos"])}</div></div>${more}</div></div>
+          <div class="fb-sections"><div class="x1itg65n x6ikm8r x10wlt62 x1n2onr6 xh8yej3 x1ja2u2z x1a2a7pz" role="tablist" aria-label="Profile" data-visualcompletion="ignore-dynamic"><div class="x14ju556 x1n2onr6"><div class="x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"><div class="x1n2onr6 x16dsc37 x192njpj x1x4j4od xyhpeqk x2lwn1j x6ikm8r x10wlt62 x3nfvp2"></div>${tabs(["Posts","About","Photos"])}</div></div></div>${more}</div></div>
         ${panel(0,`<div class="fb-feed"><div><section><h2 class="html-h2 xdj266r x14z9mp xat24cr x1lziwak">Intro</h2><p>Community events and favorite places around the bay.</p>
           <ul><li><strong>Profile</strong> · ${role}</li><li>Lives in Harbor City</li></ul></section>
           <section><h2>Photos</h2><div class="fb-album">${gallery}</div></section></div><div class="x1a2a7pz" role="article">${postList}</div></div>`)}

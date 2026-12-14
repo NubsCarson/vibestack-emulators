@@ -86,7 +86,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     const fill = async (name: string, value: string) => {
       await page.locator(`[name="${name}"]:not([type=hidden])`).fill(value)
     }
-    const step = async (name: string, action: string, status = 200, at?: string) => {
+    const step = async (name: string, action: string, status = 200, at?: string, reaction?: "Enter" | "Space" | "click") => {
       const quint = bindings.has(action) ? action : "participate"
       const story = bindings.get(quint)
       const listing = id === "craigslist" && action === "selectItem"
@@ -99,8 +99,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
       const [tag,binding,event,operation] = await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")] as const)
       expect([tag,binding,event,operation])
-        .toEqual([listing || option ? "A" : message || clip ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",story,quint,action])
-      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), message ? button.press("Enter") : button.click()])
+        .toEqual([listing || option ? "A" : message || clip || reaction ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",story,quint,action])
+      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), message ? button.press("Enter") : reaction && reaction !== "click" ? button.press(reaction) : button.click()])
       expect(navigation?.status(), `${name} on ${id}`).toBe(status)
       if (status === 200) covered.add(action)
       const current = await state()
@@ -287,7 +287,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await state()).history).toEqual(active.history)
     }
     if (id === "instagram") expect(await page.$$("article.ig-post .ig-media-frame img.art")).toHaveLength(active.results.length)
-    if (id === "facebook") expect(await page.$$("article.fb-card .fb-action-bar")).toHaveLength(active.results.length)
+    if (id === "facebook") {
+      expect(await page.$$("article.fb-card .fb-action-bar")).toHaveLength(active.results.length)
+      const first = active.results[0].id
+      const actions = '.fb-card[data-post-id="' + first + '"] .fb-action-bar div[role=button][tabindex="0"]'
+      expect(await page.$$eval(actions + ' > div > div > span[dir=auto]',els => els.map(el => el.textContent))).toEqual(["Like","Comment"])
+      expect(await page.$$(actions + ' > div > div > i[data-visualcompletion=css-img]')).toHaveLength(2)
+      expect((await step("Like","like",200,undefined,"Space")).history.at(-1)).toMatchObject({kind:"like",target:first})
+      await page.reload({waitUntil:"load"})
+      expect(await page.$eval(actions,el => el.getAttribute("aria-pressed"))).toBe("true")
+      expect((await step("Unlike","unlike",200,undefined,"Enter")).history.at(-1)).toMatchObject({kind:"unlike",target:first})
+      expect(await page.$eval(actions,el => el.getAttribute("aria-pressed"))).toBe("false")
+      expect((await step("Comment","selectItem",200,undefined,"click")).selected).toBe(first)
+      expect(await page.$('.fb-comment-input-box textarea[data-comment-input="' + first + '"]')).toBeTruthy()
+      await home()
+    }
     if (id === "gmail") {
       expect(await page.$('div[gh=cm][role=button]#compose-btn[data-quint=compose]')).toBeTruthy()
       expect(await page.$('#searchBar > input#searchInput[placeholder="Search mail"]')).toBeTruthy()
@@ -960,6 +974,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         }
         if (id === "facebook") {
           expect(await body()).toContain("About " + row.author)
+          expect(await page.$$eval('div[role=tablist][data-visualcompletion=ignore-dynamic] > div > div > a[role=tab] > div > span[dir=auto]',els => els.map(el => el.textContent))).toEqual(["Posts","About","Photos"])
+          expect(await page.$('[aria-label="Profile settings see more options"] > div[role=none] > div > div[role=none] > svg')).toBeTruthy()
           await page.keyboard.press("End")
           expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Photos")
         }

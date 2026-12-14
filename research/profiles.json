@@ -9329,6 +9329,510 @@
           320,
           24
         ]
+      },
+      {
+        "stage": "profile",
+        "slot": "tab container",
+        "selector": "div[role=tablist] > div.x14ju556",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 142,
+        "tag": "div",
+        "attrs": {
+          "class": "x14ju556 x1n2onr6"
+        },
+        "size": [
+          828,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "tab row",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 153,
+        "tag": "div",
+        "attrs": {
+          "class": "x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"
+        },
+        "size": [
+          828,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "posts tab content",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(2) > div.html-div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 162,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "size": [
+          72.03125,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "posts tab label",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(2) > div.html-div > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 163,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f x1qq9wsj"
+        },
+        "size": [
+          40.03125,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "selected tab underline",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(2) > div.html-div > div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 164,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk xl8spv7"
+        },
+        "size": [
+          72.03125,
+          3
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "about tab content",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(3) > div.html-div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 166,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "size": [
+          75.390625,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "about tab label",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(3) > div.html-div > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 167,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "size": [
+          43.390625,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "photos tab content",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(4) > div.html-div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 171,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "size": [
+          82.21875,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "photos tab label",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(4) > div.html-div > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 172,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "size": [
+          50.21875,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "menu background",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"] > div[role=none]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 201,
+        "tag": "div",
+        "attrs": {
+          "class": "x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x6s0dn4 xozqiw3 x1q0g3np x14ldlfn x1b1wa69 xws8118 x5fzff1 x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1qhmfi1 x1r1pt67 x7at6mh xkde5i4",
+          "role": "none"
+        },
+        "size": [
+          48,
+          36
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "menu spacing",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"] > div[role=none] > div.html-div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 202,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r xat24cr xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k x14ayic xwyz465 x1n2onr6 x1e0frkt x1vjfegm"
+        },
+        "size": [
+          22,
+          16
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "menu icon frame",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"] > div[role=none] > div.html-div > div[role=none]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 203,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x6s0dn4 x78zum5 x2lah0s xsqbvy7 xb9jzoj",
+          "role": "none"
+        },
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "menu icon",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"] > div[role=none] > div.html-div > div[role=none] > svg",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 204,
+        "tag": "svg",
+        "attrs": {
+          "class": "x14rh7hd x1lliihq x1tzjh5l x1k90msu x2h7rmj x1qfuztq"
+        },
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "post actions",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 654,
+        "tag": "div",
+        "attrs": {
+          "class": "x78zum5 xdj266r x1ys307a xat24cr xyqm7xq x21xpn4 x1iorvi4 xyri2b xjkvuk6 x1c1uobl"
+        },
+        "size": [
+          468,
+          40
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "action row",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 655,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli x1qughib x1qjc9v5 xozqiw3 x1q0g3np xyri2b x1c1uobl x18d9i69 xexx8yu x11lt19s xe9ewy2 x4cne27 xifccgj"
+        },
+        "size": [
+          472,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like column",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 656,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x14vy60q xyiysdx x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          236,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like action",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 657,
+        "tag": "div",
+        "attrs": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "label": "Like",
+        "size": [
+          232,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like content",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 658,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli xl56j7k x6s0dn4 xozqiw3 x1q0g3np xpdmqnj x1g0dm76 x18d9i69 xexx8yu x1lxpwgx x165d6jo x4cne27 xifccgj xn3w4p2 xuxw1ft"
+        },
+        "size": [
+          240,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like icon frame",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child > div:first-child",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 659,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          26,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like icon",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child > div:first-child > i",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 660,
+        "tag": "i",
+        "attrs": {
+          "class": "x15mokao x1ga7v0g x16uus16 xbiv7yw x1b0d499 x1d69dk1"
+        },
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like text frame",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child > div:nth-child(2)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 661,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          37.125,
+          23.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like label",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child > div:nth-child(2) > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 662,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "size": [
+          29.125,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like highlight",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div[role=none]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 663,
+        "tag": "div",
+        "attrs": {
+          "class": "x1ey2m1c xtijo5x x1o0tod xg01cxk x47corl x10l6tqk x13vifvy x1ebt8du x19991ni x1dhq9h x1fmog5m xu25z0z x140muxe xo1y3bh",
+          "role": "none"
+        },
+        "size": [
+          232,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment column",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 664,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x14vy60q xyiysdx x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          236,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment action",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 665,
+        "tag": "div",
+        "attrs": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "label": "Comment",
+        "size": [
+          232,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment content",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 666,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli xl56j7k x6s0dn4 xozqiw3 x1q0g3np xpdmqnj x1g0dm76 x18d9i69 xexx8yu x1lxpwgx x165d6jo x4cne27 xifccgj xn3w4p2 xuxw1ft"
+        },
+        "size": [
+          240,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment icon frame",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child > div:first-child",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 667,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          26,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment icon",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child > div:first-child > i",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 668,
+        "tag": "i",
+        "attrs": {
+          "class": "x15mokao x1ga7v0g x16uus16 xbiv7yw x1b0d499 x1d69dk1"
+        },
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment text frame",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child > div:nth-child(2)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 669,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          77.84375,
+          23.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment label",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child > div:nth-child(2) > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 670,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "size": [
+          69.84375,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment highlight",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div[role=none]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 671,
+        "tag": "div",
+        "attrs": {
+          "class": "x1ey2m1c xtijo5x x1o0tod xg01cxk x47corl x10l6tqk x13vifvy x1ebt8du x19991ni x1dhq9h x1fmog5m xu25z0z x140muxe xo1y3bh",
+          "role": "none"
+        },
+        "size": [
+          232,
+          32
+        ]
       }
     ],
     "gcal": [
