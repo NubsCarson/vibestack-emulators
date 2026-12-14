@@ -132,7 +132,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9d04ccc1a0c603b7c9503896103f4fd110eee830abbecd981846fa0becedc94a"
+      "contractHash": "bfccd806c72fb3126ac9cbedb1883f793902d32006c59c9cba74d3853c5e4fa8"
     },
     {
       "service": "google",
@@ -207,10 +207,10 @@
         "emulators/data/fixture-server.ts",
         "emulators/grace/google-places.ts"
       ],
-      "notes": "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+      "notes": "Grace. POST /v1/places:searchText and GET /v1/places/{id} use the fields from packages/concierge/src/providers/places.egress.vibe and providerHttp.ts. Use demo-only and X-Goog-FieldMask.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "5be69f5b3658eb0bd272ee074eb7ada92291b18a073042507847809404d69c8a"
+      "contractHash": "e1a7ee037443676a883725ce7392ad46e611d09dfb219d5ec62e297772e49c42"
     },
     {
       "service": "cloudflare-ai",

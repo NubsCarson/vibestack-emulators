@@ -108,6 +108,46 @@ test("the Google Places command gives Grace and the original client the same res
     expect(await found.json()).toEqual({places:expect.arrayContaining([{id:"place-riverview-plumbing"}])})
     const state = async () => (await fetch(environment.GOOGLE_PLACES_BASE_URL+"/__control/state",{headers,redirect:"error"})).json()
     expect(await state()).toMatchObject({namespace:"grace",state:{searches:["plumber"]}})
+    const id = "place-riverview-plumbing"
+    const detail = (mask:string,extra:Record<string,string> = {},place = id) =>
+      fetch(environment.GOOGLE_PLACES_API_URL+"/v1/places/"+place,{
+        headers:{...headers,"x-goog-api-key":"demo-only","x-goog-fieldmask":mask,...extra},redirect:"error"
+      })
+    const full = await detail("id,displayName,formattedAddress,nationalPhoneNumber,websiteUri,rating")
+    expect(full.status).toBe(200)
+    expect(await full.json()).toEqual({
+      id,displayName:{text:"Riverview Plumbing & Drain"},rating:4.9,
+      formattedAddress:"120 Riverview Ave, Oakridge, OH 45202",nationalPhoneNumber:"(513) 555-0141"
+    })
+    for (const marker of ["gplaces-test-key","places-loopback-key","places-key","k_places"]) {
+      const selected = await detail("id",{"x-goog-api-key":marker})
+      expect(await selected.json()).toEqual({id})
+    }
+    const missingPlace = await detail("id",{},"unlisted")
+    expect(missingPlace.status).toBe(404)
+    expect(await missingPlace.json()).toMatchObject({error:{status:"NOT_FOUND"}})
+    const empty = await detail("")
+    expect(empty.status).toBe(400)
+    await empty.body?.cancel()
+    const blocked:Record<string,string>[] = [
+      {"x-goog-api-key":"test-denied"}, {cookie:"test-denied"}, {authorization:"Bearer test-denied"},
+      {origin:"https://outside.invalid"}, {"x-api-key":"test-denied"}
+    ]
+    for (const input of blocked) {
+      const denied = await detail("*",input)
+      expect(denied.status).toBe(403)
+      expect(await denied.text()).not.toContain("test-denied")
+    }
+    const rejected = await fetch(origin+"/v1/places:searchText",{method:"POST",
+      headers:{...headers,"x-goog-api-key":"test-denied","x-goog-fieldmask":"places.id"},
+      body:JSON.stringify({textQuery:"denied"}),redirect:"error"})
+    expect(rejected.status).toBe(403)
+    await rejected.body?.cancel()
+    expect(await state()).toMatchObject({namespace:"grace",state:{searches:["plumber"]}})
+    const history = await fetch(origin+"/__control/requests",{headers,redirect:"error"})
+    const log = await history.text()
+    expect(log).toContain("/v1/places/"+id)
+    expect(log).not.toMatch(/test-denied|demo-only|x-goog-api-key|textQuery|gplaces-test-key|places-loopback-key/)
     const reset = await fetch(environment.GOOGLE_PLACES_API_URL+"/__control/reset",{method:"POST",headers,body:"{}",redirect:"error"})
     expect(reset.status).toBe(200)
     await reset.body?.cancel()

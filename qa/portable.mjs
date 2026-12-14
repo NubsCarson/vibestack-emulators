@@ -74,6 +74,15 @@ for (const id of Object.keys(providers)) {
     assert.match(provider.origin,/^http:\/\/127\.0\.0\.1:\d+$/)
     if (!Object.hasOwn(dataServices,id)) await verifyRequestLog(provider.origin)
     const headers = { "x-vibestack-namespace":"archive" }
+    if (id === "google-places") {
+      const url = provider.origin+"/v1/places/place-riverview-plumbing"
+      const details = await fetch(url,{headers:{...headers,"x-goog-api-key":"demo-only","x-goog-fieldmask":"id,rating"},redirect:"error"})
+      assert.equal(details.status,200)
+      assert.deepEqual(await details.json(),{id:"place-riverview-plumbing",rating:4.9})
+      const barred = await fetch(url,{headers:{...headers,"x-goog-api-key":"invalid","x-goog-fieldmask":"*"},redirect:"error"})
+      assert.equal(barred.status,403)
+      await barred.body?.cancel()
+    }
     const state = await fetch(provider.origin+"/__control/state",{headers,redirect:"error"})
     assert.equal(state.status,200,id)
     await state.json()

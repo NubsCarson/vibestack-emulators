@@ -41,7 +41,9 @@ const entries = [{
 }, ...catalog.map(([service,kind,baseUrlEnv,modules],index) => ({
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
   files:[...providerFiles,fixtureServer,...modules.map(id => "emulators/grace/" + id + ".ts")],
-  notes:"Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace."
+  notes:service === "google-places"
+    ? "Grace. POST /v1/places:searchText and GET /v1/places/{id} use the fields from packages/concierge/src/providers/places.egress.vibe and providerHttp.ts. Use demo-only and X-Goog-FieldMask."
+    : "Adapted from Grace. Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace."
 })), ...Object.entries(slopServices).map(([service,baseUrlEnv],index) => ({
   service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,
   healthPath:"/__control/state",files:slopFiles,startCommand:"node emulators/slop/serve.mjs --service " + service,

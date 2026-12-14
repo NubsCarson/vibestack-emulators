@@ -73,7 +73,10 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     Only local fixture queries are supported. No applications, registrations or payments are submitted.
     For Google Places choose one provider per client. The Network uses <code>GOOGLE_PLACES_BASE_URL</code> with <code>/google/places/v1</code>.
     In simulation mode its Google and Yelp clients can send the built-in fixture markers. Omit them for direct local queries.
-    The separate <code>google-places</code> command serves Grace at its own origin. Keep the two commands’ environment maps separate.</p>
+    The separate <code>google-places</code> command serves Grace at its own origin. Keep the two commands’ environment maps separate.
+    For Grace, send <code>POST /v1/places:searchText</code> with a JSON <code>textQuery</code> such as <code>plumber</code>.
+    Read a result with <code>GET /v1/places/{id}</code>. Use the fixture header <code>X-Goog-Api-Key: demo-only</code>
+    and <code>X-Goog-FieldMask: places.id</code> on search or <code>X-Goog-FieldMask: id,displayName,rating</code> on details.</p>
     <p>Each command starts a server on an available local port and prints its URL. Set the listed variables in your test app to this URL.
     For <code>pnpm provider</code> commands, append <code>--json</code> to print a machine-readable <code>environment</code> map.
     For example, <code>node emulators/providers.ts google-places --json</code> includes both <code>GOOGLE_PLACES_BASE_URL</code> and Grace’s <code>GOOGLE_PLACES_API_URL</code>. Use synthetic test values only.
