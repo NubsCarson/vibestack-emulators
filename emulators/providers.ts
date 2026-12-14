@@ -17,7 +17,7 @@ import { createOpenFdaEmulator, createRxNavEmulator } from "./services/drugs.ts"
 import { createVectorTileEmulator } from "./services/vector-tiles.ts"
 import { createTwilioEmulator } from "./services/twilio.ts"
 import { createTelnyxEmulator } from "./services/telnyx.ts"
-import { createBlooioEmulator } from "./services/blooio.ts",
+import { createBlooioEmulator } from "./services/blooio.ts"
 import { createResendEmulator } from "./services/resend.ts"
 import { createSendGridEmulator } from "./services/sendgrid.ts"
 import { createPostmarkEmulator } from "./services/postmark.ts"
