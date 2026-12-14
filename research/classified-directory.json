@@ -320,5 +320,282 @@
         "links": []
       }
     ]
+  ],
+  "regions": [
+    {
+      "name": "us cities",
+      "tag": "a",
+      "items": [
+        "atlanta",
+        "austin",
+        "boston",
+        "chicago",
+        "dallas",
+        "denver",
+        "detroit metro",
+        "houston",
+        "las vegas",
+        "los angeles",
+        "minneapolis",
+        "new york",
+        "orange co",
+        "philadelphia",
+        "phoenix",
+        "portland",
+        "raleigh",
+        "sacramento",
+        "san diego",
+        "seattle",
+        "SF bay area",
+        "south florida",
+        "washington, DC"
+      ]
+    },
+    {
+      "name": "us states",
+      "tag": "button",
+      "items": [
+        "alabama",
+        "alaska",
+        "arizona",
+        "arkansas",
+        "california",
+        "colorado",
+        "connecticut",
+        "dc",
+        "delaware",
+        "florida",
+        "georgia",
+        "hawaii",
+        "idaho",
+        "illinois",
+        "indiana",
+        "iowa",
+        "kansas",
+        "kentucky",
+        "louisiana",
+        "maine",
+        "maryland",
+        "mass",
+        "michigan",
+        "minnesota",
+        "mississippi",
+        "missouri",
+        "montana",
+        "nebraska",
+        "nevada",
+        "new hampshire",
+        "new jersey",
+        "new mexico",
+        "new york",
+        "north carolina",
+        "north dakota",
+        "ohio",
+        "oklahoma",
+        "oregon",
+        "pennsylvania",
+        "rhode island",
+        "south carolina",
+        "south dakota",
+        "tennessee",
+        "texas",
+        "utah",
+        "vermont",
+        "virginia",
+        "washington",
+        "west virginia",
+        "wisconsin",
+        "wyoming"
+      ]
+    },
+    {
+      "name": "ca cities",
+      "tag": "a",
+      "items": [
+        "calgary",
+        "edmonton",
+        "fraser valley",
+        "halifax",
+        "hamilton",
+        "kitchener",
+        "montreal",
+        "ottawa",
+        "toronto",
+        "vancouver, BC",
+        "victoria, BC",
+        "winnipeg"
+      ]
+    },
+    {
+      "name": "ca provs",
+      "tag": "button",
+      "items": [
+        "alberta",
+        "british columbia",
+        "manitoba",
+        "new brunswick",
+        "newfoundland and labrador",
+        "northwest territories",
+        "nova scotia",
+        "ontario",
+        "prince edward island",
+        "quebec",
+        "saskatchewan",
+        "yukon"
+      ]
+    },
+    {
+      "name": "cl worldwide",
+      "tag": "div",
+      "items": [
+        {
+          "name": "002",
+          "tag": "button",
+          "items": [
+            "Egypt",
+            "Ethiopia",
+            "Ghana",
+            "Kenya",
+            "Morocco",
+            "South Africa",
+            "Tunisia"
+          ]
+        },
+        {
+          "name": "019",
+          "tag": "button",
+          "items": [
+            "Argentina",
+            "Bolivia",
+            "Brazil",
+            "Canada",
+            "Chile",
+            "Colombia",
+            "Costa Rica",
+            "Dominican Republic",
+            "Ecuador",
+            "El Salvador",
+            "Guatemala",
+            "Mexico",
+            "Nicaragua",
+            "Panama",
+            "Peru",
+            "Puerto Rico",
+            "U.S. Virgin Islands",
+            "United States",
+            "Uruguay",
+            "Venezuela"
+          ]
+        },
+        {
+          "name": "142",
+          "tag": "button",
+          "items": [
+            "Bangladesh",
+            "China",
+            "Hong Kong",
+            "India",
+            "Indonesia",
+            "Iran",
+            "Iraq",
+            "Israel",
+            "Japan",
+            "Kuwait",
+            "Lebanon",
+            "Malaysia",
+            "Pakistan",
+            "Palestine",
+            "Philippines",
+            "Singapore",
+            "South Korea",
+            "Taiwan",
+            "Thailand",
+            "Türkiye",
+            "United Arab Emirates",
+            "Vietnam"
+          ]
+        },
+        {
+          "name": "150",
+          "tag": "button",
+          "items": [
+            "Austria",
+            "Belgium",
+            "Bulgaria",
+            "Croatia",
+            "Czechia",
+            "Denmark",
+            "Finland",
+            "France",
+            "Germany",
+            "Greece",
+            "Hungary",
+            "Iceland",
+            "Ireland",
+            "Italy",
+            "Luxembourg",
+            "Netherlands",
+            "Norway",
+            "Poland",
+            "Portugal",
+            "Romania",
+            "Russia",
+            "Spain",
+            "Sweden",
+            "Switzerland",
+            "Türkiye",
+            "Ukraine",
+            "United Kingdom"
+          ]
+        },
+        {
+          "name": "middle east",
+          "tag": "button",
+          "items": [
+            "Egypt",
+            "Iran",
+            "Iraq",
+            "Israel",
+            "Kuwait",
+            "Lebanon",
+            "Palestine",
+            "Türkiye",
+            "United Arab Emirates"
+          ]
+        },
+        {
+          "name": "009",
+          "tag": "button",
+          "items": [
+            "Australia",
+            "Guam",
+            "New Zealand"
+          ]
+        }
+      ]
+    }
+  ],
+  "guides": [
+    [
+      "help, faq, abuse, legal",
+      "avoid scams & fraud",
+      "personal safety tips"
+    ],
+    [
+      "about craigslist",
+      "best-of-craigslist",
+      "craigslist is hiring",
+      "what's new",
+      "system status"
+    ]
+  ],
+  "footer": [
+    "help",
+    "safety",
+    "privacy",
+    "terms",
+    "about",
+    "app",
+    "sitemap"
   ]
 }

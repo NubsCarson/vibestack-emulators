@@ -11397,6 +11397,184 @@
         "label": "event calendar"
       },
       {
+        "node": 96,
+        "par": 30,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "link-group-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 97,
+        "par": 96,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          143,
+          22
+        ],
+        "label": "help, faq, abuse, legal"
+      },
+      {
+        "node": 99,
+        "par": 96,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          143,
+          22
+        ],
+        "label": "avoid scams & fraud"
+      },
+      {
+        "node": 101,
+        "par": 96,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          143,
+          22
+        ],
+        "label": "personal safety tips"
+      },
+      {
+        "node": 103,
+        "par": 30,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "link-group-2"
+        },
+        "visible": false
+      },
+      {
+        "node": 104,
+        "par": 103,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "about craigslist"
+      },
+      {
+        "node": 106,
+        "par": 103,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "best-of-craigslist"
+      },
+      {
+        "node": 108,
+        "par": 103,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "craigslist is hiring"
+      },
+      {
+        "node": 110,
+        "par": 103,
+        "ordinal": 3,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "what's new"
+      },
+      {
+        "node": 112,
+        "par": 103,
+        "ordinal": 4,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "system status"
+      },
+      {
+        "node": 114,
+        "par": 30,
+        "ordinal": 5,
+        "tag": "a",
+        "attributes": {
+          "class": "jim-charitable"
+        },
+        "visible": true,
+        "size": [
+          125.0625,
+          51
+        ],
+        "label": "craigslist charitable 🌎🐮🐷🐔🐟"
+      },
+      {
+        "node": 117,
+        "par": 30,
+        "ordinal": 6,
+        "tag": "a",
+        "attributes": {
+          "class": "craig-charitable"
+        },
+        "visible": true,
+        "size": [
+          97.03125,
+          44
+        ],
+        "label": "craig newmark philanthropies"
+      },
+      {
         "node": 121,
         "par": 29,
         "ordinal": 1,
@@ -12011,6 +12189,283 @@
           22
         ],
         "label": "bakersfield"
+      },
+      {
+        "node": 633,
+        "par": 586,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "cl-link-expando-group"
+        },
+        "visible": false
+      },
+      {
+        "node": 634,
+        "par": 633,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "bd-button text-only",
+          "type": "button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "us cities"
+      },
+      {
+        "node": 683,
+        "par": 586,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "cl-link-expando-group"
+        },
+        "visible": false
+      },
+      {
+        "node": 684,
+        "par": 683,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "bd-button text-only",
+          "type": "button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "us states"
+      },
+      {
+        "node": 789,
+        "par": 586,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "cl-link-expando-group"
+        },
+        "visible": false
+      },
+      {
+        "node": 790,
+        "par": 789,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "bd-button text-only",
+          "type": "button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "ca cities"
+      },
+      {
+        "node": 817,
+        "par": 586,
+        "ordinal": 5,
+        "tag": "div",
+        "attributes": {
+          "class": "cl-link-expando-group"
+        },
+        "visible": false
+      },
+      {
+        "node": 818,
+        "par": 817,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "bd-button text-only",
+          "type": "button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "ca provs"
+      },
+      {
+        "node": 845,
+        "par": 586,
+        "ordinal": 6,
+        "tag": "div",
+        "attributes": {
+          "class": "cl-link-expando-group"
+        },
+        "visible": false
+      },
+      {
+        "node": 846,
+        "par": 845,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "bd-button text-only",
+          "type": "button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "cl worldwide"
+      },
+      {
+        "node": 1050,
+        "par": 28,
+        "ordinal": 2,
+        "tag": "footer",
+        "attributes": {
+          "class": "cl-footer"
+        },
+        "visible": false
+      },
+      {
+        "node": 1051,
+        "par": 1050,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "link-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 1052,
+        "par": 1051,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          34.578125,
+          25
+        ],
+        "label": "help"
+      },
+      {
+        "node": 1054,
+        "par": 1051,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          44.6875,
+          25
+        ],
+        "label": "safety"
+      },
+      {
+        "node": 1056,
+        "par": 1051,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          51.1875,
+          25
+        ],
+        "label": "privacy"
+      },
+      {
+        "node": 1058,
+        "par": 1051,
+        "ordinal": 3,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          42.5,
+          25
+        ],
+        "label": "terms"
+      },
+      {
+        "node": 1060,
+        "par": 1051,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "link-container-nowrap"
+        },
+        "visible": false
+      },
+      {
+        "node": 1061,
+        "par": 1060,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          42.546875,
+          25
+        ],
+        "label": "about"
+      },
+      {
+        "node": 1063,
+        "par": 1060,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          31.703125,
+          25
+        ],
+        "label": "app"
+      },
+      {
+        "node": 1065,
+        "par": 1060,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          55.53125,
+          25
+        ],
+        "label": "sitemap"
       }
     ],
     "observed": [
@@ -12287,6 +12742,72 @@
         627,
         629,
         631
+      ],
+      [
+        97
+      ],
+      [
+        99
+      ],
+      [
+        101
+      ],
+      [
+        104
+      ],
+      [
+        106
+      ],
+      [
+        108
+      ],
+      [
+        110
+      ],
+      [
+        112
+      ],
+      [
+        114
+      ],
+      [
+        117
+      ],
+      [
+        634
+      ],
+      [
+        684
+      ],
+      [
+        790
+      ],
+      [
+        818
+      ],
+      [
+        846
+      ],
+      [
+        1052
+      ],
+      [
+        1054
+      ],
+      [
+        1056
+      ],
+      [
+        1058
+      ],
+      [
+        1061
+      ],
+      [
+        1063
+      ],
+      [
+        1065
       ]
     ]
   },

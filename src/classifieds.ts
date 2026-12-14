@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs"
 import { esc, field, icon, tip } from "./ui.ts"
 
 export type Section = { node:number, icon:string, title:string, heading:string, links:string[][] }
-type Directory = { source:string, areas:string[], nearby:string[], sections:Section[][] }
+export type RegionGroup = { name:string, tag:"a" | "button", items:string[] } | { name:string, tag:"div", items:RegionGroup[] }
+type Directory = { source:string, areas:string[], nearby:string[], sections:Section[][], regions:RegionGroup[], guides:string[][], footer:string[] }
 export const directory: Directory = JSON.parse(readFileSync(new URL("../research/classified-directory.json",import.meta.url),"utf8"))
 export type City = { id: string, name: string, areas: string[], nearby: string[] }
 export type Listing = { city: string, title: string, category: string, dollars: number }

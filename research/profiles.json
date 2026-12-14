@@ -3446,6 +3446,405 @@
         ],
         "many": true,
         "label": "bakersfield"
+      },
+      {
+        "stage": "home",
+        "slot": "help, faq, abuse, legal",
+        "selector": "div.cl-desktop-homepage > div.content > .left > .link-group-1 > a.cl-app-anchor.text-only:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 97,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          143,
+          22
+        ],
+        "label": "help, faq, abuse, legal"
+      },
+      {
+        "stage": "home",
+        "slot": "avoid scams & fraud",
+        "selector": "div.cl-desktop-homepage > div.content > .left > .link-group-1 > a.cl-app-anchor.text-only:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 99,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          143,
+          22
+        ],
+        "label": "avoid scams & fraud"
+      },
+      {
+        "stage": "home",
+        "slot": "personal safety tips",
+        "selector": "div.cl-desktop-homepage > div.content > .left > .link-group-1 > a.cl-app-anchor.text-only:nth-child(3)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 101,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          143,
+          22
+        ],
+        "label": "personal safety tips"
+      },
+      {
+        "stage": "home",
+        "slot": "about craigslist",
+        "selector": "div.cl-desktop-homepage > div.content > .left > .link-group-2 > a.cl-app-anchor.text-only:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 104,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "about craigslist"
+      },
+      {
+        "stage": "home",
+        "slot": "best-of-craigslist",
+        "selector": "div.cl-desktop-homepage > div.content > .left > .link-group-2 > a.cl-app-anchor.text-only:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 106,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "best-of-craigslist"
+      },
+      {
+        "stage": "home",
+        "slot": "craigslist is hiring",
+        "selector": "div.cl-desktop-homepage > div.content > .left > .link-group-2 > a.cl-app-anchor.text-only:nth-child(3)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 108,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "craigslist is hiring"
+      },
+      {
+        "stage": "home",
+        "slot": "what's new",
+        "selector": "div.cl-desktop-homepage > div.content > .left > .link-group-2 > a.cl-app-anchor.text-only:nth-child(4)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 110,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "what's new"
+      },
+      {
+        "stage": "home",
+        "slot": "system status",
+        "selector": "div.cl-desktop-homepage > div.content > .left > .link-group-2 > a.cl-app-anchor.text-only:nth-child(5)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 112,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          112.59375,
+          22
+        ],
+        "label": "system status"
+      },
+      {
+        "stage": "home",
+        "slot": "craigslist charitable 🌎🐮🐷🐔🐟",
+        "selector": "div.cl-desktop-homepage > div.content > .left > a.jim-charitable",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 114,
+        "tag": "a",
+        "attrs": {
+          "class": "jim-charitable"
+        },
+        "size": [
+          125.0625,
+          51
+        ],
+        "label": "craigslist charitable 🌎🐮🐷🐔🐟"
+      },
+      {
+        "stage": "home",
+        "slot": "craig newmark philanthropies",
+        "selector": "div.cl-desktop-homepage > div.content > .left > a.craig-charitable",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 117,
+        "tag": "a",
+        "attrs": {
+          "class": "craig-charitable"
+        },
+        "size": [
+          97.03125,
+          44
+        ],
+        "label": "craig newmark philanthropies"
+      },
+      {
+        "stage": "home",
+        "slot": "us cities",
+        "selector": "div.cl-desktop-homepage > div.content > .right > .cl-link-expando-group:nth-child(3) > button.bd-button.text-only",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 634,
+        "tag": "button",
+        "attrs": {
+          "class": "bd-button text-only",
+          "tabindex": "0",
+          "type": "button"
+        },
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "us cities"
+      },
+      {
+        "stage": "home",
+        "slot": "us states",
+        "selector": "div.cl-desktop-homepage > div.content > .right > .cl-link-expando-group:nth-child(4) > button.bd-button.text-only",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 684,
+        "tag": "button",
+        "attrs": {
+          "class": "bd-button text-only",
+          "tabindex": "0",
+          "type": "button"
+        },
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "us states"
+      },
+      {
+        "stage": "home",
+        "slot": "ca cities",
+        "selector": "div.cl-desktop-homepage > div.content > .right > .cl-link-expando-group:nth-child(5) > button.bd-button.text-only",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 790,
+        "tag": "button",
+        "attrs": {
+          "class": "bd-button text-only",
+          "tabindex": "0",
+          "type": "button"
+        },
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "ca cities"
+      },
+      {
+        "stage": "home",
+        "slot": "ca provs",
+        "selector": "div.cl-desktop-homepage > div.content > .right > .cl-link-expando-group:nth-child(6) > button.bd-button.text-only",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 818,
+        "tag": "button",
+        "attrs": {
+          "class": "bd-button text-only",
+          "tabindex": "0",
+          "type": "button"
+        },
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "ca provs"
+      },
+      {
+        "stage": "home",
+        "slot": "cl worldwide",
+        "selector": "div.cl-desktop-homepage > div.content > .right > .cl-link-expando-group:nth-child(7) > button.bd-button.text-only",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 846,
+        "tag": "button",
+        "attrs": {
+          "class": "bd-button text-only",
+          "tabindex": "0",
+          "type": "button"
+        },
+        "size": [
+          108.703125,
+          24
+        ],
+        "label": "cl worldwide"
+      },
+      {
+        "stage": "home",
+        "slot": "footer help",
+        "selector": "div.cl-desktop-homepage > footer.cl-footer > .link-container > a.cl-app-anchor.text-only:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 1052,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          34.578125,
+          25
+        ],
+        "label": "help"
+      },
+      {
+        "stage": "home",
+        "slot": "footer safety",
+        "selector": "div.cl-desktop-homepage > footer.cl-footer > .link-container > a.cl-app-anchor.text-only:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 1054,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          44.6875,
+          25
+        ],
+        "label": "safety"
+      },
+      {
+        "stage": "home",
+        "slot": "footer privacy",
+        "selector": "div.cl-desktop-homepage > footer.cl-footer > .link-container > a.cl-app-anchor.text-only:nth-child(3)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 1056,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          51.1875,
+          25
+        ],
+        "label": "privacy"
+      },
+      {
+        "stage": "home",
+        "slot": "footer terms",
+        "selector": "div.cl-desktop-homepage > footer.cl-footer > .link-container > a.cl-app-anchor.text-only:nth-child(4)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 1058,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          42.5,
+          25
+        ],
+        "label": "terms"
+      },
+      {
+        "stage": "home",
+        "slot": "footer about",
+        "selector": "div.cl-desktop-homepage > footer.cl-footer > .link-container > .link-container-nowrap > a.cl-app-anchor.text-only:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 1061,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          42.546875,
+          25
+        ],
+        "label": "about"
+      },
+      {
+        "stage": "home",
+        "slot": "footer app",
+        "selector": "div.cl-desktop-homepage > footer.cl-footer > .link-container > .link-container-nowrap > a.cl-app-anchor.text-only:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 1063,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          31.703125,
+          25
+        ],
+        "label": "app"
+      },
+      {
+        "stage": "home",
+        "slot": "footer sitemap",
+        "selector": "div.cl-desktop-homepage > footer.cl-footer > .link-container > .link-container-nowrap > a.cl-app-anchor.text-only:nth-child(3)",
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 1065,
+        "tag": "a",
+        "attrs": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "size": [
+          55.53125,
+          25
+        ],
+        "label": "sitemap"
       }
     ],
     "youtube": [

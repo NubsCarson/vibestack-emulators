@@ -119,12 +119,43 @@ async function inspectClassifieds(page,row) {
           links:[...table.querySelectorAll(":scope > div.link-container > div.column")].map(column =>
             names(column,':scope > a.cl-app-anchor.text-only[tabindex="0"][data-quint="search"] > .label'))}
       }))
-    return {sections,areas:names(document,".cl-subareas > button"),nearby:names(document,"#nearby > a.cl-app-anchor")}
+    function readGroup(group) {
+      const header = group.querySelector(":scope > button.bd-button.text-only")
+      const list = group.querySelector(":scope > .list")
+      if (!header || !list?.hidden || header.getAttribute("aria-controls") !== list.id || header.getAttribute("aria-expanded") !== "false")
+        throw new Error("Missing regional menu")
+      const tag = list.firstElementChild.localName
+      const items = [...list.children].map(child=>{
+        if (tag !== child.localName) throw new Error("Unexpected regional control tag")
+        if (tag === "div") return readGroup(child)
+        const name = child.textContent.trim()
+        if (child.matches('a.cl-app-anchor.text-only[data-city]')) {
+          const url = new URL(child.href)
+          const key = child.dataset.city
+          const path = "/sites/craigslist/" + (key === "sfbay" ? "" : key + "/")
+          if (url.origin !== location.origin || url.pathname !== path || url.search !== location.search)
+            throw new Error("Wrong classifieds route")
+          return name
+        }
+        if (!child.matches('[tabindex="0"][data-quint="search"]') || child.dataset.query !== name ||
+            child.dataset.submit !== "cl-browse") throw new Error("Unbound regional search")
+        return name
+      })
+      return {name:header.textContent.trim(),tag,items}
+    }
+    const regions = Array.from(document.querySelectorAll(".cl-desktop-homepage .content > .right > .cl-link-expando-group:not(.expanded)"),readGroup)
+    const guides = [1,2].map(n=>names(document, ".cl-desktop-homepage .link-group-"+n+" > a.cl-app-anchor.text-only > .label"))
+    const footer = names(document,"footer.cl-footer > .link-container a.cl-app-anchor.text-only > .label")
+    return {sections,areas:names(document,".cl-subareas > button"),nearby:names(document,"#nearby > a.cl-app-anchor"),regions,guides,footer}
   })
-  assert.deepEqual(actual,{sections:directory.sections,areas:directory.areas,nearby:directory.nearby})
+  const {source,...expected} = directory
+  assert.deepEqual(actual,expected,source)
   const links = actual.sections.flatMap(panel => panel.flatMap(table => table.links.flat()))
   assert.equal(links.length,184)
-  row.directory = {headings:directory.sections.flat().length,categoryLinks:links.length,areas:actual.areas.length,nearby:actual.nearby.length}
+  const regionalLinks = actual.regions.flatMap(r=>r.tag === "div" ? r.items.flatMap(group=>group.items) : r.items)
+  assert.equal(regionalLinks.length,186)
+  row.directory = {headings:directory.sections.flat().length,categoryLinks:links.length,areas:actual.areas.length,nearby:actual.nearby.length,
+    regionalLinks:regionalLinks.length,guides:actual.guides.flat().length,footer:actual.footer.length}
 }
 
 async function inspect(page,site,origin) {
@@ -321,10 +352,10 @@ try {
   assert.equal(controls.filter(c => c.source === "Public store controls observed in Chrome").length,14)
   assert.equal(controls.filter(c => c.capture === "home-gmail").length,3)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)
-  assert.equal(controls.filter(c => c.capture === "home-craigslist").length,23)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 458)
+  assert.equal(controls.filter(c => c.capture === "home-craigslist").length,45)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 480)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 403)
+  assert.ok(controls.filter(c => c.capture).length >= 425)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()
