@@ -2,14 +2,18 @@ import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
 import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.ts";
 import { channelActions, channelSites } from "../emulators/gtm/web/lab-catalog.ts";
-import { workspaceExamples } from "../emulators/gtm/web/lab-listings.ts";
-import { createLabPages } from "../emulators/gtm/web/lab-pages.ts";
+import { mailFolder, workspaceExamples } from "../emulators/gtm/web/lab-listings.ts";
+import { createLabPages, labStyles } from "../emulators/gtm/web/lab-pages.ts";
 import { conversationPage } from "../emulators/gtm/web/lab-conversations.ts";
 import { icon as sharedIcon } from "../src/ui.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
-import { linkedinExample, pinsExample, socialExamples, threadsExample } from "../emulators/gtm/api/social-fixtures.ts";
+import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExample, xVideoExample } from "../emulators/gtm/api/social-fixtures.ts";
+import { apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.ts";
+import { decodeFeed } from "../emulators/gtm/api/boards-feed.ts";
+import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.ts";
 
 const token = name => "Bearer rehearsal-" + name;
 const json = { "content-type": "application/json" };
@@ -100,6 +104,9 @@ async function marketing({ html, state }) {
     subject: "Workshop", body: "Would you like a local preview?", amountCents: "0", scenario: "stop",
   };
   await assert.rejects(html("https://outside.invalid/"), assert.AssertionError);
+  const desk = await html("/");
+  assert.match(desk, /<title>Channel lab<\/title>[\s\S]*Channel lab<\/strong>[\s\S]*<h1>Channel lab<\/h1>/);
+  for (const kind of ["Send message", "Search", "Run test ad"]) assert.match(desk, new RegExp(`<nav class="tiles" aria-label="${kind}">`));
   assert.match(await html(path, { ...form(action), headers: { origin: "https://outside.invalid" } }, 403), /Local requests only/);
   assert.equal((await state()).deliveries, 0);
   assert.match(await html(path, form(action)), /data-state="confirmed"/);
@@ -239,6 +246,11 @@ function references() {
 
 function labPages() {
   for (const name of Object.keys(labIconPaths)) assert.equal(labIcon(name), sharedIcon(name), "lab icon " + name + " matches the shared set");
+  const tokens = css => new Map([...css.matchAll(/(--[\w-]+):([^;}]+)/g)].map(([, name, value]) => [name, value.trim()]));
+  const literal = value => { while (/^var\(--[\w-]+,.*\)$/.test(value)) value = value.replace(/^var\(--[\w-]+,(.*)\)$/, "$1"); return value; };
+  const shared = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.deepEqual(new Map([...tokens(labStyles.slice(0, labStyles.indexOf("}")))].map(([name, value]) => [name, literal(value)])),
+    tokens(shared.slice(shared.indexOf(":root"), shared.indexOf("}", shared.indexOf(":root")))), "lab tokens match the shared set");
   const sites = channelSites();
   const pages = createLabPages({
     documentPage: (title, content) => content, actions: channelActions, charged: entry => entry.packet.amountCents ?? 0,
@@ -269,10 +281,47 @@ function labPages() {
   assert.match(workspace, /<button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out" data-story="[^"]+" data-quint="signOut">/);
   assert.match(workspace, /<span class="stat" title="Recorded attempts">.*1<span class="sr-only"> attempts<\/span>/);
   assert.match(rendered[1], /role="alert">.*Access denied or expired<\/p>/);
+  assert.match(rendered[1], /Deny<\/button><\/form><form [^>]+><button type="submit" data-story="[^"]+Enter a simulation[^"]+" data-quint="verify">/);
+  assert.match(rendered[0], /data-quint="signIn">.*Use fixture account<\/button>/);
+  assert.match(rendered[5], /action="\/email\/cancel">.*data-quint="search">.*action="\/email\/commit">.*data-quint="checkout">/s);
   assert.match(rendered[5], /class="stat warn" title="Test balance">.*300 USD cents/);
   assert.match(rendered[6], /class="state confirmed">.*confirmed · Accepted/);
   assert.match(rendered[6], /<dl class="metric" data-metrics="[^"]+"><div><dt>impressions<\/dt><dd>5<\/dd>/);
   assert.match(rendered[7], /class="stat bad">.*Replies closed/);
+}
+
+async function clientHelpers() {
+  const query = searchQuery(apolloFilters({ person_titles: ["Founder", "Owner"], q_keywords: "bakery", page: 2, per_page: 10 }));
+  assert.equal(query.toString(), "person_titles%5B%5D=Founder&person_titles%5B%5D=Owner&q_keywords=bakery&page=2&per_page=10");
+  const feed = decodeFeed({ jobs: [{ id: 7, title: "Baker", absolute_url: "https://jobs.example/7" }] });
+  assert.equal(feed._tag, "Some");
+  assert.equal(decodeFeed({ jobs: "none" })._tag, "None");
+  for (const [example, channel] of [[xVideoExample, "x"], [reelExample, "instagram"]]) {
+    assert.equal(example.channel, channel);
+    assert.equal(example.accountId, socialExamples[channel].accountId);
+  }
+  const digest = createHash("sha256").update(Buffer.from(xVideoExample.videoBase64, "base64")).digest("hex");
+  assert.equal(xVideoExample.assetHash, digest);
+  assert.equal(reelExample.videoUrl, "https://media.example.com/" + digest + ".mp4");
+  const mail = await startMailEmulator();
+  try { assert.equal(emulatorConnection(mail), undefined); } finally { await mail.close(); }
+}
+
+function deliveryNotices() {
+  const site = channelSites().get("email");
+  const target = "missing@studio.example";
+  const packet = { id: "bounced", productId: "demo", accountId: "operator", channel: "email", kind: "send", target,
+    subject: "Workshop", body: "Would you like a local preview?", scenario: "bounce" };
+  const entries = [{ packet, result: { state: "confirmed", text: "Sent", reply: "Delivery failed." }, refunded: false }];
+  const inbox = mailFolder(site, "inbox", entries);
+  assert.match(inbox, /<span email="mailer-daemon@googlemail\.com">Mail Delivery Subsystem<\/span>/u);
+  assert.match(inbox, /Delivery Status Notification \(Failure\)/u);
+  assert.match(inbox, /wasn&#39;t delivered to missing@studio\.example/u);
+  assert.match(inbox, /data-bounce-to="missing@studio\.example"/u);
+  const sent = mailFolder(site, "sent", entries);
+  assert.match(sent, /<span email="studio@field-notes\.example">Studio<\/span>/u);
+  assert.doesNotMatch(sent, /mailer-daemon/u);
+  assert.doesNotMatch(mailFolder(site, "inbox", [{ ...entries[0], packet: { ...packet, scenario: "positive" } }]), /mailer-daemon/u);
 }
 
 const scenarios = { apollo, boards, community, mail, marketing, "page-reels": pageReels, pinterest, professional, social, threads };
@@ -283,6 +332,8 @@ export async function runGtmSmoke() {
   await assert.rejects(startGtmService("boards", 443), /port/);
   references();
   labPages();
+  deliveryNotices();
+  await clientHelpers();
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);

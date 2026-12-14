@@ -70,9 +70,13 @@ export function mailFolder(site: Site, bucket: "inbox" | "sent" | "drafts", entr
   const rows = entries.flatMap(({ packet, result }) => {
     if (bucket === "drafts" ? result.state !== "draft" : bucket === "sent"
       ? result.state !== "confirmed" || !["send", "reply", "message"].includes(packet.kind) : !result.reply) return [];
-    return [{ id: packet.id, author: outgoing ? "Studio" : "Mira Demo", email: outgoing ? "studio@field-notes.example" : packet.target,
-      subject: packet.subject ?? "Pilot", body: outgoing ? packet.body : result.reply ?? "",
-      bounce: packet.scenario === "bounce" ? packet.target : "", route: "activity/" + packet.id }];
+    const bounce = packet.scenario === "bounce" ? packet.target : "";
+    const notice = !outgoing && bounce;
+    return [{ id: packet.id, author: outgoing ? "Studio" : notice ? "Mail Delivery Subsystem" : "Mira Demo",
+      email: outgoing ? "studio@field-notes.example" : notice ? "mailer-daemon@googlemail.com" : packet.target,
+      subject: notice ? "Delivery Status Notification (Failure)" : packet.subject ?? "Pilot",
+      body: outgoing ? packet.body : notice ? `Your message wasn't delivered to ${bounce} because the address couldn't be found.` : result.reply ?? "",
+      bounce, route: "activity/" + packet.id }];
   });
   if (!outgoing) rows.push(...workspaceExamples(site).map(item => ({
     id: item.id, author: item.author, email: item.id === "workshop" ? "mira@market.example" : "editor@studio.example",
