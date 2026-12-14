@@ -1,0 +1,180 @@
+.mediawiki { --accent:#36c; --ink:#202122; --muted:#54595d; --paper:white; --panel:#f8f9fa; --line:#a2a9b1; --rule:#eaecf0; --view:1440px; --text:16px; background:var(--paper); color:var(--ink); font:14px/1.5 Arial,sans-serif; }
+.mediawiki:has(#skin-client-pref-skin-theme-value-night:checked) { color-scheme:dark; --ink:#eaecf0; --muted:#c8ccd1; --accent:#88b5ff; --paper:#101418; --panel:#20252a; --line:#72777d; --rule:#353c44; }
+@media(prefers-color-scheme:dark) {
+  .mediawiki:has(#skin-client-pref-skin-theme-value-os:checked) { color-scheme:dark; --ink:#eaecf0; --muted:#c8ccd1; --accent:#88b5ff; --paper:#101418; --panel:#20252a; --line:#72777d; --rule:#353c44; }
+}
+.mediawiki:has(#skin-client-pref-vector-feature-limited-width-value-0:checked) { --view:100%; }
+.mediawiki:has(#skin-client-pref-vector-feature-custom-font-size-value-0:checked) { --text:14px; }
+.mediawiki:has(#skin-client-pref-vector-feature-custom-font-size-value-2:checked) { --text:19px; }
+.mediawiki :is(.vector-header,.mw-page-container-inner) { max-width:var(--view); margin:auto; padding:0 44px; }
+.mediawiki :is(.vector-header,.vector-header-start,.vector-header-end,.vector-page-toolbar-container,.vector-menu-content-list,.cdx-radio) { display:flex; align-items:center; }
+.mediawiki :is(a,button):not(.bar a) { text-decoration:none; }
+.mediawiki :is(a,button):hover { text-decoration:underline; }
+.mediawiki .vector-header { min-height:66px; gap:42px; }
+.mediawiki .vector-header-start { width:180px; gap:20px; flex:none; }
+.mediawiki .vector-header-end { flex:1; min-width:0; gap:12px; justify-content:space-between; }
+.mediawiki .vector-dropdown { position:relative; }
+.mediawiki .vector-dropdown-checkbox { position:absolute; width:100%; height:100%; opacity:0; margin:0; cursor:pointer; }
+.mediawiki .vector-dropdown-label { font-size:22px; }
+.mediawiki .vector-dropdown-checkbox:focus-visible + label { outline:2px solid var(--accent); }
+.mediawiki .vector-dropdown-content { display:none; position:absolute; z-index:2; width:200px; padding:18px; background:var(--paper); border:1px solid var(--rule); box-shadow:0 2px 6px #0003; }
+.mediawiki .vector-dropdown-checkbox:checked ~ .vector-dropdown-content { display:block; }
+.mediawiki a.mw-logo { color:var(--ink); text-decoration:none; }
+.mediawiki .mw-logo-container { display:grid; text-align:center; white-space:nowrap; }
+.mediawiki .mw-logo-wordmark { font:small-caps 26px/1 Georgia,serif; letter-spacing:1px; }
+.mediawiki .mw-logo-tagline { font:11px/1.6 Georgia,serif; }
+.mediawiki #p-search { width:min(474px,100%); min-width:0; }
+.mediawiki #searchform { margin:0; max-width:100%; flex-wrap:nowrap; min-width:0; }
+.mediawiki #simpleSearch { min-width:0; flex:1; }
+.mediawiki #searchform .cdx-text-input { position:relative; }
+.mediawiki #searchform .cdx-text-input__start-icon { width:12px; height:12px; border:2px solid #8c8f93; border-radius:50%; position:absolute; left:9px; top:9px; pointer-events:none; }
+.mediawiki #searchform .cdx-text-input__start-icon::after { content:""; position:absolute; top:8px; left:7px; width:6px; border-top:2px solid #8c8f93; transform:rotate(45deg); }
+.mediawiki #searchform input { color:var(--ink); background:var(--paper); height:32px; width:100%; border:1px solid #72777d; }
+.mediawiki #searchform button { margin-left:-1px; padding-inline:11px; }
+.mediawiki .vector-user-links button,.mediawiki #overview button { padding:0; border-radius:0; background:transparent; color:var(--accent); font-weight:400; }
+.mediawiki .vector-user-links { gap:16px; justify-content:flex-end; }
+.mediawiki .mw-page-container-inner { display:grid; grid-template-columns:180px minmax(0,1fr) 180px; gap:40px; padding-top:34px; padding-bottom:64px; }
+.mediawiki :is(.vector-column-start,.vector-column-end) { padding:46px 0 0 16px; min-width:0; }
+.mediawiki :is(.vector-toc-landmark,.vector-appearance-landmark) { display:block; }
+.mediawiki :is(.vector-toc-list,.vector-dropdown-content ul,.vector-menu-content-list) { margin:0; padding:0; list-style:none; }
+.mediawiki .vector-toc-link { display:inline-block; line-height:1.3; padding:6px 0; }
+.mediawiki .vector-toc-list li:first-child a { color:var(--ink); font-weight:600; }
+.mediawiki :is(.vector-toc,.vector-appearance) summary { list-style:none; font-weight:bold; padding-bottom:8px; border-bottom:1px solid var(--rule); cursor:pointer; }
+.mediawiki :is(.vector-toc,.vector-appearance) summary::-webkit-details-marker { display:none; }
+.mediawiki :is(.vector-toc,.vector-appearance) summary::after { content:"show"; margin-left:10px; font-size:12px; font-weight:400; padding:4px 8px; background:var(--rule); }
+.mediawiki :is(.vector-toc,.vector-appearance) [open] summary::after { content:"hide"; }
+.mediawiki .mission { margin:22px 0 0; white-space:normal; font-size:13px; color:var(--muted); }
+.mediawiki .mw-body { max-width:none; padding:0; margin:0; }
+.mediawiki .firstHeading { font:normal 29px/38px Georgia,serif; letter-spacing:normal; border-bottom:1px solid var(--line); margin:0; }
+.mediawiki .vector-page-toolbar-container { justify-content:space-between; gap:12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+.mediawiki .vector-menu-content-list { gap:16px; flex-wrap:wrap; }
+.mediawiki .mw-list-item a { display:block; line-height:32px; }
+.mediawiki .mw-list-item.selected a { color:var(--ink); box-shadow:inset 0 -2px var(--ink); }
+.mediawiki #siteSub { margin:8px 0 16px; line-height:1.625; }
+.mediawiki .mw-body-content { font:var(--text)/1.625 Arial,sans-serif; }
+.mediawiki .hatnote { font-style:italic; padding-left:1.6em; margin-bottom:8px; }
+.mediawiki :is(h2,h3) { font:normal 1.5em/1.4 Georgia,serif; color:var(--ink); border-bottom:1px solid var(--line); margin:1em 0 .6em; }
+.mediawiki .infobox { display:table; float:right; margin:4px 0 12px 22px; width:min(38%,350px); table-layout:auto; border:1px solid var(--line); background:var(--panel); padding:5px; border-collapse:separate; font-size:.88em; line-height:1.25; }
+.mediawiki .infobox-title { font-size:1.28em; font-weight:bold; padding:2px; }
+.mediawiki .infobox :is(td,th) { border:0; padding:4px; text-align:left; color:var(--ink); background:none; }
+.mediawiki .infobox td[colspan] { text-align:center; }
+.mediawiki .infobox svg { width:100%; display:block; margin-bottom:6px; }
+.mediawiki #source { clear:both; }
+.mediawiki #source pre { white-space:pre-wrap; background:var(--panel); padding:10px; }
+.mediawiki .stack textarea { color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:2px; min-height:100px; font:14px/1.5 monospace; }
+.mediawiki :is(.stack,.tools) button { width:max-content; border-radius:2px; font:bold 14px/22px Arial,sans-serif; background:#36c; color:white; padding:6px 12px; }
+.mediawiki fieldset { margin:10px 0 18px; }
+.mediawiki legend { color:var(--muted); border-bottom:1px solid var(--rule); padding:0 0 4px; width:100%; margin-bottom:8px; }
+.mediawiki .cdx-radio { gap:6px; margin-bottom:10px; }
+.mediawiki .cdx-radio__input { width:20px; height:20px; padding:0; margin:0; accent-color:#36c; }
+.mediawiki .cdx-label { display:block; margin:0; cursor:pointer; }
+body:has(> .cf-reference) { background:#141414; }
+.cf-reference { --accent:#ff762f; --muted:#b3aea9; --line:#2b2a2a; --text:#ebe5df; color:var(--text); background:#141414; font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+.cf-reference .skip-dns { position:absolute; left:-9999px; }
+.cf-reference .skip-dns:focus { position:static; }
+.cf-reference a { text-decoration:none; color:inherit; }
+.cf-reference a:hover { color:var(--accent); }
+.cf-reference > header { border-bottom:1px solid var(--line); background:#101010; }
+.cf-reference > header > div { display:flex; gap:16px; align-items:center; min-height:56px; padding:10px 24px; }
+.cf-reference .cf-logo { display:flex; align-items:center; gap:8px; width:247px; line-height:20px; }
+.cf-reference .cf-logo strong { font-size:14px; text-transform:uppercase; font-weight:850; letter-spacing:2.5px; }
+.cf-reference .cf-logo span { padding:0 5px; font-size:10px; line-height:16px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:var(--muted); border:1px solid #454240; border-radius:5px; }
+.cf-reference nav[aria-label="Sections"] { border-left:1px solid var(--line); padding-left:24px; gap:24px; color:var(--muted); }
+.cf-reference nav button { background:transparent; font-weight:500; padding:0; color:var(--text); }
+.cf-reference nav[aria-label="Practice account"] form:last-child button { background:#ff641f; border-radius:22px; color:#150900; font-weight:600; padding:7px 14px; }
+.cf-reference cfdocs-search { display:flex; align-items:center; border:1px solid var(--line); border-radius:8px; margin-left:auto; min-width:0; }
+.cf-reference input { border-radius:6px; border:1px solid var(--line); background:#101010; color:var(--text); padding:6px 12px; }
+.cf-reference input::placeholder { color:#aaa6a1; }
+.cf-reference .search-button { position:relative; display:block; width:32px; height:34px; background:transparent; }
+.cf-reference .search-button::before,.cf-reference .search-button::after { content:""; position:absolute; border:1.5px solid var(--muted); border-radius:50%; width:11px; height:11px; left:11px; top:10px; }
+.cf-reference .search-button::after { width:6px; height:0; left:22px; top:22px; border-width:1px; border-radius:0; transform:rotate(45deg); }
+.cf-reference .search-placeholder { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.cf-reference .search { min-width:0; gap:0; flex-wrap:nowrap; }
+.cf-reference .search input { width:242px; padding:6px 4px; border:0; }
+.cf-reference .search button { background:#272727; padding:3px 9px; border-radius:5px; font-size:12px; margin:0 4px; }
+.cf-reference .cf-doc-layout { display:grid; grid-template-columns:300px minmax(0,1fr) 288px; min-height:calc(100dvh - 104px); }
+.cf-reference aside { flex:none; font-size:14px; min-width:0; background:#141414; color:var(--text); border:0; border-radius:0; }
+.cf-reference #desktop-sidebar { padding:16px; border-right:1px solid var(--line); }
+.cf-reference #desktop-sidebar nav { display:block; }
+.cf-reference #desktop-sidebar .bg-background a { display:block; margin:0 12px 18px; font-weight:600; }
+.cf-reference #desktop-sidebar input { width:100%; line-height:20px; margin-bottom:18px; }
+.cf-reference :is(#desktop-sidebar,.cf-toc) ul { margin:0; padding:0; list-style:none; }
+.cf-reference :is(#desktop-sidebar,.cf-toc) li a { padding:6px 12px; display:block; font-size:13px; }
+.cf-reference #desktop-sidebar li a { border-radius:7px; }
+.cf-reference #desktop-sidebar li:first-child a,.cf-reference #desktop-sidebar li a:hover { background:#272626; }
+.cf-reference .mission { margin:24px 12px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); white-space:normal; }
+.cf-reference main { max-width:none; margin:0; padding:0; min-width:0; }
+.cf-reference main > .mx-auto { width:min(100%,696px); margin:0 auto; padding:24px; }
+.cf-reference nav[aria-label="Breadcrumb"] { color:var(--muted); gap:6px; font-weight:500; font-size:12px; line-height:16px; padding-bottom:8px; }
+.cf-reference h1 { width:fit-content; margin:24px 0 12px; font-size:35px; letter-spacing:-.03em; font-weight:600; line-height:1.25; }
+.cf-reference nav[aria-label="Page actions"] { gap:0; color:var(--muted); padding:4px 8px; margin:0 0 12px -8px; font-size:13px; }
+.cf-reference nav[aria-label="Page actions"] a + a { margin-left:12px; padding-left:12px; border-left:1px solid #4b4643; }
+.cf-reference .docs-content { padding:0; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent; color:inherit; font-size:16px; line-height:1.75; }
+.cf-reference .docs-content section { padding:24px 0; }
+.cf-reference .docs-content section + section { border-top:1px solid var(--line); }
+.cf-reference .docs-content :is(h2,h3) { font-size:20px; margin:0 0 12px; }
+.cf-reference .docs-content p:last-child { margin:0; }
+.cf-reference table { width:100%; border-collapse:collapse; border:1px solid #3a3735; background:#181818; font-size:14px; }
+.cf-reference :is(td,th) { color:var(--text); border-color:#353433; padding:10px 12px; text-align:left; background:none; }
+.cf-reference th { background:#212020; color:var(--muted); font-weight:500; }
+.cf-reference td button { color:var(--accent); font-weight:500; padding:0; }
+.cf-reference .zone-state { color:#9cddb7; }
+.cf-reference .zone-state::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#52af83; margin-right:6px; }
+.cf-reference .stack { grid-template-columns:repeat(2,minmax(0,1fr)) auto; gap:12px; align-items:end; font-size:14px; }
+.cf-reference .stack label { min-width:0; }
+.cf-reference .stack button { background:#ff641f; color:#1c0a00; border-radius:7px; padding:7px 14px; }
+.cf-reference .cf-endpoint { display:block; padding:12px; font-size:14px; background:#202020; color:#91baff; border-radius:7px; overflow-wrap:anywhere; }
+.cf-reference .cf-toc { padding:24px 24px 0 32px; }
+.cf-reference .cf-toc h2 { font-size:14px; line-height:20px; margin-bottom:8px; }
+.cf-reference .cf-toc li a { border-left:2px solid var(--line); padding-left:20px; color:var(--muted); }
+.cf-reference .cf-toc li:first-child a,.cf-reference .cf-toc li a:hover { border-color:var(--accent); color:var(--text); }
+@media (min-width:1201px) {
+  .mediawiki .vector-toc-landmark { margin-inline:-16px -28px; padding-inline:16px; }
+  .mediawiki .vector-appearance-landmark { margin-inline:-32px 0; padding-inline:16px; }
+  .cf-reference #desktop-sidebar { max-height:calc(100dvh - 56px); overflow-y:auto; }
+}
+@media (max-width:1200px) {
+  .cf-reference .cf-doc-layout { grid-template-columns:260px minmax(0,1fr); }
+  .cf-reference .cf-toc { display:none; }
+  .mediawiki :is(.vector-header,.mw-page-container-inner) { padding-inline:24px; gap:22px; }
+  .mediawiki .mw-page-container-inner { grid-template-columns:160px minmax(0,1fr) 160px; }
+  .mediawiki :is(.vector-column-start,.vector-column-end) { padding-left:0; }
+}
+@media (max-width:980px) {
+  .cf-reference nav[aria-label="Sections"] { display:none; }
+  .cf-reference .cf-doc-layout { grid-template-columns:220px minmax(0,1fr); }
+  .mediawiki .mw-page-container-inner { grid-template-columns:minmax(0,1fr); padding-top:18px; }
+  .mediawiki :is(.vector-column-start,.vector-column-end) { padding:0; }
+  .mediawiki .vector-column-start { display:flex; flex-wrap:wrap; gap:12px; align-items:start; }
+  .mediawiki .vector-toc-list { display:flex; flex-wrap:wrap; gap:0 12px; }
+  .mediawiki .mission { margin:0; }
+  .mediawiki #vector-appearance [open] { display:flex; flex-wrap:wrap; gap:16px; }
+}
+@media (max-width:760px) {
+  .mediawiki :is(.vector-header,.mw-page-container-inner) { padding-inline:16px; }
+  .mediawiki .vector-header { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; padding-block:8px; }
+  .mediawiki .vector-header-start { width:auto; gap:8px; }
+  .mediawiki .vector-header-end { display:contents; }
+  .mediawiki #p-search { grid-column:1/-1; grid-row:2; }
+  .mediawiki .vector-user-links { gap:8px; font-size:12px; }
+  .mediawiki .infobox { width:min(100%,360px); float:none; margin:12px auto; }
+  .mediawiki .mw-page-container-inner { gap:12px; }
+  .mediawiki .vector-menu-content-list { gap:8px; font-size:13px; }
+  .cf-reference > header > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; padding:12px 16px; }
+  .cf-reference .cf-logo { width:auto; font-size:12px; gap:6px; }
+  .cf-reference .cf-logo strong { font-size:11px; letter-spacing:1px; }
+  .cf-reference .cf-logo svg { width:32px; }
+  .cf-reference .cf-logo span { display:none; }
+  .cf-reference cfdocs-search { grid-row:2; grid-column:1/-1; width:100%; }
+  .cf-reference nav[aria-label="Practice account"] { font-size:12px; gap:8px; }
+  .cf-reference .cf-doc-layout { display:flex; flex-direction:column; }
+  .cf-reference #desktop-sidebar { border-right:0; border-bottom:1px solid var(--line); padding:8px 16px; }
+  .cf-reference #desktop-sidebar .bg-background,.cf-reference #desktop-sidebar input { display:none; }
+  .cf-reference #desktop-sidebar ul { display:flex; gap:4px; flex-wrap:wrap; }
+  .cf-reference #desktop-sidebar li a { padding:6px 8px; }
+  .cf-reference .mission { padding-top:6px; margin:6px 0; font-size:12px; }
+  .cf-reference main > .mx-auto { padding:20px 16px; }
+  .cf-reference .stack { grid-template-columns:minmax(0,1fr); }
+  .cf-reference .docs-content table { font-size:13px; }
+  .cf-reference :is(td,th) { padding:7px 6px; }
+}

@@ -75,7 +75,9 @@ function compare(row,slot,actual,reference) {
     }
   }
   const extras = Object.keys(actual.attrs ?? {}).filter(key => !Object.hasOwn(reference.attrs ?? {},key))
-  row.controls.push({slot,source:reference.source,failures,differences,extraAttributes:extras,actual})
+  const evidence = reference.capture
+    ? {capture:reference.capture,node:reference.node,stage:reference.stage,selector:reference.selector} : {}
+  row.controls.push({slot,source:reference.source,...evidence,failures,differences,extraAttributes:extras,actual})
   if (failures.length) issues.push({site:row.id,slot,failures})
 }
 
@@ -107,11 +109,18 @@ async function inspect(page,site,origin) {
         compare(row,anchor.slot,original,anchor)
         continue
       }
-      assert.equal(id,"taskrabbit")
-      assert.equal(anchor.slot,"search submit")
+      const docs = id === "cloudflare"
+      if (docs) {
+        assert.equal(anchor.slot,"documentation search")
+        assert.equal(anchor.attrs["aria-label"],"Search")
+      } else {
+        assert.equal(id,"taskrabbit")
+        assert.equal(anchor.slot,"search submit")
+      }
       assert.equal(original.count,0)
       const adapted = await measure(page,anchor.adapter.selector,0)
-      compare(row,anchor.slot,adapted,{...anchor,attrs:{type:"submit"}})
+      const attrs = docs ? {...anchor.attrs,"aria-label":"Search Cloudflare"} : {type:"submit"}
+      compare(row,anchor.slot,adapted,{...anchor,attrs})
       row.controls.at(-1).adaptation = {publicSelector:anchor.selector,publicMatch:false,...anchor.adapter}
     }
   }
@@ -148,6 +157,27 @@ try {
   assert.deepEqual(sites.map(s => s.id).sort(),[...original.keys()].sort())
   assert.deepEqual(sites.map(s => s.id).sort(),sources.map(s => s.id).sort())
   for (const name of [...Object.keys(profiles.fields),...Object.keys(profiles.controls)]) assert.ok(original.has(name))
+  const seen = new Set()
+  for (const [site,controls] of Object.entries(profiles.controls)) {
+    for (const anchor of controls) {
+      if (!anchor.capture) continue
+      const capture = profiles.captures[anchor.capture]
+      assert.equal(capture.site,site)
+      assert.ok(Number.isInteger(anchor.node) && anchor.node >= 0 && anchor.node < capture.nodes)
+      assert.ok(anchor.size.length === 2 && anchor.size.every(n => Number.isFinite(n) && n > 0))
+      const key = anchor.capture + "/" + anchor.node
+      assert.ok(!seen.has(key),"Duplicate public node " + key)
+      seen.add(key)
+    }
+  }
+  for (const [name,capture] of Object.entries(profiles.captures)) {
+    assert.equal(capture.status,200)
+    assert.equal(new URL(capture.url).protocol,"https:")
+    assert.match(capture.sha256,/^[a-f0-9]{64}$/)
+    assert.match(capture.screen,/^[a-f0-9]{64}$/)
+    assert.deepEqual(capture.viewport,[1440,900])
+    assert.ok(profiles.controls[capture.site].some(c => c.capture === name))
+  }
   browser = await puppeteer.launch({...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:"chrome"}),timeout:150000,protocolTimeout:120000})
   const page = await browser.newPage()
   await page.setViewport({width:1440,height:900,deviceScaleFactor:1})
@@ -165,12 +195,14 @@ try {
   const counts = {sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
     controls:controls.length,documentedAdaptations:controls.filter(c => c.adaptation).length,unexpectedMismatches:issues.length,geometryOrTypeDifferences:controls.filter(c => c.differences.length).length}
   mkdirSync(root,{recursive:true})
-  writeFileSync(resolve(root,"fidelity.json"),JSON.stringify({version:1,browser:await browser.version(),counts,report,errors},null,2)+"\n")
+  writeFileSync(resolve(root,"fidelity.json"),JSON.stringify({version:1,browser:await browser.version(),counts,captures:profiles.captures,report,errors},null,2)+"\n")
   process.stdout.write(JSON.stringify(counts)+"\n")
   assert.deepEqual(errors,[])
   assert.deepEqual(issues,[])
-  assert.equal(counts.documentedAdaptations,1)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 13 && counts.controls >= 53)
+  assert.equal(counts.documentedAdaptations,2)
+  assert.equal(controls.filter(c => c.capture === "cf-public").length,12)
+  assert.equal(controls.filter(c => c.capture === "wiki-solar").length,23)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 13 && counts.controls >= 88)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

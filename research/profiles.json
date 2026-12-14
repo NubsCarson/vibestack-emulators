@@ -184,6 +184,402 @@
         "selector": "form#searchform > button.cdx-button.cdx-search-input__end-button",
         "source": "Anonymous Chrome",
         "many": false
+      },
+      {
+        "stage": "item",
+        "slot": "Vector header",
+        "selector": "body.mediawiki.skin-vector-2022 .vector-header-container > header.vector-header.mw-header",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 7,
+        "tag": "header",
+        "attrs": {
+          "class": "vector-header mw-header no-font-mode-scale"
+        },
+        "size": [
+          1440,
+          66
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article search input",
+        "selector": "#p-search[role=search] .vector-typeahead-search-container .cdx-typeahead-search form#searchform #simpleSearch > .cdx-text-input > input.mw-searchInput#searchInput",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 81,
+        "tag": "input",
+        "attrs": {
+          "id": "searchInput",
+          "class": "cdx-text-input__input mw-searchInput",
+          "type": "search",
+          "name": "search",
+          "placeholder": "Search Wikipedia",
+          "title": "Search Wikipedia [ctrl-option-f]",
+          "aria-label": "Search Wikipedia"
+        },
+        "size": [
+          404.296875,
+          32
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article search submit",
+        "selector": "#p-search form#searchform > button.cdx-button.cdx-search-input__end-button",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 83,
+        "tag": "button",
+        "attrs": {
+          "class": "cdx-button cdx-search-input__end-button"
+        },
+        "label": "Search",
+        "size": [
+          70.703125,
+          32
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "contents",
+        "selector": "nav#mw-panel-toc.vector-toc-landmark",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 157,
+        "tag": "nav",
+        "attrs": {
+          "id": "mw-panel-toc",
+          "class": "mw-table-of-contents-container vector-toc-landmark",
+          "aria-label": "Contents"
+        },
+        "size": [
+          208,
+          544.53125
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article heading",
+        "selector": "main.mw-body#content > header.mw-body-header.vector-page-titlebar > h1#firstHeading",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 425,
+        "tag": "h1",
+        "attrs": {
+          "id": "firstHeading",
+          "class": "firstHeading mw-first-heading"
+        },
+        "label": "Solar System",
+        "size": [
+          759.5,
+          39.59375
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article tab",
+        "selector": "#left-navigation nav[aria-label=Namespaces] #p-associated-pages .vector-menu-content-list > li#ca-nstab-main > a",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1191,
+        "tag": "a",
+        "label": "Article",
+        "size": [
+          38.90625,
+          32
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "discussion tab",
+        "selector": "#p-associated-pages li#ca-talk > a",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1194,
+        "tag": "a",
+        "label": "Talk",
+        "size": [
+          24.90625,
+          32
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "read tab",
+        "selector": "#right-navigation nav[aria-label=Views] #p-views .vector-menu-content-list > li#ca-view > a",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1210,
+        "tag": "a",
+        "label": "Read",
+        "size": [
+          33.46875,
+          32
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "source tab",
+        "selector": "#p-views li#ca-viewsource > a",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1213,
+        "tag": "a",
+        "label": "View source",
+        "size": [
+          76.015625,
+          32
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "history tab",
+        "selector": "#p-views li#ca-history > a",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1216,
+        "tag": "a",
+        "label": "View history",
+        "size": [
+          75.234375,
+          32
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "appearance",
+        "selector": "nav.vector-appearance-landmark[aria-label=Appearance]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1325,
+        "tag": "nav",
+        "attrs": {
+          "class": "vector-appearance-landmark",
+          "aria-label": "Appearance"
+        },
+        "size": [
+          196,
+          427.53125
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "small text",
+        "selector": "#vector-appearance input.cdx-radio__input#skin-client-pref-vector-feature-custom-font-size-value-0",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1340,
+        "tag": "input",
+        "attrs": {
+          "class": "cdx-radio__input",
+          "id": "skin-client-pref-vector-feature-custom-font-size-value-0",
+          "type": "radio",
+          "name": "skin-client-pref-vector-feature-custom-font-size-group"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "standard text",
+        "selector": "#vector-appearance input.cdx-radio__input#skin-client-pref-vector-feature-custom-font-size-value-1",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1345,
+        "tag": "input",
+        "attrs": {
+          "class": "cdx-radio__input",
+          "id": "skin-client-pref-vector-feature-custom-font-size-value-1",
+          "type": "radio",
+          "name": "skin-client-pref-vector-feature-custom-font-size-group"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "large text",
+        "selector": "#vector-appearance input.cdx-radio__input#skin-client-pref-vector-feature-custom-font-size-value-2",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1350,
+        "tag": "input",
+        "attrs": {
+          "class": "cdx-radio__input",
+          "id": "skin-client-pref-vector-feature-custom-font-size-value-2",
+          "type": "radio",
+          "name": "skin-client-pref-vector-feature-custom-font-size-group"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "standard width",
+        "selector": "#vector-appearance input.cdx-radio__input#skin-client-pref-vector-feature-limited-width-value-1",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1363,
+        "tag": "input",
+        "attrs": {
+          "class": "cdx-radio__input",
+          "id": "skin-client-pref-vector-feature-limited-width-value-1",
+          "type": "radio",
+          "name": "skin-client-pref-vector-feature-limited-width-group"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "wide width",
+        "selector": "#vector-appearance input.cdx-radio__input#skin-client-pref-vector-feature-limited-width-value-0",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1368,
+        "tag": "input",
+        "attrs": {
+          "class": "cdx-radio__input",
+          "id": "skin-client-pref-vector-feature-limited-width-value-0",
+          "type": "radio",
+          "name": "skin-client-pref-vector-feature-limited-width-group"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "automatic theme",
+        "selector": "#vector-appearance input.cdx-radio__input#skin-client-pref-skin-theme-value-os",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1383,
+        "tag": "input",
+        "attrs": {
+          "class": "cdx-radio__input",
+          "id": "skin-client-pref-skin-theme-value-os",
+          "type": "radio",
+          "name": "skin-client-pref-skin-theme-group"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "light theme",
+        "selector": "#vector-appearance input.cdx-radio__input#skin-client-pref-skin-theme-value-day",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1388,
+        "tag": "input",
+        "attrs": {
+          "class": "cdx-radio__input",
+          "id": "skin-client-pref-skin-theme-value-day",
+          "type": "radio",
+          "name": "skin-client-pref-skin-theme-group"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "dark theme",
+        "selector": "#vector-appearance input.cdx-radio__input#skin-client-pref-skin-theme-value-night",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1393,
+        "tag": "input",
+        "attrs": {
+          "class": "cdx-radio__input",
+          "id": "skin-client-pref-skin-theme-value-night",
+          "type": "radio",
+          "name": "skin-client-pref-skin-theme-group"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article subtitle",
+        "selector": "main#content #bodyContent .vector-body-before-content > #siteSub",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1417,
+        "tag": "div",
+        "attrs": {
+          "class": "noprint",
+          "id": "siteSub"
+        },
+        "size": [
+          912,
+          22.75
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article parser output",
+        "selector": "main#content #bodyContent #mw-content-text > .mw-parser-output",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1421,
+        "tag": "div",
+        "attrs": {
+          "class": "mw-content-ltr mw-parser-output"
+        },
+        "size": [
+          912,
+          44278.40625
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "article notice",
+        "selector": "#mw-content-text .mw-parser-output > section:first-child > .hatnote[role=note]",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1426,
+        "tag": "div",
+        "attrs": {
+          "class": "hatnote navigation-not-searchable",
+          "role": "note"
+        },
+        "size": [
+          912,
+          26
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "infobox caption",
+        "selector": "#mw-content-text .mw-parser-output > section:first-child > table.infobox > caption.infobox-title",
+        "source": "Public Solar System article",
+        "capture": "wiki-solar",
+        "node": 1435,
+        "tag": "caption",
+        "attrs": {
+          "class": "infobox-title"
+        },
+        "size": [
+          345.625,
+          27.265625
+        ]
       }
     ],
     "craigslist": [
@@ -433,6 +829,210 @@
         "selector": "button[type=button][aria-label=\"Search Cloudflare\"]",
         "source": "Anonymous Chrome",
         "many": false
+      },
+      {
+        "stage": "home",
+        "slot": "documentation header",
+        "selector": "header.border-border.sticky.top-0.border-b",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 9,
+        "tag": "header",
+        "attrs": {
+          "class": "border-border sticky top-0 z-30 border-b"
+        },
+        "size": [
+          1440,
+          57
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "documentation home",
+        "selector": "header a[aria-label=\"Cloudflare Docs\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 13,
+        "tag": "a",
+        "attrs": {
+          "aria-label": "Cloudflare Docs"
+        },
+        "size": [
+          247,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "documentation navigation",
+        "selector": "header nav[aria-label=Sections]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 27,
+        "tag": "nav",
+        "attrs": {
+          "aria-label": "Sections"
+        },
+        "size": [
+          272.71875,
+          24
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "documentation search",
+        "selector": "cfdocs-search#search > button.search-button[type=button][aria-label=Search]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 34,
+        "tag": "button",
+        "attrs": {
+          "class": "search-button",
+          "type": "button",
+          "aria-label": "Search"
+        },
+        "size": [
+          152.46875,
+          36
+        ],
+        "adapter": {
+          "selector": "cfdocs-search#search > button.search-button[type=button][aria-label=\"Search Cloudflare\"]",
+          "reason": "The local focus shortcut uses the public homepage name Search Cloudflare. Search remains the separate native submit button for browser agents."
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "documentation title",
+        "selector": "main#main-content #_top > div.mt-6 > h1.text-foreground",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 74,
+        "tag": "h1",
+        "attrs": {
+          "class": "text-foreground mb-0 leading-tight"
+        },
+        "label": "Cloudflare DNS",
+        "size": [
+          247.375,
+          43.75
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "documentation main",
+        "selector": "main#main-content.min-w-0.flex-1",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 63,
+        "tag": "main",
+        "attrs": {
+          "class": "min-w-0 flex-1",
+          "id": "main-content"
+        },
+        "size": [
+          852,
+          1614.03125
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "breadcrumb",
+        "selector": "main#main-content nav[aria-label=Breadcrumb]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 65,
+        "tag": "nav",
+        "attrs": {
+          "class": "min-w-0 text-xs font-medium pb-2",
+          "aria-label": "Breadcrumb"
+        },
+        "size": [
+          648,
+          24
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "page actions",
+        "selector": "main#main-content #_top nav.not-prose[aria-label=\"Page actions\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 75,
+        "tag": "nav",
+        "attrs": {
+          "aria-label": "Page actions"
+        },
+        "size": [
+          656,
+          27.5
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "documentation article",
+        "selector": "main#main-content #_top > article.docs-content.max-w-none",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 104,
+        "tag": "article",
+        "attrs": {
+          "class": "docs-content max-w-none"
+        },
+        "size": [
+          648,
+          1264.78125
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "on this page",
+        "selector": "aside.sticky.top-14 .toc-container > h2#nb-on-this-page",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 201,
+        "tag": "h2",
+        "attrs": {
+          "id": "nb-on-this-page"
+        },
+        "label": "On this page",
+        "size": [
+          232,
+          20
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "desktop navigation",
+        "selector": "aside#desktop-sidebar.border-border.relative.sticky.top-14",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 236,
+        "tag": "aside",
+        "attrs": {
+          "id": "desktop-sidebar"
+        },
+        "size": [
+          300,
+          844
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "navigation filter",
+        "selector": "aside#desktop-sidebar nav input[aria-label=\"Filter navigation\"]",
+        "source": "Public Cloudflare DNS documentation",
+        "capture": "cf-public",
+        "node": 248,
+        "tag": "input",
+        "attrs": {
+          "type": "search",
+          "aria-label": "Filter navigation",
+          "placeholder": "Filter sidebar"
+        },
+        "size": [
+          267,
+          34
+        ]
       }
     ],
     "tiktok": [
@@ -468,5 +1068,35 @@
         "source": "Chrome public profile"
       }
     ]
+  },
+  "captures": {
+    "wiki-solar": {
+      "site": "wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Solar_System",
+      "at": "2026-12-14T14:47:18.302Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "310e6b815db3e85b798ad6bc513f99a24e62bc1b9e74810e49e45e818bf0b0af",
+      "nodes": 13818,
+      "screen": "a3da231346ab851233aab65022bea6df98fc63e557f747098b571ddad25ece2b",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "cf-public": {
+      "site": "cloudflare",
+      "url": "https://developers.cloudflare.com/dns/",
+      "at": "2026-12-14T14:47:18.302Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "5b372e522064963f1bd109fd67fa2284932ed4cb894a10600d466d1a74f53704",
+      "nodes": 1148,
+      "screen": "e7d739a093443b7795178de4432450e33fdef9f2e247d817d3eadf055868ad1d",
+      "viewport": [
+        1440,
+        900
+      ]
+    }
   }
 }

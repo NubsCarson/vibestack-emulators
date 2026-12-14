@@ -15,7 +15,7 @@ let browser: Browser
 let server: Awaited<ReturnType<typeof startTwins>>
 type State = {
   site: string, run: string, phase: string, query: string, history: { kind: string, target: string, text: string, detail: string }[],
-  selected: string, results: { id: string, author: string, title: string }[], cart: string[], totalCents?: number,
+  selected: string, results: { id: string, author: string, title: string, body: string }[], cart: string[], totalCents?: number,
   messages: { id: string, title: string }[], actions: string[], view: string, pending: string,
   receipts: { title: string, description: string, total: number }[]
 }
@@ -389,11 +389,32 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(await body()).toContain("In playlist · Late night")
     }
     if (id === "wikipedia") {
+      expect(await page.$eval("main#content h1#firstHeading .mw-page-title-main",el => el.textContent)).toBe(row.title)
+      expect(await page.$("#p-search form#searchform[role=search] #simpleSearch input#searchInput[name=search]")).toBeTruthy()
+      expect(await page.$eval("#bodyContent #mw-content-text .mw-parser-output table.infobox caption",el => el.textContent)).toBe(row.title)
+      await page.click('#vector-appearance input[value="2"]')
+      expect(await page.$eval("#mw-content-text",el => getComputedStyle(el).fontSize)).toBe("19px")
+      await page.click('#vector-appearance input[value="night"]')
+      expect(await page.$eval("body",el => getComputedStyle(el).colorScheme)).toBe("dark")
+      await page.click("#ca-talk a")
+      expect(await page.$("#talk:target")).toBeTruthy()
+      await page.click("#ca-viewsource a")
+      expect(await page.$("#source:target")).toBeTruthy()
       await page.locator('::-p-aria([name="Edit source"])').fill("An edited planetary system.")
       await step("Publish changes","editArticle")
       expect(await body()).toContain("An edited planetary system.")
+      expect(await page.$eval("#overview p",el => el.textContent)).toBe("An edited planetary system.")
+      expect(await page.$$eval("#history li",nodes => nodes.map(el => el.textContent))).toEqual([row.body,"An edited planetary system."])
     }
     if (id === "cloudflare") {
+      expect(await page.$("cfdocs-search#search .search-button[data-focus=search]")).toBeTruthy()
+      expect(await page.$eval("#desktop-sidebar",el => getComputedStyle(el).backgroundColor)).toBe("rgb(20, 20, 20)")
+      expect(await page.$eval("#main-content #_top h1",el => el.textContent)).toBe(row.title)
+      expect(await page.$eval("article.docs-content #dns-records tbody td:nth-child(2)",el => el.textContent)).toBe("www")
+      await page.locator('#desktop-sidebar input[aria-label="Filter navigation"]').fill("records")
+      expect(await page.$$eval("#desktop-sidebar li:not([hidden]) a",nodes => nodes.map(el => el.textContent))).toEqual(["DNS records"])
+      await page.click("#desktop-sidebar li:not([hidden]) a")
+      expect(await page.$("#dns-records:target")).toBeTruthy()
       await fill("text","docs")
       await step("Add record","addRecord")
       expect(await body()).toContain("192.0.2.42")

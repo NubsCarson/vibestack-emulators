@@ -53,6 +53,9 @@
         "src/music.js",
         "src/billdesk.ts",
         "src/billdesk.css",
+        "src/reference.ts",
+        "src/reference.css",
+        "src/reference.js",
         "src/media.ts",
         "src/media/solar.webm",
         "src/media/sky.webm",
@@ -113,7 +116,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "85ad7c71038ac32af11748f810922fec35b77650fe8c05c8185f9b92d986b488"
+      "contractHash": "13256b370195cc4d984f710a3e84fc769b9c474503ff27d1db99cc0d31917311"
     },
     {
       "service": "google",

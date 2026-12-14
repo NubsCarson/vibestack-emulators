@@ -5,6 +5,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { classifiedDirectory, googleControls, googleLayout, searchIcon } from "./search.ts"
 import { taskMarket, rides, groceries } from "./market.ts"
+import { article, dnsDocs } from "./reference.ts"
 import { taskFor } from "./tasks.ts"
 import { billDesk } from "./billdesk.ts"
 import { social, socialSite } from "./social.ts"
@@ -168,7 +169,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const search = site.id === "youtube"
     ? `<ytd-masthead role="banner"><yt-searchbox role="search" class="ytSearchboxComponentHost ytSearchboxComponentDesktop ytd-masthead ytSearchboxComponentHostNoSuggestions"><div class="ytSearchboxComponentInputWrapper"><div class="ytSearchboxComponentInputContainer"><div class="ytSearchboxComponentInputBox">${searchForm}</div></div></div></yt-searchbox></ytd-masthead>`
     : site.id === "cloudflare"
-      ? '<button type="button" aria-label="Search Cloudflare" data-focus="search">Search Cloudflare</button>' + searchForm : searchForm
+      ? '<button type="button" class="search-button" aria-label="Search Cloudflare" data-focus="search" title="Search Cloudflare"><span class="search-placeholder">Search Cloudflare</span></button>' + searchForm : searchForm
   const home = form("search",site.id === "gmail" ? "Inbox" : "Home", hidden("q",""))
   const opener = site.id === "tiktok" ? '<button type="button" role="searchbox" aria-label="Search" data-e2e="nav-search" data-focus="search">Search</button>' : ""
   const nav = `<nav aria-label="Workspace">${opener}${home}${form("messages",site.id === "gmail" ? "All mail" : "Messages")}${form("compose","Compose")}${form("signOut","Sign out")}${form("reset","Reset run")}</nav>`
@@ -334,7 +335,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
   function detail(row: Item) {
     return `<article class="detail">${playing(s) === row.id ? "" : thumbnail(row)}${stamp(row)}<h2>${esc(row.title)}</h2>${media(row)}<p>${esc(row.body)}</p>
-      ${booking(row)}${socialTools(row)}${site.id === "cloudflare" ? dns(row) : ""}
+      ${booking(row)}${socialTools(row)}
       ${form("respond","Save response",actionId(row.id) + select("Going?","text",["Yes","No","Maybe"]),"stack")}
       ${latest(s,row.id,"respond")?.text ?? ""}${button("deleteEvent","Delete event",row.id)}</article>`
   }
@@ -407,6 +408,20 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const overlay = draft ? `<div id="composeModal" class="compose-modal-overlay">${area()}</div>` : ""
     const layout = productivity({site,state:s,matches,search,home,body,overlay,flash,exercise,form,hidden})
     return documentPage(site.title,run,controls + layout,site.id)
+  }
+  const selected = s.view === "item" ? pick(s.selected) : undefined
+  if (site.id === "cloudflare" || (site.id === "wikipedia" && selected)) {
+    const session = form("reset","Reset run") + form("signOut","Sign out")
+    const shared = {search,home,session,exercise,flash,esc,button}
+    if (site.id === "wikipedia" && selected) {
+      const initial = byId(site.items,selected.id).body
+      const revisions = [initial,...s.history.filter(e => e.target === selected.id && e.kind === "editArticle").map(e => e.text)]
+      const body = article({...shared,row:selected,tools:socialTools(selected),topics:all,revisions,
+        discussion:supports("comment"),editable:supports("editArticle")})
+      return documentPage(site.title,run,body,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 skin--responsive skin-vector")
+    }
+    const body = dnsDocs({...shared,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
+    return documentPage(site.title,run,controls + body,site.id)
   }
   const saved = all.filter(r => has("save",r.id))
   const past = receipts(s)
