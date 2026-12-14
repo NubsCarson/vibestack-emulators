@@ -165,11 +165,24 @@ async function inspect(page,site,origin) {
       }
       assert.equal(id,"taskrabbit")
       assert.equal(anchor.slot,"search submit")
-      assert.equal(original.count,0)
+      compare(row,anchor.slot,original,anchor)
+      assert.equal((await measure(page,anchor.adapter.selector,0)).count,0)
+      const field = page.locator("#home-search-bar")
+      await field.fill("assembly")
+      assert.equal((await measure(page,anchor.selector,0)).count,0)
       const adapted = await measure(page,anchor.adapter.selector,0)
-      const attrs = {type:"submit"}
-      compare(row,anchor.slot,adapted,{...anchor,attrs})
-      row.controls.at(-1).adaptation = {publicSelector:anchor.selector,publicMatch:false,...anchor.adapter}
+      const typed = {id,controls:[]}
+      compare(typed,"populated search submit",adapted,{...anchor,attrs:{type:"submit"}})
+      row.controls.at(-1).adaptation = {
+        when:"nonempty query",publicSelector:anchor.selector,publicMatch:false,...anchor.adapter,
+        actual:adapted,differences:typed.controls[0].differences,failures:typed.controls[0].failures
+      }
+      await page.keyboard.press("End")
+      await page.keyboard.down("Shift")
+      await page.keyboard.press("Home")
+      await page.keyboard.up("Shift")
+      await page.keyboard.press("Backspace")
+      assert.equal((await measure(page,anchor.selector,0)).count,1)
     }
   }
   await action({action:"signIn"})

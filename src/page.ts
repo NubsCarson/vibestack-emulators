@@ -86,7 +86,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     if (action === "search" && label === "Search") {
       if (site.id === "craigslist") return observed('type="submit" aria-label="Search"')
       if (site.id === "youtube") return observed('type="submit" class="ytSearchboxComponentSearchButton" title="Search" aria-label="Search"')
-      if (site.id === "taskrabbit") return observed('type="submit" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButton-Root mui-zbcbvi" data-testid="searchButton"')
+      if (site.id === "taskrabbit") return observed('type="' + (s.query.trim() ? "submit" : "button") + '" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButton-Root mui-zbcbvi" data-testid="searchButton"')
       if (site.id === "wikipedia") return observed('type="submit" class="cdx-button cdx-search-input__end-button"')
       if (site.id === "instacart") return observed('type="submit" class="e-1u55v2j" aria-label="Search"')
       if (site.id === "google") {
