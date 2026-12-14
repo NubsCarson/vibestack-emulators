@@ -1,0 +1,196 @@
+import { apply, initial, type Entry, type Event, type Session } from "../gen/index.store.ts"
+import type { Item, Site } from "./catalog.ts"
+
+export class Refusal extends Error {
+  status: number
+  constructor(message: string, status = 400) {
+    super(message)
+    this.status = status
+  }
+}
+export type Fields = Record<string, string>
+export type Workspace = { state: Session, version: string }
+
+export const fresh = (): Workspace => ({ state: initial, version: "0" })
+export const money = (cents: number) => "$" + (cents / 100).toFixed(2)
+export const latest = (s: Session, target: string, ...kinds: string[]) =>
+  s.history.findLast(e => e.target === target && kinds.includes(e.kind))
+export const marked = (s: Session, target: string, kind: string) =>
+  latest(s, target, kind, "un" + kind)?.kind === kind
+export const receipts = (s: Session) => s.history.filter(e => e.kind === "checkout")
+export const balance = (s: Session) => 25000 - receipts(s).reduce((v, entry) => v + quote(entry).total, 0)
+
+type Quote = { title: string, description: string, total: number }
+export const quote = (entry: Entry) => JSON.parse(entry.text) as Quote
+
+// spec/index.md, "Story: Find and select"
+export function records(site: Site, state: Session): Item[] {
+  const additions = state.history.flatMap((e, i) => {
+    const id = "local-" + i
+    const author = "You"
+    const cents = 0
+    if (e.kind === "post") return [{ id, title: e.detail || e.text.slice(0, 48), author, body: e.text, cents }]
+    if (e.kind === "createEvent") return [{ id, title: e.text, author, body: e.detail, cents }]
+    return []
+  })
+  return [...additions.reverse(), ...site.items]
+    .filter(r => !latest(state, r.id, "deleteEvent"))
+    .map(r => ({ ...r, body: latest(state, r.id, "editArticle")?.text ?? r.body }))
+}
+
+export function results(site: Site, state: Session) {
+  const terms = state.query.toLowerCase().split(/\s+/)
+  return records(site, state).filter(r => {
+    if (site.id === "gmail" && !state.query && latest(state, r.id, "archive")) return false
+    const text = [r.title, r.body, r.author, ...state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)].join(" ").toLowerCase()
+    return terms.every(term => text.includes(term))
+  })
+}
+
+function need(value: string | undefined, name: string) {
+  if (!value?.trim()) throw new Refusal(`Please enter ${name}.`)
+  return value.trim()
+}
+function choice(value: string, options: string[]) {
+  if (!options.includes(value)) throw new Refusal("Choose one of the available options.")
+  return value
+}
+function localDate(input: string) {
+  const date = new Date(input + "T12:00:00Z")
+  if (!/^\d{4}-\d\d-\d\d$/.test(input) || !Number.isFinite(+date) || date.toISOString().slice(0,10) !== input)
+    throw new Refusal("Choose a valid date.")
+  return input
+}
+function time(input: string) {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input)) throw new Refusal("Choose a valid time.")
+  return input
+}
+export function byId(items: Item[], id: string) {
+  const row = items.find(r => r.id === id)
+  if (!row) throw new Refusal("Choose an available result.", 404)
+  return row
+}
+export const recipients = (site: Site) => [...new Set([...site.messages, ...site.items]
+  .filter(r => site.messages.includes(r) || site.actions.includes("profile") || site.id === "craigslist")
+  .map(r => r.author))]
+
+// spec/index.md, "Story: Review and confirm"
+export const basket = (site: Site, s: Session) => s.cart.map(id => byId(site.items, id))
+export const cartTotal = (site: Site, s: Session) => basket(site, s).reduce((v, r) => v + r.cents, 0)
+export const windows = ["Today 4–6 pm", "Today 6–8 pm", "Tomorrow 9–11 am"]
+export const routes = ["Home", "Lantern Observatory", "Harbor Market"]
+export const tiers = ["UberX", "Comfort", "UberXL"]
+function prepare(site: Site, s: Session, f: Fields): Quote {
+  if (site.id === "instacart") {
+    const slot = choice(f.slot, windows)
+    return { title: "Grocery delivery", description: basket(site, s).map(r => r.title).join(", ") + " · " + slot, total: cartTotal(site, s) }
+  }
+  const selected = byId(site.items, s.selected)
+  if (site.id === "uber") {
+    const tier = choice(f.tier, tiers)
+    return { title: tier + " ride", description: choice(f.pickup, routes) + " → " + selected.title,
+      total: selected.cents + [0, 450, 950][tiers.indexOf(tier)] }
+  }
+  if (site.id === "taskrabbit") {
+    const hours = Number(choice(f.hours, ["1", "2", "3", "4"]))
+    return { title: selected.title, description: `${selected.author} · ${localDate(f.date)} ${time(f.time)} · ${hours} hr`, total: selected.cents * hours }
+  }
+  if (site.id !== "chase") throw new Refusal("No checkout available.")
+  if (receipts(s).some(e => e.target === selected.id)) throw new Refusal("Bill already scheduled.", 409)
+  const date = localDate(f.date)
+  if (date < "2026-12-14") throw new Refusal("Use the simulation date or a later day.")
+  if (selected.cents > balance(s)) throw new Refusal("Insufficient demo balance.")
+  return { title: selected.title, description: "Demo checking · " + date, total: selected.cents }
+}
+
+export function dnsRecords(s: Session, id: string) {
+  return s.history.flatMap((e, i) => e.kind === "addRecord" && e.target === id && !latest(s, "dns-" + i, "deleteRecord")
+    ? [{ id: "dns-" + i, name: e.text, address: e.detail }] : [])
+}
+
+// spec/index.md, "Story: Participate on a site"
+function interaction(site: Site, s: Session, f: Fields): Event {
+  const kind = f.action
+  const event = (refId: string, text = "", detail = ""): Event => ({ type: "participate", kind, refId, text, detail })
+  if (kind === "post") return event("feed", need(f.text, "post content"), f.detail?.trim() ?? "")
+  if (kind === "createEvent") {
+    const dateTime = localDate(f.date) + " " + time(f.time)
+    if (records(site, s).some(r => r.body.startsWith(dateTime))) throw new Refusal("That time is already booked.", 409)
+    return event("calendar", need(f.text, "an event title"), dateTime + " · " + need(f.detail, "a location"))
+  }
+  if (kind === "cancelBooking") {
+    const booking = receipts(s).length
+    if (!booking || latest(s, String(booking), kind)) throw new Refusal("No active booking.", 409)
+    return event(String(booking))
+  }
+  if (kind === "deleteRecord") {
+    choice(f.item, dnsRecords(s, s.selected).map(r => r.id))
+    return event(f.item)
+  }
+  const row = byId(records(site, s), f.item)
+  if (kind === "addRecord") {
+    const name = need(f.text, "a DNS label").toLowerCase()
+    if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) || !/^192\.0\.2\.([1-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(f.detail))
+      throw new Refusal("Use a host label and a demo IPv4 address from 192.0.2.1 to 192.0.2.254.")
+    if (name === "www" || dnsRecords(s, row.id).some(r => r.name === name)) throw new Refusal("Record already exists.", 409)
+    return event(row.id, name, f.detail)
+  }
+  if (kind === "respond") return event(row.id, choice(f.text, ["Yes", "No", "Maybe"]))
+  if (["comment", "playlist", "editArticle"].includes(kind)) return event(row.id, need(f.text, "text"))
+  const target = ["follow", "unfollow", "friend"].includes(kind) ? row.author : row.id
+  for (const base of ["follow", "like", "save", "star", "friend", "archive"]) {
+    if ((kind === base && marked(s, target, base)) || (kind === "un" + base && !marked(s, target, base)))
+      throw new Refusal("This action has already been applied.", 409)
+  }
+  if (kind === "pause" && playing(s) !== row.id) throw new Refusal("Playback is stopped.", 409)
+  return event(target)
+}
+export function playing(s: Session) {
+  const last = s.history.findLast(e => e.kind === "play" || e.kind === "pause")
+  return last?.kind === "play" ? last.target : ""
+}
+
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Exchange messages"
+function decode(site: Site, s: Session, f: Fields): Event {
+  const type = f.action
+  if (!site.actions.includes(type)) throw new Refusal("Unsupported action.", 422)
+  if (s.phase !== "Active" && !["reset", "signIn", "verify", "signOut"].includes(type))
+    throw new Refusal("Complete simulated sign-in first.", 403)
+  switch (type) {
+    case "reset": case "signIn": case "signOut": case "messages": case "compose": case "checkout":
+      return { type }
+    case "verify": return { type, approved: f.approved === "true" }
+    case "search": return { type, q: f.q?.trim() ?? "" }
+    case "profile": case "selectItem": case "addToCart":
+      return { type, refId: byId(records(site, s), f.item).id }
+    case "removeFromCart": {
+      if (!/^\d+$/.test(f.position)) throw new Refusal("Invalid cart position.")
+      return { type, position: Number(f.position) }
+    }
+    case "readMessage": return { type, refId: byId(site.messages, f.item).id }
+    case "reply": return { type, text: need(f.text, "a reply") }
+    case "writeMessage": return { type, refId: choice(f.item, recipients(site)), text: need(f.text, "a message"), detail: f.detail?.trim() ?? "" }
+    case "review": return { type, text: JSON.stringify(prepare(site, s, f)), grocery: site.id === "instacart" }
+    default: return interaction(site, s, f)
+  }
+}
+
+export function transition(site: Site, workspace: Workspace, fields: Fields) {
+  if (fields.version !== undefined && fields.version !== workspace.version)
+    throw new Refusal("The page has changed. Refresh and try again.", 409)
+  const event = decode(site, workspace.state, fields)
+  const result = apply(workspace.state, event)
+  if (!result.ok) throw new Refusal(event.type === "verify" ? "Demo approval declined. Try again." : "Action unavailable in this state.", 409)
+  return { state: result.value, version: crypto.randomUUID() }
+}
+
+export function snapshot(site: Site, run: string, w: Workspace) {
+  const s = w.state
+  return { site: site.id, run, version: w.version, ...s, phase: s.phase.toLowerCase(),
+    results: s.phase === "Active" ? results(site, s) : [],
+    messages: s.phase === "Active" ? site.messages : [],
+    actions: site.actions, receipts: receipts(s).map(quote),
+    ...(site.id === "instacart" ? { totalCents: cartTotal(site, s) } : {}),
+    ...(site.id === "chase" ? { balanceCents: balance(s) } : {}) }
+}

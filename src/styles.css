@@ -1,0 +1,46 @@
+* { box-sizing: border-box; }
+:root { color-scheme:light; font:16px/1.5 system-ui,sans-serif; color:#1d2833; background:#f5f6f8; --accent:#3357bb; }
+body { margin:0; }
+button,input,textarea,select { font:inherit; color:inherit; padding:.6rem .9rem; border:1px solid #c8cfd7; border-radius:.6rem; background:white; max-width:100%; }
+button { background:var(--accent); color:white; border:0; font-weight:600; cursor:pointer; }
+a { color:var(--accent); }
+button:hover { filter:brightness(.86); }
+:focus-visible { outline:3px solid #d78313; outline-offset:3px; }
+.bar,nav,.inline,.search,.mast { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; }
+.bar { background:#142537; color:white; font-size:.85rem; padding:.8rem 4vw; gap:1.4rem; }
+.bar a { text-decoration:none; font-weight:650; color:white; }
+.bar b { padding:3px 7px; background:#ade3ca; color:#142537; border-radius:6px; }
+.bar strong { color:#ade3ca; }
+.bar code { margin-left:auto; overflow-wrap:anywhere; }
+main { max-width:1140px; margin:auto; padding:3rem 1.5rem; overflow-wrap:anywhere; }
+h1,h2,h3,p { margin:0 0 .9rem; }
+h1 { font-size:clamp(2rem,4vw,3rem); letter-spacing:-.045em; }
+.eyebrow,.tile span,.byline { color:var(--accent); font-weight:600; font-size:.86rem; }
+.cards,.feed { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:1rem; margin:1.6rem 0; }
+article,.tile,.panel,.login { padding:1.5rem; background:white; border:1px solid #dde1e5; border-radius:1rem; }
+.tile { text-decoration:none; color:inherit; }
+.tile h2 { margin:.6rem 0; font-size:1.3rem; }
+.tile p { color:#52606b; margin:0; }
+.tile:hover { border-color:var(--accent); }
+.login { max-width:28rem; margin:6vh auto; padding:2rem; }
+.login p { margin:1rem 0; }
+.stack { display:grid; gap:1rem; margin:1rem 0; }
+fieldset { border:0; padding:0; }
+label { display:grid; gap:.4rem; }
+fieldset label { display:block; margin:.8rem 0; }
+.mast { margin-bottom:2rem; }
+.mast h1 { margin:0; font-size:1.7rem; }
+.mast .eyebrow { width:100%; }
+.mast nav { width:100%; }
+.mast nav button,h3 button { padding:.45rem .65rem; color:var(--accent); background:none; }
+h3 button { text-align:left; padding:0; }
+.search { flex:1; min-width:min(100%,260px); }
+.search input,.search textarea { flex:1; width:10rem; min-width:0; resize:none; }
+[role="alert"] { background:#ffeadf; color:#a1240b; padding:1rem; }
+@media (max-width:640px) {
+  main { padding:1rem; }
+  .bar { gap:.6rem; }
+  .bar span { order:2; }
+  .mast nav { gap:.2rem; }
+}
+

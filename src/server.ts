@@ -1,0 +1,111 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { readFileSync } from "node:fs"
+import { once } from "node:events"
+import { sites, catalog } from "./catalog.ts"
+import { directory, page } from "./page.ts"
+import { type Fields, type Workspace, fresh, Refusal, snapshot, transition } from "./workspace.ts"
+
+const css = readFileSync(new URL("./styles.css", import.meta.url))
+const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
+async function fields(req: IncomingMessage, html: boolean): Promise<Fields> {
+  const type = req.headers["content-type"]?.split(";")[0].trim()
+  if (type !== (html ? "application/x-www-form-urlencoded" : "application/json"))
+    throw new Refusal("Wrong content type.", 415)
+  let text = ""
+  for await (const chunk of req.setEncoding("utf8")) {
+    text += chunk
+    if (text.length > 16384) throw new Refusal("Request too large.", 413)
+  }
+  let pairs: [string, unknown][]
+  if (html) pairs = [...new URLSearchParams(text)]
+  else {
+    let input: unknown
+    try { input = JSON.parse(text) } catch { throw new Refusal("Invalid JSON.") }
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Refusal("Expected a JSON object.")
+    pairs = Object.entries(input)
+  }
+  const result: Fields = Object.create(null)
+  for (const [key, value] of pairs) {
+    if (!allowed.has(key) || Object.hasOwn(result, key) || !["string", "number", "boolean"].includes(typeof value))
+      throw new Refusal("Unexpected field. Use synthetic data only.")
+    if (String(value).length > 1600 || String(value).includes("\u0000")) throw new Refusal("Invalid field length.")
+    result[key] = String(value)
+  }
+  return result
+}
+
+function send(res: ServerResponse, status: number, data: unknown, type = "application/json") {
+  res.writeHead(status, { "Content-Type": type + "; charset=utf-8" })
+  res.end(type === "application/json" ? JSON.stringify(data) : data)
+}
+
+// spec/index.md, "Story: Enter a simulation"
+export async function startTwins({ port = 4319 }: { port?: number } = {}) {
+  const runs = new Map<string, Workspace>()
+  const server = createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store")
+    res.setHeader("X-Content-Type-Options", "nosniff")
+    res.setHeader("Referrer-Policy", "no-referrer")
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
+    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    try {
+      const host = req.headers.host
+      if (!host || !["127.0.0.1", "localhost"].some(h => host === h + ":" + req.socket.localPort))
+        throw new Refusal("Loopback host required.", 403)
+      const base = "http://" + host
+      const url = new URL(req.url ?? "/", base)
+      if (url.origin !== base || (req.headers.origin && req.headers.origin !== base) ||
+          (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
+        throw new Refusal("Local requests only.", 403)
+      const path = url.pathname
+      const run = url.searchParams.get("run") ?? "default"
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(run) || url.searchParams.getAll("run").length > 1) throw new Refusal("Invalid run.")
+      if (req.method === "GET") {
+        if (path === "/health") return send(res, 200, { ok: true, version: 1 })
+        if (path === "/api/catalog") return send(res, 200, catalog)
+        if (path === "/styles.css") return send(res, 200, css, "text/css")
+        if (path === "/favicon.ico") return send(res, 204, "")
+        if (path === "/") return send(res, 200, directory(run), "text/html")
+      }
+      const match = /^\/(?:sites\/([a-z]+)\/?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
+      const html = !!match?.[1]
+      const site = sites.find(s => s.id === (match?.[1] || match?.[2]))
+      if (!match || !site) throw new Refusal("Unknown simulation.", 404)
+      const key = site.id + ":" + run
+      const current = () => runs.get(key) ?? fresh()
+      if (req.method === "GET" && html) return send(res, 200, page(site, run, current()), "text/html")
+      if (req.method === "GET" && match[3] === "state") return send(res, 200, snapshot(site, run, current()))
+      if (req.method !== "POST" || match[3] === "state") throw new Refusal("Method not allowed.", 405)
+      const payload = await fields(req, html)
+      if (match[3] === "reset") payload.action = "reset"
+      const workspace = current()
+      if (!runs.has(key) && runs.size >= 4096 && payload.action !== "reset") throw new Refusal("Reset an unused run.", 429)
+      if (workspace.state.history.length >= 1000 && payload.action !== "reset") throw new Refusal("Reset this run.", 429)
+      try {
+        const next = transition(site, workspace, payload)
+        if (payload.action === "reset") runs.delete(key)
+        else runs.set(key, next)
+      } catch (error) {
+        if (html && error instanceof Refusal) return send(res, error.status, page(site, run, current(), error.message), "text/html")
+        throw error
+      }
+      if (!html) return send(res, 200, snapshot(site, run, current()))
+      res.writeHead(303, { location: site.path + "?run=" + run })
+      res.end()
+    } catch (error) {
+      if (error instanceof Refusal) return send(res, error.status, { error: error.message })
+      send(res, 500, { error: "Internal simulation error." })
+    }
+  })
+  server.listen(port, "127.0.0.1")
+  await once(server, "listening")
+  const bound = server.address()
+  if (!bound || typeof bound === "string") throw new Error("Expected a loopback port.")
+  return {
+    origin: "http://127.0.0.1:" + bound.port,
+    close: () => new Promise<void>((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve())
+      server.closeAllConnections()
+    })
+  }
+}
