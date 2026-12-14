@@ -17,8 +17,8 @@ type Reply = {
 
 export function researchTransport() {
   const pending: Reply[] = [];
-  function lookup(_host: string): Promise<{ address: string }[]> {
-    return Promise.reject(new Error("Unexpected DNS lookup"));
+  function lookup(host: string): Promise<{ address: string }[]> {
+    return Promise.reject(new Error("Unexpected DNS lookup for " + host));
   }
   function get(options: RequestOptions, respond: (body: Readable) => void) {
     options.signal?.throwIfAborted();
