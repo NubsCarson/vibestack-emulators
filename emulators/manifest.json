@@ -330,7 +330,7 @@
       "notes": "Messaging and team fixtures. Use SLACK_API_URL with the demo-only marker or a token from GET /oauth/v2/authorize and oauth.v2.access (client 1000000001.2000000001, or 1000000001.2000000002 with token rotation; secret demo-only; loopback redirect_uri). No uploads or event delivery.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "abc2e4e5581c37035964c2e43f1e3e8da5c6659d0b1cad8513971d7787a348ff"
+      "contractHash": "3896cf5b2ea7a984d0b755809743aac01afad5d67c795238eb9b20615925e840"
     },
     {
       "service": "github",
@@ -465,7 +465,7 @@
       "notes": "GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb69abf3860101de6924627eb47c4ba1dd28e0e85ce22948749ee85ab16c3b12"
+      "contractHash": "a388762c8c3b5bd17a1e80f1208f08347e711a8fc8d6a7a253b6f13e9abc1525"
     },
     {
       "service": "connectivity-check",
@@ -508,7 +508,7 @@
       "notes": "GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb69abf3860101de6924627eb47c4ba1dd28e0e85ce22948749ee85ab16c3b12"
+      "contractHash": "a388762c8c3b5bd17a1e80f1208f08347e711a8fc8d6a7a253b6f13e9abc1525"
     },
     {
       "service": "redis-rest",
@@ -551,7 +551,7 @@
       "notes": "POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts. Test credential authorization: Bearer sim-redis-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb69abf3860101de6924627eb47c4ba1dd28e0e85ce22948749ee85ab16c3b12"
+      "contractHash": "a388762c8c3b5bd17a1e80f1208f08347e711a8fc8d6a7a253b6f13e9abc1525"
     },
     {
       "service": "open-meteo",
@@ -594,7 +594,7 @@
       "notes": "GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb69abf3860101de6924627eb47c4ba1dd28e0e85ce22948749ee85ab16c3b12"
+      "contractHash": "a388762c8c3b5bd17a1e80f1208f08347e711a8fc8d6a7a253b6f13e9abc1525"
     },
     {
       "service": "nominatim",
@@ -637,7 +637,7 @@
       "notes": "GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb69abf3860101de6924627eb47c4ba1dd28e0e85ce22948749ee85ab16c3b12"
+      "contractHash": "a388762c8c3b5bd17a1e80f1208f08347e711a8fc8d6a7a253b6f13e9abc1525"
     },
     {
       "service": "met",
@@ -680,7 +680,7 @@
       "notes": "GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb69abf3860101de6924627eb47c4ba1dd28e0e85ce22948749ee85ab16c3b12"
+      "contractHash": "a388762c8c3b5bd17a1e80f1208f08347e711a8fc8d6a7a253b6f13e9abc1525"
     },
     {
       "service": "google-maps",
@@ -723,7 +723,7 @@
       "notes": "Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. Test credential x-goog-api-key: sim-google-maps-key. Test credential key=sim-google-maps-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb69abf3860101de6924627eb47c4ba1dd28e0e85ce22948749ee85ab16c3b12"
+      "contractHash": "a388762c8c3b5bd17a1e80f1208f08347e711a8fc8d6a7a253b6f13e9abc1525"
     },
     {
       "service": "discovery",
@@ -766,7 +766,7 @@
       "notes": "GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures. Test credential x-goog-api-key: sim-google-places-api-key or mock-twin-google-places-key. Test credential authorization: Bearer sim-yelp-api-key. Test credential authorization: Bearer sim-yelp-mcp-key. Test credential authorization: Bearer sim-meetup-token. Test credential authorization: Bearer sim-eventbrite-token. Test credential authorization: Bearer sim-indeed-token. Test credential authorization: Bearer sim-taskrabbit-token. Test credential authorization: Bearer sim-upwork-token. Test credential app_id=sim-adzuna-app-id. Test credential app_key=sim-adzuna-app-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb69abf3860101de6924627eb47c4ba1dd28e0e85ce22948749ee85ab16c3b12"
+      "contractHash": "a388762c8c3b5bd17a1e80f1208f08347e711a8fc8d6a7a253b6f13e9abc1525"
     },
     {
       "service": "marketing",

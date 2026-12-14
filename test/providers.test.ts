@@ -408,7 +408,8 @@ test("the Slack launch exposes team, history and reply endpoints", () =>
       method:"POST",headers:{...headers,authorization:auth},redirect:"error",
       body:new URLSearchParams({channel:"C01GENERAL",text,thread_ts:result.messages[0].ts})
     })
-    expect((await send("refused","Bearer denied")).status).toBe(401)
+    const refused = await send("refused","Bearer denied")
+    expect([refused.status,await refused.json()]).toEqual([200,{ok:false,error:"invalid_auth"}])
     expect(await (await send("Local reply")).json()).toMatchObject({ok:true,message:{user:"U01OWNER"}})
     const read = async () => {
       const query = new URLSearchParams({channel:"C01GENERAL",ts:result.messages[0].ts})

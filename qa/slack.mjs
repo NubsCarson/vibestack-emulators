@@ -82,15 +82,16 @@ export async function verifySlack(origin) {
   assert.equal((await call("chat.postMessage",{channel,text:""})).error,"no_text")
   assert.equal((await call("chat.postMessage",{...body,client_msg_id:"missing",thread_ts:"12.0"})).error,"thread_not_found")
   await call("chat.postMessage",body,"get",405)
-  await call("chat.postMessage",body,"json",401,{authorization:"Bearer denied-marker"})
-  await call("users.list",{},"form",401,{authorization:""})
-  await call("users.list",{},"form",400,{},"constructor")
-  await call("search.messages",{},"json",400)
-  await call("conversations.history",{channel,limit:"NaN"},"get",400)
+  const refused = async (error,...args) => assert.deepEqual(await call(...args),{ok:false,error})
+  await refused("invalid_auth","chat.postMessage",body,"json",200,{authorization:"Bearer denied-marker"})
+  await refused("not_authed","users.list",{},"form",200,{authorization:""})
+  await refused("invalid_arguments","users.list",{},"form",200,{},"constructor")
+  await refused("invalid_arguments","search.messages",{},"json")
+  await refused("invalid_arguments","conversations.history",{channel,limit:"NaN"},"get")
   await call("users.list",{},"get",403,{origin:"https://outside.invalid"})
   await call("users.list",{},"get",403,{cookie:"test=hidden"})
-  await call("chat.postMessage",{...body,token:"denied-marker"},"form",400)
-  await call("chat.postMessage",{channel,text:"token=denied-marker"},"form",400)
+  await refused("invalid_arguments","chat.postMessage",{...body,token:"denied-marker"})
+  await refused("invalid_arguments","chat.postMessage",{channel,text:"token=denied-marker"})
   await call("chat.postMessage",{channel,text:"a".repeat(18000)},"json",413)
   for (const method of ["files.getUploadURLExternal","unsupported/denied-marker"])
     await call(method,{},"form",404)
@@ -105,8 +106,8 @@ export async function verifySlack(origin) {
   for (const invalid of ["not json",JSON.stringify([{text:"untyped"}])])
     assert.equal((await call("chat.postMessage",{channel,blocks:invalid})).error,"invalid_blocks")
   assert.equal((await call("chat.postMessage",{channel,blocks:"[]"})).error,"no_text")
-  assert.equal((await call("chat.postMessage",{channel,text:"x",username:"password=denied-marker"},"form",400)).error,"invalid_arguments")
-  assert.equal((await call("chat.postMessage",{channel,text:"x","bad-name":"1"},"form",400)).error,"invalid_arg_name")
+  await refused("invalid_arguments","chat.postMessage",{channel,text:"x",username:"password=denied-marker"})
+  await refused("invalid_arg_name","chat.postMessage",{channel,text:"x","bad-name":"1"})
   const words = async query => (await search(query)).total
   assert.deepEqual(await Promise.all(["COFFEE","coffe","coff*","\"grabbing coffee\"","\"coffee grabbing\"","benchmark"].map(words)),[1,0,1,1,0,0])
   const maya = (await call("users.info",{user:"U02MAYA"})).user
@@ -179,7 +180,8 @@ async function verifySlackOAuth(origin,call,control) {
   }
   const access = (fields,headers={}) => call("oauth.v2.access",fields,"form",200,headers,run)
   const as = (token,method,fields={},status=200) => call(method,fields,"form",status,{authorization:"Bearer "+token},run)
-  const request = {client_id:plain,scope:"chat:write,chat:write.public",user_scope:"search:read,users:read.email",redirect_uri,state:"opaque-1"}
+  const request = {client_id:plain,scope:"chat:write,chat:write.public,users:read",user_scope:"search:read,users:read,users:read.email",
+    redirect_uri,state:"opaque-1"}
   const page = await consent(request)
   for (const text of ["Local App","Local Team","chat:write.public",'name="namespace" value="oauth"','value="allow"','value="deny"'])
     assert.ok(page.includes(text),text)
@@ -198,8 +200,8 @@ async function verifySlackOAuth(origin,call,control) {
   assert.equal((await access({code,client_id:plain,client_secret:"demo-only"})).error,"invalid_code")
   assert.deepEqual({...install,access_token:undefined,authed_user:{...install.authed_user,access_token:undefined}},{
     ok:true,app_id:"A01LOCAL",team:{id:"T01LOCAL",name:"Local Team"},enterprise:null,is_enterprise_install:false,
-    scope:"chat:write,chat:write.public",token_type:"bot",bot_user_id:"U06LOCALAPP",access_token:undefined,
-    authed_user:{id:"U01OWNER",scope:"search:read,users:read.email",token_type:"user",access_token:undefined}})
+    scope:"chat:write,chat:write.public,users:read",token_type:"bot",bot_user_id:"U06LOCALAPP",access_token:undefined,
+    authed_user:{id:"U01OWNER",scope:"search:read,users:read,users:read.email",token_type:"user",access_token:undefined}})
   const bot = install.access_token
   const user = install.authed_user.access_token
   assert.match(bot,/^local_xoxb_/)
@@ -215,11 +217,13 @@ async function verifySlackOAuth(origin,call,control) {
   const posted = await as(bot,"chat.postMessage",{channel:"C01GENERAL",text:"Bot fixture"})
   assert.deepEqual([posted.message.user,posted.message.bot_id,posted.message.app_id],["U06LOCALAPP","B01LOCAL","A01LOCAL"])
   assert.equal((await as(bot,"chat.postMessage",{channel:"G01LAUNCH",text:"Bot fixture"})).error,"channel_not_found")
-  assert.equal((await as("local_xoxb_unknown","auth.test",{},401)).error,"invalid_auth")
-  assert.equal((await as(bot,"auth.test",{},200)).ok,true)
+  assert.deepEqual(await as(bot,"conversations.history",{channel:"C01GENERAL"}),
+    {ok:false,error:"missing_scope",needed:"channels:history",provided:"chat:write,chat:write.public,users:read"})
+  assert.equal((await as("local_xoxb_unknown","auth.test")).error,"invalid_auth")
+  assert.equal((await as(bot,"auth.test")).ok,true)
   assert.deepEqual(await as(bot,"auth.revoke",{test:true}),{ok:true,revoked:false})
   assert.deepEqual(await as(user,"auth.revoke"),{ok:true,revoked:true})
-  assert.equal((await as(user,"auth.test",{},401)).error,"token_revoked")
+  assert.equal((await as(user,"auth.test")).error,"token_revoked")
   const verifier = randomBytes(32).toString("base64url")
   const pkce = {client_id:rotating,scope:"chat:write",user_scope:"search:read",redirect_uri:"http://localhost:9/desktop",
     code_challenge:createHash("sha256").update(verifier).digest("base64url"),code_challenge_method:"S256"}
@@ -238,11 +242,17 @@ async function verifySlackOAuth(origin,call,control) {
   assert.notEqual(refreshed.refresh_token,rotated.refresh_token)
   assert.equal((await access({grant_type:"refresh_token",refresh_token:rotated.refresh_token},basic)).error,"invalid_refresh_token")
   for (const token of [rotated.access_token,refreshed.access_token]) assert.equal((await as(token,"auth.test")).bot_id,"B02ROTATE")
+  assert.deepEqual(await as(refreshed.access_token,"users.conversations"),
+    {ok:false,error:"missing_scope",needed:"channels:read,groups:read,im:read,mpim:read",provided:"chat:write"})
+  const person = rotated.authed_user
+  assert.equal((await as(person.access_token,"search.messages",{query:"coffee"})).messages.total,1)
+  assert.deepEqual(await as(person.access_token,"auth.revoke"),{ok:true,revoked:true})
+  assert.equal((await access({grant_type:"refresh_token",refresh_token:person.refresh_token},basic)).error,"invalid_refresh_token")
   const {requests} = await control("requests",run)
   assert.ok(requests.some(event => event.path === "/oauth/v2/authorize"))
-  const issued = [bot,user,code,pkceCode,verifier,rotated.refresh_token,refreshed.access_token,refreshed.refresh_token]
+  const issued = [bot,user,code,pkceCode,verifier,rotated.refresh_token,refreshed.access_token,refreshed.refresh_token,person.access_token]
   const recorded = JSON.stringify({requests,state:await control("state",run)})
   assert.ok(issued.every(secret => !recorded.includes(secret)))
   await control("reset",run)
-  assert.equal((await as(bot,"auth.test",{},401)).error,"invalid_auth")
+  assert.equal((await as(bot,"auth.test")).error,"invalid_auth")
 }

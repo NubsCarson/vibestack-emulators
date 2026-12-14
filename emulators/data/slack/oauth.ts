@@ -42,7 +42,7 @@ export function authenticate(state: Session, header: string | undefined): Actor 
   if (token === marker) return { userId: state.userId }
   const grant = token === undefined ? undefined : state.tokens.get(token)
   if (!grant) return "invalid_auth"
-  if (grant.revoked) return "token_revoked"
+  if (grant.status.revoked) return "token_revoked"
   return grant.expiresAt !== undefined && grant.expiresAt <= Date.now() ? "token_expired" : grant
 }
 
@@ -50,7 +50,7 @@ export function revoke(req: ParsedRequest, res: ServerResponse, state: Session) 
   const grant = state.tokens.get(req.headers.authorization?.slice("Bearer ".length) ?? "")
   if (!grant) return fail(res, "not_allowed_token_type")
   const test = asBoolean(req.params.test) ?? false
-  if (!test) grant.revoked = true
+  if (!test) grant.status.revoked = true
   sendJson(res, 200, { ok: true, revoked: !test })
 }
 
@@ -149,7 +149,7 @@ export function exchange(req: ParsedRequest, res: ServerResponse, state: Session
   if (grantType === "refresh_token") {
     const token = asString(params.refresh_token) ?? ""
     const grant = state.refresh.get(token)
-    if (!grant || grant.clientId !== clientId) return fail(res, "invalid_refresh_token")
+    if (!grant || grant.clientId !== clientId || grant.status.revoked) return fail(res, "invalid_refresh_token")
     if (secret === undefined && !grant.pkce) return fail(res, "bad_client_secret")
     state.refresh.delete(token)
     return sendJson(res, 200, {
@@ -171,12 +171,12 @@ export function exchange(req: ParsedRequest, res: ServerResponse, state: Session
   const pkce = code.challenge !== undefined
   const person = code.userScope.length === 0 ? {} : {
     scope: code.userScope.join(","), token_type: "user",
-    ...issue(state, app, { userId, scopes: new Set(code.userScope), clientId, pkce }),
+    ...issue(state, app, { userId, scopes: new Set(code.userScope), clientId, pkce, status: { revoked: false } }),
   }
   if (code.scope.length !== 0) addBot(state, app)
   const bot = code.scope.length === 0 ? {} : {
     scope: code.scope.join(","), token_type: "bot", bot_user_id: app.botUser,
-    ...issue(state, app, { userId: app.botUser, bot: { id: app.botId, appId: app.id }, scopes: new Set(code.scope), clientId, pkce }),
+    ...issue(state, app, { userId: app.botUser, bot: { id: app.botId, appId: app.id }, scopes: new Set(code.scope), clientId, pkce, status: { revoked: false } }),
   }
   sendJson(res, 200, { ok: true, ...installed, ...bot, authed_user: { id: userId, ...person } })
 }

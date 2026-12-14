@@ -11,7 +11,7 @@ export interface Grant extends Actor {
   readonly clientId: string
   readonly pkce: boolean
   readonly expiresAt?: number
-  revoked?: boolean
+  readonly status: { revoked: boolean }
 }
 
 export interface Code {
@@ -343,6 +343,36 @@ function canAccessChannel(channel: SlackChannel, userId: string): boolean {
 }
 
 const granted = (actor: Actor, scope: string) => actor.scopes?.has(scope) ?? true
+const kinds = ["channels", "groups", "im", "mpim"]
+const types = ["public_channel", "private_channel", "im", "mpim"]
+const manage = ["channels:manage,channels:write", "groups:write", "im:write", "mpim:write"]
+const required: Record<string, string | readonly string[]> = {
+  "/api/team.info": "team:read",
+  "/api/users.list": "users:read",
+  "/api/users.info": "users:read",
+  "/api/conversations.open": manage.join(","),
+  "/api/search.messages": "search:read",
+  "/api/conversations.info": kinds.map(kind => kind + ":read"),
+  "/api/conversations.history": kinds.map(kind => kind + ":history"),
+  "/api/conversations.replies": kinds.map(kind => kind + ":history"),
+  "/api/conversations.mark": manage,
+  "/api/conversations.leave": manage,
+  "/api/conversations.setTopic": manage.map((any, i) => kinds[i] + ":write.topic," + any),
+  "/api/chat.postMessage": "chat:write",
+  "/api/chat.meMessage": "chat:write",
+  "/api/chat.update": "chat:write",
+  "/api/chat.delete": "chat:write",
+  "/api/reactions.add": "reactions:write",
+  "/api/reactions.remove": "reactions:write",
+}
+const kindOf = (channel: SlackChannel) => channel.is_im ? 2 : channel.is_mpim ? 3 : channel.is_private ? 1 : 0
+
+function scoped(res: ServerResponse, actor: Actor, needed: string | undefined) {
+  const { scopes } = actor
+  if (!scopes || needed === undefined || needed.split(",").some(scope => scopes.has(scope))) return true
+  sendJson(res, 200, { ok: false, error: "missing_scope", needed, provided: [...scopes].join(",") })
+  return false
+}
 
 function canPost(channel: SlackChannel, actor: Actor): boolean {
   return channel.members.includes(actor.userId) ||
@@ -446,12 +476,15 @@ function matchesConversationTypes(channel: SlackChannel, types: ReadonlySet<stri
   return types.has("public_channel")
 }
 
-function handleUsersConversations(req: ParsedRequest, res: ServerResponse, state: Session, userId: string): void {
+function handleUsersConversations(req: ParsedRequest, res: ServerResponse, state: Session, actor: Actor): void {
+  const { userId } = actor
   const rawTypes = asString(req.params.types) ?? "public_channel,private_channel,mpim,im"
   const typeSet = new Set(rawTypes.split(",").map((item) => item.trim()).filter(Boolean))
+  if (!scoped(res, actor, types.flatMap((type, i) => typeSet.has(type) ? [kinds[i] + ":read"] : []).join(",") || undefined)) return
   const excludeArchived = asBoolean(req.params.exclude_archived) ?? false
   const matching = Object.values(state.workspace.channels)
-    .filter((ch) => ch.members.includes(userId) && matchesConversationTypes(ch, typeSet) && (!excludeArchived || !ch.is_archived))
+    .filter((ch) => ch.members.includes(userId) && matchesConversationTypes(ch, typeSet) &&
+      granted(actor, kinds[kindOf(ch)] + ":read") && (!excludeArchived || !ch.is_archived))
     .map((ch) => computeChannelSummary(ch, userId))
   const page = paginateSlice(matching, asString(req.params.cursor), asNumber(req.params.limit) ?? 100)
   sendJson(res, 200, {
@@ -809,6 +842,9 @@ export function workspaceRequest(req: ParsedRequest, res: ServerResponse, state:
   const { workspace } = state
   const { userId } = actor
   const { params, pathname } = req
+  if (pathname === "/api/search.messages" && actor.bot) return fail(res, "not_allowed_token_type")
+  const need = ownGet(required, pathname)
+  if (typeof need === "string" && !scoped(res, actor, need)) return
   switch (pathname) {
     case "/api/auth.test": {
       const name = ownGet(workspace.users, userId)?.name ?? userId
@@ -829,14 +865,14 @@ export function workspaceRequest(req: ParsedRequest, res: ServerResponse, state:
       return sendJson(res, 200, user ? { ok: true, user: present(user, origin, actor) } : { ok: false, error: "user_not_found" })
     }
     case "/api/users.conversations":
-      return handleUsersConversations(req, res, state, userId)
+      return handleUsersConversations(req, res, state, actor)
     case "/api/conversations.open":
       return handleConversationsOpen(req, res, state, userId)
     case "/api/search.messages":
-      return actor.bot ? fail(res, "not_allowed_token_type") : handleSearchMessages(req, res, state, userId)
+      return handleSearchMessages(req, res, state, userId)
   }
   const channel = requireChannel(req, res, state, userId)
-  if (!channel) return
+  if (!channel || !scoped(res, actor, typeof need === "string" ? undefined : need?.[kindOf(channel)])) return
   switch (pathname) {
     case "/api/conversations.info":
       return sendJson(res, 200, { ok: true, channel: computeChannelSummary(channel, userId) })
