@@ -1,0 +1,35 @@
+Wikipedia portal for local browser testing
+
+Independent local simulation with synthetic content. Wikimedia Foundation
+does not operate or endorse this project. Wikipedia and the Wikipedia
+puzzle globe are trademarks of the Wikimedia Foundation.
+
+The portal markup and stylesheet are adapted from Wikimedia Foundation's
+portal pages, copyright 2016 Wikimedia Foundation, MIT license. The full
+permission notice accompanies these files and is available at /portal/LICENSE.
+
+Source templates, shared assets and licensing
+https://github.com/wikimedia/wikimedia-portals/tree/c67816f997bcd05c26897a03bd3de950e331fdc0/src/wikipedia.org
+https://github.com/wikimedia/wikimedia-portals/blob/c67816f997bcd05c26897a03bd3de950e331fdc0/LICENSE
+
+Deployed markup, CSS and images
+https://gerrit.wikimedia.org/g/wikimedia/portals/deploy/+/75cc9d02f23cacde3828648412829cfae7d70bf9/wikipedia.org/
+https://github.com/wikimedia/wikimedia-portals-deploy/tree/75cc9d02f23cacde3828648412829cfae7d70bf9/wikipedia.org
+Original index.html SHA-256
+75c69a56ea7004ce9b847f82f677895687a9d882af16ea091ae0007301865dcb
+
+The wordmark, globe, top languages and search form are from the portal.
+Language counts are static values from that source. Search uses the local
+workspace and English fixtures. Navigation stays local. Scripts, donation
+banners, remote services and alternate dictionaries are omitted. Styles
+are scoped to the portal. Rem lengths match the host root font, and the
+mobile breakpoint accounts for the surrounding application margins.
+
+The PNG globe images and SVG sprite are unmodified upstream assets.
+Wikipedia globe, Wikimedia, version 1 by Nohat, concept by Paullusmagnus.
+https://commons.wikimedia.org/wiki/File:Wikipedia-logo-v2.svg
+Creative Commons Attribution-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-sa/3.0/
+Wikipedia wordmark and marks in the sprite belong to their respective owners.
+https://commons.wikimedia.org/wiki/File:Wikipedia_wordmark.svg
+https://foundation.wikimedia.org/wiki/Policy:Trademark_policy

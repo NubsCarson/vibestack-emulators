@@ -122,6 +122,11 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     await page.click('input[value="true"]')
     const active = await step("Verify","verify")
     expect(active.phase).toBe("active")
+    if (id === "wikipedia") {
+      expect(await page.$('form#search-form[role="search"] input#searchInput[name="search"]')).toBeTruthy()
+      const width = await page.$eval('img[src*="Wikipedia-logo"]',img => (img as HTMLImageElement).naturalWidth)
+      expect(width).toBeGreaterThan(0)
+    }
     const queryName = id === "wikipedia" || id === "taskrabbit" ? "search" : id === "youtube" ? "search_query" : "q"
     const queryLabel = id === "wikipedia" ? "Search Wikipedia" : id === "uber" ? "Dropoff location needs to be filled in"
       : id === "spotify" ? "What do you want to play?" : "Search"

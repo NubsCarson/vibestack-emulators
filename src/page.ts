@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { illustration } from "./illustrations.ts"
 import { taskFor } from "./tasks.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
@@ -98,7 +99,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const search = form("search","Search",inputMarkup,"search")
   const home = form("search",site.id === "gmail" ? "Inbox" : "Home", hidden("q",""))
   const nav = `<nav aria-label="Workspace">${home}${form("messages",site.id === "gmail" ? "All mail" : "Messages")}${form("compose","Compose")}${form("signOut","Sign out")}${form("reset","Reset run")}</nav>`
-  const bar = `<section class="mast">${heading}${search}${nav}</section>`
+  const portal = site.id === "wikipedia" && !s.query && s.view === "home"
+    ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
+  const bar = `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`
   const matches = results(site,s)
   const query = s.query ? `<p role="status">${matches.length || "No"} results for “${esc(s.query)}”</p>` : ""
   const has = (kind: string, id: string) => marked(s, id, kind)
