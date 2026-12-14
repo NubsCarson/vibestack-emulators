@@ -27,7 +27,7 @@ export const reelExample = Object.freeze({
 } as const);
 
 export const linkedinExample = Object.freeze({
-  channel: "linkedin", accountId: "rehearsal-member", text,
+  channel: "linkedin", accountId: "rehearsal-member", organizationId: "1000001", text,
 } as const);
 
 export const threadsExample = Object.freeze({

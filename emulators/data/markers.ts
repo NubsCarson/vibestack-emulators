@@ -1,3 +1,5 @@
+import { apolloApiKey } from "../gtm/api/apollo-query.ts"
+
 type Marker = { service: string, route: RegExp, name: string, values: readonly string[] }
 
 const bearer = (service: string, route: RegExp, token: string): Marker =>
@@ -31,6 +33,7 @@ export const markers: readonly Marker[] = [
   ...["x-goog-api-key", "?key"].map(name => ({ service: "google-places", route: /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/, name,
     values: ["demo-only", "gplaces-test-key", "places-loopback-key", "places-key", "k_places", "sim-google-places-api-key", "sim-google-maps-key"] })),
   bearer("google-places", /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/, "demo-only"),
+  { service: "apollo", route: /^(?:GET|POST) \/api\/v1\//, name: "x-api-key", values: [apolloApiKey] },
 ]
 
 export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>

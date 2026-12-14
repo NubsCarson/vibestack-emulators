@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Schema as S } from "effect";
 import { socialExamples } from "./social-fixtures.ts";
@@ -22,10 +22,13 @@ export type CommunitySeed = {
 };
 type Channel = CommunityPost["channel"];
 type Reply = { channel: Channel; receipt: string; commentId: string; text: string; id: string };
+type Message = { id: string; igsid: string; inbound: boolean; text: string; at: number };
 type State = {
   posts: Record<Channel, Map<string, readonly CommunitySeed[]>>;
   fixtures: Set<string>;
   replies: Reply[];
+  messages: Message[];
+  privateReplies: Set<string>;
   sequence: number;
 };
 
@@ -36,7 +39,31 @@ export const seedPath = "/__control/seed";
 const seedRequest = S.Union([
   S.Struct({ channel: S.Literal("youtube"), receipt: videoId }),
   S.Struct({ channel: S.Literal("instagram"), receipt: numberId }),
+  S.Struct({ channel: S.Literal("instagram"), sender: numberId }),
 ]);
+const igMessage = S.Struct({
+  recipient: S.Union([S.Struct({ id: numberId }), S.Struct({ comment_id: numberId })]),
+  message: S.Struct({ text: S.NonEmptyString }),
+  messaging_type: S.optionalKey(S.Literals(["RESPONSE", "UPDATE", "MESSAGE_TAG"])),
+  tag: S.optionalKey(S.Literal("HUMAN_AGENT")),
+});
+const latestGraph = 27;
+const graphDocs = "Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api";
+class GraphError extends Error {
+  readonly body: object;
+  constructor(body: object) {
+    super("Graph API error");
+    this.body = body;
+  }
+}
+function graphError(message: string, type: string, code: number, subcode?: number) {
+  const error = { message, type, code, ...(subcode ? { error_subcode: subcode } : {}), fbtrace_id: randomBytes(12).toString("base64url") };
+  return new GraphError({ error });
+}
+const unsupported = (method: string, id: string) => graphError("Unsupported " + method + " request. " + (/^\d{1,30}$/.test(id)
+  ? "Object with ID '" + id + "' does not exist, cannot be loaded due to missing permissions, or does not support this operation. " : "") +
+  graphDocs, "GraphMethodException", 100, 33);
+const invalidParameter = (detail = "Invalid parameter") => graphError("(#100) " + detail, "OAuthException", 100);
 function requireRequest(value: unknown): asserts value {
   if (!value) throw new Error("Bad community rehearsal request");
 }
@@ -65,6 +92,11 @@ async function read(req: IncomingMessage, cap = 65536): Promise<unknown> {
 function fixture(state: State, channel: Channel, input: unknown, res: ServerResponse) {
   const target = S.decodeUnknownSync(seedRequest, { onExcessProperty: "error" })(input);
   requireRequest(target.channel === channel);
+  if ("sender" in target) {
+    if (state.messages.length >= 1000) return json(res, {}, 429);
+    state.messages.push({ id: messageId(state), igsid: target.sender, inbound: true, text: "Is the workshop still open?", at: Date.now() });
+    return json(res, { ...target, seeded: true, messages: state.messages.filter(row => row.igsid === target.sender).length });
+  }
   const { receipt } = target;
   const posts = state.posts[channel];
   const key = channel + ":" + receipt;
@@ -90,7 +122,7 @@ function tag(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("base64url");
 }
 
-function page(state: State, channel: Channel, receipt: string, limit: string | null, origin: string, token: string | null = null) {
+function page(state: State, channel: Channel, receipt: string, limit: string | null, origin: string, token: string | null = null, version = "") {
   const rows = state.posts[channel].get(receipt);
   requireRequest(rows && limit && /^(?:[1-9]\d?|100)$/.test(limit));
   const owner = socialExamples[channel].accountId;
@@ -128,7 +160,7 @@ function page(state: State, channel: Channel, receipt: string, limit: string | n
     };
     return { ...result, etag: tag([receipt, start, result]) };
   }
-  return { data: entries, paging: truncated ? { next: origin + "/v27.0/" + receipt + "/comments?after=more" } : undefined };
+  return { data: entries, paging: truncated ? { next: origin + "/" + version + "/" + receipt + "/comments?after=more" } : undefined };
 }
 
 function query(state: State, channel: Channel, url: URL) {
@@ -149,32 +181,135 @@ function query(state: State, channel: Channel, url: URL) {
       params.get("part") === "snippet" && params.get("order") === "time" && params.get("textFormat") === "plainText");
     return page(state, channel, id, params.get("maxResults"), url.origin, token);
   }
-  const fields = params.get("fields");
-  if (path === "/v27.0/me" && params.size === 1 && fields === "instagram_business_account") {
-    return { instagram_business_account: { id: owner } };
-  }
-  const id = path.split("/")[2];
-  requireRequest(id && state.posts.instagram.has(id));
-  if (path === "/v27.0/" + id && params.size === 1 && fields === "id,owner,username,is_comment_enabled") {
-    return { id, owner: { id: owner }, username: "workshop", is_comment_enabled: true };
-  }
-  requireRequest(path === "/v27.0/" + id + "/comments" && params.size === 2 && fields === commentFields);
-  return page(state, channel, id, params.get("limit"), url.origin);
+  return instagram(state, "GET", url, undefined);
 }
 
-function reply(state: State, channel: Channel, url: URL, input: unknown) {
-  let commentId: string;
-  let text: string;
-  if (channel === "youtube") {
-    requireRequest(url.pathname === "/youtube/v3/comments" && url.search === "?part=snippet");
-    const { snippet } = S.decodeUnknownSync(youtubeReply, { onExcessProperty: "error" })(input);
-    commentId = snippet.parentId;
-    text = snippet.textOriginal;
-  } else {
-    commentId = url.pathname.split("/")[2];
-    requireRequest(commentId && url.pathname === "/v27.0/" + commentId + "/replies" && !url.search);
-    text = S.decodeUnknownSync(instagramReply, { onExcessProperty: "error" })(input).message;
+const messageId = (state: State) => "aWdf" + Buffer.from("message:" + String(++state.sequence)).toString("base64url");
+const conversationId = (igsid: string) => "aWdf" + Buffer.from("conversation:" + igsid).toString("base64url");
+const graphTime = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, "+0000");
+
+function participant(id: string) {
+  return { username: id === socialExamples.instagram.accountId ? "workshop" : "visitor" + id, id };
+}
+
+function graphRoute(path: string) {
+  const match = /^\/v([1-9]\d?)\.(\d{1,2})\/([^/]+)(?:\/([a-z_]+))?$/.exec(path);
+  const major = Number(match?.[1]);
+  if (!match || major < 2 || major > latestGraph) throw graphError("Unknown path components", "OAuthException", 2500);
+  return { version: "v" + match[1] + "." + match[2], node: match[3], edge: match[4] };
+}
+
+function pick(values: Record<string, unknown>, names: readonly string[], node: string) {
+  const unknown = names.find(name => !Object.hasOwn(values, name));
+  if (unknown !== undefined) {
+    throw invalidParameter(/^[a-z_]{1,64}$/.test(unknown) ? "Tried accessing nonexisting field (" + unknown + ") on node type (" + node + ")" : "Syntax error");
   }
+  return Object.fromEntries(names.map(name => [name, values[name]]));
+}
+
+function fieldList(fields: string) {
+  const parts = [...fields.matchAll(/([a-z_]+)(?:\{([a-z_]+(?:,[a-z_]+)*)\})?(?:,|$)/gy)];
+  if (parts.map(part => part[0]).join("") !== fields) throw invalidParameter("Syntax error");
+  return new Map(parts.map(part => [part[1], part[2]?.split(",")]));
+}
+
+function messageView(message: Message, names: readonly string[]) {
+  const owner = socialExamples.instagram.accountId;
+  const [from, to] = message.inbound ? [message.igsid, owner] : [owner, message.igsid];
+  return pick({
+    id: message.id, created_time: graphTime(message.at), from: participant(from), to: { data: [participant(to)] }, message: message.text,
+  }, names, "Message");
+}
+
+function conversationView(state: State, igsid: string, fields: string) {
+  const thread = state.messages.filter(row => row.igsid === igsid).toReversed();
+  const nested = fieldList(fields);
+  const values = {
+    id: conversationId(igsid), updated_time: graphTime(thread[0].at),
+    participants: { data: [participant(socialExamples.instagram.accountId), participant(igsid)] },
+    messages: { data: thread.map(row => messageView(row, nested.get("messages") ?? ["id", "created_time"])) },
+  };
+  return pick(values, [...nested.keys()], "Conversation");
+}
+
+function conversations(state: State, params: URLSearchParams) {
+  if ([...params.keys()].some(key => !["platform", "user_id", "fields"].includes(key) || params.getAll(key).length !== 1)) {
+    throw invalidParameter();
+  }
+  const platform = params.get("platform");
+  if (platform !== null && platform !== "instagram") throw invalidParameter("Param platform must be one of {MESSENGER, INSTAGRAM}");
+  const user = params.get("user_id");
+  const people = [...new Set(state.messages.toReversed().map(row => row.igsid))].filter(igsid => user === null || igsid === user);
+  return { data: people.map(igsid => conversationView(state, igsid, params.get("fields") ?? "id,updated_time")) };
+}
+
+function send(state: State, input: unknown) {
+  const decoded = S.decodeUnknownOption(igMessage, { onExcessProperty: "error" })(input);
+  if (decoded._tag === "None") throw invalidParameter();
+  const { recipient, message, messaging_type, tag } = decoded.value;
+  if ((messaging_type === "MESSAGE_TAG") !== (tag !== undefined)) throw invalidParameter();
+  if (Buffer.byteLength(message.text) > 1000) throw invalidParameter("Length of param message[text] must be less than or equal to 1000");
+  if (state.messages.length >= 1000) throw graphError("(#4) Application request limit reached", "OAuthException", 4);
+  const outside = graphError("(#10) This message is sent outside of allowed window.", "OAuthException", 10, 2018278);
+  const nobody = graphError("(#100) No matching user found", "OAuthException", 100, 2018001);
+  let igsid: string;
+  if ("comment_id" in recipient) {
+    const row = [...state.posts.instagram.values()].flat().find(item => item.commentId === recipient.comment_id);
+    if (!row || row.authorId === socialExamples.instagram.accountId) throw nobody;
+    if (state.privateReplies.has(row.commentId)) throw outside;
+    state.privateReplies.add(row.commentId);
+    igsid = row.authorId;
+  } else {
+    igsid = recipient.id;
+    const inbound = state.messages.filter(row => row.igsid === igsid && row.inbound).at(-1);
+    if (!state.messages.some(row => row.igsid === igsid)) throw nobody;
+    if (!inbound || Date.now() - inbound.at > (tag ? 7 : 1) * 86_400_000) throw outside;
+  }
+  const id = messageId(state);
+  state.messages.push({ id, igsid, inbound: false, text: message.text, at: Date.now() });
+  return { recipient_id: igsid, message_id: id };
+}
+
+function instagram(state: State, method: "GET" | "POST", url: URL, input: unknown) {
+  const { version, node, edge } = graphRoute(url.pathname);
+  const params = url.searchParams;
+  const fields = params.get("fields");
+  const owner = socialExamples.instagram.accountId;
+  const account = node === "me" || node === owner;
+  const post = state.posts.instagram.has(node);
+  if (method === "POST") {
+    if (account && edge === "messages" && !url.search) return send(state, input);
+    if (edge === "replies" && !url.search && [...state.posts.instagram.values()].some(rows => rows.some(row => row.commentId === node))) {
+      return reply(state, "instagram", node, S.decodeUnknownSync(instagramReply, { onExcessProperty: "error" })(input).message);
+    }
+    throw unsupported("post", node);
+  }
+  if (node === "me" && !edge && params.size === 1 && fields === "instagram_business_account") {
+    return { instagram_business_account: { id: owner } };
+  }
+  if (account && !edge) {
+    if ([...params.keys()].some(key => key !== "fields") || params.getAll("fields").length > 1) throw invalidParameter();
+    return pick({
+      id: owner, user_id: owner, username: "workshop", name: "Workshop", account_type: "BUSINESS",
+      media_count: state.posts.instagram.size, followers_count: 0, follows_count: 0,
+    }, (fields ?? "id").split(","), "ShadowIGUser");
+  }
+  if (account && edge === "conversations") return conversations(state, params);
+  if (post && !edge && params.size === 1 && fields === "id,owner,username,is_comment_enabled") {
+    return { id: node, owner: { id: owner }, username: "workshop", is_comment_enabled: true };
+  }
+  if (post && edge === "comments") {
+    requireRequest(params.size === 2 && fields === commentFields);
+    return page(state, "instagram", node, params.get("limit"), url.origin, null, version);
+  }
+  const thread = state.messages.find(row => conversationId(row.igsid) === node);
+  if (thread && !edge && params.size <= 1) return conversationView(state, thread.igsid, fields ?? "id,updated_time");
+  const message = state.messages.find(row => row.id === node);
+  if (message && !edge && params.size <= 1) return messageView(message, (fields ?? "id,created_time").split(","));
+  throw unsupported("get", node);
+}
+
+function reply(state: State, channel: Channel, commentId: string, text: string) {
   const posts = [...state.posts[channel]];
   const matches = posts.flatMap(([receipt, rows]) =>
     rows.filter(row => row.commentId === commentId).map(row => ({ receipt, row })));
@@ -207,12 +342,15 @@ async function handle(state: State, origin: string, req: IncomingMessage, res: S
   }
   requireRequest(req.method === "POST" && /^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] ?? ""));
   if (req.url === seedPath) return fixture(state, channel, await read(req, 256), res);
-  json(res, reply(state, channel, url, await read(req)));
+  if (channel === "instagram") return json(res, instagram(state, "POST", url, await read(req)));
+  requireRequest(url.pathname === "/youtube/v3/comments" && url.search === "?part=snippet");
+  const { snippet } = S.decodeUnknownSync(youtubeReply, { onExcessProperty: "error" })(await read(req));
+  json(res, reply(state, channel, snippet.parentId, snippet.textOriginal));
 }
 
 export async function startCommunityEmulator(port = 0) {
   if (port !== 0 && (!Number.isSafeInteger(port) || port < 1024 || port > 65535)) throw new Error("Invalid community emulator port");
-  const state: State = { posts: { youtube: new Map(), instagram: new Map() }, fixtures: new Set(), replies: [], sequence: 900000000000 };
+  const state: State = { posts: { youtube: new Map(), instagram: new Map() }, fixtures: new Set(), replies: [], messages: [], privateReplies: new Set(), sequence: 900000000000 };
   function seed(post: CommunityPost, rows: readonly CommunitySeed[]) {
     const { channel, accountId, receipt } = post;
     requireRequest((channel === "youtube" || channel === "instagram") && accountId === socialExamples[channel].accountId &&
@@ -225,7 +363,7 @@ export async function startCommunityEmulator(port = 0) {
   }
   let origin = "";
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
-    void handle(state, origin, req, res).catch(() => json(res, {}, 400));
+    void handle(state, origin, req, res).catch((error: unknown) => json(res, error instanceof GraphError ? error.body : {}, 400));
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);

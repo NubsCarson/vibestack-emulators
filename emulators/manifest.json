@@ -243,7 +243,7 @@
       "notes": "POST /v1/places:searchText, POST /v1/places:searchNearby and GET /v1/places/{id} with an X-Goog-FieldMask. Synthetic places only. Test credential x-goog-api-key: demo-only or gplaces-test-key or places-loopback-key or places-key or k_places or sim-google-places-api-key or sim-google-maps-key. Test credential key=demo-only or gplaces-test-key or places-loopback-key or places-key or k_places or sim-google-places-api-key or sim-google-maps-key. Test credential authorization: Bearer demo-only.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "22e84a02ed46a465216d455b8322a3d0524f56b33c7437b2e25d7fb3702759c7"
+      "contractHash": "e05e60529767533b0af067f16b191f18809f2858f0b214f892734d6066ac9616"
     },
     {
       "service": "cloudflare-ai",
@@ -283,7 +283,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace. Test credential authorization: Bearer demo-only or Bearer sim-cartesia-api-key. Test credential x-api-key: demo-only or sim-cartesia-api-key. Test credential api_key=demo-only or sim-cartesia-api-key. Test credential access_token=demo-only or sim-cartesia-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "7b6cc94f7be074af144c87022d7a793655b1d8a3b8d7b39057cdc2d34d076041"
+      "contractHash": "d1e55f439bb632420b8a332440ea4de734c44bed01a05cc36b9ab567c7e8a7b2"
     },
     {
       "service": "openai",
@@ -359,7 +359,7 @@
       "notes": "Messages API: POST /v1/messages (JSON or SSE), POST /v1/messages/count_tokens, GET /v1/models. Send anthropic-version: 2023-06-01. POST /__control/script queues replies. Test credential x-api-key: sim-anthropic-api-key. Test credential authorization: Bearer sim-anthropic-auth-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "7179b7b3f47974f1a086a275c1c66547b4578ba0ce75d64c81f322864da3f5cb"
+      "contractHash": "a1404cf30d7290575621efa7831593d420e87c8ad472afc6f98098291c965562"
     },
     {
       "service": "slack",
@@ -516,7 +516,7 @@
       "notes": "GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges and play cross-origin like a public stream CDN.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "55a2a736d71b5d1f287125d63569f949702170d360dc24c9c02e740f32fce4f8"
+      "contractHash": "d10afc1a27cb4dabff403307ab01803e27a831199896311c2c58cda729bac5e4"
     },
     {
       "service": "connectivity-check",
@@ -561,7 +561,7 @@
       "notes": "GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "55a2a736d71b5d1f287125d63569f949702170d360dc24c9c02e740f32fce4f8"
+      "contractHash": "d10afc1a27cb4dabff403307ab01803e27a831199896311c2c58cda729bac5e4"
     },
     {
       "service": "redis-rest",
@@ -606,7 +606,7 @@
       "notes": "POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. EVAL, EVAL_RO, EVALSHA, EVALSHA_RO and SCRIPT LOAD|EXISTS|FLUSH run a sandboxed Lua subset: local, assignment, if/elseif/else, numeric for, return, arithmetic, comparison, and/or/not, .., #, tables, KEYS, ARGV, redis.call/pcall with the supported commands, tonumber, tostring, type and math.floor|ceil|min|max|abs. Other scripts are refused with an ERR error. Test credential authorization: Bearer sim-redis-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "55a2a736d71b5d1f287125d63569f949702170d360dc24c9c02e740f32fce4f8"
+      "contractHash": "d10afc1a27cb4dabff403307ab01803e27a831199896311c2c58cda729bac5e4"
     },
     {
       "service": "open-meteo",
@@ -651,7 +651,7 @@
       "notes": "GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "55a2a736d71b5d1f287125d63569f949702170d360dc24c9c02e740f32fce4f8"
+      "contractHash": "d10afc1a27cb4dabff403307ab01803e27a831199896311c2c58cda729bac5e4"
     },
     {
       "service": "nominatim",
@@ -696,7 +696,7 @@
       "notes": "GET /search?q=London, /reverse?lat=51.5&lon=-0.12&zoom=10 or /lookup?osm_ids=R65606 with format json, jsonv2 or geojson and an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "55a2a736d71b5d1f287125d63569f949702170d360dc24c9c02e740f32fce4f8"
+      "contractHash": "d10afc1a27cb4dabff403307ab01803e27a831199896311c2c58cda729bac5e4"
     },
     {
       "service": "met",
@@ -741,7 +741,7 @@
       "notes": "GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "55a2a736d71b5d1f287125d63569f949702170d360dc24c9c02e740f32fce4f8"
+      "contractHash": "d10afc1a27cb4dabff403307ab01803e27a831199896311c2c58cda729bac5e4"
     },
     {
       "service": "google-maps",
@@ -786,7 +786,7 @@
       "notes": "Local Places, geocoding, Routes computeRoutes (X-Goog-FieldMask required; alternatives and TRANSIT) and per-tile PNG and viewport fixtures. Include the API hostname in the URL path. Test credential x-goog-api-key: sim-google-maps-key. Test credential key=sim-google-maps-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "55a2a736d71b5d1f287125d63569f949702170d360dc24c9c02e740f32fce4f8"
+      "contractHash": "d10afc1a27cb4dabff403307ab01803e27a831199896311c2c58cda729bac5e4"
     },
     {
       "service": "discovery",
@@ -831,7 +831,7 @@
       "notes": "GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace. Test credential x-goog-api-key: sim-google-places-api-key or mock-twin-google-places-key. Test credential authorization: Bearer sim-yelp-api-key. Test credential authorization: Bearer sim-yelp-mcp-key. Test credential authorization: Bearer sim-meetup-token. Test credential authorization: Bearer sim-eventbrite-token. Test credential authorization: Bearer sim-indeed-token. Test credential authorization: Bearer sim-taskrabbit-token. Test credential authorization: Bearer sim-upwork-token. Test credential authorization: Bearer sim-thumbtack-token. Test credential authorization: Bearer sim-github-token. Test credential x-luma-api-key: sim-luma-api-key. Test credential x-app-token: sim-socrata-app-token. Test credential app_id=sim-adzuna-app-id. Test credential app_key=sim-adzuna-app-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "55a2a736d71b5d1f287125d63569f949702170d360dc24c9c02e740f32fce4f8"
+      "contractHash": "d10afc1a27cb4dabff403307ab01803e27a831199896311c2c58cda729bac5e4"
     },
     {
       "service": "marketing",
@@ -894,7 +894,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "apollo",
@@ -954,10 +954,10 @@
         "emulators/gtm/web/social-views.json"
       ],
       "startCommand": "node emulators/gtm/service.ts apollo",
-      "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state.",
+      "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state. Test credential x-api-key: sim-apollo-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "social",
@@ -1020,7 +1020,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "boards",
@@ -1083,7 +1083,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "community",
@@ -1146,7 +1146,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "mail",
@@ -1209,7 +1209,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "page-reels",
@@ -1272,7 +1272,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "professional",
@@ -1335,7 +1335,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "threads",
@@ -1398,7 +1398,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     },
     {
       "service": "pinterest",
@@ -1461,7 +1461,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e048792d24ac8ad2bef6044a446fe8e9768a6214b7cf17acef6a140f174b9f4d"
+      "contractHash": "665d7adbf6bb994218c20876619d134160dfa99989714e444945d3f27fbd12ed"
     }
   ]
 }

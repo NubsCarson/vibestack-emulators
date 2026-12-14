@@ -22,14 +22,16 @@ const stored = S.Struct({
   service: S.Literal("linkedin"), version: S.Literal(1), sequence, posts: S.Array(item).check(S.isMaxLength(1000)),
 });
 const owner = "urn:li:person:" + linkedinExample.accountId;
-const empty = S.Array(S.Unknown).check(S.isMaxLength(0));
+const authors = [owner, "urn:li:organization:" + linkedinExample.organizationId];
+const empty = S.optionalKey(S.Array(S.Unknown).check(S.isMaxLength(0)));
 const textPost = S.Struct({
-  author: S.Literal(owner), lifecycleState: S.Literal("PUBLISHED"), visibility: S.Literal("PUBLIC"),
+  author: S.String.check(S.isPattern(/^urn:li:(?:person:[\w-]{1,100}|organization:[1-9]\d{0,18})$/)),
+  lifecycleState: S.Literal("PUBLISHED"), visibility: S.Literal("PUBLIC"),
   commentary: S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(3000)),
   distribution: S.Struct({ feedDistribution: S.Literal("MAIN_FEED"), targetEntities: empty, thirdPartyDistributionChannels: empty }),
-  isReshareDisabledByAuthor: S.Literal(false),
+  isReshareDisabledByAuthor: S.optionalKey(S.Boolean),
 });
-const preflight = "/rest/posts?author=urn%3Ali%3Aperson%3Arehearsal-member&q=author&count=1&fields=id,author";
+const preflight = /^\/rest\/posts\?author=(urn%3Ali%3A(?:person|organization)%3A[\w-]+)&q=author&count=1&fields=id,author$/;
 const reader = /^\/rest\/posts\/(urn%3Ali%3A(?:share|ugcPost)%3A[1-9]\d{0,18})\?viewContext=READER$/;
 const analytics = /^\/rest\/memberCreatorPostAnalytics\?q=entity&entity=\((share|ugc):(urn%3Ali%3A(share|ugcPost)%3A[1-9]\d{0,18})\)&queryType=(COMMENT|RESHARE)&aggregation=TOTAL$/;
 
@@ -51,7 +53,10 @@ function initial(first: number, seed: unknown, scenario: unknown) {
       }
       posts.set(receipt(entry), entry);
     }
-    return { mode, posts, sequence: current.sequence, text: new Map<string, string>(), requests: Array<string>() };
+    return {
+      mode, posts, sequence: current.sequence, text: new Map<string, string>(), authors: new Map<string, string>(),
+      locked: new Set<string>(), requests: Array<string>(),
+    };
   } catch {
     throw new Error("Invalid LinkedIn rehearsal state or scenario.");
   }
@@ -80,7 +85,7 @@ async function body(req: IncomingMessage) {
   }
   requireThat(req.complete && length === size, "Invalid post");
   const input: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  const { commentary } = parse(textPost, input);
+  const { commentary, author, isReshareDisabledByAuthor = false } = parse(textPost, input);
   const reserved = "\\|{}[]()<>#*_~";
   requireThat(!/[@＠\p{Cs}\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(commentary.replaceAll("\n", "")), "Unsupported commentary");
   for (let index = 0; index < commentary.length; index++) {
@@ -89,13 +94,19 @@ async function body(req: IncomingMessage) {
       requireThat(index < commentary.length && reserved.includes(commentary[index]), "Invalid escape");
     } else requireThat(!reserved.includes(commentary[index]), "Unescaped little text");
   }
-  return commentary;
+  return { text: commentary, author, locked: isReshareDisabledByAuthor };
 }
 
-async function createPost(state: State, req: IncomingMessage, res: ServerResponse) {
-  const text = await body(req);
+async function createPost(state: State, version: string, req: IncomingMessage, res: ServerResponse) {
+  const { text, author, locked } = await body(req);
   const { mode } = state;
   log(state, "post");
+  if (!authors.includes(author)) {
+    return reply(res, 403, {
+      status: 403, serviceErrorCode: 100, code: "ACCESS_DENIED",
+      message: "Not enough permissions to access: partnerApiPostsExternal.CREATE." + version.replace(".", "").padEnd(8, "01"),
+    });
+  }
   if (mode === "write-denied") return reply(res, 403);
   if (mode === "rate-limit" || state.sequence >= maximum || state.posts.size >= 1000) return reply(res, 429);
   if (mode === "redirect") {
@@ -110,6 +121,8 @@ async function createPost(state: State, req: IncomingMessage, res: ServerRespons
   const id = receipt(row);
   state.posts.set(id, row);
   state.text.set(id, text);
+  state.authors.set(id, author);
+  if (locked) state.locked.add(id);
   if (mode === "lost") {
     res.destroy();
     return;
@@ -130,11 +143,11 @@ function postView(state: State, id: string, res: ServerResponse) {
   const createdAt = row.createdAt - (mode === "old" ? 3600000 : 0);
   reply(res, 200, {
     id: mode === "receipt-mismatch" ? "urn:li:share:1" : id,
-    author: mode === "author-mismatch" ? "urn:li:person:another-member" : owner,
+    author: mode === "author-mismatch" ? "urn:li:person:another-member" : state.authors.get(id) ?? owner,
     ...(commentary ? { commentary } : { rehearsal_commentary_sha256: row.digest }),
     lifecycleState: mode === "pending" ? "PUBLISH_REQUESTED" : "PUBLISHED", createdAt, publishedAt: createdAt,
     visibility: mode === "restricted" ? "CONNECTIONS" : "PUBLIC", lastModifiedAt: createdAt,
-    isReshareDisabledByAuthor: false, lifecycleStateInfo: { isEditedByAuthor: mode === "edited" },
+    isReshareDisabledByAuthor: state.locked.has(id), lifecycleStateInfo: { isEditedByAuthor: mode === "edited" },
     distribution: { feedDistribution: "MAIN_FEED", thirdPartyDistributionChannels: [], targetEntities: mode === "targeted" ? [{}] : [] },
     ...(mode === "sponsored" ? { adContext: { isDsc: true } } : {}),
   });
@@ -162,14 +175,31 @@ async function handle(state: State, origin: string, req: IncomingMessage, res: S
     log(state, "member");
     return reply(res, 200, { id: state.mode === "account-mismatch" ? "another-member" : linkedinExample.accountId });
   }
-  requireThat(req.headers["linkedin-version"] === "202611", "Missing marketing version");
-  if (req.method === "POST" && req.url === "/rest/posts") return createPost(state, req, res);
+  const version = req.headersDistinct["linkedin-version"]?.join(",");
+  if (version === undefined) {
+    return reply(res, 400, {
+      status: 400, code: "VERSION_MISSING",
+      message: "A version must be present. Please specify a version by adding the LinkedIn-Version header.",
+    });
+  }
+  const release = /^(\d{4})(0[1-9]|1[0-2])(?:\.\d{2})?$/.exec(version);
+  const now = new Date();
+  const age = release ? (now.getUTCFullYear() - Number(release[1])) * 12 + now.getUTCMonth() + 1 - Number(release[2]) : -1;
+  if (!release || age < 0 || age > 12) {
+    return reply(res, 426, {
+      status: 426, code: "NONEXISTENT_VERSION",
+      message: "Requested version " + (/^\d{6,8}(?:\.\d{2})?$/.test(version) ? version.replace(".", "").padEnd(8, "01") + " " : "") + "is not active",
+    });
+  }
+  if (req.method === "POST" && req.url === "/rest/posts") return createPost(state, version, req, res);
   if (req.method !== "GET") return reply(res, 405);
-  if (req.url === preflight) {
+  const listing = preflight.exec(req.url);
+  if (listing) {
     log(state, "preflight");
-    if (state.mode === "read-denied") return reply(res, 403);
-    const id = [...state.posts.keys()].at(-1);
-    return reply(res, 200, { elements: id ? [{ id, author: owner }] : [] });
+    const author = decodeURIComponent(listing[1]);
+    if (state.mode === "read-denied" || !authors.includes(author)) return reply(res, 403);
+    const id = [...state.posts.keys()].filter(key => (state.authors.get(key) ?? owner) === author).at(-1);
+    return reply(res, 200, { elements: id ? [{ id, author }] : [] });
   }
   const lookup = reader.exec(req.url);
   if (lookup) return postView(state, decodeURIComponent(lookup[1]), res);
@@ -209,6 +239,7 @@ export async function startProfessionalEmulator(port = 0, sequence = 100000, see
       server.close(error => error ? reject(error) : resolve());
       server.closeAllConnections();
       state.text.clear();
+      state.authors.clear();
     }),
   };
 }
