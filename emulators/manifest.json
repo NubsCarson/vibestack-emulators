@@ -48,6 +48,9 @@
         "emulators/wikipedia/assets/Wikipedia-logo-v2.png",
         "emulators/wikipedia/assets/Wikipedia-logo-v2-2x.png",
         "emulators/wikipedia/assets/sprite-e49fbf32.svg",
+        "src/music.ts",
+        "src/music.css",
+        "src/music.js",
         "src/media.ts",
         "src/media/solar.webm",
         "src/media/sky.webm",
@@ -108,7 +111,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8d9dce4b38cc34aaa97059dbae1c6c39307bb765149aeca768ac2204a71d4694"
+      "contractHash": "562c8c2faa513a9814d8b34425b70c362b576112dd5e0f2c66a903aa3f925cf6"
     },
     {
       "service": "google",

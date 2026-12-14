@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { renderPortal } from "../emulators/wikipedia/portal.mjs"
+import { music } from "./music.ts"
 import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { classifiedDirectory, googleControls, googleLayout, searchIcon } from "./search.ts"
@@ -208,6 +209,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const src = illustration(site,row)
     return src ? `<img class="art" src="${src}" width="480" height="300" alt="${esc(row.title)} preview">` : ""
   }
+  if (site.id === "spotify") return shell(music({
+    state:s,tracks:all,results:matches,search,home,form,thumbnail,esc,readOnly:Boolean(site.readOnly)
+  }))
   function card(row: Item) {
     const thumb = thumbnail(row)
     const art = site.id === "tiktok" ? `<div class="css-h05c1w-7937d88b--DivItemContainerV2 e4o3exi7">
