@@ -772,7 +772,7 @@
       "service": "social",
       "scenario": "x/metrics",
       "method": "GET",
-      "path": "/2/tweets/{id}?tweet.fields=author_id,public_metrics",
+      "path": "/2/tweets/{id}?tweet.fields=attachments,author_id,public_metrics",
       "auth": true,
       "headers": [],
       "request": null,

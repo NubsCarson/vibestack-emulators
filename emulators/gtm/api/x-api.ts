@@ -1,5 +1,5 @@
 import { Schema as S } from "effect";
-import { ApiError } from "./shared.ts";
+import { ApiError, sha256 } from "./shared.ts";
 import { xMessages, xOwner, xTweets, xUsers } from "./x-fixtures.ts";
 
 const problems = "https://api.twitter.com/2/problems/";
@@ -134,7 +134,7 @@ const messageBody = S.Struct({ text: S.optionalKey(S.String), attachments: S.opt
 type Metrics = { retweet_count: number; reply_count: number; like_count: number; quote_count: number; bookmark_count: number; impression_count: number };
 type Reference = { type: "replied_to" | "quoted" | "retweeted"; id: string };
 type Tweet = {
-  id: string; text?: string; author_id: string; created_at: string; conversation_id: string; order: number; base: Metrics;
+  id: string; text?: string; textHash?: string; author_id: string; created_at: string; conversation_id: string; order: number; base: Metrics;
   in_reply_to_user_id?: string; referenced_tweets?: Reference[]; reply_settings: string; deleted?: boolean; nullcast?: boolean;
   attachments?: { media_keys?: string[]; poll_ids?: string[] }; poll?: { id: string; options: readonly string[]; duration_minutes: number };
 };
@@ -162,7 +162,9 @@ function weighted(value: string) {
 const fixtureMetrics = { retweet_count: 3, reply_count: 0, like_count: 12, quote_count: 1, bookmark_count: 2, impression_count: 480 };
 const owned = (id: string) => id === xOwner.id;
 
-export function xApi(base: Metrics, start = Date.now()) {
+export type RetainXText = (text: string) => boolean;
+
+export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText = () => true) {
   const users = new Map(xUsers.map(user => [user.id, user]));
   const named = (name: string) => xUsers.find(user => user.username.toLowerCase() === name.toLowerCase());
   const tweets = new Map<string, Tweet>();
@@ -439,11 +441,13 @@ export function xApi(base: Metrics, start = Date.now()) {
     if (post.reply && !visible(parent)) throw forbidden("You attempted to reply to a Tweet that is deleted or not visible to you.");
     const quoted = post.quote_tweet_id ? tweets.get(post.quote_tweet_id) : undefined;
     if (post.quote_tweet_id && !visible(quoted)) throw forbidden("You attempted to quote a Tweet that is deleted or not visible to you.");
-    if (value.trim() && live().some(item => owned(item.author_id) && item.text === value)) {
+    const copy = retainText(value) ? { text: value } : { textHash: sha256(value) };
+    const duplicate = (item: Tweet) => copy.textHash ? item.textHash === copy.textHash : item.text === value;
+    if (value.trim() && live().some(item => owned(item.author_id) && duplicate(item))) {
       throw forbidden("You are not allowed to create a Tweet with duplicate content.");
     }
     const tweetId = hooks.mint();
-    let result: { data?: object } = { data: { id: tweetId, text: value, edit_history_tweet_ids: [tweetId] } };
+    let result: { data?: object } = { data: { id: tweetId, text: copy.text, edit_history_tweet_ids: [tweetId] } };
     if (post.media) {
       const ids = post.media.media_ids;
       const unusable = () => invalid({ parameters: { "media.media_ids": [...ids] }, message: "Your media IDs are invalid." });
@@ -453,15 +457,16 @@ export function xApi(base: Metrics, start = Date.now()) {
       } catch {
         throw unusable();
       }
-      if (result.data) result = { data: { ...result.data, text: value } };
+      if (result.data) result = { data: { ...result.data, text: copy.text } };
     }
     hooks.posted(tweetId);
     const refs = [...(parent ? [{ type: "replied_to" as const, id: parent.id }] : []), ...(quoted ? [{ type: "quoted" as const, id: quoted.id }] : [])];
-    tweets.set(tweetId, { id: tweetId, text: value, author_id: xOwner.id, created_at: new Date().toISOString(), order: order++, base,
+    tweets.set(tweetId, { id: tweetId, ...copy, author_id: xOwner.id, created_at: new Date().toISOString(), order: order++, base,
       conversation_id: parent?.conversation_id ?? tweetId, reply_settings: post.reply_settings ?? "everyone",
       ...(post.nullcast ? { nullcast: true } : {}), ...(parent ? { in_reply_to_user_id: parent.author_id } : {}), ...(refs.length ? { referenced_tweets: refs } : {}),
       ...(post.media ? { attachments: { media_keys: post.media.media_ids.map(media => "13_" + media) } } : {}),
-      ...(post.poll ? { poll: { id: "1" + tweetId.padStart(18, "0"), options: post.poll.options, duration_minutes: post.poll.duration_minutes },
+      ...(post.poll ? { poll: { id: "1" + tweetId.padStart(18, "0"), duration_minutes: post.poll.duration_minutes,
+        options: post.poll.options.map(label => retainText(label) ? label : "") },
         attachments: { poll_ids: ["1" + tweetId.padStart(18, "0")] } } : {}) });
     return result;
   }
@@ -518,7 +523,7 @@ export function xApi(base: Metrics, start = Date.now()) {
     }
     const eventId = hooks.mint();
     messages.push({ id: eventId, sender_id: xOwner.id, dm_conversation_id: conversationId, created_at: new Date().toISOString(),
-      ...(message.text ? { text: message.text } : {}), ...(ids.length ? { media_keys: ids.map(media => "13_" + media) } : {}) });
+      ...(message.text && retainText(message.text) ? { text: message.text } : {}), ...(ids.length ? { media_keys: ids.map(media => "13_" + media) } : {}) });
     return { status: 201, body: { data: { dm_conversation_id: conversationId, dm_event_id: eventId } } };
   }
   function participant(value: string) {
