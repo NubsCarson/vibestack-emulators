@@ -353,9 +353,11 @@ try {
   assert.equal(controls.filter(c => c.capture === "home-gmail").length,3)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)
   assert.equal(controls.filter(c => c.capture === "home-craigslist").length,45)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 480)
+  assert.equal(controls.filter(c => c.capture === "home-uber").length,35)
+  assert.equal(controls.filter(c => c.capture === "home-taskrabbit").length,61)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 563)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 425)
+  assert.ok(controls.filter(c => c.capture).length >= 508)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

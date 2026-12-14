@@ -274,5 +274,209 @@
       24
     ],
     "sha256": "1502b8a1a0f5f1fafb180b7a0b4ad84552eaba4405f6f8a2fcfa6868391c6b26"
+  },
+  {
+    "key": "ride-marker",
+    "file": "ride-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": ".css-gjrQew svg",
+    "size": [
+      14,
+      14
+    ],
+    "sha256": "db33bafead4ba02a2cf7b156f93f3b43d97fcde7cc1fc1e8888c273e999ff97d"
+  },
+  {
+    "key": "ride-calendar",
+    "file": "ride-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "svg[data-testid=calendar-filled]",
+    "size": [
+      16,
+      16
+    ],
+    "sha256": "15cc6f5ef4b2a5b7dda80935c53b7d2d3bed321f7f2df22c3581b4eae1a282b8"
+  },
+  {
+    "key": "ride-clock",
+    "file": "ride-2.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "svg[data-testid=clock-filled]",
+    "size": [
+      16,
+      16
+    ],
+    "sha256": "dbccc644c9b1379e03b437f1bb2720fab4f2bf9aa31f205bb780d13ada67a8f3"
+  },
+  {
+    "key": "ride-down",
+    "file": "ride-3.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": ".css-jYsWkC svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "b8c28b32da1f35ad57a4d2e8800e55cf17516d5981b46497bda7236cbd297a61"
+  },
+  {
+    "key": "ride-globe",
+    "file": "ride-4.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "button[aria-label='EN - Change language'] svg",
+    "size": [
+      16,
+      16
+    ],
+    "sha256": "222c42bdfb7db6a58e9ec90e56757773aa01424e2e6d135c9bccfa6d2e690681"
+  },
+  {
+    "key": "ride-about",
+    "file": "ride-5.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "button[aria-label='About'] svg",
+    "size": [
+      18,
+      18
+    ],
+    "sha256": "8ed5efd4c6e18f5136ff2f8fb6a2cd396f7938124b4b585567567914038fb7b7"
+  },
+  {
+    "key": "ride-locate",
+    "file": "uber-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "[data-testid=pudo-select-v2] svg,nav svg[aria-label=Uber],svg[aria-label=\"Uber logo\"]",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "43e2ef5d07a6ee7a87a14874c65ab6782943f56f30b3e25e8c2f601649883a8d"
+  },
+  {
+    "key": "task-glow",
+    "file": "tasktab-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button.selected svg:first-child",
+    "size": [
+      60,
+      50
+    ],
+    "sha256": "1918ea1fec949f860dafb7c892bddac2ce57292640254afe86c12996ef6d1a72"
+  },
+  {
+    "key": "task-family-0",
+    "file": "tasktab-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(1) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "da552171b7eac630863e8378cbd9edb262cd01959a61bc302ffb5837f17bf206"
+  },
+  {
+    "key": "task-family-1",
+    "file": "tasktab-2.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(2) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "eb8abbb3a4e126e9b0cccea5b6bfedd3b87240768643d7cb2ed7f5b168a1f45b"
+  },
+  {
+    "key": "task-family-2",
+    "file": "tasktab-3.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(3) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "ff384bf870ffaf717f419cb1145c349b1e86140feab080d15a2b884f0fa79822"
+  },
+  {
+    "key": "task-family-3",
+    "file": "tasktab-4.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(4) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "d02e5bedf2a4c2c3d69cf63f1f2f39036face13abed0bcba4b1d24934c55ee1e"
+  },
+  {
+    "key": "task-family-4",
+    "file": "tasktab-5.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(5) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "b22579adc632fd585664ea3b1c681f7fd22903ceb0d1cd957b2312f6ba293d2d"
+  },
+  {
+    "key": "task-family-5",
+    "file": "tasktab-6.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(6) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "02208b7204229ebee151148d0f20af7ce0adfbb52291b0b614be19f6af1737f2"
+  },
+  {
+    "key": "task-family-6",
+    "file": "tasktab-7.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(7) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "e72b00472fe783cf55bc1fd2f0d33f74d0418e21c0edbdeacedb502400635bd4"
+  },
+  {
+    "key": "task-family-7",
+    "file": "tasktab-8.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(8) svg.categoryFamilyElementChild",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "8750dd18883388f4a849cf04f4e936df9201159fb7dcd02a080b8191812e2909"
+  },
+  {
+    "key": "task-menu",
+    "file": "tasktab-9.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "header button.header__menu-toggle svg",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "8077bb91f4519d3ce1011483f38448b0603f678c5657662dd19da00ae1ed5a39"
   }
 ]

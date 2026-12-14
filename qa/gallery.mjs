@@ -1,6 +1,8 @@
 // spec/index.md, "Story: Enter a simulation"
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Participate on a site"
+// spec/index.md, "Story: Review and confirm"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -11,6 +13,7 @@ import { startTwins } from "../src/server.ts"
 const root = resolve(import.meta.dirname,"../dist/gallery")
 const screens = [{name:"Desktop",width:1440,height:900},{name:"Mobile",width:390,height:844}]
 const run = "?run=gallery"
+const areas = {sfbay:"SF bay area",seattle:"seattle-tacoma",portland:"portland",austin:"austin"}
 const records = []
 const problems = []
 const tokens = readFileSync(resolve(import.meta.dirname,"../src/styles.css"),"utf8").match(/:root \{[^}]*\}/)[0]
@@ -27,6 +30,24 @@ async function capture(page,url,id,stage,title) {
     assert.equal(response?.status(),200,id+" "+stage)
     assert.equal(page.url(),target)
     if (stage === "embed") assert.ok(await page.$("#calendar-widget:target"))
+    if (id === "craigslist" && (stage.startsWith("city-") || stage.startsWith("post-"))) {
+      const label = areas[stage.split("-")[1]]
+      assert.equal(await page.$eval(".cl-goto-location-picker .label",el => el.textContent),label)
+      if (stage.startsWith("post-")) {
+        assert.equal(await page.$eval("#post-ad",el => el.getAttribute("aria-label")),label)
+        for (const field of ["select[name=category]","input[name=detail]","input[name=compensation]","textarea[name=text]"])
+          assert.ok(await page.$("#post-ad "+field),id+" "+stage+" "+field)
+      }
+    }
+    if (id === "linkedin") {
+      if (stage === "jobs") assert.equal((await page.$$(".jobs-list [data-job-id]")).length,2)
+      if (stage === "job") assert.ok(await page.$(".job-view .easy-apply select[name=email]"))
+      if (stage === "review") assert.ok(await page.$('.job-view [aria-label="Review your application"] [data-quint=checkout]'))
+      if (stage === "confirmation") {
+        assert.ok(await page.$('.job-view .receipt [role=status] [role="img"][aria-label="Application submitted"]'))
+        assert.equal(await page.$eval(".job-view .receipt [role=status] strong",el => el.innerText),"Frontend engineer")
+      }
+    }
     const checks = await page.evaluate(async () => {
       await document.fonts.ready
       const empty = [...document.querySelectorAll("button,a[href],[role=button]")].filter(node =>
@@ -119,6 +140,7 @@ try {
   assert.equal(new Set(sites.map(site => site.id)).size,17)
   await capture(page,server.origin+"/","directory","home","Websites")
   const review = {
+    linkedin:{email:"riley@example.test",phone:"555 0101",resume:"Riley_Park_Resume.pdf"},
     chase:{date:"2026-12-18"},
     instacart:{slot:"Today 4–6 pm"},
     uber:{pickup:"Home",tier:"UberX"},
@@ -139,10 +161,17 @@ try {
     if (id === "wikipedia") await capture(page,url,"directory","verify","Two-step verification")
     const state = await action({action:"verify",approved:true})
     await capture(page,url,id,"home",title+" · Home")
+    if (id === "craigslist") for (const [area,label] of Object.entries(areas)) {
+      if (area !== "sfbay") await capture(page,url+area+"/",id,"city-"+area,title+" · "+label)
+      await capture(page,url+area+"/post",id,"post-"+area,title+" · Post an ad in "+label)
+    }
     if (id === "gcal") await capture(page,url,id,"embed",title+" · Expanded calendar")
     if (id === "cloudflare") await capture(page,url+"dns/",id,"docs",title+" · DNS documentation")
     const item = state.results[0]
-    const show = (stage,description) => capture(page,url,id,stage,title+" · "+description)
+    const show = (stage,description,address = path) => {
+      assert.ok(address.startsWith(path))
+      return capture(page,server.origin+address,id,stage,title+" · "+description)
+    }
     const found = await action({action:"search",q:item.title})
     assert.ok(found.results.some(row => row.id === item.id),id+" missing search result")
     await show("search","Search results")
@@ -152,10 +181,23 @@ try {
     if (actions.includes("profile")) {
       const person = await action({action:"profile",item:item.id})
       assert.equal(person.view,"profile")
-      await show("profile",item.author)
+      if (id === "linkedin") assert.equal(person.address,path+"in/maya-chen/")
+      await show("profile",item.author,person.address)
     }
     if (actions.includes("review")) {
-      await action({action:"selectItem",item:item.id})
+      let target = item
+      if (id === "linkedin") {
+        const results = await action({action:"search",keywords:"hybrid"})
+        assert.deepEqual(results.jobs.map(job => job.id),["researcher","engineer"])
+        target = results.jobs[1]
+        await show("jobs","Hybrid jobs",path+"jobs/")
+      }
+      const selected = await action({action:"selectItem",item:target.id})
+      assert.equal(selected.selected,target.id)
+      if (id === "linkedin") {
+        assert.equal(selected.address,path+"jobs/view/engineer/")
+        await show("job",target.title,selected.address)
+      }
       if (actions.includes("addToCart")) {
         const cart = await action({action:"addToCart",item:item.id})
         assert.deepEqual(cart.cart,[item.id])
@@ -164,11 +206,15 @@ try {
       const order = await action({action:"review",...review[id]})
       assert.ok(order.pending)
       assert.deepEqual(order.receipts,[])
-      await show("review","Review")
+      await show("review","Review",order.address)
       const receipt = await action({action:"checkout"})
       assert.equal(receipt.receipts.length,1)
-      assert.equal(receipt.receipts[0].total,item.cents)
-      await show("confirmation","Confirmation")
+      assert.equal(receipt.receipts[0].total,target.cents)
+      if (id === "linkedin") {
+        assert.equal(receipt.receipts[0].title,target.title)
+        assert.ok(receipt.jobs.find(job => job.id === target.id)?.applied)
+      }
+      await show("confirmation","Confirmation",receipt.address)
     }
     if (actions.includes("messages")) {
       const inbox = await action({action:"messages"})
@@ -191,10 +237,12 @@ try {
   const version = await browser.version()
   const images = records.flatMap(record=>record.frames)
   assert.equal(records.filter(row => ["directory","signin","verify","home","detail"].includes(row.stage)).flatMap(row=>row.frames).length,74)
-  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","docs"].map(stage =>
+  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","docs","jobs","job"].map(stage =>
     [stage,records.filter(row => row.stage === stage).length]))
-  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:4,confirmation:4,inbox:11,thread:11,compose:11,embed:1,docs:1})
-  assert.equal(images.length,214)
+  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:5,confirmation:5,inbox:11,thread:11,compose:11,embed:1,docs:1,jobs:1,job:1})
+  assert.deepEqual(records.filter(row => row.stage.startsWith("city-") || row.stage.startsWith("post-")).map(row => row.stage),
+    ["post-sfbay","city-seattle","post-seattle","city-portland","post-portland","city-austin","post-austin"])
+  assert.equal(images.length,236)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
   writeFileSync(resolve(root,"checks.json"),JSON.stringify({version:1,browser:version,synthetic:true,records,problems},null,2)+"\n")
   writeFileSync(resolve(root,"index.html"),render(sites,version))

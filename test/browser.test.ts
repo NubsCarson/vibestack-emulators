@@ -303,6 +303,36 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     }
     if (id === "uber") {
       const pickup = "#rv-pudo-select-pickup"
+      await page.setViewport({width:1440,height:900})
+      const planner = 'div[data-testid="cro-map-hero.ride.form-and-cta-container"]'
+      const date = planner+' ::-p-aria([role="combobox"][name="Date"])'
+      const time = planner+' ::-p-aria([role="combobox"][name="Time"])'
+      for (const field of [date,time]) {
+        expect(await page.$eval(field,el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+          .toEqual(["INPUT",'spec/index.md, "Story: Review and confirm"',"review"])
+      }
+      await page.click('::-p-aria([role="button"][name="Change city"])')
+      expect(await page.$eval("dialog[open]",el=>el.textContent)).toContain("New York City")
+      await page.keyboard.press("Escape")
+      await page.click('::-p-aria([role="button"][name="About"])')
+      expect(await page.$("#ride-about:popover-open")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      await page.click('::-p-aria([role="link"][name="explore ride options"])')
+      expect(await page.$eval("dialog[open]",el=>el.textContent)).toContain("UberXL")
+      await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
+      await page.click('::-p-aria([role="link"][name="reserve a ride"])')
+      expect(await page.$eval(date,el=>el.getAttribute("aria-expanded"))).toBe("true")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("Enter")
+      expect(await page.$eval(date,el=>(el as HTMLInputElement).value)).toBe("2026-12-15")
+      await page.click('a[data-testid=button][aria-label="See prices"]')
+      expect(await page.$eval(".schedule-error:not([hidden])",el=>el.textContent)).toContain("HH:mm")
+      expect((await state()).query).toBe("")
+      await page.click(time)
+      const slot = await page.$('#ride-times ::-p-aria([role="option"][name="2:30 PM"])')
+      expect(slot).toBeTruthy()
+      await slot!.click()
+      expect(await page.$eval(time,el=>(el as HTMLInputElement).value)).toBe("14:30")
       await page.locator(pickup).fill("Unknown pickup")
       await page.click('a[data-testid=button][aria-label="See prices"]')
       expect(await page.$(".pickup-error:not([hidden])")).toBeTruthy()
@@ -313,6 +343,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval("input#rv-pudo-select-pickup",el => el.value)).toBe("Harbor Market")
       await fill(queryName,"penn")
       await page.keyboard.press("Escape")
+      expect(await page.$eval(".route-map",el=>el.getAttribute("aria-label"))).toBe("Route from Harbor Market to Penn Station")
       const prices = await page.$('::-p-aria([role="link"][name="See prices"])')
       expect(await prices!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
         .toEqual(['spec/index.md, "Story: Find and select"',"search"])
@@ -320,13 +351,38 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await state()).query).toBe("penn")
       await step("Penn Station","selectItem")
       expect(await page.$eval('select[name=pickup]',el => (el as HTMLSelectElement).value)).toBe("Harbor Market")
-      await step("Review ride","review")
+      const scheduled = () => page.$$eval('.when input',inputs=>inputs.map(el=>(el as HTMLInputElement).value))
+      expect(await scheduled()).toEqual(["2026-12-15","14:30"])
+      await page.click('input[name=tier][value=Comfort]')
+      const review = await step("Review ride","review")
+      expect(JSON.parse(review.pending)).toEqual({title:"Comfort ride",description:"Harbor Market → Penn Station · 2026-12-15 14:30",total:2075})
       expect(await body()).toContain("Harbor Market → Penn Station")
+      expect(await body()).toContain("Tue, Dec 15, 2:30 PM")
       expect(await step("Cancel","selectItem")).toMatchObject({view:"item",pending:""})
       expect(await page.$eval('select[name=pickup]',el => (el as HTMLSelectElement).value)).toBe("Harbor Market")
+      expect(await scheduled()).toEqual(["2026-12-15","14:30"])
+      expect(await page.$('input[name=tier][value=Comfort]:checked')).toBeTruthy()
       await home()
+      expect(await page.$eval(date,el=>(el as HTMLInputElement).value)).toBe("")
+      await page.setViewport({width:390,height:844})
+      const locate = await page.$('::-p-aria([role="button"][name="Auto-fill my location"])')
+      expect(await locate?.evaluate(el=>el.localName)).toBe("svg")
+      await page.focus(pickup)
+      await page.keyboard.press("Tab")
+      expect(await locate!.evaluate(el=>document.activeElement===el)).toBe(true)
+      await page.keyboard.press("Enter")
+      expect(await page.$eval("input#rv-pudo-select-pickup",el=>el.value)).toBe("Home")
       await page.click("[data-home]")
       expect(await page.$eval("input#rv-pudo-select-pickup",el => el.value)).toBe("Home")
+      await page.locator('input#rv-pudo-select-drop0').fill("airport")
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(".route-map",el=>el.getAttribute("aria-label"))).toBe("Route from Home to JFK Airport")
+      const airport = await page.$('::-p-aria([role="link"][name="airport rides"])')
+      expect(await airport?.evaluate(el=>[el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual(['spec/index.md, "Story: Find and select"',"search"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),airport!.click()])
+      expect((await state()).results.map(item=>item.id)).toEqual(["airport"])
+      await page.setViewport({width:800,height:600})
       await home()
     }
     if (id === "instacart") {
@@ -598,6 +654,63 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     }
     if (id === "taskrabbit") {
       expect(await page.$('form[role=search] button[data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
+      await page.setViewport({width:390,height:844})
+      const menu = '::-p-aria([role="button"][name="Menu"])'
+      await page.click(menu)
+      expect(await page.$eval(menu,el => el.getAttribute("aria-expanded"))).toBe("true")
+      await page.keyboard.press("Escape")
+      expect(await page.$eval("#task-menu",el=>el.hasAttribute("hidden"))).toBe(true)
+      await page.click(menu)
+      await page.click('#task-menu ::-p-aria([role="link"][name="Become a Tasker"])')
+      expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Become a Tasker")
+      await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
+      await page.setViewport({width:1440,height:900})
+      await page.click('header ::-p-aria([role="link"][name="Services"])')
+      await page.waitForSelector("#tr-services:target")
+      const directory = '[data-testid="categories-icon-container"]'
+      const group = '#tr-services section[id^=task-services]:not([hidden])'
+      const titles = ["Assembly","Mounting","Moving","Cleaning","Outdoor Help","Home Repairs","Painting","Trending"]
+      const sizes = [6,7,8,6,7,10,6,12]
+      const labels = new Set<string>()
+      const beforeDirectory = await state()
+      for (const [i,name] of titles.entries()) {
+        const button = await page.$(directory+' ::-p-aria([role="button"][name="'+name+'"])')
+        expect(button).toBeTruthy()
+        if (i % 2) await button!.press("Enter")
+        else await button!.click()
+        expect(await button!.evaluate(el => el.getAttribute("aria-pressed"))).toBe("true")
+        expect(await page.$$eval(group+" h6",nodes=>nodes.map(n=>n.textContent))).toEqual([name])
+        expect(await page.$eval(group+" img",el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+        const choices = await page.$$eval(group+' [data-testid="category-button-row"] a',links=>links.map(el=>({
+          text:el.textContent!,query:el.getAttribute("data-query"),story:el.getAttribute("data-story"),quint:el.getAttribute("data-quint")
+        })))
+        expect(choices).toHaveLength(sizes[i])
+        for(const entry of choices) {
+          expect(entry).toEqual({text:entry.text,query:entry.text,story:'spec/index.md, "Story: Find and select"',quint:"search"})
+          labels.add(entry.text)
+        }
+      }
+      expect(labels.size).toBe(55)
+      expect(await state()).toEqual(beforeDirectory)
+      const tv = await page.$(group+' ::-p-aria([role="link"][name="TV Mounting"])')
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),tv!.click()])
+      const service = (await state()).results
+      expect(service.map(row=>row.title)).toEqual(["TV Mounting"])
+      await open(service[0])
+      await page.click('input[name=hours][value="2"]')
+      const quote = await step("Review booking","review")
+      expect(JSON.parse(quote.pending)).toMatchObject({title:"TV Mounting",total:13000})
+      expect(await body()).toContain("$130.00")
+      expect(await step("Cancel","selectItem")).toMatchObject({view:"item",pending:""})
+      await home()
+      const projects = '[data-testid="popular-projects-section"]'
+      expect(await page.$$eval(projects+" a img",images=>images.filter(img=>(img as HTMLImageElement).naturalWidth>0).length)).toBe(8)
+      const cleaning = await page.$(projects+' ::-p-aria([role="link"][name="Home & Apartment Cleaning From $39/hr"])')
+      expect(await cleaning?.evaluate(el=>el.getAttribute("data-quint"))).toBe("search")
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),cleaning!.click()])
+      expect((await state()).results.map(row=>row.id)).toEqual(["clean"])
+      await home()
+      await page.setViewport({width:800,height:600})
       const services = ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"]
       expect(await page.$$eval("ul.tr-hero-b__pills a",links => links.map(el => el.textContent))).toEqual(services)
       for (const title of services.filter(s => s !== "Furniture Assembly")) {
