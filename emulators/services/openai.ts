@@ -32,14 +32,14 @@ const EMBEDDING_SIZES: Readonly<Record<string, number>> = {
   "text-embedding-ada-002": 1536,
 };
 
-function dimensionsProblem(model: string, native: number, dimensions: unknown): [string, string | null] | undefined {
+function dimensionsProblem(model: string, native: number, dimensions: unknown): [string, string | null, string | null] | undefined {
   if (dimensions === undefined || dimensions === null) return undefined;
-  if (model === "text-embedding-ada-002") return ["This model does not support specifying dimensions.", null];
+  if (model === "text-embedding-ada-002") return ["This model does not support specifying dimensions.", null, null];
   if (typeof dimensions !== "number" || !Number.isInteger(dimensions)) {
-    return [`Invalid type for 'dimensions': expected an integer, but got ${typeof dimensions === "number" ? "a decimal number" : typeof dimensions} instead.`, "invalid_type"];
+    return [`Invalid type for 'dimensions': expected an integer, but got ${typeof dimensions === "number" ? "a decimal number" : typeof dimensions} instead.`, "dimensions", "invalid_type"];
   }
-  if (dimensions < 1) return [`Invalid 'dimensions': integer below minimum value. Expected a value >= 1, but got ${String(dimensions)} instead.`, "integer_below_min_value"];
-  if (dimensions > native) return [`Invalid 'dimensions': integer above maximum value. Expected a value <= ${String(native)}, but got ${String(dimensions)} instead.`, "integer_above_max_value"];
+  if (dimensions < 1) return [`Invalid 'dimensions': integer below minimum value. Expected a value >= 1, but got ${String(dimensions)} instead.`, "dimensions", "integer_below_min_value"];
+  if (dimensions > native) return [`Invalid 'dimensions': integer above maximum value. Expected a value <= ${String(native)}, but got ${String(dimensions)} instead.`, "dimensions", "integer_above_max_value"];
   return undefined;
 }
 
@@ -82,6 +82,7 @@ export async function createOpenAiEmulator(
           created: 1764000000 + state.requests,
           scriptedReplies: state.scriptedReplies,
           reply: (prompt) => `OpenAI emulated reply: ${prompt || "ok"}`,
+          jsonModeNeedsMention: true,
         });
         return;
       }
@@ -105,7 +106,7 @@ export async function createOpenAiEmulator(
         const native = EMBEDDING_SIZES[model] ?? 1536;
         const problem = dimensionsProblem(model, native, body?.dimensions);
         if (problem) {
-          sendJson(res, 400, openAiError(problem[0], "dimensions", problem[1]));
+          sendJson(res, 400, openAiError(...problem));
           return;
         }
         const size = typeof body?.dimensions === "number" ? body.dimensions : native;

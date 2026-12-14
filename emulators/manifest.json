@@ -160,7 +160,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c4bf7fec38a4e37c7fed5678da6ef5d2f9443f6e4345c5e7897c04b78aeba510"
+      "contractHash": "0225a649fbf77ab4f4ae55c88f32f7f88800210c9c95eb123e9662535dafbdff"
     },
     {
       "service": "grocery",
@@ -180,7 +180,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d58dd52aa2cb09329e23e8b688c31d3bf3e761caf66827fa32d9738bad181078"
+      "contractHash": "a2f1bdcf08ef3c8360266727345b0b8888d76dab30a679fd41ffe31692be8c08"
     },
     {
       "service": "rides",
@@ -198,7 +198,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8227fcd2e2ef3688fa7b31dcc5dab1715c82fa25a1629cbccb130e951f516065"
+      "contractHash": "a944ef6a5209bfc6e12336d20df5b4fea2e74d6239d22bc5342e019e055e4341"
     },
     {
       "service": "google-places",
@@ -235,7 +235,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d7515b526e13993f16ba13f04d53a29407d90501baf42251254e903b726c9d42"
+      "contractHash": "ffbeded01eccf3b215d0c9d007931c8dc79de2dbd5821458c73baa692539f72e"
     },
     {
       "service": "cartesia",
@@ -254,7 +254,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a33a5e3edb8d85291750227eab78c38947f9fc53ff3e4ae682d5d85ee9f5d003"
+      "contractHash": "e152451fa8ce37dcead153da5d096fa303881a83e3662de0efe1959cfc17a830"
     },
     {
       "service": "openai",
@@ -273,7 +273,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "17b8c086c2ddc6f5528a94a9ac69eb9a177e7385ce432636e7f44c6f3f612890"
+      "contractHash": "9362f9da348a0bea14852133b406732e68e827c5c54b1265aec3e2cbc2d97c09"
     },
     {
       "service": "cerebras",
@@ -292,7 +292,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b776f63b9cbd69f16c6eef5009c66c0fd2633e948e2efbf68349724f393b8811"
+      "contractHash": "952f76933a53b3e304db539ccf8ce4353138661b156a53516d907c0fa7bfff55"
     },
     {
       "service": "jev",

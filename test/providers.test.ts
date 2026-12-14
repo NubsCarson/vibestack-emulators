@@ -267,6 +267,7 @@ type Call = (path:string,data?:object) => Promise<Response>
 type Json = (path:string,data?:object) => ReturnType<Response["json"]>
 type ToolCall = {id:string,type:string,function:{name:string,arguments:string}}
 type ToolDelta = {index:number,id?:string,function:{name?:string,arguments:string}}
+type LinkedNode = {value:number,next:LinkedNode|null}
 
 const weather = {type:"function",function:{name:"get_weather",strict:true,parameters:{
   type:"object",additionalProperties:false,required:["location","unit","days","hourly"],
@@ -349,8 +350,30 @@ async function inferenceJourney(id:string,route:string,call:Call,json:Json) {
   const shaped = await json(route,{model:"llama-3.3-70b",response_format:{type:"json_object"},messages:[
     {role:"system",content:'Answer only with JSON like {"answer": "...", "confidence": 0.5, "sources": ["..."]}'},{role:"user",content:"Is it raining?"}]})
   expect(Object.keys(JSON.parse(shaped.choices[0].message.content))).toEqual(["answer","confidence","sources"])
-  expect(JSON.parse((await ask("Is it raining?",{response_format:{type:"json_object"}})).choices[0].message.content))
+  expect(JSON.parse((await ask("Is it raining? Reply in JSON.",{response_format:{type:"json_object"}})).choices[0].message.content))
     .toEqual({text:expect.stringContaining("Is it raining?")})
+  if (id === "openai") expect(await refused({model:"m",messages:[{role:"user",content:"Is it raining?"}],response_format:{type:"json_object"}}))
+    .toEqual({message:"'messages' must contain the word 'json' in some form, to use 'response_format' of type 'json_object'.",type:"invalid_request_error",param:"messages",code:null})
+  const linked = {type:"object",properties:{linked_list:{$ref:"#/$defs/linked_list_node"}},$defs:{linked_list_node:{type:"object",
+    properties:{value:{type:"number"},next:{anyOf:[{$ref:"#/$defs/linked_list_node"},{type:"null"}]}},additionalProperties:false,required:["next","value"]}},
+    additionalProperties:false,required:["linked_list"]}
+  const walk = (list:{linked_list:LinkedNode}) => {
+    const values:number[] = []
+    for (let node:LinkedNode|null = list.linked_list; node; node = node.next) values.push(node.value)
+    return values
+  }
+  const listed = await ask("Build a list",{response_format:{type:"json_schema",json_schema:{name:"linked_list",strict:true,schema:linked}}})
+  expect(walk(JSON.parse(listed.choices[0].message.content)).length).toBeGreaterThan(0)
+  const saved = await ask("Save a list",{tools:[{type:"function",function:{name:"save_list",strict:true,parameters:linked}}],tool_choice:"required"})
+  expect(walk(JSON.parse(saved.choices[0].message.tool_calls[0].function.arguments)).length).toBeGreaterThan(0)
+  const fields = {score:{type:"number",exclusiveMinimum:0,exclusiveMaximum:1},share:{type:"number",minimum:0,exclusiveMaximum:0.5},
+    below:{type:"integer",exclusiveMaximum:-5},code:{type:"string",pattern:"^[A-Z]{3}$"},sku:{type:"string",pattern:"^SKU-\\d{4}$"},
+    answer:{type:"string",pattern:"^(yes|no)$"},email:{type:"string",format:"email",maxLength:5},short:{type:"string",maxLength:4}}
+  const bounded = {type:"object",additionalProperties:false,required:Object.keys(fields),properties:fields}
+  const sampled = JSON.parse((await ask("Score it",{response_format:{type:"json_schema",json_schema:{name:"bounded",strict:true,schema:bounded}}})).choices[0].message.content)
+  expect(sampled.score > 0 && sampled.score < 1 && sampled.share >= 0 && sampled.share < 0.5 && sampled.below < -5).toBe(true)
+  expect(sampled).toMatchObject({code:expect.stringMatching(/^[A-Z]{3}$/),sku:expect.stringMatching(/^SKU-\d{4}$/),answer:expect.stringMatching(/^(yes|no)$/),
+    email:expect.stringMatching(/^[^@\s]+@[^@\s]+\.[a-z]+$/),short:expect.stringMatching(/^.{1,4}$/)})
 
   if (id === "openai") {
     const embed = async (data:object) => (await json("/v1/embeddings",{input:["alpha","beta"],...data})).data.map((d:{embedding:number[]}) => d.embedding)
@@ -367,12 +390,12 @@ async function inferenceJourney(id:string,route:string,call:Call,json:Json) {
     expect(norm(short)).toBeCloseTo(1,6)
     expect(Math.sign(short[0])).toBe(Math.sign(small[0]))
     const [encoded] = await embed({model:"text-embedding-3-small",encoding_format:"base64"})
-    expect(Array.from(new Float32Array(Buffer.from(encoded,"base64").buffer.slice(0)))[0]).toBeCloseTo(small[0],6)
+    expect(Array.from(new Float32Array(new Uint8Array(Buffer.from(encoded,"base64")).buffer))[0]).toBeCloseTo(small[0],6)
     for (const [model,dimensions,code] of [["text-embedding-3-small",0,"integer_below_min_value"],["text-embedding-3-small",2000,"integer_above_max_value"],
       ["text-embedding-3-small",1.5,"invalid_type"],["text-embedding-ada-002",256,null]] as const) {
       const response = await call("/v1/embeddings",{model,input:"alpha",dimensions})
       expect(response.status).toBe(400)
-      expect(await response.json()).toEqual({error:{message:expect.any(String),type:"invalid_request_error",param:"dimensions",code}})
+      expect(await response.json()).toEqual({error:{message:expect.any(String),type:"invalid_request_error",param:code ? "dimensions" : null,code}})
     }
   } else if (id === "cerebras") {
     const thought = await json(route,{model:"gpt-oss-120b",messages:[{role:"user",content:"Hi"}]})

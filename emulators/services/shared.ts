@@ -31,6 +31,7 @@ export interface ChatCompletionOptions {
   readonly errorBody?: (message: string, param: string | null, code: string | null) => unknown;
   readonly extraFields?: Readonly<Record<string, unknown>>;
   readonly extraUsage?: Readonly<Record<string, unknown>>;
+  readonly jsonModeNeedsMention?: boolean;
 }
 
 export function openAiError(message: string, param: string | null, code: string | null = null): unknown {
@@ -77,42 +78,123 @@ function resolveSchema(raw: unknown, root: unknown): Record<string, unknown> {
   return asRecord(keys.reduce<unknown>((node, key) => asRecord(node)?.[key], root)) ?? {};
 }
 
+const ESCAPE_SAMPLES: Readonly<Record<string, string>> = { d: "0", D: "a", w: "a", W: "-", s: " ", S: "a" };
+
+function patternSample(source: string): string | undefined {
+  let out = "";
+  for (let i = 0; i < source.length;) {
+    const ch = source[i] ?? "";
+    let atom = ch;
+    if (ch === "|") break;
+    if (ch === "[") {
+      const end = source.indexOf("]", i + 2);
+      const body = source.slice(i + 1, end);
+      if (end < 0 || body.startsWith("^")) return undefined;
+      atom = body.startsWith("\\") ? ESCAPE_SAMPLES[body[1] ?? ""] ?? body[1] ?? "" : body[0] ?? "";
+      i = end + 1;
+    } else if (ch === "(") {
+      let end = i;
+      for (let level = 0; end < source.length; end += 1) {
+        const c = source[end];
+        if (c === "\\") end += 1;
+        else if (c === "(") level += 1;
+        else if (c === ")" && --level === 0) break;
+      }
+      const inner = source.slice(i + 1, end).replace(/^\?:/, "");
+      const sample = inner.startsWith("?") ? undefined : patternSample(inner);
+      if (sample === undefined) return undefined;
+      atom = sample;
+      i = end + 1;
+    } else if (ch === "\\") {
+      atom = ESCAPE_SAMPLES[source[i + 1] ?? ""] ?? source[i + 1] ?? "";
+      i += 2;
+    } else {
+      atom = ch === "." ? "a" : ch === "^" || ch === "$" ? "" : ch;
+      i += 1;
+    }
+    const quantifier = /^(?:\{(\d+)(?:,\d*)?\}|[+*?])\??/.exec(source.slice(i));
+    i += quantifier?.[0].length ?? 0;
+    out += atom.repeat(!quantifier ? 1 : quantifier[1] !== undefined ? Number(quantifier[1]) : quantifier[0].startsWith("+") ? 1 : 0);
+  }
+  return out;
+}
+
+function compilePattern(pattern: string): RegExp | undefined {
+  try {
+    return new RegExp(pattern, "u");
+  } catch {
+    return undefined;
+  }
+}
+
+function numberSample(schema: Record<string, unknown>, integer: boolean): number {
+  const min = asNumber(schema.minimum) ?? -Infinity;
+  const max = asNumber(schema.maximum) ?? Infinity;
+  const exclusiveMin = asNumber(schema.exclusiveMinimum) ?? -Infinity;
+  const exclusiveMax = asNumber(schema.exclusiveMaximum) ?? Infinity;
+  const low = Math.max(min, exclusiveMin);
+  const high = Math.min(max, exclusiveMax);
+  const fits = (value: number) => (exclusiveMin >= min ? value > low : value >= low) && (exclusiveMax <= max ? value < high : value <= high);
+  const anchor = Number.isFinite(low) ? low : Math.min(0, high);
+  const step = asNumber(schema.multipleOf) ?? (integer ? 1 : undefined);
+  if (step) {
+    const start = (Number.isFinite(low) ? Math.ceil(anchor / step) : Math.floor(anchor / step)) * step;
+    return [start, start + step, start - step].find(fits) ?? start;
+  }
+  if (fits(anchor)) return anchor;
+  if (Number.isFinite(low) && Number.isFinite(high)) return (low + high) / 2;
+  return Number.isFinite(low) ? low + 1 : high - 1;
+}
+
 export function sampleSchema(raw: unknown, text: string, root: unknown = raw, depth = 0): unknown {
   const schema = resolveSchema(raw, root);
   const next = (child: unknown) => sampleSchema(child, text, root, depth + 1);
+  const deep = depth > 8;
+  if (depth > 32) return null;
   if ("const" in schema) return schema.const;
   if (Array.isArray(schema.enum)) return schema.enum[0];
   const variants = Array.isArray(schema.anyOf) ? schema.anyOf : Array.isArray(schema.oneOf) ? schema.oneOf : undefined;
-  if (variants) return next(variants.find((v) => resolveSchema(v, root).type !== "null") ?? variants[0]);
+  if (variants) {
+    const nullable = (variant: unknown) => {
+      const type = resolveSchema(variant, root).type;
+      return type === "null" || (Array.isArray(type) && type.includes("null"));
+    };
+    return next((deep ? variants.find(nullable) : undefined) ?? variants.find((v) => resolveSchema(v, root).type !== "null") ?? variants[0]);
+  }
   if (Array.isArray(schema.allOf)) {
     const parts = schema.allOf.map((part) => resolveSchema(part, root));
     if (parts.length === 1 && !schema.properties) return next(parts[0]);
-    return next({ type: "object", properties: Object.assign({}, asRecord(schema.properties), ...parts.map((p) => asRecord(p.properties) ?? {})) });
+    return next({ type: "object", properties: Object.assign({}, asRecord(schema.properties), ...parts.map((p) => asRecord(p.properties) ?? {})), required: [schema, ...parts].flatMap((p) => (Array.isArray(p.required) ? p.required : [])) });
   }
   const types = (Array.isArray(schema.type) ? schema.type : [schema.type]).filter((t): t is string => typeof t === "string");
-  const type = types.find((t) => t !== "null") ?? types[0] ?? (schema.properties ? "object" : schema.items ? "array" : undefined);
+  const type = deep && types.includes("null") ? "null" : types.find((t) => t !== "null") ?? types[0] ?? (schema.properties ? "object" : schema.items ? "array" : undefined);
   switch (type) {
-    case "object":
-      return Object.fromEntries(Object.entries(asRecord(schema.properties) ?? {}).map(([key, child]) => [key, next(child)]));
+    case "object": {
+      const required: unknown[] = Array.isArray(schema.required) ? schema.required : [];
+      const entries = Object.entries(asRecord(schema.properties) ?? {}).filter(([key]) => !deep || required.includes(key));
+      return Object.fromEntries(entries.map(([key, child]) => [key, next(child)]));
+    }
     case "array": {
       const least = asNumber(schema.minItems) ?? 0;
-      const count = Math.min(depth > 8 && least === 0 ? 0 : Math.max(least, 1), asNumber(schema.maxItems) ?? Infinity);
+      const count = Math.min(deep && least === 0 ? 0 : Math.max(least, 1), asNumber(schema.maxItems) ?? Infinity);
       return Array.from({ length: count }, () => next(schema.items));
     }
     case "integer":
-    case "number": {
-      const low = asNumber(schema.minimum) ?? (asNumber(schema.exclusiveMinimum) ?? -1) + 1;
-      const high = asNumber(schema.maximum) ?? (asNumber(schema.exclusiveMaximum) ?? Infinity) - 1;
-      if (type === "number") return Math.min(low, high);
-      return low <= high ? Math.ceil(low) : Math.floor(high);
-    }
+    case "number":
+      return numberSample(schema, type === "integer");
     case "boolean":
       return false;
     case "null":
       return null;
     default: {
-      const value = STRING_FORMATS[asString(schema.format) ?? ""] ?? text;
-      return value.padEnd(asNumber(schema.minLength) ?? 0, ".").slice(0, asNumber(schema.maxLength));
+      const format = STRING_FORMATS[asString(schema.format) ?? ""];
+      if (format) return format;
+      const fitted = text.padEnd(asNumber(schema.minLength) ?? 0, ".").slice(0, asNumber(schema.maxLength));
+      const pattern = asString(schema.pattern);
+      if (!pattern) return fitted;
+      const regex = compilePattern(pattern);
+      const generated = patternSample(pattern);
+      return [generated, fitted, "a", "A", "0", ""].find((value) => value !== undefined && regex?.test(value) === true) ?? generated ?? fitted;
     }
   }
 }
@@ -199,7 +281,7 @@ function requestsTool(name: string, prompt: string): boolean {
   return wanted.length > 0 && wanted.every((w) => said.some((s) => s.startsWith(w) || (s.length >= 4 && w.startsWith(s))));
 }
 
-function chatRequestProblem(body: Record<string, unknown> | undefined, messages: readonly Message[], tools: readonly Tool[]): [string, string | null, string | null] | undefined {
+function chatRequestProblem(body: Record<string, unknown> | undefined, messages: readonly Message[], tools: readonly Tool[], jsonModeNeedsMention = false): [string, string | null, string | null] | undefined {
   if (body?.stream_options !== undefined && body.stream_options !== null && body.stream !== true) {
     return ["The 'stream_options' parameter is only allowed when 'stream' is enabled.", "stream_options", null];
   }
@@ -216,6 +298,9 @@ function chatRequestProblem(body: Record<string, unknown> | undefined, messages:
     if (problem) return [`Invalid schema for function '${tool.name}': ${problem}`, `tools[${String(index)}].function.parameters`, "invalid_function_parameters"];
   }
   const format = asRecord(body?.response_format);
+  if (jsonModeNeedsMention && format?.type === "json_object" && !messages.some((m) => /json/i.test(messageText(m.content)))) {
+    return ["'messages' must contain the word 'json' in some form, to use 'response_format' of type 'json_object'.", "messages", null];
+  }
   if (format?.type === "json_schema") {
     const jsonSchema = asRecord(format.json_schema);
     const name = asString(jsonSchema?.name);
@@ -255,7 +340,7 @@ export async function sendChatCompletion(res: ServerResponse, body: Record<strin
     const name = asString(fn?.name);
     return name ? [{ name, parameters: fn?.parameters ?? { type: "object", properties: {} }, strict: fn?.strict === true }] : [];
   });
-  const problem = chatRequestProblem(body, messages, tools);
+  const problem = chatRequestProblem(body, messages, tools, options.jsonModeNeedsMention);
   if (problem) {
     sendJson(res, 400, (options.errorBody ?? openAiError)(...problem));
     return;
