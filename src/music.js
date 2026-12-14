@@ -2,13 +2,37 @@
 function musicViews(root) {
   const panels = [...root.querySelectorAll("[data-panel]")]
   const buttons = [...root.querySelectorAll("[data-view]")]
+  const field = root.querySelector('input[data-testid="search-input"]')
+  const clear = root.querySelector('button[data-testid="clear-button"]')
+  field.addEventListener("input",() => { clear.hidden = !field.value })
+  clear.addEventListener("click",() => {
+    field.value = ""
+    field.dispatchEvent(new Event("input",{bubbles:true}))
+    field.focus()
+  })
+  const expand = root.querySelector("button.sp-expand")
+  const now = root.querySelector("#sp-now-panel")
+  expand.addEventListener("click",() => {
+    now.hidden = !now.hidden
+    const label = (now.hidden ? "Show" : "Hide")+" Now Playing view"
+    expand.setAttribute("aria-label",label)
+    expand.setAttribute("aria-expanded",String(!now.hidden))
+    expand.querySelector(".sp-sr").textContent = label
+  })
   for (const button of buttons) {
-    button.addEventListener("click",() => {
+    button.addEventListener("click",event => {
+      if (button.tagName === "A") event.preventDefault()
       const name = button.getAttribute("aria-pressed") === "true" ? "discover" : button.dataset.view
-      for (const target of buttons) target.setAttribute("aria-pressed",String(target.dataset.view === name))
+      for (const target of buttons) {
+        const attr = target.tagName === "A" ? "aria-current" : "aria-pressed"
+        target.setAttribute(attr,String(target.dataset.view === name))
+      }
       for (const panel of panels) panel.hidden = panel.dataset.panel !== name
       const shown = panels.find(panel => !panel.hidden)
-      if (shown && shown.getBoundingClientRect().top < 0) shown.scrollIntoView({block:"start"})
+      if (!shown) return
+      if (button.closest(".sp-browse") || button.tagName === "A" || name === "browse") shown.focus({preventScroll:true})
+      const top = shown.getBoundingClientRect().top
+      if (top < 0 || top > innerHeight - 180) shown.scrollIntoView({block:"start"})
     })
   }
   root.addEventListener("keydown",event => {

@@ -276,7 +276,7 @@ try {
   assert.equal(controls.filter(c => c.capture === "ig-public").length,19)
   assert.equal(controls.filter(c => c.capture === "ln-public").length,15)
   assert.equal(controls.filter(c => c.capture === "calendar-widget").length,19)
-  for (const [capture,count] of [["yt-search",11],["yt-watch",12],["yt-idle",2],["yt-public",5],["tt-public",11],["sp-search",9]])
+  for (const [capture,count] of [["yt-search",11],["yt-watch",12],["yt-idle",2],["yt-public",5],["tt-public",11],["sp-search",9],["home-spotify",19]])
     assert.equal(controls.filter(c => c.capture === capture).length,count)
   assert.equal(controls.filter(c => c.capture === "home-gmail").length,3)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)

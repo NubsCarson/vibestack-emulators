@@ -852,6 +852,285 @@
           474,
           48
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "skip to music",
+        "selector": "#global-nav-bar > a.e-101111-skip-link",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 150,
+        "tag": "a",
+        "size": [
+          1,
+          1
+        ],
+        "label": "Skip to main content",
+        "keyboardOnly": true
+      },
+      {
+        "stage": "home",
+        "slot": "brand shortcut",
+        "selector": "#global-nav-bar > div.JY1SfrZ5HSbcPdHjWdF3 > a.q0FidAZWryX6_3wcKwT4",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 153,
+        "tag": "a",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "browse button",
+        "selector": "form.e-101111-form-input-icon[role=search] > .e-101111-form-input-icon__icon--trailing > .IRoFtQPfYybnsl5DpVjw > button[data-testid=browse-button]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 187,
+        "tag": "button",
+        "size": [
+          24,
+          24
+        ],
+        "attrs": {
+          "type": "button",
+          "aria-label": "Browse",
+          "data-testid": "browse-button"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "browse glyph",
+        "selector": "button[data-testid=browse-button] > span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 189,
+        "tag": "svg",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "main navigation",
+        "selector": "#Desktop_LeftSidebar_Id > nav.BRNnyWqRD_oqVmH2UTfX[aria-label=Main]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 210,
+        "tag": "nav",
+        "size": [
+          331,
+          754
+        ],
+        "attrs": {
+          "aria-label": "Main"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "library header",
+        "selector": "#Desktop_LeftSidebar_Id > nav.BRNnyWqRD_oqVmH2UTfX[aria-label=Main] .YourLibraryX > div > header.vIW_oVjcfW2KzDpj5qHV",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 214,
+        "tag": "header",
+        "size": [
+          331,
+          59
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "library heading",
+        "selector": "header.vIW_oVjcfW2KzDpj5qHV .HE9YEs5kM8WqAv4MjJi0 > h1.encore-text-body-medium-bold",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 217,
+        "tag": "h1",
+        "size": [
+          90.109375,
+          22
+        ],
+        "label": "Your Library"
+      },
+      {
+        "stage": "home",
+        "slot": "create button",
+        "selector": ".YourLibraryX header .xA7iFhIE3CdUBJNhLfwL > button[aria-label=Create]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 219,
+        "tag": "button",
+        "size": [
+          35,
+          35
+        ],
+        "attrs": {
+          "type": "button",
+          "aria-label": "Create"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "create glyph",
+        "selector": ".YourLibraryX header .xA7iFhIE3CdUBJNhLfwL > button[aria-label=Create] > svg.e-101111-icon[role=img]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 220,
+        "tag": "svg",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "create playlist",
+        "selector": ".YourLibraryX .HD0PcaJoFMfKGzhl7jyq > section.EbBfzmYEum9xEhH6q866 > div.U0Y62T7gqlhDF6jtZOfC > button.e-101111-legacy-button-primary",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 232,
+        "tag": "button",
+        "size": [
+          125.59375,
+          32
+        ],
+        "label": "Create playlist"
+      },
+      {
+        "stage": "home",
+        "slot": "browse podcasts",
+        "selector": ".YourLibraryX .HD0PcaJoFMfKGzhl7jyq > section.EbBfzmYEum9xEhH6q866 > div.U0Y62T7gqlhDF6jtZOfC > a.e-101111-legacy-button-primary",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 239,
+        "tag": "a",
+        "size": [
+          142.390625,
+          32
+        ],
+        "label": "Browse podcasts"
+      },
+      {
+        "stage": "home",
+        "slot": "previous track",
+        "selector": "[data-testid=player-controls] > [data-testid=general-controls] button[data-testid=control-button-skip-back]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 313,
+        "tag": "button",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "aria-label": "Previous",
+          "data-testid": "control-button-skip-back"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "previous glyph",
+        "selector": "button[data-testid=control-button-skip-back] span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 315,
+        "tag": "svg",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "play",
+        "slot": "pause track",
+        "selector": "[data-testid=player-controls] > [data-testid=general-controls] button[data-testid=control-button-playpause]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 317,
+        "tag": "button",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "aria-label": "Pause",
+          "data-testid": "control-button-playpause"
+        }
+      },
+      {
+        "stage": "play",
+        "slot": "pause glyph",
+        "selector": "button[data-testid=control-button-playpause] span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 320,
+        "tag": "svg",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "next track",
+        "selector": "[data-testid=player-controls] > [data-testid=general-controls] button[data-testid=control-button-skip-forward]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 323,
+        "tag": "button",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "aria-label": "Next",
+          "data-testid": "control-button-skip-forward"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "next glyph",
+        "selector": "button[data-testid=control-button-skip-forward] span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 325,
+        "tag": "svg",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "show player",
+        "selector": ".L7axY6UmnjtUGsVK5bn0 > button[aria-label=\"Show Now Playing view\"]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 760,
+        "tag": "button",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "aria-label": "Show Now Playing view"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "show player glyph",
+        "selector": ".L7axY6UmnjtUGsVK5bn0 > button[aria-label=\"Show Now Playing view\"] > span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 762,
+        "tag": "svg",
+        "size": [
+          16,
+          16
+        ]
       }
     ],
     "wikipedia": [
@@ -3921,6 +4200,21 @@
         900
       ],
       "entry": "chase"
+    },
+    "home-spotify": {
+      "site": "spotify",
+      "url": "https://open.spotify.com",
+      "at": "2026-12-14T18:14:16.413Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "ef53bf5f91c854d733f7e8fa98377e5da58217c706aa14af3b06c35f7d885988",
+      "nodes": 1587,
+      "screen": "1eb9264fde83cb62959edfb01b2e0420c5e6a6199163a0c863c3079072bd5c18",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "spotify"
     }
   }
 }

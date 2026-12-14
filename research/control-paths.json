@@ -10608,5 +10608,825 @@
         150
       ]
     ]
+  },
+  "home-spotify": {
+    "sha256": "ef53bf5f91c854d733f7e8fa98377e5da58217c706aa14af3b06c35f7d885988",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {
+          "class": "encore-dark-theme encore-layout-themes no-focus-outline spotify__os--is-macos spotify__container--is-web"
+        },
+        "visible": false
+      },
+      {
+        "node": 125,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 145,
+        "par": 125,
+        "ordinal": 12,
+        "tag": "div",
+        "attributes": {
+          "id": "main"
+        },
+        "visible": false
+      },
+      {
+        "node": 146,
+        "par": 145,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Root global-nav centered-layout",
+          "data-testid": "root"
+        },
+        "visible": false
+      },
+      {
+        "node": 147,
+        "par": 146,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "PbMBx95owTmQYYdfnp3j"
+        },
+        "visible": false
+      },
+      {
+        "node": 149,
+        "par": 147,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "global-nav-bar",
+          "class": "EmXZMILXH0bP7U461Va6 _DcYszEgDV5s7JPGo0gQ NwW7HCOazJ4_FZbHInHd FyyrQRrOaAFNukXPE6sg",
+          "data-testid": "global-nav-bar"
+        },
+        "visible": false
+      },
+      {
+        "node": 150,
+        "par": 149,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-101111-skip-link encore-inverted-set"
+        },
+        "visible": true,
+        "size": [
+          1,
+          1
+        ],
+        "label": "Skip to main content"
+      },
+      {
+        "node": 152,
+        "par": 149,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "JY1SfrZ5HSbcPdHjWdF3"
+        },
+        "visible": false
+      },
+      {
+        "node": 153,
+        "par": 152,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "q0FidAZWryX6_3wcKwT4"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 157,
+        "par": 149,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "gfH6yDykeeiL1y60Qzof"
+        },
+        "visible": false
+      },
+      {
+        "node": 158,
+        "par": 157,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "q6Ktr6tnG7LD6lULs88i"
+        },
+        "visible": false
+      },
+      {
+        "node": 163,
+        "par": 158,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "wk0RNS94VA7q0Pp4Y55Z"
+        },
+        "visible": false
+      },
+      {
+        "node": 164,
+        "par": 163,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "class": "e-101111-form-input-icon e-101111-form-input-icon--leading e-101111-form-input-icon--trailing xLC8OrWuExkkvVyzV00Y",
+          "role": "search"
+        },
+        "visible": true
+      },
+      {
+        "node": 181,
+        "par": 164,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-101111-form-input-icon__icon e-101111-form-input-icon__icon--trailing"
+        },
+        "visible": false
+      },
+      {
+        "node": 186,
+        "par": 181,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "IRoFtQPfYybnsl5DpVjw"
+        },
+        "visible": false
+      },
+      {
+        "node": 187,
+        "par": 186,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-medium e-101111-button-tertiary--icon-only e-101111-button-tertiary--condensed-all e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued",
+          "type": "button",
+          "aria-label": "Browse",
+          "data-testid": "browse-button"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "node": 188,
+        "par": 187,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 189,
+        "par": 188,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "node": 209,
+        "par": 147,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "id": "Desktop_LeftSidebar_Id",
+          "class": "nWqHVdNL4CdxyvxYNFI8"
+        },
+        "visible": false
+      },
+      {
+        "node": 210,
+        "par": 209,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "BRNnyWqRD_oqVmH2UTfX",
+          "aria-label": "Main"
+        },
+        "visible": true,
+        "size": [
+          331,
+          754
+        ]
+      },
+      {
+        "node": 211,
+        "par": 210,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "yAneh8mS1FolwrgwEr9D U8pWs66XaNepy9_eLqLk"
+        },
+        "visible": false
+      },
+      {
+        "node": 212,
+        "par": 211,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "z6ZLhF0EmhEF2bN197k5 YourLibraryX",
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 213,
+        "par": 212,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 214,
+        "par": 213,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "class": "vIW_oVjcfW2KzDpj5qHV"
+        },
+        "visible": true,
+        "size": [
+          331,
+          59
+        ]
+      },
+      {
+        "node": 215,
+        "par": 214,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "tg1MSFmUTdWtiZkW106Q"
+        },
+        "visible": false
+      },
+      {
+        "node": 216,
+        "par": 215,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "HE9YEs5kM8WqAv4MjJi0"
+        },
+        "visible": false
+      },
+      {
+        "node": 217,
+        "par": 216,
+        "ordinal": 0,
+        "tag": "h1",
+        "attributes": {
+          "class": "e-101111-text encore-text-body-medium-bold encore-internal-color-text-base t_9GlwqvkieNLjuiLT1I"
+        },
+        "visible": true,
+        "size": [
+          90.109375,
+          22
+        ],
+        "label": "Your Library"
+      },
+      {
+        "node": 218,
+        "par": 215,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "xA7iFhIE3CdUBJNhLfwL DOs0JPmO_zMlmCK2k5uC"
+        },
+        "visible": false
+      },
+      {
+        "node": 219,
+        "par": 218,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "dZNfb0mZDpDrIXvZhjHQ T7biCaQwVKFT6OV90pK_ jlbuNXVJRJWomniYWlgw tRPByzldgz2Ka0EBzc4Q HlLMDvgFdpcY7fkkb_RQ O8wWggPz4BeP9Vdl844w BFu2jwvxA7Ep6DQ0dpbw SMebLJQS9og3ccH_kTts",
+          "type": "button",
+          "aria-label": "Create"
+        },
+        "visible": true,
+        "size": [
+          35,
+          35
+        ]
+      },
+      {
+        "node": 220,
+        "par": 219,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon DfI9JyApbQyljVNtzkT7",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 223,
+        "par": 212,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "vLMuzMWTawpLFrIvDa9A A7zNIB2sDpjiE8bNH0K5"
+        },
+        "visible": false
+      },
+      {
+        "node": 224,
+        "par": 223,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 225,
+        "par": 224,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "HD0PcaJoFMfKGzhl7jyq"
+        },
+        "visible": false
+      },
+      {
+        "node": 227,
+        "par": 225,
+        "ordinal": 1,
+        "tag": "section",
+        "attributes": {
+          "class": "EbBfzmYEum9xEhH6q866 T7biCaQwVKFT6OV90pK_ jlbuNXVJRJWomniYWlgw jqTovRdq0mTaS0NfPAIA HlLMDvgFdpcY7fkkb_RQ Xhc2UAeKtJaNrQIGdHCZ rdL7uvcF0z9OwDshNrbI O8wWggPz4BeP9Vdl844w ZXnOHYfNWN_rOdpZ4PWQ BFu2jwvxA7Ep6DQ0dpbw tRPByzldgz2Ka0EBzc4Q jLfnCxGkdP8WQdXCk7R_"
+        },
+        "visible": false
+      },
+      {
+        "node": 231,
+        "par": 227,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "U0Y62T7gqlhDF6jtZOfC"
+        },
+        "visible": false
+      },
+      {
+        "node": 232,
+        "par": 231,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "encore-text-body-small-bold e-101111-legacy-button-primary e-101111-legacy-button"
+        },
+        "visible": true,
+        "size": [
+          125.59375,
+          32
+        ],
+        "label": "Create playlist"
+      },
+      {
+        "node": 234,
+        "par": 225,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "class": "EbBfzmYEum9xEhH6q866 T7biCaQwVKFT6OV90pK_ jlbuNXVJRJWomniYWlgw jqTovRdq0mTaS0NfPAIA HlLMDvgFdpcY7fkkb_RQ Xhc2UAeKtJaNrQIGdHCZ rdL7uvcF0z9OwDshNrbI O8wWggPz4BeP9Vdl844w ZXnOHYfNWN_rOdpZ4PWQ BFu2jwvxA7Ep6DQ0dpbw tRPByzldgz2Ka0EBzc4Q jLfnCxGkdP8WQdXCk7R_"
+        },
+        "visible": false
+      },
+      {
+        "node": 238,
+        "par": 234,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "U0Y62T7gqlhDF6jtZOfC"
+        },
+        "visible": false
+      },
+      {
+        "node": 239,
+        "par": 238,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "encore-text-body-small-bold e-101111-legacy-button-primary e-101111-legacy-button"
+        },
+        "visible": true,
+        "size": [
+          142.390625,
+          32
+        ],
+        "label": "Browse podcasts"
+      },
+      {
+        "node": 293,
+        "par": 147,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "G0r21Xb5HbCgpzJwqiev"
+        },
+        "visible": false
+      },
+      {
+        "node": 294,
+        "par": 293,
+        "ordinal": 0,
+        "tag": "aside",
+        "attributes": {
+          "class": "TDRmHQO0LVotUz4Mzi2d GkZspcHt_sFR7ykry84w",
+          "aria-label": "Now playing bar",
+          "data-testid": "now-playing-bar"
+        },
+        "visible": false
+      },
+      {
+        "node": 301,
+        "par": 294,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "zLTrg3jm_nxRmUloSZEs"
+        },
+        "visible": false
+      },
+      {
+        "node": 302,
+        "par": 301,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "dhrE1Mg11rVzWEJ5Xy84"
+        },
+        "visible": false
+      },
+      {
+        "node": 304,
+        "par": 302,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "Fv_NJY1uLWlqyJ8IKpAP"
+        },
+        "visible": false
+      },
+      {
+        "node": 305,
+        "par": 304,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "V1Clhdwn1s7efEC06TCK",
+          "aria-label": "Player controls",
+          "data-testid": "player-controls"
+        },
+        "visible": false
+      },
+      {
+        "node": 306,
+        "par": 305,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "vuoiRt9fgNnPtLEiyZog",
+          "data-testid": "general-controls"
+        },
+        "visible": false
+      },
+      {
+        "node": 307,
+        "par": 306,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "DrJIZZWbvA4pKvYVywLD"
+        },
+        "visible": false
+      },
+      {
+        "node": 313,
+        "par": 307,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued",
+          "aria-label": "Previous",
+          "data-testid": "control-button-skip-back"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 314,
+        "par": 313,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 315,
+        "par": 314,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 317,
+        "par": 306,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "e-101111-legacy-button-primary e-101111-legacy-button",
+          "aria-label": "Pause",
+          "data-testid": "control-button-playpause"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 318,
+        "par": 317,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-overflow-wrap-anywhere e-101111-button-primary__inner encore-inverted-light-set e-101111-button-icon-only--small"
+        },
+        "visible": false
+      },
+      {
+        "node": 319,
+        "par": 318,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 320,
+        "par": 319,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 322,
+        "par": 306,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "Bvi4Chl0c9nYta36tPJg"
+        },
+        "visible": false
+      },
+      {
+        "node": 323,
+        "par": 322,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued",
+          "aria-label": "Next",
+          "data-testid": "control-button-skip-forward"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 324,
+        "par": 323,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 325,
+        "par": 324,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 742,
+        "par": 147,
+        "ordinal": 6,
+        "tag": "div",
+        "attributes": {
+          "class": "dMf_PkfPVTEuSmc11MZp"
+        },
+        "visible": false
+      },
+      {
+        "node": 743,
+        "par": 742,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "JUXAfp2JDMkv1PxyCCkK qoHJpiLKBxdnA85Ezk8q xZM6nJwKA0GZJZ87Y23h"
+        },
+        "visible": false
+      },
+      {
+        "node": 744,
+        "par": 743,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "wijdPZdlH8uUjO8AZ3w3"
+        },
+        "visible": false
+      },
+      {
+        "node": 759,
+        "par": 744,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "L7axY6UmnjtUGsVK5bn0"
+        },
+        "visible": false
+      },
+      {
+        "node": 760,
+        "par": 759,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued gz2Z792hnG7ePaRqAWsb",
+          "aria-label": "Show Now Playing view"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 761,
+        "par": 760,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 762,
+        "par": 761,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon e-101111-icon--auto-mirror",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      }
+    ],
+    "observed": [
+      [
+        150
+      ],
+      [
+        153
+      ],
+      [
+        187
+      ],
+      [
+        189
+      ],
+      [
+        210
+      ],
+      [
+        214
+      ],
+      [
+        217
+      ],
+      [
+        219
+      ],
+      [
+        220
+      ],
+      [
+        232
+      ],
+      [
+        239
+      ],
+      [
+        313
+      ],
+      [
+        315
+      ],
+      [
+        317
+      ],
+      [
+        320
+      ],
+      [
+        323
+      ],
+      [
+        325
+      ],
+      [
+        760
+      ],
+      [
+        762
+      ]
+    ]
   }
 }
