@@ -65,7 +65,7 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <h2>Local API servers</h2>
     <p>Each command starts a server on an available local port and prints its URL. Set the listed variable in your app to this URL.
     Use <code>x-vibestack-namespace</code> with the resettable providers. Start a separate AutoGTM process per isolated run.
-    The source checkout includes AutoGTM with its Effect dependency. The portable website archive lists only the providers it includes.
+    The full archive bundles the AutoGTM runtime. The smaller website archive omits those ten providers. This list shows the services installed here.
     Each provider has its own state.
     For the same data as your browser, use <code>/api/{site}/state?run=${run}</code> and the website actions endpoint.</p>
     <div class="scroll"><table><thead><tr><th>Service</th><th>Start</th><th>App variable</th><th>Inspect</th><th>Reset</th></tr></thead>

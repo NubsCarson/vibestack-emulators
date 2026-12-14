@@ -36,10 +36,16 @@ jobs:
       - run: pnpm gtm:test
       - run: pnpm gtm:export
       - run: pnpm bundle
+      - run: pnpm bundle:full
       - uses: actions/upload-artifact@v6
         with:
           name: vibestack-websites
           path: dist/vibestack-websites.tar.gz*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: vibestack-emulators
+          path: dist/vibestack-emulators.tar.gz*
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:

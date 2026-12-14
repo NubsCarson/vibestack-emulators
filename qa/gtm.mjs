@@ -92,6 +92,9 @@ async function marketing({ html, state }) {
     productId: "demo", accountId: "operator", id: "first", target: "operator@studio.example",
     subject: "Workshop", body: "Would you like a local preview?", amountCents: "0", scenario: "stop",
   };
+  await assert.rejects(html("https://outside.invalid/"), assert.AssertionError);
+  assert.match(await html(path, { ...form(action), headers: { origin: "https://outside.invalid" } }, 403), /Local requests only/);
+  assert.equal((await state()).deliveries, 0);
   assert.match(await html(path, form(action)), /data-state="confirmed"/);
   assert.match(await html(path, form(action)), /data-replayed="true"/);
   assert.match(await html("/inbox"), /STOP\. Please unsubscribe/);

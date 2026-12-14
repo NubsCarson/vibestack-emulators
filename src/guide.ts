@@ -64,8 +64,8 @@ export function guide(run: string, sites: Site[], current: (id: string) => Works
     <section id="launch"><h2>Start and share a run</h2>
     <p>In the source checkout, use Node 26 or newer with pnpm. Keep the process running in its own terminal.</p>
     ${code("pnpm install --frozen-lockfile\npnpm start")}
-    <p>For a trusted portable archive, verify its supplied checksum and extract into a new directory. The website server needs only Node.</p>
-    ${code("shasum -a 256 -c vibestack-websites.tar.gz.sha256\nmkdir websites && tar -xzf vibestack-websites.tar.gz -C websites\ncd websites && node src/cli.ts")}
+    <p>The full archive includes the websites and all standalone services. The smaller <code>vibestack-websites.tar.gz</code> omits AutoGTM’s ten providers. Verify the supplied checksum and extract in a new directory. Both archives need only Node to run the servers.</p>
+    ${code("shasum -a 256 -c vibestack-emulators.tar.gz.sha256\nmkdir websites && tar -xzf vibestack-emulators.tar.gz -C websites\ncd websites && node qa/portable.mjs && node src/cli.ts")}
     <p>Use <code>http://127.0.0.1:4319/?run=${run}</code> on the same machine. Give other users the archive or repository so they can start their own copies. A run name is a data partition. Anyone with local access can read it.</p>
     <p>On the <a href="/?run=${run}">directory</a>, choose a site, press <strong>Sign in</strong> and approve the demo challenge with <strong>Verify</strong>. Only use synthetic data. A declined challenge keeps the session locked. Reset restores that website’s fixtures.</p>
     <p>From a second terminal in this checkout, obtain a browser prompt for a named run, then run a separate disposable smoke test.</p>
@@ -95,7 +95,7 @@ curl --fail-with-body --json '{}' "$base/reset?run=$run"`)}
     <p>To restrict a fresh run, POST <code>{"readOnlySites":["craigslist"]}</code> as JSON to <code>/api/policy?run=research</code>. Restrictions accumulate for the life of this server and survive resets.</p>
     <p>The <a href="/registry?run=${run}">registry</a> lists <a href="/api/providers?run=${run}">shared HTTP routes</a>, ${serviceCatalog.services.length} standalone API servers in this installation, and ${upstream.entries.length} source references. Standalone servers maintain their own data. Source exports need access to their pinned projects.</p></section>
     <section id="qa"><h2>Verify a checkout</h2>
-    ${code("pnpm test:browser\npnpm fidelity\npnpm check\npnpm lint\npnpm bundle")}
+    ${code("pnpm test:browser\npnpm fidelity\npnpm check\npnpm lint\npnpm bundle\npnpm bundle:full")}
     <p>Browser journeys check visible results and saved state. The public control report in <code>dist/fidelity.json</code> tests particular tags, labels, attributes and dimensions. Taskrabbit uses a native submit button for app confirmations. Private screens, sign-in, second factors and payments use independent fixtures. Whole-page equivalence and private application source are unverified.</p>
     <p>For a new public reference, run <code>pnpm reference</code> in the source checkout. It visits public pages in a fresh Chrome profile and writes local screenshots and sanitized HTML under <code>.cache/public</code>. It never changes the approved comparison data. See <a href="/marks/index.json">directory artwork sources</a> for asset hashes.</p>
     </section></main>`,"guide")
