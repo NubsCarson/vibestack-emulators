@@ -3,9 +3,10 @@ function localSearchTools(event) {
   if (!(event.target instanceof Element) || event.defaultPrevented) return
   if (event.type === "keydown" && (!["Enter"," "].includes(event.key) || event.repeat ||
       !event.target.matches("[data-local-dialog]"))) return
-  const regions = event.target.closest('button[aria-controls="nearby"]')
+  const regions = event.target.closest(".cl-link-expando-group > button[aria-controls]")
   if (regions) {
-    const list = document.getElementById("nearby")
+    const list = document.getElementById(regions.getAttribute("aria-controls"))
+    if (!list || list.previousElementSibling !== regions) return
     list.hidden = !list.hidden
     regions.setAttribute("aria-expanded", String(!list.hidden))
     regions.closest(".cl-link-expando-group").classList.toggle("expanded",!list.hidden)

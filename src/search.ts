@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { esc, glyph, icon, tip } from "./ui.ts"
-import { citySwitcher, cityPath, directory, type City, type Section } from "./classifieds.ts"
+import { citySwitcher, cityPath, cities, directory, type RegionGroup, type City, type Section } from "./classifieds.ts"
 
 type Graphic = { key: string, file: string, sha256: string }
 const base = new URL("../emulators/controls/",import.meta.url)
@@ -86,18 +86,60 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
     return `<div class="cl-link-table" data-section="${node}">${intro}<div class="link-container">${columns.join("")}</div></div>`
   }
   const index = directory.sections.map((sections,i) => `<div class="${["left","center","right"][i]}">${sections.map(group).join("")}</div>`).join("")
-  function region(name:string) {
-    return control("search",name).replace('<button type="submit"',() => `<button tabindex="0" class="bd-button text-only cl-subarea-button" type="button" form="cl-browse" data-query="${esc(name)}" data-submit="cl-browse"`)
-      .replace(">"+name+"</button>",() => `><span>${esc(name)}</span></button>`)
+  function region(name:string,subarea = true) {
+    return control("search",name).replace('<button type="submit"',() => `<button tabindex="0" class="bd-button text-only${subarea ? " cl-subarea-button" : ""}" type="button" form="cl-browse" data-query="${esc(name)}" data-submit="cl-browse"`)
+      .replace(">"+esc(name)+"</button>",() => `><span>${esc(name)}</span></button>`)
   }
   const posting = cityPath(base,city.id,true) + "?run=" + run
+  function cityLink(name:string) {
+    const place = cities.find(option => option.id === name || option.name === name)
+    if (!place) return link(name)
+    return `<a tabindex="0" class="cl-app-anchor text-only" href="${esc(cityPath(base,place.id))}?run=${run}" data-city="${esc(place.id)}"
+      data-story='spec/index.md, "Story: Find and select"'><span class="label">${esc(name)}</span></a>`
+  }
+  function place({name,tag,items}: RegionGroup, key:string):string {
+    const rows = tag === "div"
+      ? items.map((child,index) => place(child,key+"-"+index))
+      : items.map(item=>tag === "button" ? region(item,false) : cityLink(item))
+    return `<div class="cl-link-expando-group">
+      <button type="button" tabindex="0" class="bd-button text-only" aria-expanded="false" aria-controls="${key}"><span>${esc(name)}</span></button>
+      <div class="list" id="${key}" hidden>${rows.join("")}</div></div>`
+  }
+  const guides = [
+    ["Use a category or a city to search. Open a listing to read it or reply. Reset the run from the directory to discard your activity.",
+      "These are local listings. Never transfer money or exchange verification codes here.",
+      "No meeting or delivery is arranged. Use fictional names and locations."],
+    ["This local directory follows the public San Francisco Bay Area homepage. The listings and conversations are fixtures.",
+      "Select a listing and save it to keep a shortlist in faves.", "Try jobs or gigs to find example opportunities.",
+      "Browse US and Canadian cities, states, provinces and worldwide regions in the right column.",
+      "This page is served by your local emulator. Open the guide for its status and available actions."]
+  ]
+  const dialogs = new Map<string,string>()
+  function guide(name:string,summary:string,body=`<span class="label">${esc(name)}</span>`,cls="cl-app-anchor text-only") {
+    const id = "cl-info-"+dialogs.size
+    dialogs.set(id,`<dialog id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${esc(name)}</h2>
+      <p>${esc(summary)}</p><a href="/guide?run=${run}#websites">Local guide</a> · <a href="/references?run=${run}&amp;site=craigslist">Sources</a>
+      <button type="button" data-close-dialog="">Close</button></dialog>`)
+    return `<a tabindex="0" class="${cls}" href="#${id}" data-local-dialog="${id}">${body}</a>`
+  }
+  const help = directory.guides.map((labels,index) => `<div class="link-group-${index+1}">${labels.map((label,i)=>
+    guide(label,guides[index][i])).join("")}</div>`).join("")
+  const footer = directory.footer.map((label,index) => {
+    if (label === "sitemap") return `<a tabindex="0" class="cl-app-anchor text-only" href="#cl-directory"><span class="label">${esc(label)}</span></a>`
+    return guide(label,[guides[0][0],guides[0][2],"The run is local. Use sample data and reset when finished.",
+      "Use the demonstration for offline testing only.",guides[1][0],"Open this run in a desktop or mobile browser."][index])
+  })
+  const charity = guide("craigslist charitable","This is a reference to the public charitable program. Donations are unavailable here.",
+    "<span>craigslist charitable</span> <span>🌎🐮🐷🐔🐟</span>","jim-charitable") +
+    guide("craig newmark philanthropies","This directory has no connection to the foundation. No personal information or funds can be sent.",
+      "<span>craig newmark</span> <span>philanthropies</span>","craig-charitable")
   function ribbon(text:string,cls:string,glyph:string,target:string) {
     return `<a tabindex="0" class="cl-thumb-anchor cl-goto-${cls} unicode-icon" href="${target}">
       <div><span aria-hidden="true" class="icon icom-" data-icon="${glyph}"></span><span class="cl-label">${text}</span></div></a>`
   }
   const mast = `<div class="cl-homepage-top-banner"><div><div class="location">
     ${citySwitcher(base,city,run)}
-    <div class="cl-subareas">${city.areas.map(region).join("")}</div>
+    <div class="cl-subareas">${city.areas.map(name=>region(name)).join("")}</div>
     </div><div class="action-buttons">
     ${post ? ribbon("faves","favorites","⭐","#cl-saved")+ribbon("post","post","✍",posting) : ""}
     ${ribbon("acct","account","👤","#cl-account")}</div></div></div>`
@@ -118,14 +160,13 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
     <div class="content">
       <div class="left">
         <div class="logo-post-group">
-          <div class="cl-goto-home" role="heading" aria-level="1"><span aria-hidden="true" class="icon icom-">☮</span> craigslist</div>
-          ${post ? `<a tabindex="0" class="cl-app-anchor cl-goto-post" href="${posting}"><span class="icon icom-" aria-hidden="true">✎</span><span class="label">post an ad</span></a>` : glyph("eye","Read-only")}
-        </div>${search}${calendar}
-        <div class="link-group-1"><a href="/guide?run=${run}#websites">help, faq</a>
-          <a href="/references?run=${run}&amp;site=craigslist">about craigslist</a></div>
+          <div class="cl-goto-home" role="heading" aria-level="1"><span aria-hidden="true" class="icon icom-"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8"><circle cx="16" cy="16" r="14.5"/><path d="M16 1v30M5 26l11-11 11 11"/></svg></span>craigslist</div>
+          ${post ? `<a tabindex="0" class="cl-app-anchor cl-goto-post" href="${posting}"><span class="icon icom-" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M11 4H2v14h14v-8M6 14l.5-3L16.7.9l2.4 2.4L9 13.5z"/></svg></span><span class="label">post an ad</span></a>` : glyph("eye","Read-only")}
+        </div>${search.replace('<div class="bd-posit-box">','<div class="bd-posit-box"><div class="decoration cl-magnifier"><span class="icom-"></span></div>')}${calendar}
+        ${help}${charity}<div class="filler"></div>
         <div id="cl-account" tabindex="-1">${nav}</div>
       </div>
-      <div class="center">${mast}<div class="categories cl-groups">${index}</div></div>
+      <div class="center">${mast}<div class="categories cl-groups" id="cl-directory" tabindex="-1">${index}</div></div>
       <div class="right"><div class="language-picker bd-combo-box static bd-vStat-valid">
         <div class="bd-posit-box"><button tabindex="0" type="button" class="bd-button en" popovertarget="cl-language"><span class="label">english</span></button></div>
         <span class="icon icom- arrow bd-arrow-down" aria-hidden="true"></span>
@@ -133,6 +174,9 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
       </div><div class="cl-link-expando-group expanded">
         <button tabindex="0" type="button" class="bd-button text-only" aria-expanded="true" aria-controls="nearby"><span>nearby cl</span></button>
         <div class="list" id="nearby">${city.nearby.map(name=>link(name)).join("")}</div></div>
+        ${directory.regions.map((group,index)=>place(group,"cl-places-"+index)).join("")}
       </div>
-    </div>${holder}</div>`
+    </div><div class="spacer"></div><footer class="cl-footer"><div class="link-container">${footer.slice(0,4).join("")}
+      <div class="link-container-nowrap">${footer.slice(4).join("")}</div></div>
+      <div class="copyright">© 2026 craigslist</div></footer>${holder}${[...dialogs.values()].join("")}</div>`
 }
