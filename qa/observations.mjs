@@ -24,14 +24,26 @@ const hash = data => createHash("sha256").update(data).digest("hex")
 export const selectorDigest = checks => hash(JSON.stringify(checks))
 
 export function compareControls(checks) {
+  const roots = [document]
+  for (const root of roots)
+    for (const node of root.querySelectorAll("*"))
+      if (node.shadowRoot) roots.push(node.shadowRoot)
+  function shadowHosts(element) {
+    const path = []
+    for (let host=element?.getRootNode().host;host;host=host.getRootNode().host) path.unshift(host.localName)
+    return path
+  }
   return checks.map(({capture,selector,slot,tag,attrs,variant}) => {
-    const visible = [...document.querySelectorAll(selector)].filter(el => {
-      if (el.matches('input[type="hidden"],input[type="password"],input[type="email"],input[type="tel"],[autocomplete*="password" i],[autocomplete*="one-time-code" i]')) return false
+    const candidates = roots.flatMap(root => [...root.querySelectorAll(selector)]).filter(el =>
+      !el.matches('input[type="hidden"],input[type="password"],input[type="email"],input[type="tel"],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete^="cc-" i]'))
+    const visible = candidates.filter(el => {
       const rect = el.getBoundingClientRect()
       return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility === "visible"
     })
-    const matches = visible.filter(el => el.localName === tag &&
-      Object.entries(attrs ?? {}).every(([name,value]) => el.getAttribute(name) === value))
+    const exact = el => el.localName === tag && Object.entries(attrs ?? {}).every(([name,value]) => el.getAttribute(name) === value)
+    const matches = visible.filter(exact)
+    const unobscured = matches.filter(el => el.checkVisibility({opacityProperty:true,visibilityProperty:true}))
+    const hosts = shadowHosts(matches[0])
     const differences = visible.map(el => {
       const changed = Object.keys(attrs ?? {}).filter(name => el.getAttribute(name) !== attrs[name])
       if (el.localName !== tag) changed.unshift("tag")
@@ -40,6 +52,7 @@ export function compareControls(checks) {
     const player = variant && (document.querySelector('#movie_player .ytp-play-button[aria-label="Play (k)"]') ? "paused"
       : document.querySelector('#movie_player .ytp-play-button[aria-label="Pause (k)"]') ? "playing" : "unknown")
     return {capture,slot,selector,visible:visible.length,matches:matches.length,changed:differences[0] ?? ["missing"],
+      ...(hosts.length ? {shadowHosts:hosts} : {}),...(unobscured.length < matches.length ? {transparent:matches.length-unobscured.length} : {}),
       ...(variant ? {variant,player,alternate:player !== "unknown" && player !== variant} : {})}
   })
 }
@@ -130,7 +143,19 @@ export function summarize(folder) {
       summary.comparison = trace.comparison
       const missing = trace.comparison.filter(c => !c.alternate && !c.matches)
       const variant = trace.comparison.find(c => c.player)?.player
-      preview += `<p>${score.matched} of ${score.checked} recorded selectors match visible elements and their recorded attributes.${variant ? " Player state · " + esc(variant) + ". " + score.alternate + " checks belong to the other state." : ""}</p>`
+      preview += `<p>${score.matched} of ${score.checked} recorded selectors match rendered elements and their recorded attributes.${variant ? " Player state · " + esc(variant) + ". " + score.alternate + " checks belong to the other state." : ""}</p>`
+      const nested = trace.comparison.filter(c => c.shadowHosts?.length)
+      if (nested.length) preview += `<p>Open shadow DOM</p><ul>${nested.map(c => "<li>" + esc(c.slot) + " · " + esc(c.shadowHosts.join(" › ")) + "</li>").join("")}</ul>`
+      const transparent = trace.comparison.filter(c => c.transparent)
+      if (transparent.length) preview += `<p>Layout matches with transparent elements · ${transparent.map(c => esc(c.slot)).join(", ")}. Open the associated menu or dialog to interact.</p>`
+      if (trace.searchPanel && id === "gmail") {
+        summary.searchPanel = trace.searchPanel
+        if (trace.searchPanel.status === "open") {
+          assert.equal(hash(read("search-open.png")),trace.searchPanel.screenshot)
+          const measured = trace.searchPanel.comparison.filter(row => row.matches && !row.transparent)
+          preview += `<p><a href="gmail/search-open.png">Open public search panel</a> · ${measured.length} of ${trace.searchPanel.pointerTargets.length} checks match after opening. Chrome hit-tested both controls. The open combobox expects aria-expanded=true and reported ${esc(trace.searchPanel.expanded ?? "no value")}.</p>`
+        } else preview += `<p>Open search panel · ${esc(trace.searchPanel.status)}</p>`
+      }
       if (missing.length) preview += `<ul>${missing.map(c => "<li>" + esc(c.slot) + (c.changed ? " · " + esc(c.changed.join(", ")) : "") + "</li>").join("")}</ul>`
     } else {
       const messages = {

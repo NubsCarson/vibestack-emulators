@@ -48,7 +48,7 @@ function chain(nodes: ControlPath[], index: number) {
   const lineage: string[] = []
   for (let current = map.get(index); current; current = map.get(current.par)) {
     const name = current.attributes.id ? "#" + current.attributes.id : ""
-    lineage.push(current.tag + name)
+    lineage.push(current.tag === "#open-shadow-root" ? "#shadow-root (open)" : current.tag + name)
   }
   return esc(lineage.reverse().join(" › "))
 }
@@ -80,9 +80,11 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
         ${code(JSON.stringify({anonymous:visit.field,profile:fieldOverride},null,2))}</details>` : ""
     const explanation = page.id === "gmail" || page.id === "chase"
       ? "<p>Navigation and search controls come from the public product page. The signed-in practice screens use Billworld fixtures. Private account screens were not captured.</p>" : ""
+    const shadow = captures.some(c => c.records.some(r => r.tag === "#open-shadow-root"))
+      ? "<p>The public search uses nested open shadow roots. Enter each marked root before using the selector. Local mail keeps these controls in the main document for the existing app drivers.</p>" : ""
     return `<section id="${id}"><div class="reference-site"><h2>${esc(page.title)}</h2>
       <a href="${page.localPath}?run=${run}">Open simulation</a></div>
-      <p>${esc(page.publicPage.scope)}</p>${explanation}
+      <p>${esc(page.publicPage.scope)}</p>${explanation}${shadow}
       <p class="source-note">${esc(visit.at.slice(0,10))} · HTTP ${visit.httpStatus ?? "unavailable"} · ${visit.elements ?? 0} elements · ${visit.controls ?? 0} visible controls on the entry page</p>
       ${field}${controls.map(control => showControl(control,captures)).join("")}</section>`
   }).join("")
@@ -181,6 +183,6 @@ curl --fail-with-body --json '{}' "$base/reset?run=$run"`)}
     <p>Visit <a href="/references?run=${run}">Public references</a> for the saved HTML structure of selected controls and <a href="/api/references">the machine-readable observations</a>. <code>pnpm evidence</code> checks those selectors directly in Chrome against the archived public DOM paths with networking blocked.</p>
     <p>Browser journeys check visible results and saved state. The public control report in <code>dist/fidelity.json</code> tests particular tags, labels, attributes and dimensions. Taskrabbit opens suggestions when the search field is empty. Once you enter a query, the same button becomes a native submitter so the app can approve the exact form request. Cloudflare has separate controls for searching local DNS documentation and filtering practice websites. Private screens, sign-in, second factors and payments use independent fixtures. Whole-page equivalence and private application source are unverified.</p>
     <p>For a shareable preview, run <code>pnpm gallery</code> and open <code>dist/gallery/index.html</code>. Send the entire gallery folder or download the <code>website-gallery</code> artifact from CI. The images show synthetic sessions on a desktop and a phone-sized Chrome viewport. The accompanying JSON records layout checks and image hashes.</p>
-    <p>For a new public reference, run <code>pnpm reference</code> in the source checkout. It visits public pages in a fresh Chrome profile and writes local screenshots and sanitized HTML under <code>.cache/public</code>. For additional public pages, run <code>pnpm reference:pages</code>. The gallery lists visible selector matches for those pages. Both commands leave the recorded references intact. See <a href="/marks/index.json">directory artwork sources</a> for asset hashes.</p>
+    <p>For a new public reference, run <code>pnpm reference</code> in the source checkout. It visits public pages in a fresh Chrome profile and writes local screenshots and sanitized HTML under <code>.cache/public</code>. For additional public pages, run <code>pnpm reference:pages</code>. The gallery lists rendered selector matches and flags transparent controls. It also checks the open search panel on the public Gmail product page without typing or sending a search. Both commands leave the recorded references intact. See <a href="/marks/index.json">directory artwork sources</a> for asset hashes.</p>
     </section></main>`,"guide")
 }

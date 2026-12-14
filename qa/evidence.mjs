@@ -23,7 +23,9 @@ function validate(records, size) {
     assert.ok(Number.isSafeInteger(node) && node >= 0 && node < size && !index.has(node))
     assert.ok(index.has(par) && par < node && (node === 0) === (par === -1))
     assert.ok(Number.isSafeInteger(ordinal) && ordinal >= 0 && ordinal < size)
-    assert.match(tag,/^[a-z][a-z0-9-]*$/)
+    if (tag === "#open-shadow-root") {
+      assert.ok(par >= 0 && Object.keys(attributes).length === 0 && !record.visible)
+    } else assert.match(tag,/^[a-z][a-z0-9-]*$/)
     assert.doesNotMatch(tag,/^(script|style|link|base|meta|frame|iframe|object|embed|template|applet|noscript)$/)
     for (const [key,value] of Object.entries(attributes)) assert.ok(allowed(key,value),key)
     index.add(node)
@@ -93,7 +95,14 @@ async function selectors(page,records,checks) {
     const nodes = new Map()
     const order = new Map()
     const ids = new Map()
+    const shadows = []
     for (const {node,par,ordinal,tag,attributes,visible} of records) {
+      if (tag === "#open-shadow-root") {
+        const root = nodes.get(par).attachShadow({mode:"open"})
+        nodes.set(node,root)
+        shadows.push(root)
+        continue
+      }
       const el = doc.createElement(tag)
       for (const [key,value] of Object.entries(attributes)) el.setAttribute(key,value)
       nodes.set(node,el)
@@ -106,7 +115,7 @@ async function selectors(page,records,checks) {
       parent.append(el)
       order.set(par,ordinal+1)
     }
-    return checks.map(entry => [...nodes.get(0).querySelectorAll(entry.selector)]
+    return checks.map(entry => [nodes.get(0),...shadows].flatMap(root => [...root.querySelectorAll(entry.selector)])
       .filter(el => ids.has(el)).map(el => ids.get(el)))
   },{records,checks})
 }

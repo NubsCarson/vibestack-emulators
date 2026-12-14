@@ -10264,7 +10264,7 @@
         "node": 828,
         "par": 819,
         "ordinal": 1,
-        "tag": "x-omitted",
+        "tag": "#open-shadow-root",
         "attributes": {},
         "visible": false
       },
@@ -10300,7 +10300,7 @@
         "node": 834,
         "par": 833,
         "ordinal": 0,
-        "tag": "x-omitted",
+        "tag": "#open-shadow-root",
         "attributes": {},
         "visible": false
       },

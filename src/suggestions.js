@@ -39,10 +39,12 @@ function attachSuggestions(list) {
     input.dispatchEvent(new Event("change",{bubbles:true}))
     close()
   }
-  if (taskSearch) {
+  if (taskSearch || input.id === "searchInput" && list.id === "search-listbox") {
     input.addEventListener("focus",() => {
       if (!input.value.trim()) matches()
     })
+  }
+  if (taskSearch) {
     taskSearch.addEventListener("click",() => {
       if (taskSearch.type === "button") input.focus()
     })
