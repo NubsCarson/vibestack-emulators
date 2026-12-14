@@ -65,6 +65,10 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
     const observed = (extra: string) => control.replace('<button type="submit"',() => '<button ' + extra)
+    if (site.id === "gmail" && (action === "compose" && label === "Compose" || action === "writeMessage")) {
+      const identity = action === "compose" ? 'gh="cm" id="compose-btn"' : 'id="composeSendBtn" data-testid="compose-send" aria-label="Send (Ctrl-Enter)"'
+      return control.replace('<button type="submit"',`<div role="button" tabindex="0" ${identity} data-submit=""`).replace("</button>","</div>")
+    }
     if (action === "search" && label === "Search") {
       if (site.id === "youtube") return observed('type="submit" class="ytSearchboxComponentSearchButton" title="Search" aria-label="Search"')
       if (site.id === "taskrabbit") return observed('type="button" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButton-Root mui-zbcbvi" data-testid="searchButton" data-submit=""')
@@ -185,6 +189,20 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
 
   // spec/index.md, "Story: Exchange messages"
   function listMail(rows: Item[]) {
+    if (site.id === "gmail") return `<section class="mailbox" aria-label="Message list">
+      <div class="mailbar">${rows.length} messages</div>
+      <div class="scroll"><table class="F cf zt" role="grid" id="results" aria-label="Messages"><tbody>
+      ${rows.map(r => {
+        const read = !!latest(s,r.id,"readMessage")
+        const star = has("star",r.id)
+        const from = r.author.toLowerCase().replaceAll(" ",".") + "@example.test"
+        return `<tr class="zA ${read ? "yO" : "zE"}" role="row" data-thread-id="${esc(r.id)}">
+          <td class="apU" role="gridcell"><span aria-label="${star ? "Starred" : "Not starred"}">${star ? "★" : "☆"}</span></td>
+          <td class="yX xY" role="gridcell"><div class="yW"><span class="bA4" email="${esc(from)}">${esc(r.author)}</span></div></td>
+          <td class="xY a4W" role="gridcell"><div class="xS"><div class="xT"><div class="y6">${button("readMessage",r.title,r.id)}<span class="y2"> – ${esc(r.body)}</span></div></div></div></td>
+          <td class="xW" role="gridcell">${read ? "Read" : "Unread"}${latest(s,r.id,"archive") ? " · Archived" : ""}</td>
+        </tr>`
+      }).join("")}</tbody></table></div>${rows.length ? "" : empty}</section>`
     return `<div class="scroll"><table id="results"><thead><tr><th>From</th><th>Subject</th><th>State</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${esc(r.author)}</td><td>${button("readMessage",r.title,r.id)}</td><td>${has("star",r.id) ? "★ " : ""}${latest(s,r.id,"readMessage") ? "Read" : "Unread"}${has("archive",r.id) ? " · Archived" : ""}</td></tr>`).join("")}</tbody></table></div>${rows.length ? "" : empty}`
   }
@@ -204,6 +222,15 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   function compose() {
     const author = pick(s.selected)?.author ?? site.messages.find(r => r.id === s.selected)?.author
     const options = recipients(site).sort((a,b) => Number(b === author) - Number(a === author))
+    if (site.id === "gmail") {
+      const address = `<label>To<input type="text" id="composeTo" data-testid="compose-to" aria-label="To recipients" list="recipients" name="item" required autocomplete="off" value="${esc(options[0])}"></label>
+        <datalist id="recipients">${options.map(option => `<option value="${esc(option)}"></option>`).join("")}</datalist>`
+      const editor = `<input name="subjectbox" id="composeSubject" data-testid="compose-subject" placeholder="Subject" aria-label="Subject" maxlength="160" required>
+        <div id="composeBody" data-testid="compose-body" role="textbox" contenteditable="true" aria-label="Message Body" aria-multiline="true"></div>${hidden("text","")}`
+      return `<article class="compose" role="dialog" aria-label="New Message"><h2>New Message</h2>
+        ${form("writeMessage","Send",address + editor,"stack")}
+        <p class="note">Choose a recipient from this simulation.</p>${form("messages","Discard draft")}</article>`
+    }
     return `<article><h2>New message</h2>${form("writeMessage","Send",select("To","item",options) + input("Subject","detail") + textArea("Message"),"stack")}</article>`
   }
 
@@ -235,9 +262,32 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       ${rows.map(r => `<tr><td>A</td><td>${esc(r.name)}</td><td>${esc(r.address)}</td><td>${button("deleteRecord","Delete record",r.id)}</td></tr>`).join("")}</tbody></table></div>
       ${form("addRecord","Add record",actionId(row.id) + input("Name","text") + input("Demo IPv4 address","detail","text","192.0.2.42"),"stack")}`
   }
+  // spec/index.md, "Story: Find and select"
   function calendar() {
-    return `<div class="scroll"><table id="results"><caption>Agenda · local time</caption><thead><tr><th>When and where</th><th>Event</th><th>Going?</th></tr></thead>
-      <tbody>${[...matches].sort((a,b) => a.body.localeCompare(b.body)).map(r => `<tr><td><time>${esc(r.body)}</time></td><td>${button("selectItem",r.title,r.id)}</td><td>${esc(latest(s,r.id,"respond")?.text ?? "No response")}</td></tr>`).join("")}</tbody></table></div>
+    const sorted = [...matches].sort((a,b) => a.body.localeCompare(b.body))
+    function monthGrid(month: string) {
+      const start = new Date(month + "-01T00:00:00Z")
+      const days = new Date(+start)
+      days.setUTCMonth(days.getUTCMonth()+1,0)
+      const label = start.toLocaleDateString("en-US",{month:"long",year:"numeric",timeZone:"UTC"})
+      const weeks = Math.ceil((start.getUTCDay() + days.getUTCDate()) / 7)
+      function cell(day: number) {
+        if (day < 1 || day > days.getUTCDate()) return '<td role="gridcell" class="outside"></td>'
+        const stamp = month + "-" + String(day).padStart(2,"0")
+        const entries = sorted.filter(item => item.body.startsWith(stamp + " "))
+        return `<td role="gridcell" class="${entries.length ? "booked" : "free"}" aria-label="${stamp}">
+          <time datetime="${stamp}">${day}</time>${entries.map(entry => {
+            const going = latest(s,entry.id,"respond")?.text
+            return `<div data-eventid="${esc(entry.id)}"><time>${esc(entry.body.slice(11,16))}</time>
+              ${button("selectItem",entry.title,entry.id)}${going ? `<small>${esc(going)}</small>` : ""}</div>`
+          }).join("")}</td>`
+      }
+      return `<table role="grid" aria-label="${label}"><caption>${label} · local time</caption>
+        <thead><tr role="row">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d => `<th role="columnheader">${d}</th>`).join("")}</tr></thead>
+        <tbody>${Array.from({length:weeks},(_,i) => `<tr role="row">${Array.from({length:7},(_,j) => cell(i*7 + j + 1 - start.getUTCDay())).join("")}</tr>`).join("")}</tbody></table>`
+    }
+    const months = [...new Set(sorted.map(r => r.body.slice(0,7)))]
+    return `<section id="results">${months.map(monthGrid).join("") || empty}</section>
       ${form("createEvent","Create event",input("Event title","text") + date + time + input("Location","detail"),"stack panel")}`
   }
 

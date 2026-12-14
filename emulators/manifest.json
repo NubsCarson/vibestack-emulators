@@ -17,6 +17,10 @@
         "src/server.ts",
         "src/bridge.ts",
         "src/illustrations.ts",
+        "emulators/productivity/LICENSE.web-arena-x",
+        "emulators/productivity/LICENSE.thenetwork",
+        "emulators/productivity/LICENSE.billworld",
+        "emulators/productivity/NOTICE",
         "emulators/wikipedia/portal.mjs",
         "emulators/wikipedia/portal.html",
         "emulators/wikipedia/portal.css",
@@ -45,7 +49,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "3a66afdd2bf6a0c428d05afe725493b7db63769e01237ce5b49d1445b6b633a9"
+      "contractHash": "135cb336d47cbc32f5a5227a67d367a4147b7dadb350d1e9f2ae4d18d53827a4"
     },
     {
       "service": "google",

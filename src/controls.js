@@ -23,3 +23,17 @@ function activateControl(event) {
 }
 document.addEventListener("click",activateControl)
 document.addEventListener("keydown",activateControl)
+
+document.addEventListener("submit",event => {
+  const form = event.target
+  if (!(form instanceof HTMLFormElement)) return
+  const editor = form.querySelector('[contenteditable="true"][aria-label="Message Body"]')
+  if (editor) form.querySelector('input[type="hidden"][name="text"]').value = editor.innerText
+})
+document.addEventListener("keydown",event => {
+  if (!event.ctrlKey || event.key !== "Enter" || !(event.target instanceof Element)) return
+  const editor = event.target.closest('[contenteditable="true"][aria-label="Message Body"]')
+  if (!editor || event.repeat) return
+  event.preventDefault()
+  editor.closest("form")?.requestSubmit()
+})

@@ -291,3 +291,59 @@ blockquote { margin:1rem 0; padding:.7rem 1rem; border-inline-start:3px solid va
   .taskrabbit .search button { padding-inline:.8rem; }
   .youtube .ytSearchboxComponentSearchButton { width:auto; }
 }
+
+.gmail:has(.mast),.gcal:has(.mast) { background:#f8fafd; font:14px/20px "Google Sans",Roboto,Arial,sans-serif; color:#1f1f1f; --accent:#0b57d0; }
+.gmail .mast h1,.gcal .mast h1 { font-size:22px; font-weight:400; color:#444746; letter-spacing:0; }
+.gmail .mast,.gcal .mast { margin-bottom:22px; }
+.gmail .search [data-testid=search-bar] { background:#e9eef6; border-radius:24px; padding-inline:18px; }
+.gmail .search .search-input { border:0; background:none; font-size:16px; height:48px; }
+.gmail .search,.gcal .search { max-width:790px; }
+.gmail .mast nav,.gcal .mast nav { border:none; }
+.gmail .workspace h2 { font-size:21px; font-weight:400; }
+.gmail #compose-btn,.gmail [aria-label="Send (Ctrl-Enter)"] { padding:12px 20px; color:#001d35; background:#c2e7ff; border-radius:14px; cursor:pointer; font-weight:500; }
+.gmail [aria-label="Send (Ctrl-Enter)"] { justify-self:start; background:#0b57d0; color:white; padding:9px 25px; border-radius:20px; }
+.gmail .mailbox { border-radius:16px; background:white; padding:8px 0 36px; overflow:hidden; }
+.gmail .mailbox .scroll { margin:0; }
+.gmail .mailbar { padding:12px 20px; text-align:right; color:#5f6368; }
+.gmail tr.zA td { padding:10px 8px; border-bottom:1px solid #e3e7ee; vertical-align:middle; }
+.gmail tr.zA .apU { padding-left:18px; color:#5f6368; font-size:20px; }
+.gmail tr.zA .yX { min-width:135px; width:20%; }
+.gmail tr.zA .y6 { max-width:660px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.gmail tr.zA .y6 .inline { display:inline; }
+.gmail tr.zA .y2 { color:#555; }
+.gmail tr.zA .y6 button { color:#202124; font-weight:400; }
+.gmail tr.zE :is(.y6 button,.yW,.xW) { font-weight:700; }
+.gmail tr.yO { background:#f2f6fc; }
+.gmail .compose { width:min(100%,620px); margin-left:auto; border-radius:12px 12px 0 0; padding:0 20px 20px; box-shadow:0 10px 24px #071e351c; }
+.gmail .compose h2 { font-size:14px; font-weight:600; background:#f2f6fc; padding:12px 18px; border-radius:12px 12px 0 0; margin:0 -20px; }
+.gmail .compose label { display:flex; align-items:center; color:#444746; }
+.gmail .compose input { border:0; border-bottom:1px solid #ddd; border-radius:0; width:100%; padding:8px 4px; }
+.gmail .compose [contenteditable] { min-height:190px; white-space:pre-wrap; padding:8px; }
+.gmail .note { color:#54595c; font-size:13px; }
+.gcal #results { padding:1rem; background:white; border-radius:20px; }
+.gcal table { table-layout:fixed; margin-bottom:16px; }
+.gcal caption { font-size:18px; color:#444746; }
+.gcal table :is(th,td) { padding:6px 3px; border:1px solid #dadee3; text-align:center; font-size:12px; vertical-align:top; }
+.gcal table td { height:84px; }
+.gcal td [data-eventid] { background:#d3e3fd; padding:4px 5px; margin-top:3px; border-radius:5px; color:#041e49; text-align:left; }
+.gcal td [data-eventid] button { color:#041e49; font-weight:500; }
+.gcal td [data-eventid] time { font-size:11px; }
+.gcal td small { font-weight:600; }
+.gcal .outside { background:#f9fafb; }
+.gcal .panel { grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); align-items:end; border:none; }
+.gcal .panel label { min-width:0; }
+.gcal .panel :is(input,button) { width:100%; min-width:0; height:44px; }
+@media(max-width:740px) {
+  .gmail tr.zA { display:grid; grid-template-columns:32px auto 82px; padding:.5rem; border-bottom:1px solid #dde3ea; }
+  .gmail tr.zA td { border:0; padding:.25rem; }
+  .gmail tr.zA .apU { padding-left:0; }
+  .gmail tr.zA .a4W { grid-area:2/2/3/4; min-width:0; }
+  .gmail tr.zA .y6 { max-width:none; white-space:normal; }
+  .gmail .y6 .y2 { display:block; font-size:13px; }
+  .gmail .mailbox table,.gmail .mailbox tbody { display:block; width:100%; }
+  .gcal #results :is(table,tbody,tr) { display:block; width:100%; }
+  .gcal #results :is(.free,.outside,thead) { display:none; }
+  .gcal #results td.booked { display:grid; grid-template-columns:34px 1fr; align-items:center; height:auto; font-size:14px; border:none; }
+  .gcal #results caption { display:block; }
+  .gcal td [data-eventid] { grid-column:2; padding:8px; }
+}

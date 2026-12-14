@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { readFileSync } from "node:fs"
 import { once } from "node:events"
-import { sites, catalog, scopedSite } from "./catalog.ts"
+import { sites, catalog, scopedSite, type Site } from "./catalog.ts"
 import { portalAsset } from "../emulators/wikipedia/portal.mjs"
 import { preview } from "./illustrations.ts"
 import { serveMedia } from "./media.ts"
@@ -32,12 +32,13 @@ function jsonObject(text: string) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Refusal("Expected a JSON object.")
   return input as Record<string, unknown>
 }
-async function fields(req: IncomingMessage, html: boolean, queryField: string): Promise<Fields> {
+async function fields(req: IncomingMessage, html: boolean, site: Site): Promise<Fields> {
   const text = await requestText(req, html)
   const pairs = html ? [...new URLSearchParams(text)] : Object.entries(jsonObject(text))
   const result: Fields = Object.create(null)
   for (const [name, value] of pairs) {
-    const key = html && name === "operation" ? "action" : html && name === queryField ? "q" : name
+    const key = !html ? name : name === "operation" ? "action" : name === site.search.field ? "q"
+      : site.id === "gmail" && name === "subjectbox" ? "detail" : name
     if (!allowed.has(key) || Object.hasOwn(result, key) || !["string", "number", "boolean"].includes(typeof value))
       throw new Refusal("Unexpected field. Use synthetic data only.")
     if (String(value).length > 1600 || String(value).includes("\u0000")) throw new Refusal("Invalid field length.")
@@ -131,7 +132,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       const html = !!match?.[1]
       const target = sites.find(s => s.id === (match?.[1] || match?.[2]))
       if (!match || !target) throw new Refusal("Unknown simulation.", 404)
-      const payload = req.method === "POST" && match[3] !== "state" ? await fields(req, html, target.search.field) : undefined
+      const payload = req.method === "POST" && match[3] !== "state" ? await fields(req, html, target) : undefined
       const site = scopedSite(target,restrictions.get(run))
       const key = site.id + ":" + run
       const current = () => runs.read(key)

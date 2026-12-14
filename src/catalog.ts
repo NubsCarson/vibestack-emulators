@@ -117,7 +117,7 @@ export const sites: Site[] = [
     row("harbor", "harbor.test", "Active", "DNS · A · www · 192.0.2.21")
   ]),
   site("gmail", "Gmail", "Productivity", "Inbox", "Search mail", `${messaging} archive star unstar profile`, mail, mail),
-  site("gcal", "Google Calendar", "Productivity", "December 2026", "Search calendar", "createEvent deleteEvent respond", [
+  site("gcal", "Google Calendar", "Productivity", "Calendar", "Search calendar", "createEvent deleteEvent respond", [
     row("planning", "Planning meeting", "Maya Chen", "2026-12-14 09:00 · Design studio"),
     row("club", "Book club", "Sam Rivera", "2026-12-17 10:00 · Garden room"),
     row("lantern", "Observatory open night", "Maya Chen", "2026-12-18 18:00 · Lantern Observatory")

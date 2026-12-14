@@ -235,5 +235,28 @@
     ],
     "form": {},
     "evidence": "Public NASA profile in Chrome"
+  },
+  "gmail": {
+    "tag": "input",
+    "attrs": {
+      "type": "text",
+      "id": "searchInput",
+      "class": "search-input",
+      "placeholder": "Search mail",
+      "data-testid": "search-input",
+      "autocomplete": "off"
+    },
+    "wrappers": [
+      {
+        "id": "searchBar",
+        "class": "search-bar",
+        "data-testid": "search-bar"
+      },
+      {
+        "class": "top-bar-center"
+      }
+    ],
+    "form": {},
+    "evidence": "Billworld WebArena Infinity emulator. Private Gmail pages were not accessed."
   }
 }

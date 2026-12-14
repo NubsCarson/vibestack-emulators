@@ -89,7 +89,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
         : ["addToCart","removeFromCart","checkout","review"].includes(action) ? "Review and confirm" : "Participate on a site"
       const quint = story === "Participate on a site" ? "participate" : action
       const listing = id === "craigslist" && action === "selectItem"
-      const message = id === "instagram" && name === "Message"
+      const message = id === "instagram" && name === "Message" || id === "gmail" && ["Compose","Send (Ctrl-Enter)"].includes(name)
       const clip = id === "tiktok" && name === "Watch in full screen"
       const option = id === "taskrabbit" && name === "Furniture Assembly"
       const selector = `::-p-aria([role="${listing || option ? "link" : "button"}"][name="${name}"])`
@@ -148,6 +148,15 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (id === "spotify") expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
     if (id === "x") expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
+    if (id === "gmail") {
+      expect(await page.$('div[gh=cm][role=button]#compose-btn[data-quint=compose]')).toBeTruthy()
+      expect(await page.$('#searchBar > input#searchInput[placeholder="Search mail"]')).toBeTruthy()
+      expect(await page.$$('table[role=grid] tr[role=row].zA.zE')).toHaveLength(active.results.length)
+    }
+    if (id === "gcal") {
+      const slot = await page.$eval('table[role=grid] td[role=gridcell]:has([data-eventid=planning])',day => day.getAttribute("aria-label"))
+      expect(slot).toBe("2026-12-14")
+    }
     if (id === "cloudflare") {
       await page.click('button[aria-label="Search Cloudflare"]')
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")
@@ -321,9 +330,16 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       await page.reload({waitUntil:"load"})
       expect(await body()).toContain("Friday works for me.")
       await step("Compose","compose")
-      await fill("detail","Plans")
-      await fill("text","Meet at the garden.")
-      expect((await step("Send","writeMessage")).history.at(-1)?.detail).toBe("Plans")
+      if (id === "gmail") {
+        expect(await page.$('[role=dialog][aria-label="New Message"] input[aria-label="To recipients"]')).toBeTruthy()
+        await fill("subjectbox","Plans")
+        await page.locator('[contenteditable=true][role=textbox][aria-label="Message Body"]').fill("Meet at the garden.")
+      } else {
+        await fill("detail","Plans")
+        await fill("text","Meet at the garden.")
+      }
+      const outgoing = await step(id === "gmail" ? "Send (Ctrl-Enter)" : "Send","writeMessage")
+      expect(outgoing.history.at(-1)).toMatchObject({detail:"Plans",text:"Meet at the garden."})
       expect(await body()).toContain("Meet at the garden.")
       if (id === "gmail") expect(await fromProvider("/gmail/v1/users/me/messages?labelIds=SENT")).toMatchObject({resultSizeEstimate:2})
     }
