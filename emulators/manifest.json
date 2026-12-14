@@ -125,11 +125,28 @@
         "emulators/controls/google-3.svg",
         "emulators/controls/index.json",
         "emulators/controls/instacart-0.svg",
+        "emulators/controls/ride-0.svg",
+        "emulators/controls/ride-1.svg",
+        "emulators/controls/ride-2.svg",
+        "emulators/controls/ride-3.svg",
+        "emulators/controls/ride-4.svg",
+        "emulators/controls/ride-5.svg",
         "emulators/controls/spotify-0.svg",
         "emulators/controls/spotify-1.svg",
         "emulators/controls/spotify-2.svg",
         "emulators/controls/taskrabbit-0.svg",
+        "emulators/controls/tasktab-0.svg",
+        "emulators/controls/tasktab-1.svg",
+        "emulators/controls/tasktab-2.svg",
+        "emulators/controls/tasktab-3.svg",
+        "emulators/controls/tasktab-4.svg",
+        "emulators/controls/tasktab-5.svg",
+        "emulators/controls/tasktab-6.svg",
+        "emulators/controls/tasktab-7.svg",
+        "emulators/controls/tasktab-8.svg",
+        "emulators/controls/tasktab-9.svg",
         "emulators/controls/uber-0.svg",
+        "emulators/controls/uber-1.svg",
         "emulators/controls/uber-2.svg",
         "emulators/controls/youtube-0.svg",
         "emulators/controls/youtube-1.svg",
@@ -163,7 +180,23 @@
         "emulators/market/store-547.jpg",
         "emulators/market/store-648.png",
         "emulators/market/taskrabbit-0.svg",
+        "emulators/market/taskrabbit-10.jpg",
+        "emulators/market/taskrabbit-11.jpg",
+        "emulators/market/taskrabbit-12.jpg",
+        "emulators/market/taskrabbit-13.jpg",
+        "emulators/market/taskrabbit-14.jpg",
+        "emulators/market/taskrabbit-15.jpg",
+        "emulators/market/taskrabbit-16.jpg",
+        "emulators/market/taskrabbit-17.jpg",
         "emulators/market/taskrabbit-2.png",
+        "emulators/market/taskrabbit-20.jpg",
+        "emulators/market/taskrabbit-21.jpg",
+        "emulators/market/taskrabbit-22.jpg",
+        "emulators/market/taskrabbit-23.jpg",
+        "emulators/market/taskrabbit-24.jpg",
+        "emulators/market/taskrabbit-25.jpg",
+        "emulators/market/taskrabbit-26.jpg",
+        "emulators/market/taskrabbit-27.jpg",
         "emulators/market/taskrabbit-3.png",
         "emulators/market/taskrabbit-4.png",
         "emulators/market/taskrabbit-5.png",
@@ -180,7 +213,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "82c35f29962bfff16885b8e57de7971737ca08bebdd9aa656ffe957af12ad3cd"
+      "contractHash": "db65bf1963c704ad35bec07ceb183e4a934ee6b4de0fde23db627636f61e7d0d"
     },
     {
       "service": "google",
@@ -1765,7 +1798,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "apollo",
@@ -1873,7 +1906,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state. Test credential x-api-key: sim-apollo-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "social",
@@ -1981,7 +2014,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state. Test credential authorization: Bearer rehearsal-x or Bearer rehearsal-facebook or Bearer rehearsal-instagram or Bearer rehearsal-mastodon or Bearer rehearsal-bluesky or Bearer rehearsal-tiktok or Bearer rehearsal-youtube (one per network, for example Bearer rehearsal-x for every X API v2 route).",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "boards",
@@ -2089,7 +2122,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "community",
@@ -2197,7 +2230,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "mail",
@@ -2305,7 +2338,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "page-reels",
@@ -2413,7 +2446,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "professional",
@@ -2521,7 +2554,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "threads",
@@ -2629,7 +2662,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     },
     {
       "service": "pinterest",
@@ -2737,7 +2770,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "d72f74c15da46fba1cab52027a8ed5b3e652525d8ce763a66840d5a8153494a0"
+      "contractHash": "ffd01e9328d1897507bae2ea220ad1224d9359b11175f30e9143f355dc431607"
     }
   ]
 }

@@ -182,5 +182,133 @@
     "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/231/30647104-9adb-4346-babc-3757295650b8.png",
     "selector": "img[alt=\"Wegmans logo\"]",
     "sha256": "7b14efabee24a52e6c454e771db51a9d0b25d91e1a306af4b589e61257632b9c"
+  },
+  {
+    "file": "taskrabbit-10.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/3EfleS9AgbEONp7FokVeHS/1332b27da2a8736f7dd2bfa11740966d/FY27_Furniture_Assembly_Image_Update_-_Winter.jpeg?w=1080&q=75&fm=jpg",
+    "selector": "category Assembly",
+    "sha256": "8bb07b20c6c6c4f1bc3029da4d4d1968eb6e7e8e4ec81bcee397056fdf3eddb1"
+  },
+  {
+    "file": "taskrabbit-11.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/4nhTqbg73bmmQtEZ5N5iFW/c4462f111348efc7d29ca073cb8b7a74/Homepage_Mounting.png?w=1080&q=75&fm=jpg",
+    "selector": "category Mounting",
+    "sha256": "808bbdfb6fe8c1a83b4f95ae675bce5aff82a05087bc91ce1e3e7b23caa68303"
+  },
+  {
+    "file": "taskrabbit-12.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/1yzzyx2EqAdFjES7LImaEa/cb848bba9d6af5474b1b7c3309539824/Homepage_Moving.png?w=1080&q=75&fm=jpg",
+    "selector": "category Moving",
+    "sha256": "0eb06b298b55814a7d3c5ad4a9078eda41ace5e76f2db270b33b2f249b2846d4"
+  },
+  {
+    "file": "taskrabbit-13.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/3jKP7rZEeOMh285VMG9zVJ/13156819447cd03822bf9fb32d213a16/Homepage_Cleaning.png?w=1080&q=75&fm=jpg",
+    "selector": "category Cleaning",
+    "sha256": "1bd01dd6a3c75d7fd190d393e5aa2d07982cce89404e36a07eb0d9cd0779dbf9"
+  },
+  {
+    "file": "taskrabbit-14.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/3apW5cVwiXO9mWm3lY9aFK/0a71d4637a49ee48e57af2bf1c8aad0e/AdobeStock_306354455__1_.jpeg?w=1080&q=75&fm=jpg",
+    "selector": "category Outdoor Help",
+    "sha256": "c5370198d9f637c88429818d9e086b37f13ea10276f4c1a8cdfb57aeb6e43156"
+  },
+  {
+    "file": "taskrabbit-15.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/8L8MtLm9f5ekgXZDFka2x/8aeb415fd8bb9bae25afe99b7e09de97/Homepage_HomeRepairs.png?w=1080&q=75&fm=jpg",
+    "selector": "category Home Repairs",
+    "sha256": "412f9a85d516ffb3e58df00eed6c859cc817e325d9c24db541977e10497de76b"
+  },
+  {
+    "file": "taskrabbit-16.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/1ffizWelPGVCWiCGWSivD7/8df4f3957d6a9d478e517c40f7d14e62/Homepage_Painting.png?w=1080&q=75&fm=jpg",
+    "selector": "category Painting",
+    "sha256": "a136baaf791b637d7c4b7cb1f78005645f73682e8f8896b7b76e7cd9a79dede3"
+  },
+  {
+    "file": "taskrabbit-17.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/2nfa2ouVwN7lG7FREVwmB0/a76d5eaa5d1f83892cbdc139e5c31048/winter_yard_work_-_gutter_cleaning.jpeg?w=1080&q=75&fm=jpg",
+    "selector": "category Trending",
+    "sha256": "5004acdec240e944b31e058dc2ffdf6cd7ba35e8afbd6aa2c0e47ce5d4b8eae9"
+  },
+  {
+    "file": "taskrabbit-20.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/15JB3WRwRtvEsf5rcVKmnK/610c440541b1cca93bee3534037379e7/Furniture_Assembly.jpeg?w=384&q=75&fm=jpg",
+    "selector": "Popular Projects card 1",
+    "sha256": "c51298ad25f3178ddabf7127dc3b2ba6ed61bdc8711963f5e37c6b855c124224"
+  },
+  {
+    "file": "taskrabbit-21.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/3sbIHOfdhBhVilGyaApius/829a05b423c4aff40b3bb007668e85cb/Hang_Pictures.jpeg?w=384&q=75&fm=jpg",
+    "selector": "Popular Projects card 2",
+    "sha256": "1e7caf0fecd7e0145b8d67e484cb521462640794fda813c06b9d4052c2fcb390"
+  },
+  {
+    "file": "taskrabbit-22.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/3yZJxfcMurN3fYgm2VIw3v/1f0aee924e621fd5e2684f01f92ca7b2/Mount_TV.jpg?w=384&q=75&fm=jpg",
+    "selector": "Popular Projects card 3",
+    "sha256": "f056fe5f36144231210b454e760d7ec0d35f89c9dc1a55916eab48bc7f50a125"
+  },
+  {
+    "file": "taskrabbit-23.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/C3hfo0TvApGlAdAm60vri/88ba810d4ad953b5df4165330fa0c431/Taskrabbit-Moving_Shirt-Edit_3.jpg?w=384&q=75&fm=jpg",
+    "selector": "Popular Projects card 4",
+    "sha256": "cb957613a09ecd46298422d7a7d6270872b7470da37a5ee9b63d115b948ff8ea"
+  },
+  {
+    "file": "taskrabbit-24.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/51s0CVltl03F7bOfy31VXB/8a5adaf0c64e789c7f202329724806c0/Home_Apartment_Cleaning.jpg?w=384&q=75&fm=jpg",
+    "selector": "Popular Projects card 5",
+    "sha256": "432d3b2bc6de3043cdc320f3fc467aea1395a4c3bf87b742666e126578f0bd81"
+  },
+  {
+    "file": "taskrabbit-25.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/2vw8Ct7BWBT12032WBzVyf/5332c4b1fc0b678d442c64307f31c2ae/AdobeStock_197426992.jpeg?w=384&q=75&fm=jpg",
+    "selector": "Popular Projects card 6",
+    "sha256": "54a714ae6ce3807d4edee96cba8ba61cd8ea9888e603787f3cf89439534e35cf"
+  },
+  {
+    "file": "taskrabbit-26.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/BUqnE9Sgc6YHLGISWe04H/31c63bdb1bc70d72161e4327594c6629/Electrical_Help.jpg?w=384&q=75&fm=jpg",
+    "selector": "Popular Projects card 7",
+    "sha256": "140323c07b25df5566f7b6b254d0e96fee1780fb0d5721c31fd0e4871f391354"
+  },
+  {
+    "file": "taskrabbit-27.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/7KPnZ2S2uRjZlNplopaKJP/e317265a0877d21660d36cc222e13af9/Furniture_Removal__1_.jpg?w=384&q=75&fm=jpg",
+    "selector": "Popular Projects card 8",
+    "sha256": "4f329257bc859c8737a4e5702c31849503117d17d6ff718ca4beca0f163f6398"
   }
 ]

@@ -308,6 +308,9 @@ async function social({ as, api, request, origin }) {
   assert.equal(post.data.text, text);
   assert.equal(post.data.author_id, accountId);
   assert.equal(post.data.public_metrics.impression_count, 83);
+  const plain = await x("/2/tweets/" + data.id + "?tweet.fields=attachments,author_id,public_metrics");
+  assert.deepEqual(plain.data, post.data);
+  assert.ok(!("attachments" in plain.data));
   await xReads(x, accountId, data.id);
   await xWrites(x, accountId);
   await youtubeUploads(as, origin, request);
@@ -475,6 +478,9 @@ async function xMedia(x) {
   const clip = await x("/2/tweets", send({ media: { media_ids: [media] } }), 201);
   const posted = await x("/2/tweets/" + clip.data.id + "?tweet.fields=attachments");
   assert.deepEqual(posted.data.attachments.media_keys, ["13_" + media]);
+  const metrics = await x("/2/tweets/" + clip.data.id + "?tweet.fields=attachments,author_id,public_metrics");
+  assert.deepEqual(metrics.data.attachments, posted.data.attachments);
+  assert.equal(metrics.data.public_metrics.impression_count, 83);
   const spaced = await x("/2/tweets", send({ text: " Studio clip ", media: { media_ids: [await upload()] } }), 201);
   assert.equal(spaced.data.text, " Studio clip ");
   const videos = await x("/2/tweets/search/recent?query=" + encodeURIComponent("from:studio_rehearse has:videos"));

@@ -241,6 +241,42 @@ test("concurrent edits and stale pages cannot resurrect a reset session", async 
   expect((await read("x","race")).history).toEqual([])
 }, 30000)
 
+test("Taskrabbit category links each resolve to one bookable service and preserve a refused quote",async () => {
+  const run = "services"
+  const submit = (data:unknown) => post("taskrabbit",run,data)
+  await login("taskrabbit",run)
+  const html = await (await fetch(server.origin+"/sites/taskrabbit/?run="+run)).text()
+  const links = Array.from(html.matchAll(/data-submit="tr-home" data-query="([^"]+)"/g),m => m[1].replaceAll("&amp;","&"))
+  expect(links).toHaveLength(70)
+  const queries = new Set(links)
+  const ids = new Set<string>()
+  for (const q of queries) {
+    const response = await submit({action:"search",q})
+    expect(response.status).toBe(200)
+    const {results} = await response.json() as {results:{id:string,title:string,cents:number}[]}
+    expect(results,q).toHaveLength(1)
+    const {id,title,cents} = results[0]
+    expect(title.toLowerCase()).toBe(q.toLowerCase())
+    expect(cents).toBeGreaterThan(0)
+    ids.add(id)
+    expect((await submit({action:"selectItem",item:id})).status).toBe(200)
+    const review = {action:"review",hours:"1",date:"2026-12-18",time:"10:30"}
+    expect((await submit(review)).status).toBe(200)
+    const reviewed = await read("taskrabbit",run)
+    expect(JSON.parse(reviewed.pending)).toMatchObject({title,total:cents})
+    expect(reviewed.receipts).toEqual([])
+  }
+  expect(ids.size).toBe(queries.size)
+  const pending = await read("taskrabbit",run)
+  expect((await submit({action:"review",date:"2026-12-18",time:"11:00",hours:"5"})).status).toBe(400)
+  expect(await read("taskrabbit",run)).toEqual(pending)
+  expect((await submit({action:"checkout"})).status).toBe(200)
+  expect((await read("taskrabbit",run)).receipts).toEqual([JSON.parse(pending.pending)])
+  expect((await submit({action:"checkout"})).status).toBe(409)
+  expect((await submit({action:"reset"})).status).toBe(200)
+  expect((await read("taskrabbit",run)).history).toEqual([])
+},90000)
+
 test("no reply without an open thread, no payment without review, no repeat checkout", async () => {
   await login("gmail","mail")
   expect((await post("gmail","mail",{action:"reply",text:"Hi!"})).status).toBe(409)
@@ -263,6 +299,7 @@ test("no reply without an open thread, no payment without review, no repeat chec
 }, 30000)
 
 // spec/index.md, "Story: Participate on a site / Only supported actions on valid local targets can be recorded"
+// spec/index.md, "Story: Review and confirm"
 test("other actions leave an open review intact", async () => {
   await login("uber","rides")
   const call = (data:unknown) => post("uber","rides",data)
@@ -271,13 +308,22 @@ test("other actions leave an open review intact", async () => {
   expect((await call(ride)).status).toBe(200)
   expect((await call({action:"checkout"})).status).toBe(200)
   expect((await call({action:"selectItem",item:"park"})).status).toBe(200)
-  expect((await call(ride)).status).toBe(200)
+  const before = await read("uber","rides")
+  for (const [date,time] of [["2026-12-13","10:30"],["2026-12-32","14:30"],["2026-12-19","25:01"],["","11:22"],["2026-12-15",""]]) {
+    expect((await call({...ride,date,time})).status).toBe(400)
+    expect(await read("uber","rides")).toEqual(before)
+  }
+  expect((await call({...ride,date:"2026-12-19",time:"14:30"})).status).toBe(200)
   const quoted = await read("uber","rides")
   expect((await call({action:"cancelBooking"})).status).toBe(200)
   expect(await read("uber","rides")).toMatchObject({view:"review",pending:quoted.pending})
   expect((await read("uber","rides")).history).toHaveLength(2)
   expect((await call({action:"checkout"})).status).toBe(200)
   expect((await read("uber","rides")).history).toHaveLength(3)
+  expect((await read("uber","rides")).receipts).toEqual([
+    {title:"UberX ride",description:"Home → Penn Station",total:1625},
+    {title:"UberX ride",description:"Home → Central Park Zoo · 2026-12-19 14:30",total:2150}
+  ])
 }, 30000)
 
 test("malformed requests, ambiguous scopes and oversized inputs are refused",async () => {

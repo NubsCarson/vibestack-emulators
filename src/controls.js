@@ -18,13 +18,56 @@ function activateControl(event) {
   const identity = element.getAttribute("data-submit")
   const form = identity ? document.getElementById(identity) : element.closest("form")
   if (!(form instanceof HTMLFormElement) || form.method !== "post" || form.action !== location.href.split("#")[0]) return
-  if ((identity === "cl-browse" || identity === "ic-browse") && element.hasAttribute("data-query"))
+  if ((identity === "cl-browse" || identity === "ic-browse" || identity === "tr-home") && element.hasAttribute("data-query"))
     form.elements.namedItem("q").value = element.dataset.query
   event.preventDefault()
   form.requestSubmit()
 }
 document.addEventListener("click",activateControl)
 document.addEventListener("keydown",activateControl)
+
+// spec/index.md, "Story: Find and select"
+const taskDirectory = document.getElementById("tr-services")
+if (taskDirectory) {
+  const families = [...taskDirectory.querySelectorAll('[data-testid="categories-icon-container"] button')]
+  for (const family of families) {
+    family.addEventListener("click",()=>{
+      for (const item of families) {
+        const active = item === family
+        item.setAttribute("aria-pressed",String(active))
+        item.classList.toggle("selected",active)
+        item.classList.toggle("unselected",!active)
+        const label = item.querySelector("label")
+        label.classList.toggle("MuiTypography-label1",active)
+        label.classList.toggle("MuiTypography-label2",!active)
+        label.classList.toggle("mui-1u1vimm",active)
+        label.classList.toggle("mui-19ig82x",!active)
+        item.querySelector("hr").className = active ? "SmallLine mui-1gijoy8" : "SmallLine mui-pv9qux"
+        document.getElementById(item.getAttribute("aria-controls")).hidden = !active
+      }
+    })
+  }
+  const info = document.getElementById("task-info")
+  const trigger = document.querySelector(".header__menu-toggle")
+  const menu = document.getElementById("task-menu")
+  function toggle(open) {
+    trigger.setAttribute("aria-expanded",String(open))
+    menu.hidden = !open
+  }
+  trigger.addEventListener("click",()=>toggle(menu.hidden))
+  menu.addEventListener("click",()=>toggle(false))
+  document.addEventListener("keydown",event=>{
+    if (event.key === "Escape" && !menu.hidden) {
+      toggle(false)
+      trigger.focus()
+    }
+  })
+  for (const link of document.querySelectorAll("[data-task-info]")) link.addEventListener("click",event=>{
+    event.preventDefault()
+    info.showModal()
+  })
+  info.querySelector("button").addEventListener("click",()=>info.close())
+}
 
 const shopMenu = document.querySelector('[aria-controls="ic-navigation"]')
 const shopNav = document.getElementById("ic-navigation")

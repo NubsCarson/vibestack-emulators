@@ -13299,6 +13299,678 @@
         "visible": false
       },
       {
+        "node": 284,
+        "par": 281,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 285,
+        "par": 284,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-dmafOG",
+          "data-testid": "responsive.visibility.wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 286,
+        "par": 285,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 287,
+        "par": 286,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-beegqO"
+        },
+        "visible": false
+      },
+      {
+        "node": 288,
+        "par": 287,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-hNYSyH",
+          "data-testid": "responsive-desktop-nav"
+        },
+        "visible": false
+      },
+      {
+        "node": 290,
+        "par": 288,
+        "ordinal": 1,
+        "tag": "nav",
+        "attributes": {
+          "class": "css-zFBBL",
+          "role": "navigation"
+        },
+        "visible": true,
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "node": 291,
+        "par": 290,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-jpTJNR"
+        },
+        "visible": false
+      },
+      {
+        "node": 292,
+        "par": 291,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-hWkSKL",
+          "data-testid": "nav-grid",
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 293,
+        "par": 292,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-bLZDAV",
+          "aria-label": "Uber homepage",
+          "data-testid": "wcb3-navigation-logo"
+        },
+        "visible": true,
+        "size": [
+          50.765625,
+          40
+        ],
+        "label": "Uber homepage"
+      },
+      {
+        "node": 294,
+        "par": 292,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {
+          "class": "css-ceakVg",
+          "data-testid": "navigation-left-list-desktop"
+        },
+        "visible": false
+      },
+      {
+        "node": 295,
+        "par": 294,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 296,
+        "par": 295,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Ride — Request a ride"
+        },
+        "visible": true,
+        "size": [
+          53.03125,
+          36
+        ],
+        "label": "Ride — Request a ride"
+      },
+      {
+        "node": 297,
+        "par": 294,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 298,
+        "par": 297,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "      Earn "
+        },
+        "visible": true,
+        "size": [
+          54.3125,
+          36
+        ],
+        "label": "      Earn "
+      },
+      {
+        "node": 299,
+        "par": 294,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 300,
+        "par": 299,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Travel"
+        },
+        "visible": true,
+        "size": [
+          63.671875,
+          36
+        ],
+        "label": "Travel"
+      },
+      {
+        "node": 301,
+        "par": 294,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 302,
+        "par": 301,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Hotels on Uber"
+        },
+        "visible": true,
+        "size": [
+          66.1875,
+          36
+        ],
+        "label": "Hotels on Uber"
+      },
+      {
+        "node": 303,
+        "par": 294,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 304,
+        "par": 303,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Business"
+        },
+        "visible": true,
+        "size": [
+          82.96875,
+          36
+        ],
+        "label": "Business"
+      },
+      {
+        "node": 305,
+        "par": 294,
+        "ordinal": 5,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 306,
+        "par": 305,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Uber Eats"
+        },
+        "visible": true,
+        "size": [
+          87.703125,
+          36
+        ],
+        "label": "Uber Eats"
+      },
+      {
+        "node": 307,
+        "par": 294,
+        "ordinal": 6,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 308,
+        "par": 307,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "About",
+          "aria-expanded": "false",
+          "aria-haspopup": "menu"
+        },
+        "visible": true,
+        "size": [
+          90.453125,
+          38
+        ],
+        "label": "About"
+      },
+      {
+        "node": 309,
+        "par": 308,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cDENyl"
+        },
+        "visible": false
+      },
+      {
+        "node": 310,
+        "par": 309,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "node": 609,
+        "par": 292,
+        "ordinal": 2,
+        "tag": "ul",
+        "attributes": {
+          "class": "css-eOLFUs"
+        },
+        "visible": false
+      },
+      {
+        "node": 610,
+        "par": 609,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 611,
+        "par": 610,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "EN - Change language",
+          "aria-expanded": "false",
+          "aria-haspopup": "menu"
+        },
+        "visible": true,
+        "size": [
+          66.96875,
+          36
+        ],
+        "label": "EN - Change language"
+      },
+      {
+        "node": 612,
+        "par": 611,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-hdjfHk"
+        },
+        "visible": false
+      },
+      {
+        "node": 613,
+        "par": 612,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 615,
+        "par": 609,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 616,
+        "par": 615,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Help"
+        },
+        "visible": true,
+        "size": [
+          54.296875,
+          36
+        ],
+        "label": "Help"
+      },
+      {
+        "node": 708,
+        "par": 281,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 709,
+        "par": 708,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-dmafOG",
+          "data-testid": "responsive.visibility.wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 710,
+        "par": 709,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 711,
+        "par": 710,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-beegqO"
+        },
+        "visible": false
+      },
+      {
+        "node": 712,
+        "par": 711,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "css-cavnMF",
+          "role": "navigation"
+        },
+        "visible": true,
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "node": 713,
+        "par": 712,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cbKgus"
+        },
+        "visible": false
+      },
+      {
+        "node": 714,
+        "par": 713,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "css-dqHqAB"
+        },
+        "visible": false
+      },
+      {
+        "node": 715,
+        "par": 714,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kYBTWw"
+        },
+        "visible": false
+      },
+      {
+        "node": 716,
+        "par": 715,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-jryyGq",
+          "data-testid": "desktop-label"
+        },
+        "visible": false
+      },
+      {
+        "node": 717,
+        "par": 716,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "css-hYoMTs"
+        },
+        "visible": true,
+        "size": [
+          49.203125,
+          52
+        ],
+        "label": "Ride"
+      },
+      {
+        "node": 726,
+        "par": 713,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {
+          "class": "css-hGSPxe"
+        },
+        "visible": false
+      },
+      {
+        "node": 727,
+        "par": 726,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-ktrqKr"
+        },
+        "visible": false
+      },
+      {
+        "node": 728,
+        "par": 727,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 729,
+        "par": 728,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "Request a ride",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          91.75,
+          16
+        ],
+        "label": "Request a ride"
+      },
+      {
+        "node": 730,
+        "par": 727,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 731,
+        "par": 730,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "reserve a ride",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          89.640625,
+          16
+        ],
+        "label": "reserve a ride"
+      },
+      {
+        "node": 732,
+        "par": 727,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 733,
+        "par": 732,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "see prices",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          66.21875,
+          16
+        ],
+        "label": "see prices"
+      },
+      {
+        "node": 734,
+        "par": 727,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 735,
+        "par": 734,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "explore ride options",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          127.375,
+          16
+        ],
+        "label": "explore ride options"
+      },
+      {
+        "node": 736,
+        "par": 727,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 737,
+        "par": 736,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "airport rides",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          80.078125,
+          16
+        ],
+        "label": "airport rides"
+      },
+      {
         "node": 739,
         "par": 281,
         "ordinal": 4,
@@ -13439,6 +14111,56 @@
           "class": "css-ivZeHe"
         },
         "visible": false
+      },
+      {
+        "node": 893,
+        "par": 892,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bYqxpw"
+        },
+        "visible": false
+      },
+      {
+        "node": 894,
+        "par": 893,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-gjrQew"
+        },
+        "visible": false
+      },
+      {
+        "node": 895,
+        "par": 894,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "css-jZqiAM"
+        },
+        "visible": true,
+        "size": [
+          14,
+          14
+        ]
+      },
+      {
+        "node": 898,
+        "par": 894,
+        "ordinal": 2,
+        "tag": "button",
+        "attributes": {
+          "class": "css-cSELXz",
+          "aria-label": "Change city"
+        },
+        "visible": true,
+        "size": [
+          88.109375,
+          24
+        ],
+        "label": "Change city"
       },
       {
         "node": 899,
@@ -13606,6 +14328,28 @@
         "visible": false
       },
       {
+        "node": 918,
+        "par": 917,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bDKbOd"
+        },
+        "visible": false
+      },
+      {
+        "node": 919,
+        "par": 918,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
         "node": 921,
         "par": 917,
         "ordinal": 1,
@@ -13647,6 +14391,45 @@
           24
         ],
         "label": "Pickup location needs to be filled in"
+      },
+      {
+        "node": 926,
+        "par": 917,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "css-RvwPE",
+          "data-testid": "clear-button"
+        },
+        "visible": false
+      },
+      {
+        "node": 927,
+        "par": 926,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cmdxYm"
+        },
+        "visible": false
+      },
+      {
+        "node": 928,
+        "par": 927,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "pe-location-fetch css-evRpFR",
+          "role": "button",
+          "aria-label": "Auto-fill my location",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ],
+        "label": "Auto-fill my location"
       },
       {
         "node": 930,
@@ -13696,6 +14479,28 @@
         "visible": false
       },
       {
+        "node": 937,
+        "par": 936,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bDKbOd"
+        },
+        "visible": false
+      },
+      {
+        "node": 938,
+        "par": 937,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
         "node": 940,
         "par": 936,
         "ordinal": 1,
@@ -13732,6 +14537,217 @@
         "size": [
           2,
           24
+        ]
+      },
+      {
+        "node": 947,
+        "par": 909,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cvpIEi css-ebzWAP",
+          "data-testid": "dotcom-ui.data-time-picker-container.default"
+        },
+        "visible": false
+      },
+      {
+        "node": 948,
+        "par": 947,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cYTjpz"
+        },
+        "visible": false
+      },
+      {
+        "node": 951,
+        "par": 948,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-Qbhli"
+        },
+        "visible": false
+      },
+      {
+        "node": 952,
+        "par": 951,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cYTjpz"
+        },
+        "visible": false
+      },
+      {
+        "node": 953,
+        "par": 952,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-einzdw"
+        },
+        "visible": false
+      },
+      {
+        "node": 954,
+        "par": 953,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cMcMrO"
+        },
+        "visible": false
+      },
+      {
+        "node": 955,
+        "par": 954,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "id": "trip-form-date-picker-:R139hial4j4dh:",
+          "class": "css-htDago",
+          "type": "text",
+          "placeholder": "Today",
+          "autocomplete": "on",
+          "aria-label": "Date",
+          "data-testid": "dotcom-ui.date-picker.input"
+        },
+        "visible": true,
+        "size": [
+          177,
+          44
+        ],
+        "label": "Date"
+      },
+      {
+        "node": 958,
+        "par": 951,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fCLXtX"
+        },
+        "visible": false
+      },
+      {
+        "node": 959,
+        "par": 958,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "data-testid": "calendar-filled"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 962,
+        "par": 947,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cYTjpz"
+        },
+        "visible": false
+      },
+      {
+        "node": 965,
+        "par": 962,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-Qbhli"
+        },
+        "visible": false
+      },
+      {
+        "node": 966,
+        "par": 965,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-gpyJyz",
+          "data-testid": "dotcom-ui.time-picker"
+        },
+        "visible": false
+      },
+      {
+        "node": 967,
+        "par": 966,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fwPCyr"
+        },
+        "visible": false
+      },
+      {
+        "node": 972,
+        "par": 967,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-jYsWkC"
+        },
+        "visible": false
+      },
+      {
+        "node": 973,
+        "par": 972,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "css-dLjwOI",
+          "title": "open"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "node": 976,
+        "par": 965,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fCLXtX"
+        },
+        "visible": false
+      },
+      {
+        "node": 977,
+        "par": 976,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "data-testid": "clock-filled"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 980,
+        "par": 908,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "css-hfZbnK",
+          "role": "status"
+        },
+        "visible": true,
+        "size": [
+          1,
+          1
         ]
       },
       {
@@ -13832,6 +14848,96 @@
       ],
       [
         983
+      ],
+      [
+        290
+      ],
+      [
+        293
+      ],
+      [
+        296
+      ],
+      [
+        298
+      ],
+      [
+        300
+      ],
+      [
+        302
+      ],
+      [
+        304
+      ],
+      [
+        306
+      ],
+      [
+        308
+      ],
+      [
+        310
+      ],
+      [
+        611
+      ],
+      [
+        613
+      ],
+      [
+        616
+      ],
+      [
+        712
+      ],
+      [
+        717
+      ],
+      [
+        729
+      ],
+      [
+        731
+      ],
+      [
+        733
+      ],
+      [
+        735
+      ],
+      [
+        737
+      ],
+      [
+        895
+      ],
+      [
+        898
+      ],
+      [
+        919
+      ],
+      [
+        928
+      ],
+      [
+        938
+      ],
+      [
+        955
+      ],
+      [
+        959
+      ],
+      [
+        973
+      ],
+      [
+        977
+      ],
+      [
+        980
       ]
     ]
   },
@@ -13884,7 +14990,11 @@
         "attributes": {
           "class": "mui-1qazpq6"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          1440,
+          70
+        ]
       },
       {
         "node": 91,
@@ -13912,7 +15022,11 @@
         "ordinal": 0,
         "tag": "a",
         "attributes": {},
-        "visible": true
+        "visible": true,
+        "size": [
+          226,
+          30.03125
+        ]
       },
       {
         "node": 100,
@@ -13928,6 +15042,47 @@
           226,
           30.03125
         ]
+      },
+      {
+        "node": 103,
+        "par": 91,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "header__navigation-container u-hidden--sm u-hidden--md js-header-navigation--desktop"
+        },
+        "visible": false
+      },
+      {
+        "node": 104,
+        "par": 103,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "header__navigation-link"
+        },
+        "visible": true,
+        "size": [
+          66.671875,
+          36
+        ],
+        "label": "Services"
+      },
+      {
+        "node": 106,
+        "par": 103,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedSecondary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorSecondary MuiButton-disableElevation TRButtonSecondary-Root TRButton-Root mui-159a0b3",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          180.328125,
+          43
+        ],
+        "label": "Become a Tasker"
       },
       {
         "node": 115,
@@ -13979,6 +15134,48 @@
         "size": [
           482,
           252.46875
+        ]
+      },
+      {
+        "node": 131,
+        "par": 129,
+        "ordinal": 1,
+        "tag": "img",
+        "attributes": {
+          "class": "tr-hero-b__art tr-hero-b__art--tr"
+        },
+        "visible": true,
+        "size": [
+          496,
+          195.328125
+        ]
+      },
+      {
+        "node": 132,
+        "par": 129,
+        "ordinal": 2,
+        "tag": "img",
+        "attributes": {
+          "class": "tr-hero-b__art tr-hero-b__art--bl"
+        },
+        "visible": true,
+        "size": [
+          385,
+          335.234375
+        ]
+      },
+      {
+        "node": 133,
+        "par": 129,
+        "ordinal": 3,
+        "tag": "img",
+        "attributes": {
+          "class": "tr-hero-b__art tr-hero-b__art--br"
+        },
+        "visible": true,
+        "size": [
+          358,
+          369.890625
         ]
       },
       {
@@ -14161,6 +15358,1252 @@
           47.109375
         ],
         "label": "Holiday Decorating"
+      },
+      {
+        "node": 164,
+        "par": 159,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 165,
+        "par": 164,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "tr-hero-b__pill"
+        },
+        "visible": true,
+        "size": [
+          132.71875,
+          47.109375
+        ],
+        "label": "Tree Setup"
+      },
+      {
+        "node": 166,
+        "par": 159,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 167,
+        "par": 166,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "tr-hero-b__pill"
+        },
+        "visible": true,
+        "size": [
+          155.046875,
+          47.109375
+        ],
+        "label": "Gift Wrapping"
+      },
+      {
+        "node": 168,
+        "par": 159,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 169,
+        "par": 168,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "tr-hero-b__pill"
+        },
+        "visible": true,
+        "size": [
+          176.1875,
+          47.109375
+        ],
+        "label": "Running Errands"
+      },
+      {
+        "node": 170,
+        "par": 159,
+        "ordinal": 5,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 171,
+        "par": 170,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "tr-hero-b__pill"
+        },
+        "visible": true,
+        "size": [
+          198.640625,
+          47.109375
+        ],
+        "label": "Furniture Assembly"
+      },
+      {
+        "node": 172,
+        "par": 159,
+        "ordinal": 6,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 173,
+        "par": 172,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "tr-hero-b__pill"
+        },
+        "visible": true,
+        "size": [
+          109.671875,
+          47.109375
+        ],
+        "label": "Storage"
+      },
+      {
+        "node": 174,
+        "par": 159,
+        "ordinal": 7,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 175,
+        "par": 174,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "tr-hero-b__pill"
+        },
+        "visible": true,
+        "size": [
+          161.90625,
+          47.109375
+        ],
+        "label": "Snow Removal"
+      },
+      {
+        "node": 180,
+        "par": 116,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiContainer-root MuiContainer-maxWidthLg mui-l1rzt7"
+        },
+        "visible": false
+      },
+      {
+        "node": 181,
+        "par": 180,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-9n8416"
+        },
+        "visible": false
+      },
+      {
+        "node": 182,
+        "par": 181,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1j8q7ww",
+          "data-testid": "categories-icon-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 183,
+        "par": 182,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "selected mui-13cj24"
+        },
+        "visible": true,
+        "size": [
+          144,
+          101
+        ],
+        "label": "Assembly"
+      },
+      {
+        "node": 184,
+        "par": 183,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-7o2r7f"
+        },
+        "visible": false
+      },
+      {
+        "node": 187,
+        "par": 184,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 195,
+        "par": 182,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "unselected mui-13cj24"
+        },
+        "visible": true,
+        "size": [
+          144,
+          101
+        ],
+        "label": "Mounting"
+      },
+      {
+        "node": 196,
+        "par": 195,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-7o2r7f"
+        },
+        "visible": false
+      },
+      {
+        "node": 199,
+        "par": 196,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 211,
+        "par": 182,
+        "ordinal": 2,
+        "tag": "button",
+        "attributes": {
+          "class": "unselected mui-13cj24"
+        },
+        "visible": true,
+        "size": [
+          144,
+          101
+        ],
+        "label": "Moving"
+      },
+      {
+        "node": 212,
+        "par": 211,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-7o2r7f"
+        },
+        "visible": false
+      },
+      {
+        "node": 215,
+        "par": 212,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 225,
+        "par": 182,
+        "ordinal": 3,
+        "tag": "button",
+        "attributes": {
+          "class": "unselected mui-13cj24"
+        },
+        "visible": true,
+        "size": [
+          144,
+          101
+        ],
+        "label": "Cleaning"
+      },
+      {
+        "node": 226,
+        "par": 225,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-7o2r7f"
+        },
+        "visible": false
+      },
+      {
+        "node": 229,
+        "par": 226,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 234,
+        "par": 182,
+        "ordinal": 4,
+        "tag": "button",
+        "attributes": {
+          "class": "unselected mui-13cj24"
+        },
+        "visible": true,
+        "size": [
+          144,
+          101
+        ],
+        "label": "Outdoor Help"
+      },
+      {
+        "node": 235,
+        "par": 234,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-7o2r7f"
+        },
+        "visible": false
+      },
+      {
+        "node": 238,
+        "par": 235,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 248,
+        "par": 182,
+        "ordinal": 5,
+        "tag": "button",
+        "attributes": {
+          "class": "unselected mui-13cj24"
+        },
+        "visible": true,
+        "size": [
+          144,
+          101
+        ],
+        "label": "Home Repairs"
+      },
+      {
+        "node": 249,
+        "par": 248,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-7o2r7f"
+        },
+        "visible": false
+      },
+      {
+        "node": 252,
+        "par": 249,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 260,
+        "par": 182,
+        "ordinal": 6,
+        "tag": "button",
+        "attributes": {
+          "class": "unselected mui-13cj24"
+        },
+        "visible": true,
+        "size": [
+          144,
+          101
+        ],
+        "label": "Painting"
+      },
+      {
+        "node": 261,
+        "par": 260,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-7o2r7f"
+        },
+        "visible": false
+      },
+      {
+        "node": 264,
+        "par": 261,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 273,
+        "par": 182,
+        "ordinal": 7,
+        "tag": "button",
+        "attributes": {
+          "class": "unselected mui-13cj24"
+        },
+        "visible": true,
+        "size": [
+          144,
+          101
+        ],
+        "label": "Trending"
+      },
+      {
+        "node": 274,
+        "par": 273,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-7o2r7f"
+        },
+        "visible": false
+      },
+      {
+        "node": 277,
+        "par": 274,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 384,
+        "par": 180,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row MuiGrid-spacing-md-3 MuiGrid-spacing-xs-2 mui-lcxevf",
+          "data-testid": "category-button-row"
+        },
+        "visible": false
+      },
+      {
+        "node": 385,
+        "par": 384,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"
+        },
+        "visible": false
+      },
+      {
+        "node": 386,
+        "par": 385,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-9n8416"
+        },
+        "visible": false
+      },
+      {
+        "node": 387,
+        "par": 386,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          261.984375,
+          43
+        ],
+        "label": "General Furniture Assembly"
+      },
+      {
+        "node": 390,
+        "par": 384,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"
+        },
+        "visible": false
+      },
+      {
+        "node": 391,
+        "par": 390,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-9n8416"
+        },
+        "visible": false
+      },
+      {
+        "node": 392,
+        "par": 391,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          166.171875,
+          43
+        ],
+        "label": "IKEA Assembly"
+      },
+      {
+        "node": 395,
+        "par": 384,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"
+        },
+        "visible": false
+      },
+      {
+        "node": 396,
+        "par": 395,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-9n8416"
+        },
+        "visible": false
+      },
+      {
+        "node": 397,
+        "par": 396,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          161.578125,
+          43
+        ],
+        "label": "Crib Assembly"
+      },
+      {
+        "node": 400,
+        "par": 384,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"
+        },
+        "visible": false
+      },
+      {
+        "node": 401,
+        "par": 400,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-9n8416"
+        },
+        "visible": false
+      },
+      {
+        "node": 402,
+        "par": 401,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          206.171875,
+          43
+        ],
+        "label": "Bookshelf Assembly"
+      },
+      {
+        "node": 405,
+        "par": 384,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"
+        },
+        "visible": false
+      },
+      {
+        "node": 406,
+        "par": 405,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-9n8416"
+        },
+        "visible": false
+      },
+      {
+        "node": 407,
+        "par": 406,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          168.09375,
+          43
+        ],
+        "label": "Desk Assembly"
+      },
+      {
+        "node": 410,
+        "par": 384,
+        "ordinal": 5,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"
+        },
+        "visible": false
+      },
+      {
+        "node": 411,
+        "par": 410,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-9n8416"
+        },
+        "visible": false
+      },
+      {
+        "node": 412,
+        "par": 411,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          262.71875,
+          43
+        ],
+        "label": "Patio Furniture Disassembly"
+      },
+      {
+        "node": 415,
+        "par": 116,
+        "ordinal": 5,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1k0avvz"
+        },
+        "visible": false
+      },
+      {
+        "node": 416,
+        "par": 415,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiContainer-root MuiContainer-maxWidthLg MuiContainer-disableGutters mui-uedlbd",
+          "data-testid": "category-copy-and-photo-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 417,
+        "par": 416,
+        "ordinal": 0,
+        "tag": "section",
+        "attributes": {
+          "class": "mui-oqs8pe"
+        },
+        "visible": false
+      },
+      {
+        "node": 430,
+        "par": 417,
+        "ordinal": 1,
+        "tag": "section",
+        "attributes": {
+          "class": "mui-1galalz"
+        },
+        "visible": false
+      },
+      {
+        "node": 431,
+        "par": 430,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "alt": "Image of a Tasker assembling furniture"
+        },
+        "visible": true,
+        "size": [
+          950,
+          491
+        ]
+      },
+      {
+        "node": 470,
+        "par": 116,
+        "ordinal": 8,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiContainer-root MuiContainer-maxWidthLg mui-1xhhtv6",
+          "data-testid": "popular-projects-section"
+        },
+        "visible": false
+      },
+      {
+        "node": 471,
+        "par": 470,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "class": "MuiTypography-root MuiTypography-h2 TRTypography-Root mui-18ka8ct"
+        },
+        "visible": true,
+        "size": [
+          1152,
+          42
+        ]
+      },
+      {
+        "node": 472,
+        "par": 470,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1p5618s"
+        },
+        "visible": false
+      },
+      {
+        "node": 473,
+        "par": 472,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-owqlqu"
+        },
+        "visible": false
+      },
+      {
+        "node": 474,
+        "par": 473,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-1e4lft6"
+        },
+        "visible": true,
+        "size": [
+          248,
+          248.75
+        ]
+      },
+      {
+        "node": 475,
+        "par": 474,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1mf8085"
+        },
+        "visible": false
+      },
+      {
+        "node": 476,
+        "par": 475,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-my12qz"
+        },
+        "visible": false
+      },
+      {
+        "node": 477,
+        "par": 476,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "node": 481,
+        "par": 472,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-owqlqu"
+        },
+        "visible": false
+      },
+      {
+        "node": 482,
+        "par": 481,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-1e4lft6"
+        },
+        "visible": true,
+        "size": [
+          248,
+          248.75
+        ]
+      },
+      {
+        "node": 483,
+        "par": 482,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1mf8085"
+        },
+        "visible": false
+      },
+      {
+        "node": 484,
+        "par": 483,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-my12qz"
+        },
+        "visible": false
+      },
+      {
+        "node": 485,
+        "par": 484,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "node": 489,
+        "par": 472,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-owqlqu"
+        },
+        "visible": false
+      },
+      {
+        "node": 490,
+        "par": 489,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-1e4lft6"
+        },
+        "visible": true,
+        "size": [
+          248,
+          248.75
+        ]
+      },
+      {
+        "node": 491,
+        "par": 490,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1mf8085"
+        },
+        "visible": false
+      },
+      {
+        "node": 492,
+        "par": 491,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-my12qz"
+        },
+        "visible": false
+      },
+      {
+        "node": 493,
+        "par": 492,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "node": 497,
+        "par": 472,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-owqlqu"
+        },
+        "visible": false
+      },
+      {
+        "node": 498,
+        "par": 497,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-1e4lft6"
+        },
+        "visible": true,
+        "size": [
+          248,
+          248.75
+        ]
+      },
+      {
+        "node": 499,
+        "par": 498,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1mf8085"
+        },
+        "visible": false
+      },
+      {
+        "node": 500,
+        "par": 499,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-my12qz"
+        },
+        "visible": false
+      },
+      {
+        "node": 501,
+        "par": 500,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "node": 505,
+        "par": 472,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-gw3aq2"
+        },
+        "visible": false
+      },
+      {
+        "node": 506,
+        "par": 505,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-1e4lft6"
+        },
+        "visible": true,
+        "size": [
+          248,
+          248.75
+        ]
+      },
+      {
+        "node": 507,
+        "par": 506,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1mf8085"
+        },
+        "visible": false
+      },
+      {
+        "node": 508,
+        "par": 507,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-my12qz"
+        },
+        "visible": false
+      },
+      {
+        "node": 509,
+        "par": 508,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "node": 513,
+        "par": 472,
+        "ordinal": 5,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-gw3aq2"
+        },
+        "visible": false
+      },
+      {
+        "node": 514,
+        "par": 513,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-1e4lft6"
+        },
+        "visible": true,
+        "size": [
+          248,
+          248.75
+        ]
+      },
+      {
+        "node": 515,
+        "par": 514,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1mf8085"
+        },
+        "visible": false
+      },
+      {
+        "node": 516,
+        "par": 515,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-my12qz"
+        },
+        "visible": false
+      },
+      {
+        "node": 517,
+        "par": 516,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "node": 521,
+        "par": 472,
+        "ordinal": 6,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-gw3aq2"
+        },
+        "visible": false
+      },
+      {
+        "node": 522,
+        "par": 521,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-1e4lft6"
+        },
+        "visible": true,
+        "size": [
+          248,
+          248.75
+        ]
+      },
+      {
+        "node": 523,
+        "par": 522,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1mf8085"
+        },
+        "visible": false
+      },
+      {
+        "node": 524,
+        "par": 523,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-my12qz"
+        },
+        "visible": false
+      },
+      {
+        "node": 525,
+        "par": 524,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "node": 529,
+        "par": 472,
+        "ordinal": 7,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-gw3aq2"
+        },
+        "visible": false
+      },
+      {
+        "node": 530,
+        "par": 529,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-1e4lft6"
+        },
+        "visible": true,
+        "size": [
+          248,
+          248.75
+        ]
+      },
+      {
+        "node": 531,
+        "par": 530,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1mf8085"
+        },
+        "visible": false
+      },
+      {
+        "node": 532,
+        "par": 531,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-my12qz"
+        },
+        "visible": false
+      },
+      {
+        "node": 533,
+        "par": 532,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          240,
+          163
+        ]
       }
     ],
     "observed": [
@@ -14194,6 +16637,165 @@
       ],
       [
         100
+      ],
+      [
+        90
+      ],
+      [
+        93
+      ],
+      [
+        104
+      ],
+      [
+        106
+      ],
+      [
+        131
+      ],
+      [
+        132
+      ],
+      [
+        133
+      ],
+      [
+        165
+      ],
+      [
+        167
+      ],
+      [
+        169
+      ],
+      [
+        171
+      ],
+      [
+        173
+      ],
+      [
+        175
+      ],
+      [
+        183
+      ],
+      [
+        187
+      ],
+      [
+        195
+      ],
+      [
+        199
+      ],
+      [
+        211
+      ],
+      [
+        215
+      ],
+      [
+        225
+      ],
+      [
+        229
+      ],
+      [
+        234
+      ],
+      [
+        238
+      ],
+      [
+        248
+      ],
+      [
+        252
+      ],
+      [
+        260
+      ],
+      [
+        264
+      ],
+      [
+        273
+      ],
+      [
+        277
+      ],
+      [
+        387
+      ],
+      [
+        392
+      ],
+      [
+        397
+      ],
+      [
+        402
+      ],
+      [
+        407
+      ],
+      [
+        412
+      ],
+      [
+        431
+      ],
+      [
+        471
+      ],
+      [
+        474
+      ],
+      [
+        477
+      ],
+      [
+        482
+      ],
+      [
+        485
+      ],
+      [
+        490
+      ],
+      [
+        493
+      ],
+      [
+        498
+      ],
+      [
+        501
+      ],
+      [
+        506
+      ],
+      [
+        509
+      ],
+      [
+        514
+      ],
+      [
+        517
+      ],
+      [
+        522
+      ],
+      [
+        525
+      ],
+      [
+        530
+      ],
+      [
+        533
       ]
     ]
   },

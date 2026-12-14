@@ -4690,6 +4690,536 @@
           444,
           24
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "primary navigation",
+        "selector": "nav.css-zFBBL[role=navigation]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 290,
+        "tag": "nav",
+        "attrs": {
+          "class": "css-zFBBL",
+          "role": "navigation"
+        },
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "Uber homepage",
+        "selector": "nav.css-zFBBL > div.css-jpTJNR > div.css-hWkSKL > a.css-bLZDAV[data-testid=wcb3-navigation-logo]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 293,
+        "tag": "a",
+        "attrs": {
+          "class": "css-bLZDAV",
+          "aria-label": "Uber homepage",
+          "data-testid": "wcb3-navigation-logo"
+        },
+        "size": [
+          50.765625,
+          40
+        ],
+        "label": "Uber homepage"
+      },
+      {
+        "stage": "home",
+        "slot": "Ride — Request a ride",
+        "selector": "nav.css-zFBBL ul.css-ceakVg > li.css-iJiqqk:nth-child(1) > a.css-MDldu",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 296,
+        "tag": "a",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "Ride — Request a ride"
+        },
+        "size": [
+          53.03125,
+          36
+        ],
+        "label": "Ride — Request a ride"
+      },
+      {
+        "stage": "home",
+        "slot": "Earn",
+        "selector": "nav.css-zFBBL ul.css-ceakVg > li.css-iJiqqk:nth-child(2) > a.css-MDldu",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 298,
+        "tag": "a",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "      Earn "
+        },
+        "size": [
+          54.3125,
+          36
+        ],
+        "label": "      Earn "
+      },
+      {
+        "stage": "home",
+        "slot": "Travel",
+        "selector": "nav.css-zFBBL ul.css-ceakVg > li.css-iJiqqk:nth-child(3) > a.css-MDldu",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 300,
+        "tag": "a",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "Travel"
+        },
+        "size": [
+          63.671875,
+          36
+        ],
+        "label": "Travel"
+      },
+      {
+        "stage": "home",
+        "slot": "Hotels on Uber",
+        "selector": "nav.css-zFBBL ul.css-ceakVg > li.css-iJiqqk:nth-child(4) > a.css-MDldu",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 302,
+        "tag": "a",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "Hotels on Uber"
+        },
+        "size": [
+          66.1875,
+          36
+        ],
+        "label": "Hotels on Uber"
+      },
+      {
+        "stage": "home",
+        "slot": "Business",
+        "selector": "nav.css-zFBBL ul.css-ceakVg > li.css-iJiqqk:nth-child(5) > a.css-MDldu",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 304,
+        "tag": "a",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "Business"
+        },
+        "size": [
+          82.96875,
+          36
+        ],
+        "label": "Business"
+      },
+      {
+        "stage": "home",
+        "slot": "Uber Eats",
+        "selector": "nav.css-zFBBL ul.css-ceakVg > li.css-iJiqqk:nth-child(6) > a.css-MDldu",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 306,
+        "tag": "a",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "Uber Eats"
+        },
+        "size": [
+          87.703125,
+          36
+        ],
+        "label": "Uber Eats"
+      },
+      {
+        "stage": "home",
+        "slot": "About",
+        "selector": "nav.css-zFBBL ul.css-ceakVg > li.css-iJiqqk:nth-child(7) > button.css-MDldu",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 308,
+        "tag": "button",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "About",
+          "aria-expanded": "false",
+          "aria-haspopup": "menu"
+        },
+        "size": [
+          90.453125,
+          38
+        ],
+        "label": "About"
+      },
+      {
+        "stage": "home",
+        "slot": "about menu icon",
+        "selector": "nav.css-zFBBL button[aria-label=About] .css-cDENyl > svg",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 310,
+        "tag": "svg",
+        "attrs": {},
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "EN - Change language",
+        "selector": "nav.css-zFBBL ul.css-eOLFUs > li.css-iJiqqk > button.css-MDldu",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 611,
+        "tag": "button",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "EN - Change language",
+          "aria-expanded": "false",
+          "aria-haspopup": "menu"
+        },
+        "size": [
+          66.96875,
+          36
+        ],
+        "label": "EN - Change language"
+      },
+      {
+        "stage": "home",
+        "slot": "language icon",
+        "selector": "nav.css-zFBBL .css-hdjfHk > svg",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 613,
+        "tag": "svg",
+        "attrs": {},
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "Help",
+        "selector": "nav.css-zFBBL ul.css-eOLFUs > li.css-iJiqqk > a.css-MDldu[aria-label=Help]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 616,
+        "tag": "a",
+        "attrs": {
+          "class": "css-MDldu",
+          "aria-label": "Help"
+        },
+        "size": [
+          54.296875,
+          36
+        ],
+        "label": "Help"
+      },
+      {
+        "stage": "home",
+        "slot": "ride navigation",
+        "selector": "nav.css-cavnMF[role=navigation]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 712,
+        "tag": "nav",
+        "attrs": {
+          "class": "css-cavnMF",
+          "role": "navigation"
+        },
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "ride menu",
+        "selector": "nav.css-cavnMF > div.css-cbKgus > ul.css-dqHqAB > li.css-kYBTWw > div.css-jryyGq > button.css-hYoMTs",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 717,
+        "tag": "button",
+        "attrs": {
+          "class": "css-hYoMTs"
+        },
+        "size": [
+          49.203125,
+          52
+        ],
+        "label": "Ride"
+      },
+      {
+        "stage": "home",
+        "slot": "ride section · Request a ride",
+        "selector": "nav.css-cavnMF ul.css-hGSPxe > div.css-ktrqKr > li.css-kNNscN:nth-child(1) > a.css-hHgtjY[data-testid=sub-navigation-link]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 729,
+        "tag": "a",
+        "attrs": {
+          "class": "css-hHgtjY",
+          "aria-label": "Request a ride",
+          "data-testid": "sub-navigation-link"
+        },
+        "size": [
+          91.75,
+          16
+        ],
+        "label": "Request a ride"
+      },
+      {
+        "stage": "home",
+        "slot": "ride section · reserve a ride",
+        "selector": "nav.css-cavnMF ul.css-hGSPxe > div.css-ktrqKr > li.css-kNNscN:nth-child(2) > a.css-hHgtjY[data-testid=sub-navigation-link]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 731,
+        "tag": "a",
+        "attrs": {
+          "class": "css-hHgtjY",
+          "aria-label": "reserve a ride",
+          "data-testid": "sub-navigation-link"
+        },
+        "size": [
+          89.640625,
+          16
+        ],
+        "label": "reserve a ride"
+      },
+      {
+        "stage": "home",
+        "slot": "ride section · see prices",
+        "selector": "nav.css-cavnMF ul.css-hGSPxe > div.css-ktrqKr > li.css-kNNscN:nth-child(3) > a.css-hHgtjY[data-testid=sub-navigation-link]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 733,
+        "tag": "a",
+        "attrs": {
+          "class": "css-hHgtjY",
+          "aria-label": "see prices",
+          "data-testid": "sub-navigation-link"
+        },
+        "size": [
+          66.21875,
+          16
+        ],
+        "label": "see prices"
+      },
+      {
+        "stage": "home",
+        "slot": "ride section · explore ride options",
+        "selector": "nav.css-cavnMF ul.css-hGSPxe > div.css-ktrqKr > li.css-kNNscN:nth-child(4) > a.css-hHgtjY[data-testid=sub-navigation-link]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 735,
+        "tag": "a",
+        "attrs": {
+          "class": "css-hHgtjY",
+          "aria-label": "explore ride options",
+          "data-testid": "sub-navigation-link"
+        },
+        "size": [
+          127.375,
+          16
+        ],
+        "label": "explore ride options"
+      },
+      {
+        "stage": "home",
+        "slot": "ride section · airport rides",
+        "selector": "nav.css-cavnMF ul.css-hGSPxe > div.css-ktrqKr > li.css-kNNscN:nth-child(5) > a.css-hHgtjY[data-testid=sub-navigation-link]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 737,
+        "tag": "a",
+        "attrs": {
+          "class": "css-hHgtjY",
+          "aria-label": "airport rides",
+          "data-testid": "sub-navigation-link"
+        },
+        "size": [
+          80.078125,
+          16
+        ],
+        "label": "airport rides"
+      },
+      {
+        "stage": "home",
+        "slot": "city icon",
+        "selector": ".css-gjrQew > svg.css-jZqiAM",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 895,
+        "tag": "svg",
+        "attrs": {
+          "class": "css-jZqiAM"
+        },
+        "size": [
+          14,
+          14
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "Change city",
+        "selector": ".css-gjrQew > button.css-cSELXz",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 898,
+        "tag": "button",
+        "attrs": {
+          "class": "css-cSELXz",
+          "aria-label": "Change city"
+        },
+        "size": [
+          88.109375,
+          24
+        ],
+        "label": "Change city"
+      },
+      {
+        "stage": "home",
+        "slot": "pickup icon",
+        "selector": "div[data-testid=child-content-desktop] div[data-testid=\"cro-map-hero.ride.form-and-cta-container\"] [data-testid=pudo-select-v2]:has(input#rv-pudo-select-pickup) > .css-ShtPf > .css-bDKbOd > svg",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 919,
+        "tag": "svg",
+        "attrs": {},
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "Auto-fill my location",
+        "selector": "div[data-testid=child-content-desktop] div[data-testid=\"cro-map-hero.ride.form-and-cta-container\"] .css-cmdxYm > svg.pe-location-fetch[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 928,
+        "tag": "svg",
+        "attrs": {
+          "class": "pe-location-fetch css-evRpFR",
+          "role": "button",
+          "aria-label": "Auto-fill my location",
+          "tabindex": "0"
+        },
+        "size": [
+          24,
+          24
+        ],
+        "label": "Auto-fill my location"
+      },
+      {
+        "stage": "home",
+        "slot": "dropoff icon",
+        "selector": "div[data-testid=child-content-desktop] div[data-testid=\"cro-map-hero.ride.form-and-cta-container\"] [data-testid=pudo-select-v2]:has(input#rv-pudo-select-drop0) > .css-ShtPf > .css-bDKbOd > svg",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 938,
+        "tag": "svg",
+        "attrs": {},
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "reservation date",
+        "selector": "div[data-testid=child-content-desktop] div[data-testid=\"cro-map-hero.ride.form-and-cta-container\"] [data-testid=\"dotcom-ui.data-time-picker-container.default\"] .css-Qbhli > .css-cYTjpz .css-cMcMrO > input.css-htDago[data-testid=\"dotcom-ui.date-picker.input\"]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 955,
+        "tag": "input",
+        "attrs": {
+          "id": "trip-form-date-picker-:R139hial4j4dh:",
+          "class": "css-htDago",
+          "type": "text",
+          "placeholder": "Today",
+          "autocomplete": "on",
+          "aria-label": "Date",
+          "data-testid": "dotcom-ui.date-picker.input"
+        },
+        "size": [
+          177,
+          44
+        ],
+        "label": "Date"
+      },
+      {
+        "stage": "home",
+        "slot": "calendar icon",
+        "selector": "div[data-testid=child-content-desktop] div[data-testid=\"cro-map-hero.ride.form-and-cta-container\"] [data-testid=\"dotcom-ui.data-time-picker-container.default\"] .css-fCLXtX > svg[data-testid=calendar-filled]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 959,
+        "tag": "svg",
+        "attrs": {
+          "data-testid": "calendar-filled"
+        },
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "times menu",
+        "selector": "div[data-testid=child-content-desktop] div[data-testid=\"cro-map-hero.ride.form-and-cta-container\"] [data-testid=\"dotcom-ui.data-time-picker-container.default\"] [data-testid=\"dotcom-ui.time-picker\"] .css-jYsWkC > svg.css-dLjwOI",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 973,
+        "tag": "svg",
+        "attrs": {
+          "class": "css-dLjwOI",
+          "title": "open"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "clock icon",
+        "selector": "div[data-testid=child-content-desktop] div[data-testid=\"cro-map-hero.ride.form-and-cta-container\"] [data-testid=\"dotcom-ui.data-time-picker-container.default\"] .css-fCLXtX > svg[data-testid=clock-filled]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 977,
+        "tag": "svg",
+        "attrs": {
+          "data-testid": "clock-filled"
+        },
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "status",
+        "selector": "div[data-testid=child-content-desktop] div[data-testid=\"cro-map-hero.ride.form-and-cta-container\"] > span.css-hfZbnK[role=status]",
+        "source": "Anonymous Chrome",
+        "capture": "home-uber",
+        "node": 980,
+        "tag": "span",
+        "attrs": {
+          "class": "css-hfZbnK",
+          "role": "status"
+        },
+        "size": [
+          1,
+          1
+        ]
       }
     ],
     "taskrabbit": [
@@ -4804,6 +5334,856 @@
         "size": [
           226,
           30.03125
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "header",
+        "selector": "header.mui-1qazpq6",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 90,
+        "tag": "header",
+        "size": [
+          1440,
+          70
+        ],
+        "attrs": {
+          "class": "mui-1qazpq6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "home link",
+        "selector": "header.mui-1qazpq6 .MuiStack-root.mui-2ct2ru > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 93,
+        "tag": "a",
+        "size": [
+          226,
+          30.03125
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "services",
+        "selector": "header.mui-1qazpq6 .header__navigation-container > a.header__navigation-link:first-child",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 104,
+        "tag": "a",
+        "size": [
+          66.671875,
+          36
+        ],
+        "attrs": {
+          "class": "header__navigation-link"
+        },
+        "label": "Services"
+      },
+      {
+        "stage": "home",
+        "slot": "tasker information",
+        "selector": "header.mui-1qazpq6 .header__navigation-container > a.TRButtonSecondary-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 106,
+        "tag": "a",
+        "size": [
+          180.328125,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedSecondary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorSecondary MuiButton-disableElevation TRButtonSecondary-Root TRButton-Root mui-159a0b3",
+          "tabindex": "0"
+        },
+        "label": "Become a Tasker"
+      },
+      {
+        "stage": "home",
+        "slot": "seasonal artwork 131",
+        "selector": ".tr-hero-b__clip > img.tr-hero-b__art--tr",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 131,
+        "tag": "img",
+        "size": [
+          496,
+          195.328125
+        ],
+        "attrs": {
+          "class": "tr-hero-b__art tr-hero-b__art--tr"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "seasonal artwork 132",
+        "selector": ".tr-hero-b__clip > img.tr-hero-b__art--bl",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 132,
+        "tag": "img",
+        "size": [
+          385,
+          335.234375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__art tr-hero-b__art--bl"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "seasonal artwork 133",
+        "selector": ".tr-hero-b__clip > img.tr-hero-b__art--br",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 133,
+        "tag": "img",
+        "size": [
+          358,
+          369.890625
+        ],
+        "attrs": {
+          "class": "tr-hero-b__art tr-hero-b__art--br"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 3",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(3) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 165,
+        "tag": "a",
+        "size": [
+          132.71875,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Tree Setup"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 4",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(4) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 167,
+        "tag": "a",
+        "size": [
+          155.046875,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Gift Wrapping"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 5",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(5) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 169,
+        "tag": "a",
+        "size": [
+          176.1875,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Running Errands"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 6",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(6) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 171,
+        "tag": "a",
+        "size": [
+          198.640625,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Furniture Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 7",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(7) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 173,
+        "tag": "a",
+        "size": [
+          109.671875,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Storage"
+      },
+      {
+        "stage": "home",
+        "slot": "holiday task 8",
+        "selector": "ul.tr-hero-b__pills > li:nth-child(8) > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 175,
+        "tag": "a",
+        "size": [
+          161.90625,
+          47.109375
+        ],
+        "attrs": {
+          "class": "tr-hero-b__pill"
+        },
+        "label": "Snow Removal"
+      },
+      {
+        "stage": "home",
+        "slot": "category 1",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 183,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "selected mui-13cj24"
+        },
+        "label": "Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 1",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(1) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 187,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 2",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 195,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Mounting"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 2",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(2) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 199,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 3",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(3)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 211,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Moving"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 3",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(3) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 215,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 4",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(4)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 225,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Cleaning"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 4",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(4) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 229,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 5",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(5)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 234,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Outdoor Help"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 5",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(5) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 238,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 6",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(6)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 248,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Home Repairs"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 6",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(6) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 252,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 7",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(7)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 260,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Painting"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 7",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(7) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 264,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "category 8",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(8)",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 273,
+        "tag": "button",
+        "size": [
+          144,
+          101
+        ],
+        "attrs": {
+          "class": "unselected mui-13cj24"
+        },
+        "label": "Trending"
+      },
+      {
+        "stage": "home",
+        "slot": "category pictogram 8",
+        "selector": "[data-testid=\"categories-icon-container\"] > button:nth-child(8) > div > svg.categoryFamilyElementChild",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 277,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "categoryFamilyElementChild mui-noyy90 TRIconBase-Root"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 1",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(1) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 387,
+        "tag": "a",
+        "size": [
+          261.984375,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "General Furniture Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 2",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(2) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 392,
+        "tag": "a",
+        "size": [
+          166.171875,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "IKEA Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 3",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(3) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 397,
+        "tag": "a",
+        "size": [
+          161.578125,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "Crib Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 4",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(4) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 402,
+        "tag": "a",
+        "size": [
+          206.171875,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "Bookshelf Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 5",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(5) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 407,
+        "tag": "a",
+        "size": [
+          168.09375,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "Desk Assembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly option 6",
+        "selector": "[data-testid=\"category-button-row\"] > div:nth-child(6) > .mui-9n8416 > a.TRButtonChoice-Root",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 412,
+        "tag": "a",
+        "size": [
+          262.71875,
+          43
+        ],
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5",
+          "tabindex": "0"
+        },
+        "label": "Patio Furniture Disassembly"
+      },
+      {
+        "stage": "home",
+        "slot": "assembly illustration",
+        "selector": "[data-testid=\"category-copy-and-photo-container\"] .mui-1galalz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 431,
+        "tag": "img",
+        "size": [
+          950,
+          491
+        ],
+        "attrs": {
+          "alt": "Image of a Tasker assembling furniture"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project heading",
+        "selector": "[data-testid=\"popular-projects-section\"] > h2",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 471,
+        "tag": "h2",
+        "size": [
+          1152,
+          42
+        ],
+        "attrs": {
+          "class": "MuiTypography-root MuiTypography-h2 TRTypography-Root mui-18ka8ct"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project link 1",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(1) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 474,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 1",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(1) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 477,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 2",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(2) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 482,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 2",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(2) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 485,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 3",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(3) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 490,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 3",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(3) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 493,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 4",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(4) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 498,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 4",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(4) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 501,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 5",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(5) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 506,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 5",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(5) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 509,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 6",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(6) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 514,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 6",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(6) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 517,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 7",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(7) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 522,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 7",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(7) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 525,
+        "tag": "img",
+        "size": [
+          240,
+          163
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "project link 8",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(8) > a",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 530,
+        "tag": "a",
+        "size": [
+          248,
+          248.75
+        ],
+        "attrs": {
+          "class": "mui-1e4lft6"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "project image 8",
+        "selector": "[data-testid=\"popular-projects-section\"] > ul > li:nth-child(8) > a .mui-my12qz img",
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 533,
+        "tag": "img",
+        "size": [
+          240,
+          163
         ]
       }
     ],
