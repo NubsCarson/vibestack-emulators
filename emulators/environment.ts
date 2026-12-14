@@ -33,6 +33,10 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   fcm:{ GOOGLE_OAUTH_TOKEN_URL:"/token" },
   daily:{ DAILY_API_URL:"/v1" },
   "google-dns":{ DOH_RESOLVE_URL:"/resolve" },
+  lob:{ LOB_API_URL:"/v1" },
+  "tiktok-ads":{ TIKTOK_BUSINESS_API_URL:"/open_api/v1.3" },
+  "reddit-ads":{ REDDIT_ADS_API_URL:"/api/v3" },
+  "x-ads":{ X_ADS_API_URL:"/12" },
   jev:{
     CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",
     CLOUDFLARE_AI_BASE_URL:"/client/v4"
