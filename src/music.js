@@ -60,10 +60,13 @@ function musicPlayer(root) {
   const clock = player.querySelector("[data-clock]")
   const track = player.dataset.track
   const cache = "preview:"+location.pathname+location.search
+  const [minutes,seconds] = seek.dataset.length.split(":").map(Number)
+  const length = minutes*60+seconds
   function position(value) {
     seek.value = String(value)
-    clock.textContent = "0:0"+Math.floor(value)
-    seek.setAttribute("aria-valuetext",clock.textContent+" of 0:08")
+    const elapsed = Math.floor(value/Number(seek.max)*length)
+    clock.textContent = Math.floor(elapsed/60)+":"+String(elapsed%60).padStart(2,"0")
+    seek.setAttribute("aria-valuetext",clock.textContent+" of "+seek.dataset.length)
   }
   let resume = 0
   try {

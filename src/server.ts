@@ -110,7 +110,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
           return path === "/api/references" ? send(res,200,references(available(),selected)) :
             send(res,200,referencePage(run,available(),selected),"text/html")
         }
-        if (path === "/guide") return send(res, 200, guide(run,available(),id => runs.read(id + ":" + run)), "text/html")
+        if (path === "/guide") return send(res, 200, guide(run,base,available(),id => runs.read(id + ":" + run)), "text/html")
         if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
         if (path === "/api/emulators") return send(res, 200, serviceCatalog)
         if (path === "/api/upstream") return send(res, 200, upstream)

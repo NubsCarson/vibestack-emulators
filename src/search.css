@@ -45,12 +45,9 @@ form[hidden] { display:none; }
 .google .workspace section>h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .google .workspace .count { margin:0 0 20px; font:14px Arial,sans-serif; }
 .google .byline { gap:12px; margin-bottom:6px; color:#202124; font:400 14px/20px Arial,sans-serif; }
-.google .byline .favicon { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:50%; border:1px solid #dadce0; color:white; background:var(--cat-knowledge); font:700 13px/1 Arial,sans-serif; }
-.google .favicon[data-tone="1"] { background:var(--cat-social); }
-.google .favicon[data-tone="2"] { background:var(--cat-services); }
-.google .favicon[data-tone="3"] { background:var(--cat-marketplace); }
-.google .favicon[data-tone="4"] { background:var(--cat-media); }
-.google .favicon[data-tone="5"] { background:var(--cat-productivity); }
+.google .byline .favicon { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:50%; border:1px solid #dadce0; color:white; background:#1a73e8; font:700 13px/1 Arial,sans-serif; }
+.google .favicon[data-tone="1"] { background:#188038; }
+.google .favicon[data-tone="2"] { background:#c5221f; }
 .google .byline .source { display:grid; line-height:18px; }
 .google .byline cite { font-style:normal; font-size:12px; color:#4d5156; }
 .google .detail { max-width:650px; }

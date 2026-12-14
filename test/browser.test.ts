@@ -10,6 +10,8 @@ import { startTwins } from "../src/server.ts"
 
 type Observation = { id: string, observed: string[], searchControl?: string }
 const observations: { sites: Observation[] } = JSON.parse(readFileSync(new URL("../research/public-surfaces.json", import.meta.url), "utf8"))
+const bindings = new Map(readFileSync(new URL("../src/buttons.html", import.meta.url), "utf8").trim().split(/\r?\n/)
+  .map(markup => [/data-quint="([^"]+)"/.exec(markup)![1], /data-story='([^']+)'/.exec(markup)![1]]))
 
 let browser: Browser
 let server: Awaited<ReturnType<typeof startTwins>>
@@ -83,11 +85,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       await page.locator(`[name="${name}"]:not([type=hidden])`).fill(value)
     }
     const step = async (name: string, action: string, status = 200) => {
-      const story = ["signIn","verify","reset","signOut"].includes(action) ? "Enter a simulation"
-        : ["search","profile","selectItem"].includes(action) ? "Find and select"
-        : ["readMessage","reply","writeMessage","messages","compose"].includes(action) ? "Exchange messages"
-        : ["addToCart","removeFromCart","checkout","review"].includes(action) ? "Review and confirm" : "Participate on a site"
-      const quint = story === "Participate on a site" ? "participate" : action
+      const quint = bindings.has(action) ? action : "participate"
+      const story = bindings.get(quint)
       const listing = id === "craigslist" && action === "selectItem"
       const message = id === "instagram" && name === "Message" || id === "gmail" && ["Compose","Send (Ctrl-Enter)"].includes(name)
       const clip = id === "tiktok" && name === "Watch in full screen"
@@ -97,7 +96,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const button = await page.$(scope + selector)
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
       expect(await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
-        .toEqual([listing || option ? "A" : message || clip ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",`spec/index.md, "Story: ${story}"`,quint,action])
+        .toEqual([listing || option ? "A" : message || clip ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",story,quint,action])
       const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), message ? button.press("Enter") : button.click()])
       expect(navigation?.status(), `${name} on ${id}`).toBe(status)
       expect(page.url()).toBe(root)
@@ -128,6 +127,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     expect((await step("Sign in","signIn")).phase).toBe("challenge")
     expect((await step("Deny","verify",409)).phase).toBe("challenge")
     expect(await body()).toContain("declined")
+    expect((await step("Cancel","signOut")).phase).toBe("guest")
+    await step("Sign in","signIn")
     const active = await step("Approve","verify")
     expect(active.phase).toBe("active")
     if (id === "wikipedia") {
@@ -232,8 +233,9 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(await page.$eval('select[name=pickup]',el => (el as HTMLSelectElement).value)).toBe("Harbor Market")
       await step("Review ride","review")
       expect(await body()).toContain("Harbor Market → Penn Station")
-      await step("Cancel","search")
-      expect((await state()).pending).toBe("")
+      expect(await step("Cancel","selectItem")).toMatchObject({view:"item",pending:""})
+      expect(await page.$eval('select[name=pickup]',el => (el as HTMLSelectElement).value)).toBe("Harbor Market")
+      await home()
       await page.click("[data-home]")
       expect(await page.$eval("input#rv-pudo-select-pickup",el => el.value)).toBe("Home")
       await home()
@@ -593,6 +595,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       }
     }
     if (supports("comment")) {
+      if (id === "wikipedia") await page.click("#ca-talk a")
       await page.locator('::-p-aria([name="Add a comment"])').setTimeout(30000).fill("Wonderful!")
       expect((await step("Comment","comment")).history.at(-1)?.text).toBe("Wonderful!")
       expect(await body()).toContain("Wonderful!")
@@ -676,12 +679,12 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(paid.receipts).toHaveLength(1)
       expect(paid.receipts[0].total).toBe(cents)
       expect(paid.cart).toHaveLength(0)
-      expect(await page.$('.outcome[role=status] [role=img][aria-label="Receipt #1"]')).toBeTruthy()
+      expect(await page.$(`.outcome[role=status] .seal[role=img][aria-label="${id === "chase" ? "Scheduled" : "Confirmed"}"]`)).toBeTruthy()
       expect(await page.$eval(".outcome strong",el => el.textContent)).toBe("$" + (cents / 100).toFixed(2))
       await verifyTask(true)
       if (supports("cancelBooking")) {
         await step("Cancel booking","cancelBooking")
-        expect(await body()).toContain("Booking cancelled")
+        expect(await page.$('.cancelled .outcome .seal[role=img][aria-label="Booking cancelled"]')).toBeTruthy()
         await verifyTask(false)
       }
     }
@@ -710,6 +713,12 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (supports("post")) {
       await home()
+      if (id === "youtube" || id === "tiktok") {
+        expect(await page.$eval("#video-post",el => getComputedStyle(el).display)).toBe("none")
+        await page.click("[data-post]")
+        await page.waitForSelector("#video-post:target")
+        await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "detail")
+      }
       await fill("detail","Community garden")
       await fill("text","Join us this weekend!")
       const published = await step(id === "craigslist" ? "Post listing" : "Post","post")

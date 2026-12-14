@@ -148,8 +148,8 @@ function prepare(site: Site, s: Session, f: Fields): Quote {
   if (site.id !== "chase") throw new Refusal("No checkout available.")
   if (receipts(s).some(e => e.target === selected.id)) throw new Refusal("Bill already scheduled.", 409)
   const date = localDate(f.date)
-  if (date < "2026-12-14") throw new Refusal("Use the simulation date or a later day.")
-  if (selected.cents > balance(s)) throw new Refusal("Insufficient demo balance.")
+  if (date < "2026-12-14") throw new Refusal("Choose today or a later day.")
+  if (selected.cents > balance(s)) throw new Refusal("Insufficient balance.")
   return { title: selected.title, description: "Demo checking · " + date, total: selected.cents }
 }
 
@@ -181,7 +181,7 @@ function interaction(site: Site, s: Session, f: Fields): Event {
   if (kind === "addRecord") {
     const name = need(f.text, "a DNS label").toLowerCase()
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) || !/^192\.0\.2\.([1-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(f.detail))
-      throw new Refusal("Use a host label and a demo IPv4 address from 192.0.2.1 to 192.0.2.254.")
+      throw new Refusal("Use a host label and an IPv4 address from 192.0.2.1 to 192.0.2.254.")
     if (name === "www" || dnsRecords(s, row.id).some(r => r.name === name)) throw new Refusal("Record already exists.", 409)
     return event(row.id, name, f.detail)
   }
@@ -209,7 +209,7 @@ function decode(site: Site, s: Session, f: Fields): Event {
     throw new Refusal("Unsupported action.", 422)
   }
   if (s.phase !== "Active" && !["reset", "signIn", "verify", "signOut"].includes(type))
-    throw new Refusal("Complete simulated sign-in first.", 403)
+    throw new Refusal("Sign in first.", 403)
   switch (type) {
     case "reset": case "signIn": case "signOut": case "messages": case "compose": case "checkout":
       return { type }

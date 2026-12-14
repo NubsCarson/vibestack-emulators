@@ -32,6 +32,7 @@ function newState() {
 
 type State = ReturnType<typeof newState>;
 const demoScope = digest(["demo", "operator"]);
+const kinds: Record<string, LabIcon> = { message: "send", research: "search", ad: "tag", generate: "image", submit: "upload", record: "list" };
 const bind = `data-story="${html(story)}" data-quint="participate"`;
 const labStyles = readFileSync(new URL("./lab.css", import.meta.url), "utf8");
 const deskStyles = `*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.5 var(--font)}
@@ -39,9 +40,10 @@ const deskStyles = `*{box-sizing:border-box}body{margin:0;background:var(--canva
   :focus-visible{outline:3px solid var(--focus);outline-offset:3px}h1{display:flex;align-items:center;margin:0 0 var(--space-4);font-size:var(--text-xl)}
   .bar{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-1) 4vw;min-height:2.5rem;background:var(--chrome);color:var(--on-chrome);font-size:var(--text-sm)}
   .bar strong{display:inline-flex;align-items:center;gap:.35rem;margin-right:auto;color:var(--chrome-accent);font-weight:600}.bar .icon-btn{color:var(--on-chrome)}
+  section>h2{display:flex;align-items:center;margin:var(--space-5) 0 var(--space-2);font-size:var(--text-md)}section>h2 .icon{color:var(--accent)}
   .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:var(--space-2)}
-  .tiles a{display:flex;align-items:center;padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);font-weight:600;text-decoration:none;box-shadow:var(--shadow-sm)}
-  .tiles a:hover{border-color:var(--accent)}.tiles .icon{color:var(--accent)}
+  .tiles a{display:block;height:var(--hit);line-height:var(--hit);padding:0 var(--space-3);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);font-weight:600;text-decoration:none;box-shadow:var(--shadow-sm)}
+  .tiles a:hover{border-color:var(--accent)}
   form,article{background:var(--surface);padding:var(--space-5);border:1px solid var(--line);border-radius:var(--radius-lg);margin-top:var(--space-4)}
   section>article h2{display:flex;align-items:center;margin:0;font-size:var(--text-md)}
   label{display:grid;gap:var(--space-1);margin-bottom:var(--space-4);font-weight:600}
@@ -49,10 +51,10 @@ const deskStyles = `*{box-sizing:border-box}body{margin:0;background:var(--canva
   textarea{min-height:10rem}button{display:flex;align-items:center;justify-content:center;width:100%;font:inherit;padding:.6rem .9rem;border:0;border-radius:var(--radius);background:var(--accent);color:var(--on-accent);font-weight:600;cursor:pointer}
   button:hover{filter:brightness(.86)}output{font:var(--text-xs)/1.4 var(--mono);color:var(--muted)}`;
 const page = (res: ServerResponse, status: number, content: string) => {
-  sendHtml(res, status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Channel rehearsal</title>
+  sendHtml(res, status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Channel lab</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"><style>${labStyles}${deskStyles}</style></head><body class="lab">
-  <header class="bar"><strong title="Synthetic data only">${icon("shield")}Channel desk</strong>
-  <a class="icon-btn" href="/"${tip("Channels")}>${icon("home")}</a><a class="icon-btn" href="/inbox"${tip("Open inbox")}>${icon("inbox")}</a></header>
+  <header class="bar"><a class="icon-btn" href="/"${tip("Channels")}>${icon("home")}</a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Channel lab</strong>
+  <a class="icon-btn" href="/inbox"${tip("Inbox")}>${icon("inbox")}</a></header>
   <main ${bind}>${content}</main></body></html>`, {
     "cache-control": "no-store",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
@@ -213,14 +215,16 @@ function serve(req: ParsedRequest, res: ServerResponse, state: State) {
   if (req.method !== "GET" && req.method !== "POST") return outcome(res, "rejected", "Invalid method", undefined, false, 405);
   if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return outcome(res, "rejected", "Local requests only", undefined, false, 403);
   if (req.pathname === "/" && req.method === "GET") {
-    const navigation = [...surfaces].map(([id, info]) => {
+    const groups = new Map<string, string[]>(Object.keys(kinds).map(kind => [kind, []]));
+    for (const [id, info] of surfaces) {
       const kind = id.endsWith("-ads") ? "ad" : ["image", "video", "chatgpt"].includes(id) ? "generate" :
         ["research", "seo", "aeo", "craigslist", "hackernews"].includes(id) ? "research" : id === "crm" ? "record" :
         ["press", "directory", "newswire"].includes(id) ? "submit" : "message";
-      const marks: Record<string, LabIcon> = { ad: "tag", generate: "image", research: "search", record: "list", submit: "upload", message: "send" };
-      return `<a href="/action/${id}/${kind}" title="${html(forms.get(kind)?.[0] ?? kind)}">${icon(marks[kind])}${html(info.label)}</a>`;
-    });
-    return page(res, 200, `<h1>Channel lab</h1><nav class="tiles" aria-label="Channels">${navigation.join("")}</nav>`);
+      groups.get(kind)?.push(`<a href="/action/${id}/${kind}" title="${html(info.label)}">${html(info.label)}</a>`);
+    }
+    const sections = [...groups].map(([kind, links]) => `<section><h2>${icon(kinds[kind])}${html(forms.get(kind)?.[0] ?? kind)}</h2>
+      <nav class="tiles" aria-label="${html(forms.get(kind)?.[0] ?? kind)}">${links.join("")}</nav></section>`);
+    return page(res, 200, `<h1>Channel lab</h1>${sections.join("")}`);
   }
   const scope = req.query.scope ?? demoScope;
   if (!/^[a-f0-9]{64}$/.test(scope)) return outcome(res, "rejected", "Invalid scope", undefined, false, 400);

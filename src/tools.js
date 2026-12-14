@@ -41,10 +41,10 @@ function localSearchTools(event) {
   if (event.target.closest("[data-first-match]")) {
     event.preventDefault()
     const terms = query.value.toLowerCase().trim().split(/\s+/)
-    const candidate = Array.from(query.form.querySelectorAll("[data-search][data-value]")).find(node =>
-      terms.every(term => node.dataset.search.toLowerCase().includes(term)))
+    const options = Array.from(query.form.querySelectorAll("[data-search][data-value]"))
+    const candidate = options.find(node => terms.every(term => node.dataset.search.toLowerCase().includes(term))) ?? options[0]
     const form = document.querySelector("form.first-hit")
-    if (!candidate || !form) return query.form.requestSubmit()
+    if (!candidate || !form) return
     form.elements.namedItem("item").value = candidate.dataset.value
     form.requestSubmit()
   }

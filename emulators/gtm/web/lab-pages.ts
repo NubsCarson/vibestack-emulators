@@ -6,9 +6,13 @@ import { eventCard, mailFolder } from "./lab-listings.ts";
 import { glyph, icon, tip, type LabIcon } from "./lab-icons.ts";
 
 export const labStyles = readFileSync(new URL("./lab.css", import.meta.url), "utf8");
+const enter = 'spec/index.md, "Story: Enter a simulation"';
+const find = 'spec/index.md, "Story: Find and select"';
+const exchange = 'spec/index.md, "Story: Exchange messages"';
+const confirm = 'spec/index.md, "Story: Review and confirm"';
 const stories: Record<string, string> = {
-  signIn: 'spec/index.md, "Story: Enter a simulation"', verify: 'spec/index.md, "Story: Enter a simulation"',
-  signOut: 'spec/index.md, "Story: Enter a simulation"', checkout: 'spec/index.md, "Story: Review and confirm"',
+  signIn: enter, verify: enter, signOut: enter, search: find, selectItem: find,
+  messages: exchange, compose: exchange, review: confirm, checkout: confirm,
 };
 export const bind = (action: string) => `data-story="${html(stories[action] ?? labStory)}" data-quint="${action}"`;
 const marks: Readonly<Record<string, LabIcon>> = {
@@ -51,31 +55,31 @@ export function createLabPages<T extends Entry>({
   documentPage, actions, charged, paid, billing, outcome, pinAlt,
 }: PageBindings<T>) {
   function accessPage(site: Site, phase: string, refused = false) {
-    const [title, mark, step, label] = phase === "challenge"
-      ? ["Second factor", "phone", "verify", "Approve test challenge"] as const
+    const [title, mark, step, label, action] = phase === "challenge"
+      ? ["Second factor", "phone", "verify", "Approve test challenge", "verify"] as const
       : phase === "consent"
-      ? ["App authorization", "shield", "allow", "Allow local access"] as const
-      : ["Sign in to the lab", "signIn", "login", "Use fixture account"] as const;
+      ? ["App authorization", "shield", "allow", "Allow local access", "verify"] as const
+      : ["Sign in to the lab", "signIn", "login", "Use fixture account", "signIn"] as const;
+    const proceed = form(site, "access/" + step, label, action);
     const scopes = phase === "consent" ? `<p class="scopes">${glyph("eye", "Read records")}${glyph("compose", "Update records")}</p>` : "";
     return documentPage(title, `<section class="lab narrow sheet access" data-phase="${phase}">
       <h1>${icon(mark)}${title}</h1><p class="site">${html(site.label)}</p>${scopes}${refused ? `<p role="alert">${icon("alert")}Access denied or expired</p>` : ""}
-      <div class="row">${form(site, "access/" + step, label, "signIn")}
-      ${phase === "out" ? link("/", "All sites", "signOut") : form(site, "access/deny", "Deny", "verify")}</div></section>`);
+      <div class="row">${phase === "out" ? proceed + `<a class="pill" href="/">${lead("All sites")}</a>` : form(site, "access/deny", "Deny", "verify") + proceed}</div></section>`);
   }
 
   function workspacePage(site: Site, entries: T[], content: string) {
     const root = "/" + site.id + "/";
-    const inbox = site.operations.includes("reply") ? iconLink(root + inboxFor(site), "Inbox", "inbox") : "";
+    const inbox = site.operations.includes("reply") ? iconLink(root + inboxFor(site), "Inbox", "inbox", "messages") : "";
     const amount = entries.reduce((total, entry) => total + charged(entry), 0);
     const drafts = entries.filter(entry => entry.result.state === "draft").length;
     const list = (items: readonly string[], mark?: LabIcon, label = "") => items.length
       ? `<ul${label ? ` class="metrics" aria-label="${label}"` : ""}>${items.map(item => `<li>${mark ? icon(mark) : ""}${html(item)}</li>`).join("")}</ul>` : "";
     return documentPage(site.label, `<div class="lab ${site.id}"><h1>${html(site.label)}</h1><nav aria-label="Workspace">
-      ${iconLink(root + site.home, "Home", "home")}${inbox}${iconLink(root + "activity", "Activity", "list")}
-      ${site.operations.includes("save") ? iconLink(root + "saved", "Saved", "bookmark") : ""}
-      ${site.section === "Mail" ? `<div class="toolbar"><a class="pill" id="compose-btn" gh="cm" role="button" href="${root}compose/draft" ${bind("participate")}>${icon("compose")}Compose</a>
-        <div class="nav-pills">${link(root + "drafts", "Drafts (" + drafts + ")")} ${link(root + "sent", "Sent")}</div></div>` : ""}
-      ${billing(site) ? iconLink(root + "billing", "Billing", "card", "checkout") : ""}
+      ${iconLink(root + site.home, "Home", "home", "search")}${inbox}${iconLink(root + "activity", "Activity", "list", "search")}
+      ${site.operations.includes("save") ? iconLink(root + "saved", "Saved", "bookmark", "search") : ""}
+      ${site.section === "Mail" ? `<div class="toolbar"><a class="pill" id="compose-btn" gh="cm" role="button" href="${root}compose/draft" ${bind("compose")}>${icon("compose")}Compose</a>
+        <div class="nav-pills">${link(root + "drafts", "Drafts (" + drafts + ")", "messages")} ${link(root + "sent", "Sent", "messages")}</div></div>` : ""}
+      ${billing(site) ? iconLink(root + "billing", "Billing", "card", "search") : ""}
       ${form(site, "access/expire", "Sign out", "signOut")}</nav>
       <div class="layout"><section>${content}</section>
       <aside class="brief"><h2>${icon("target")}${html(site.title)}</h2>${list(site.deliverables)}${list(site.metrics, "star", "Measures")}
@@ -84,7 +88,8 @@ export function createLabPages<T extends Entry>({
   }
 
   function composeLink(site: Site, kind: string, target = "", label = actions[kind]) {
-    return link("/" + site.id + "/compose/" + kind + (target ? "?target=" + encodeURIComponent(target) : ""), label);
+    return link("/" + site.id + "/compose/" + kind + (target ? "?target=" + encodeURIComponent(target) : ""), label,
+      ["message", "reply", "send"].includes(kind) ? "compose" : "participate");
   }
   function card(site: Site, item: Article, detail: boolean, entries: T[]) {
     const base = "/" + site.id + "/";
@@ -95,7 +100,7 @@ export function createLabPages<T extends Entry>({
     const asset = detail ? entries.find(entry => entry.packet.id === item.id)?.packet.asset : undefined;
     const player = asset?.type === "video/mp4" ? showAsset(site, asset) : "";
     if (site.operations.includes("save")) return feedCard(site, item, detail, entries, comments, player);
-    const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("participate")}>${html(item.title)}</a></h3>`;
+    const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("selectItem")}>${html(item.title)}</a></h3>`;
     const thread = detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : "";
     if (site.operations.includes("rsvp")) return eventCard(site, item, entries, detail, heading, thread + controls);
     const listing = site.id === "craigslist" ? ` data-site="craigslist" data-listing-id="${html(item.id)}"` : "";
@@ -107,21 +112,21 @@ export function createLabPages<T extends Entry>({
 
   function searchForm(site: Site, query: string) {
     const name = site.id === "instagram" ? "Search input" : site.id === "facebook" ? "Search Facebook" : "Search";
-    const attrs = `name="q" maxlength="100" placeholder="${html(site.prompt)}" ${bind("participate")}`;
+    const attrs = `name="q" maxlength="100" placeholder="${html(site.prompt)}" ${bind("search")}`;
     const endpoint = `action="/${site.id}/${site.home}"`;
     if (site.id === "research") {
       return `<form role="search" ${endpoint}><label>Search
         <textarea role="combobox" aria-expanded="false" rows="1" ${attrs}>${html(query)}</textarea></label>
-        <input role="button" type="submit" value="Search" ${bind("participate")}></form>`;
+        <input role="button" type="submit" value="Search" ${bind("search")}></form>`;
     }
     if (site.id === "youtube") {
       return `<ytd-masthead role="banner"><yt-searchbox role="search">
         <form ${endpoint}><label>Search<input role="combobox" aria-expanded="false" type="text" value="${html(query)}" ${attrs}></label>
-        ${button("Search")}</form></yt-searchbox></ytd-masthead>`;
+        ${button("Search", "search")}</form></yt-searchbox></ytd-masthead>`;
     }
     const kind = site.id === "craigslist" ? 'type="text" role="searchbox"' : 'type="search"';
     return `<form role="search" ${endpoint}><label>${name}
-      <input ${kind} value="${html(query)}" ${attrs}></label>${button("Search")}</form>`;
+      <input ${kind} value="${html(query)}" ${attrs}></label>${button("Search", "search")}</form>`;
   }
 
   function feedPage(site: Site, articles: readonly Article[], entries: T[], search: string, detail: boolean) {
@@ -149,7 +154,7 @@ export function createLabPages<T extends Entry>({
       const fields = hidden("target", target) + hidden("version", prior.id) +
         `<label>${kind === "edit" ? "Replacement" : "Reason for archive"}<textarea name="body" required maxlength="5000" ${bind("participate")}>${kind === "edit" ? html(prior.body) : ""}</textarea></label>`;
       return `<article><h2>${icon(kind === "edit" ? "compose" : "archive")}${kind === "edit" ? "Edit item" : "Archive item"}</h2>
-        <blockquote title="Current version">${html(prior.body)}</blockquote>${form(site, "review/" + kind, "Review fixture", "participate", fields)}</article>`;
+        <blockquote title="Current version">${html(prior.body)}</blockquote>${form(site, "review/" + kind, "Review fixture", "review", fields)}</article>`;
     }
     const mail = site.section === "Mail";
     const heading = kind === "comment" ? (site.id === "instagram" ? "Add a comment…" : "Add a comment") :
@@ -171,7 +176,7 @@ export function createLabPages<T extends Entry>({
       ${field}${paid(site, kind) ? '<label>Maximum USD cents<input name="amount" value="500" type="number" min="1" max="100000" required></label>' : ""}
       ${kind === "message" || kind === "send" || paid(site, kind) ? `<label>Test response<select name="scenario">
       ${options.map(name => "<option>" + name + "</option>").join("")}</select></label>` : ""}`;
-    return `<article ${mail ? 'role="dialog" aria-label="New Message" id="compose-host"' : ""}><h2>${lead(actions[kind])}</h2>${form(site, "review/" + kind, "Review fixture", "participate", fields)}</article>`;
+    return `<article ${mail ? 'role="dialog" aria-label="New Message" id="compose-host"' : ""}><h2>${lead(actions[kind])}</h2>${form(site, "review/" + kind, "Review fixture", "review", fields)}</article>`;
   }
 
   function reviewPage(site: Site, packet: Packet) {
@@ -182,9 +187,9 @@ export function createLabPages<T extends Entry>({
       <p class="row"><span class="stat" title="Destination">${icon("send")}${html(packet.target)}</span>${packet.subject ? `<span class="stat" title="Subject">${html(packet.subject)}</span>` : ""}</p>
       ${showAsset(site, packet.asset)}<p class="copy">${html(packet.body)}</p>
       ${amount ? `<p class="stat warn" title="Test balance">${icon("card")}${amount} USD cents</p>` : ""}
-      <div class="row">${form(site, "commit", amount ? "Pay with test balance" : name, amount ? "checkout" : "participate", key)}
+      <div class="row">${form(site, "cancel", "Cancel", "search", key)}
       ${amount ? form(site, "decline", "Simulate decline", "checkout", key) : ""}
-      ${form(site, "cancel", "Cancel", "participate", key)}</div></article>`;
+      ${form(site, "commit", amount ? "Pay with test balance" : name, "checkout", key)}</div></article>`;
   }
 
   function resultPage(site: Site, entry: T, entries: T[]) {
@@ -211,7 +216,7 @@ export function createLabPages<T extends Entry>({
       ${result.state === "pending" ? form(site, "finish", "Confirm creator publication", "participate", key) : ""}
       ${result.state === "uncertain" && packet.scenario === "timeout" ? form(site, "lookup", "Look up receipt", "participate", key) : ""}
       ${changes}
-      ${charged(entry) ? form(site, "refund", "Refund test purchase", "checkout", key) : ""}</article>`;
+      ${charged(entry) ? form(site, "refund", "Refund test purchase", "participate", key) : ""}</article>`;
   }
 
   function inboxPage(site: Site, entries: T[], stopped: boolean) {

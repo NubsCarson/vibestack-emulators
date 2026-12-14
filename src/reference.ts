@@ -68,6 +68,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
   const watch = actions?.[1].includes(">Unsave</button>")
     ? actions[1].replace(">Unsave</button>",() => ` class="icon-btn watched"${tip("Unsave")}>${icon("star",true)}</button>`)
     : iconize(actions?.[1] ?? "","Save","star")
+  const [editor = "", talk = ""] = tools.replace(actions?.[0] ?? "","").split("<h3>Talk</h3>")
   const table = `<table class="infobox" id="mwEQ"><caption class="infobox-title">${title}</caption><tbody>
     ${row.id === "solar" ? `<tr><td colspan="2">${diagram}The Sun and its eight planets</td></tr>` : ""}
     <tr><th scope="row">Topic</th><td>${esc(row.author)}</td></tr>
@@ -122,7 +123,8 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
                 <h2 id="see-also">See also</h2>
                 <ul>${topics.filter(t => t.id !== row.id).map(t => `<li>${button("selectItem",t.title,t.id)}</li>`).join("")}</ul>
               </section>
-              <section id="source"><h2>Source</h2>${source}${tools.replace(actions?.[0] ?? "","").replace("<h3>Talk</h3>",'<h2 id="talk">Talk</h2>')}</section>
+              <section id="source"><h2>Source</h2>${source}${editor}</section>
+              ${discussion ? `<section id="talk"><h2>Talk</h2>${talk}</section>` : ""}
               <section id="history"><h2>Page history</h2><ol>${history}</ol></section>
             </div>
           </div>
@@ -182,7 +184,7 @@ export function dnsDocs({row,zones,query,records,readOnly,search,home,session,fl
       <main class="min-w-0 flex-1" id="main-content"><div class="mx-auto px-4 pt-6 pb-12 lg:px-6">
         <nav class="min-w-0 text-xs font-medium pb-2" aria-label="Breadcrumb">${home}<span>/</span><a href="#_top">DNS</a></nav>
         <div id="_top">${flash}
-          <div class="mt-6 flex flex-wrap items-center gap-3"><h1 class="text-foreground mb-0 leading-tight">${title}</h1>${readOnly ? glyph("eye","Read-only research") : ""}</div>
+          <div class="mt-6 flex flex-wrap items-center gap-3"><h1 class="text-foreground mb-0 leading-tight">${title}</h1>${readOnly ? glyph("eye","Read-only") : ""}</div>
           <nav class="not-prose" aria-label="Page actions">
             <a href="#dns-records">${row ? "Manage DNS" : "View websites"}</a><a href="#reference">API</a>
           </nav>

@@ -44,9 +44,11 @@ function enableVideoPage(app) {
     guide.setAttribute("aria-expanded",String(expanded))
     app.classList.toggle("show-guide",expanded)
   })
-  app.querySelector("[data-post]")?.addEventListener("click", event => {
-    event.preventDefault()
-    app.querySelector("#video-post input[name=detail]")?.focus()
+  app.querySelector("[data-post]")?.addEventListener("click",() => {
+    requestAnimationFrame(() => app.querySelector("#video-post input[name=detail]")?.focus())
+  })
+  document.addEventListener("keydown",event => {
+    if (event.key === "Escape" && location.hash === "#video-post") location.hash = ""
   })
   if (!player || !player.querySelector("[data-full]")) return
   const full = player.querySelector("[data-full]")

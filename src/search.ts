@@ -62,7 +62,7 @@ export function googleLayout(nav: string, search: string, form: Form, home: bool
 // spec/index.md, "Story: Find and select"
 export function googleSource(domain: string) {
   const name = domain.split(".")[0] ?? domain
-  const tone = [...domain].reduce((sum,c) => sum + c.charCodeAt(0),0) % 6
+  const tone = [...domain].reduce((sum,c) => sum + c.charCodeAt(0),0) % 3
   return `<div class="byline"><span class="favicon" aria-hidden="true" data-tone="${tone}">${esc(name.charAt(0).toUpperCase())}</span>
     <span class="source"><span>${esc(name.charAt(0).toUpperCase() + name.slice(1))}</span><cite>https://${esc(domain)}</cite></span></div>`
 }
@@ -124,7 +124,7 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
       <div class="left">
         <div class="logo-post-group">
           <div class="cl-goto-home" role="heading" aria-level="1"><span aria-hidden="true" class="icon icom-">☮</span> craigslist</div>
-          ${post ? '<a tabindex="0" class="cl-app-anchor cl-goto-post" data-focus="listing" href="#post-ad"><span class="icon icom-" aria-hidden="true">✎</span><span class="label">post an ad</span></a>' : glyph("eye","Read-only research")}
+          ${post ? '<a tabindex="0" class="cl-app-anchor cl-goto-post" data-focus="listing" href="#post-ad"><span class="icon icom-" aria-hidden="true">✎</span><span class="label">post an ad</span></a>' : glyph("eye","Read-only")}
         </div>${search}${calendar}
         <div class="link-group-1"><a href="/guide?run=${run}#websites">help, faq</a>
           <a href="/references?run=${run}&amp;site=craigslist">about craigslist</a></div>

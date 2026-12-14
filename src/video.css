@@ -6,12 +6,25 @@ body.tiktok:has(.short-app) { --accent:#fe2c55; }
 :is(ytd-app,.short-app) .inline { margin:0; }
 :is(ytd-app,.short-app) .art { border-radius:0; margin:0; object-fit:cover; }
 :is(ytd-app,.short-app) .stack button { justify-self:end; }
-:is(ytd-app,.short-app) #video-post { padding:24px 0; border-top:1px solid #8885; margin:36px auto; max-width:660px; }
+:is(ytd-app,.short-app) #video-post:not(:target) { display:none; }
+:is(ytd-app,.short-app) #video-post { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:var(--space-4); background:#0009; }
+:is(ytd-app,.short-app) #video-post form { position:relative; width:min(560px,100%); margin:0; padding:var(--space-6) var(--space-5) var(--space-5); border-radius:var(--radius-lg); box-shadow:var(--shadow-lg); }
+:is(ytd-app,.short-app) #video-post .icon-btn { position:absolute; top:var(--space-2); right:var(--space-2); }
+:is(ytd-app,.short-app) .video-comments h3 { margin:24px 0 16px; font-size:20px; }
+:is(ytd-app,.short-app) :is(.video-comment,.video-reply) { display:flex; align-items:flex-start; gap:12px; margin-bottom:16px; }
+:is(ytd-app,.short-app) .video-reply { align-items:center; }
+:is(ytd-app,.short-app) :is(.video-comment,.video-reply) .clip-avatar { width:40px; height:40px; font-size:18px; }
+:is(ytd-app,.short-app) .video-comment p { display:grid; gap:2px; margin:0; }
+:is(ytd-app,.short-app) .video-comment strong { font-size:13px; font-weight:500; }
+:is(ytd-app,.short-app) .video-comment-form { flex:1; display:flex; align-items:center; gap:8px; min-width:0; margin:0; }
+:is(ytd-app,.short-app) .video-comment-form textarea { flex:1; min-width:0; min-height:40px; padding:9px 16px; border:0; border-radius:var(--radius-pill); background:#f2f2f2; resize:none; }
+:is(ytd-app,.short-app) .video-comment-form .icon-btn { flex:none; color:var(--on-accent); background:var(--accent); }
 :is(ytd-app,.short-app) .creator { display:flex; align-items:center; gap:8px; }
 :is(ytd-app,.short-app) .creator button { color:inherit; padding:0; background:none; font-weight:500; }
 :where(ytd-app,.short-app) .clip-avatar { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:linear-gradient(120deg,#287ba9,#1c4359); font:bold 12px/1 Arial,sans-serif; color:white; }
 :is(ytd-app,.short-app) .clip-sam_rivera { background:linear-gradient(130deg,#e69234,#a03d64); }
 :is(ytd-app,.short-app) .clip-alex_morgan { background:linear-gradient(145deg,#776cdd,#453095); }
+:is(ytd-app,.short-app) .clip-riley_park { background:linear-gradient(135deg,#2fa36b,#17603e); }
 :is(ytd-app,.short-app) .post-cover { background:linear-gradient(140deg,#01574b,#3b3b8b); color:white; padding:12%; text-align:center; display:grid; place-items:center; height:100%; width:100%; overflow:hidden; }
 :is(ytd-app,.short-app) .video-actions { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin:14px 0; }
 :is(ytd-app,.short-app) .video-actions .clip-avatar { width:40px; height:40px; font-size:18px; }
@@ -193,6 +206,10 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
 .short-app .browse-comments { min-width:0; }
 .short-app .browse-comments h2 { margin:12px 0; font-size:19px; }
 .short-app .stack button { background:#fe2c55; }
+.short-app .video-comments h3 { font-size:16px; }
+.short-app :is(.video-comment,.video-reply) .clip-avatar { width:32px; height:32px; font-size:14px; }
+.short-app .video-comment strong { color:#aaa; }
+.short-app .video-comment-form textarea { background:#2f2f2f; }
 .short-app .video-mail { margin:36px auto; max-width:720px; }
 .short-app .video-mail p,.short-app .video-mail small { color:inherit; }
 @media (max-width:1320px) {

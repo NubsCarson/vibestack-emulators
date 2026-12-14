@@ -17,6 +17,7 @@ if (document.body.classList.contains("uber") && document.querySelector(".ride-ma
   })
   document.addEventListener("submit",event => {
     const action = event.target.elements.namedItem("operation")?.value
+    if (action === "review" && where) sessionStorage.setItem(key,where.value)
     if (action !== "selectItem" && event.target.id !== "ride-search") return
     if (!pickup) {
       if (action === "selectItem" && choice) sessionStorage.setItem(key,choice)

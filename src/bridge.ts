@@ -97,7 +97,7 @@ export function providerRoute(url: URL, method: string, run: string, work: Works
   if (!route || !site) throw new Refusal("Unknown route.",404)
   const key = site.id + ":" + run
   const s = work.read(key).state
-  if (s.phase !== "Active") throw new Refusal("Complete simulated sign-in first.",403)
+  if (s.phase !== "Active") throw new Refusal("Sign in first.",403)
   const submit = (fields: Fields) => work.submit(key,site,fields)
   const tail = url.pathname.slice(route.base.length)
   const query = (name: string) => url.searchParams.get(name)?.trim() ?? ""

@@ -3,7 +3,7 @@
 // spec/index.md, "Story: Exchange messages"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import puppeteer from "puppeteer-core"
 import { startTwins } from "../src/server.ts"
@@ -13,6 +13,7 @@ const screens = [{name:"Desktop",width:1440,height:900},{name:"Mobile",width:390
 const run = "?run=gallery"
 const records = []
 const problems = []
+const tokens = readFileSync(resolve(import.meta.dirname,"../src/styles.css"),"utf8").match(/:root \{[^}]*\}/)[0]
 const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
 
 async function capture(page,url,id,stage,title) {
@@ -53,34 +54,30 @@ function render(sites,browser) {
       <a href="${f.file}"><img width="${f.width}" height="${f.height}" alt="${escape(row.title)} · ${f.name}" loading="lazy" src="${f.file}"></a>
       <figcaption>${f.name} · ${f.width} × ${f.height}</figcaption></figure>`).join("")}</div>`
   }
-  const sections = [{id:"directory",title:"Getting started",category:"Run setup"},...sites]
+  const sections = [{id:"directory",title:"Websites"},...sites]
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'">
-    <title>Website gallery · Vibestack local simulations</title>
+    <title>Website gallery · Local simulation</title>
     <style>
-    *{box-sizing:border-box}html{scroll-padding-top:20px}body{margin:0;color:#172a3b;background:#f3f6f8;font:16px/1.55 system-ui,sans-serif}header{background:#132537;color:#fff;padding:32px max(4vw,20px)}
-    h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,4vw,44px);line-height:1.2;margin-bottom:12px;letter-spacing:-.025em}
-    h2{font-size:29px;letter-spacing:-.02em}h3{grid-column:1/-1;font-size:16px;font-weight:600}
-    strong,small{display:block;font-size:12px;font-weight:650;letter-spacing:.1em;text-transform:uppercase}
-    strong{color:#aee0ca;margin-bottom:10px}small{color:#2a6958}
-    header p{max-width:74ch;color:#e6edf5}header a{color:#afe3d8}p+p{margin-top:8px}
-    a{color:#165e78;text-underline-offset:3px}a:focus-visible{outline:3px solid #eda733;outline-offset:3px}
-    .wrap{display:grid;grid-template-columns:172px minmax(0,1fr);gap:3vw;max-width:1700px;margin:auto;padding:24px 4vw}
-    nav{align-self:start;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding:4px}
-    nav a{display:block;padding:5px 8px;border-radius:6px;text-decoration:none;font-weight:550;font-size:14px}
-    nav a:is(:hover,:focus-visible){background:#dbece7}section{margin:0 0 46px}section+section{border-top:1px solid #cad7df;padding-top:22px}
+    ${tokens}
+    *{box-sizing:border-box}html{scroll-padding-top:var(--space-5)}body{margin:0}
+    header{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3) var(--space-5);padding:var(--space-5) 4vw;background:var(--chrome);color:var(--on-chrome)}
+    header p{margin:0;font-size:var(--text-sm);opacity:.8}header a{color:var(--chrome-accent)}
+    h1,h2,h3{margin:0}h1{margin-right:auto;font-size:var(--text-xl);letter-spacing:-.02em}h2{font-size:var(--text-lg);letter-spacing:-.01em}h3{grid-column:1/-1;font-size:var(--text-md);font-weight:600}
+    a{color:var(--accent);text-underline-offset:3px}:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+    .wrap{display:grid;grid-template-columns:172px minmax(0,1fr);gap:3vw;max-width:1700px;margin:auto;padding:var(--space-5) 4vw}
+    nav{align-self:start;position:sticky;top:var(--space-4);max-height:calc(100vh - 2 * var(--space-4));overflow:auto;padding:var(--space-1)}
+    nav a{display:block;padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);text-decoration:none;font-weight:550;font-size:var(--text-sm)}
+    nav a:is(:hover,:focus-visible){background:var(--sunken)}section{margin:0 0 var(--space-7)}section+section{border-top:1px solid var(--line);padding-top:var(--space-5)}
     .heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
-    .pair{display:grid;grid-template-columns:minmax(0,144fr) minmax(155px,39fr);align-items:start;gap:15px;background:white;padding:18px;margin-top:16px;border:1px solid #dce4e9;border-radius:13px}
-    figure{margin:0;min-width:0}figure a{display:block}img{display:block;width:100%;height:auto;border:1px solid #dce4e9}figcaption{font-size:13px;color:#456073;margin-top:7px}
-    @media(max-width:950px){.wrap{display:block}nav{position:static;max-height:none;display:flex;flex-wrap:wrap;margin-bottom:30px}nav a{padding:5px 8px}}
-    @media(max-width:640px){.pair{grid-template-columns:minmax(0,1fr);padding:12px}.pair figure+figure{max-width:260px;justify-self:center}}
-    </style></head><body><header id="top"><strong>Vibestack · Local simulation</strong>
-    <h1>Website gallery</h1><p>${sites.length} websites with synthetic data. Open a screen at its original size to inspect the layout. The mobile view uses a narrow Chrome viewport.</p>
-    <p>${escape(browser)} · <a href="checks.json">Layout checks and image hashes</a></p>
-    <p>These screens show local runs. They do not establish visual equivalence with live websites.</p></header>
+    .pair{display:grid;grid-template-columns:minmax(0,144fr) minmax(155px,39fr);align-items:start;gap:var(--space-4);margin-top:var(--space-4);padding:var(--space-4);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+    figure{margin:0;min-width:0}figure a{display:block}img{display:block;width:100%;height:auto;border:1px solid var(--line)}figcaption{margin-top:var(--space-2);font-size:var(--text-sm);color:var(--muted)}
+    @media(max-width:950px){.wrap{display:block}nav{position:static;max-height:none;display:flex;flex-wrap:wrap;margin-bottom:var(--space-6)}}
+    @media(max-width:640px){.pair{grid-template-columns:minmax(0,1fr);padding:var(--space-3)}.pair figure+figure{max-width:260px;justify-self:center}}
+    </style></head><body><header id="top"><h1>Website gallery</h1><p>${escape(browser)} · <a href="checks.json">checks.json</a></p></header>
     <div class="wrap"><nav aria-label="Gallery">${sections.map(s => `<a href="#${s.id}">${escape(s.title)}</a>`).join("")}</nav>
-    <main>${sections.map(s => `<section id="${s.id}"><small>${escape(s.category)}</small><div class="heading"><h2>${escape(s.title)}</h2><a href="#top">Back to top</a></div>
+    <main>${sections.map(s => `<section id="${s.id}"><div class="heading"><h2>${escape(s.title)}</h2><a href="#top">Back to top</a></div>
       ${records.filter(r => r.id === s.id).map(block).join("")}</section>`).join("")}</main></div></body></html>`
 }
 
@@ -102,7 +99,7 @@ try {
   const {sites} = await (await fetch(server.origin+"/api/catalog"+run)).json()
   assert.equal(sites.length,17)
   assert.equal(new Set(sites.map(site => site.id)).size,17)
-  await capture(page,server.origin+"/","directory","home","Choose a simulation")
+  await capture(page,server.origin+"/","directory","home","Websites")
   for (const {id,path,apiPath,title} of sites) {
     assert.match(id,/^[a-z]+$/)
     assert.equal(path,"/sites/"+id+"/")
@@ -113,9 +110,9 @@ try {
       return result.json()
     }
     const url = server.origin+path
-    if (id === "wikipedia") await capture(page,url,"directory","signin","Practice sign-in")
+    if (id === "wikipedia") await capture(page,url,"directory","signin","Sign in")
     await action({action:"signIn"})
-    if (id === "wikipedia") await capture(page,url,"directory","verify","Approve or deny a demo session")
+    if (id === "wikipedia") await capture(page,url,"directory","verify","Two-step verification")
     const state = await action({action:"verify",approved:true})
     await capture(page,url,id,"home",title+" · Home")
     const item = state.results[0]

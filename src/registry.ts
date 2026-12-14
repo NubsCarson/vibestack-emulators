@@ -3,7 +3,7 @@ import { baseUrlAliases, baseUrlNames, baseUrlPaths } from "../emulators/environ
 import { apiRoutes } from "./bridge.ts"
 import { directoryMark } from "./marks.ts"
 import { documentPage } from "./page.ts"
-import { esc, glyph, icon, iconLink, tip, type IconName } from "./ui.ts"
+import { count, esc, glyph, icon, iconLink, tip, type IconName } from "./ui.ts"
 
 type Project = { id: string, repo: string, revision: string }
 type Reference = { key: string, kind: string, provider: string, lifecycle: string, baseUrlEnv?: string, files: string[] }
@@ -69,7 +69,7 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     const markers = [...fixtures[service.service] ?? [],...platform && service.kind === "llm" ? gateways : []]
     const node = provider ? service.startCommand + " --json" : service.startCommand
     return `<tr><th scope="row">${kind(service.kind)}${esc(service.service)}</th>
-      <td><code>${command}${esc(service.service)}</code><small><code${provider ? ' title="Environment map as JSON"' : ""}>${esc(node)}</code></small>
+      <td><code title="${esc(node)}">${command}${esc(service.service)}</code>
         ${markers.length ? `<div class="verbs">${markers.map(m => `<code>${esc(m)}</code>`).join("")}</div>` : ""}</td>
       <td>${baseUrlNames(service).map(name => `<code>${esc(name)}</code>`).join("<br>")}${clients}</td><td><code>${esc(service.healthPath)}</code>${gtm ? glyph("server","Restart the server") : glyph("reset","POST /__control/reset")}</td></tr>`
   }
@@ -102,5 +102,5 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <form action="/registry#sources" role="search" class="run"><input type="hidden" name="run" value="${run}">
     ${icon("search")}<input type="search" name="q" maxlength="100" value="${esc(query)}"${tip("Project, service or variable")}>
     <button class="icon-btn"${tip("Filter sources")}>${icon("filter")}</button>${query ? iconLink("/registry?run=" + run + "#sources","Clear","close") : ""}</form>
-    <p role="status" class="count">${query ? `<q>${esc(query)}</q>` : ""}<b title="${matches.length} of ${upstream.entries.length} entries">${matches.length}</b></p>${groups.join("")}</section>`)
+    ${count(query,matches.length,matches.length + " of " + upstream.entries.length + " entries")}${groups.join("")}</section>`)
 }

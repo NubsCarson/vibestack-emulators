@@ -163,7 +163,8 @@ html:has(.sp-app),body.spotify:has(.sp-app) { color-scheme:dark; background:#000
 .sp-time { gap:10px; font:12px/22px Arial,sans-serif; color:var(--gray); font-variant-numeric:tabular-nums; margin-top:4px; }
 .sp-time output,.sp-time span { flex:none; white-space:nowrap; }
 .sp-time input,.sp-output input { accent-color:var(--green); cursor:pointer; padding:0; margin:0; border:0; height:14px; width:100%; }
-.sp-time input:disabled { accent-color:var(--gray); cursor:default; }
+.sp-rail input:disabled { accent-color:var(--gray); cursor:default; }
+.sp-output button:disabled { opacity:.5; cursor:default; }
 .sp-output { justify-content:end; gap:8px; }
 .sp-output input { max-width:104px; min-width:0; }
 .sp-output [aria-label="Mute"] svg:first-child,.sp-output [aria-label="Unmute"] svg:nth-child(2) { display:none; }

@@ -259,28 +259,27 @@ test.each([["linkedin","Send Message","Compose message"],["x","Send DM","Send DM
   await open(id)
   await activate("Messages","messages")
   const form = `form[aria-label="${label}"]`
-  const compose = async (name: string,status: number) => {
-    await page.locator(form + " input[name=toHandle]").fill(name)
-    await page.locator(form + " textarea[name=text]").fill("Garden meeting")
-    await activate(send,"writeMessage",form + " button",status)
-  }
-  await compose("unknown_handle",400)
-  expect(await state()).toMatchObject({history:[]})
-  await compose(id === "x" ? "@maya_chen" : "maya-chen",200)
-  await page.reload()
-  expect(await page.$eval("article[data-dm-id]",el => el.textContent)).toContain("Garden meeting")
-  const sent = {history:[{kind:"writeMessage",target:"Maya Chen",text:"Garden meeting",detail:""}]}
-  expect(await state()).toMatchObject(sent)
-  const submit = (fields: Record<string,string>) => fetch(page.url(),{
-    method:"POST",redirect:"error",body:new URLSearchParams({operation:"writeMessage",toHandle:"maya_chen",text:"No second send",...fields})
+  const submit = (fields: Record<string,string>, redirect: RequestRedirect = "error") => fetch(page.url(),{
+    method:"POST",redirect,body:new URLSearchParams({operation:"writeMessage",toHandle:"maya_chen",text:"No second send",...fields})
   })
+  expect((await submit({toHandle:"unknown_handle",text:"Garden meeting"})).status).toBe(400)
+  expect(await state()).toMatchObject({history:[]})
+  expect((await submit({toHandle:id === "x" ? "@maya_chen" : "maya-chen",text:"Garden meeting"},"manual")).status).toBe(303)
+  await page.reload()
+  await page.select(form + " select[name=toHandle]","maya_chen")
+  await page.locator(form + " textarea[name=text]").fill("Garden meeting")
+  await activate(send,"writeMessage",form + " button")
+  expect(await page.$eval("article[data-dm-id]",el => el.textContent)).toContain("Garden meeting")
+  const garden = {kind:"writeMessage",target:"Maya Chen",text:"Garden meeting",detail:""}
+  const sent = {history:[garden,garden]}
+  expect(await state()).toMatchObject(sent)
   expect((await submit({item:"Sam Rivera"})).status).toBe(400)
   expect((await submit({operation:"selectItem"})).status).toBe(400)
   expect((await fetch(server.origin + "/api/policy" + scope,{
     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({readOnlySites:[site]})
   })).status).toBe(200)
   await page.reload()
-  expect(await page.$("input[name=toHandle],[data-action=writeMessage]")).toBeNull()
+  expect(await page.$("[name=toHandle],[data-action=writeMessage]")).toBeNull()
   expect((await submit({})).status).toBe(403)
   expect(await state()).toMatchObject(sent)
 },120000)
@@ -315,12 +314,12 @@ test("The bill desk practice keeps payment reviews reversible and messages local
     expect(await state()).toEqual(before)
   }
   expect(await current()).toBe("$250.00")
-  expect(await page.$eval(".bar strong",el => el.getAttribute("title"))).toContain("Nothing leaves this workspace")
+  expect(await page.$eval(".bar strong",el => el.getAttribute("title"))).toContain("Nothing leaves this run")
   expect(await page.$$("script,iframe,input[type=password],input[autocomplete=one-time-code]")).toHaveLength(0)
   expect(await page.$$("#paybills-accordion-wrap button")).toHaveLength(3)
-  const skip = await page.$('a[href="#practice-bills"]')
+  const skip = await page.$('a[href="#bill-main"]')
   await skip!.press("Enter")
-  expect(await page.evaluate(() => document.activeElement?.id)).toBe("practice-bills")
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("bill-main")
   const search = await page.$('ul[role=menubar] [role=menuitem][aria-label=Search]')
   await search!.press("Enter")
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("payee-search-input-box")
@@ -343,7 +342,7 @@ test("The bill desk practice keeps payment reviews reversible and messages local
   expect(await state()).toMatchObject({view:"item",pending:"",receipts:[]})
   await page.locator("#sendOn_power").fill("2026-12-19")
   await activate("Review payment","review")
-  expect(await page.$eval(".chbp-review-grid",el => el.textContent)).toContain("2026-12-19")
+  expect(await page.$eval('.chbp-review-grid time[datetime="2026-12-19"]',el => el.textContent)).toBe("Sat, Dec 19")
   await activate("Schedule payment","checkout","#schedule-payment-btn")
   expect(await state()).toMatchObject({pending:"",balanceCents:18580,receipts:[{
     title:"Lantern Electric",description:"Demo checking · 2026-12-19",total:6420
@@ -360,7 +359,7 @@ test("The bill desk practice keeps payment reviews reversible and messages local
   await activate("Payment question","readMessage")
   await page.locator("textarea[name=text]").fill("Please check the demo invoice.")
   await activate("Reply","reply")
-  expect(await page.$eval(".demo-note .out",el => el.textContent)).toContain("Please check the demo invoice.")
+  expect(await page.$eval(".bill-messages .out",el => el.textContent)).toContain("Please check the demo invoice.")
   await activate("Compose","compose")
   expect(await page.$$eval("select[name=item] option",options => options.map(el => el.textContent)))
     .toEqual(["Billing team","Demo support"])

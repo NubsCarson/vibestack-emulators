@@ -77,9 +77,8 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
     if (!professional || !site.actions.includes("writeMessage")) return ""
     const linkedin = site.id === "linkedin"
     const label = linkedin ? "Send Message" : "Send DM"
-    const choices = recipients(site).map(name => `<option value="${esc(handle(name))}" label="${esc(name)}"></option>`)
-    const fields = `<label class="chat-to">${icon("user")}<input name="toHandle" list="handles" autocomplete="off" placeholder="maya_chen" required aria-label="${linkedin ? "Recipient handle" : "To handle"}"></label>
-      <datalist id="handles">${choices.join("")}</datalist>
+    const choices = recipients(site).map(name => `<option value="${esc(handle(name))}">${esc(name)}</option>`)
+    const fields = `<label class="chat-to">${icon("user")}<select name="toHandle" required aria-label="${linkedin ? "Recipient handle" : "To handle"}">${choices.join("")}</select></label>
       <textarea name="text" rows="1" maxlength="1500" required aria-label="Message" placeholder="Message"></textarea>`
     return send(form("writeMessage",label,fields,"chat-reply chat-direct"),label)
       .replace("<form ",`<form aria-label="${linkedin ? "Compose message" : "Send DM"}" `)

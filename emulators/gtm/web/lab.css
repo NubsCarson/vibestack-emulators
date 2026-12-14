@@ -3,10 +3,11 @@
   --accent:var(--primary,#3357bb);--on-accent:#fff;
   --success:#13804a;--success-soft:var(--ok-wash,#e2f5ea);--danger:#b3261e;--danger-soft:var(--bad-wash,#fdecea);--warning:var(--warn,#9a5b00);--warning-soft:var(--warn-wash,#fff3d6);
   --chrome:#142537;--on-chrome:#fff;--chrome-accent:#ade3ca;--focus:#d78313;
+  --cat-marketplace:#7c3aed;--cat-social:#2563eb;--cat-media:#dc2626;--cat-services:#0f766e;--cat-knowledge:#b45309;--cat-productivity:#0891b2;
   --radius-sm:.4rem;--radius:.6rem;--radius-lg:1rem;--radius-pill:999px;
   --space-1:.25rem;--space-2:.5rem;--space-3:.75rem;--space-4:1rem;--space-5:1.5rem;--space-6:2rem;--space-7:3rem;
   --shadow-sm:0 1px 2px #1d283314;--shadow:0 4px 14px #1d28331f;--shadow-lg:0 14px 36px #1d283333;
-  --text-xs:.75rem;--text-sm:.875rem;--text-md:1rem;--text-lg:1.25rem;--text-xl:1.7rem;--icon:1.125rem;--hit:2.5rem}
+  --text-xs:.75rem;--text-sm:.875rem;--text-md:1rem;--text-lg:1.25rem;--text-xl:1.7rem;--text-2xl:clamp(2rem,4vw,2.75rem);--icon:1.125rem;--hit:2.5rem}
 .lab .icon{width:var(--icon);height:var(--icon);flex:none;vertical-align:-.2em}
 .lab :where(button,a,[role=button],h1,h2,h3,p,li,span,output,small,summary)>.icon:first-child{margin-inline-end:.45em}
 .lab :is(.icon-btn,.glyph,.stat,.state,[role=alert],.empty)>.icon{margin:0}
@@ -37,9 +38,9 @@
 .lab .metric{display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));gap:var(--space-2);margin:var(--space-3) 0}
 .lab .metric div{padding:var(--space-2) var(--space-3);border-radius:var(--radius);background:var(--sunken)}.lab .metric dt{color:var(--muted);font-size:var(--text-xs)}.lab .metric dd{margin:0;font-size:var(--text-lg);font-weight:700}
 .lab meter{width:6rem;vertical-align:middle}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 18rem;gap:var(--space-5,1.25rem);align-items:start}
-.attachment{margin:1rem 0;overflow-wrap:anywhere}.attachment img,.attachment video{display:block;object-fit:contain;width:auto;max-height:23rem;margin:0 auto}.attachment figcaption{display:flex;justify-content:center;gap:var(--space-2,.5rem);margin:.6rem auto;color:var(--muted,var(--quiet));font-size:var(--text-sm,.875rem)}
-.attachment code{font:var(--text-xs,.75rem)/1.4 var(--mono,monospace)}
+.lab .layout{display:grid;grid-template-columns:minmax(0,1fr) 18rem;gap:var(--space-5);align-items:start}
+.lab .attachment{margin:var(--space-4) 0;overflow-wrap:anywhere}.lab .attachment :is(img,video){display:block;object-fit:contain;width:auto;max-height:23rem;margin:0 auto}.lab .attachment figcaption{display:flex;justify-content:center;gap:var(--space-2);margin:var(--space-2) auto;color:var(--muted);font-size:var(--text-sm)}
+.lab .attachment code{font:var(--text-xs)/1.4 var(--mono)}
 .instagram{--primary:#7e3254}.facebook{--primary:#1350a3}.youtube{--primary:#942727}
 .instagram article,.facebook .fb-card{max-width:34rem;margin:1rem auto}.facebook .fb-card{border:1px solid var(--line);border-radius:.8rem;background:var(--surface);padding:clamp(.85rem,2vw,1.25rem)}
 .ig-post-header{background:var(--surface);color:var(--ink)}.ig-post-header div{padding:0;display:block}.ig-handle-row a,.ig-handle-row a:visited,.fb-post-author-name a{color:var(--ink);font-weight:750;text-decoration:none}
@@ -48,12 +49,12 @@
 .fb-card textarea,.ig-comment-form textarea{min-height:3rem;border-radius:1.3rem}.lab blockquote{margin:1rem 0;border-left:2px solid var(--line);padding-left:1rem;overflow-wrap:anywhere}
 .youtube ytd-rich-item-renderer,.youtube ytd-comments,.youtube ytd-watch-flexy,.youtube ytd-watch-metadata{display:block}.youtube img{aspect-ratio:16/9}.yt-thumb-wrap{display:block;position:relative}.yt-duration-badge{display:inline-block;background:var(--ink);color:var(--surface);font-size:.8rem;padding:.2rem .4rem;border-radius:.3rem}
 .yt-thumb-wrap img+.yt-duration-badge{position:absolute;right:.5rem;bottom:1rem}.yt-card-meta{margin:1rem 0}.yt-card-sub{margin-bottom:.45rem}
-[role=feed] button[aria-pressed]{display:inline-flex;align-items:center}[role=feed] button[aria-pressed=false]{background:var(--surface);color:var(--accent);border-color:var(--line)}[role=feed] button[aria-pressed=true] .icon{fill:currentColor}
+.lab [role=feed] button[aria-pressed]{display:inline-flex;align-items:center}.lab [role=feed] button[aria-pressed=false]{background:var(--surface);color:var(--accent);border-color:var(--line)}.lab [role=feed] button[aria-pressed=true] .icon{fill:currentColor}
 .fb-card h3,.ig-post h3{font-size:.9rem;font-weight:500}
-.chat article{border-radius:1rem 1rem 1rem 0;background:var(--surface)}.chat .outgoing{background:var(--success-soft);margin-left:2rem}
-.toolbar,.nav-pills{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
-#compose-host{padding-top:0;overflow:hidden}#compose-host h2{background:color-mix(in srgb,var(--accent) 12%,transparent);padding:.85rem 1.5rem;margin:0 -1.5rem 1rem;color:var(--ink)}
-#compose-host input[readonly]{background:var(--canvas)}#compose-host textarea{min-height:13rem}.meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2,.5rem);color:var(--muted)}
-[data-event-id] time{display:inline-flex;align-items:center;color:var(--warning);font-weight:650;margin-bottom:1rem}
+.lab .chat article{border-radius:var(--radius-lg) var(--radius-lg) var(--radius-lg) 0;background:var(--surface)}.lab .chat .outgoing{background:var(--success-soft);margin-left:var(--space-6)}
+.lab :is(.toolbar,.nav-pills){display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap}
+.lab #compose-host{padding-top:0;overflow:hidden}.lab #compose-host h2{background:color-mix(in srgb,var(--accent) 12%,transparent);padding:var(--space-3) var(--space-5);margin:0 calc(-1 * var(--space-5)) var(--space-4);color:var(--ink)}
+.lab #compose-host input[readonly]{background:var(--canvas)}.lab #compose-host textarea{min-height:13rem}.lab .meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);color:var(--muted)}
+.lab [data-event-id] time{display:inline-flex;align-items:center;color:var(--warning);font-weight:650;margin-bottom:1rem}
 yt-searchbox,yt-searchbox form{display:block}textarea[role=combobox]{min-height:3rem;resize:vertical}
-@media(max-width:760px){.layout{display:block}}
+@media(max-width:760px){.lab .layout{display:block}}

@@ -1,7 +1,7 @@
 import type { Item, Site } from "./catalog.ts"
 import { handle, marked, playing, type Workspace } from "./workspace.ts"
 import { graphic } from "./search.ts"
-import { icon, tip, type IconName } from "./ui.ts"
+import { icon, iconLink, iconize, tip, type IconName } from "./ui.ts"
 
 type VideoControls = {
   esc(value: string): string
@@ -16,7 +16,7 @@ type VideoControls = {
   media(row: Item): string
   area(): string
   shortcuts(): string
-  post: string, all: Item[], matches: Item[], query: string, search: string, nav: string
+  all: Item[], matches: Item[], query: string, search: string, nav: string
 }
 
 // spec/index.md, "Story: Find and select"
@@ -93,13 +93,13 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       <button type="button"${tip("Full screen")} data-full>${icon("fullscreen")}</button>
     </div>`
     const stage = short ? `<div id="player" class="html5-video-player" data-playing="${now}">${now ? "" : poster(row)}${c.media(row)}${now ? tools : ""}</div>` : ""
-    const reactions = c.socialTools(row).replace('<textarea name="text"',short ? '<textarea data-e2e="comment-input" name="text"' : '<textarea id="contenteditable-root" name="text"')
+    const reactions = c.socialTools(row)
+    const toolbar = reactions.slice(0,reactions.indexOf("</div>") + 6)
     const byline = `<div class="video-actions">${creator(row)}${subscribe(row)}</div>`
     const title = `<h2>${esc(row.title)}</h2>`
     const description = `<p class="description">${esc(row.body)}</p>`
     if (short) return `<section class="video-modal" data-e2e="browse-video">${stage}
-      <div class="browse-comments">${byline}${title}${description}${reactions}</div></section>`
-    const parts = reactions.indexOf("</div>") + 6
+      <div class="browse-comments">${byline}${title}${description}${toolbar}${comments(row)}</div></section>`
     const owner = `<div id="owner" class="item style-scope ytd-watch-metadata">
       <ytd-video-owner-renderer class="style-scope ytd-watch-metadata">
         <yt-img-shadow id="avatar" class="style-scope ytd-video-owner-renderer no-transition">${avatar(row)}</yt-img-shadow>
@@ -144,13 +144,24 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
                 <h1 class="style-scope ytd-watch-metadata"><yt-formatted-string class="style-scope ytd-watch-metadata">${esc(row.title)}</yt-formatted-string></h1>
               </div></div>
               <div id="top-row" class="style-scope ytd-watch-metadata">${owner}
-                <div id="actions" class="item style-scope ytd-watch-metadata">${reactions.slice(0,parts)}</div>
+                <div id="actions" class="item style-scope ytd-watch-metadata">${toolbar}</div>
               </div>${description}
             </div></ytd-watch-metadata>
-            <ytd-comments id="comments">${reactions.slice(parts)}</ytd-comments>
+            <ytd-comments id="comments">${comments(row)}</ytd-comments>
           </div></div></div>
         <div id="secondary" class="style-scope ytd-watch-flexy" aria-label="Up next">${films(all.filter(r => r.id !== row.id))}</div>
       </div></ytd-watch-flexy>`
+  }
+  function comments(row: Item) {
+    const field = hidden("item",row.id) + `<textarea ${short ? 'data-e2e="comment-input"' : 'id="contenteditable-root"'} name="text" aria-label="Add a comment" placeholder="${short ? "Add comment..." : "Add a comment..."}" required maxlength="1500" rows="1"></textarea>`
+    const reply = iconize(form("comment","Comment",field,"video-comment-form"),"Comment","send")
+    if (!reply) return ""
+    const me = `<span aria-hidden="true" class="clip-avatar clip-riley_park">R</span>`
+    const notes = s.history.filter(e => e.kind === "comment" && e.target === row.id)
+    const list = notes.map(e => `<div class="video-comment">${me}<p><strong>Riley Park</strong>${esc(e.text)}</p></div>`).join("")
+    const total = short ? `Comments (${notes.length})` : `${notes.length} ${notes.length === 1 ? "Comment" : "Comments"}`
+    const composer = `<div class="video-reply">${me}${reply}</div>`
+    return `<section class="video-comments"><h3>${total}</h3>${short ? list + composer : composer + list}</section>`
   }
   function profile(row: Item) {
     const name = esc(row.author)
@@ -177,7 +188,8 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <yt-tab-shape role="tab" tabindex="-1" aria-selected="false" data-filter="like">Liked</yt-tab-shape></tp-yt-paper-tabs>
       </div></div></tp-yt-app-toolbar></div></tp-yt-app-header></div></tp-yt-app-header-layout></ytd-tabbed-page-header></div>${films(videos)}</ytd-browse>`
   }
-  const composer = c.post ? `<section id="video-post" aria-label="Create a post">${c.post}</section>` : ""
+  const post = form("post","Post",`<input name="detail" type="text" required maxlength="160" aria-label="Title" placeholder="Title"><textarea name="text" required maxlength="1500" rows="4" aria-label="Description" placeholder="Description"></textarea>`,"stack panel")
+  const composer = post ? `<section id="video-post" aria-label="Create a post">${post.replace("</form>",() => iconLink("#","Close","close") + "</form>")}</section>` : ""
   const empty = `<p hidden data-filter-empty class="empty">${icon("video")}No videos</p>`
   function panel() {
     if (s.view === "profile" && selected) return profile(selected) + empty

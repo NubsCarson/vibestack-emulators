@@ -21,7 +21,7 @@ const missions: Record<string,Mission> = {
   }},
   instagram: { task:"Comment “Wonderful!” on Sunrise over the bay.", done:actual("comment","sunrise","Wonderful!"), confirm:true },
   facebook: { task:"Send Maya Chen a friend request.", done:actual("friend","Maya Chen"), confirm:true },
-  chase: { task:"Schedule the $64.20 demo payment to Lantern Electric.", done:booked("power",6420), confirm:true },
+  chase: { task:"Schedule the $64.20 payment to Lantern Electric.", done:booked("power",6420), confirm:true },
   youtube: { task:"Comment “Wonderful!” on Tour of the Solar System.", done:actual("comment","solar","Wonderful!"), confirm:true },
   spotify: { task:"Add Moonlit Avenue to a playlist named Late night.", done:actual("playlist","moon","Late night") },
   instacart: { task:"Place a local order for one pound of Honeycrisp apples with no other items.", done:s =>

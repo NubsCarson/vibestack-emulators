@@ -8,7 +8,8 @@ order, payment or message leaves the run.
 
 > I pick a site, sign in as the test user and approve the two-step prompt.
 > Denying it keeps me out. I can cancel or sign out at any time, and reset
-> the run to its original data.
+> the run to its original data. Each site shows one practice task, done once
+> the run's activity meets it.
 
 ### A fresh run has no activity
 
@@ -43,7 +44,9 @@ pure def sometimesSignedIn(s: Session): bool = s.phase == Active
 ## Story: Find and select
 
 > I search a site's own data, open a result or a profile, and go home to the
-> full list.
+> full list. A run can make a site read-only: then I can still sign in,
+> search, open results and read messages, every other action is refused, and
+> the practice task is a search.
 
 ### Search and navigation require an active account and clear any pending review
 
@@ -58,6 +61,13 @@ pure def canProfile(s: Session, refId: str): bool = canSelectItem(s, refId)
 pure def profile(s: Session, refId: str): Session =
   { ...s, selected: refId, view: "profile", pending: "" }
 pure def sometimesSelected(s: Session): bool = s.selected != ""
+```
+
+### A read-only site offers only browsing actions
+
+```quint
+pure val browsingActions = Set("signIn", "verify", "signOut", "reset", "search", "selectItem", "profile", "messages", "readMessage")
+pure def isBrowsing(name: str): bool = browsingActions.contains(name)
 ```
 
 ## Story: Exchange messages

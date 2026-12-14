@@ -9,9 +9,9 @@ const iconOnly = (control: string, label: string, name: IconName, attrs: string)
 // spec/index.md, "Story: Find and select"
 export function productivitySearch(mail: boolean, field: string, submit: string) {
   const action = iconOnly(submit,"Search","search",'class="search-icon"')
-  if (!mail) return action + field
-  const options = `<button type="button" class="search-options-btn" data-testid="search-options-btn" id="searchOptionsBtn"${tip("Show search options")} popovertarget="searchTips">${icon("filter")}</button>`
   const close = `<button type="button" class="close-button"${tip("Close search")}>${icon("close")}</button>`
+  if (!mail) return action + field + close
+  const options = `<button type="button" class="search-options-btn" data-testid="search-options-btn" id="searchOptionsBtn"${tip("Show search options")} popovertarget="searchTips">${icon("filter")}</button>`
   return field.replace(/<input [^>]+>/,input => `${action}<div id="searchBar" class="search-bar input-wrapper" data-testid="search-bar">${input}</div>${close}${options}`)
 }
 
@@ -74,8 +74,10 @@ export function productivity({site,state,matches,search,home,body,overlay,flash,
   }
   const compose = form("compose","Compose").replace('gh="cm"','gh="cm" class="compose-btn"')
     .replace(">Compose</div>",() => ">" + icon("compose") + "Compose</div>")
-  const create = mail ? compose : active && site.actions.includes("createEvent")
-    ? `<a class="create-event" href="#event-editor">${icon("plus")}Create</a>` : ""
+  const create = mail ? compose : !site.actions.includes("createEvent") ? "" : active
+    ? `<a class="create-event" href="#event-editor">${icon("plus")}Create</a>`
+    : filter("","Create").replace(/action="([^"]*)"/,(_,url: string) => `action="${url}#event-editor"`)
+      .replace("<button ",() => '<button class="create-event" ').replace(">Create</button>",() => `>${icon("plus")}Create</button>`)
   const unread = site.messages.filter(row => {
     const labels = mailLabels(state,row.id)
     return labels.includes("UNREAD") && labels.includes("INBOX")
@@ -96,7 +98,7 @@ export function productivity({site,state,matches,search,home,body,overlay,flash,
     <code>from:maya.chen@example.test</code><code>subject:"Revised itinerary"</code><code>is:unread</code></section>` : ""
   const mast = `<header class="top-bar mast" id="topBar">
     <div class="top-bar-left"><button type="button" class="menu-toggle icon-btn" id="menuToggle" data-testid="menu-toggle"${tip("Main menu")} aria-controls="sidebar" aria-expanded="true">${icon("menu")}</button>
-    <div class="logo" data-testid="${site.id}-logo">${workspaceMark(mail ? "gmail" : "gcal")}<h1 class="logo-text">${mail ? "Gmail" : "Calendar"}</h1>${site.readOnly ? glyph("eye","Read-only research") : ""}</div></div>
+    <div class="logo" data-testid="${site.id}-logo">${workspaceMark(mail ? "gmail" : "gcal")}<h1 class="logo-text">${mail ? "Gmail" : "Calendar"}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}</div></div>
     ${search}${tips}<div class="top-bar-right">${iconize(form("reset","Reset run"),"Reset run","reset")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}
       <span class="user-avatar" id="userAvatar" data-testid="user-avatar" title="Riley Park"><span id="userInitials">RP</span></span></div></header>`
   const list = active || state.view === "messages"

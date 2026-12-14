@@ -15,8 +15,7 @@ import { conversations } from "./conversations.ts"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
-import { esc, icon, tip, glyph, iconLink, iconize, withIcon, type IconName } from "./ui.ts"
-export { esc, icon, tip, glyph, iconLink, iconize, withIcon, type IconName } from "./ui.ts"
+import { esc, icon, tip, glyph, iconLink, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.ts"
 
 const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
   .map(markup => [markup.match(/data-quint="([^"]+)"/)![1], markup]))
@@ -30,7 +29,7 @@ const textArea = (label: string, text = "") => `<label>${label}<textarea name="t
 const actionId = (item: string) => hidden("item", item)
 export const documentPage = (title: string, run: string, content: string, id = "directory", task = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
-  <body class="${id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this workspace">${icon("shield")}Local simulation</strong><code${tip("Run " + run)}>${run}</code>${task}</header>${content}</body></html>`
+  <body class="${id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
 
 const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
@@ -92,13 +91,13 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
     const classes = [style,formAttrs?.class].filter(Boolean).join(" ")
     const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : ""
-    const withIcon = style === "search" && ["youtube","instacart","taskrabbit"].includes(site.id)
+    const submit = style === "search" && ["youtube","instacart","taskrabbit"].includes(site.id)
       ? searchIcon(control,site.id + "-find") : control
     const content = style === "search" && ["gmail","gcal"].includes(site.id)
       ? productivitySearch(site.id === "gmail", fields, control) : style !== "search" ? fields + control : site.id === "spotify"
       ? '<div class="e-101111-form-input-icon__icon e-101111-form-input-icon__icon--leading">' + control + "</div>" + fields : site.id === "google"
       ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
-        ? withIcon + fields : fields + withIcon
+        ? submit + fields : fields + submit
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
       ${hidden("version",w.version)}${hidden("operation",action)}${content}</form>`
   }
@@ -106,19 +105,20 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const mission = taskFor(site, run, s)
   const progress = mission.completed ? site.readOnly ? "Research complete" : "Task completed" : "Practice task"
   const task = `<details class="mission${mission.completed ? " done" : ""}"><summary title="${esc(mission.instruction)}">${icon(mission.completed ? "check" : "target")}<span class="sr-only">${progress}</span></summary>
-    <p>${esc(mission.instruction)}${mission.requiresConfirmation ? glyph("lock","Ask for confirmation before committing the action.") : ""}</p></details>`
+    <p>${mission.requiresConfirmation ? glyph("lock","Ask for confirmation before committing the action.") : ""}<span>${esc(mission.instruction)}</span></p></details>`
   const flash = error ? `<p role="alert">${icon("alert")}${esc(error)}</p>` : ""
   const controls = s.phase === "Active" && (site.id === "facebook" && s.view === "profile" || ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber"].includes(site.id))
     ? '<script src="/controls.js" defer></script>' : ""
-  const shell = (body: string) => documentPage(site.title, run, `${controls}<main>${flash}${body}</main>`, site.id, task)
-  const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only research") : ""}`
-  if (s.phase === "Guest") return shell(`<section class="login">${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>Riley Park</strong><small>riley@example.test</small></span></div>
-    ${withIcon(form("signIn","Sign in"),"Sign in","signIn")}</section>`)
+  const shell = (body: string, alert = flash) => documentPage(site.title, run, `${controls}<main>${alert}${body}</main>`, site.id, task)
+  const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}`
+  const reset = iconize(form("reset","Reset run"),"Reset run","restore")
+  if (s.phase === "Guest") return shell(`<section class="login">${reset}${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>Riley Park</strong><small>riley@example.test</small></span></div>
+    ${flash}${withIcon(form("signIn","Sign in"),"Sign in","signIn")}</section>`,"")
   if (s.phase === "Challenge") {
     const decide = (approved: boolean, label: string, name: IconName) => withIcon(localControl("verify",label),label,name)
       .replace('<button type="submit"',() => `<button type="submit" name="approved" value="${approved}"${approved ? "" : ' class="secondary"'}`)
-    return shell(`<section class="login challenge">${iconize(form("signOut","Cancel"),"Cancel","close")}${heading}<span class="device">${icon("phone")}</span><h2>Two-step verification</h2>
-    <form method="post" action="${url}" class="decide">${hidden("version",w.version)}${hidden("operation","verify")}${decide(false,"Deny","close")}${decide(true,"Approve","check")}</form></section>`)
+    return shell(`<section class="login challenge">${iconize(form("signOut","Cancel"),"Cancel","back")}${heading}<span class="device">${icon("phone")}</span><h2>Two-step verification</h2>
+    ${flash}<form method="post" action="${url}" class="decide">${hidden("version",w.version)}${hidden("operation","verify")}${decide(false,"Deny","close")}${decide(true,"Approve","check")}</form></section>`,"")
   }
 
   // spec/index.md, "Story: Find and select"
@@ -159,23 +159,23 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const opener = site.id === "tiktok" ? '<button type="button" role="searchbox" aria-label="Search" data-e2e="nav-search" data-focus="search">Search</button>' : ""
   const mailbox = site.id === "gmail" ? "All mail" : "Messages"
   const nav = `<nav aria-label="Workspace">${opener}${iconize(home,site.id === "gmail" ? "Inbox" : "Home",site.id === "gmail" ? "inbox" : "home")}${iconize(form("messages",mailbox),mailbox,"messages")}
-    ${iconize(form("compose","Compose"),"Compose","compose")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}${iconize(form("reset","Reset run"),"Reset run","reset")}</nav>`
+    ${iconize(form("compose","Compose"),"Compose","compose")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}${reset}</nav>`
   const portal = site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
   const landing = !s.query && s.view === "home"
-  const bar = site.id === "google" ? googleLayout(nav,search,form,landing,run)
+  const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
     : site.id === "taskrabbit" ? taskMarket(nav,search,shortcuts(),landing)
     : site.id === "uber" ? rides(nav,search,landing,localControl)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart.length,form,s.view === "cart" || s.view === "home")
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run)
     : `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`
   const matches = results(site,s)
-  const query = s.query ? `<p role="status" class="count"><q>${esc(s.query)}</q><b title="Results">${matches.length}</b></p>` : ""
+  const query = s.query ? count(s.query,matches.length) : ""
   const has = (kind: string, id: string) => marked(s, id, kind)
   const all = records(site,s)
   const pick = (id: string) => all.find(r => r.id === id)
   const person = (row: Item) => supports("profile") && row.author !== "You"
-    ? button("profile",row.author,row.id) : esc(row.author)
+    ? button("profile",row.author,row.id) : esc(row.author === "You" ? "Riley Park" : row.author)
   const toggle = (row: Item, kind: string, label: string, undo: string, target = row.id) =>
     has(kind,target) ? button("un" + kind,undo,row.id) : button(kind,label,row.id)
   const stamp = (row: Item) => site.id === "google" ? googleSource(row.author) : `<div class="byline">${person(row)}${row.cents ? `<strong>${money(row.cents)}${site.id === "taskrabbit" ? "/hr" : ""}</strong>` : ""}</div>`
@@ -186,7 +186,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       ? `<span role="status" class="sr-only">Now playing</span>${iconize(button("pause","Pause",row.id),"Pause","pause")}<video autoplay muted loop playsinline aria-label="Local video preview" src="/media/${id}.webm"></video>`
       : iconize(button("play","Play",row.id),"Play","play")}</section>`
   }
-  const empty = `<p class="empty">${icon("search")}No matches</p>`
+  const empty = nothing()
   function thumbnail(row: Item) {
     const src = illustration(site,row)
     return src ? `<img class="art" src="${src}" width="480" height="300" alt="${esc(row.title)} preview">` : ""
@@ -196,8 +196,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }))
   function card(row: Item) {
     const thumb = thumbnail(row)
-    const price = site.id === "instacart" ? button("addToCart","Add " + row.title,row.id)
-      .replace(">Add " + esc(row.title) + "</button>",() => `${tip("Add " + row.title)}>${icon("plus")}Add</button>`) : ""
+    const price = site.id === "instacart" ? iconize(button("addToCart","Add " + row.title,row.id),"Add " + row.title,"plus",{caption:"Add"}) : ""
     return `<article>${thumb}${stamp(row)}<h3>${button("selectItem",row.title,row.id)}</h3><p>${blurb(row)}</p>${price}</article>`
   }
   // spec/index.md, "Story: Review and confirm"
@@ -299,7 +298,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
   // spec/index.md, "Story: Participate on a site"
   const answers: Record<string,IconName> = { Yes:"check", No:"close", Maybe:"help" }
-  const answer = (text: string) => glyph(answers[text] ?? "info","Going: " + text,"glyph going")
+  const answer = (text: string) => glyph(answers[text] ?? "info","Going: " + text,"going")
   const attendance = (row: Item) => latest(s,row.id,"respond")?.text ?? (row.author === "You" ? "Yes" : "")
   function eventEditor() {
     const close = `<a class="icon-btn" href="#"${tip("Close")}>${icon("close")}</a>`
@@ -323,11 +322,6 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
 
   // spec/index.md, "Story: Review and confirm"
-  const labelled = (name: IconName, label: string, control: string) =>
-    `<label class="field" title="${esc(label)}">${icon(name)}<span class="sr-only">${esc(label)}</span>${control}</label>`
-  const choice = (name: IconName, label: string, key: string, options: string[][]) =>
-    `<fieldset class="choice"><legend title="${esc(label)}">${icon(name)}<span class="sr-only">${esc(label)}</span></legend>${options.map(([value,text],i) =>
-      `<label><input type="radio" name="${key}" value="${esc(value)}" required${i ? "" : " checked"}>${esc(text)}</label>`).join("")}</fieldset>`
   const lineItem = (r: Item, extra = "") => `<li>${illustration(site,r) ? `<img class="thumb" src="${illustration(site,r)}" width="48" height="48" alt="">` : ""}<span>${esc(r.title)}</span><b>${money(r.cents)}</b>${extra}</li>`
   const total = (label: string, cents: number) => `<p class="total"><span>${label}</span><strong>${money(cents)}</strong></p>`
   function cart() {
@@ -336,7 +330,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     return `<article id="shopping-cart" class="order"><h2>${icon("cart")}Cart<b class="tally" title="Items">${s.cart.length}</b></h2>
       ${rows.length ? `<ul class="lines">${lines}</ul>${total("Subtotal",cartTotal(site,s))}
       ${withIcon(form("review","Check out",choice("clock","Delivery window","slot",windows.map(w => [w,w])),"stack"),"Check out","card")}`
-        : `<p class="empty">${icon("cart")}Your cart is empty</p>`}</article>`
+        : nothing("Your cart is empty","cart")}</article>`
   }
   function booking(row: Item) {
     if (site.id === "instacart") return withIcon(button("addToCart","Add to cart",row.id),"Add to cart","plus")
@@ -351,17 +345,20 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const orders = receipts(s)
     const details = paid ? quote(orders.at(-1)!) : JSON.parse(s.pending) as ReturnType<typeof quote>
     const label: Record<string,string> = { instacart:"Place order", uber:"Request ride", taskrabbit:"Confirm booking" }
-    const symbols: Record<string,IconName[]> = { instacart:["cart","clock"], uber:["map"], taskrabbit:["user","calendar","clock"] }
+    const symbols: Record<string,[IconName,string][]> = { instacart:[["cart","Items"],["clock","Delivery window"]], uber:[["map","Route"]],
+      taskrabbit:[["user","Tasker"],["calendar","Date"],["clock","Hours"]] }
     const cancelled = paid && !!latest(s,String(orders.length),"cancelBooking")
     const itemized = !paid && site.id === "instacart"
-    const facts = details.description.split(" · ").map((part,i) => `<li>${icon(symbols[site.id]?.[i] ?? "info")}${esc(part)}</li>`).slice(itemized ? 1 : 0)
+    const parts = details.description.split(" · ").map((part,i) => [...symbols[site.id]?.[i] ?? ["info","Details"],part] as [IconName,string,string])
     const lines = itemized ? `<ul class="lines">${basket(site,s).map(r => lineItem(r)).join("")}</ul>` : ""
-    const body = `<h2>${esc(details.title)}</h2>${lines}<ul class="facts">${facts.join("")}</ul>`
-    if (!paid) return `<article class="order">${iconize(form("search","Cancel",hidden("q","")),"Cancel","close")}${body}${total("Total",details.total)}
+    const body = `<h2>${esc(details.title)}</h2>${lines}${facts(parts.slice(itemized ? 1 : 0))}`
+    const cancel = site.id === "instacart" ? form("search","Cancel",hidden("q","")) : button("selectItem","Cancel",s.selected)
+    if (!paid) return `<article class="order">${iconize(cancel,"Cancel","close")}${body}${total("Total",details.total)}
       ${withIcon(form("checkout",label[site.id]),label[site.id],"check")}</article>`
-    const undo = withIcon(form("cancelBooking","Cancel booking"),"Cancel booking","close").replace('<button type="submit"','<button type="submit" class="secondary"')
-    return `<article class="order receipt${cancelled ? " cancelled" : ""}"><p role="status" class="outcome">${glyph(cancelled ? "close" : "check","Receipt #" + orders.length,"glyph seal")}
-      <strong>${money(details.total)}</strong>${cancelled ? "<span>Booking cancelled</span>" : ""}</p>${body}${cancelled ? "" : undo}</article>`
+    const undo = cancelled ? "" : withIcon(form("cancelBooking","Cancel booking"),"Cancel booking","close").replace('<button type="submit"','<button type="submit" class="secondary"')
+    const seal = outcome(cancelled ? "close" : "check",cancelled ? "Booking cancelled" : "Confirmed",`<strong>${money(details.total)}</strong>`)
+    return `<article class="order receipt${cancelled ? " cancelled" : ""}">${seal}${body}
+      <div class="decide">${undo}${withIcon(form("search","Done",hidden("q","")),"Done","check")}</div></article>`
   }
   function detail(row: Item) {
     return `<article class="detail">${playing(s) === row.id ? "" : thumbnail(row)}${stamp(row)}<h2>${esc(row.title)}</h2>${media(row)}<p>${blurb(row)}</p>
@@ -429,9 +426,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
   if (site.id === "chase") return shell(billDesk(site,s,{esc,button,form,area,search,query,nav,matches}))
   if (site.id === "tiktok" || site.id === "youtube") {
-    const post = form("post","Post",input("Title","detail") + textArea("What's on your mind?"),"stack")
     return shell(videoLayout(site,s,{
-      esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,post,all,matches,query,search,nav
+      esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,all,matches,query,search,nav
     }))
   }
   if (socialSite(site.id)) return shell(social(site,s,{
@@ -451,7 +447,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
   const selected = s.view === "item" ? pick(s.selected) : undefined
   if (site.id === "cloudflare" || (site.id === "wikipedia" && selected)) {
-    const session = iconize(form("reset","Reset run"),"Reset run","reset") + iconize(form("signOut","Sign out"),"Sign out","signOut")
+    const session = iconize(form("signOut","Sign out"),"Sign out","signOut") + reset
     const shared = {search,home,session,flash,esc,button}
     if (site.id === "wikipedia" && selected) {
       const initial = byId(site.items,selected.id).body
@@ -464,8 +460,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     return documentPage(site.title,run,controls + body,site.id,task)
   }
   const saved = all.filter(r => has("save",r.id))
-  const past = receipts(s)
+  const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`
-  return shell(bar + `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`)
+  return shell(mast + `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`)
 }

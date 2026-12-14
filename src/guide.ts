@@ -4,7 +4,7 @@ import { directoryMark } from "./marks.ts"
 import { code, developerPage, heading, serviceCatalog, stats, upstream, type Tool } from "./registry.ts"
 import { apiRoutes } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
-import { esc, glyph, icon, iconLink, tip, type IconName } from "./ui.ts"
+import { empty, esc, glyph, icon, iconLink, tip, type IconName } from "./ui.ts"
 import type { Workspace } from "./workspace.ts"
 
 type Surface = { id: string, url: string, publicPage?: string, scope: string }
@@ -72,9 +72,11 @@ function showControl(control: PublicControl, captures: ReturnType<typeof publicD
     ${code(JSON.stringify({tag:target.tag,...target.attributes},null,2))}
     <p class="meta">${figure("globe","Source",capture.url)}${figure("clock","Captured",capture.at.slice(0,10))}${figure("eye","Browser",capture.browser)}</p>`
     : `<p class="meta">${glyph("alert","Archived path unavailable")}${esc(control.source ?? "Public observation")}</p>`
-  return `<details class="selector"><summary>${esc(control.slot)}${control.adapter ? glyph("alert","Adapted selector") : ""}<small>${esc(control.stage)}</small></summary>
+  return `<details class="selector"><summary>${esc(control.slot)}${control.adapter ? glyph("alert","Adapted selector") : ""}</summary>
     <p><code>${esc(control.selector)}</code></p>${adapted(control)}${observed}</details>`
 }
+
+const stageIcons: Record<string,IconName> = { home:"home", search:"search", results:"list", item:"bookmark", profile:"user", play:"play" }
 
 // spec/index.md, "Story: Find and select"
 export function referencePage(run: string, sites: Site[], filter: string | null) {
@@ -92,16 +94,19 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
       page.id === "gmail" || page.id === "chase" ? glyph("lock","Signed-in screens use local fixtures · Private account screens were not captured") : "",
       captures.some(c => c.records.some(r => r.tag === "#open-shadow-root")) ? glyph("info","Enter each open shadow root before the selector · Local mail keeps these controls in the main document") : ""
     ].join("")
+    const stages = [...new Set(controls.map(control => control.stage))]
+    const groups = stages.map((stage,index) => (stages.length > 1 ? heading(stageIcons[stage] ?? "list",stage[0].toUpperCase() + stage.slice(1),[],3) : "") +
+      (index ? "" : field) + controls.filter(control => control.stage === stage).map(control => showControl(control,captures)).join(""))
     return `<section id="${id}" class="panel"><div class="section-head"><h2>${directoryMark(id)}${esc(page.title)}</h2>${notes}${iconLink(page.localPath + "?run=" + run,"Open simulation","external")}</div>
       ${visited(page.publicPage.publicPage ?? page.publicPage.url,page.publicPage.scope,visit)}
-      ${field}${controls.map(control => showControl(control,captures)).join("")}</section>`
+      ${groups.join("") || field}</section>`
   }).join("")
   const tools: Tool[] = [["/api/references" + filterParam,"Reference data as JSON","braces"],["/guide?run=" + run + "#qa","Verification guide","check"]]
   return developerPage("Public references",run,"references",tools,`
     <nav class="filter" aria-label="Filter websites">${buttons}</nav>
     ${stats([["globe","Sites",data.sites.length],["image","Archived pages",samples.length],
       ["code","Archived selectors",records.filter(c => c.capture).length],["alert","Adapted selectors",records.filter(c => c.adapter).length]])}
-    ${list || `<p class="empty">${icon("search")}No matches</p>`}`)
+    ${list || empty()}`)
 }
 
 const integrations: [string,IconName,string,string][] = [
@@ -111,11 +116,11 @@ const integrations: [string,IconName,string,string][] = [
   ["Browser agent prompt","target",'pnpm twins --tasks --json\nnode "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" --run app-demo --tasks --json',"One practice task per site · Restrict the agent’s browser to the local origin"]
 ]
 
-const checks: [string,IconName,string][] = [
-  ["pnpm test:browser","play","Browser journeys"],["pnpm evidence","code","Archived public DOM"],["pnpm fidelity","target","dist/fidelity.json"],
-  ["pnpm gallery","image","dist/gallery/index.html"],["pnpm check","check","spec/index.md"],["pnpm lint","list","Lint"],["pnpm platform:test","server","Platform providers"],
-  ["pnpm bundle","archive","vibestack-websites.tar.gz"],["pnpm bundle:full","archive","vibestack-emulators.tar.gz"],
-  ["pnpm reference","globe",".cache/public"],["pnpm reference:pages","globe",".cache/public"]
+const checks: [string,IconName,string,string?][] = [
+  ["pnpm test:browser","play","Browser journeys"],["pnpm evidence","code","Archived public DOM"],["pnpm fidelity","target","Fidelity","dist/fidelity.json"],
+  ["pnpm gallery","image","Gallery","dist/gallery/index.html"],["pnpm check","check","Spec","spec/index.md"],["pnpm lint","list","Lint"],["pnpm platform:test","server","Platform providers"],
+  ["pnpm bundle","archive","Websites archive","vibestack-websites.tar.gz"],["pnpm bundle:full","archive","Full archive","vibestack-emulators.tar.gz"],
+  ["pnpm reference","globe","Public pages",".cache/public"],["pnpm reference:pages","globe","Public page examples",".cache/public"]
 ]
 
 function reference(id: string, run: string) {
@@ -136,16 +141,16 @@ const steps = (rows: [IconName,string][]) => `<ol class="flow">${rows.map(([name
 
 // spec/index.md, "Story: Enter a simulation"
 // spec/index.md, "Story: Find and select"
-export function guide(run: string, sites: Site[], current: (id: string) => Workspace) {
+export function guide(run: string, origin: string, sites: Site[], current: (id: string) => Workspace) {
   const most = Math.max(...sites.map(site => site.actions.length))
   const matrix = sites.map(site => {
     const task = taskFor(site,run,current(site.id).state)
     const n = site.actions.length
     return `<details id="${site.id}"><summary>${directoryMark(site.id)}<strong>${esc(site.title)}</strong>
       <span class="meter"${tip(n + " actions")}><svg viewBox="0 0 ${most} 1" preserveAspectRatio="none" aria-hidden="true"><rect width="${n}" height="1"/></svg><b>${n}</b></span>
-      ${glyph(task.completed ? "check" : "target",task.completed ? "Completed" : "Open",task.completed ? "glyph done" : "glyph")}${site.readOnly ? glyph("eye","Read-only") : ""}</summary>
+      ${glyph(task.completed ? "check" : "target",task.completed ? "Completed" : "Open",task.completed ? "done" : "")}${site.readOnly ? glyph("eye","Read-only") : ""}</summary>
       <p class="meta">${iconLink(task.startPath,"Open " + site.title,"external")}${iconLink(site.apiPath + "/state?run=" + run,"Inspect state","braces")}
-        <span>${esc(task.instruction)}</span>${task.requiresConfirmation ? glyph("lock","Ask for confirmation before the final action.") : ""}</p>
+        <span>${esc(task.instruction)}</span>${task.requiresConfirmation ? glyph("lock","Ask for confirmation before committing the action.") : ""}</p>
       <p class="meta">${glyph("search","Search field")}<code title="Accessible name">${esc(site.search.label)}</code><code title="HTML name">${esc(site.search.field)}</code></p>
       <div class="verbs">${site.actions.map(a => `<code>${esc(a)}</code>`).join("")}</div>
       ${reference(site.id,run)}</details>`
@@ -155,8 +160,8 @@ export function guide(run: string, sites: Site[], current: (id: string) => Works
   return developerPage("Using the emulators", run, "guide", tools, `
     <section id="launch" class="panel">${heading("play","Start a run")}
     ${steps([["globe","Directory"],["signIn","Sign in"],["phone","Approve"],["check","Active"],["reset","Reset"]])}
-    <p class="meta"><a href="/?run=${run}"><code>http://127.0.0.1:4319/?run=${esc(run)}</code></a>${glyph("info","Runs live in memory · A restart clears them · Anyone with local access can read a run")}
-      ${glyph("shield","Synthetic data only")}<code title="Server port">PORT</code><code title="Chrome executable">CHROME</code></p>
+    <p class="meta"><a href="/?run=${run}"><code>${esc(origin)}/?run=${esc(run)}</code></a>${glyph("info","Runs live in memory · A restart clears them · Anyone with local access can read a run")}
+      ${glyph("shield","Synthetic data only")}</p>
     <div class="grid">
       ${card("code","Checkout","Node 26 and pnpm",code("pnpm install --frozen-lockfile\npnpm start"))}
       ${card("archive","Archive","vibestack-websites.tar.gz omits the ten go-to-market providers · Both need only Node",code("shasum -a 256 -c vibestack-emulators.tar.gz.sha256\nmkdir websites && tar -xzf vibestack-emulators.tar.gz -C websites\ncd websites && node qa/portable.mjs && node src/cli.ts"))}
@@ -168,7 +173,7 @@ export function guide(run: string, sites: Site[], current: (id: string) => Works
     ${matrix.join("")}</section>
     <section id="apps" class="panel">${heading("target","Connect a browser agent",[["/api/tasks?run=" + run,"Task list","list"]])}
     <div class="grid">
-      ${card("settings","Environment","The app may run code from this directory · Use a trusted checkout on the browser’s host",code("export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators\nexport VIBESTACK_TWINS_URL=http://127.0.0.1:4319"),"lock")}
+      ${card("settings","Environment","The app may run code from this directory · Use a trusted checkout on the browser’s host",code("export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators\nexport VIBESTACK_TWINS_URL=" + origin),"lock")}
       ${integrations.map(([name,iconName,command,note]) => card(iconName,name,note,code(command))).join("")}
     </div></section>
     <section id="http" class="panel">${heading("braces","Use the same data over HTTP")}
@@ -180,7 +185,7 @@ export function guide(run: string, sites: Site[], current: (id: string) => Works
       <tr><th scope="row">${glyph("lock","Concurrent edits")}</th><td><code>"version"</code> ${icon("arrow")} <code>409</code>${glyph("info","Send the latest state’s version · On 409 reload the state before retrying · A cart change clears the review")}</td></tr>
       <tr><th scope="row">${glyph("eye","Read-only")}</th><td><code>POST /api/policy?run=research {"readOnlySites":["craigslist"]}</code>${glyph("info","Restrictions last for the life of the server and survive resets")}</td></tr>
     </tbody></table>
-    ${code(`base=http://127.0.0.1:4319/api/gmail
+    ${code(`base=${origin}/api/gmail
 run=mail-example-$$
 for data in '{"action":"signIn"}' '{"action":"verify","approved":true}' '{"action":"search","q":"observatory"}' '{"action":"readMessage","item":"m1"}' '{"action":"reply","text":"Friday works for me."}'
 do
@@ -189,6 +194,6 @@ done
 curl --fail-with-body "$base/state?run=$run"
 curl --fail-with-body --json '{}' "$base/reset?run=$run"`)}</section>
     <section id="qa" class="panel">${heading("check","Verify a checkout",[["/references?run=" + run,"Public references","code"],["/api/references","Reference data as JSON","braces"],["/marks/index.json","Directory artwork sources","image"]])}
-    <table><tbody>${checks.map(([command,name,output]) => `<tr><th scope="row"><code>${esc(command)}</code></th><td>${icon(name)}${/[./]/.test(output) ? `<code>${esc(output)}</code>` : esc(output)}</td></tr>`).join("")}</tbody></table>
+    <table><tbody>${checks.map(([command,name,label,output]) => `<tr><th scope="row"><code>${esc(command)}</code></th><td>${glyph(name,label)}${output ? ` <code>${esc(output)}</code>` : ""}</td></tr>`).join("")}</tbody></table>
     </section>`)
 }

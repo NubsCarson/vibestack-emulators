@@ -46,6 +46,8 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       `${/<button[^>]*aria-label=/.test(control) ? ` title="${esc(label)}"` : tip(label)}${extra}>${icon(name,filled)}${text}</button>`)
   const requested = `<span role="status" class="requested">${icon("check")}Request sent</span>`
   const nav = c.nav
+  const create = !ig ? "" : s.view === "home" ? `<a href="#social-editor"${tip("Create")}>${icon("plus")}<span>Create</span></a>`
+    : iconic(form("search","Create",'<input type="hidden" name="q" value="">'),"Create","plus","",false,"<span>Create</span>")
   const search = iconize(ig ? c.search.replace('placeholder="Search people and posts"','placeholder="Search"') : c.search,"Search","search")
   const brand = `<h1 class="wordmark" aria-label="${esc(site.title)}">${x ? "𝕏" : linked ? "in" : fb ? "f" : "Instagram"}</h1>`
   const account = `<div class="account">${avatar("Riley Park")}<div><strong>Riley Park</strong>${small(subline("You"))}</div></div>`
@@ -60,7 +62,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   function byline(row: Item) {
     const audience = fb ? `<span class="audience" role="img"${tip("Public")}>${icon("globe")}</span>` : subline(row.author)
     const tag = row.author !== "You" && followed(row) ? `<span class="following" role="img"${tip("Following")}>${icon("check")}</span>` : ""
-    return `<div class="post-byline${fb ? " fb-post-header" : ig ? " ig-post-header" : ""}">${avatar(row.author)}<div>${c.person(row)}<small>${audience}${tag}</small></div></div>`
+    return `<div class="post-byline${fb ? " fb-post-header" : ig ? " ig-post-header" : ""}">${avatar(row.author)}<div>${row.author === "You" ? `<strong>${c.person(row)}</strong>` : c.person(row)}<small>${audience}${tag}</small></div></div>`
   }
 
   // spec/index.md, "Story: Participate on a site"
@@ -130,7 +132,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const ellipsis = `<svg class="x1lliihq x1n2onr6 x5n08af" role="img" aria-label="Options" viewBox="0 0 32 32" fill="currentColor"><circle cx="8" cy="16" r="2"/><circle cx="16" cy="16" r="2"/><circle cx="24" cy="16" r="2"/></svg>`
     const more = `<div class="profile-menu"><${linked ? 'button type="button" class="ellipsis-menu__trigger collapsible-dropdown__button"' : 'div role="button"'} aria-label="${menuLabel}" aria-expanded="false" aria-controls="profile-options" tabindex="0">${ellipsis}</${linked ? "button" : "div"}>
       <div id="profile-options" hidden>${button("selectItem","Open latest post",row.id)}${form("messages","Go to inbox")}</div></div>`
-    const shell = (content: string) => `<div class="social viewing-profile"><header role="banner">${brand}${search}${nav}</header>${content}</div>`
+    const shell = (content: string) => `<div class="social viewing-profile"><header role="banner">${brand}${search}${nav}${create}</header>${content}</div>`
     const tabs = (labels: string[]) => labels.map((label,i) =>
       `<a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="${i ? "-1" : "0"}" aria-controls="panel-${i}">${label}</a>`).join("")
     const panel = (i: number, html: string) => `<div id="panel-${i}" role="tabpanel" aria-labelledby="tab-${i}"${i ? " hidden" : ""}>${html}</div>`
@@ -157,7 +159,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
         <svg class="x1lliihq x1n2onr6 ${i ? "x1cp0k07" : "xyb1xck"}" role="img" aria-label="${label}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><path d="${icons[i]}"/></svg></a>`).join("")
       const gallery = [row.id,"sky","garden","moon","prints","club"].map((id,i) => {
         const label = i ? "Photo " + (i + 1) : esc(row.title)
-        return `<a role="link" tabindex="0" aria-label="${label}" href="${i ? "#photo" : "#latest-post"}"${i ? " data-photo" : ""}><div class="_aagu"><div class="_aagv"><img class="x5yr21d xu96u03 x10l6tqk x13vifvy x87ps6o xh8yej3" src="/previews/${id}.svg" alt="${label}"></div></div></a>`
+        return `<a role="link" tabindex="0" aria-label="${label}" href="#photo" data-photo><div class="_aagu"><div class="_aagv"><img class="x5yr21d xu96u03 x10l6tqk x13vifvy x87ps6o xh8yej3" src="/previews/${id}.svg" alt="${label}"></div></div></a>`
       }).join("")
       return shell(`<div class="ig-profile"><header class="xrvj5dj xl463y0 x1ec4g5p xdj266r xwy3nlu xh8yej3">
         <section class="ig-portrait"><a href="#photo" data-photo role="link" tabindex="0"><img class="xpdipgo x972fbf x10w94by x1qhh985 x14e42zd xk390pu x5yr21d xdj266r x14z9mp xat24cr x1lziwak xl1xv1r xexx8yu xyri2b x18d9i69 x1c1uobl x11njtxf xh8yej3" src="${portrait(row.author)}" alt="${name}"></a></section>
@@ -168,7 +170,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
           `<li role="none"><a href="#photo" data-photo role="link" tabindex="0" aria-label="View ${label} highlight"><img class="xz74otr x15mokao x1ga7v0g x16uus16 xbiv7yw" src="/previews/${id}.svg" alt="${label}">${label}</a></li>`).join("")}</ul>
           <button type="button" aria-label="Previous" tabindex="-1" hidden>‹</button><button class="_a9_u _afxw _al46 _aahj _al47" type="button" aria-label="Next" tabindex="-1">›</button></div></section>
         </header><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x124el2t x1q0q8m5 x1co6499 x17zd0t2 xl56j7k" role="tablist" aria-label="Profile">${glyphs}</div>
-        ${panel(0,`<div class="ig-album">${gallery}</div><section id="latest-post">${postList}</section>`)}
+        ${panel(0,`<div class="ig-album">${gallery}</div>`)}
         ${panel(1,`<p class="empty">${icon("video")}No reels</p>`)}${panel(2,`<p class="empty">${icon("user")}No tags</p>`)}${dialog}</div>`)
     }
     const sections = ["Overview","Jobs","Life"].map((label,i) => `<li class="tab flex"><a class="tab__link tab-md hover:no-underline" href="#panel-${i}" id="tab-${i}" aria-controls="panel-${i}" aria-current="${!i}">${label}</a></li>`).join("")
@@ -216,7 +218,6 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   }
 
   if (!x && s.view === "profile" && selected && site.items.some(item => item.id === selected.id)) return publicProfile(selected)
-  const create = s.view === "home" && ig ? `<a href="#social-editor"${tip("Create")}>${icon("plus")}<span>Create</span></a>` : ""
   const contacts = site.items.filter(row => s.view !== "profile" || row.author !== selected?.author)
   const people = ig ? "Suggested for you" : x ? "Who to follow" : linked ? "People you may know" : "Contacts"
   const open = (row: Item) => button("selectItem","Open " + row.title,row.id).replace(">" + esc("Open " + row.title) + "</button>",() =>

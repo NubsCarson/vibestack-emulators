@@ -46,8 +46,7 @@ export function groceries(nav:string,search:string,landing:boolean,count:number,
     form("search",text,`<input type="hidden" name="q" value="${text === "All" ? "" : text}">`,"filter"))
   return `<section class="mast ic-market">
     <div class="ic-top"><h1 class="e-v0y5ct">${logo}</h1>${search}
-      <div class="tray">${count && showCart ? `<a href="#shopping-cart" title="Cart">${cart}</a>` : `<span title="Cart">${cart}</span>`}</div></div>
-    ${linkHome(nav,"ic")}
+      <div class="tray">${count && showCart ? `<a href="#shopping-cart" title="Cart">${cart}</a>` : `<span title="Cart">${cart}</span>`}</div>${linkHome(nav,"ic")}</div>
     ${landing ? `<div class="e-1bacjr1"><div class="e-1jb18bj">
       <div><h1 class="e-gbgzrx" id="homepage-hero-heading">Order groceries for delivery or pickup today</h1></div>
       <img src="/art/grocery-0.jpg" alt="Avocados, grapes and fresh produce"></div></div>` : ""}

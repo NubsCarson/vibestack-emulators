@@ -15,6 +15,7 @@ const paths = {
   signIn:"M14 3h6v18h-6M3 12h12m-5-5 5 5-5 5",
   signOut:"M10 3H4v18h6M9 12h12m-5-5 5 5-5 5",
   reset:"M3 4v6h6M3 10a9 9 0 1 1 1 7",
+  restore:"M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2",
   target:ring(9) + ring(5) + ring(1),
   check:"M4 12.5 9 17.5 20 6.5",
   close:"M6 6l12 12M6 18 18 6",
@@ -50,12 +51,10 @@ const paths = {
   like:"M3 10h4v11H3ZM7 11l5-6 1-3q4 1 2 7h5a2 2 0 0 1 2 2l-2 8q0 2-3 2H7",
   bookmark:"M5 3h14v18l-7-5-7 5Z",
   comment:"M20 17V8a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v5a5 5 0 0 0 5 5h1l1 4 5-4h1a5 5 0 0 0 4-1Z",
-  share:"M4 12v8h16v-8M12 3v13M7 8l5-5 5 5",
   trash:"M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14",
   archive:"M3 4h18v4H3Zm1 4v12h16V8m-11 4h6",
   filter:"M3 5h18l-7 8v6l-4 2v-8Z",
   menu:"M3 6h18M3 12h18M3 18h18",
-  more:"M5 12v.01M12 12v.01M19 12v.01",
   globe:ring(10) + "M2 12h20M12 2c3 3 4 6.5 4 10s-1 7-4 10c-3-3-4-6.5-4-10s1-7 4-10Z",
   map:"M9 4 3 6v14l6-2 6 2 6-2V4l-6 2ZM9 4v14m6-12v14",
   pin:"M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12Zm3-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
@@ -73,8 +72,6 @@ const paths = {
   fullscreen:"M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5",
   explore:ring(10) + "M15.5 8.5l-2 5-5 2 2-5Z",
   queue:"M4 4h16M4 10h16M4 16h8m3-2 6 4-6 4Z",
-  library:"M4 3v18M9 3v18m5-17 6 16",
-  bell:"M6 16V11a6 6 0 0 1 12 0v5l2 2H4ZM10 21h4",
   settings:ring(3) + "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1",
   unread:"M21 11v8H3V5h10M3 6l9 7 3-2.3M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   help:ring(9) + "M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.01"
@@ -88,19 +85,47 @@ export function icon(name: IconName, filled = solid.has(name)) {
 
 export const tip = (label: string) => ` aria-label="${esc(label)}" title="${esc(label)}"`
 
-export const glyph = (name: IconName, label: string, className = "glyph") =>
-  `<span class="${className}" role="img"${tip(label)}>${icon(name)}</span>`
+export const glyph = (name: IconName, label: string, extra = "") =>
+  `<span class="${[...new Set(["glyph",...extra.split(" ").filter(Boolean)])].join(" ")}" role="img"${tip(label)}>${icon(name)}</span>`
 
 export const iconLink = (href: string, label: string, name: IconName) =>
   `<a class="icon-btn" href="${esc(href)}"${tip(label)}>${icon(name)}</a>`
 
-export function iconize(control: string, label: string, name: IconName) {
+export function iconize(control: string, label: string, name: IconName, { attrs = "", filled = false, caption = "" } = {}) {
   const text = ">" + esc(label) + "</button>"
   if (!control.includes(text) || /<button[^>]*\s(?:aria-label|class)=/.test(control)) return control
-  return control.replace(text, () => ` class="icon-btn"${tip(label)}>${icon(name)}</button>`)
+  const shape = caption ? "" : ' class="icon-btn"'
+  return control.replace(text, () => `${shape}${tip(label)}${attrs ? " " + attrs : ""}>${icon(name, filled || undefined)}${esc(caption)}</button>`)
 }
 
 export function withIcon(control: string, label: string, name: IconName) {
   const text = ">" + esc(label) + "</button>"
   return control.includes(text) ? control.replace(text, () => `>${icon(name)}${esc(label)}</button>`) : control
 }
+
+export const empty = (text = "No matches", name: IconName = "search") => `<p class="empty">${icon(name)}${esc(text)}</p>`
+
+export const count = (query: string, n: number, title = "Results") =>
+  `<p role="status" class="count">${query ? `<q>${esc(query)}</q>` : ""}<b title="${esc(title)}">${n}</b></p>`
+
+export const field = (name: IconName, label: string, control: string) =>
+  `<label class="field" title="${esc(label)}">${icon(name)}<span class="sr-only">${esc(label)}</span>${control}</label>`
+
+export const choice = (name: IconName, label: string, key: string, options: string[][]) =>
+  `<fieldset class="choice"><legend title="${esc(label)}">${icon(name)}<span class="sr-only">${esc(label)}</span></legend>${options.map(([value,text],i) =>
+    `<label><input type="radio" name="${key}" value="${esc(value)}" required${i ? "" : " checked"}>${esc(text)}</label>`).join("")}</fieldset>`
+
+export function moment(text: string) {
+  const [, day, time] = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?$/.exec(text) ?? []
+  if (!day) return esc(text)
+  const shown = new Date(`${day}T${time ?? "00:00"}:00Z`).toLocaleString("en-US",
+    {weekday:"short",month:"short",day:"numeric",...(time ? {hour:"numeric",minute:"2-digit"} : {}),timeZone:"UTC"})
+  return `<time datetime="${time ? day + "T" + time : day}">${esc(shown)}</time>`
+}
+
+export const facts = (parts: [IconName, string, string][], extra = "") =>
+  `<ul class="${["facts",extra].filter(Boolean).join(" ")}">${parts.map(([name,label,text]) =>
+    text ? `<li title="${esc(label)}">${icon(name)}${moment(text)}</li>` : `<li>${glyph(name,label)}</li>`).join("")}</ul>`
+
+export const outcome = (name: IconName, label: string, amount: string) =>
+  `<p role="status" class="outcome">${glyph(name,label,"seal")}${amount}</p>`

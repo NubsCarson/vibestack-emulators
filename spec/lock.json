@@ -6,7 +6,7 @@
         "262d3a53aed8"
       ],
       "## Story: Enter a simulation": [
-        "ff10a9a29110"
+        "0fba72fecb54"
       ],
       "Story: Enter a simulation / A fresh run has no activity": [
         "e3b0c44298fc",
@@ -18,12 +18,16 @@
         "a6f408368cd3"
       ],
       "## Story: Find and select": [
-        "602a394d99f1"
+        "347ef12ed20e"
       ],
       "Story: Find and select / Search and navigation require an active account and clear any pending review": [
         "e3b0c44298fc",
         "418d79dba589",
         "a6f408368cd3"
+      ],
+      "Story: Find and select / A read-only site offers only browsing actions": [
+        "e3b0c44298fc",
+        "88547e4ecb34"
       ],
       "## Story: Exchange messages": [
         "887a621c5d2a"

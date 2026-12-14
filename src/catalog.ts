@@ -1,5 +1,6 @@
 // spec/index.md, "Story: Find and select"
 import { readFileSync } from "node:fs"
+import { isBrowsing } from "../gen/index.ts"
 
 type Attributes = Record<string,string>
 type Surface = { tag:"input" | "textarea",attrs:Attributes,wrappers:Attributes[],form:Attributes,evidence:string }
@@ -150,11 +151,9 @@ export const sites: Site[] = [
 ]
 
 // spec/index.md, "Story: Find and select"
-const browsing = new Set(["signIn", "verify", "signOut", "reset", "search", "selectItem", "profile", "messages", "readMessage"])
-
 export function scopedSite(site: Site, readOnlySites?: ReadonlySet<string>): Site {
   return readOnlySites?.has(site.id)
-    ? { ...site, readOnly: true, actions: site.actions.filter(action => browsing.has(action)) }
+    ? { ...site, readOnly: true, actions: site.actions.filter(isBrowsing) }
     : site
 }
 

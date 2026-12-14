@@ -131,15 +131,17 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
   const index = tracks.indexOf(current)
   const jump = (offset: number, name: "previous" | "next") => symbol(form("play",name === "next" ? "Next" : "Previous",
     id(tracks[(index+offset+tracks.length)%tracks.length]),"sp-skip"),name,"control-button-skip-"+(offset < 0 ? "back" : "forward"))
+  const idle = active ? "" : " disabled"
+  const length = current.body.split(" · ")[1] ?? "0:08"
   const player = readOnly ? "" : '<section class="sp-rail" aria-label="Media player" data-testid="now-playing-bar" data-track="'+esc(current.id)+'" data-started="'+Boolean(playback)+'">'+
     '<div class="sp-now">'+cover(current)+'<div>'+title(current)+'</div><span role="status" class="sp-state"'+(active ? ' data-playing=""' : "")+'><span class="sr-only">'+
     (active ? "Now playing" : playback ? "Paused" : "Ready to play")+'</span>'+(active ? "<i></i><i></i><i></i>" : "")+'</span></div><div class="sp-center" aria-label="Player controls" data-testid="player-controls"><div class="sp-transport" data-testid="general-controls">'+jump(-1,"previous")+play(current,"rail")+jump(1,"next")+
     '</div><div class="sp-time"><output data-clock>0:00</output><input type="range" aria-label="Playback position" min="0" max="8" step="0.01" value="0"'+
-    (active ? "" : " disabled")+'><span>0:08</span></div></div><div class="sp-output">'+
+    idle+' data-length="'+esc(length)+'"><span>'+esc(length)+'</span></div></div><div class="sp-output">'+
     '<button type="button"'+tip("Queue")+' data-view="queue">'+icon("queue")+'</button>'+
-    (active ? '<audio autoplay muted loop preload="auto" aria-label="Local audio preview" src="/media/'+esc(active)+'.ogg"></audio>'+
-      '<button type="button" data-mute'+tip("Unmute")+' data-testid="volume-bar-toggle-mute-button">'+icon("muted")+icon("volume")+'</button>'+
-      '<input type="range" min="0" max="100" value="0" aria-label="Volume">' : "")+'</div></section>'
+    (active ? '<audio autoplay muted loop preload="auto" aria-label="Local audio preview" src="/media/'+esc(active)+'.ogg"></audio>' : "")+
+    '<button type="button" data-mute'+tip("Unmute")+idle+' data-testid="volume-bar-toggle-mute-button">'+icon("muted")+icon("volume")+'</button>'+
+    '<input type="range" min="0" max="100" value="0" aria-label="Volume"'+idle+'></div></section>'
   const start = selected ?? current
   const dialog = readOnly ? "" : '<dialog class="sp-dialog" id="new-playlist" aria-labelledby="sp-create-heading"><header><h2 id="sp-create-heading">Create playlist</h2>'+
     '<button type="button" data-close-dialog'+tip("Close")+'>'+icon("close")+'</button></header>'+
