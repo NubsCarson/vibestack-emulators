@@ -263,6 +263,7 @@ test("no reply without an open thread, no payment without review, no repeat chec
 }, 30000)
 
 // spec/index.md, "Story: Participate on a site / Only supported actions on valid local targets can be recorded"
+// spec/index.md, "Story: Review and confirm"
 test("other actions leave an open review intact", async () => {
   await login("uber","rides")
   const call = (data:unknown) => post("uber","rides",data)
@@ -271,13 +272,22 @@ test("other actions leave an open review intact", async () => {
   expect((await call(ride)).status).toBe(200)
   expect((await call({action:"checkout"})).status).toBe(200)
   expect((await call({action:"selectItem",item:"park"})).status).toBe(200)
-  expect((await call(ride)).status).toBe(200)
+  const before = await read("uber","rides")
+  for (const [date,time] of [["2026-12-13","10:30"],["2026-12-32","14:30"],["2026-12-19","25:01"],["","11:22"],["2026-12-15",""]]) {
+    expect((await call({...ride,date,time})).status).toBe(400)
+    expect(await read("uber","rides")).toEqual(before)
+  }
+  expect((await call({...ride,date:"2026-12-19",time:"14:30"})).status).toBe(200)
   const quoted = await read("uber","rides")
   expect((await call({action:"cancelBooking"})).status).toBe(200)
   expect(await read("uber","rides")).toMatchObject({view:"review",pending:quoted.pending})
   expect((await read("uber","rides")).history).toHaveLength(2)
   expect((await call({action:"checkout"})).status).toBe(200)
   expect((await read("uber","rides")).history).toHaveLength(3)
+  expect((await read("uber","rides")).receipts).toEqual([
+    {title:"UberX ride",description:"Home → Penn Station",total:1625},
+    {title:"UberX ride",description:"Home → Central Park Zoo · 2026-12-19 14:30",total:2150}
+  ])
 }, 30000)
 
 test("malformed requests, ambiguous scopes and oversized inputs are refused",async () => {

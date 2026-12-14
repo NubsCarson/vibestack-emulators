@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { graphic } from "./search.ts"
-import { routes } from "./workspace.ts"
-import { icon, tip, esc } from "./ui.ts"
+import { routes, rideToday } from "./workspace.ts"
+import { icon, esc } from "./ui.ts"
 import { grocery, retail, type Store } from "./stores.ts"
 
 type Asset = {file:string,sha256:string}
@@ -96,43 +96,137 @@ function rideMap() {
     <path d="M0 276L190 576H0M0 0H576V192L512 230L536 284L523 334L576 456V576H317L0 29Z" fill="url(#blocks)"/>
     <path d="M326 0H421L478 99L393 142Z" fill="#b6dcb5"/>
     <path d="M26 128L258 576M173 0L471 576M456 0L576 233M152 343L576 126M280 562L576 412" stroke="#fff" stroke-width="9" fill="none"/>
-    <path d="M212 372L185 319L323 249L277 159L375 109" fill="none" stroke="#111" stroke-linejoin="round" stroke-width="5"/>
+    <path class="ride-line" d="M212 372L185 319L323 249L277 159L375 109" fill="none" stroke="#111" stroke-linejoin="round" stroke-width="5"/>
     <g font-family="Arial,sans-serif" fill="#51565a" font-size="13">
       <text x="77" y="71">HELL'S KITCHEN</text><text x="370" y="313">MIDTOWN</text><text x="335" y="492">NOMAD</text>
       <text x="114" y="478" transform="rotate(63 114 478)">Hudson River</text></g>
-    <circle cx="212" cy="372" r="11" stroke="#111" stroke-width="6" fill="white"/><rect x="366" y="100" width="18" height="18"/>
     <g font-family="Arial,sans-serif" font-size="17" text-anchor="middle">
-      <rect x="175" y="395" height="36" width="84" fill="white" rx="6"/><text x="217" y="418">Home</text>
-      <rect x="307" y="48" height="36" width="136" fill="white" rx="6"/><text x="375" y="71">Penn Station</text>
+      <g class="ride-stop"><circle cx="212" cy="372" r="11" stroke="#111" stroke-width="6" fill="white"/>
+      <rect x="175" y="395" height="36" width="84" fill="white" rx="6"/><text x="217" y="418">Home</text></g>
+      <g class="ride-stop"><rect x="366" y="100" width="18" height="18"/>
+      <rect x="307" y="56" height="36" width="136" fill="white" rx="6"/><text x="375" y="79">Penn Station</text></g>
     </g>
   </svg>`
 }
 
+// spec/index.md, "Story: Find and select"
+function rideHeader(nav:string) {
+  const info = [
+    ["Earn","The local ride service includes passenger trips. Driver earnings and onboarding are unavailable."],
+    ["Travel","Set the date and time, choose an airport or local landmark, and check the route before you request a trip."],
+    ["Hotels","Select Home, Lantern Observatory or Harbor Market as a pickup point. Hotel bookings are unavailable in this run."],
+    ["Business","The passenger account uses local fares and receipts for this run. No corporate account is connected."],
+    ["Uber Eats","For grocery orders, use the Instacart site in the same local run."],
+    ["Help","Enter a pickup point and a destination. For a future pickup, choose a date and time. Select See prices and a destination, then review the ride."],
+    ["Change city","New York City, US is the available city in this run. Your device location is never requested."],
+    ["Explore ride options","UberX is the base fare. Comfort adds $4.50 and UberXL adds $9.50. Choose the ride type after selecting a destination."],
+    ["About","This is a local ride simulation. All prices, bookings and messages stay on this machine."]
+  ]
+  const modal = (i:number) => `href="#ride-info-${i}" data-local-dialog="ride-info-${i}"`
+  const links = ["Ride","Earn","Travel","Hotels","Business","Uber Eats"].map((name,index)=>
+    `<li class="css-iJiqqk"><a class="css-MDldu" aria-label="${["Ride — Request a ride","      Earn ","Travel","Hotels on Uber","Business","Uber Eats"][index]}"
+      ${index===0 ? 'href="#rv-pudo-select-pickup"' : modal(index-1)}>${name}</a></li>`)
+  const sections = ["Request a ride","Reserve a ride","See prices","Explore ride options","Airport rides"].map((name,index)=>{
+    const action = ['href="#rv-pudo-select-pickup"','href="#ride-date" data-open-date=""','href="#ride-prices"',modal(7),
+      `href="#ride-search" data-airport="" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search"`][index]
+    return `<li class="css-kNNscN"><a ${action} class="css-hHgtjY" data-testid="sub-navigation-link"
+      aria-label="${index ? name.toLowerCase() : name}">${name}</a></li>`
+  })
+  const logo = siteLogo("ride","Uber").replace("<a ",'<a class="css-bLZDAV" aria-label="Uber homepage" data-testid="wcb3-navigation-logo" ')
+  return `<div class="ride-header"><nav class="css-zFBBL" role="navigation"><div class="css-jpTJNR"><div class="css-hWkSKL">
+    ${logo}<ul class="css-ceakVg">${links.join("")}
+      <li class="css-iJiqqk"><button type="button" class="css-MDldu" aria-label="About" aria-expanded="false" aria-haspopup="menu" popovertarget="ride-about">About<div class="css-cDENyl">${graphic("ride-about")}</div></button>
+        <div popover id="ride-about" role="menu" aria-label="About"><a role="menuitem" ${modal(8)}>About Uber</a><a role="menuitem" ${modal(5)}>Help</a></div></li>
+    </ul><ul class="css-eOLFUs">
+      <li class="css-iJiqqk"><button type="button" class="css-MDldu" aria-label="EN - Change language" aria-expanded="false" aria-haspopup="menu" popovertarget="ride-language"><div class="css-hdjfHk">${graphic("ride-globe")}</div>EN</button>
+        <div popover id="ride-language" role="menu" aria-label="Language"><button type="button" role="menuitemradio" aria-checked="true" popovertarget="ride-language" popovertargetaction="hide">English</button></div></li>
+      <li class="css-iJiqqk"><a class="css-MDldu" aria-label="Help" ${modal(5)}>Help</a></li>
+    </ul>
+  </div></div></nav>${linkHome(nav,"ride")}</div>
+  <nav class="css-cavnMF" role="navigation"><div class="css-cbKgus">
+    <ul class="css-dqHqAB"><li class="css-kYBTWw"><div class="css-jryyGq"><button type="button" class="css-hYoMTs" data-ride-toggle="" aria-expanded="true" aria-controls="ride-menu"><span class="css-hrQeEu">Ride</span></button></div></li></ul>
+    <ul class="css-hGSPxe" id="ride-menu"><div class="css-ktrqKr">${sections.join("")}</div></ul>
+  </div></nav>${info.map(([title,description],i)=>`<dialog id="ride-info-${i}" aria-label="${title}"><h2>${title}</h2><p>${description}</p>
+    <button type="button" data-close-dialog="">${i===6?"New York City, US":"Close"}</button></dialog>`).join("")}`
+}
+
+// spec/index.md, "Story: Review and confirm"
+function rideSchedule() {
+  const date = "trip-form-date-picker-:R139hial4j4dh:"
+  const time = "trip-form-time-picker-:R139hial4j4dh:"
+  const binding = `data-story='spec/index.md, "Story: Review and confirm"' data-quint="review"`
+  return `<div data-testid="dotcom-ui.data-time-picker-container.default" class="css-cvpIEi css-ebzWAP" id="ride-date" data-start="${rideToday}">
+    <div class="css-cYTjpz"><label for="${date}"><p class="css-eOKgir">Date</p></label>
+      <div class="css-Qbhli">
+        <div class="css-cYTjpz"><div class="css-einzdw"><div class="css-cMcMrO">
+          <input aria-label="Date" autocomplete="on" id="${date}" name="" placeholder="Today" type="text"
+            data-testid="dotcom-ui.date-picker.input" class="css-htDago" ${binding}
+            role="combobox" aria-controls="ride-days" aria-expanded="false" aria-haspopup="listbox" aria-describedby="uid1">
+        </div></div></div>
+        <p class="sr-only" id="uid1">Use YYYY-MM-DD or press the down arrow to choose a date. Escape closes the list.</p>
+        <div class="css-fCLXtX">${graphic("ride-calendar")}</div>
+        <div id="ride-days" role="listbox" aria-label="Pickup dates" hidden></div>
+      </div>
+    </div>
+    <div class="css-cYTjpz"><label for="${time}"><p class="css-eOKgir">Time</p></label>
+      <div class="css-Qbhli">
+        <div data-testid="dotcom-ui.time-picker" class="css-gpyJyz"><div class="css-fwPCyr">
+          <div class="css-hQrlmS"><div tabindex="0" class="css-edlaNT">
+            <input aria-expanded="false" aria-haspopup="listbox" aria-label="Time" role="combobox" id="${time}" tabindex="-1"
+              ${binding} aria-controls="ride-times" autocomplete="off" aria-describedby="ride-clock-help">
+          </div><div class="css-bdIkIy" aria-hidden="true">Now</div></div>
+          <div class="css-jYsWkC">${graphic("ride-down").replace("<svg ",'<svg title="open" ')}</div>
+        </div></div>
+        <div class="css-fCLXtX">${graphic("ride-clock")}</div>
+        <p class="sr-only" id="ride-clock-help">Choose a pickup time or enter a 24-hour time in HH:mm format. All times are local to New York.</p>
+        <div id="ride-times" role="listbox" aria-label="Pickup times" hidden></div>
+      </div>
+    </div>
+  </div>`
+}
+
+// spec/index.md, "Story: Find and select"
 export function rides(nav:string,search:string,landing:boolean,control:Control) {
-  const top = `<div class="ride-header"><h1>Uber</h1>${nav}</div>`
-  const pickup = `<div class="css-ldbowJ" data-pickup="">
-    <label class="css-hGwzUd" for="rv-pudo-select-pickup"><span>Pickup location</span></label>
-    <div data-testid="pudo-select-v2" class="css-gpyJyz">
-      <div class="css-ShtPf">${graphic("pickup")}<div class="css-fTxkwt">
+  const top = landing ? rideHeader(nav) : `<div class="ride-header"><h1>Uber</h1>${nav}</div>`
+  const locate = graphic("ride-locate").replace("<svg ",'<svg data-home="" tabindex="0" ')
+  const pickup = `<div class="css-bunVky" data-pickup=""><div>
+    <label class="css-hGwzUd" for="rv-pudo-select-pickup"><p class="css-bCQvnA">Pickup location</p></label>
+    <div><div data-testid="pudo-select-v2" class="css-gpyJyz">
+      <div class="css-ShtPf"><div class="css-bDKbOd">${graphic("pickup")}</div><div class="css-fTxkwt">
         <div class="css-iHtoGj"><input id="rv-pudo-select-pickup" class="css-kTlBRW" role="combobox"
           aria-label="Pickup location needs to be filled in" aria-expanded="false" aria-haspopup="listbox"
           aria-autocomplete="list" aria-controls="ride-origins" data-testid="dotcom-ui.pickup-destination.input.pickup" tabindex="0"
-          placeholder="Pickup location" autocomplete="off"></div>
-        <label for="rv-pudo-select-pickup" data-testid="dotcom-ui.pickup-destination.placeholder.pickup" class="css-haBitS">Pickup location</label>
-      </div><button type="button"${tip("Auto-fill my location")} data-home="">${icon("send")}</button></div>
-    </div>
+          placeholder="Pickup location" autocomplete="off"><div class="css-fPCXf"></div></div>
+        <div data-testid="dotcom-ui.pickup-destination.placeholder.pickup" class="css-haBitS">Pickup location</div>
+      </div><div class="css-RvwPE"><div class="css-cmdxYm">${locate}</div></div></div>
+    </div></div></div>
     <div id="ride-origins" data-suggestions="" role="listbox" aria-label="Pickup locations" hidden>
       ${routes.map((place,i) => `<div id="origin-${i}" role="option" aria-selected="false" data-search="${place}">${place}</div>`).join("")}
     </div><p class="pickup-error" role="alert" hidden>Choose a pickup location from the list.</p></div>`
   const see = control("search","See prices").replace('<button type="submit"','<a href="#ride-search" data-submit="ride-search" aria-label="See prices" class="css-grlaxc" data-testid="button"').replace("</button>","</a>")
   const destination = search.replace("<form ",'<form id="ride-search" ')
-    .replace('<div class="css-ShtPf">',() => `<div class="css-ShtPf">${graphic("dropoff")}`)
+    .replace('<div class="css-ShtPf">',() => `<div class="css-ShtPf"><div class="css-bDKbOd">${graphic("dropoff")}</div>`)
     .replace(">Enter destination</label>",">Dropoff location</label>")
   const planner = `<section class="ride-planner">
-    <div><p class="city">${icon("pin")}New York City, US</p><h1 class="css-bIdYaZ">Request a ride</h1>
-      <div class="ride-fields">${pickup}${destination}</div>
-      <div class="ride-now"><div>Date<strong>Today</strong></div><div>Time<strong>Now</strong></div></div>
-      <div data-testid="cta-group-container" class="css-MloVC">${see}</div>
+    <div class="css-ivZeHe">
+      <div class="css-bYqxpw"><div class="css-gjrQew">${graphic("ride-marker")}<div class="css-fxraOV">New York City, US</div>
+        <button class="css-cSELXz" type="button" aria-label="Change city" data-local-dialog="ride-info-6">Change city</button></div></div>
+      <div class="css-cYTjpz"><div class="css-PKJb"><div class="css-etjCRc"><div class="css-hPnljU">
+        <h1 class="css-bIdYaZ" data-testid="heading.base">Request a ride</h1>
+      </div></div></div><div class="css-PKJb"></div></div>
+      <div class="css-cdsowV" data-testid="child-content-desktop"><div class="css-cInfKi"><div>
+        <div data-testid="cro-map-hero.ride.form-and-cta-container" class="css-bgjXJM">
+          <div class="css-eqICon">
+            <div class="css-UtXZf ride-fields">${pickup}${destination}<div class="css-eyJExJ"></div></div>
+            ${rideSchedule()}
+          </div>
+          <span role="status" class="css-hfZbnK"></span>
+          <p class="schedule-error" role="alert" hidden></p>
+          <div data-testid="content-group-dynamic" class="css-cYTjpz"><div class="css-PKJb">
+            <div data-testid="cta-group-container" class="css-MloVC" id="ride-prices">${see}</div>
+          </div></div>
+        </div>
+      </div></div></div>
     </div>${rideMap()}</section>`
   return `<section class="mast ride-mast">${top}${landing ? planner : `<div class="route-search">${search}</div>`}</section>`
 }

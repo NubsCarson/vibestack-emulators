@@ -13299,6 +13299,678 @@
         "visible": false
       },
       {
+        "node": 284,
+        "par": 281,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 285,
+        "par": 284,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-dmafOG",
+          "data-testid": "responsive.visibility.wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 286,
+        "par": 285,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 287,
+        "par": 286,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-beegqO"
+        },
+        "visible": false
+      },
+      {
+        "node": 288,
+        "par": 287,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-hNYSyH",
+          "data-testid": "responsive-desktop-nav"
+        },
+        "visible": false
+      },
+      {
+        "node": 290,
+        "par": 288,
+        "ordinal": 1,
+        "tag": "nav",
+        "attributes": {
+          "class": "css-zFBBL",
+          "role": "navigation"
+        },
+        "visible": true,
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "node": 291,
+        "par": 290,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-jpTJNR"
+        },
+        "visible": false
+      },
+      {
+        "node": 292,
+        "par": 291,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-hWkSKL",
+          "data-testid": "nav-grid",
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 293,
+        "par": 292,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-bLZDAV",
+          "aria-label": "Uber homepage",
+          "data-testid": "wcb3-navigation-logo"
+        },
+        "visible": true,
+        "size": [
+          50.765625,
+          40
+        ],
+        "label": "Uber homepage"
+      },
+      {
+        "node": 294,
+        "par": 292,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {
+          "class": "css-ceakVg",
+          "data-testid": "navigation-left-list-desktop"
+        },
+        "visible": false
+      },
+      {
+        "node": 295,
+        "par": 294,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 296,
+        "par": 295,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Ride — Request a ride"
+        },
+        "visible": true,
+        "size": [
+          53.03125,
+          36
+        ],
+        "label": "Ride — Request a ride"
+      },
+      {
+        "node": 297,
+        "par": 294,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 298,
+        "par": 297,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "      Earn "
+        },
+        "visible": true,
+        "size": [
+          54.3125,
+          36
+        ],
+        "label": "      Earn "
+      },
+      {
+        "node": 299,
+        "par": 294,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 300,
+        "par": 299,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Travel"
+        },
+        "visible": true,
+        "size": [
+          63.671875,
+          36
+        ],
+        "label": "Travel"
+      },
+      {
+        "node": 301,
+        "par": 294,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 302,
+        "par": 301,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Hotels on Uber"
+        },
+        "visible": true,
+        "size": [
+          66.1875,
+          36
+        ],
+        "label": "Hotels on Uber"
+      },
+      {
+        "node": 303,
+        "par": 294,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 304,
+        "par": 303,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Business"
+        },
+        "visible": true,
+        "size": [
+          82.96875,
+          36
+        ],
+        "label": "Business"
+      },
+      {
+        "node": 305,
+        "par": 294,
+        "ordinal": 5,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 306,
+        "par": 305,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Uber Eats"
+        },
+        "visible": true,
+        "size": [
+          87.703125,
+          36
+        ],
+        "label": "Uber Eats"
+      },
+      {
+        "node": 307,
+        "par": 294,
+        "ordinal": 6,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 308,
+        "par": 307,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "About",
+          "aria-expanded": "false",
+          "aria-haspopup": "menu"
+        },
+        "visible": true,
+        "size": [
+          90.453125,
+          38
+        ],
+        "label": "About"
+      },
+      {
+        "node": 309,
+        "par": 308,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cDENyl"
+        },
+        "visible": false
+      },
+      {
+        "node": 310,
+        "par": 309,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "node": 609,
+        "par": 292,
+        "ordinal": 2,
+        "tag": "ul",
+        "attributes": {
+          "class": "css-eOLFUs"
+        },
+        "visible": false
+      },
+      {
+        "node": 610,
+        "par": 609,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 611,
+        "par": 610,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "EN - Change language",
+          "aria-expanded": "false",
+          "aria-haspopup": "menu"
+        },
+        "visible": true,
+        "size": [
+          66.96875,
+          36
+        ],
+        "label": "EN - Change language"
+      },
+      {
+        "node": 612,
+        "par": 611,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-hdjfHk"
+        },
+        "visible": false
+      },
+      {
+        "node": 613,
+        "par": 612,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 615,
+        "par": 609,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "css-iJiqqk"
+        },
+        "visible": false
+      },
+      {
+        "node": 616,
+        "par": 615,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-MDldu",
+          "aria-label": "Help"
+        },
+        "visible": true,
+        "size": [
+          54.296875,
+          36
+        ],
+        "label": "Help"
+      },
+      {
+        "node": 708,
+        "par": 281,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 709,
+        "par": 708,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-dmafOG",
+          "data-testid": "responsive.visibility.wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 710,
+        "par": 709,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 711,
+        "par": 710,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-beegqO"
+        },
+        "visible": false
+      },
+      {
+        "node": 712,
+        "par": 711,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "css-cavnMF",
+          "role": "navigation"
+        },
+        "visible": true,
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "node": 713,
+        "par": 712,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cbKgus"
+        },
+        "visible": false
+      },
+      {
+        "node": 714,
+        "par": 713,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "css-dqHqAB"
+        },
+        "visible": false
+      },
+      {
+        "node": 715,
+        "par": 714,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kYBTWw"
+        },
+        "visible": false
+      },
+      {
+        "node": 716,
+        "par": 715,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-jryyGq",
+          "data-testid": "desktop-label"
+        },
+        "visible": false
+      },
+      {
+        "node": 717,
+        "par": 716,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "css-hYoMTs"
+        },
+        "visible": true,
+        "size": [
+          49.203125,
+          52
+        ],
+        "label": "Ride"
+      },
+      {
+        "node": 726,
+        "par": 713,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {
+          "class": "css-hGSPxe"
+        },
+        "visible": false
+      },
+      {
+        "node": 727,
+        "par": 726,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-ktrqKr"
+        },
+        "visible": false
+      },
+      {
+        "node": 728,
+        "par": 727,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 729,
+        "par": 728,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "Request a ride",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          91.75,
+          16
+        ],
+        "label": "Request a ride"
+      },
+      {
+        "node": 730,
+        "par": 727,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 731,
+        "par": 730,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "reserve a ride",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          89.640625,
+          16
+        ],
+        "label": "reserve a ride"
+      },
+      {
+        "node": 732,
+        "par": 727,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 733,
+        "par": 732,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "see prices",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          66.21875,
+          16
+        ],
+        "label": "see prices"
+      },
+      {
+        "node": 734,
+        "par": 727,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 735,
+        "par": 734,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "explore ride options",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          127.375,
+          16
+        ],
+        "label": "explore ride options"
+      },
+      {
+        "node": 736,
+        "par": 727,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "css-kNNscN"
+        },
+        "visible": false
+      },
+      {
+        "node": 737,
+        "par": 736,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-hHgtjY",
+          "aria-label": "airport rides",
+          "data-testid": "sub-navigation-link"
+        },
+        "visible": true,
+        "size": [
+          80.078125,
+          16
+        ],
+        "label": "airport rides"
+      },
+      {
         "node": 739,
         "par": 281,
         "ordinal": 4,
@@ -13439,6 +14111,56 @@
           "class": "css-ivZeHe"
         },
         "visible": false
+      },
+      {
+        "node": 893,
+        "par": 892,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bYqxpw"
+        },
+        "visible": false
+      },
+      {
+        "node": 894,
+        "par": 893,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-gjrQew"
+        },
+        "visible": false
+      },
+      {
+        "node": 895,
+        "par": 894,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "css-jZqiAM"
+        },
+        "visible": true,
+        "size": [
+          14,
+          14
+        ]
+      },
+      {
+        "node": 898,
+        "par": 894,
+        "ordinal": 2,
+        "tag": "button",
+        "attributes": {
+          "class": "css-cSELXz",
+          "aria-label": "Change city"
+        },
+        "visible": true,
+        "size": [
+          88.109375,
+          24
+        ],
+        "label": "Change city"
       },
       {
         "node": 899,
@@ -13606,6 +14328,28 @@
         "visible": false
       },
       {
+        "node": 918,
+        "par": 917,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bDKbOd"
+        },
+        "visible": false
+      },
+      {
+        "node": 919,
+        "par": 918,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
         "node": 921,
         "par": 917,
         "ordinal": 1,
@@ -13647,6 +14391,45 @@
           24
         ],
         "label": "Pickup location needs to be filled in"
+      },
+      {
+        "node": 926,
+        "par": 917,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "css-RvwPE",
+          "data-testid": "clear-button"
+        },
+        "visible": false
+      },
+      {
+        "node": 927,
+        "par": 926,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cmdxYm"
+        },
+        "visible": false
+      },
+      {
+        "node": 928,
+        "par": 927,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "pe-location-fetch css-evRpFR",
+          "role": "button",
+          "aria-label": "Auto-fill my location",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ],
+        "label": "Auto-fill my location"
       },
       {
         "node": 930,
@@ -13696,6 +14479,28 @@
         "visible": false
       },
       {
+        "node": 937,
+        "par": 936,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bDKbOd"
+        },
+        "visible": false
+      },
+      {
+        "node": 938,
+        "par": 937,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
         "node": 940,
         "par": 936,
         "ordinal": 1,
@@ -13732,6 +14537,217 @@
         "size": [
           2,
           24
+        ]
+      },
+      {
+        "node": 947,
+        "par": 909,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cvpIEi css-ebzWAP",
+          "data-testid": "dotcom-ui.data-time-picker-container.default"
+        },
+        "visible": false
+      },
+      {
+        "node": 948,
+        "par": 947,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cYTjpz"
+        },
+        "visible": false
+      },
+      {
+        "node": 951,
+        "par": 948,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-Qbhli"
+        },
+        "visible": false
+      },
+      {
+        "node": 952,
+        "par": 951,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cYTjpz"
+        },
+        "visible": false
+      },
+      {
+        "node": 953,
+        "par": 952,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-einzdw"
+        },
+        "visible": false
+      },
+      {
+        "node": 954,
+        "par": 953,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cMcMrO"
+        },
+        "visible": false
+      },
+      {
+        "node": 955,
+        "par": 954,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "id": "trip-form-date-picker-:R139hial4j4dh:",
+          "class": "css-htDago",
+          "type": "text",
+          "placeholder": "Today",
+          "autocomplete": "on",
+          "aria-label": "Date",
+          "data-testid": "dotcom-ui.date-picker.input"
+        },
+        "visible": true,
+        "size": [
+          177,
+          44
+        ],
+        "label": "Date"
+      },
+      {
+        "node": 958,
+        "par": 951,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fCLXtX"
+        },
+        "visible": false
+      },
+      {
+        "node": 959,
+        "par": 958,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "data-testid": "calendar-filled"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 962,
+        "par": 947,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cYTjpz"
+        },
+        "visible": false
+      },
+      {
+        "node": 965,
+        "par": 962,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-Qbhli"
+        },
+        "visible": false
+      },
+      {
+        "node": 966,
+        "par": 965,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-gpyJyz",
+          "data-testid": "dotcom-ui.time-picker"
+        },
+        "visible": false
+      },
+      {
+        "node": 967,
+        "par": 966,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fwPCyr"
+        },
+        "visible": false
+      },
+      {
+        "node": 972,
+        "par": 967,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-jYsWkC"
+        },
+        "visible": false
+      },
+      {
+        "node": 973,
+        "par": 972,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "css-dLjwOI",
+          "title": "open"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "node": 976,
+        "par": 965,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fCLXtX"
+        },
+        "visible": false
+      },
+      {
+        "node": 977,
+        "par": 976,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "data-testid": "clock-filled"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 980,
+        "par": 908,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "css-hfZbnK",
+          "role": "status"
+        },
+        "visible": true,
+        "size": [
+          1,
+          1
         ]
       },
       {
@@ -13832,6 +14848,96 @@
       ],
       [
         983
+      ],
+      [
+        290
+      ],
+      [
+        293
+      ],
+      [
+        296
+      ],
+      [
+        298
+      ],
+      [
+        300
+      ],
+      [
+        302
+      ],
+      [
+        304
+      ],
+      [
+        306
+      ],
+      [
+        308
+      ],
+      [
+        310
+      ],
+      [
+        611
+      ],
+      [
+        613
+      ],
+      [
+        616
+      ],
+      [
+        712
+      ],
+      [
+        717
+      ],
+      [
+        729
+      ],
+      [
+        731
+      ],
+      [
+        733
+      ],
+      [
+        735
+      ],
+      [
+        737
+      ],
+      [
+        895
+      ],
+      [
+        898
+      ],
+      [
+        919
+      ],
+      [
+        928
+      ],
+      [
+        938
+      ],
+      [
+        955
+      ],
+      [
+        959
+      ],
+      [
+        973
+      ],
+      [
+        977
+      ],
+      [
+        980
       ]
     ]
   },

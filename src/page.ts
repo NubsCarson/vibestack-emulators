@@ -16,7 +16,7 @@ import { social, socialSite } from "./social.ts"
 import { conversations } from "./conversations.ts"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
-import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
+import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
 import { esc, icon, tip, glyph, iconLink, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.ts"
 
 const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
@@ -341,7 +341,10 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   function booking(row: Item) {
     if (site.id === "instacart") return withIcon(button("addToCart","Add to cart",row.id),"Add to cart","plus")
     if (site.id === "uber") return withIcon(form("review","Review ride",labelled("pin","Pickup",`<select name="pickup" required>${routes.map(v => `<option>${esc(v)}</option>`).join("")}</select>`)
-      + choice("users","Ride type","tier",tiers.map(t => [t,t])),"stack"),"Review ride","arrow")
+      + choice("users","Ride type","tier",tiers.map(t => [t,t]))
+      + `<div class="when">${labelled("calendar","Pickup date",`<input name="date" type="date" min="${rideToday}">`)}
+        ${labelled("clock","Pickup time",'<input name="time" type="time">')}</div>
+        <span class="hint">For an immediate pickup, leave both fields empty.</span>`,"stack"),"Review ride","arrow")
     if (site.id === "taskrabbit") return withIcon(form("review","Review booking",`<div class="when">${labelled("calendar","Date",'<input name="date" type="date" required value="2026-12-18">')}
       ${labelled("clock","Start time",'<input name="time" type="time" required value="13:00">')}</div>${choice("clock","Hours","hours",["1","2","3","4"].map(h => [h,h + " hr"]))}`,"stack"),"Review booking","calendar")
     return ""
@@ -351,7 +354,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const orders = receipts(s)
     const details = paid ? quote(orders.at(-1)!) : JSON.parse(s.pending) as ReturnType<typeof quote>
     const label: Record<string,string> = { instacart:"Place order", uber:"Request ride", taskrabbit:"Confirm booking" }
-    const symbols: Record<string,[IconName,string][]> = { instacart:[["cart","Items"],["clock","Delivery window"]], uber:[["map","Route"]],
+    const symbols: Record<string,[IconName,string][]> = { instacart:[["cart","Items"],["clock","Delivery window"]], uber:[["map","Route"],["clock","Pickup time"]],
       taskrabbit:[["user","Tasker"],["calendar","Date"],["clock","Hours"]] }
     const cancelled = paid && !!latest(s,String(orders.length),"cancelBooking")
     const itemized = !paid && site.id === "instacart"

@@ -186,6 +186,7 @@ export const cartTotal = (site: Site, s: Session) => basket(site, s).reduce((v, 
 export const windows = ["Today 4–6 pm", "Today 6–8 pm", "Tomorrow 9–11 am"]
 export const routes = ["Home", "Lantern Observatory", "Harbor Market"]
 export const tiers = ["UberX", "Comfort", "UberXL"]
+export const rideToday = "2026-12-14"
 export const emails = ["riley@example.test"]
 export const resumes = ["Riley_Park_Resume.pdf", "Riley_Park_Portfolio.pdf"]
 function prepare(site: Site, s: Session, f: Fields): Quote {
@@ -203,7 +204,10 @@ function prepare(site: Site, s: Session, f: Fields): Quote {
   const selected = byId(site.items, s.selected)
   if (site.id === "uber") {
     const tier = choice(f.tier, tiers)
-    return { title: tier + " ride", description: choice(f.pickup, routes) + " → " + selected.title,
+    const route = choice(f.pickup, routes) + " → " + selected.title
+    const date = f.date || f.time ? localDate(f.date) : ""
+    if (date && date < rideToday) throw new Refusal("Choose today or a later pickup day.")
+    return { title: tier + " ride", description: date ? route + " · " + date + " " + time(f.time) : route,
       total: selected.cents + [0, 450, 950][tiers.indexOf(tier)] }
   }
   if (site.id === "taskrabbit") {

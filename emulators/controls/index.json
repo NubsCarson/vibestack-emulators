@@ -274,5 +274,89 @@
       24
     ],
     "sha256": "1502b8a1a0f5f1fafb180b7a0b4ad84552eaba4405f6f8a2fcfa6868391c6b26"
+  },
+  {
+    "key": "ride-marker",
+    "file": "ride-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": ".css-gjrQew svg",
+    "size": [
+      14,
+      14
+    ],
+    "sha256": "db33bafead4ba02a2cf7b156f93f3b43d97fcde7cc1fc1e8888c273e999ff97d"
+  },
+  {
+    "key": "ride-calendar",
+    "file": "ride-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "svg[data-testid=calendar-filled]",
+    "size": [
+      16,
+      16
+    ],
+    "sha256": "15cc6f5ef4b2a5b7dda80935c53b7d2d3bed321f7f2df22c3581b4eae1a282b8"
+  },
+  {
+    "key": "ride-clock",
+    "file": "ride-2.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "svg[data-testid=clock-filled]",
+    "size": [
+      16,
+      16
+    ],
+    "sha256": "dbccc644c9b1379e03b437f1bb2720fab4f2bf9aa31f205bb780d13ada67a8f3"
+  },
+  {
+    "key": "ride-down",
+    "file": "ride-3.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": ".css-jYsWkC svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "b8c28b32da1f35ad57a4d2e8800e55cf17516d5981b46497bda7236cbd297a61"
+  },
+  {
+    "key": "ride-globe",
+    "file": "ride-4.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "button[aria-label='EN - Change language'] svg",
+    "size": [
+      16,
+      16
+    ],
+    "sha256": "222c42bdfb7db6a58e9ec90e56757773aa01424e2e6d135c9bccfa6d2e690681"
+  },
+  {
+    "key": "ride-about",
+    "file": "ride-5.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "button[aria-label='About'] svg",
+    "size": [
+      18,
+      18
+    ],
+    "sha256": "8ed5efd4c6e18f5136ff2f8fb6a2cd396f7938124b4b585567567914038fb7b7"
+  },
+  {
+    "key": "ride-locate",
+    "file": "uber-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "[data-testid=pudo-select-v2] svg,nav svg[aria-label=Uber],svg[aria-label=\"Uber logo\"]",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "43e2ef5d07a6ee7a87a14874c65ab6782943f56f30b3e25e8c2f601649883a8d"
   }
 ]
