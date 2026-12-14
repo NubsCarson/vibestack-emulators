@@ -1,0 +1,528 @@
+[
+  {
+    "id": "chase",
+    "url": "https://www.chase.com",
+    "at": "2026-12-14T11:47:37.125Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "137e37de4f7333a6b538f03347870a898c0261c2588db2d20dcaf8a2e8953177",
+    "outline": "4757aa38dbe2c2a15690be915039b550da23d422a316199e150a0c9df74058e0",
+    "sanitizedMarkup": "b566c3c78a9a736241e63dc5deb26a92b4a1aba13d43a6662c7bbff4ef964c22",
+    "screenshot": "f09d94b904028f42ac010ca1f9b034753f5a803471e84ac41b4d9d414f1a5178",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 1436,
+    "controls": 122,
+    "scripts": 29,
+    "stylesheets": 8
+  },
+  {
+    "id": "cloudflare",
+    "url": "https://www.cloudflare.com",
+    "at": "2026-12-14T11:50:13.414Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "ba5a33316cf9ce309b6b2f6ff4b9e03d2dc9899970b8cc74ba0142218411e9fb",
+    "outline": "0279fd40db7bc3185bcb03f28103da395e6b2f6eddadea035b5e567221033ab0",
+    "sanitizedMarkup": "1ab12ef7e12f13fa795ec4cfa94939bea00fd42545fe969e8a0c9d1e5805d9a0",
+    "screenshot": "062decac7d0148e35214f15b56b5873cc67a4a498f15dbbbdc97a71ce47f507e",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 3166,
+    "controls": 105,
+    "scripts": 92,
+    "stylesheets": 4
+  },
+  {
+    "id": "craigslist",
+    "url": "https://sfbay.craigslist.org",
+    "at": "2026-12-14T11:45:49.162Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "a36cd4f7f8b42ae1d271286441ffc9d31c673aead65179acab814dd4dc2a0b98",
+    "outline": "567163064eb15fa9237affc32dcedc3a633824277525524beecf65f142d04cce",
+    "sanitizedMarkup": "aee2342841a7919bdaab24c24a873e4f54b1c8ae12631b590d3c6ff2bfe87ea7",
+    "screenshot": "69ee20732c2b51e20a48dc4eac30df470cb05943e69aa1d4514d6413b557db40",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 1126,
+    "controls": 248,
+    "scripts": 3,
+    "stylesheets": 1,
+    "field": {
+      "tag": "input",
+      "attrs": {
+        "placeholder": "search craigslist",
+        "autocomplete": "off",
+        "tabindex": "0"
+      },
+      "ancestors": [
+        {
+          "class": "bd-posit-box"
+        },
+        {
+          "class": "with-magnifier cl-home-search-query-ng bd-combo-box bd-vStat-valid empty"
+        },
+        {
+          "class": "left"
+        }
+      ],
+      "size": [
+        168,
+        21.203125
+      ],
+      "fontSize": "16px",
+      "lineHeight": "19.2px"
+    }
+  },
+  {
+    "id": "facebook",
+    "url": "https://www.facebook.com",
+    "at": "2026-12-14T11:47:14.203Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "3dc0af983becc7726a361fcb8690476113a625485a99c54795e3b2d064c50da1",
+    "outline": "a7d72b5fb493faab392086cc6b03e7a7e2308c8066b52926e9232c3c3b281b2e",
+    "sanitizedMarkup": "bf332c473b4eaceb428f33e32060c40aaf2713c9f68c3621c142124ba87a0a59",
+    "screenshot": "ed0d0974498cb8cf4f1881b1a869df21f794183f86e0afdf0a4dc8f3e0a1d109",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 403,
+    "controls": 38,
+    "scripts": 26,
+    "stylesheets": 2
+  },
+  {
+    "id": "gcal",
+    "url": "https://workspace.google.com/products/calendar/",
+    "at": "2026-12-14T11:51:02.430Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "1ec1935317f551da11387d9fdf7c079cef4ec3344455c7d3433cb809da97cead",
+    "outline": "1c0491ab35c91d204568002856d7b2ef4228faf7a9fe143e227c9e6b0923afff",
+    "sanitizedMarkup": "18e4b7030ae590ad4a8571a74b11c7bbac4e018ec4d14d7da84f6ece57bf98e9",
+    "screenshot": "6545e794658ecf9e9a1ef9f52d945313b9d045eb531335932438cea81a57f0c0",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 13614,
+    "controls": 245,
+    "scripts": 71,
+    "stylesheets": 11
+  },
+  {
+    "id": "gmail",
+    "url": "https://workspace.google.com/products/gmail/",
+    "at": "2026-12-14T11:50:42.400Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "a3e2242a1af9997e543871034fe11515cde5065b4e2fed1a21320b85ff731efe",
+    "outline": "68822f14ea4521714712c730653526d94ee11a938296b689e16f1b1e40156b4d",
+    "sanitizedMarkup": "852b90f7ecdf10e90c47665520a548efcccf89ddee891335f97fdd3e68713ea6",
+    "screenshot": "066f6beeafff920c1169957ff6b629acad7f43e2b6848e511e0c8bcf111987c1",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 12665,
+    "controls": 254,
+    "scripts": 69,
+    "stylesheets": 11
+  },
+  {
+    "id": "google",
+    "url": "https://www.google.com",
+    "at": "2026-12-14T11:50:03.291Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "e6ba3c50a610e640057d2c0c27eca771f627f2982ef158980150ba634986a24b",
+    "outline": "784edc1c992ec929622226093b66835980ea16d988f43b54ab3a7829777271f7",
+    "sanitizedMarkup": "b2a33ecc00a375b6c22039e86af5f411d20697be9a16310480a7b581cd966eb3",
+    "screenshot": "94db430c70189ed2fa3acce7231f2a44cfc7cfde5a058db8f185d14f1e3ab62f",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 357,
+    "controls": 18,
+    "scripts": 8,
+    "stylesheets": 2,
+    "field": {
+      "tag": "textarea",
+      "attrs": {
+        "id": "ti6dpd",
+        "class": "gLFyf",
+        "name": "q",
+        "role": "combobox",
+        "autocomplete": "off",
+        "aria-label": "Search",
+        "aria-expanded": "false",
+        "aria-haspopup": "false",
+        "aria-autocomplete": "both",
+        "aria-controls": "Alh6id",
+        "maxlength": "2048"
+      },
+      "ancestors": [
+        {
+          "class": "a4bIc"
+        },
+        {
+          "class": "SDkEP"
+        },
+        {
+          "class": "RNNXgb"
+        }
+      ],
+      "size": [
+        447,
+        50
+      ],
+      "fontSize": "16px",
+      "lineHeight": "22px"
+    }
+  },
+  {
+    "id": "instacart",
+    "url": "https://www.instacart.com",
+    "at": "2026-12-14T11:48:44.249Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "bff8dba65bfecb0c63cfc26bf9324a9692e1d7c5e7e36d6c680d75ae1a7e9523",
+    "outline": "a8d78b6840199cd3f5c1f5a14382a28321a574131a3ecf8ae20651d0809ffa96",
+    "sanitizedMarkup": "e561f3bb9680ce0abd7067f7acca6e8f0d4e20b00cef1eb1e3e5f5de23d2664f",
+    "screenshot": "c2175424bd2d11ff688dfd17df60db629cd75e54551e9f29676c92ed917da4f0",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 1497,
+    "controls": 140,
+    "scripts": 63,
+    "stylesheets": 0,
+    "field": {
+      "tag": "input",
+      "attrs": {
+        "id": "search-bar-input",
+        "class": "e-1xp4qxo",
+        "placeholder": "Search products and stores",
+        "autocomplete": "off",
+        "aria-label": "Search",
+        "aria-expanded": "false",
+        "aria-haspopup": "listbox",
+        "aria-autocomplete": "both",
+        "aria-controls": "dropdown-container"
+      },
+      "ancestors": [
+        {
+          "class": "e-14cv6sq"
+        },
+        {
+          "class": "e-l2608g"
+        }
+      ],
+      "size": [
+        738,
+        56
+      ],
+      "fontSize": "15px",
+      "lineHeight": "normal"
+    }
+  },
+  {
+    "id": "instagram",
+    "url": "https://www.instagram.com",
+    "at": "2026-12-14T11:46:56.564Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "ba28be8fdcb237e5a5e7d2c9ede084b494c124471fd9fa681aacf6120014f7ce",
+    "outline": "732de0a4fff143c7c38bf58e39f58425959103869fa6934e965ff4a17d2c73b3",
+    "sanitizedMarkup": "26f50f84d04eabb363a1a1e4253b6e537c9224e255ccbf5569ff844b84dc8e37",
+    "screenshot": "d640d6f3c853f413375657537563f2fd28719f3f277e17f1f7faaf99f7976abe",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 496,
+    "controls": 24,
+    "scripts": 26,
+    "stylesheets": 2
+  },
+  {
+    "id": "linkedin",
+    "url": "https://www.linkedin.com",
+    "at": "2026-12-14T11:46:03.427Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "a87382f94fef1ad95a9af99231e5559a0ef1d09f629fd5088425eb64d56cb87e",
+    "outline": "c23a0be59e91571e7e8de7694ada5a64b4c20609469ae40de79043efe2d59ccc",
+    "sanitizedMarkup": "4e784f7dfb65f3204938bb2fe700fc2410f41a10cfa822743afb8bac83a97ed4",
+    "screenshot": "2cdc584b8d6278aea3777e3bcd11b4213f64f3076ad62c24f72807784f92ae43",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 825,
+    "controls": 105,
+    "scripts": 12,
+    "stylesheets": 1
+  },
+  {
+    "id": "spotify",
+    "url": "https://open.spotify.com",
+    "at": "2026-12-14T11:48:25.708Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "incomplete",
+    "httpStatus": 200,
+    "documentDigest": "51ce50e3347248b5ec763aa0972d14cb641fed6c5be1a3c51e09cacef17eaa44",
+    "outline": "6e39bc4b7d3ef15b634388a2d9f52b28cc74ce6832bdd8acb7863cc0d1b36710",
+    "sanitizedMarkup": "cb487c1f272b92ab96fe03d6963e318a79186a7b461e3e667553b807e756c8d3",
+    "screenshot": "fc67d92e8a535c19f38248e00986423c316b0ade775667cfef0c9ae5b32e66cf",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 116,
+    "controls": 0,
+    "scripts": 8,
+    "stylesheets": 2
+  },
+  {
+    "id": "taskrabbit",
+    "url": "https://www.taskrabbit.com",
+    "at": "2026-12-14T11:49:28.901Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "718816e9a504c5797f786927c0d8566d5d96b079336ffbcef5fde61295ec38bb",
+    "outline": "573d59fde59262c2b98ab1d8d5e72b2cb11c3abe97403ea41b6cc86f7e4cb952",
+    "sanitizedMarkup": "a9c12002b525c5a7e5e03a7248323b09d35fe976cc2bf908a6191e2c9e68ff55",
+    "screenshot": "27b7c41ca407113fddf9d9b5d8724da1c71f927a4ce9de1cb8903eb281efffb0",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 1095,
+    "controls": 86,
+    "scripts": 49,
+    "stylesheets": 2,
+    "field": {
+      "tag": "input",
+      "attrs": {
+        "id": "home-search-bar",
+        "class": "MuiInputBase-input MuiInput-input mui-wqoxg2",
+        "name": "search",
+        "type": "text",
+        "role": "combobox",
+        "placeholder": "What do you need help with?",
+        "autocomplete": "off",
+        "aria-expanded": "false",
+        "aria-autocomplete": "list"
+      },
+      "ancestors": [
+        {
+          "class": "MuiInputBase-root MuiInput-root MuiInputBase-colorPrimary MuiInputBase-formControl TRSearchBar-Root mui-kt46zh",
+          "data-testid": "search-bar"
+        },
+        {
+          "class": "MuiFormControl-root MuiFormControl-fullWidth mui-af4mmk"
+        },
+        {
+          "class": "mui-1ilmeub"
+        }
+      ],
+      "size": [
+        519,
+        25.875
+      ],
+      "fontSize": "18px",
+      "lineHeight": "25.875px"
+    }
+  },
+  {
+    "id": "tiktok",
+    "url": "https://www.tiktok.com",
+    "at": "2026-12-14T11:46:30.086Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "819b0f9dfd10dba67608579bf5e1d2055376d2f7e678c09f22a986be54b42db9",
+    "outline": "636458e354e61add1d8f5ea59f435071e8d024c62f07ce62412413f4f9a2d35b",
+    "sanitizedMarkup": "5fd72f125603970b5ac1f523b771c4c4022fd8be9fab7eaba8f993eb4f6cc492",
+    "screenshot": "8f81e5a4b5be85b334ca34d8b519abbac160c786e28f750da8a59e15a3e9a146",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 540,
+    "controls": 37,
+    "scripts": 156,
+    "stylesheets": 5
+  },
+  {
+    "id": "uber",
+    "url": "https://www.uber.com/us/en/ride/",
+    "at": "2026-12-14T11:49:11.659Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "563871cd8e34d2969fc41f319911537259c87504d8b32d0e3e1b00998a303ba9",
+    "outline": "ec62f2fa6c50efa94aefc3b9313bb2a208460c753f518f7e37302136be4b5de7",
+    "sanitizedMarkup": "5a2b436df1864b1120a1c4f132574795b4629b05b7ab248abf31ffc090b56b7d",
+    "screenshot": "9787e6bdc1572a5b5e883e321f14c1733b55c63618e1d38b0c747e5e1a787f10",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 3177,
+    "controls": 97,
+    "scripts": 49,
+    "stylesheets": 3,
+    "field": {
+      "tag": "input",
+      "attrs": {
+        "id": "rv-pudo-select-drop0",
+        "class": "css-kTlBRW",
+        "role": "combobox",
+        "aria-label": "Dropoff location needs to be filled in",
+        "aria-expanded": "false",
+        "aria-haspopup": "listbox",
+        "aria-autocomplete": "list",
+        "data-testid": "dotcom-ui.pickup-destination.input.destination.drop0",
+        "tabindex": "0"
+      },
+      "ancestors": [
+        {
+          "class": "css-iHtoGj"
+        },
+        {
+          "class": "css-fTxkwt"
+        },
+        {
+          "class": "css-ShtPf"
+        }
+      ],
+      "size": [
+        2,
+        24
+      ],
+      "fontSize": "16px",
+      "lineHeight": "24px"
+    }
+  },
+  {
+    "id": "wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Main_Page",
+    "at": "2026-12-14T11:49:50.505Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "c2eacc8c97ab6f7814ff6e01420669f72931cf0ea422130444fbda977586284b",
+    "outline": "f55bc89c438861c77af3ada029300dbb1e5480018cdf97f35cb47227d21b32d5",
+    "sanitizedMarkup": "40c63790e75d4ce9041de2367d46830efe9e4c55128178ebaef69f056e5696e8",
+    "screenshot": "390fe4edb2b2abaa64a2a10a25e6023da4511d1f9701b6934344658a595dd0ad",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 2498,
+    "controls": 294,
+    "scripts": 10,
+    "stylesheets": 2,
+    "field": {
+      "tag": "input",
+      "attrs": {
+        "id": "searchInput",
+        "class": "cdx-text-input__input mw-searchInput",
+        "name": "search",
+        "type": "search",
+        "placeholder": "Search Wikipedia",
+        "title": "Search Wikipedia [ctrl-option-f]",
+        "autocomplete": "off",
+        "aria-label": "Search Wikipedia"
+      },
+      "ancestors": [
+        {
+          "class": "cdx-text-input cdx-text-input--has-start-icon"
+        },
+        {
+          "id": "simpleSearch",
+          "class": "cdx-search-input__input-wrapper"
+        }
+      ],
+      "size": [
+        404.296875,
+        32
+      ],
+      "fontSize": "14px",
+      "lineHeight": "22px"
+    }
+  },
+  {
+    "id": "x",
+    "url": "https://x.com",
+    "at": "2026-12-14T11:46:23.059Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "blocked",
+    "httpStatus": 403
+  },
+  {
+    "id": "youtube",
+    "url": "https://www.youtube.com",
+    "at": "2026-12-14T11:47:54.483Z",
+    "browser": "Chrome/158.0.8127.108",
+    "status": "public",
+    "httpStatus": 200,
+    "documentDigest": "c79699850ada9ccd9856e1d74945b19485e6c2ad03eab05de1fae1413f28a086",
+    "outline": "c4d679b60fcddb36d6e628527e9e9804f67d211841e935bb8924d0a2053fa6df",
+    "sanitizedMarkup": "94a30ef2919dc8728634db6e9987851b45292c83828df7ad81e12db8ee7b581a",
+    "screenshot": "559454780ca67bbffaf65e4d96a86e892b9f85c03ba19a2999694d514e5a7743",
+    "viewport": [
+      1440,
+      900
+    ],
+    "elements": 1491,
+    "controls": 9,
+    "scripts": 10,
+    "stylesheets": 5,
+    "field": {
+      "tag": "input",
+      "attrs": {
+        "class": "ytSearchboxComponentInput yt-searchbox-input title",
+        "name": "search_query",
+        "type": "text",
+        "role": "combobox",
+        "placeholder": "Search",
+        "autocomplete": "off",
+        "aria-expanded": "false",
+        "aria-autocomplete": "list",
+        "aria-controls": "i0"
+      },
+      "ancestors": [],
+      "size": [
+        515,
+        24
+      ],
+      "fontSize": "16px",
+      "lineHeight": "22px"
+    }
+  }
+]

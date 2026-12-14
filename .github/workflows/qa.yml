@@ -26,6 +26,12 @@ jobs:
       - run: pnpm check --frozen
       - run: pnpm exec vibestack qa run --changed
       - run: pnpm exec vibestack qa trace --json
+      - run: pnpm fidelity
+      - uses: actions/upload-artifact@v6
+        with:
+          name: website-control-evidence
+          path: dist/fidelity.json
+          if-no-files-found: error
       - run: pnpm gtm:test
       - run: pnpm gtm:export
       - run: pnpm bundle

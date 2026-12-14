@@ -1,0 +1,192 @@
+{
+  "date": "2026-12-14",
+  "scope": "Selected public controls observed in Chrome, including public pages reached in an existing browser profile. The local demo keeps its own synthetic account and safe actions.",
+  "fields": {
+    "instacart": {
+      "attrs": {
+        "placeholder": "Search products, stores, and recipes"
+      }
+    },
+    "taskrabbit": {
+      "attrs": {
+        "placeholder": "Describe one task, e.g. fix the hole in my wall"
+      },
+      "ancestor": {
+        "index": 2,
+        "attrs": {
+          "class": "mui-12r0gna"
+        }
+      }
+    },
+    "x": {
+      "source": "Chrome public profile",
+      "tag": "input",
+      "attrs": {
+        "data-testid": "SearchBox_Search_Input",
+        "aria-label": "Search query",
+        "placeholder": "Search",
+        "aria-autocomplete": "list",
+        "role": "combobox",
+        "autocomplete": "off",
+        "autocapitalize": "sentences",
+        "dir": "auto",
+        "spellcheck": "false",
+        "type": "text"
+      },
+      "ancestors": [
+        {
+          "class": "css-146c3p1 r-bcqeeo r-1ttztb7 r-qvutc0 r-37j5jr r-a023e6 r-rjixqe r-16dba41 r-6koalj",
+          "dir": "ltr"
+        },
+        {
+          "class": "css-g5y9jx r-1wbh5a2 r-16y2uox"
+        },
+        {
+          "class": "css-g5y9jx r-1dqbpge r-13awgt0 r-18u37iz",
+          "data-testid": "SearchBox_Search_Input_label"
+        }
+      ],
+      "size": [
+        318,
+        40
+      ],
+      "fontSize": "14px",
+      "lineHeight": "16px"
+    },
+    "spotify": {
+      "source": "Chrome public search",
+      "tag": "input",
+      "attrs": {
+        "aria-label": "What do you want to play?",
+        "data-testid": "search-input",
+        "placeholder": "What do you want to play?",
+        "role": "combobox",
+        "aria-expanded": "false",
+        "type": "search",
+        "tabindex": "0",
+        "spellcheck": "false"
+      },
+      "ancestors": [
+        {
+          "class": "v7y8KylpRn9udNgOgj0r"
+        }
+      ],
+      "size": [
+        474,
+        48
+      ],
+      "fontSize": "16px",
+      "lineHeight": "normal"
+    }
+  },
+  "controls": {
+    "x": [
+      {
+        "stage": "profile",
+        "slot": "message",
+        "selector": "button[data-testid=sendDMFromProfile]",
+        "tag": "button",
+        "attrs": {
+          "type": "button",
+          "role": "button",
+          "aria-label": "Message"
+        },
+        "source": "Chrome public profile"
+      },
+      {
+        "stage": "item",
+        "slot": "bookmark",
+        "selector": "article button[data-testid=bookmark]",
+        "tag": "button",
+        "source": "Chrome public profile"
+      },
+      {
+        "stage": "item",
+        "slot": "reply",
+        "selector": "article button[data-testid=reply]",
+        "tag": "button",
+        "source": "Chrome public profile"
+      },
+      {
+        "stage": "item",
+        "slot": "like",
+        "selector": "article button[data-testid=like]",
+        "tag": "button",
+        "source": "Chrome public profile"
+      }
+    ],
+    "instagram": [
+      {
+        "stage": "profile",
+        "slot": "message",
+        "selector": "div[role=button][data-action=compose]",
+        "tag": "div",
+        "label": "Message",
+        "source": "Chrome public profile"
+      },
+      {
+        "stage": "profile",
+        "slot": "follow",
+        "selector": "button[data-action=follow]",
+        "tag": "button",
+        "label": "Follow",
+        "source": "Chrome public profile"
+      }
+    ],
+    "linkedin": [
+      {
+        "stage": "profile",
+        "slot": "follow",
+        "selector": "button[aria-label=Follow]",
+        "tag": "button",
+        "attrs": {
+          "type": "button"
+        },
+        "source": "Chrome public company page"
+      }
+    ],
+    "spotify": [
+      {
+        "stage": "home",
+        "slot": "search submit",
+        "selector": "button[data-testid=search-icon]",
+        "attrs": {
+          "aria-label": "Search",
+          "tabindex": "-1"
+        },
+        "source": "Chrome public search"
+      },
+      {
+        "stage": "home",
+        "slot": "home",
+        "selector": "button[data-testid=home-button]",
+        "attrs": {
+          "aria-label": "Home"
+        },
+        "source": "Chrome public search"
+      }
+    ],
+    "wikipedia": [
+      {
+        "stage": "home",
+        "slot": "portal",
+        "selector": "#www-wikipedia-org .search-container #search-form .search-input > input#searchInput",
+        "attrs": {
+          "type": "search",
+          "name": "search",
+          "autocomplete": "off"
+        },
+        "source": "Published Wikimedia portal"
+      }
+    ],
+    "craigslist": [
+      {
+        "stage": "home",
+        "slot": "listings",
+        "selector": "ol.cl-static-search-results > li.cl-static-search-result[title] > a > div.title + div.details > div.price + div.location",
+        "many": true,
+        "source": "The Network public response capture"
+      }
+    ]
+  }
+}
