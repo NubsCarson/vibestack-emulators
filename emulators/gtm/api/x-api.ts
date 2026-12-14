@@ -162,7 +162,7 @@ function weighted(value: string) {
 const fixtureMetrics = { retweet_count: 3, reply_count: 0, like_count: 12, quote_count: 1, bookmark_count: 2, impression_count: 480 };
 const owned = (id: string) => id === xOwner.id;
 
-export function xApi(base: Metrics, start = Date.now()) {
+export function xApi(base: Metrics, retain: (text: string) => string | undefined, start = Date.now()) {
   const users = new Map(xUsers.map(user => [user.id, user]));
   const named = (name: string) => xUsers.find(user => user.username.toLowerCase() === name.toLowerCase());
   const tweets = new Map<string, Tweet>();
@@ -443,7 +443,8 @@ export function xApi(base: Metrics, start = Date.now()) {
       throw forbidden("You are not allowed to create a Tweet with duplicate content.");
     }
     const tweetId = hooks.mint();
-    let result: { data?: object } = { data: { id: tweetId, text: value, edit_history_tweet_ids: [tweetId] } };
+    const text = retain(value);
+    let result: { data?: object } = { data: { id: tweetId, text, edit_history_tweet_ids: [tweetId] } };
     if (post.media) {
       const ids = post.media.media_ids;
       const unusable = () => invalid({ parameters: { "media.media_ids": [...ids] }, message: "Your media IDs are invalid." });
@@ -453,11 +454,11 @@ export function xApi(base: Metrics, start = Date.now()) {
       } catch {
         throw unusable();
       }
-      if (result.data) result = { data: { ...result.data, text: value } };
+      if (result.data) result = { data: { ...result.data, text } };
     }
     hooks.posted(tweetId);
     const refs = [...(parent ? [{ type: "replied_to" as const, id: parent.id }] : []), ...(quoted ? [{ type: "quoted" as const, id: quoted.id }] : [])];
-    tweets.set(tweetId, { id: tweetId, text: value, author_id: xOwner.id, created_at: new Date().toISOString(), order: order++, base,
+    tweets.set(tweetId, { id: tweetId, text, author_id: xOwner.id, created_at: new Date().toISOString(), order: order++, base,
       conversation_id: parent?.conversation_id ?? tweetId, reply_settings: post.reply_settings ?? "everyone",
       ...(post.nullcast ? { nullcast: true } : {}), ...(parent ? { in_reply_to_user_id: parent.author_id } : {}), ...(refs.length ? { referenced_tweets: refs } : {}),
       ...(post.media ? { attachments: { media_keys: post.media.media_ids.map(media => "13_" + media) } } : {}),

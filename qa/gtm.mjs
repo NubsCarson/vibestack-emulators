@@ -1,6 +1,7 @@
 import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
 import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.ts";
+import { startCampaignSocial } from "../emulators/gtm/api/social-emulator.ts";
 import { campaignLab } from "../emulators/gtm/web/lab-server.ts";
 import { labMedia } from "../emulators/gtm/web/lab-media.ts";
 import { graceDetails } from "../emulators/gtm/web/lab-grace.ts";
@@ -638,6 +639,25 @@ function references() {
   assert.throws(() => referencePage("sample-launch", new URLSearchParams({ view: "home", extra: "1" })), /one reference view/u);
 }
 
+async function campaignCopy() {
+  const service = await startCampaignSocial();
+  try {
+    const { as } = client(service.origin);
+    const x = as("x");
+    const text = "Rehearsal studio workshop 23.";
+    const draft = "Fictional draft outside the rehearsal vocabulary.";
+    const allowed = await x("/2/tweets", send({ text }), 201);
+    assert.equal(allowed.data.text, text);
+    await x("/2/tweets", send({ text }), 403);
+    const hidden = await x("/2/tweets", send({ text: draft }), 201);
+    assert.equal(hidden.data.text, undefined);
+    assert.equal((await x("/2/tweets/" + hidden.data.id)).data.text, undefined);
+    for (const value of [text, draft]) assert.ok(!JSON.stringify(service.snapshot()).includes(value));
+  } finally {
+    await service.close();
+  }
+}
+
 async function campaignWebsites() {
   const sites = channelSites();
   const lab = campaignLab({
@@ -784,6 +804,7 @@ export async function runGtmSmoke() {
   references();
   labPages();
   await campaignWebsites();
+  await campaignCopy();
   deliveryNotices();
   await clientHelpers();
   const passed = [];
