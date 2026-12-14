@@ -126,14 +126,14 @@ pure def sometimesInThread(s: Session): bool = s.view == "thread"
 
 ### Only supported actions on valid local targets can be recorded
 
-The server resolves each site's identifiers and validates fields. An open
-review must be confirmed or cancelled first. History is ordered, so a later
-entry can undo an earlier one.
+The server resolves each site's identifiers and validates fields. These
+actions leave an open review as it is. History is ordered, so a later entry
+can undo an earlier one.
 
 ```quint
 pure val kindValues = Set("follow", "post")
 pure def canParticipate(s: Session, kind: str, refId: str): bool =
-  s.phase == Active and s.pending == "" and kind != "" and refId != ""
+  s.phase == Active and kind != "" and refId != ""
 pure def participate(s: Session, kind: str, refId: str, text: str, detail: str): Session =
   { ...s, history: s.history.append(entry(kind, refId, text, detail)) }
 pure def stepOnlyActiveWrites(before: Session, after: Session): bool =

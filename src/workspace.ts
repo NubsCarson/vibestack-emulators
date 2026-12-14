@@ -316,7 +316,6 @@ export class Workspaces {
     if (!this.runs.has(key) && this.runs.size >= 4096 && fields.action !== "reset") throw new Refusal("Reset an unused run.", 429)
     if (workspace.state.history.length >= 1000 && fields.action !== "reset") throw new Refusal("Reset this run.", 429)
     const event = decode(site, workspace.state, fields)
-    if (event.type === "participate" && workspace.state.pending) throw new Refusal("Finish the current review first.", 409)
     if (this.dispatch(key, event) === "refused")
       throw new Refusal(event.type === "verify" ? "Sign-in declined." : "Action unavailable in this state.", 409)
   }

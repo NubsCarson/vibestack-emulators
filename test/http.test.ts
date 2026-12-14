@@ -16,7 +16,7 @@ const post = (site:string, run:string, data:unknown, operation="actions", origin
   })
 async function read(site:string, run:string) {
   return (await fetch(server.origin + "/api/" + site + "/state?run=" + run)).json() as Promise<{
-    phase:string, version:string, history:unknown[], query:string, receipts:unknown[]
+    phase:string, version:string, history:unknown[], query:string, receipts:unknown[], view:string, pending:string
   }>
 }
 async function login(id:string, run:string) {
@@ -262,7 +262,7 @@ test("no reply without an open thread, no payment without review, no repeat chec
 }, 30000)
 
 // spec/index.md, "Story: Participate on a site / Only supported actions on valid local targets can be recorded"
-test("nothing is recorded while a review is open", async () => {
+test("other actions leave an open review intact", async () => {
   await login("uber","rides")
   const call = (data:unknown) => post("uber","rides",data)
   const ride = {action:"review",pickup:"Home",tier:"UberX"}
@@ -271,13 +271,12 @@ test("nothing is recorded while a review is open", async () => {
   expect((await call({action:"checkout"})).status).toBe(200)
   expect((await call({action:"selectItem",item:"park"})).status).toBe(200)
   expect((await call(ride)).status).toBe(200)
-  const held = await call({action:"cancelBooking"})
-  expect(held.status).toBe(409)
-  expect(await held.json()).toEqual({error:"Finish the current review first."})
-  expect((await read("uber","rides")).history).toHaveLength(1)
-  expect((await call({action:"search",q:""})).status).toBe(200)
+  const quoted = await read("uber","rides")
   expect((await call({action:"cancelBooking"})).status).toBe(200)
+  expect(await read("uber","rides")).toMatchObject({view:"review",pending:quoted.pending})
   expect((await read("uber","rides")).history).toHaveLength(2)
+  expect((await call({action:"checkout"})).status).toBe(200)
+  expect((await read("uber","rides")).history).toHaveLength(3)
 }, 30000)
 
 test("malformed requests, ambiguous scopes and oversized inputs are refused",async () => {
