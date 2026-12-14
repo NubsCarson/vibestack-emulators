@@ -98,6 +98,9 @@
         "emulators/controls/uber-2.svg",
         "emulators/controls/youtube-0.svg",
         "emulators/controls/youtube-1.svg",
+        "src/video.ts",
+        "src/video.css",
+        "src/video.js",
         "src/market.ts",
         "src/market.css",
         "src/ride.js",
@@ -123,7 +126,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a3f2aeeddddc92ec1c8ffe0171418d0f271c307f0a45537a83ff9f1ea136695a"
+      "contractHash": "6b1d77b12b1e70b54b61cca994527a1ffb628433fc1406cc7b04fe0cd1711d43"
     },
     {
       "service": "google",

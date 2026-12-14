@@ -305,6 +305,30 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       }
       expect((await step("Furniture Assembly","search")).results.map(r => r.id)).toEqual(["desk"])
     }
+    if (id === "youtube" || id === "tiktok") {
+      const beforeFilter = await state()
+      const picker = id === "youtube" ? "[data-filter=like]" : "[data-filter=follow]"
+      await page.click(picker)
+      expect(await page.$eval("[data-filter-empty]",el => el.hasAttribute("hidden"))).toBe(false)
+      expect(await page.$$("[data-follow]:not([hidden])")).toHaveLength(0)
+      await page.click("[data-filter=all]")
+      expect(await page.$$("[data-follow]:not([hidden])")).toHaveLength(6)
+      expect(await state()).toEqual(beforeFilter)
+    }
+    if (id === "youtube") {
+      await page.click("[data-video-guide]")
+      expect(await page.$eval("[data-video-guide]",el => el.getAttribute("aria-expanded"))).toBe("true")
+      await page.click("[data-video-guide]")
+      for (const [selector,selected] of [["#film-aurora","aurora"],["#film-lunar","lunar"],["#film-meteor","meteor"]]) {
+        const link = await page.$('a#video-title[href="' + selector + '"]')
+        expect(await link?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("title")]))
+          .toEqual(['spec/index.md, "Story: Find and select"',"selectItem",active.results.find(r => r.id === selected)?.title])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),link!.click()])
+        expect((await state()).selected).toBe(selected)
+        expect(await page.$eval("ytd-watch-metadata #title h1",el => el.innerText)).toBe(active.results.find(r => r.id === selected)?.title)
+        await home()
+      }
+    }
     if (id === "tiktok") {
       await page.click('button[role=searchbox][data-e2e=nav-search]')
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")
@@ -312,6 +336,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect((await step("Watch in full screen","selectItem")).selected).toBe("sky")
       await home()
       expect((await step("Daily Life","search")).results.map(r => r.id)).toEqual(["eclipse"])
+      expect((await step("Nature","search")).results.map(r => r.id)).toEqual(["aurora","meteor"])
+      expect((await step("Science","search")).results.map(r => r.id)).toEqual(["lunar"])
       expect((await step("All","search")).query).toBe("")
     }
     expect((await search("unmatched123xyz")).results).toHaveLength(0)
@@ -383,6 +409,14 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
         await open(row)
         await step(row.author,"profile")
       }
+      if (id === "youtube" || id === "tiktok") {
+        await page.focus('[role=tab][data-filter=all]')
+        await page.keyboard.press("ArrowRight")
+        expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Liked")
+        expect(await page.$eval("[data-filter-empty]",el => el.hasAttribute("hidden"))).toBe(false)
+        await page.keyboard.press("ArrowLeft")
+        expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Videos")
+      }
       if (supports("follow")) {
         expect((await step(id === "youtube" ? "Subscribe" : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
         if (id === "x") {
@@ -423,6 +457,21 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       })
       expect(new URL(clip[0]).origin).toBe(server.origin)
       expect(clip[1]).toBeCloseTo(element === "audio" ? 8 : 15,1)
+      if (element === "video") {
+        const current = await state()
+        await page.select('select[aria-label="Playback speed"]',"0.5")
+        expect(await page.$eval("video",el => el.playbackRate)).toBe(0.5)
+        await page.focus('input[aria-label=Seek]')
+        await page.keyboard.press("Home")
+        await page.waitForFunction(() => document.querySelector("video")!.currentTime < 4)
+        await page.$eval('input[aria-label=Seek]',el => {
+          const input = el as HTMLInputElement
+          input.value = "6"
+          input.dispatchEvent(new Event("input",{bubbles:true}))
+        })
+        await page.waitForFunction(() => document.querySelector("video")!.currentTime >= 6)
+        expect(await state()).toEqual(current)
+      }
       await step("Pause","pause")
       expect(await page.$(element)).toBeNull()
     }

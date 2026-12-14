@@ -139,7 +139,12 @@ async function inspect(page,site,origin) {
     compare(row,"search field",actual,measured)
     await checks("search")
   }
-  for (const [stage,actionName] of [["item","selectItem"],["profile","profile"]]) {
+  if (profiles.controls[id]?.some(c => c.stage === "results")) {
+    await action({action:"search", q:"solar system"})
+    await show()
+    await checks("results")
+  }
+  for (const [stage,actionName] of [["item","selectItem"],["play","play"],["profile","profile"]]) {
     if (!profiles.controls[id]?.some(c => c.stage === stage)) continue
     await action({action:actionName,item:state.results[0].id})
     await show()
@@ -206,7 +211,9 @@ try {
   assert.equal(controls.filter(c => c.capture === "ig-public").length,19)
   assert.equal(controls.filter(c => c.capture === "ln-public").length,15)
   assert.equal(controls.filter(c => c.capture === "calendar-widget").length,19)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 15 && counts.controls >= 149)
+  for (const [capture,count] of [["yt-search",10],["yt-watch",12],["yt-public",5],["tt-public",11]])
+    assert.equal(controls.filter(c => c.capture === capture).length,count)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 15 && counts.controls >= 185)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

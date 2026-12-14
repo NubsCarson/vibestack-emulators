@@ -1194,6 +1194,465 @@
           24,
           24
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "wordmark region",
+        "selector": "ytd-masthead ytd-topbar-logo-renderer#logo",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 704,
+        "tag": "ytd-topbar-logo-renderer",
+        "attrs": {
+          "class": "style-scope ytd-masthead",
+          "id": "logo"
+        },
+        "size": [
+          129,
+          56
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "YouTube home",
+        "selector": "ytd-topbar-logo-renderer#logo > a#logo[title='YouTube Home']",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 705,
+        "tag": "a",
+        "attrs": {
+          "class": "yt-simple-endpoint style-scope ytd-topbar-logo-renderer",
+          "id": "logo",
+          "title": "YouTube Home"
+        },
+        "size": [
+          123,
+          56
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "wordmark",
+        "selector": "ytd-topbar-logo-renderer a#logo yt-icon#logo-icon",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 708,
+        "tag": "yt-icon",
+        "attrs": {
+          "class": "style-scope ytd-logo",
+          "id": "logo-icon"
+        },
+        "size": [
+          123,
+          56
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "video search result",
+        "selector": "ytd-search ytd-two-column-search-results-renderer ytd-item-section-renderer > #contents > ytd-video-renderer",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 1060,
+        "tag": "ytd-video-renderer",
+        "attrs": {
+          "class": "style-scope ytd-item-section-renderer"
+        },
+        "size": [
+          1250,
+          280.546875
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "result thumbnail",
+        "selector": "ytd-video-renderer > #dismissible > ytd-thumbnail",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 1062,
+        "tag": "ytd-thumbnail",
+        "attrs": {
+          "class": "style-scope ytd-video-renderer"
+        },
+        "size": [
+          500,
+          280.546875
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "thumbnail link",
+        "selector": "ytd-thumbnail > a#thumbnail[tabindex='-1']",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 1063,
+        "tag": "a",
+        "attrs": {
+          "class": "yt-simple-endpoint inline-block style-scope ytd-thumbnail",
+          "id": "thumbnail",
+          "tabindex": "-1"
+        },
+        "size": [
+          500,
+          280.546875
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "result title link",
+        "selector": "ytd-video-renderer h3 > a#video-title[title][aria-label]",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 1093,
+        "tag": "a",
+        "attrs": {
+          "class": "yt-simple-endpoint style-scope ytd-video-renderer",
+          "id": "video-title"
+        },
+        "size": [
+          316.8125,
+          26
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "result metadata",
+        "selector": "ytd-video-renderer #meta > ytd-video-meta-block",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 1111,
+        "tag": "ytd-video-meta-block",
+        "attrs": {
+          "class": "style-scope ytd-video-renderer"
+        },
+        "size": [
+          734,
+          18
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "channel information",
+        "selector": "ytd-video-renderer #channel-info",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 1145,
+        "tag": "div",
+        "attrs": {
+          "class": "style-scope ytd-video-renderer",
+          "id": "channel-info"
+        },
+        "size": [
+          734,
+          50
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "result byline",
+        "selector": "ytd-video-renderer #channel-info > ytd-channel-name#channel-name",
+        "source": "Public Chrome https://www.youtube.com/results?search_query=solar+system",
+        "capture": "yt-search",
+        "node": 1151,
+        "tag": "ytd-channel-name",
+        "attrs": {
+          "class": "long-byline style-scope ytd-video-renderer",
+          "id": "channel-name"
+        },
+        "size": [
+          125.859375,
+          18
+        ],
+        "many": true
+      },
+      {
+        "stage": "profile",
+        "slot": "channel banner",
+        "selector": "ytd-tabbed-page-header > #page-header-banner-sizer",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "capture": "yt-public",
+        "node": 927,
+        "tag": "div",
+        "attrs": {
+          "class": "style-scope ytd-tabbed-page-header",
+          "id": "page-header-banner-sizer"
+        },
+        "size": [
+          1284,
+          206.96875
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel art model",
+        "selector": "#page-header-banner-sizer > yt-image-banner-view-model",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "capture": "yt-public",
+        "node": 928,
+        "tag": "yt-image-banner-view-model",
+        "attrs": {
+          "class": "ytImageBannerViewModelHost ytImageBannerViewModelInset ytImageBannerViewModelPositionAbsolute"
+        },
+        "size": [
+          1284,
+          206.96875
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel header renderer",
+        "selector": "ytd-tabbed-page-header > yt-page-header-renderer",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "capture": "yt-public",
+        "node": 932,
+        "tag": "yt-page-header-renderer",
+        "attrs": {
+          "class": "pageHeaderRendererHost style-scope ytd-tabbed-page-header"
+        },
+        "size": [
+          1284,
+          196
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel header model",
+        "selector": "yt-page-header-renderer > yt-page-header-view-model",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "capture": "yt-public",
+        "node": 933,
+        "tag": "yt-page-header-view-model",
+        "attrs": {
+          "class": "ytPageHeaderViewModelHost ytPageHeaderViewModelNoPadding"
+        },
+        "size": [
+          1284,
+          196
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel tabs",
+        "selector": "ytd-tabbed-page-header #tabs[role=tablist]",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "capture": "yt-public",
+        "node": 1019,
+        "tag": "tp-yt-paper-tabs",
+        "attrs": {
+          "class": "style-scope ytd-tabbed-page-header",
+          "id": "tabs",
+          "role": "tablist",
+          "tabindex": "0"
+        },
+        "size": [
+          1284,
+          48
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "player area",
+        "selector": "ytd-watch-flexy[role=main] #primary-inner > #player",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 919,
+        "tag": "div",
+        "attrs": {
+          "class": "style-scope ytd-watch-flexy",
+          "id": "player"
+        },
+        "size": [
+          996,
+          560.25
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "player frame",
+        "selector": "#player-container-outer > #player-container-inner > #player-container[role=complementary]",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 931,
+        "tag": "div",
+        "attrs": {
+          "class": "style-scope ytd-watch-flexy",
+          "id": "player-container",
+          "role": "complementary"
+        },
+        "size": [
+          996,
+          560.25
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "player component",
+        "selector": "#player-container > ytd-player#ytd-player",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 932,
+        "tag": "ytd-player",
+        "attrs": {
+          "class": "style-scope ytd-watch-flexy",
+          "id": "ytd-player"
+        },
+        "size": [
+          996,
+          560.25
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "player control container",
+        "selector": "ytd-player > #container > ytw-player-with-controls",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 934,
+        "tag": "ytw-player-with-controls",
+        "attrs": {},
+        "size": [
+          996,
+          560.25
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "web player",
+        "selector": "ytw-player-with-controls > ytw-player",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 935,
+        "tag": "ytw-player",
+        "attrs": {
+          "class": "ytwPlayerComponentHost"
+        },
+        "size": [
+          996,
+          560.25
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "movie player",
+        "selector": "ytw-player #movie_player[aria-label='YouTube Video Player']",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 937,
+        "tag": "div",
+        "attrs": {
+          "id": "movie_player",
+          "tabindex": "-1",
+          "aria-label": "YouTube Video Player"
+        },
+        "size": [
+          996,
+          560.25
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "video heading",
+        "selector": "ytd-watch-metadata #above-the-fold #title-row #title > h1",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 1810,
+        "tag": "h1",
+        "attrs": {
+          "class": "style-scope ytd-watch-metadata"
+        },
+        "size": [
+          996,
+          28
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subscribe renderer",
+        "selector": "#owner #subscribe-button > ytd-subscribe-button-renderer",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 1848,
+        "tag": "ytd-subscribe-button-renderer",
+        "attrs": {
+          "class": "style-scope ytd-watch-metadata"
+        },
+        "size": [
+          94.546875,
+          40
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "subscribe shape",
+        "selector": "#subscribe-button yt-button-shape#subscribe-button-shape",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 1851,
+        "tag": "yt-button-shape",
+        "attrs": {
+          "class": "style-scope ytd-subscribe-button-renderer",
+          "id": "subscribe-button-shape"
+        },
+        "size": [
+          94.546875,
+          40
+        ]
+      },
+      {
+        "stage": "play",
+        "slot": "local stream",
+        "selector": "#movie_player video.video-stream.html5-main-video",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 939,
+        "tag": "video",
+        "attrs": {
+          "class": "video-stream html5-main-video",
+          "tabindex": "-1"
+        },
+        "size": [
+          996,
+          560
+        ]
+      },
+      {
+        "stage": "play",
+        "slot": "pause control",
+        "selector": "#movie_player button.ytp-play-button.ytp-button",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 1515,
+        "tag": "button",
+        "attrs": {
+          "class": "ytp-play-button ytp-button"
+        },
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "stage": "play",
+        "slot": "fullscreen control",
+        "selector": "#movie_player button.ytp-fullscreen-button.ytp-button",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "capture": "yt-watch",
+        "node": 1582,
+        "tag": "button",
+        "attrs": {
+          "class": "ytp-fullscreen-button ytp-button",
+          "aria-label": "Full screen (f)"
+        },
+        "size": [
+          48,
+          40
+        ]
       }
     ],
     "instacart": [
@@ -1619,19 +2078,202 @@
       {
         "stage": "home",
         "slot": "navigation search",
-        "selector": "button[role=searchbox][type=button][data-e2e=nav-search][aria-label=Search]",
+        "selector": "button[type=button][role=searchbox][data-e2e=nav-search][aria-label=Search]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 54,
+        "tag": "button",
+        "attrs": {
+          "class": "TUXButton TUXButton--capsule TUXButton--medium TUXButton--secondary css-1p0b3zq-7937d88b--StyledTUXSearchButton eymxom411",
+          "role": "searchbox",
+          "type": "button",
+          "data-e2e": "nav-search",
+          "aria-label": "Search"
+        },
         "size": [
           208,
           40
-        ],
-        "source": "Chrome public profile"
+        ]
       },
       {
         "stage": "profile",
         "slot": "message",
         "selector": "button[data-e2e=message-button][data-testid=tux-web-button][type=button]",
-        "label": "Message",
-        "source": "Chrome public profile"
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 244,
+        "tag": "button",
+        "attrs": {
+          "class": "tux-button__element__ZBq38f_v1_8_0",
+          "type": "button",
+          "data-testid": "tux-web-button",
+          "data-e2e": "message-button"
+        },
+        "size": [
+          100.46875,
+          44
+        ],
+        "label": "Message"
+      },
+      {
+        "stage": "home",
+        "slot": "home link",
+        "selector": "a[data-e2e=tiktok-logo]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 43,
+        "tag": "a",
+        "attrs": {
+          "class": "css-1g8z8e3-7937d88b--StyledLinkLogo e1m2fri00 link-a11y-focus",
+          "data-e2e": "tiktok-logo",
+          "aria-label": "Go to TikTok For You feed"
+        },
+        "size": [
+          105,
+          28
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile avatar",
+        "selector": "[data-e2e=user-page] div[data-e2e=user-avatar]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 210,
+        "tag": "div",
+        "attrs": {
+          "class": "eukmlj10 css-wpn6ld-7937d88b--DivContainer-7937d88b--StyledLiveAvatar etip37s1",
+          "data-e2e": "user-avatar"
+        },
+        "size": [
+          172,
+          172
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator name",
+        "selector": "h1[data-e2e=user-title]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 219,
+        "tag": "h1",
+        "attrs": {
+          "class": "css-18md4rm-7937d88b--H1ShareTitle eukmlj19",
+          "data-e2e": "user-title"
+        },
+        "size": [
+          65.03125,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator handle",
+        "selector": "h2[data-e2e=user-subtitle]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 221,
+        "tag": "h2",
+        "attrs": {
+          "class": "css-1ieolzs-7937d88b--H2ShareSubTitle eywe5va7",
+          "data-e2e": "user-subtitle"
+        },
+        "size": [
+          34.5625,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "follower count",
+        "selector": "strong[data-e2e=followers-count]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 230,
+        "tag": "strong",
+        "attrs": {
+          "title": "Followers",
+          "data-e2e": "followers-count"
+        },
+        "size": [
+          37.78125,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like count",
+        "selector": "strong[data-e2e=likes-count]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 233,
+        "tag": "strong",
+        "attrs": {
+          "title": "Likes",
+          "data-e2e": "likes-count"
+        },
+        "size": [
+          46.796875,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "follow",
+        "selector": "button[data-e2e=follow-button][data-testid=tux-web-button]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 237,
+        "tag": "button",
+        "attrs": {
+          "class": "tux-button__element__ZBq38f_v1_8_0",
+          "type": "button",
+          "data-testid": "tux-web-button",
+          "data-e2e": "follow-button",
+          "aria-expanded": "false"
+        },
+        "size": [
+          108,
+          44
+        ],
+        "label": "Follow"
+      },
+      {
+        "stage": "profile",
+        "slot": "creator bio",
+        "selector": "h2[data-e2e=user-bio]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 271,
+        "tag": "h2",
+        "attrs": {
+          "class": "css-1h2xjbu-7937d88b--H2ShareDesc eukmlj14",
+          "data-e2e": "user-bio"
+        },
+        "size": [
+          600,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator videos",
+        "selector": "p[role=tab][data-e2e=videos-tab]",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "capture": "tt-public",
+        "node": 841,
+        "tag": "p",
+        "attrs": {
+          "class": "css-1dcvgi9-7937d88b--PPost e10obkj21",
+          "role": "tab",
+          "tabindex": "0",
+          "data-e2e": "videos-tab"
+        },
+        "size": [
+          146.203125,
+          44
+        ]
       }
     ],
     "facebook": [
@@ -2183,6 +2825,62 @@
       "sha256": "03354a8886ba0cdfaed1e108b802eb885eb0daa23f50ef857f83b33fc1b57b01",
       "nodes": 517,
       "screen": "a8f08d10d04e145b3495bad717ead96ba9c7990470d0ab39b195bc781f83143b",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "yt-search": {
+      "site": "youtube",
+      "url": "https://www.youtube.com/results?search_query=solar+system",
+      "at": "2026-12-14T14:47:18.302Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "48fd63bc9b287f16d8d5dcbd515ee3d0ea1321d6b8d6cfbe2d10089d70dc8859",
+      "nodes": 7672,
+      "screen": "a6eb0f2535249a1a21e54469d7fdaadf8f7aef0a67bf6c9cd08b4095c16b645e",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "yt-watch": {
+      "site": "youtube",
+      "url": "https://www.youtube.com/watch?v=libKVRa01L8",
+      "at": "2026-12-14T15:54:21.470Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "42f7f4edfc70286e883fb274b5be425b9716ab38c8a545243d66b6e384fcc3ab",
+      "nodes": 5690,
+      "screen": "a8793090988cf1fb83cdb696a5c44526912b20d513b791d04b2897f33358e854",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "yt-public": {
+      "site": "youtube",
+      "url": "https://www.youtube.com/@NASA/videos",
+      "at": "2026-12-14T14:47:18.302Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "ce8f05cbd08dcd6fcb1e60c43569e8114016ff85f889a2612ff0e47a76e636b8",
+      "nodes": 3577,
+      "screen": "c41b2a04f19b35d0a8086653a990fa84204348eb80388bb469a2b113b022e917",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "tt-public": {
+      "site": "tiktok",
+      "url": "https://www.tiktok.com/@nasa",
+      "at": "2026-12-14T14:47:18.302Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "a9a217ed7c769d6b5ad597e72c0f473bf77cc70fb17e489e95f5c996b653e3bf",
+      "nodes": 923,
+      "screen": "1ba66f68f0a3e1aaebdbf9427e75507a33dfc33df0b80f769bffcc4ec36a9b87",
       "viewport": [
         1440,
         900

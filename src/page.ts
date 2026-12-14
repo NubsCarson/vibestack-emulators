@@ -5,6 +5,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { classifiedDirectory, googleControls, googleLayout, searchIcon } from "./search.ts"
 import { taskMarket, rides, groceries } from "./market.ts"
+import { videoLayout } from "./video.ts"
 import { article, dnsDocs } from "./reference.ts"
 import { calendarWidget } from "./calendar.ts"
 import { taskFor } from "./tasks.ts"
@@ -99,7 +100,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       if (id) return observed(`type="button" role="button" data-testid="${id}" aria-label="${esc(label)}" data-submit=""`)
     }
     if (site.id === "tiktok" && action === "compose" && label === "Message")
-      return observed('type="button" data-e2e="message-button" data-testid="tux-web-button" data-submit=""')
+      return observed('type="button" class="tux-button__element__ZBq38f_v1_8_0" data-e2e="message-button" data-testid="tux-web-button" data-submit=""')
     if (site.id === "linkedin" && action === "follow") return observed('type="button" aria-label="Follow" data-submit=""')
     if (site.id === "instagram" && action === "compose" && label === "Message")
       return control.replace('<button type="submit"','<div role="button" tabindex="0" data-submit=""').replace("</button>","</div>")
@@ -217,13 +218,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }))
   function card(row: Item) {
     const thumb = thumbnail(row)
-    const art = site.id === "tiktok" ? `<div class="css-h05c1w-7937d88b--DivItemContainerV2 e4o3exi7">
-      ${form("selectItem","Watch in full screen",actionId(row.id),"clip")
-        .replace('<button type="submit"', '<div role="button" data-e2e="explore-item" tabindex="0" aria-label="Watch in full screen" class="css-199xmpd-7937d88b--DivContainer-7937d88b--StyledDivContainerV2 e1g2vm160" data-submit=""')
-        .replace("Watch in full screen</button>",() => `<div><div class="css-8ibw6c-7937d88b--DivWrapper e1wv0r561"><div data-e2e="explore-waterfall-static-cover">${thumb || esc(row.title)}</div></div></div></div>`)}</div>` : thumb
     const price = site.id === "instacart" ? button("addToCart","Add " + row.title,row.id)
       .replace(">Add " + esc(row.title) + "</button>",() => ` aria-label="Add ${esc(row.title)}">+ Add</button>`) : ""
-    return `<article>${art}${stamp(row)}<h3>${button("selectItem",row.title,row.id)}</h3><p>${esc(row.body)}</p>${price}</article>`
+    return `<article>${thumb}${stamp(row)}<h3>${button("selectItem",row.title,row.id)}</h3><p>${esc(row.body)}</p>${price}</article>`
   }
 
   // spec/index.md, "Story: Exchange messages"
@@ -364,7 +361,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
   function shortcuts() {
     if (site.id === "tiktok") {
-      return `<section class="chips" aria-label="Explore categories">${["All","Education","Daily Life"].map(name => {
+      return `<section class="chips" aria-label="Explore categories">${["All","Education","Daily Life","Nature","Science"].map(name => {
         const value = name === "All" ? "" : name
         const text = `<div class="tux-web-canary tux-chip__text-container__btJBnF_v1_8_0 P1-Semibold" data-testid="tux-web-text">${name}</div>`
         const chip = localControl("search",name)
@@ -407,6 +404,12 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     }
   }
   if (site.id === "chase") return shell(billDesk(site,s,{esc,button,form,area,chat,search,query,nav,matches}))
+  if (site.id === "tiktok" || site.id === "youtube") {
+    const post = form("post","Post",input("Title","detail") + textArea("What's on your mind?"),"stack")
+    return shell(videoLayout(site,s,{
+      esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,post,all,matches,query,search,nav
+    }))
+  }
   if (socialSite(site.id)) return shell(social(site,s,{
     esc,button,form,toggle,thumbnail,person,socialTools,area,all,matches,query,search,nav,chat
   }))

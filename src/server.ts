@@ -15,8 +15,8 @@ import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.ts"
 
-const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./market.css","./productivity.css","./reference.css","./billdesk.css","./calendar.css"].map(file => readFileSync(new URL(file, import.meta.url))))
-const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./ride.js","./productivity.js","./reference.js","./calendar.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
+const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./video.css","./market.css","./productivity.css","./reference.css","./billdesk.css","./calendar.css"].map(file => readFileSync(new URL(file, import.meta.url))))
+const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./video.js","./ride.js","./productivity.js","./reference.js","./calendar.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
 async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
