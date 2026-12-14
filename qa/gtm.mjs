@@ -135,6 +135,19 @@ async function community({ as }) {
   assert.equal((await instagram("/__control/seed", send(media))).seeded, true);
   const { data: comments } = await instagram("/v22.0/" + media.receipt + "/comments?fields=" +
     encodeURIComponent("id,from,user,text,timestamp,media,hidden,parent_id,replies.limit(1){id}") + "&limit=10");
+  const first = "/v22.0/" + media.receipt + "/comments?fields=" +
+    encodeURIComponent("id,from,user,text,timestamp,media,hidden,parent_id,replies.limit(1){id}") + "&limit=1";
+  const page = await instagram(first);
+  const { after } = page.paging.cursors;
+  const next = new URL(page.paging.next);
+  assert.equal(next.searchParams.get("after"), after);
+  const second = await instagram(first + "&after=" + encodeURIComponent(after));
+  assert.deepEqual([...page.data, ...second.data], comments);
+  assert.equal(second.paging, undefined);
+  await instagram(first + "&after=" + after + "x", {}, 400);
+  await instagram(first + "&after=" + after + "&after=" + after, {}, 400);
+  await instagram(first.replace("limit=1", "limit=2") + "&after=" + after, {}, 400);
+  await instagram(first.replace("v22.0", "v21.0") + "&after=" + after, {}, 400);
   const dm = (body, code) => instagram("/v22.0/me/messages", send(body), code);
   const text = { text: "Thanks, see you on Saturday." };
   assert.equal((await dm({ recipient: { comment_id: comments[0].id }, message: text })).recipient_id, comments[0].from.id);
@@ -166,6 +179,25 @@ async function mail({ as }) {
   assert.equal(after.threadsTotal, 1);
   assert.equal(after.messagesTotal, 1);
   assert.notEqual(after.historyId, before.historyId);
+  const to = "example@studio.example";
+  const remove = "List-Unsubscribe: <https://field-notes.example/unsubscribe/ab1234>";
+  const submit = "List-Unsubscribe-Post: List-Unsubscribe=One-Click";
+  const deliver = (list, code = 200) => {
+    const headers = ["From: " + before.emailAddress, "To: " + to, "Date: Thu, 01 Oct 2026 12:00:00 GMT",
+      "Message-ID: <demo@field-notes.example>", "Subject: Workshop", "MIME-Version: 1.0",
+      "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", ...list];
+    const message = [...headers, "", Buffer.from("Workshop").toString("base64")].join("\r\n");
+    return as("gmail-send")(base + "messages/send", send({ raw: Buffer.from(message).toString("base64url") }), code);
+  };
+  await deliver([remove], 400);
+  await deliver([submit], 400);
+  await deliver([remove.replace("https:", "http:"), submit], 400);
+  await deliver([remove, submit + "x"], 400);
+  await deliver([remove, submit, submit], 400);
+  const sent = await deliver([remove, submit]);
+  const record = await gmail(base + "messages/" + sent.id + "?format=full");
+  assert.deepEqual(record.payload.headers.slice(-2).map(row => row.name + ": " + row.value), [remove, submit]);
+  assert.equal((await gmail(base + "profile")).messagesTotal, 2);
 }
 
 async function marketing({ html, state }) {

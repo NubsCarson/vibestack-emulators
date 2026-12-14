@@ -127,9 +127,10 @@ function page(state: State, channel: Channel, receipt: string, limit: string | n
   requireRequest(rows && limit && /^(?:[1-9]\d?|100)$/.test(limit));
   const owner = socialExamples[channel].accountId;
   const size = Number(limit);
-  const cursor = (offset: number) => String(offset) + "." + tag([receipt, size, offset, rows.map(row => row.commentId)]);
+  const cursor = (offset: number) => String(offset) + "." + tag([channel, version, owner, receipt, size, offset, rows,
+    state.replies.filter(row => row.channel === channel && row.receipt === receipt)]);
   const start = token === null ? 0 : Number(token.split(".", 1)[0]);
-  if (token !== null) requireRequest(channel === "youtube" && Number.isSafeInteger(start) && start > 0 &&
+  if (token !== null) requireRequest(Number.isSafeInteger(start) && start > 0 &&
     start < rows.length && start % size === 0 && token === cursor(start));
   const end = start + size;
   const truncated = rows.length > end;
@@ -160,7 +161,11 @@ function page(state: State, channel: Channel, receipt: string, limit: string | n
     };
     return { ...result, etag: tag([receipt, start, result]) };
   }
-  return { data: entries, paging: truncated ? { next: origin + "/" + version + "/" + receipt + "/comments?after=more" } : undefined };
+  if (!truncated) return { data: entries };
+  const after = cursor(end);
+  const query = new URLSearchParams({ fields: commentFields, limit, after });
+  const next = origin + "/" + version + "/" + receipt + "/comments?" + query.toString();
+  return { data: entries, paging: { cursors: { after }, next } };
 }
 
 function query(state: State, channel: Channel, url: URL) {
@@ -301,8 +306,9 @@ function instagram(state: State, method: "GET" | "POST", url: URL, input: unknow
     return { id: node, owner: { id: owner }, username: "workshop", is_comment_enabled: true };
   }
   if (post && edge === "comments") {
-    requireRequest(params.size === 2 && fields === commentFields);
-    return page(state, "instagram", node, params.get("limit"), url.origin, null, version);
+    const token = params.get("after");
+    requireRequest(params.size === (token === null ? 2 : 3) && fields === commentFields);
+    return page(state, "instagram", node, params.get("limit"), url.origin, token, version);
   }
   const thread = state.messages.find(row => conversationId(row.igsid) === node);
   if (thread && !edge && params.size <= 1) return conversationView(state, thread.igsid, fields ?? "id,updated_time");
