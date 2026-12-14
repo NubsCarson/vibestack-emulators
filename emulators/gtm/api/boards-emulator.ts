@@ -1,4 +1,5 @@
-import { createEmulatorServer, sendJson } from "vibestack/emulate";
+import { createFixtureServer } from "../../data/fixture-server.ts";
+import { sendJson } from "vibestack/emulate";
 import { jobFeedExamples } from "./boards-feed.ts";
 
 const greenhouse = jobFeedExamples.greenhouse.jobs[0];
@@ -53,7 +54,7 @@ function leverRows(board: string, eu: boolean) {
 
 export async function startBoardsEmulator(port = 0) {
   if (port !== 0 && (!Number.isSafeInteger(port) || port < 1024 || port > 65535)) throw new Error("Invalid board emulator port");
-  const server = await createEmulatorServer({
+  const server = await createFixtureServer({
     options: { host: "127.0.0.1", port, maxBodyBytes: 16384, maxRequestLog: 1 },
     createInitial: () => ({ reads: 0 }),
     onRequest(req, res, ctx) {

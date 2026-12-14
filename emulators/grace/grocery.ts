@@ -1,3 +1,4 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import { randomUUID } from "node:crypto";
 import {
   asNumber,
@@ -5,7 +6,6 @@ import {
   asString,
   asStringArray,
   bearerToken,
-  createEmulatorServer,
   sendJson,
   type EmulatorOptions,
   type RunningEmulator,
@@ -136,7 +136,7 @@ export async function createGroceryEmulator(
 ): Promise<RunningEmulator<GroceryEmulatorState>> {
   const requireAuth = options.requireAuth ?? true;
 
-  return createEmulatorServer<GroceryEmulatorState>({
+  return createFixtureServer<GroceryEmulatorState>({
     options,
     createInitial: () => ({
       seq: 0,

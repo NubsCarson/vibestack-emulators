@@ -1,9 +1,9 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import {
   acceptWebSocket,
   asRecord,
   asString,
   asStringArray,
-  createEmulatorServer,
   createVoiceTranscriptMap,
   createWavFixture,
   extractWavTranscriptTag,
@@ -38,7 +38,7 @@ export async function createCartesiaEmulator(
     "Turn up the volume.",
   ]);
 
-  return createEmulatorServer<CartesiaEmulatorState>({
+  return createFixtureServer<CartesiaEmulatorState>({
     options,
     createInitial: () => ({
       ttsCalls: 0,

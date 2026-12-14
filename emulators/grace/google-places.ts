@@ -1,7 +1,7 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import {
   asRecord,
   asString,
-  createEmulatorServer,
   sendJson,
   type EmulatorOptions,
   type RunningEmulator,
@@ -145,7 +145,7 @@ export async function createGooglePlacesEmulator(
 ): Promise<RunningEmulator<GooglePlacesEmulatorState>> {
   const requireApiKey = options.requireApiKey ?? true;
 
-  return createEmulatorServer<GooglePlacesEmulatorState>({
+  return createFixtureServer<GooglePlacesEmulatorState>({
     options,
     createInitial: () => ({
       places: createSeedPlaces(),

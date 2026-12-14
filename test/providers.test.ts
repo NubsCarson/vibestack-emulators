@@ -54,6 +54,10 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
         const route = id === "cloudflare-ai" ? "/client/v4/accounts/demo/ai/v1/chat/completions" : "/v1/chat/completions"
         expect(await json(route,{model:"demo",messages:[{role:"user",content:"Hello"}]})).toHaveProperty("choices")
       }
+      const history = await json("/__control/requests")
+      expect(history).toMatchObject({requests:expect.arrayContaining([expect.objectContaining({namespace:"desk"})])})
+      expect(JSON.stringify(history)).not.toContain("demo-only")
+      expect(JSON.stringify(history)).not.toContain("emu-default-token")
       expect(adapter.getState("desk")).not.toEqual(before)
       expect(adapter.getState("other")).toEqual(before)
       expect((await call("/__control/reset",{})).status).toBe(200)

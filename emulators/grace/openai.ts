@@ -1,8 +1,8 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import {
   asBoolean,
   asRecord,
   asString,
-  createEmulatorServer,
   sendJson,
   type EmulatorOptions,
   type RunningEmulator,
@@ -60,7 +60,7 @@ export async function createOpenAiEmulator(
     ownedBy: ollamaModels.includes(id) ? "ollama" : "openai",
   }));
 
-  return createEmulatorServer<OpenAiEmulatorState>({
+  return createFixtureServer<OpenAiEmulatorState>({
     options,
     createInitial: () => ({ requests: 0, scriptedReplies: [] }),
     onControl: handleScriptControl,

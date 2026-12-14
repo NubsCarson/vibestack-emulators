@@ -1,9 +1,9 @@
+import { createFixtureServer } from "../data/fixture-server.ts";
 import {
   asBoolean,
   asRecord,
   asString,
   createCannedMatcher,
-  createEmulatorServer,
   sendJson,
   type CannedRule,
   type EmulatorOptions,
@@ -84,7 +84,7 @@ export async function createCerebrasEmulator(
       })
     : undefined;
 
-  return createEmulatorServer<CerebrasEmulatorState>({
+  return createFixtureServer<CerebrasEmulatorState>({
     options,
     createInitial: () => ({
       completions: 0,
