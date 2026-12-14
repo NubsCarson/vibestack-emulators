@@ -395,7 +395,7 @@
       "notes": "Uber Health: POST /oauth/v2/token (client_credentials, scope health), GET or POST /v1/health/trips/estimates, POST and GET /v1/health/trips, GET /v1/health/trips/{id}, POST /v1/health/trips/{id}/cancel or DELETE /v1/health/trips/{id}. Idempotency-Key or X-Uber-Idempotency-Key replays a create. UBER_API_BASE_URL and UBER_AUTH_BASE_URL point at the same origin. POST /__control/advance {request_id,status?} moves a trip; /__control/polling {advance:true} advances on each GET; /__control/clock {advance_seconds} ages fares; /__control/webhook {url} registers a loopback callback that receives requests.status_changed events signed with X-Uber-Signature (hex HMAC-SHA256 of the body keyed by the client secret). Test credential client_id=sim-uber-health-client-id. Test credential client_secret=sim-uber-health-client-secret. Test credential authorization: Bearer sim-uber-health-access-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "608197621f6c191b29c41601f102dd2a0f387a78e3267a91c0545de2bf44d01a"
+      "contractHash": "c074bf247863efcdb5204e3eb78c95bcfd2302dbb6a894a361031f36d9a1a1d4"
     },
     {
       "service": "rxnav",
@@ -415,7 +415,7 @@
       "notes": "RxNorm REST at RXNORM_API_URL (/REST): rxcui.json?name=, drugs.json?name=, approximateTerm.json?term=, spellingsuggestions.json?name=, rxcui/{rxcui}/allrelated.json, properties.json and ndcs.json. JSON only; the retired interaction API is absent. Keyless, like the public API. Synthetic fixtures for six generic ingredients.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "5ec4d13c2d818be117e82239bc15fb67d3aa6e9b650db89b3ffc0e2230d14902"
+      "contractHash": "d88f89523dabf85468548d1e0431896b5be546a3aa28ff34e49ac059d791d8f1"
     },
     {
       "service": "openfda",
@@ -435,7 +435,7 @@
       "notes": "openFDA GET /drug/label.json with search (field:term, quoted phrases, AND/OR, .exact, _exists_, [a TO b]), limit, skip, sort and count. Keyless; an api_key must be the synthetic marker. Synthetic label text only. Test credential api_key=sim-openfda-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "5ec4d13c2d818be117e82239bc15fb67d3aa6e9b650db89b3ffc0e2230d14902"
+      "contractHash": "d88f89523dabf85468548d1e0431896b5be546a3aa28ff34e49ac059d791d8f1"
     },
     {
       "service": "openfreemap",

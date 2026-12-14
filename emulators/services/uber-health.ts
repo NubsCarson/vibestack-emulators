@@ -70,6 +70,7 @@ export interface UberHealthState {
 
 const SIGNING_SECRET = "sim-uber-health-client-secret";
 const SERVICE = "uber-health";
+const WEBHOOK_TIMEOUT_MS = 5000;
 const PRODUCTS = [
   ["5b1f8a3e-6c2d-4e7a-9f10-2a6b8c4d0e01", "UberX", "Affordable everyday rides", 4, "uberx", 4.5, 1.45, 0.3, 8, 4],
   ["5b1f8a3e-6c2d-4e7a-9f10-2a6b8c4d0e02", "UberXL", "Affordable rides for groups up to 6", 6, "uberxl", 6.5, 2.2, 0.4, 10, 7],
@@ -176,7 +177,7 @@ async function move(state: UberHealthState, origin: string, trip: Trip, next: St
   const body = JSON.stringify(event);
   let response_status = 0;
   try {
-    const response = await fetch(state.webhookUrl, { method: "POST", body, redirect: "error", headers: {
+    const response = await fetch(state.webhookUrl, { method: "POST", body, redirect: "error", signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS), headers: {
       "content-type": "application/json", "x-environment": "sandbox", "x-uber-signature": createHmac("sha256", SIGNING_SECRET).update(body).digest("hex") } });
     response_status = response.status;
     await response.body?.cancel();

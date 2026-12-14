@@ -156,12 +156,47 @@ test("Uber Health issues client-credential tokens, prices, books, advances, canc
   }
 })
 
+test("Uber Health still answers the API caller when a loopback webhook receiver never responds", async () => {
+  const provider = await startProvider("uber-health")
+  const held: string[] = []
+  const sink = createServer(req => { held.push(String(req.url)) })
+  sink.listen(0,"127.0.0.1")
+  await once(sink,"listening")
+  const address = sink.address()
+  const hookUrl = "http://127.0.0.1:" + String(typeof address === "object" && address ? address.port : 0) + "/silent"
+  try {
+    const call = client(provider.origin)
+    const creds = { client_id:"sim-uber-health-client-id", client_secret:"sim-uber-health-client-secret", grant_type:"client_credentials", scope:"health" }
+    const auth = { authorization:"Bearer " + String((await call("/oauth/v2/token",{ body:new URLSearchParams(creds) })).json.access_token) }
+    const query = "?pickup_latitude=37.7749&pickup_longitude=-122.4194&dropoff_latitude=37.7936&dropoff_longitude=-122.3965"
+    const product = (await call("/v1/health/trips/estimates" + query,{ headers:auth })).json.product_estimates[0].product.product_id
+    const trip = await call("/v1/health/trips",{ headers:auth, body:{ guest:{ first_name:"Rowan", phone_number:"+15555550188" },
+      pickup:{ latitude:37.7749, longitude:-122.4194 }, dropoff:{ latitude:37.7936, longitude:-122.3965 }, product_id:product } })
+    expect((await call("/__control/webhook",{ body:{ url:hookUrl } })).status).toBe(200)
+    const started = Date.now()
+    expect(await call("/__control/advance",{ body:{ request_id:trip.json.request_id } })).toMatchObject({ status:200, json:{ status:"accepted" } })
+    expect(Date.now() - started).toBeLessThan(10_000)
+    expect(held).toEqual(["/silent"])
+    expect((await call("/__control/state")).json.state.deliveries).toEqual([expect.objectContaining({ status:"accepted", response_status:0 })])
+    expect((await call("/v1/health/trips/" + String(trip.json.request_id),{ headers:auth })).json.status).toBe("accepted")
+  } finally {
+    sink.closeAllConnections()
+    sink.close()
+    await provider.stop()
+  }
+}, 30_000)
+
 test("RxNav and openFDA answer drug lookups, label searches and their refusals from synthetic fixtures", async () => {
   const rx = await startProvider("rxnav")
   const fda = await startProvider("openfda")
   try {
     const nav = client(rx.origin)
     expect((await nav("/REST/rxcui.json?name=ibuprofen")).json).toEqual({ idGroup:{ name:"ibuprofen", rxnormId:["5640"] } })
+    expect((await nav("/REST/rxcui.json?name=ibuprofen 200 MG Oral Tablet")).json).toEqual({ idGroup:{ name:"ibuprofen 200 MG Oral Tablet", rxnormId:["310965"] } })
+    expect((await nav("/REST/rxcui.json?name=IBUPROFEN 200 mg oral tablet")).json.idGroup.rxnormId).toEqual(["310965"])
+    expect((await nav("/REST/drugs.json?name=ibuprofen 200 MG Oral Tablet")).json.drugGroup.conceptGroup[1].conceptProperties.map((c: Json) => c.rxcui)).toEqual(["310965"])
+    expect((await nav("/REST/approximateTerm.json?term=ibuprofen 200 MG Oral Tablet&maxEntries=1")).json.approximateGroup.candidate)
+      .toEqual([expect.objectContaining({ rxcui:"310965", score:"10.00", rank:"1" })])
     expect((await nav("/REST/rxcui.json?name=notadrug")).json).toEqual({ idGroup:{ name:"notadrug" } })
     expect((await nav("/REST/rxcui.json?name=ibuprofin&search=2")).json.idGroup.rxnormId).toEqual(["5640"])
     expect((await nav("/REST/rxcui.json")).status).toBe(400)
@@ -202,6 +237,15 @@ test("RxNav and openFDA answer drug lookups, label searches and their refusals f
     expect(await label("/drug/label.json?skip=25001")).toMatchObject({ status:400, json:{ error:{ code:"BAD_REQUEST", message:"Skip value must 25000 or less." } } })
     expect(await label("/drug/label.json?search=openfda.brand_name:zzzz")).toEqual(expect.objectContaining({ status:404, json:{ error:{ code:"NOT_FOUND", message:"No matches found!" } } }))
     expect((await label('/drug/label.json?search=openfda.brand_name:"unbalanced')).status).toBe(400)
+    const brands = async (search: string) => (await label("/drug/label.json?limit=10&search=" + search)).json.results.map((r: Json) => r.openfda.brand_name[0])
+    expect(await brands("(openfda.generic_name:ibuprofen)")).toEqual(["Ibuprofen","Pain Reliever IB"])
+    expect(await brands("openfda.generic_name:ibuprofen+AND+NOT+openfda.brand_name:IB")).toEqual(["Ibuprofen"])
+    expect(await brands("openfda.generic_name:ibuprofen+NOT+openfda.brand_name:IB")).toEqual(["Ibuprofen"])
+    expect(await brands("(openfda.generic_name:lisinopril+OR+openfda.generic_name:amoxicillin)+AND+NOT+_exists_:boxed_warning")).toEqual(["Amoxicillin"])
+    expect(await brands("openfda.brand_name:ibu*")).toEqual(["Ibuprofen"])
+    for (const search of ["openfda.generic_name:(ibuprofen+OR+metformin)","(openfda.generic_name:ibuprofen","openfda.generic_name:ibuprofen)","NOT",
+      "openfda.generic_name:ibuprofen+AND","openfda.brand_name:ib*uprofen","openfda.brand_name:ibupr?fen","openfda.brand_name.exact:Ibu*"])
+      expect(await label("/drug/label.json?search=" + search)).toMatchObject({ status:400, json:{ error:{ code:"BAD_REQUEST", message:"Syntax error in search parameter" } } })
     expect(await label("/drug/label.json?api_key=not-a-marker")).toMatchObject({ status:403, json:{ error:{ code:"API_KEY_INVALID" } } })
     expect((await label("/drug/label.json?api_key=sim-openfda-api-key")).status).toBe(200)
     expect((await label("/drug/event.json")).status).toBe(404)

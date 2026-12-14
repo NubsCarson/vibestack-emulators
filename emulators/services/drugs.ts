@@ -5,7 +5,7 @@ import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker } from "../data/markers.ts";
 import { isLoopbackHost } from "./shared.ts";
 
-type Concept = { readonly rxcui: string; readonly name: string; readonly tty: string; readonly family: string };
+type Concept = { readonly rxcui: string; readonly name: string; readonly tty: string; readonly family: string; readonly key: string };
 type Label = Record<string, unknown>;
 
 export interface DrugLookupState {
@@ -29,7 +29,8 @@ const FAMILIES: Readonly<Record<string, readonly (readonly [string, string, stri
     ["308191", "amoxicillin 500 MG Oral Capsule", "SCD"]],
 };
 const DOSE_FORMS = { "317541": "Oral Tablet", "316965": "Oral Capsule" } as const;
-const CONCEPTS: readonly Concept[] = Object.entries(FAMILIES).flatMap(([family, list]) => list.map(([rxcui, name, tty]) => ({ rxcui, name, tty, family })));
+const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
+const CONCEPTS: readonly Concept[] = Object.entries(FAMILIES).flatMap(([family, list]) => list.map(([rxcui, name, tty]) => ({ rxcui, name, tty, family, key: normalize(name) })));
 const RELATED_TTYS = ["BN", "BPCK", "DF", "DFG", "GPCK", "IN", "MIN", "PIN", "SBD", "SBDC", "SBDF", "SBDFP", "SBDG", "SCD", "SCDC", "SCDF", "SCDFP", "SCDG"];
 
 const properties = (c: Pick<Concept, "rxcui" | "name" | "tty">) => ({ rxcui: c.rxcui, name: c.name, synonym: "", tty: c.tty, language: "ENG", suppress: "N", umlscui: "" });
@@ -48,7 +49,6 @@ function distance(a: string, b: string): number {
 }
 
 const similarity = (a: string, b: string) => 1 - distance(a, b) / Math.max(a.length, b.length, 1);
-const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
 const tokens = (text: string) => text.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
 
 function rxnav(req: ParsedRequest, res: ServerResponse) {
@@ -60,18 +60,18 @@ function rxnav(req: ParsedRequest, res: ServerResponse) {
     const search = q.search ?? "0";
     if (!["0", "1", "2", "9"].includes(search)) return sendJson(res, 400, { error: "search must be 0, 1, 2 or 9" });
     const wanted = normalize(q.name);
-    const exact = CONCEPTS.filter((c) => c.name === wanted);
+    const exact = CONCEPTS.filter((c) => c.key === wanted);
     const found = exact.length > 0 || search === "0" || search === "1" ? exact
-      : CONCEPTS.filter((c) => similarity(c.name, wanted) >= 0.75).sort((a, b) => similarity(b.name, wanted) - similarity(a.name, wanted)).slice(0, 1);
+      : CONCEPTS.filter((c) => similarity(c.key, wanted) >= 0.75).sort((a, b) => similarity(b.key, wanted) - similarity(a.key, wanted)).slice(0, 1);
     return sendJson(res, 200, { idGroup: { name: q.name, ...(found.length > 0 ? { rxnormId: found.map((c) => c.rxcui) } : {}) } });
   }
   if (req.pathname === "/REST/drugs.json") {
     if (!q.name) return missing("name");
     const wanted = normalize(q.name);
-    const family = CONCEPTS.find((c) => c.name === wanted)?.family;
+    const family = CONCEPTS.find((c) => c.key === wanted)?.family;
     if (!family) return sendJson(res, 200, { drugGroup: { name: null } });
     const scds = CONCEPTS.filter((c) => c.family === family && c.tty === "SCD");
-    const scd = scds.some((c) => c.name === wanted) ? scds.filter((c) => c.name === wanted) : scds;
+    const scd = scds.some((c) => c.key === wanted) ? scds.filter((c) => c.key === wanted) : scds;
     return sendJson(res, 200, { drugGroup: { name: q.name, conceptGroup: [{ tty: "SBD" }, { tty: "SCD", conceptProperties: scd.map(properties) }] } });
   }
   if (req.pathname === "/REST/approximateTerm.json") {
@@ -79,7 +79,7 @@ function rxnav(req: ParsedRequest, res: ServerResponse) {
     const max = q.maxEntries === undefined ? 20 : asNumber(q.maxEntries);
     if (max === undefined || !Number.isInteger(max) || max < 1) return sendJson(res, 400, { error: "maxEntries must be a positive integer" });
     const wanted = normalize(q.term);
-    const ranked = CONCEPTS.map((c) => ({ c, score: Math.max(similarity(c.name, wanted), c.name.startsWith(wanted) ? 0.9 : 0) }))
+    const ranked = CONCEPTS.map((c) => ({ c, score: Math.max(similarity(c.key, wanted), c.key.startsWith(wanted) ? 0.9 : 0) }))
       .filter((x) => x.score >= 0.5).sort((a, b) => b.score - a.score || a.c.name.length - b.c.name.length).slice(0, max);
     return sendJson(res, 200, { approximateGroup: { inputTerm: null, ...(ranked.length > 0 ? { candidate: ranked.map(({ c, score }, i) => ({
       rxcui: c.rxcui, rxaui: String(9000000 + CONCEPTS.indexOf(c)), score: (score * 10).toFixed(2), rank: String(i + 1), name: c.name, source: "RXNORM",
@@ -88,7 +88,7 @@ function rxnav(req: ParsedRequest, res: ServerResponse) {
   if (req.pathname === "/REST/spellingsuggestions.json") {
     if (!q.name) return missing("name");
     const wanted = normalize(q.name);
-    const suggestion = CONCEPTS.filter((c) => ["IN", "PIN"].includes(c.tty) && c.name !== wanted && distance(c.name, wanted) <= Math.max(2, Math.floor(c.name.length / 4)))
+    const suggestion = CONCEPTS.filter((c) => ["IN", "PIN"].includes(c.tty) && c.key !== wanted && distance(c.key, wanted) <= Math.max(2, Math.floor(c.name.length / 4)))
       .map((c) => c.name);
     return sendJson(res, 200, { suggestionGroup: { name: q.name, suggestionList: suggestion.length > 0 ? { suggestion } : null } });
   }
@@ -110,29 +110,29 @@ function rxnav(req: ParsedRequest, res: ServerResponse) {
 }
 
 const OTC_TEXT = {
-  ibuprofen: ["Pain reliever/fever reducer (NSAID)", "temporarily relieves minor aches and pains from headache, toothache, backache, muscular aches and the common cold, and temporarily reduces fever",
-    "Adults and children 12 years and over: take 1 tablet every 4 to 6 hours while symptoms persist. If pain or fever does not respond to 1 tablet, 2 tablets may be used. Do not exceed 6 tablets in 24 hours unless directed by a doctor.",
-    "Stomach bleeding warning: this product contains an NSAID, which may cause severe stomach bleeding. The chance is higher if you are age 60 or older, take a blood thinner or have 3 or more alcoholic drinks every day while using this product."],
-  acetaminophen: ["Pain reliever/fever reducer", "temporarily relieves minor aches and pains due to headache, muscular aches, backache and the common cold, and temporarily reduces fever",
-    "Adults and children 12 years and over: take 2 caplets every 6 hours while symptoms last. Do not take more than 6 caplets in 24 hours unless directed by a doctor.",
-    "Liver warning: this product contains acetaminophen. Severe liver damage may occur if you take more than the maximum daily amount, take it with other drugs containing acetaminophen, or have 3 or more alcoholic drinks every day."],
+  ibuprofen: ["Relieves pain and lowers fever (NSAID)", "eases everyday aches such as headache, toothache, back and muscle soreness and cold discomfort, and brings a fever down for a short time",
+    "Ages 12 and up: swallow 1 tablet with water every 4 to 6 hours as needed. A second tablet may be taken if 1 does not help. Limit: 6 tablets in any 24-hour period unless a clinician advises otherwise.",
+    "Stomach bleeding: as an NSAID, this medicine can cause serious bleeding in the stomach. Your risk goes up past age 60, with 3 or more alcoholic drinks a day, or alongside blood-thinning medicines."],
+  acetaminophen: ["Relieves pain and lowers fever", "eases headache, muscle and back soreness and cold discomfort for a short time, and brings a fever down",
+    "Ages 12 and up: take 2 caplets every 6 hours as needed. Limit: 6 caplets in any 24-hour period unless a clinician advises otherwise.",
+    "Liver: this medicine contains acetaminophen. Going over the daily limit, combining it with other acetaminophen products, or having 3 or more alcoholic drinks a day while using it can seriously harm the liver."],
 } as const;
 
 const RX_TEXT = {
-  metformin: ["a biguanide that lowers blood glucose", "as an adjunct to diet and exercise to improve glycemic control in adults with type 2 diabetes mellitus",
-    "Start with 500 mg orally twice a day with meals. Increase in 500 mg weekly increments based on glycemic control and tolerability, up to a maximum of 2,000 mg per day.",
-    "Severe renal impairment, acute or chronic metabolic acidosis, and hypersensitivity to metformin.",
-    "Lactic acidosis: postmarketing cases of metformin-associated lactic acidosis have resulted in death, hypothermia, hypotension and bradyarrhythmias. Risk increases with renal impairment, contrast imaging, surgery, hypoxic states and excessive alcohol intake."],
-  lisinopril: ["an angiotensin converting enzyme (ACE) inhibitor", "for the treatment of hypertension in adults and pediatric patients 6 years and older, to lower blood pressure",
-    "The usual starting dose for hypertension is 10 mg once daily. Adjust the dose according to blood pressure response; the usual range is 20 to 40 mg once daily.",
-    "History of angioedema related to previous ACE inhibitor treatment, hereditary or idiopathic angioedema, and coadministration with aliskiren in patients with diabetes.",
-    "Fetal toxicity: when pregnancy is detected, discontinue as soon as possible. Drugs that act directly on the renin-angiotensin system can cause injury and death to the developing fetus."],
-  atorvastatin: ["an HMG-CoA reductase inhibitor (statin)", "as an adjunct to diet to reduce LDL-C in adults with primary hyperlipidemia and to reduce the risk of myocardial infarction and stroke in adults at increased risk",
-    "The recommended starting dosage is 10 mg or 20 mg once daily, taken at any time of day with or without food. The dosage range is 10 mg to 80 mg once daily.",
-    "Acute liver failure or decompensated cirrhosis, and hypersensitivity to atorvastatin or any excipient.", ""],
-  amoxicillin: ["a penicillin-class antibacterial", "for the treatment of infections of the ear, nose, throat, genitourinary tract, skin and lower respiratory tract caused by susceptible bacteria",
-    "Adults: 500 mg every 12 hours or 250 mg every 8 hours, depending on the site and severity of the infection. Take at the start of a meal.",
-    "History of a serious hypersensitivity reaction to amoxicillin or to other beta-lactam antibacterials.", ""],
+  metformin: ["a biguanide glucose-lowering agent", "together with diet and physical activity to help adults with type 2 diabetes mellitus control blood glucose",
+    "Begin at 500 mg by mouth twice daily with food. Raise the daily dose by 500 mg no more than once a week as tolerated, to a ceiling of 2,000 mg per day.",
+    "Severe kidney impairment, metabolic acidosis of any duration, or a known allergy to metformin.",
+    "Lactic acidosis: metformin can bring on lactic acidosis, which may be fatal. The risk is greater with poor kidney function, iodinated contrast studies, surgery, low-oxygen conditions and heavy alcohol use."],
+  lisinopril: ["an angiotensin converting enzyme (ACE) inhibitor", "to lower blood pressure in adults and in children aged 6 and older with hypertension",
+    "For hypertension begin with 10 mg once a day, then titrate to the blood pressure reached; most patients settle on 20 to 40 mg once a day.",
+    "Prior angioedema, whether linked to an earlier ACE inhibitor or hereditary or idiopathic, and use together with aliskiren in patients who have diabetes.",
+    "Fetal toxicity: stop this medicine once pregnancy is confirmed. Medicines acting on the renin-angiotensin system can harm or kill an unborn baby."],
+  atorvastatin: ["an HMG-CoA reductase inhibitor (statin)", "with diet to lower LDL-C in adults with primary hyperlipidemia, and to lower the chance of heart attack and stroke in adults at elevated risk",
+    "Begin with 10 mg or 20 mg once a day at any hour, with or without a meal. Doses run from 10 mg to 80 mg once a day.",
+    "Acute liver failure, decompensated cirrhosis, or a known allergy to atorvastatin or any inactive ingredient.", ""],
+  amoxicillin: ["a penicillin-class antibacterial", "to treat ear, nose, throat, urinary tract, skin and lower respiratory infections caused by bacteria that respond to it",
+    "Adults take 250 mg three times a day or 500 mg twice a day, depending on where the infection is and how severe it is, with food.",
+    "A previous serious allergic reaction to amoxicillin or to any other beta-lactam antibiotic.", ""],
 } as const;
 
 const PRODUCTS: readonly (readonly [string, string, string, string, string, string])[] = [
@@ -169,9 +169,9 @@ const LABELS: readonly Label[] = PRODUCTS.map(([family, rxcui, brand, maker, ndc
     const [purpose, uses, directions, warning] = OTC_TEXT[family];
     return { ...base, spl_product_data_elements: [`${brand} ${substance} ${substance.toUpperCase()}`],
       active_ingredient: [`Active ingredient (in each ${form}) ${substance} ${strength}`], purpose: [`Purpose ${purpose}`],
-      indications_and_usage: [`Uses ${uses}`], warnings: [`Warnings ${warning}`], do_not_use: [`Do not use if you have ever had an allergic reaction to ${substance} or any other pain reliever/fever reducer.`],
-      stop_use: ["Stop use and ask a doctor if pain gets worse or lasts more than 10 days, or fever gets worse or lasts more than 3 days."],
-      keep_out_of_reach_of_children: ["Keep out of reach of children. In case of overdose, get medical help or contact a Poison Control Center right away."],
+      indications_and_usage: [`Uses ${uses}`], warnings: [`Warnings ${warning}`], do_not_use: [`Do not use if ${substance} or another pain or fever medicine has ever caused you an allergic reaction.`],
+      stop_use: ["Stop taking this and talk to a clinician if pain lasts beyond 10 days or fever beyond 3 days, or if either gets worse."],
+      keep_out_of_reach_of_children: ["Store where children cannot reach it. If too much is swallowed, seek medical help or call a poison center at once."],
       dosage_and_administration: [`Directions ${directions}`], inactive_ingredient: ["Inactive ingredients colloidal silicon dioxide, corn starch, microcrystalline cellulose, stearic acid"],
       questions: ["Questions or comments? Call 1-555-0100 (synthetic emulator number)."] };
   }
@@ -197,9 +197,10 @@ const allText = (record: unknown): string[] =>
   Array.isArray(record) ? record.flatMap(allText) : asRecord(record) ? Object.values(record as object).flatMap(allText) : [String(record)];
 
 const SYNTAX = "Syntax error in search parameter";
-type Clause = { readonly path?: string; readonly kind: "exists" | "missing" | "exact" | "range" | "text"; readonly terms: readonly string[] };
+type Clause = { readonly path?: string; readonly kind: "exists" | "missing" | "exact" | "range" | "text" | "prefix"; readonly terms: readonly string[] };
 
 function parseClause(clause: string): Clause | undefined {
+  if (clause.endsWith(":")) return undefined;
   const colon = /^([A-Za-z_][\w.]*):(.+)$/.exec(clause);
   const field = colon?.[1];
   const raw = colon ? colon[2] ?? "" : clause;
@@ -209,8 +210,10 @@ function parseClause(clause: string): Clause | undefined {
   const quoted = /^"([^"]*)"$/.exec(raw);
   if (raw.includes('"') && !quoted) return undefined;
   const text = quoted ? quoted[1] ?? "" : raw;
-  if (field?.endsWith(".exact")) return { path: field.slice(0, -6), kind: "exact", terms: [text] };
+  const wildcard = !quoted && /[*?]/.test(text);
+  if (field?.endsWith(".exact")) return wildcard ? undefined : { path: field.slice(0, -6), kind: "exact", terms: [text] };
   const terms = tokens(text);
+  if (wildcard) return /^[^*?]+\*$/.test(text) && terms.length === 1 ? { path: field, kind: "prefix", terms } : undefined;
   return terms.length > 0 ? { path: field, kind: "text", terms } : undefined;
 }
 
@@ -219,6 +222,7 @@ function matches(record: Label, { path, kind, terms }: Clause): boolean {
   if (kind === "exists" || kind === "missing") return (values.length > 0) === (kind === "exists");
   if (kind === "exact") return values.includes(terms[0] ?? "");
   if (kind === "range") return values.some((v) => v >= (terms[0] ?? "") && v <= (terms[1] ?? ""));
+  if (kind === "prefix") return values.some((value) => tokens(value).some((have) => have.startsWith(terms[0] ?? "")));
   return values.some((value) => {
     const have = tokens(value);
     return have.some((_, i) => terms.every((w, j) => have[i + j] === w));
@@ -226,21 +230,46 @@ function matches(record: Label, { path, kind, terms }: Clause): boolean {
 }
 
 function search(records: readonly Label[], expression: string): readonly Label[] | undefined {
-  const groups: Clause[][] = [[]];
-  let joinAnd = false;
-  for (const part of expression.match(/(?:[^\s"[]+|"[^"]*"?|\[[^\]]*\]?)+/g) ?? []) {
-    if (part === "AND" || part === "OR") {
-      joinAnd = part === "AND";
-      continue;
+  type Test = (record: Label) => boolean;
+  const parts = expression.match(/[()]|(?:[^\s"[()]+|"[^"]*"?|\[[^\]]*\]?)+/g) ?? [];
+  let at = 0;
+  function unary(): Test | undefined {
+    const part = parts[at++];
+    if (part === "NOT") {
+      const inner = unary();
+      return inner && ((record) => !inner(record));
     }
-    const clause = parseClause(part);
-    if (!clause) return undefined;
-    if (!joinAnd && (groups.at(-1) ?? []).length > 0) groups.push([]);
-    groups.at(-1)?.push(clause);
-    joinAnd = false;
+    if (part === "(") {
+      const inner = any();
+      return parts[at++] === ")" ? inner : undefined;
+    }
+    const clause = part === undefined || [")", "AND", "OR"].includes(part) ? undefined : parseClause(part);
+    return clause && ((record) => matches(record, clause));
   }
-  if (groups.every((g) => g.length === 0)) return undefined;
-  return records.filter((record) => groups.some((group) => group.length > 0 && group.every((clause) => matches(record, clause))));
+  function all(): Test | undefined {
+    const items: Test[] = [];
+    for (;;) {
+      const item = unary();
+      if (!item) return undefined;
+      items.push(item);
+      if (parts[at] !== "AND") break;
+      at += 1;
+    }
+    return (record) => items.every((item) => item(record));
+  }
+  function any(): Test | undefined {
+    const [wanted, excluded]: [Test[], Test[]] = [[], []];
+    do {
+      if (parts[at] === "OR" && wanted.length + excluded.length > 0) at += 1;
+      const negated = parts[at] === "NOT";
+      const item = all();
+      if (!item) return undefined;
+      (negated ? excluded : wanted).push(item);
+    } while (at < parts.length && parts[at] !== ")");
+    return (record) => (wanted.length === 0 || wanted.some((item) => item(record))) && excluded.every((item) => item(record));
+  }
+  const test = parts.length > 0 ? any() : undefined;
+  return test && at === parts.length ? records.filter(test) : undefined;
 }
 
 function openFda(req: ParsedRequest, res: ServerResponse) {
