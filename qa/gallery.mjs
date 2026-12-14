@@ -17,6 +17,7 @@ const tokens = readFileSync(resolve(import.meta.dirname,"../src/styles.css"),"ut
 const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
 
 async function capture(page,url,id,stage,title) {
+  assert.ok(!records.some(row => row.id === id && row.stage === stage),id + " " + stage)
   const record = {id,stage,title,frames:[]}
   for (const {name,width,height} of screens) {
     await page.setViewport({width,height,deviceScaleFactor:1})
@@ -28,6 +29,8 @@ async function capture(page,url,id,stage,title) {
         node.getClientRects().length && !node.closest('[inert],[aria-hidden="true"]') && !node.innerText?.trim() &&
         !node.getAttribute("aria-label") && !node.getAttribute("aria-labelledby") && !node.getAttribute("title") &&
         !node.querySelector('img[alt]:not([alt=""]),svg title'))
+      const controls = [...document.querySelectorAll("[data-action]")].filter(el => el.getClientRects().length && !el.closest("[hidden],[inert]"))
+      const unbound = controls.filter(el => !el.hasAttribute("data-quint") || !el.getAttribute("data-story")?.startsWith('spec/index.md, "Story: '))
       const badge = document.querySelector(".bar strong")
       const label = document.createRange()
       if (badge?.lastChild) label.selectNodeContents(badge.lastChild)
@@ -37,6 +40,8 @@ async function capture(page,url,id,stage,title) {
       return {
         width:window.innerWidth,
         overflow:document.documentElement.scrollWidth-window.innerWidth,
+        actions:[...new Set(controls.map(el => el.getAttribute("data-action")))].sort(),
+        unbound:unbound.map(el => [el.localName,el.getAttribute("data-action")]),
         brokenImages:Array.from(document.images).filter(image => !image.complete || !image.naturalWidth).length,
         unnamed:empty.map(node=>[node.localName,node.className]),
         credentialFields:document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete^="cc-"]').length,
@@ -45,7 +50,7 @@ async function capture(page,url,id,stage,title) {
       }
     })
     const file = id+"-"+stage+"-"+width+".png"
-    if (checks.width !== width || checks.overflow > 1 || checks.brokenImages || checks.unnamed.length ||
+    if (checks.width !== width || checks.overflow > 1 || checks.brokenImages || checks.unnamed.length || checks.unbound.length ||
       checks.credentialFields || checks.simulation !== "Local simulation" || !checks.hasContent)
       problems.push({file,checks})
     const image = await page.screenshot({type:"png",path:resolve(root,file)})
@@ -56,9 +61,10 @@ async function capture(page,url,id,stage,title) {
 
 function render(sites,browser) {
   function block(row) {
-    return `<div class="pair"><h3>${escape(row.title)}</h3>${row.frames.map(f => `<figure>
+    return `<div class="pair" id="${row.id}-${row.stage}"><h3><a href="#${row.id}-${row.stage}">${escape(row.title)}</a></h3>${row.frames.map(f => `<figure>
       <a href="${f.file}"><img width="${f.width}" height="${f.height}" alt="${escape(row.title)} · ${f.name}" loading="lazy" src="${f.file}"></a>
-      <figcaption>${f.name} · ${f.width} × ${f.height}</figcaption></figure>`).join("")}</div>`
+      <figcaption>${f.name} · ${f.width} × ${f.height}</figcaption>
+      ${f.checks.actions.length ? `<details><summary>Controls on this page</summary><code>${f.checks.actions.map(escape).join(" · ")}</code></details>` : ""}</figure>`).join("")}</div>`
   }
   const sections = [{id:"directory",title:"Websites"},...sites]
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -78,6 +84,8 @@ function render(sites,browser) {
     nav a:is(:hover,:focus-visible){background:var(--sunken)}section{margin:0 0 var(--space-7)}section+section{border-top:1px solid var(--line);padding-top:var(--space-5)}
     .heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
     .pair{display:grid;grid-template-columns:minmax(0,144fr) minmax(155px,39fr);align-items:start;gap:var(--space-4);margin-top:var(--space-4);padding:var(--space-4);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+    details{margin-top:6px;font-size:13px}summary{cursor:pointer}code{overflow-wrap:anywhere;font-size:12px;line-height:1.7}
+    .pair h3 a{color:inherit;text-decoration:none}.pair h3 a:hover{text-decoration:underline}
     figure{margin:0;min-width:0}figure a{display:block}img{display:block;width:100%;height:auto;border:1px solid var(--line)}figcaption{margin-top:var(--space-2);font-size:var(--text-sm);color:var(--muted)}
     @media(max-width:950px){.wrap{display:block}nav{position:static;max-height:none;display:flex;flex-wrap:wrap;margin-bottom:var(--space-6)}}
     @media(max-width:640px){.pair{grid-template-columns:minmax(0,1fr);padding:var(--space-3)}.pair figure+figure{max-width:260px;justify-self:center}}
@@ -106,7 +114,13 @@ try {
   assert.equal(sites.length,17)
   assert.equal(new Set(sites.map(site => site.id)).size,17)
   await capture(page,server.origin+"/","directory","home","Websites")
-  for (const {id,path,apiPath,title} of sites) {
+  const review = {
+    chase:{date:"2026-12-18"},
+    instacart:{slot:"Today 4–6 pm"},
+    uber:{pickup:"Home",tier:"UberX"},
+    taskrabbit:{hours:"1",date:"2026-12-18",time:"10:30"}
+  }
+  for (const {id,path,apiPath,title,actions} of sites) {
     assert.match(id,/^[a-z]+$/)
     assert.equal(path,"/sites/"+id+"/")
     assert.equal(apiPath,"/api/"+id)
@@ -122,15 +136,59 @@ try {
     const state = await action({action:"verify",approved:true})
     await capture(page,url,id,"home",title+" · Home")
     const item = state.results[0]
+    const show = (stage,description) => capture(page,url,id,stage,title+" · "+description)
+    const found = await action({action:"search",q:item.title})
+    assert.ok(found.results.some(row => row.id === item.id),id+" missing search result")
+    await show("search","Search results")
     const opened = await action({action:id === "gmail" ? "readMessage" : "selectItem",item:item.id})
     assert.equal(opened.selected,item.id)
     await capture(page,url,id,"detail",title+" · "+item.title)
-    await action({action:"reset"})
+    if (actions.includes("profile")) {
+      const person = await action({action:"profile",item:item.id})
+      assert.equal(person.view,"profile")
+      await show("profile",item.author)
+    }
+    if (actions.includes("review")) {
+      await action({action:"selectItem",item:item.id})
+      if (actions.includes("addToCart")) {
+        const cart = await action({action:"addToCart",item:item.id})
+        assert.deepEqual(cart.cart,[item.id])
+        await show("cart","Cart")
+      }
+      const order = await action({action:"review",...review[id]})
+      assert.ok(order.pending)
+      assert.deepEqual(order.receipts,[])
+      await show("review","Review")
+      const receipt = await action({action:"checkout"})
+      assert.equal(receipt.receipts.length,1)
+      assert.equal(receipt.receipts[0].total,item.cents)
+      await show("confirmation","Confirmation")
+    }
+    if (actions.includes("messages")) {
+      const inbox = await action({action:"messages"})
+      assert.equal(inbox.view,"messages")
+      await show("inbox","Message list")
+      const message = inbox.messages[0]
+      const thread = await action({action:"readMessage",item:message.id})
+      assert.equal(thread.selected,message.id)
+      assert.equal(thread.view,"thread")
+      await show("thread","Read and reply")
+      const editor = await action({action:"compose"})
+      assert.equal(editor.view,"compose")
+      await show("compose","Write a message")
+    }
+    const reset = await action({action:"reset"})
+    assert.equal(reset.phase,"guest")
+    assert.deepEqual(reset.history,[])
     process.stdout.write(id+" · desktop and mobile\n")
   }
   const version = await browser.version()
   const images = records.flatMap(record=>record.frames)
-  assert.equal(images.length,74)
+  assert.equal(records.filter(row => ["directory","signin","verify","home","detail"].includes(row.stage)).flatMap(row=>row.frames).length,74)
+  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose"].map(stage =>
+    [stage,records.filter(row => row.stage === stage).length]))
+  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:4,confirmation:4,inbox:11,thread:11,compose:11})
+  assert.equal(images.length,210)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
   writeFileSync(resolve(root,"checks.json"),JSON.stringify({version:1,browser:version,synthetic:true,records,problems},null,2)+"\n")
   writeFileSync(resolve(root,"index.html"),render(sites,version))
