@@ -1,7 +1,7 @@
 Local mail and calendar practice views
 
-The search field and composer identifiers follow the MIT-licensed WebArena
-Infinity application used by Billworld. The additional Compose, To, Subject,
+The mail toolbar, sidebar, list, search and composer adapt the MIT-licensed
+WebArena Infinity application used by Billworld. The additional Compose, To, Subject,
 Message Body and Send selectors follow The Network's mock mail service.
 The file LICENSE.web-arena-x covers WebArena Infinity, LICENSE.billworld
 covers Billworld and LICENSE.thenetwork covers The Network.

@@ -6,6 +6,7 @@ import { classifiedDirectory, googleControls, googleLayout, searchIcon } from ".
 import { taskFor } from "./tasks.ts"
 import { social, socialSite } from "./social.ts"
 import { conversations } from "./conversations.ts"
+import { productivity, productivitySearch } from "./productivity.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, quote, receipts, balance, dnsRecords, type Workspace } from "./workspace.ts"
 
@@ -110,7 +111,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : ""
     const withIcon = style === "search" && ["youtube","instacart","taskrabbit"].includes(site.id)
       ? searchIcon(control,site.id + "-find") : control
-    const content = style !== "search" ? fields + control : site.id === "google"
+    const content = style === "search" && ["gmail","gcal"].includes(site.id)
+      ? productivitySearch(site.id === "gmail", fields, control) : style !== "search" ? fields + control : site.id === "google"
       ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
         ? withIcon + fields : fields + withIcon
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
@@ -121,7 +123,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const completed = site.readOnly ? "✓ Research complete" : "✓ Task completed"
   const exercise = `<details class="mission"><summary>${mission.completed ? completed : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
   const flash = error ? `<p role="alert">${esc(error)}</p>` : ""
-  const controls = s.phase === "Active" && ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","youtube","spotify","instacart","uber"].includes(site.id)
+  const controls = s.phase === "Active" && ["craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber"].includes(site.id)
     ? '<script src="/controls.js" defer></script>' : ""
   const shell = (body: string) => documentPage(site.title, run, `${controls}<main>${flash}${body}${exercise}</main>`, site.id)
   const heading = `<span class="eyebrow">${site.category} simulation${site.readOnly ? " · Read-only research" : ""}</span><h1>${site.title}</h1>`
@@ -225,10 +227,12 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   function thread() {
     const row = byId(site.messages, s.selected)
     const replies = s.history.filter(e => e.kind === "reply" && e.target === row.id)
-    return `<article><h2>${esc(row.title)}</h2>${stamp(row)}${chat.threadBody(row)}
-      <div class="tools">${site.id === "gmail" ? button("selectItem","View message details",row.id) : ""}${toggle(row,"star","Star","Unstar")}${has("archive",row.id) ? "Archived" : button("archive","Archive",row.id)}</div>
-      ${replies.map(e => `<blockquote><strong>You</strong><p>${esc(e.text)}</p></blockquote>`).join("")}
-      ${form("reply","Reply",textArea("Your reply"),"stack")}</article>`
+    const tools = toggle(row,"star","Star","Unstar") + (has("archive",row.id) ? "Archived" : button("archive","Archive",row.id))
+    const history = replies.map(e => `<blockquote><strong>You</strong><p>${esc(e.text)}</p></blockquote>`).join("")
+    const reply = form("reply","Reply",textArea("Your reply"),"stack")
+    if (site.id === "gmail") return chat.mailThread(row,person(row),button("selectItem","View message details",row.id) + tools,history,reply)
+    return `<article><h2>${esc(row.title)}</h2>${stamp(row)}<p>${esc(row.body)}</p>
+      <div class="tools">${tools}</div>${history}${reply}</article>`
   }
   function compose() {
     const author = pick(s.selected)?.author ?? site.messages.find(r => r.id === s.selected)?.author
@@ -291,7 +295,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     }
     const months = [...new Set(sorted.map(r => r.body.slice(0,7)))]
     return `<section id="results">${months.map(monthGrid).join("") || empty}</section>
-      ${form("createEvent","Create event",input("Event title","text") + date + time + input("Location","detail"),"stack panel")}`
+      ${form("createEvent","Create event",input("Event title","text") + date + time + input("Location","detail"),"stack panel").replace("<form ",'<form id="event-editor" aria-label="Create event" ')}`
   }
 
   // spec/index.md, "Story: Review and confirm"
@@ -385,6 +389,13 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   if (socialSite(site.id)) return shell(social(site,s,{
     esc,button,form,toggle,thumbnail,person,socialTools,area,all,matches,query,search,nav,chat
   }))
+  if (site.id === "gmail" || site.id === "gcal") {
+    const draft = site.id === "gmail" && s.view === "compose"
+    const body = draft ? `<div inert aria-hidden="true">${chat.mailbox(matches,empty)}</div>` : area()
+    const overlay = draft ? `<div id="composeModal" class="compose-modal-overlay">${area()}</div>` : ""
+    const layout = productivity({site,state:s,matches,search,home,body,overlay,flash,exercise,form,hidden})
+    return documentPage(site.title,run,controls + layout,site.id)
+  }
   const saved = all.filter(r => has("save",r.id))
   const past = receipts(s)
   const activity = `<aside aria-label="Activity">${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}

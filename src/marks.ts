@@ -22,3 +22,10 @@ export function directoryMark(id:string) {
   const src = paths.get(id)
   return src ? `<img class="brand" alt="" width="32" height="32" src="${src}">` : '<span aria-hidden="true" class="clip-symbol">▶</span>'
 }
+
+// spec/index.md, "Story: Find and select"
+export function workspaceMark(id: "gmail" | "gcal") {
+  const svg = publicMark("/marks/" + id + ".svg")
+  if (svg?.type !== "image/svg+xml") throw new Error("Missing workspace graphic")
+  return `<img class="brand" alt="" width="32" height="32" src="data:image/svg+xml;base64,${svg.body.toString("base64")}">`
+}

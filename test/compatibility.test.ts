@@ -98,15 +98,27 @@ test("Billworld inbox filters, reads and stars the same thread in Chromium and t
   expect(await queryMail(query)).toMatchObject({messages:[{id:"m2"}]})
   await button("Revised itinerary","readMessage","[data-testid=email-item-2] .email-content button")
   await navigate(() => page.click("[data-testid=email-item-2] .email-content"))
+  expect(await page.$eval("[data-testid=email-detail] [data-testid=email-detail-subject]",el => el.textContent)).toBe("Revised itinerary")
+  expect(await page.$eval("[data-testid=email-detail-messages] [data-testid=message-card-2] .email-message-sender",el => el.textContent)).toContain("sam.rivera@example.test")
   expect(await page.$eval("[data-testid=message-body-2]",el => el.textContent)).toContain("garden room")
   expect(await queryMail(query)).toMatchObject({messages:[]})
   await page.locator("textarea[name=text]").fill("I will be there.")
   await activate("Reply","reply","[data-testid=reply-btn]")
   expect(await queryMail("in:sent to:sam.rivera@example.test subject:itinerary")).toMatchObject({resultSizeEstimate:1})
+  await activate("Back to inbox","search","button[data-testid=back-to-list]")
   await activate("Inbox","search")
   await activate("Star Revised itinerary","star","button[data-testid=email-star-2]")
   await page.reload()
   expect(await page.$("[data-testid=email-star-2].starred[aria-pressed=true]")).toBeTruthy()
+  await activate("Starred","search","[data-testid=sidebar-starred] button")
+  expect(await state()).toMatchObject({query:"is:starred",results:[{id:"m2"}]})
+  await activate("Refresh","search","#toolbar [data-testid=toolbar-refresh]")
+  expect(await page.$$(".email-item")).toHaveLength(1)
+  expect(await page.$eval(".email-content .email-snippet",el => el.textContent)).toContain("garden room")
+  await activate("Unread","search","[data-testid=sidebar-unread] button")
+  expect(await page.$$(".email-item")).toHaveLength(4)
+  await activate("Archived","search","[data-testid=sidebar-archive] button")
+  expect(await page.$$(".email-item")).toHaveLength(0)
   await search("is:starred is:read")
   expect(await queryMail("is:starred is:read")).toMatchObject({messages:[{id:"m2"}]})
   await activate("Unstar Revised itinerary","unstar","button[data-testid=email-star-2]")
@@ -116,9 +128,20 @@ test("Billworld inbox filters, reads and stars the same thread in Chromium and t
 
 // spec/index.md, "Story: Exchange messages"
 // spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Find and select"
 test("Gmail accepts only local recipient chips and reports the persisted Network thread ID", async () => {
   await open("gmail")
-  await activate("Compose","compose",'[gh=cm][data-testid=compose-btn]')
+  expect(await page.$("#topBar [data-testid=gmail-logo]")).toBeTruthy()
+  await page.click("#menuToggle")
+  expect(await page.$("#sidebar[hidden]")).toBeTruthy()
+  expect(await page.$('#menuToggle[aria-expanded=false]')).toBeTruthy()
+  await page.click("#menuToggle")
+  await page.click("#searchOptionsBtn")
+  expect(await page.$eval("#searchTips:popover-open",el => el.textContent)).toContain("is:unread")
+  await page.keyboard.press("Escape")
+  expect(await page.$("#searchTips:popover-open")).toBeNull()
+  await activate("Compose","compose",'#sidebar .compose-btn-wrapper [gh=cm][data-testid=compose-btn]')
+  expect(await page.$("#mainContent [data-testid=compose-modal] .compose-header")).toBeTruthy()
   const to = '[role=dialog] [aria-label="To recipients"]'
   const body = '[role=dialog] [aria-label="Message Body"][contenteditable=true]'
   await page.locator(to).fill("unknown@example.test")
@@ -150,6 +173,25 @@ test("Gmail accepts only local recipient chips and reports the persisted Network
   expect(await get(gmail + "/" + id)).toMatchObject({threadId:id,snippet:"Local note",payload:{headers:expect.arrayContaining([{name:"To",value:"sam.rivera@example.test"}])}})
   await page.reload()
   expect(await state()).toMatchObject({history:[{target:"Sam Rivera",text:"Local note",detail:"Garden"}]})
+},120000)
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Enter a simulation"
+test("Calendar preview, Today and the mobile agenda filter the same event grid", async () => {
+  await open("gcal")
+  await activate("Events on 2026-12-17","search",".month-preview button")
+  expect(await state()).toMatchObject({query:"2026-12-17",results:[{id:"club"}]})
+  expect(await page.$$('table[role=grid] [data-eventid]')).toHaveLength(1)
+  expect(await page.$eval("[data-eventid=club] button",el => el.textContent)).toBe("Book club")
+  await activate("Home","search","#sidebar [data-testid=sidebar-home] button")
+  expect(await page.$$("[data-eventid]")).toHaveLength(3)
+  await page.setViewport({width:390,height:844})
+  await activate("Today","search","#sidebar [data-testid=sidebar-today] button")
+  expect(await state()).toMatchObject({query:"2026-12-14",results:[{id:"planning"}]})
+  expect(await page.$eval("[data-eventid=planning] button",el => el.textContent)).toBe("Planning meeting")
+  await page.click('a[href="#event-editor"]')
+  expect(await page.$("form#event-editor:target input[name=date]")).toBeTruthy()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 },120000)
 
 // spec/index.md, "Story: Exchange messages"

@@ -25,25 +25,39 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
   function mailbox(rows: Item[], empty: string) {
     return `<section class="mailbox" aria-label="Message list">
       <div class="mailbar">${rows.length} messages</div>
-      <div class="scroll"><table class="F cf zt" role="grid" id="results" aria-label="Messages"><tbody>
+      <div class="scroll"><table class="F cf zt" role="grid" id="results" aria-label="Messages"><tbody class="email-list">
       ${rows.map(r => {
         const read = !!latest(s,r.id,"readMessage")
         const open = button("readMessage",r.title,r.id)
           .replace("<button ",() => `<button aria-label="${esc(r.title)}" `)
-          .replace("</button>",() => `<span class="y2"> – ${esc(r.body)}</span></button>`)
+          .replace(">" + esc(r.title) + "</button>",() => `><span class="email-subject-text">${esc(r.title)}</span><span class="y2 email-snippet"> – ${esc(r.body)}</span></button>`)
         return `<tr class="zA email-item ${read ? "yO" : "zE unread"}" role="row" data-thread-id="${esc(r.id)}" data-email-id="${number(r)}" data-testid="email-item-${number(r)}">
           <td class="apU" role="gridcell">${star(r)}</td>
-          <td class="yX xY" role="gridcell"><div class="yW"><span class="bA4" email="${esc(mailAddress(r.author))}">${esc(r.author)}</span></div></td>
+          <td class="yX xY email-sender" role="gridcell"><div class="yW"><span class="bA4" email="${esc(mailAddress(r.author))}">${esc(r.author)}</span></div></td>
           <td class="xY a4W" role="gridcell"><div class="xS"><div class="xT"><div class="y6 email-content">${open}</div></div></div></td>
           <td class="xW" role="gridcell">${read ? "Read" : "Unread"}${latest(s,r.id,"archive") ? " · Archived" : ""}</td>
         </tr>`
       }).join("")}</tbody></table></div>${rows.length ? "" : empty}</section>`
   }
 
-  function threadBody(row: Item) {
-    return site.id === "gmail"
-      ? `<p class="email-message-body" data-testid="message-body-${number(row)}">${esc(row.body)}</p>`
-      : `<p>${esc(row.body)}</p>`
+  function mailThread(row: Item, sender: string, tools: string, replies: string, reply: string) {
+    const id = number(row)
+    const initials = row.author.split(" ").map(part => part[0]).join("").slice(0,2)
+    return `<article class="email-detail" data-testid="email-detail">
+      <div class="email-detail-header"><h2 class="email-detail-subject" data-testid="email-detail-subject">${esc(row.title)}</h2></div>
+      <div class="tools">${tools}</div>
+      <div class="email-detail-messages" data-testid="email-detail-messages">
+        <div class="email-message-card" data-message-id="${id}" data-testid="message-card-${id}">
+          <div class="email-message-header">
+            <span class="avatar" aria-hidden="true">${esc(initials)}</span>
+            <div class="email-message-meta">
+              <div class="email-message-sender">${sender} <span>&lt;${esc(mailAddress(row.author))}&gt;</span></div>
+              <div class="email-message-info">to me</div>
+            </div>
+          </div>
+          <div class="email-message-body" data-testid="message-body-${id}"><p>${esc(row.body)}</p></div>
+        </div>${replies}
+      </div>${reply}</article>`
   }
 
   function draft(options: string[]) {
@@ -51,7 +65,7 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
       <datalist id="recipients">${options.map(name => `<option value="${esc(mailAddress(name))}" label="${esc(name)}"></option>`).join("")}</datalist>`
     const editor = `<input name="subjectbox" id="composeSubject" data-testid="compose-subject" placeholder="Subject" aria-label="Subject" maxlength="160" required>
       <div id="composeBody" data-testid="compose-body" role="textbox" contenteditable="true" aria-label="Message Body" aria-multiline="true"></div><input type="hidden" name="text" value="">`
-    return `<article class="compose" role="dialog" aria-label="New Message"><h2>New Message</h2>
+    return `<article class="compose compose-modal" data-testid="compose-modal" role="dialog" aria-label="New Message"><h2 class="compose-header">New Message</h2>
       ${form("writeMessage","Send",address + editor,"stack")}
       <p class="note">Choose a local recipient. Type a new name or address to replace the selection.</p>${form("messages","Discard draft")}</article>`
   }
@@ -74,5 +88,5 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
       ? `<div id="toast-host"><div class="toast" role="alert" data-ntwrk-sent-toast="1" data-ntwrk-thread-id="sent-${s.history.length-1}">Message sent</div></div>` : ""
     return `${receipt}<section aria-label="${site.id === "x" ? "DM history" : "Sent messages"}"><h2>Sent</h2>${history.reverse().join("") || "<p>No sent messages.</p>"}</section>`
   }
-  return {mailbox,threadBody,draft,direct,sent}
+  return {mailbox,mailThread,draft,direct,sent}
 }
