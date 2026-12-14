@@ -71,14 +71,18 @@ async function activate(name: string, action: string, selector = "*", status = 2
 async function open(id: string) {
   site = id
   await page.goto(server.origin + "/sites/" + site + "/" + scope)
+  expect(await state()).toMatchObject({phase:"guest",history:[]})
   await activate("Sign in","signIn")
+  expect(await state()).toMatchObject({phase:"challenge",history:[]})
   await activate("Verify","verify")
+  expect(await state()).toMatchObject({phase:"active",history:[]})
   expect(await page.$("input[type=password],input[autocomplete=one-time-code]")).toBeNull()
 }
 
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
 // spec/index.md, "Story: Participate on a site"
+// spec/index.md, "Story: Enter a simulation"
 test("Billworld inbox filters, reads and stars the same thread in Chromium and the Gmail API", async () => {
   await open("gmail")
   const query = 'from:sam.rivera@example.test subject:"Revised itinerary" is:unread'
@@ -111,6 +115,7 @@ test("Billworld inbox filters, reads and stars the same thread in Chromium and t
 },120000)
 
 // spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Enter a simulation"
 test("Gmail accepts only local recipient chips and reports the persisted Network thread ID", async () => {
   await open("gmail")
   await activate("Compose","compose",'[gh=cm][data-testid=compose-btn]')
