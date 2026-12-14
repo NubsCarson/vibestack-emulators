@@ -54,9 +54,14 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       <div id="explore-item-list" class="css-1k93zyl-7937d88b--DivVideoFeedV2 e18bgr7q0" data-e2e="explore-item-list">
         ${rows.map(tile).join("") || fallback}</div></div>`
   }
-  function film(row: Item) {
+  function film(row: Item,index: number) {
     const id = "film-" + esc(row.id)
     const title = esc(row.title)
+    const channel = "channel-" + esc(row.id)
+    const byline = person(row).replace("<form ",`<form id="${channel}" `)
+    const badge = row.author === "You" ? avatar(row) : anchor("profile",channel,
+      `id="channel-thumbnail" class="style-scope ytd-video-renderer" aria-label="Go to channel ${esc(row.author)}"`,row.author,
+      `<yt-img-shadow class="style-scope ytd-video-renderer no-transition">${avatar(row)}</yt-img-shadow>`)
     const holder = button("selectItem",row.title,row.id)
       .replace("<form ",`<form id="${id}" `).replace('<button type="submit"',() => `<button type="submit" aria-label="${title}" title="${title}"`)
       .replace(">" + title + "</button>",() => `>${icon("play")}</button>`)
@@ -64,19 +69,72 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       `<yt-image class="style-scope ytd-thumbnail">${poster(row)}</yt-image>
         <ytd-thumbnail-overlay-time-status-renderer class="ytdThumbnailOverlayTimeStatusRendererHost style-scope ytd-thumbnail"><span class="ytBadgeShapeText">0:15</span></ytd-thumbnail-overlay-time-status-renderer>`)
     const heading = anchor("selectItem",id,`id="video-title" class="yt-simple-endpoint style-scope ytd-video-renderer" title="${title}" aria-label="${title}"`,row.title,title)
-    return `<ytd-video-renderer class="style-scope ytd-item-section-renderer" ${attributes(row)}>
+    const menu = `<div id="menu" class="style-scope ytd-video-renderer">
+      <ytd-menu-renderer class="style-scope ytd-video-renderer">
+        <yt-icon-button id="button" class="dropdown-trigger style-scope ytd-menu-renderer">
+          <button id="button" class="style-scope yt-icon-button" type="button" aria-label="Action menu" popovertarget="menu-${id}">
+            <yt-icon class="style-scope ytd-menu-renderer">${icon("more")}</yt-icon>
+          </button>
+        </yt-icon-button>
+        <div popover id="menu-${id}" class="yt-list-menu">
+          ${toggle(row,"save","Save to Watch later","Remove from Watch later")}
+          ${row.author === "You" ? "" : button("profile","Go to channel",row.id)}
+        </div>
+      </ytd-menu-renderer></div>`
+    return `<ytd-video-renderer class="style-scope ytd-item-section-renderer" ${attributes(row)} data-index="${index}" data-views="${viewCount(row)}" data-unwatched="${!viewCount(row)}">
       <div id="dismissible" class="style-scope ytd-video-renderer">
         <ytd-thumbnail class="style-scope ytd-video-renderer">${thumb}${holder}</ytd-thumbnail>
         <div class="text-wrapper style-scope ytd-video-renderer">
           <div id="meta" class="style-scope ytd-video-renderer">
-            <div id="title-wrapper" class="style-scope ytd-video-renderer"><h3 class="title-and-badge style-scope ytd-video-renderer">${heading}</h3></div>
+            <div id="title-wrapper" class="style-scope ytd-video-renderer"><h3 class="title-and-badge style-scope ytd-video-renderer">${heading}</h3>${menu}</div>
             <ytd-video-meta-block class="style-scope ytd-video-renderer"><div id="metadata" class="style-scope ytd-video-meta-block"><div id="metadata-line" class="style-scope ytd-video-meta-block">${views(row)} · 15 sec</div></div></ytd-video-meta-block>
-          </div><div id="channel-info" class="style-scope ytd-video-renderer">${avatar(row)}<ytd-channel-name id="channel-name" class="long-byline style-scope ytd-video-renderer">${person(row)}</ytd-channel-name></div>
+          </div><div id="channel-info" class="style-scope ytd-video-renderer">${badge}<ytd-channel-name id="channel-name" class="long-byline style-scope ytd-video-renderer">${byline}</ytd-channel-name></div>
           <p class="metadata-snippet-text style-scope ytd-video-renderer">${esc(row.body)}</p></div></div></ytd-video-renderer>`
   }
+  function viewCount(row: Item) {
+    return s.history.filter(e => e.target === row.id && e.kind === "play").length
+  }
   function views(row: Item) {
-    const count = s.history.filter(e => e.target === row.id && e.kind === "play").length
+    const count = viewCount(row)
     return count + (count === 1 ? " view" : " views")
+  }
+  function lockup(row: Item, grid: boolean) {
+    const id = "film-" + esc(row.id)
+    const title = esc(row.title)
+    const card = grid ? "ytLockupViewModelVertical ytLockupViewModelRichGridLegacyMargin" : "ytLockupViewModelHorizontal ytLockupViewModelCompact ytLockupViewModelUpdatedCompactPadding"
+    const image = anchor("selectItem",id,'class="ytLockupViewModelContentImage" tabindex="-1"',row.title,
+      `<yt-thumbnail-view-model class="ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModel${grid ? "Large" : "Medium"}">
+        <div class="ytThumbnailViewModelImage">${poster(row)}</div>
+        <yt-thumbnail-bottom-overlay-view-model class="ytThumbnailBottomOverlayViewModelHost"><yt-thumbnail-badge-view-model class="ytThumbnailBadgeViewModelHost ytThumbnailBottomOverlayViewModelBadge"><div class="ytBadgeShapeText">0:15</div></yt-thumbnail-badge-view-model></yt-thumbnail-bottom-overlay-view-model>
+      </yt-thumbnail-view-model>`)
+    const heading = anchor("selectItem",id,`class="ytLockupMetadataViewModelTitle" aria-label="${title}"`,row.title,
+      `<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap" role="text">${title}</span>`)
+    const holder = button("selectItem",row.title,row.id).replace("<form ",`<form hidden id="${id}" `)
+    return `<yt-lockup-view-model class="${grid ? "ytd-rich-item" : "ytd-item-section"}-renderer lockup ytLockupViewModelWrapper">
+      <div class="ytLockupViewModelHost ${card} ytLockupViewModelFlexNone">${image}
+        <div class="ytLockupViewModelMetadata"><yt-lockup-metadata-view-model class="ytLockupMetadataViewModelHost">
+          <div class="ytLockupMetadataViewModelTextContainer">
+            <h3 class="ytLockupMetadataViewModelHeadingReset">${heading}</h3>
+            <div class="ytLockupMetadataViewModelMetadata"><yt-content-metadata-view-model class="ytContentMetadataViewModelHost ytContentMetadataViewModelMediumText">
+              ${grid ? "" : person(row)}<div class="ytContentMetadataViewModelMetadataRow">${views(row)}</div>
+            </yt-content-metadata-view-model></div>
+          </div>
+        </yt-lockup-metadata-view-model></div>
+      </div>${holder}</yt-lockup-view-model>`
+  }
+  function uploads(videos: Item[]) {
+    const choices = ["Latest","Popular","Oldest"].map((label,i) =>
+      `<div class="ytChipBarViewModelChipWrapper" role="presentation"><chip-view-model class="ytChipViewModelHost" role="presentation">
+        <chip-shape class="ytChipShapeHost" role="presentation"><button type="button" class="ytChipShapeButtonReset" role="tab" aria-label="${label}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" data-sort="${label}">
+          <div class="ytChipShapeChip${i ? "" : " ytChipShapeActive"} ytChipShapeOnlyTextPadding"><div class="ytChipShapeText">${label}</div></div>
+        </button></chip-shape></chip-view-model></div>`).join("")
+    const cards = videos.map((row,i) => `<ytd-rich-item-renderer class="style-scope ytd-rich-grid-renderer" ${attributes(row)} data-index="${i}" data-views="${viewCount(row)}">
+      <div id="content" class="style-scope ytd-rich-item-renderer">${lockup(row,true)}</div></ytd-rich-item-renderer>`).join("")
+    return `<ytd-rich-grid-renderer class="style-scope ytd-two-column-browse-results-renderer">
+      <div id="header" class="style-scope ytd-rich-grid-renderer"><chip-bar-view-model class="ytChipBarViewModelHost ytd-rich-grid-renderer chip-bar">
+        <div class="ytChipBarViewModelChipBarScrollContainer" role="tablist" aria-label="Sort videos">${choices}</div>
+      </chip-bar-view-model></div>
+      <div id="contents" class="style-scope ytd-rich-grid-renderer">${cards}</div></ytd-rich-grid-renderer>`
   }
   function films(rows: Item[]) {
     return `<ytd-two-column-search-results-renderer class="style-scope ytd-search"><ytd-section-list-renderer id="primary" class="style-scope ytd-two-column-search-results-renderer">
@@ -86,10 +144,9 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   }
   function watch(row: Item) {
     const now = playing(s) === row.id
-    const timeline = now ? `<span data-elapsed>0:00</span><input type="range" aria-label="Seek" max="15" step="0.01" value="0">
-      <select aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
-    ` : ""
-    const tools = `<div class="video-tools">${timeline}
+    const seek = '<input type="range" aria-label="Seek" max="15" step="0.01" value="0">'
+    const speed = '<select aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>'
+    const tools = `<div class="video-tools"><span data-elapsed>0:00</span>${seek}${speed}
       <button type="button"${tip("Full screen")} data-full>${icon("fullscreen")}</button>
     </div>`
     const stage = short ? `<div id="player" class="html5-video-player" data-playing="${now}">${now ? "" : poster(row)}${c.media(row)}${now ? tools : ""}</div>` : ""
@@ -121,14 +178,38 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const media = c.media(row).replace("<form ",'<form hidden id="yt-operation" ')
       .replace(/<button[^>]*>[^]*?<\/button>/,"")
       .replace("<video ", '<video class="video-stream html5-main-video" tabindex="-1" ')
-    const bar = `<div class="ytp-chrome-bottom"><div class="ytp-chrome-controls">
-      <div class="ytp-left-controls">${play}</div>
-      ${timeline.replace("<span data-elapsed>",'<span class="ytp-time-current" data-elapsed>')}
-      <div class="ytp-right-controls"><div class="ytp-right-controls-right">
-        <button type="button" class="ytp-fullscreen-button ytp-button" aria-label="Full screen (f)" title="Full screen (f)" data-full>${graphic("youtube-full")}</button>
-      </div></div>
-    </div></div>`
-    const player = `<div id="movie_player" class="html5-video-player" tabindex="-1" aria-label="YouTube Video Player" data-playing="${now}">${now ? "" : poster(row)}${media}${bar}</div>`
+    const resume = localControl("play","Play")
+      .replace('<button type="submit"','<button type="submit" form="yt-operation" class="ytp-large-play-button ytp-button" title="Play" aria-label="Play"')
+      .replace(">Play</button>",() => `>${graphic("youtube-play")}</button>`)
+    const cue = now ? "" : `<div class="ytp-cued-thumbnail-overlay"><div class="ytp-cued-thumbnail-overlay-image">${poster(row)}</div>${resume}</div>`
+    const volume = `<span class="ytp-volume-area"><div class="ytp-mute-button">
+      <button type="button" class="ytp-volume-icon ytp-button" aria-label="Unmute (m)" title="Unmute (m)">${icon("muted")}${icon("volume")}</button>
+      </div><input type="range" class="ytp-volume-panel" aria-label="Volume" min="0" max="100" value="0"></span>`
+    const clock = `<div class="ytp-time-display notranslate"><div class="ytp-time-wrapper ytp-time-wrapper-delhi"><div class="ytp-time-contents">
+      <span class="ytp-time-current" data-elapsed>0:00</span><span class="ytp-time-separator"> / </span><span class="ytp-time-duration">0:15</span>
+    </div></div></div>`
+    const theater = '<svg aria-hidden="true" viewBox="0 0 48 40"><path fill="currentColor" fill-rule="evenodd" d="M16 11h16a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H16a3 3 0 0 1-3-3V14a3 3 0 0 1 3-3Zm0 2a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V14a1 1 0 0 0-1-1Z"/></svg>'
+    const bar = `<div class="ytp-chrome-bottom">
+      <div class="ytp-progress-bar-container">
+        <div class="ytp-progress-bar" role="slider" aria-label="Seek slider" tabindex="0" aria-valuemin="0" aria-valuemax="15" aria-valuenow="0">
+          ${seek.replace("<input ",'<input tabindex="-1" ')}
+        </div>
+      </div>
+      <div class="ytp-chrome-controls">
+        <div class="ytp-left-controls">${play}${volume}${clock}</div>
+        <div class="ytp-right-controls">
+          <div class="ytp-right-controls-left">
+            <button type="button" class="ytp-button ytp-settings-button" aria-label="Settings" title="Settings" aria-expanded="false" aria-haspopup="true" aria-controls="ytp-id-5">${icon("settings")}</button>
+          </div>
+          <div class="ytp-right-controls-right">
+            <button type="button" class="ytp-size-button ytp-button" aria-label="Theater mode (t)" title="Theater mode (t)">${theater}</button>
+            <button type="button" class="ytp-fullscreen-button ytp-button" aria-label="Full screen (f)" title="Full screen (f)" data-full>${graphic("youtube-full")}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="ytp-id-5" class="ytp-popup ytp-settings-menu" hidden><label class="ytp-menuitem">Playback speed ${speed}</label></div>`
+    const player = `<div id="movie_player" class="html5-video-player" tabindex="-1" aria-label="YouTube Video Player" data-playing="${now}">${cue}${media}${bar}</div>`
     const movie = now ? `<ytw-player-with-controls><ytw-player class="ytwPlayerComponentHost"><div class="ytwPlayerComponentPlayerContainer">${player}</div></ytw-player></ytw-player-with-controls>` : player
     const cinema = `<div id="player" class="style-scope ytd-watch-flexy">
       <div id="player-container-outer" class="style-scope ytd-watch-flexy"><div id="player-container-inner" class="style-scope ytd-watch-flexy">
@@ -149,7 +230,9 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
             </div></ytd-watch-metadata>
             <ytd-comments id="comments">${comments(row)}</ytd-comments>
           </div></div></div>
-        <div id="secondary" class="style-scope ytd-watch-flexy" aria-label="Up next">${films(all.filter(r => r.id !== row.id))}</div>
+        <div id="secondary" class="style-scope ytd-watch-flexy" aria-label="Up next"><ytd-item-section-renderer class="style-scope ytd-watch-next-secondary-results-renderer"><div id="contents" class="style-scope ytd-item-section-renderer">
+          ${all.filter(r => r.id !== row.id).map(r => lockup(r,false)).join("")}
+        </div></ytd-item-section-renderer></div>
       </div></ytd-watch-flexy>`
   }
   function comments(row: Item) {
@@ -182,11 +265,31 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <tp-yt-app-header-layout class="style-scope ytd-tabbed-page-header"><div id="wrapper" class="style-scope tp-yt-app-header-layout"><tp-yt-app-header id="header" class="style-scope ytd-tabbed-page-header"><div id="contentContainer" class="style-scope tp-yt-app-header"><div id="page-header-container" class="style-scope ytd-tabbed-page-header"><div id="page-header-banner" class="style-scope ytd-tabbed-page-header">
         <div id="page-header-banner-sizer" class="style-scope ytd-tabbed-page-header"><yt-image-banner-view-model class="ytImageBannerViewModelHost ytImageBannerViewModelInset ytImageBannerViewModelPositionAbsolute">${poster(row)}</yt-image-banner-view-model></div></div><div id="page-header" class="style-scope ytd-tabbed-page-header">
         <yt-page-header-renderer class="pageHeaderRendererHost style-scope ytd-tabbed-page-header"><yt-page-header-view-model class="ytPageHeaderViewModelHost ytPageHeaderViewModelNoPadding">
-          ${avatar(row)}<section><h1>${name}</h1><p>@${handle(name)} · ${videos.length} videos</p>${subscribe(row)}</section>
+          <div class="ytPageHeaderViewModelContent"><div><div class="ytPageHeaderViewModelHeadline">
+            <yt-decorated-avatar-view-model class="ytDecoratedAvatarViewModelHost ytPageHeaderViewModelHeadlineImage"><yt-avatar-shape>${avatar(row)}</yt-avatar-shape></yt-decorated-avatar-view-model>
+            <div class="ytPageHeaderViewModelHeadlineInfo">
+              <yt-dynamic-text-view-model class="ytPageHeaderViewModelTitle ytPageHeaderViewModelTitleLarge dynamicTextViewModelHost">
+                <h1 class="dynamicTextViewModelH1"><span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap">${name}</span></h1>
+              </yt-dynamic-text-view-model>
+              <yt-content-metadata-view-model class="ytPageHeaderViewModelContentMetadata ytContentMetadataViewModelHost">
+                <div class="ytContentMetadataViewModelMetadataRow"><strong>@${handle(name)}</strong> · ${active(row,"follow") ? "1 subscriber" : "No subscribers"} · ${videos.length} videos</div>
+              </yt-content-metadata-view-model>
+              <yt-description-preview-view-model class="ytDescriptionPreviewViewModelHost ytPageHeaderViewModelDescription">
+                <truncated-text class="ytTruncatedTextHost ytTruncatedTextMediumText"><truncated-text-content class="ytTruncatedTextTruncatedTextContent">${esc(row.body)}</truncated-text-content></truncated-text>
+              </yt-description-preview-view-model>
+              <yt-flexible-actions-view-model><div class="ytFlexibleActionsViewModelAction"><button-view-model class="ytSpecButtonViewModelHost">${subscribe(row)}</button-view-model></div></yt-flexible-actions-view-model>
+            </div>
+          </div></div></div>
         </yt-page-header-view-model></yt-page-header-renderer></div></div><tp-yt-app-toolbar class="style-scope ytd-tabbed-page-header"><div id="tabs-container" class="style-scope ytd-tabbed-page-header"><div id="tabs-inner-container" class="style-scope ytd-tabbed-page-header">
-        <tp-yt-paper-tabs role="tablist" id="tabs" class="style-scope ytd-tabbed-page-header" tabindex="0"><yt-tab-shape role="tab" tabindex="0" aria-selected="true" data-filter="all">Videos</yt-tab-shape>
-        <yt-tab-shape role="tab" tabindex="-1" aria-selected="false" data-filter="like">Liked</yt-tab-shape></tp-yt-paper-tabs>
-      </div></div></tp-yt-app-toolbar></div></tp-yt-app-header></div></tp-yt-app-header-layout></ytd-tabbed-page-header></div>${films(videos)}</ytd-browse>`
+        <tp-yt-paper-tabs role="tablist" id="tabs" class="style-scope ytd-tabbed-page-header" tabindex="0">
+          <div id="tabsContainer" class="style-scope tp-yt-paper-tabs"><div id="tabsContent" class="tabs-content scrollable style-scope tp-yt-paper-tabs">
+            <yt-tab-group-shape class="tabGroupShapeHost tabGroupShapeOverflowHidden"><div class="tabGroupShapeTabs">
+              <yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable" role="tab" tabindex="0" aria-selected="true" data-filter="all"><div class="ytTabShapeTab">Videos</div><div class="ytTabShapeTabBar"></div></yt-tab-shape>
+              <yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable" role="tab" tabindex="-1" aria-selected="false" data-filter="like"><div class="ytTabShapeTab">Liked</div><div class="ytTabShapeTabBar"></div></yt-tab-shape>
+            </div></yt-tab-group-shape>
+          </div></div>
+        </tp-yt-paper-tabs>
+      </div></div></tp-yt-app-toolbar></div></tp-yt-app-header></div></tp-yt-app-header-layout></ytd-tabbed-page-header></div>${uploads(videos)}</ytd-browse>`
   }
   const post = form("post","Post",`<input name="detail" type="text" required maxlength="160" aria-label="Title" placeholder="Title"><textarea name="text" required maxlength="1500" rows="4" aria-label="Description" placeholder="Description"></textarea>`,"stack panel")
   const composer = post ? `<section id="video-post" aria-label="Create a post">${post.replace("</form>",() => iconLink("#","Close","close") + "</form>")}</section>` : ""
@@ -196,10 +299,31 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     if (s.view === "item" && selected) return watch(selected)
     if (s.view !== "home") return `<div class="video-mail">${c.area()}</div>`
     if (short) return `${c.shortcuts()}${c.query}${gallery(matches)}${empty}${composer}`
-    const filters = [["all","All"],["follow","Subscriptions"],["save","Watch later"],["like","Liked videos"]].map(([key,label]) =>
-      `<yt-chip-cloud-chip-renderer class="style-scope yt-chip-cloud-renderer"><button type="button" data-filter="${key}" aria-pressed="${key === "all"}">${label}</button></yt-chip-cloud-chip-renderer>`).join("")
+    const filters = [["all","All"],["follow","Subscriptions"],["unwatched","Unwatched"],["save","Watch later"],["like","Liked videos"]].map(([key,label],i) =>
+      `<yt-chip-cloud-chip-renderer class="style-scope yt-chip-cloud-renderer${i ? "" : " iron-selected"}">
+        <div id="chip-shape-container" class="style-scope yt-chip-cloud-chip-renderer"><chip-shape class="ytChipShapeHost" role="presentation">
+          <button type="button" role="tab" class="ytChipShapeButtonReset" data-filter="${key}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">
+            <div class="ytChipShapeChip${i ? "" : " ytChipShapeActive"} ytChipShapeOnlyTextPadding"><div class="ytChipShapeText">${label}</div></div>
+          </button>
+        </chip-shape></div></yt-chip-cloud-chip-renderer>`).join("")
+    const sort = `<div id="filter-button" class="style-scope ytd-search-header-renderer">
+      <ytd-button-renderer class="style-scope ytd-search-header-renderer"><yt-button-shape>
+        <button type="button" aria-label="Search filters" popovertarget="yt-filters"><div class="ytSpecButtonShapeNextButtonTextContent ytSpecButtonShapeNextElevatedContent"><span class="ytAttributedStringHost ytAttributedStringWhiteSpaceNoWrap" role="text">Filters</span></div>
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7h3m6 0h11M2 17h11m6 0h3"/><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg></button>
+      </yt-button-shape></ytd-button-renderer>
+      <div popover id="yt-filters" class="yt-list-menu">
+        <strong>Sort by</strong>
+        <button type="button" data-sort="Relevance" aria-pressed="true">Relevance</button>
+        <button type="button" data-sort="View count" aria-pressed="false">View count</button>
+      </div></div>`
     return `<ytd-search><div id="container" class="style-scope ytd-search">
-      <yt-chip-cloud-renderer class="style-scope ytd-search-header-renderer">${filters}${c.query}</yt-chip-cloud-renderer>
+      <div id="header" class="style-scope ytd-search"><ytd-search-header-renderer class="style-scope ytd-search">
+        <div id="chip-bar" class="style-scope ytd-search-header-renderer"><yt-chip-cloud-renderer class="style-scope ytd-search-header-renderer">
+          <div id="container" class="style-scope yt-chip-cloud-renderer"><div id="scroll-container" class="style-scope yt-chip-cloud-renderer">
+            <iron-selector id="chips" class="style-scope yt-chip-cloud-renderer" role="tablist" aria-label="Filter videos">${filters}</iron-selector>
+          </div>${c.query}</div>
+        </yt-chip-cloud-renderer></div>${sort}
+      </ytd-search-header-renderer></div>
       ${films(matches)}${empty}${composer}</div></ytd-search>`
   }
   const destination = anchor("search","video-home",short ? 'class="css-1g8z8e3-7937d88b--StyledLinkLogo e1m2fri00 link-a11y-focus" data-e2e="tiktok-logo" aria-label="Go to TikTok For You feed"' :
@@ -217,9 +341,14 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     return `<div class="short-app"><div class="tt-main">${search}${panel()}</div>
       <div class="tt-rail">${destination}${back}${rail}</div></div>`
   }
-  const logo = `<div id="start"><button${tip("Guide")} type="button" aria-expanded="false" data-video-guide>${icon("menu")}</button>
+  const logo = `<div id="start"><yt-icon-button id="guide-button" class="style-scope ytd-masthead"><button id="button" class="style-scope yt-icon-button"${tip("Guide")} type="button" aria-expanded="false" data-video-guide>${icon("menu")}</button></yt-icon-button>
     <ytd-topbar-logo-renderer id="logo" class="style-scope ytd-masthead">${destination}</ytd-topbar-logo-renderer>${back}</div>`
-  const bar = search.replace('<ytd-masthead role="banner">',() => `<ytd-masthead role="banner"><div id="container" class="style-scope ytd-masthead">${logo}`)
+  const clear = `<div class="ytSearchboxComponentClearButtonWrapper"${s.query ? "" : " hidden"}>
+    <button type="button" class="ytSearchboxComponentClearButton" aria-label="Clear search query">
+      <span class="ytIconWrapperHost ytSearchboxComponentClearButtonIcon"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${icon("close")}</div></span></span>
+    </button></div>`
+  const bar = search.replace("</form>",() => "</form>" + clear)
+    .replace('<ytd-masthead role="banner">',() => `<ytd-masthead role="banner"><div id="container" class="style-scope ytd-masthead">${logo}`)
     .replace("</ytd-masthead>",() => `<div id="end">${create}${nav}</div></div></ytd-masthead>`)
   return `<ytd-app>${bar}${panel()}</ytd-app>`
 }
