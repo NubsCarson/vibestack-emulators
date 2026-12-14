@@ -80,6 +80,18 @@ export const markers: readonly Marker[] = [
   { service: "livekit", route: /^POST \/twirp\//, name: "api_key", values: ["APIsimLiveKitKey"] },
   { service: "livekit", route: /^POST \/twirp\//, name: "api_secret", values: ["sim-livekit-api-secret"] },
   bearer("daily", /^(?:GET|POST|DELETE) \/v1\//, "sim-daily-api-key"),
+  bearer("dub", /^(?:GET|POST|PUT|PATCH|DELETE) \/(?:links|analytics|track)(?:\/[\w.-]*)?$/, "dub_sim_workspace_key"),
+  bearer("printful", /^(?:GET|POST|DELETE) \/(?:store|orders|shipping|webhooks)(?:\/[\w@.-]*)*$/, "sim-printful-token"),
+  { service: "lob", route: /^(?:GET|POST|DELETE) \/v1\//, name: "basic-auth username", values: ["test_sim_lob_api_key"] },
+  { service: "4over", route: /^(?:GET|POST|PUT|PATCH|DELETE) \/(?:printproducts|orders)(?:\/|$)/, name: "?apikey", values: ["sim-4over-public-key"] },
+  { service: "4over", route: /^(?:GET|POST|PUT|PATCH|DELETE) \/(?:printproducts|orders)(?:\/|$)/, name: "private key", values: ["sim-4over-private-key"] },
+  { service: "meta-ads", route: /^(?:GET|POST|DELETE) \//, name: "access_token", values: ["sim-meta-access-token"] },
+  bearer("google-ads", /^(?:GET|POST) \/v\d+\/customers/, "ya29.sim-google-ads-token"),
+  { service: "google-ads", route: /^(?:GET|POST) \/v\d+\/customers/, name: "developer-token", values: ["sim-google-ads-developer-token"] },
+  { service: "tiktok-ads", route: /^(?:GET|POST) \/open_api\/v1\.3\//, name: "access-token", values: ["sim-tiktok-access-token"] },
+  bearer("reddit-ads", /^(?:GET|POST|PATCH) \/api\/v3\//, "sim-reddit-ads-token"),
+  ...([["oauth_consumer_key", "sim-x-ads-consumer-key"], ["oauth consumer secret", "sim-x-ads-consumer-secret"], ["oauth_token", "sim-x-ads-access-token"],
+    ["oauth token secret", "sim-x-ads-token-secret"]] as const).map(([name, value]) => ({ service: "x-ads", route: /^(?:GET|POST|PUT|DELETE) \/\d+\//, name, values: [value] })),
 ]
 
 export const markerValue = (service: string, name: string, index = 0) =>
@@ -92,3 +104,6 @@ export const isMarker = (service: string, method: string, path: string, name: st
 
 export const markerNotes = (service: string) => markers.filter(marker => marker.service === service)
   .map(marker => (marker.name.startsWith("?") ? marker.name.slice(1) + "=" : marker.name + ": ") + marker.values.join(" or "))
+
+export const markerValues = (service: string, name: string) =>
+  markers.filter(marker => marker.service === service && marker.name === name).flatMap(marker => marker.values)
