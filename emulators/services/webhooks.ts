@@ -28,7 +28,9 @@ export function loopbackUrl(value: unknown): string | undefined {
 export function foreignHost(req: ParsedRequest, res: ServerResponse): boolean {
   const port = res.socket?.localPort;
   const host = req.headers.host ?? "";
-  if ([...loopbackHosts].some((name) => host === `${name}:${String(port)}`)) return false;
+  const { origin } = req.headers;
+  const local = [...loopbackHosts].some((name) => host === `${name}:${String(port)}`);
+  if (local && (origin === undefined || origin === `http://${host}`) && req.headers["sec-fetch-site"] !== "cross-site") return false;
   sendJson(res, 403, { error: "Local requests only" });
   return true;
 }
@@ -40,10 +42,26 @@ export const stableUuid = (seed: string) => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 };
 
+const responseLimit = 64 * 1024;
+
+async function bounded(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (reader && size < responseLimit) {
+    const next = await reader.read();
+    if (next.done) break;
+    chunks.push(next.value);
+    size += next.value.byteLength;
+  }
+  await reader?.cancel();
+  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, responseLimit));
+}
+
 export async function deliver(event: string, url: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<Delivered> {
   try {
     const response = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(15000) });
-    return { event, url, status: response.status, text: await response.text() };
+    return { event, url, status: response.status, text: await bounded(response) };
   } catch (cause) {
     return { event, url, status: null, error: cause instanceof Error ? cause.name : "Error", text: "" };
   }

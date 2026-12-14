@@ -86,6 +86,13 @@ test("Twilio messages, calls, numbers, Lookup and Verify behave like the public 
     refused(await call("GET",account + "/Messages.json",undefined,"desk",""),401,20003)
     refused(await call("GET",account + "/Messages.json",undefined,"desk","Basic " + Buffer.from(twilioSid + ":wrong").toString("base64")),401,20003)
     expect(await rawRequest(twilio.origin,account + "/Messages.json","attacker.example:80")).toBe(403)
+    for (const site of [["origin","http://attacker.example"],["sec-fetch-site","cross-site"]] as const) {
+      const crossSite = {[site[0]]:site[1],"content-type":"text/plain","x-vibestack-namespace":"desk"}
+      expect((await fetch(twilio.origin + account + "/Calls.json",{method:"POST",headers:{...crossSite,authorization:twilioBasic},
+        body:"To=%2B15555550123&From=%2B12065550101&Url=" + encodeURIComponent(hooks.url("/voice"))})).status).toBe(403)
+      expect((await fetch(twilio.origin + "/__control/inbound",{method:"POST",headers:crossSite,body:"{}"})).status).toBe(403)
+    }
+    expect((await call("GET",account + "/Calls.json")).body.calls).toEqual([])
     refused(await call("GET","/2010-04-01/Accounts/AC00000000000000000000000000000000/Messages.json"),404,20404)
 
     const send = {From:"+12065550100",To:"+15555550123",Body:"Your table is ready",StatusCallback:hooks.url("/status?run=1")}
@@ -156,6 +163,9 @@ test("Twilio messages, calls, numbers, Lookup and Verify behave like the public 
     expect(Object.fromEntries(twimlParams)).toMatchObject({CallSid:callSid,CallStatus:"in-progress",From:dial.From,To:dial.To})
     expect(twiml?.headers["x-twilio-signature"]).toBe(twilioSignature(hooks.url("/voice"),twimlParams))
     expect((await call("GET",`${account}/Calls/${callSid}.json`)).body.status).toBe("in-progress")
+    const waiting = JSON.stringify(await (await fetch(twilio.origin + "/__control/state",{headers:{"x-vibestack-namespace":"desk"}})).json())
+    expect(waiting).toContain(hooks.url("/gathered"))
+    expect(waiting).not.toContain("Press 1")
     expect(await control("/__control/advance",{Sid:callSid,Digits:"1"})).toMatchObject({ok:true,call:{status:"completed",duration:expect.any(String)},
       deliveries:[{event:"call.gather",status:200},{event:"call.completed",status:200}]})
     expect(new URLSearchParams(hooks.hits.find(hit => hit.path === "/gathered")?.body).get("Digits")).toBe("1")

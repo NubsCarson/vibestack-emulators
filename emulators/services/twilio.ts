@@ -49,7 +49,6 @@ interface Call {
   started: number | null;
   ended: number | null;
   sequence: number;
-  document: string | null;
   gather: { readonly action: string; readonly method: string } | null;
 }
 
@@ -364,7 +363,7 @@ export async function createTwilioEmulator(options: EmulatorOptions = {}): Promi
               sid: "CA" + stableHex(`${ctx.namespace}:CA:${String(state.seq)}`), to, from, callback: callback ?? null,
               callbackMethod: field("StatusCallbackMethod")?.toUpperCase() === "GET" ? "GET" : "POST", events: events.length ? events : ["completed"],
               url: url ?? null, method: field("Method")?.toUpperCase() === "GET" ? "GET" : "POST", twiml: twiml ?? null, status: "queued",
-              created: now, updated: now, started: null, ended: null, sequence: 0, document: null, gather: null,
+              created: now, updated: now, started: null, ended: null, sequence: 0, gather: null,
             };
             state.calls.push(call);
             sendJson(res, 201, callJson(call));
@@ -586,7 +585,6 @@ function runner(state: TwilioEmulatorState, namespace: string) {
   };
   const interpret = async (c: Call, document: string | null, base: string | null) => {
     if (c.status !== "in-progress") return;
-    c.document = document;
     c.gather = document && base ? gatherOf(document, base) : null;
     if (document !== null && (c.gather || /<(?:Dial|Pause|Record|Connect|Enqueue)\b/i.test(document))) return;
     await settle(callStatus(c, "completed"));

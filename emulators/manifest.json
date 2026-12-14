@@ -379,7 +379,7 @@
       "notes": "Point twilio-node at TWILIO_BASE_URL by setting client.api.baseUrl, client.lookups.baseUrl and client.verify.baseUrl. Form-encoded /2010-04-01/Accounts/{AccountSid}/Messages.json, Calls.json and IncomingPhoneNumbers.json, Lookup GET /v2/PhoneNumbers/{number}?Fields=line_type_intelligence, and Verify /v2/Services, /v2/Services/{sid}/Verifications and VerificationCheck. The account owns +12065550100 and +12065550101. Each GET of a message moves it queued, sent, delivered; each GET of a call moves it queued, ringing, in-progress, which fetches TwiML from Url. POST /__control/advance {Sid, Status?, Digits?} forces a status or answers a <Gather>; POST /__control/inbound {From, To, Body} posts a signed inbound SMS to the number's SmsUrl and queues its <Message> replies. StatusCallback, Url and SmsUrl must be loopback URLs; requests carry X-Twilio-Signature (HMAC-SHA1 of the URL and sorted parameters, keyed by the auth token). Verify test code 123456 (the first CodeLength digits of 1234567890). Test credential basic auth: AC5ea1c0de5ea1c0de5ea1c0de5ea1c0de:sim-twilio-auth-token or SK5ea1c0de5ea1c0de5ea1c0de5ea1c0de:sim-twilio-api-key-secret.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9fa69f0bc58ca126dec50ec7846f73bdf524f067e190f642dfe5881f47ee2322"
+      "contractHash": "b78a1cac777901873efd3bdca94cb91bfcdc6ddbee6ba3705432b8a26d7e01f2"
     },
     {
       "service": "telnyx",
@@ -399,7 +399,7 @@
       "notes": "Call Control v2 at TELNYX_BASE_URL, which the telnyx SDK reads: POST /calls, GET /calls/{call_control_id} and POST /calls/{call_control_id}/actions/answer, hangup, speak, gather_using_speak, playback_start or transfer. Use connection_id 2000000000000000001 or POST /call_control_applications; set webhook_event_url (or webhook_url on dial) to a loopback URL. Webhooks carry telnyx-signature-ed25519 over {telnyx-timestamp}|{body}; verify with public key awJy/B2bdS+L4mNYZBLLHNg8aSMiAaNHNJrtVlEXVXo=. POST /__control/inbound {from, to, connection_id?} rings an incoming call; POST /__control/advance {call_control_id, event: answered, hangup or gather, digits?} acts for the far end. Test credential authorization: Bearer KEYSIMTELNYX_sim-telnyx-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "27dde2878d82afd49bc9b7d5cedccd6d4cc4e60083665b1c9f0cfa24e12edaab"
+      "contractHash": "8e72c2c4e7bbe6fd9606c5631ab5ab1379c6fceb2929ac54bc3b0895bf307814"
     },
     {
       "service": "blooio",
@@ -420,7 +420,7 @@
       "notes": "Messaging v4 at BLOOIO_BASE_URL: POST /messages (Idempotency-Key), GET /chats, GET /chats/{chat_id}/messages, POST /chats/{chat_id}/messages, GET /chats/{chat_id}/messages/{message_id}/status and /webhooks. The channel is +12065550142. Each status GET moves an outbound message queued, sent, delivered; POST /__control/advance {message_id, status?} and POST /__control/inbound {from, text} drive the rest. Webhooks go only to loopback URLs with X-Blooio-Signature t={unix},v1={hex HMAC-SHA256 of t.body}; the signing_secret is sim-blooio-webhook-secret. Test credential authorization: Bearer sim-blooio-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "84a66b1433b00fcc3b5819e0641272a7ec701b746214e4753f4277bd192f6658"
+      "contractHash": "c8ab7a68112ece24aff06fffa81b63d389fdc0ea2790bf501db9889975a1450b"
     },
     {
       "service": "slack",
