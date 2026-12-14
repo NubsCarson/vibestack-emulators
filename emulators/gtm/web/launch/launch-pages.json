@@ -1,0 +1,195 @@
+{
+  "alpha-phone": {
+    "source": "https://alphaphone.dev/",
+    "observed": "2026-12-14",
+    "provenance": "Public GET",
+    "sha256": "1c711748dbe61c8cc76bfb83cea3efda20fd925198b11051ca02b825e9905fec",
+    "title": "Alpha — Enterprise Edition",
+    "head": [
+      "<meta name=\"description\" content=\"Build a secure AI phone for your team with custom hardware, a tailored OS and an agent that works across your systems.\">",
+      "<link rel=\"canonical\" href=\"https://alphaphone.dev/\">",
+      "<meta property=\"og:title\" content=\"Alpha — Enterprise Edition\">",
+      "<meta property=\"og:description\" content=\"Custom hardware, a tailored OS and an AI agent that works across your systems.\">",
+      "<meta property=\"og:url\" content=\"https://alphaphone.dev/\">",
+      "<meta property=\"og:type\" content=\"website\">",
+      "<meta property=\"og:image\" content=\"https://alphaphone.dev/og.png\">",
+      "<meta property=\"og:image:alt\" content=\"Alpha Enterprise Edition. A phone built for the job.\">",
+      "<meta name=\"twitter:card\" content=\"summary_large_image\">",
+      "<meta name=\"theme-color\" content=\"#f9faff\">"
+    ],
+    "sections": [
+      {
+        "id": "alpha",
+        "classes": "story left active",
+        "heading": "A phone built<br><em>for the job.</em>",
+        "text": "We build secure AI phones with custom hardware, a tailored OS and an agent that works across your systems.",
+        "options": []
+      },
+      {
+        "id": "alpha-os",
+        "classes": "story left feature",
+        "heading": "Start the shift<br><em>one step ahead.</em>",
+        "text": "Build the home screen around each role. A field technician can see the first job at a glance and get a morning brief from the built-in AI agent.",
+        "options": [
+          {
+            "key": "screen",
+            "value": "home",
+            "pressed": true,
+            "label": "Home screen"
+          },
+          {
+            "key": "screen",
+            "value": "brief",
+            "pressed": false,
+            "label": "Daily brief"
+          }
+        ]
+      },
+      {
+        "id": "integrations",
+        "classes": "story right feature",
+        "heading": "One question.<br><em>One clear plan.</em>",
+        "text": "",
+        "options": [
+          {
+            "key": "screen",
+            "value": "dispatch",
+            "pressed": true,
+            "label": "Dispatch"
+          },
+          {
+            "key": "screen",
+            "value": "slack",
+            "pressed": false,
+            "label": "Slack"
+          },
+          {
+            "key": "screen",
+            "value": "drive",
+            "pressed": false,
+            "label": "Drive"
+          }
+        ]
+      },
+      {
+        "id": "security",
+        "classes": "story left feature",
+        "heading": "Set limits.<br><em>Keep control.</em>",
+        "text": "Choose what the agent can see and when it needs permission. Review the message to dispatch before it leaves the phone.",
+        "options": [
+          {
+            "key": "screen",
+            "value": "review",
+            "pressed": true,
+            "label": "Review message"
+          },
+          {
+            "key": "screen",
+            "value": "privacy",
+            "pressed": false,
+            "label": "App access"
+          }
+        ]
+      },
+      {
+        "id": "hardware",
+        "classes": "story right feature",
+        "heading": "Made to fit<br><em>the work.</em>",
+        "text": "",
+        "options": [
+          {
+            "key": "model",
+            "value": "phone",
+            "pressed": false,
+            "label": "Phone"
+          },
+          {
+            "key": "model",
+            "value": "rugged",
+            "pressed": true,
+            "label": "Handheld"
+          },
+          {
+            "key": "model",
+            "value": "tablet",
+            "pressed": false,
+            "label": "Tablet"
+          }
+        ]
+      },
+      {
+        "id": "roles",
+        "classes": "story left feature",
+        "heading": "Make it <em>yours.</em>",
+        "text": "",
+        "options": [
+          {
+            "key": "screen",
+            "value": "lead",
+            "pressed": true,
+            "label": "Site lead"
+          },
+          {
+            "key": "screen",
+            "value": "courier",
+            "pressed": false,
+            "label": "Courier"
+          },
+          {
+            "key": "screen",
+            "value": "associate",
+            "pressed": false,
+            "label": "Store associate"
+          },
+          {
+            "key": "screen",
+            "value": "producer",
+            "pressed": false,
+            "label": "Producer"
+          },
+          {
+            "key": "screen",
+            "value": "picker",
+            "pressed": false,
+            "label": "Stock picker"
+          },
+          {
+            "key": "screen",
+            "value": "admin",
+            "pressed": false,
+            "label": "IT admin"
+          }
+        ]
+      },
+      {
+        "id": "project",
+        "classes": "story closeout",
+        "heading": "What should your<br><em>device do?</em>",
+        "text": "Bring us one task your team does every day. We’ll map out the software, integrations and hardware for a pilot.",
+        "options": []
+      }
+    ]
+  },
+  "the-network": {
+    "source": "https://ntwrk.party/",
+    "observed": "2026-12-14",
+    "provenance": "Local prerender in thenetwork/sites/ntwrk.party/dist/index.html",
+    "sha256": "250b8ad203afae8dc9acada0b4b04127475743f3e2b460f6963c0ca85e395a2c",
+    "title": "The Network",
+    "head": [
+      "<meta name=\"description\" content=\"Build your network. Your agent knows you: let it find you friends, dates and work.\">",
+      "<meta name=\"theme-color\" content=\"oklch(0.16 0 0)\" media=\"(prefers-color-scheme: light)\">",
+      "<meta name=\"theme-color\" content=\"oklch(0.96 0 0)\" media=\"(prefers-color-scheme: dark)\">"
+    ],
+    "content": "<div id=\"root\" data-page=\"LandingPage\"><div class=\"flex min-h-svh flex-col bg-background font-sans text-foreground antialiased\"><a href=\"#main\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring sr-only rounded-md bg-background px-4 py-2 text-sm font-medium text-foreground shadow-lg focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50\">Skip to content</a><main id=\"main\" class=\"mx-auto w-full max-w-6xl px-5 sm:px-10 lg:px-16 flex flex-1 flex-col justify-center py-10 sm:py-24\"><h1 class=\"max-w-4xl text-5xl leading-snug font-semibold tracking-tighter text-balance text-foreground sm:text-7xl lg:text-8xl\">Build your <mark class=\"rounded-md bg-primary px-2 text-primary-foreground box-decoration-clone\">network</mark>.</h1><nav aria-label=\"Open your agent\" class=\"flex flex-wrap gap-2 mt-3.5\"><a href=\"/the-network/participate/chatgpt\"  aria-label=\"Open in ChatGPT\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-foreground transition duration-base ease-standard hover:-translate-y-0.5 hover:border-foreground hover:bg-inverse hover:text-inverse-foreground active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0\" data-state=\"closed\">ChatGPT</a><a href=\"/the-network/participate/claude\"  aria-label=\"Open in Claude\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-foreground transition duration-base ease-standard hover:-translate-y-0.5 hover:border-foreground hover:bg-inverse hover:text-inverse-foreground active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0\" data-state=\"closed\">Claude</a><a href=\"/the-network/participate/grok\"  aria-label=\"Open in Grok\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-foreground transition duration-base ease-standard hover:-translate-y-0.5 hover:border-foreground hover:bg-inverse hover:text-inverse-foreground active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0\" data-state=\"closed\">Grok</a><a href=\"/the-network/participate/gemini\"  aria-label=\"Open in Gemini\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-foreground transition duration-base ease-standard hover:-translate-y-0.5 hover:border-foreground hover:bg-inverse hover:text-inverse-foreground active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0\" data-state=\"closed\">Gemini</a><a href=\"/the-network/participate/perplexity\"  aria-label=\"Open in Perplexity\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-foreground transition duration-base ease-standard hover:-translate-y-0.5 hover:border-foreground hover:bg-inverse hover:text-inverse-foreground active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0\" data-state=\"closed\">Perplexity</a><a href=\"/the-network/participate/cursor\"  aria-label=\"Open in Cursor\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-foreground transition duration-base ease-standard hover:-translate-y-0.5 hover:border-foreground hover:bg-inverse hover:text-inverse-foreground active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0\" data-state=\"closed\">Cursor</a><a href=\"/the-network/participate/openclaw\"  aria-label=\"Open in OpenClaw\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-foreground transition duration-base ease-standard hover:-translate-y-0.5 hover:border-foreground hover:bg-inverse hover:text-inverse-foreground active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0\" data-state=\"closed\">OpenClaw</a><a href=\"/the-network/participate/hermes\"  aria-label=\"Open in Hermes\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-foreground transition duration-base ease-standard hover:-translate-y-0.5 hover:border-foreground hover:bg-inverse hover:text-inverse-foreground active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0\" data-state=\"closed\">Hermes</a></nav><div class=\"mt-7\"><a href=\"/the-network/participate/imessage\" class=\"outline-none focus-visible:ring-2 focus-visible:ring-ring inline-flex items-center justify-center whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 h-12 gap-2.5 rounded-lg bg-inverse px-6 text-base font-semibold text-inverse-foreground hover:bg-inverse/90\"><span>Use in iMessage</span></a></div><p role=\"status\" class=\"min-h-6 text-sm text-muted-foreground mt-5\"></p></main></div></div>"
+  },
+  "field-notes": {
+    "source": "https://field-notes.example/",
+    "provenance": "Fictional launch brief",
+    "title": "Field Notes · Market walks",
+    "head": [
+      "<meta name=\"description\" content=\"A self-guided audio walk that connects listeners to the people behind local markets.\">",
+      "<link rel=\"canonical\" href=\"https://field-notes.example/\">"
+    ]
+  }
+}

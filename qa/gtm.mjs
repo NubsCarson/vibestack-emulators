@@ -1,7 +1,11 @@
 import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
 import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.ts";
-import { channelActions, channelSites } from "../emulators/gtm/web/lab-catalog.ts";
+import { campaignLab } from "../emulators/gtm/web/lab-server.ts";
+import { labMedia } from "../emulators/gtm/web/lab-media.ts";
+import { graceDetails } from "../emulators/gtm/web/lab-grace.ts";
+import { launchSites, sourceDetails } from "../emulators/gtm/web/lab-launch.ts";
+import { channelActions, channelSites, feeds, labStory, usd } from "../emulators/gtm/web/lab-catalog.ts";
 import { mailFolder, workspaceExamples } from "../emulators/gtm/web/lab-listings.ts";
 import { createLabPages, labStyles } from "../emulators/gtm/web/lab-pages.ts";
 import { conversationPage } from "../emulators/gtm/web/lab-conversations.ts";
@@ -628,6 +632,62 @@ function references() {
   assert.throws(() => referencePage("sample-launch", new URLSearchParams({ view: "home", extra: "1" })), /one reference view/u);
 }
 
+async function campaignWebsites() {
+  const sites = channelSites();
+  const lab = campaignLab({
+    template: '<title>Campaign lab</title><main><section class="lab"></section></main>',
+    sites, labStory, tokens: "", glyph: () => sharedIcon("home"), ownBindings: html => html,
+    pinAlt: "Reviewed image", money: usd, labCharge: () => 0,
+    labAccess: (phase, step) => step === "deny" || step === "expire" ? "out" :
+      new Map([["out/login", "challenge"], ["challenge/verify", "consent"], ["consent/allow", "ready"]]).get(phase + "/" + step) ?? phase,
+    labCommit: () => false, reportPage: () => "Campaign coverage", reportScript: "",
+    startLabServices: async () => ({
+      articles: async site => feeds.get(site.id) ?? workspaceExamples(site),
+      media: labMedia(async () => []), close: async () => {}, endpoints: {},
+      perform: assert.fail, finish: assert.fail, refund: assert.fail, reconcile: assert.fail,
+    }),
+  });
+  await assert.rejects(lab.startLab(443));
+  const server = await lab.startLab();
+  try {
+    const { origin } = server;
+    const request = async (path, cookie, expected, post = false) => {
+      const response = await fetch(origin + path, {
+        redirect: "manual", method: post ? "POST" : "GET",
+        headers: { ...(cookie ? { cookie } : {}), ...(post ? { origin, "content-type": "application/x-www-form-urlencoded" } : {}) },
+        ...(post ? { body: new URLSearchParams() } : {}),
+      });
+      assert.equal(response.status, expected, path);
+      return { cookie: response.headers.get("set-cookie")?.split(";")[0] ?? cookie, html: await response.text() };
+    };
+    const index = await request("/", "", 200);
+    for (const site of [...sites.values(), ...launchSites.values()]) assert.ok(index.html.includes('href="/' + site.id + '/' + site.home + '"'));
+    await request("/missing/feed", "", 404);
+    for (const id of ["instagram", "facebook", "youtube", "alpha-phone", "the-network"]) {
+      const site = sites.get(id) ?? launchSites.get(id);
+      const base = "/" + id + "/";
+      const initial = await request(base + site.home, "", 200);
+      assert.match(initial.html, /Use fixture account/);
+      await request(base + "access/allow", initial.cookie, 400, true);
+      let cookie = initial.cookie;
+      for (const step of ["login", "verify", "allow"]) {
+        cookie = (await request(base + "access/" + step, cookie, 303, true)).cookie;
+      }
+      assert.notEqual(cookie, initial.cookie);
+      await request(base + "access/login", initial.cookie, 400, true);
+      const details = graceDetails(id) ?? sourceDetails(id);
+      const page = await request(details.path, cookie, 200);
+      assert.ok(page.html.includes('data-reference="' + details.pages[0].sha256 + '"'));
+      assert.doesNotMatch(page.html, /<script\b|\s(?:src|href|action)="(?:https?:)?\/\//i);
+      await request(details.path + "?view=unknown", cookie, 400);
+      const expired = await request(base + "access/expire", cookie, 303, true);
+      assert.match((await request(details.path, expired.cookie, 200)).html, /Use fixture account/);
+    }
+  } finally {
+    await server.close();
+  }
+}
+
 function labPages() {
   for (const name of Object.keys(labIconPaths)) assert.equal(labIcon(name), sharedIcon(name), "lab icon " + name + " matches the shared set");
   const tokens = css => new Map([...css.matchAll(/(--[\w-]+):([^;}]+)/g)].map(([, name, value]) => [name, value.trim()]));
@@ -717,6 +777,7 @@ export async function runGtmSmoke() {
   await assert.rejects(startGtmService("boards", 443), /port/);
   references();
   labPages();
+  await campaignWebsites();
   deliveryNotices();
   await clientHelpers();
   const passed = [];

@@ -31,7 +31,7 @@ for (const file of ["service.ts","web/lab.css","api/apollo-emulator.ts","fixture
 }
 const archive = gzipSync(JSON.stringify(files),{level:9})
 const lock = {
-  version:1, repository:"SlopDotCash/vibestack-emulators", directory:"emulators/gtm",
+  version:1, repository:"lalalune/vibestack-emulators", directory:"emulators/gtm",
   revision:git("rev-parse","HEAD").toString().trim(), tree, sha256:sha(archive), files:hashes
 }
 const out = resolve(root,"dist")
