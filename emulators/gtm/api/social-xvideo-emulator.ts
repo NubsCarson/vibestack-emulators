@@ -14,7 +14,7 @@ const count = S.Int.check(S.isBetween({minimum:0, maximum:Number.MAX_SAFE_INTEGE
 const init = S.Struct({media_category:S.Literal("tweet_video"), media_type:S.Literal("video/mp4"), total_bytes:size});
 const chunk = S.Struct({media:S.NonEmptyString, segment_index:count});
 const publish = S.Struct({
-  text:S.NonEmptyString.check(S.isTrimmed(),S.isMaxLength(280)),
+  text:S.String,
   media:S.Struct({media_ids:S.Tuple([xId])}),
 });
 const job = S.Struct({

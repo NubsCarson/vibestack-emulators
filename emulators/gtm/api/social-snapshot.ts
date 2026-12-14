@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, type Hash } from "node:crypto";
 import { Schema as S } from "effect";
 import { socialExamples } from "./social-fixtures.ts";
 import { numberId } from "./social-ids.ts";
@@ -11,14 +11,17 @@ const channel = S.Literals(["x", "instagram", "facebook", "tiktok", "youtube", "
 const label = S.NonEmptyString.check(S.isMaxLength(128));
 const upload = S.Struct({
   channel: S.Literals(["youtube", "tiktok"]), id: label, receipt: label, received: S.Boolean,
-  size: S.Int.check(S.isBetween({ minimum: 24, maximum: 16_777_216 })),
+  size: S.Int.check(S.isBetween({ minimum: 0, maximum: 16_777_216 })),
   privacy: S.optionalKey(S.Literals(["private", "public", "unlisted"])),
+  privacyLevel: S.optionalKey(S.Literals(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"])),
 });
 const snapshot = S.Struct({
   version: S.Literal(1), sequence, posts: S.Array(S.Tuple([label, channel])),
   containers: S.Array(numberId), reels: reelState, uploads: S.Array(upload), xVideos: S.optionalKey(xVideoState),
 });
-type Upload = { -readonly [K in keyof typeof upload.Type]: typeof upload.Type[K] } & { key: string };
+type Upload = { -readonly [K in keyof typeof upload.Type]: typeof upload.Type[K] } & {
+  key: string; offset?: number; digest?: Hash; chunk?: number; title?: string; description?: string;
+};
 export type State = {
   posts: Map<string, SocialChannel>;
   containers: Set<string>;
@@ -32,8 +35,8 @@ export function socialSnapshot(state: State): typeof snapshot.Type {
   return {
     version: 1, sequence: state.sequence, posts: [...state.posts], containers: [...state.containers],
     reels: state.reels.snapshot(), xVideos: state.xVideos.snapshot(),
-    uploads: [...state.uploads.values()].map(({ id, channel, received, size, privacy, receipt }) => ({
-      id, channel, received, size, receipt, ...(privacy ? { privacy } : {}),
+    uploads: [...state.uploads.values()].map(({ id, channel, received, size, privacy, privacyLevel, receipt }) => ({
+      id, channel, received, size, receipt, ...(privacy ? { privacy } : {}), ...(privacyLevel ? { privacyLevel } : {}),
     })),
   };
 }
@@ -58,8 +61,9 @@ function restore(data: typeof snapshot.Type): State {
     const serial = video.channel === "youtube" ? video.id.replace(/^y+/, "") : video.id.slice(13);
     claim(serial);
     if (video.channel === "youtube") {
-      if (!video.privacy || video.id !== serial.padStart(11, "y") || video.receipt !== "upload:" + video.id) throw invalid;
-    } else if (video.privacy || video.id !== "7400000000000" + serial || video.receipt !== "inbox:v_inbox_file~v2." + serial) {
+      if (!video.privacy || video.privacyLevel || video.id !== serial.padStart(11, "y") || video.receipt !== "upload:" + video.id) throw invalid;
+    } else if (video.privacy || (video.privacyLevel && !video.receipt.startsWith("direct:")) || video.id !== "7400000000000" + serial ||
+      !new RegExp("^(?:inbox:v_inbox|direct:v_pub)_(?:file|url)~v2\\." + serial + "$").test(video.receipt)) {
       throw invalid;
     }
     if (video.received) creator.set(video.id, video.channel);

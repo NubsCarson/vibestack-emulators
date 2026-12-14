@@ -4,6 +4,7 @@ import { resolve, relative, sep } from "node:path"
 import { dataServices } from "./data/index.ts"
 import { markerNotes } from "./data/markers.ts"
 import { platformServices } from "./platform/serve.mjs"
+import { socialExamples } from "./gtm/api/social-fixtures.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
@@ -73,7 +74,9 @@ const entries = [{
   service,kind:"http",baseUrlEnv,port,healthPath:"/health",files:gtmFiles,
   startCommand:"node emulators/gtm/service.ts " + service,
   notes:["Go-to-market loopback simulation. Start with pnpm gtm:provider " + service + ". Restart to clear state.",
-    ...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+    ...markerNotes(service).map(marker => "Test credential " + marker + "."),
+    ...(service === "social" ? ["Test credential authorization: " + Object.keys(socialExamples).map(name => "Bearer rehearsal-" + name).join(" or ") +
+      " (one per network, for example Bearer rehearsal-x for every X API v2 route)."] : [])].join(" ")
 }))].map(entry => ({...entry, provider:"vibestack-custom", status:"unverified", contractHash:computeContractHash(root,entry.files)}))
 const file = new URL("./manifest.json", import.meta.url)
 const output = JSON.stringify({version:1,entries}, null, 2) + "\n"
