@@ -34,7 +34,22 @@ import {
   createSeedGoogleEvents,
   createSeedGoogleMessages,
 } from "./seed-data.ts";
-import { calendarItems, eventOverlapsWindow, parseReminders, resolveOccurrence, validCalendarEvent, validCalendarZone } from "./calendar.ts";
+import {
+  calendarAccessRoles,
+  calendarError,
+  calendarItems,
+  calendarListEntry,
+  calendarResource,
+  eventOverlapsWindow,
+  eventsEnvelope,
+  ownCalendar,
+  parseEventOptions,
+  parseReminders,
+  resolveOccurrence,
+  validCalendarEvent,
+  validCalendarZone,
+  wireEvent,
+} from "./calendar.ts";
 import { readFormOrJson } from "./shared.ts";
 
 export type { GoogleEmailMessage, GoogleMessageAttachment, GoogleMessageSuspicion } from "./google-mime.ts";
@@ -118,6 +133,13 @@ export interface GoogleCalendarReminders {
   readonly overrides?: readonly { readonly method: string; readonly minutes: number }[];
 }
 
+export interface GoogleCalendarConference {
+  readonly createRequest: { readonly requestId: string; readonly conferenceSolutionKey: { readonly type: string }; readonly status: { readonly statusCode: string } };
+  readonly entryPoints: readonly { readonly entryPointType: string; readonly uri: string; readonly label: string }[];
+  readonly conferenceSolution: { readonly key: { readonly type: string }; readonly name: string; readonly iconUri: string };
+  readonly conferenceId: string;
+}
+
 export interface GoogleCalendarEvent {
   readonly id: string;
   readonly calendarId: string;
@@ -134,6 +156,11 @@ export interface GoogleCalendarEvent {
   readonly recurrence?: readonly string[];
   readonly recurringEventId?: string;
   readonly reminders?: GoogleCalendarReminders;
+  readonly visibility?: string;
+  readonly transparency?: string;
+  readonly colorId?: string;
+  readonly hangoutLink?: string;
+  readonly conferenceData?: GoogleCalendarConference;
   readonly created: string;
   readonly updated: string;
   readonly iCalUID: string;
@@ -862,21 +889,44 @@ function parseAttendees(raw: unknown): GoogleCalendarAttendee[] | undefined {
 }
 
 function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): boolean {
-  if (!req.pathname.startsWith("/calendar/v3/calendars/")) return false;
+  if (!req.pathname.startsWith("/calendar/v3/")) return false;
   if (!requireGoogleBearer(req, res, state)) return true;
+  const notFound = () => {
+    sendJson(res, 404, calendarError(404, "notFound", "Not Found"));
+    return true;
+  };
+  const invalid = (message: string, reason = "invalid") => {
+    sendJson(res, 400, calendarError(400, reason, message));
+    return true;
+  };
+
+  if (req.method === "GET" && req.pathname === "/calendar/v3/users/me/calendarList") {
+    if (req.query.minAccessRole !== undefined && !calendarAccessRoles.includes(req.query.minAccessRole)) return invalid("Invalid value for: minAccessRole");
+    const page = paginateSlice([calendarListEntry(state)], req.query.pageToken, asNumber(req.query.maxResults) ?? 100);
+    sendJson(res, 200, { kind: "calendar#calendarList", etag: '"1"', items: page.items, ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}) });
+    return true;
+  }
+  const entryMatch = /^\/calendar\/v3\/(users\/me\/calendarList|calendars)\/([^/]+)$/.exec(req.pathname);
+  if (req.method === "GET" && entryMatch) {
+    if (!ownCalendar(state, decodeURIComponent(entryMatch[2] ?? ""))) return notFound();
+    sendJson(res, 200, entryMatch[1] === "calendars" ? calendarResource(state) : calendarListEntry(state));
+    return true;
+  }
 
   const listMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(req.pathname);
   if (listMatch) {
-    const calendarId = decodeURIComponent(listMatch[1] ?? "primary");
+    const calendarId = ownCalendar(state, decodeURIComponent(listMatch[1] ?? ""));
+    if (!calendarId) return notFound();
     if (req.method === "GET") {
       const until = req.query.timeMax ? Date.parse(req.query.timeMax) : Infinity;
       const since = req.query.timeMin ? Date.parse(req.query.timeMin) : -Infinity;
-      if (!(since < until) || !validCalendarZone(req.query.timeZone)) {
-        sendJson(res, 400, { error: { code: 400, message: "Invalid calendar window" } });
-        return true;
-      }
-      const items = calendarItems(state, calendarId, req.query.singleEvents === "true", until, req.query.timeZone)
-        .filter((event) => eventOverlapsWindow(event, req.query.timeMin, req.query.timeMax, req.query.timeZone));
+      const updatedMin = req.query.updatedMin ? Date.parse(req.query.updatedMin) : undefined;
+      if (!(since < until)) return invalid("The specified time range is empty.", "timeRangeEmpty");
+      if (!validCalendarZone(req.query.timeZone)) return invalid("Invalid time zone definition for start time.");
+      if (updatedMin !== undefined && !Number.isFinite(updatedMin)) return invalid("Invalid value for: updatedMin");
+      const items = calendarItems(state, calendarId, req.query.singleEvents === "true", until, req.query.showDeleted === "true" || updatedMin !== undefined, req.query.timeZone)
+        .filter((event) => eventOverlapsWindow(event, req.query.timeMin, req.query.timeMax, req.query.timeZone))
+        .filter((event) => updatedMin === undefined || Date.parse(event.updated) >= updatedMin);
       if (req.query.orderBy === "startTime") {
         const at = (event: GoogleCalendarEvent) => Date.parse(event.start.dateTime ?? event.start.date ?? "");
         items.sort((a, b) => at(a) - at(b) || a.id.localeCompare(b.id));
@@ -884,10 +934,8 @@ function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, state: Go
       const maxResults = asNumber(req.query.maxResults) ?? 250;
       const page = paginateSlice(items, req.query.pageToken, maxResults);
       sendJson(res, 200, {
-        kind: "calendar#events",
-        summary: state.email,
-        timeZone: "UTC",
-        items: page.items,
+        ...eventsEnvelope(state),
+        items: page.items.map((event) => wireEvent(event, state.email)),
         ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
       });
       return true;
@@ -897,9 +945,11 @@ function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, state: Go
       state.seq += 1;
       const id = asString(body?.id)?.trim() || `evt-${String(state.seq)}`;
       if (state.events.some((event) => event.calendarId === calendarId && event.id === id)) {
-        sendJson(res, 409, { error: { code: 409, message: "Duplicate event ID" } });
+        sendJson(res, 409, calendarError(409, "duplicate", "The requested identifier already exists."));
         return true;
       }
+      const options = parseEventOptions(body, req.query.conferenceDataVersion, `${calendarId}/${id}`);
+      if (typeof options === "string") return invalid(options);
       const nowIso = new Date().toISOString();
       const etag = `"${String(state.seq)}"`;
       const attendees = parseAttendees(body?.attendees);
@@ -921,43 +971,48 @@ function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, state: Go
         ...(recurrence ? { recurrence } : {}),
         ...(asString(body?.recurringEventId) ? { recurringEventId: asString(body?.recurringEventId) } : {}),
         ...(reminders ? { reminders } : {}),
+        ...options,
         created: nowIso,
         updated: nowIso,
         iCalUID: `${id}@google.com`,
       };
-      if (!validCalendarEvent(created)) {
-        sendJson(res, 400, { error: { code: 400, message: "Invalid event time or recurrence" } });
-        return true;
-      }
+      if (!validCalendarEvent(created)) return invalid("Invalid event time or recurrence");
       state.events.push(created);
-      sendJson(res, 200, created, { etag });
+      sendJson(res, 200, wireEvent(created, state.email), { etag });
       return true;
     }
   }
 
   const evtMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/([^/]+)$/.exec(req.pathname);
   if (evtMatch) {
-    const calendarId = decodeURIComponent(evtMatch[1] ?? "primary");
+    const calendarId = ownCalendar(state, decodeURIComponent(evtMatch[1] ?? ""));
+    if (!calendarId) return notFound();
     const id = decodeURIComponent(evtMatch[2] ?? "");
     const idx = state.events.findIndex((e) => e.id === id && e.calendarId === calendarId);
     const current = idx < 0 ? resolveOccurrence(state, calendarId, id) : state.events[idx];
-    if (!current || current.status === "cancelled") {
-      sendJson(res, 404, { error: { code: 404, message: "Event not found" } });
+    if (!current) return notFound();
+    if (req.method === "GET") {
+      sendJson(res, 200, wireEvent(current, state.email), { etag: current.etag });
       return true;
     }
-    if (req.method === "GET") {
-      sendJson(res, 200, current, { etag: current.etag });
+    if (!["PATCH", "PUT", "DELETE"].includes(req.method)) return false;
+    if (current.status === "cancelled") {
+      if (req.method !== "DELETE") return notFound();
+      sendJson(res, 410, calendarError(410, "deleted", "Resource has been deleted"));
       return true;
     }
     const ifMatch = req.headers["if-match"]?.trim();
     if (ifMatch && ifMatch !== "*" && ifMatch !== current.etag) {
-      sendJson(res, 412, { error: { code: 412, message: "Precondition Failed" } });
+      sendJson(res, 412, calendarError(412, "conditionNotMet", "Precondition Failed"));
       return true;
     }
+    state.seq += 1;
+    const etag = `"${String(state.seq)}"`;
+    const updatedAt = new Date().toISOString();
     if (req.method === "PATCH" || req.method === "PUT") {
       const body = asRecord(req.body);
-      state.seq += 1;
-      const etag = `"${String(state.seq)}"`;
+      const options = parseEventOptions(body, req.query.conferenceDataVersion, `${calendarId}/${id}`);
+      if (typeof options === "string") return invalid(options);
       const updated: GoogleCalendarEvent = {
         ...current,
         summary: asString(body?.summary) ?? current.summary,
@@ -968,22 +1023,21 @@ function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, state: Go
         attendees: parseAttendees(body?.attendees) ?? current.attendees,
         recurrence: asStringArray(body?.recurrence) ?? current.recurrence,
         reminders: parseReminders(body?.reminders) ?? current.reminders,
+        ...options,
         etag,
-        updated: new Date().toISOString(),
+        updated: updatedAt,
       };
-      if (!validCalendarEvent(updated)) {
-        sendJson(res, 400, { error: { code: 400, message: "Invalid event time or recurrence" } });
-        return true;
-      }
+      if (!validCalendarEvent(updated)) return invalid("Invalid event time or recurrence");
       state.events[idx < 0 ? state.events.length : idx] = updated;
-      sendJson(res, 200, updated, { etag });
+      sendJson(res, 200, wireEvent(updated, state.email), { etag });
       return true;
     }
     if (req.method === "DELETE") {
+      const tombstone = (event: GoogleCalendarEvent): GoogleCalendarEvent => ({ ...event, status: "cancelled", etag, updated: updatedAt });
       if (current.recurringEventId) {
-        state.events[idx < 0 ? state.events.length : idx] = { ...current, status: "cancelled" };
+        state.events[idx < 0 ? state.events.length : idx] = tombstone(current);
       } else {
-        state.events = state.events.filter((item) => item.calendarId !== calendarId || (item.id !== id && item.recurringEventId !== id));
+        state.events = state.events.map((item) => item.calendarId === calendarId && (item.id === id || item.recurringEventId === id) ? tombstone(item) : item);
       }
       res.writeHead(204);
       res.end();

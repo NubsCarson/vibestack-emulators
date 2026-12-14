@@ -10,8 +10,8 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
     const adapter = await startProvider(id)
     try {
       expect(adapter.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-      const call = (path: string, data?: object, ns = "desk") => fetch(adapter.origin + path,{
-        redirect:"manual", method:data ? "POST" : "GET",
+      const call = (path: string, data?: object, ns = "desk", method = data ? "POST" : "GET") => fetch(adapter.origin + path,{
+        redirect:"manual", method,
         headers:{
           "content-type":"application/json",
           "x-vibestack-namespace":ns,
@@ -33,6 +33,80 @@ test.each(["google","grocery","rides","cartesia","google-places","openai","cereb
         expect(await json("/gmail/v1/users/me/messages")).toMatchObject({messages:[{id:"m1"}]})
         expect(await json("/gmail/v1/users/me/messages/m1")).toMatchObject({threadId:"t1"})
         expect(await json("/calendar/v3/calendars/primary/events")).toMatchObject({items:[{id:"planning"}]})
+        const fail = async (path:string, status:number, reason:string, data?:object, method?:string) => {
+          const response = await call(path,data,"desk",method)
+          expect(response.status,path).toBe(status)
+          expect(await response.json()).toMatchObject({error:{code:status,errors:[{domain:"global",reason}]}})
+        }
+        const email = "riley@example.test"
+        const cal = "/calendar/v3/calendars/"
+        const list = "/calendar/v3/users/me/calendarList"
+        const entry = {kind:"calendar#calendarListEntry",id:email,summary:email,timeZone:"UTC",accessRole:"owner",primary:true,selected:true}
+        expect(await json(list + "?minAccessRole=owner&maxResults=1")).toEqual({kind:"calendar#calendarList",etag:expect.any(String),items:[expect.objectContaining(entry)]})
+        expect(await json(list + "/primary")).toMatchObject(entry)
+        expect(await json(list + "/" + encodeURIComponent(email))).toMatchObject(entry)
+        await fail(list + "?minAccessRole=admin",400,"invalid")
+        await fail(list + "/other%40example.test",404,"notFound")
+        const other = cal + "other%40example.test/events"
+        await fail(other,404,"notFound")
+        await fail(other,404,"notFound",{summary:"Elsewhere"})
+        await fail(other + "/planning",404,"notFound")
+        await fail(cal + "primary/events/missing",404,"notFound")
+        const seeded = await json(cal + encodeURIComponent(email) + "/events/planning")
+        expect(seeded).toMatchObject({kind:"calendar#event",id:"planning",htmlLink:expect.stringMatching(/^https:\/\/www\.google\.com\/calendar\/event\?eid=[\w-]+$/)})
+        expect(seeded).not.toHaveProperty("calendarId")
+        expect((await json(cal + "primary/events/planning")).htmlLink).toBe(seeded.htmlLink)
+        const mark = new Date().toISOString()
+        const review = {
+          summary:"Review",location:"Room 2",visibility:"private",transparency:"transparent",colorId:"5",
+          attendees:[{email:"maya@lantern.test"}],reminders:{useDefault:false,overrides:[{method:"popup",minutes:5}]},
+          start:{dateTime:"2026-12-15T10:00:00Z"},end:{dateTime:"2026-12-15T11:00:00Z"},
+          conferenceData:{createRequest:{requestId:"review-1",conferenceSolutionKey:{type:"hangoutsMeet"}}}
+        }
+        await fail(cal + "primary/events",400,"invalid",{...review,visibility:"secret"})
+        await fail(cal + "primary/events",400,"invalid",{...review,colorId:"12"})
+        await fail(cal + "primary/events?conferenceDataVersion=1",400,"invalid",
+          {...review,conferenceData:{createRequest:{requestId:"review-0",conferenceSolutionKey:{type:"addOn"}}}})
+        const plain = await json(cal + "primary/events",review)
+        expect(plain).toMatchObject({
+          kind:"calendar#event",visibility:"private",transparency:"transparent",colorId:"5",location:"Room 2",
+          attendees:[{email:"maya@lantern.test"}],reminders:{useDefault:false,overrides:[{method:"popup",minutes:5}]}
+        })
+        for (const field of ["calendarId","conferenceData","hangoutLink"]) expect(plain).not.toHaveProperty(field)
+        const meet = await json(cal + "primary/events?conferenceDataVersion=1",review)
+        expect(meet.hangoutLink).toMatch(/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
+        expect(meet.conferenceData).toMatchObject({
+          createRequest:{requestId:"review-1",conferenceSolutionKey:{type:"hangoutsMeet"},status:{statusCode:"success"}},
+          entryPoints:[{entryPointType:"video",uri:meet.hangoutLink}],conferenceSolution:{key:{type:"hangoutsMeet"},name:"Google Meet"}
+        })
+        expect(await json(cal + "primary/events/" + meet.id)).toMatchObject({hangoutLink:meet.hangoutLink})
+        const ids = async (query:string) => (await json(cal + "primary/events?" + query)).items.map((item:{id:string,status:string}) => item.id + ":" + item.status)
+        const since = "updatedMin=" + encodeURIComponent(mark)
+        expect(await ids(since)).toEqual([plain.id + ":confirmed",meet.id + ":confirmed"])
+        expect(await ids("updatedMin=2999-01-01T00%3A00%3A00Z")).toEqual([])
+        await fail(cal + "primary/events?updatedMin=yesterday",400,"invalid")
+        expect((await call(cal + "primary/events/" + plain.id,undefined,"desk","DELETE")).status).toBe(204)
+        expect(await ids("")).toEqual(["planning:confirmed",meet.id + ":confirmed"])
+        expect(await ids("showDeleted=true")).toEqual(["planning:confirmed",plain.id + ":cancelled",meet.id + ":confirmed"])
+        expect(await ids(since)).toEqual([plain.id + ":cancelled",meet.id + ":confirmed"])
+        expect(await json(cal + "primary/events/" + plain.id)).toMatchObject({status:"cancelled"})
+        await fail(cal + "primary/events/" + plain.id,410,"deleted",undefined,"DELETE")
+        const series = await json(cal + "primary/events",{id:"series1",summary:"Standup",recurrence:["RRULE:FREQ=DAILY;COUNT=3"],
+          start:{dateTime:"2026-12-15T10:00:00Z"},end:{dateTime:"2026-12-15T10:30:00Z"}})
+        const stamp = (day:number) => series.id + "_202612" + String(day) + "T100000Z"
+        const runs = async (query:string) => (await ids(query)).filter((item:string) => item.startsWith(series.id))
+        expect((await call(cal + "primary/events/" + stamp(16),undefined,"desk","DELETE")).status).toBe(204)
+        expect(await runs("")).toEqual([series.id + ":confirmed",stamp(16) + ":cancelled"])
+        expect(await runs("singleEvents=true&orderBy=startTime")).toEqual([stamp(15) + ":confirmed",stamp(17) + ":confirmed"])
+        const ended = new Date().toISOString()
+        expect((await call(cal + "primary/events/" + series.id,undefined,"desk","DELETE")).status).toBe(204)
+        const cancelled = [15,16,17].map((day) => stamp(day) + ":cancelled")
+        expect(await runs("singleEvents=true&showDeleted=true&orderBy=startTime")).toEqual(cancelled)
+        expect(await runs("singleEvents=true&orderBy=startTime&updatedMin=" + encodeURIComponent(ended))).toEqual(cancelled)
+        expect(await runs("singleEvents=true")).toEqual([])
+        expect(await runs("")).toEqual([stamp(16) + ":cancelled"])
+        expect(await runs("showDeleted=true")).toEqual([series.id + ":cancelled",stamp(16) + ":cancelled"])
+        expect(await json(cal + "primary/events/" + stamp(15))).toMatchObject({status:"cancelled",recurringEventId:series.id})
         expect((await call("/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fexample.invalid%2F")).status).toBe(400)
         const raw = Buffer.from("To: maya@lantern.test\r\nSubject: Rehearsal\r\n\r\nSee you there.").toString("base64url")
         expect(await json("/gmail/v1/users/me/messages/send",{raw})).toHaveProperty("id")

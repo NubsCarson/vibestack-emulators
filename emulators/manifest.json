@@ -160,7 +160,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "773e57a4e8a81d382ddb47b6fd85b1a472687dc30c82f20599162f77b5172d98"
+      "contractHash": "a75245ecf474a54102bd75c391cfa33406dae4fade1dd25b7dcf19beb9296b25"
     },
     {
       "service": "grocery",
