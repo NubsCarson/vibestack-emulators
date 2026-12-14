@@ -78,8 +78,13 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       expect(registry).toContain(healthPath)
       expect(registry).toContain(baseUrlEnv)
     }
-    expect(launch.ownerServices.map(s => s.key)).toEqual(["slopdotcash/slopbot"])
-    expect(registry).toContain(launch.ownerServices[0].startCommand)
+    expect(launch.ownerServices.map(s => s.key)).toEqual(["slopdotcash/slopbot","autogtm/lab"])
+    for (const service of launch.ownerServices) {
+      expect(registry).toContain(service.startCommand)
+      expect(entries.some(entry => entry.key === service.key)).toBe(true)
+    }
+    expect(registry).toContain("http://127.0.0.1:47850/health")
+    expect(registry).toContain("http://127.0.0.1:19105/__control/state")
     expect(registry).toContain("pnpm upstream grace/grocery --github --export")
     expect(registry).not.toContain("pnpm upstream alpha/")
     expect(registry).toContain("/?run=sample")

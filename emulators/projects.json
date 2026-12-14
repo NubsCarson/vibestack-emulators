@@ -1,11 +1,11 @@
 [
-  {"id":"vibestack","repo":"SlopDotCash/vibestack","revision":"ab99f0f446ee3a13c435274aef28c430e2c17c13","roots":["examples/assistant","examples/dashboard","examples/everything-dev","examples/python-llm","examples/rust-game"]},
-  {"id":"alpha","repo":"AlphaPhone/alpha","revision":"11bc9a906381463f755779efd44a898106251914"},
-  {"id":"autogtm","repo":"eliza-research/autogtm","revision":"866ba6af1de00e3b053587f1f7a35dd19990d523"},
-  {"id":"grace","repo":"gracefultechnology/grace","revision":"c34331a668ffb2dea3ce1d0930e3b3741a635fa8"},
+  {"id":"vibestack","repo":"SlopDotCash/vibestack","revision":"124868f1ceb5ab83b7c3eb287022a3668698f9cf","roots":["examples/assistant","examples/dashboard","examples/everything-dev","examples/python-llm","examples/rust-game"]},
+  {"id":"alpha","repo":"AlphaPhone/alpha","revision":"eb946292b5d8dfc51ab03846f6d3358a0c94859a"},
+  {"id":"autogtm","repo":"eliza-research/autogtm","revision":"8d3fb234bb72217a85bfa86dd47fa384f898357a"},
+  {"id":"grace","repo":"gracefultechnology/grace","revision":"d59bc60e6fd2ee70881f07bb80aa82de972490e6"},
   {"id":"eliza","repo":"elizaOS/eliza","revision":"df0268bb556691086730fdb097f585ee2c8e48c8"},
   {"id":"slopdotcash","repo":"SlopDotCash/slopdotcash","revision":"91ee532d15aad303bc7a5e3f9914925114694123"},
-  {"id":"slop.tech","repo":"SlopDotCash/slop.tech","revision":"dab2ad91a40d81ca702d654a1a086243c29e2074","checkout":"vibecloud"},
-  {"id":"thenetwork","repo":"eliza-research/thenetwork","revision":"a720c1c19ecb442dfbc7547e4ed6dc51943e9206"},
+  {"id":"slop.tech","repo":"SlopDotCash/slop.tech","revision":"2c1e2cb9c5f52fc1f63cd299322eebaad5a9eb2e","checkout":"vibecloud"},
+  {"id":"thenetwork","repo":"eliza-research/thenetwork","revision":"2d6ebaa7aa9aa98f8236a9cb36be2bf7a6273d4b"},
   {"id":"billworld","repo":"gracefultechnology/billworld","revision":"56f5ef00a21fa4ff781e324a1a695ea91a25fc55","modules":{"chase":["billworld/chase.mjs","billworld/chase-server.mjs"],"chase-billpay":["billworld/chase-billpay.mjs","billworld/chase-billpay-server.mjs"],"google":["billworld/google.mjs"],"mail":["billworld/mail-search.mjs","billworld/mail-webhook.mjs","billworld/mail-mcp.mjs"]}}
 ]

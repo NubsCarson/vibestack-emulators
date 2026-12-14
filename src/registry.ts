@@ -15,9 +15,13 @@ export const upstream = {
 }
 const services = read<{entries: Service[]}>("manifest").entries.filter(s => s.service !== "websites")
 const ownerServices = [{
-  key:"slopdotcash/slopbot",repo:"SlopDotCash/slopdotcash",healthPath:"/__control/state",
+  key:"slopdotcash/slopbot",repo:"SlopDotCash/slopdotcash",port:19105,healthPath:"/__control/state",
   startCommand:"node packages/platform/src/testing/emulate/serve.ts --service slopbot --port 19105",
   requires:"Use the SlopDotCash checkout with its dependencies, D1 migrations and built apps/slopbot/dist/slopbot.js. The Worker and bindings belong to that build."
+},{
+  key:"autogtm/lab",repo:"eliza-research/autogtm",port:47850,healthPath:"/health",
+  startCommand:"PORT=47850 node emulators/service.mjs lab",
+  requires:"In the AutoGTM checkout run pnpm install --frozen-lockfile and pnpm gen on Node 26. Open /coverage for its fixture directory. Install Chromium for browser QA."
 }]
 export const serviceCatalog = {
   version:1, services:services.map(({service,kind,baseUrlEnv,port,healthPath,startCommand}) =>
@@ -70,7 +74,7 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     For Orbio and Surplus Intelligence, queue scripted responses with <code>POST /__control/reply</code>. Inspect <code>GET /__control/calls</code> or run <code>pnpm slop:test</code> in the checkout for full examples.</p>
     <h2>Services that need their application</h2>
     ${ownerServices.map(svc => `<article><h3>${esc(svc.key)}</h3><p>${esc(svc.requires)}</p><code>${esc(svc.startCommand)}</code>
-      <p>Check <code>http://127.0.0.1:19105${svc.healthPath}</code> and stop with Control-C.</p></article>`).join("")}
+      <p>Check <code>http://127.0.0.1:${svc.port}${svc.healthPath}</code> and stop with Control-C.</p></article>`).join("")}
     <h2>Source index</h2>
     <p>These entries point to the original projects. Exporting requires repository access through GitHub CLI, or omit <code>--github</code> to use a sibling checkout. Exports verify Git object IDs and never execute the source. Some modules depend on the original application.</p>
     <form action="/registry" role="search" class="inline"><input type="hidden" name="run" value="${run}">
