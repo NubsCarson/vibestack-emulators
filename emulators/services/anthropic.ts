@@ -229,7 +229,8 @@ export async function createAnthropicEmulator(options: EmulatorOptions = {}): Pr
       const model = String(body.model);
       if (!model.startsWith("claude-")) return fail(res, 404, "not_found_error", `model: ${model}`);
       if (counting) return sendJson(res, 200, { input_tokens: inputTokens(body) }, headers);
-      const message = anthropicMessage(body, `msg_${digest(`${ctx.namespace}:msg:${String(state.requests)}`)}`, state.scriptedReplies.shift());
+      const message = anthropicMessage(body, `msg_${digest(`${ctx.namespace}:msg:${String(state.requests)}`)}`, state.scriptedReplies[0]);
+      if (message.stop_reason !== "tool_use") state.scriptedReplies.shift();
       if (body.stream === true) return sendSseStream(res, streamFrames(message), { extraHeaders: headers });
       return sendJson(res, 200, message, headers);
     },

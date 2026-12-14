@@ -553,7 +553,9 @@ async function anthropicJourney(origin:string,call:Call,json:Json) {
   expect(tooled.at(-2).delta.stop_reason).toBe("tool_use")
 
   expect(await json("/__control/script",{replies:["Scripted answer"]})).toMatchObject({queued:1})
+  expect((await ask("Plan my week",{tool_choice:{type:"any"}})).content.map((b:{type:string}) => b.type)).toEqual(["tool_use"])
   expect((await json("/v1/messages",hello)).content).toEqual([{type:"text",text:"Scripted answer"}])
+  expect((await json("/v1/messages",hello)).content).toEqual(reply.content)
 }
 
 type Launch = {service:string,origin:string,environment:Record<string,string>}

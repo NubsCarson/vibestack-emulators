@@ -357,7 +357,7 @@
       "notes": "Messages API: POST /v1/messages (JSON or SSE), POST /v1/messages/count_tokens, GET /v1/models. Send anthropic-version: 2023-06-01. POST /__control/script queues replies. Test credential x-api-key: sim-anthropic-api-key. Test credential authorization: Bearer sim-anthropic-auth-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c48d272445bf2f2ce77f2b0bf5af80984feac7dadee0a3d5a81bd3a7fd9411dc"
+      "contractHash": "f307f105f029563bc1133b48d42690eaa98c6a1c10e0290d04e28530da6743c0"
     },
     {
       "service": "slack",
