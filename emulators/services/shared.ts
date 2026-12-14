@@ -590,18 +590,18 @@ export function requireBearerAndList<T>(
   return false;
 }
 
-const RIDE_PROGRESSION: readonly RideDispatchStatus[] = ["processing", "accepted", "arriving", "in_progress", "completed"];
+export const RIDE_PROGRESSION: readonly RideDispatchStatus[] = ["processing", "accepted", "arriving", "in_progress", "completed"];
 const RIDE_STATUSES: readonly RideDispatchStatus[] = [...RIDE_PROGRESSION, "rider_canceled", "driver_canceled", "no_drivers_available"];
-const RIDE_TERMINAL: readonly RideDispatchStatus[] = ["completed", "rider_canceled", "driver_canceled", "no_drivers_available"];
+export const RIDE_TERMINAL: readonly RideDispatchStatus[] = ["completed", "rider_canceled", "driver_canceled", "no_drivers_available"];
 
-function rideMayBecome(from: RideDispatchStatus, to: RideDispatchStatus): boolean {
+export function rideMayBecome(from: RideDispatchStatus, to: RideDispatchStatus): boolean {
   if (to === "no_drivers_available") return from === "processing";
   if (to === "driver_canceled") return from === "accepted" || from === "arriving";
   if (to === "rider_canceled") return from === "processing" || from === "accepted" || from === "arriving";
   return RIDE_PROGRESSION.indexOf(to) > RIDE_PROGRESSION.indexOf(from);
 }
 
-const RIDE_DRIVER_ROSTER = [
+export const RIDE_DRIVER_ROSTER = [
   { driverName: "Marcus Vance", carModel: "Silver Toyota Camry", plate: "OH-GRC-412" },
   { driverName: "Denise Morales", carModel: "Blue Honda Odyssey", plate: "OH-GRC-819" },
   { driverName: "Kevin Brooks", carModel: "White Subaru Forester", plate: "OH-GRC-205" },
@@ -618,6 +618,19 @@ function buildDriverFields(driver: (typeof RIDE_DRIVER_ROSTER)[number]) {
       plate: driver.plate,
     },
   };
+}
+
+const LOOPBACK_HOSTNAMES = ["127.0.0.1", "localhost", "[::1]"];
+
+export function isLoopbackHost(req: ParsedRequest, res: ServerResponse): boolean {
+  const port = String(res.socket?.localPort ?? "");
+  return LOOPBACK_HOSTNAMES.some((name) => req.headers.host === `${name}:${port}`);
+}
+
+export function loopbackUrl(raw: unknown): URL | undefined {
+  if (typeof raw !== "string" || !URL.canParse(raw)) return undefined;
+  const url = new URL(raw);
+  return ["http:", "https:"].includes(url.protocol) && LOOPBACK_HOSTNAMES.includes(url.hostname) && !url.username && !url.password ? url : undefined;
 }
 
 export async function createRideDispatchEmulator(
