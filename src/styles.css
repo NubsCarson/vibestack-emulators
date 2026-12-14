@@ -357,3 +357,20 @@ blockquote { margin:1rem 0; padding:.7rem 1rem; border-inline-start:3px solid va
 .directory footer { border-top:1px solid #dde3eb; padding:1.2rem 0; color:#52606b; font-size:.85rem; }
 .tiktok .mast nav [data-e2e=nav-search] { width:208px; height:40px; background:#eee; color:#53555a; border-radius:24px; padding-inline:14px; font-size:14px; font-weight:400; text-align:left; }
 .tiktok [data-e2e=message-button] { min-width:100px; height:44px; background:#1618230f; color:#161823; }
+
+.guide main { max-width:980px; }
+.guide h1 { margin-top:1rem; }
+.guide nav { padding:1rem 0; border-block:1px solid #cfd8e4; gap:1.2rem; }
+.guide nav a,.guide summary { font-weight:600; }
+.guide section { padding-top:2rem; }
+.guide h3 { margin-top:1rem; font-size:1rem; }
+.guide p { max-width:74ch; }
+.guide code { font-family:ui-monospace,Menlo,monospace; font-size:.9em; }
+.guide pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#142537; color:#def5e9; padding:1.2rem; border-radius:.8rem; line-height:1.6; }
+.guide details { margin-bottom:.45rem; padding:.9rem 1.2rem; border-radius:.7rem; border:1px solid #d4dce7; background:white; }
+.guide summary { cursor:pointer; }
+.guide summary small { color:#52606b; margin-left:.8rem; font-weight:400; }
+.guide details[open] summary { color:var(--accent); margin-bottom:.8rem; }
+.guide li { margin:.4rem 0; }
+.guide .verbs { display:flex; flex-wrap:wrap; gap:.4rem; }
+.guide .verbs code { color:#234386; background:#edf3ff; padding:.2rem .5rem; border-radius:.4rem; }

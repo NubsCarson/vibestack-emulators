@@ -56,6 +56,10 @@
         "src/media/summer.ogg",
         "src/media/blue.ogg",
         "src/registry.ts",
+        "src/guide.ts",
+        "research/observations.json",
+        "research/public-surfaces.json",
+        "research/profiles.json",
         "src/page.ts",
         "src/tasks.ts",
         "src/buttons.html",
@@ -68,7 +72,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a505ef3accc8fc9095ab08dec052a1267447d19f999707773d404edad8a1c52c"
+      "contractHash": "ea42581e7c3dd709ef2473501f9a97768f7421a71618a8fbdee0a3d911cd6eb2"
     },
     {
       "service": "google",

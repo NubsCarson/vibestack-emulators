@@ -51,7 +51,7 @@ export function directory(run: string, available = sites) {
   <div class="welcome"><div><span class="eyebrow">Browser lab · ${sites.length} websites</span>
   <h1>Choose a simulation</h1><p>Share a run across browsers and APIs, or give each agent its own name.</p></div>
   <form class="run" action="/"><label>Run name<input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"></label><button>Open run</button></form></div>
-  <nav class="directory-tools" aria-label="Developer tools"><a href="/registry?run=${run}">API servers and sources</a>
+  <nav class="directory-tools" aria-label="Developer tools"><a href="/guide?run=${run}">Setup and coverage</a><a href="/registry?run=${run}">API servers and sources</a>
     <a href="/api/tasks?run=${run}">Agent tasks</a><a href="/api/catalog?run=${run}">JSON catalog</a><a href="/api/upstream">Source index JSON</a></nav>
   <nav class="cards" aria-label="Simulations">${available.map(site => `<a class="tile ${site.id}" href="${site.path}?run=${run}">
     <div class="tile-meta">${directoryMark(site.id)}<span>${site.category}</span></div><h2>${site.title} <span aria-hidden="true">→</span></h2><p>${site.readOnly ? "Search and read only." : teaser[site.id]}</p>

@@ -7,6 +7,28 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
   const server = await startTwins({port:0})
   try {
     expect(await (await fetch(server.origin)).text()).toContain("/api/upstream")
+    const path = "/guide?run=sample"
+    expect(await (await fetch(server.origin + "/?run=sample")).text()).toContain(path)
+    const guide = async () => (await fetch(server.origin + path)).text()
+    const initial = await guide()
+    expect(initial).toContain("256 available site and action combinations")
+    expect(initial).toContain("VIBESTACK_EMULATORS_DIR")
+    expect(initial).toContain("pnpm twins --tasks --json")
+    expect(initial).toContain("TRButton-Root[data-testid=searchButton][type=submit]")
+    const catalog = (await (await fetch(server.origin + "/api/catalog")).json()) as {sites: {id:string,actions:string[]}[]}
+    for (const {id,actions} of catalog.sites) {
+      const entry = initial.split(`<details id="${id}">`)[1].split("</details>")[0]
+      expect(entry).toContain("/sites/" + id + "/?run=sample")
+      expect(entry).toContain("/api/" + id + "/state?run=sample")
+      for (const action of actions) expect(entry).toContain(`<code>${action}</code>`)
+    }
+    expect((await fetch(server.origin + "/api/policy?run=sample",{
+      method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({readOnlySites:["craigslist"]})
+    })).status).toBe(200)
+    const limited = (await guide()).split('<details id="craigslist">')[1].split("</details>")[0]
+    expect(limited).toContain("Read only")
+    expect(limited).not.toContain("<code>post</code>")
+    expect(limited).toContain("Use search for read-only research.")
     const marks = await (await fetch(server.origin + "/marks/index.json")).json() as {id:string,format:string,url:string,sha256:string}[]
     expect(new Set(marks.map(m => m.id)).size).toBe(16)
     for (const mark of marks) {
