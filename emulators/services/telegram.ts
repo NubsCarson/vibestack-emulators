@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import { asNumber, asRecord, asString, sendBytes, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker } from "../data/markers.ts";
-import { deliverLoopback, handleClockControl, isLoopbackHost, isLoopbackUrl, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.ts";
+import { deliverLoopback, handleClockControl, isLoopbackAuthority, isLoopbackUrl, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.ts";
 
 type Json = Record<string, unknown>;
 interface TUser { id: number; is_bot: boolean; first_name: string; last_name?: string; username?: string; language_code?: string }
@@ -481,7 +481,7 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
     onControl: (req, res, ctx) => control(req, res, ctx.namespace, ctx.getState()),
     onRequest: async (req, res, ctx) => {
       const reply = (r: Refusal) => sendJson(res, r.status, r.body);
-      if (!isLoopbackHost(req.headers.host, res.socket?.localPort)) return reply(bad("Forbidden: local requests only", 403));
+      if (!isLoopbackAuthority(req.headers.host, res.socket?.localPort)) return reply(bad("Forbidden: local requests only", 403));
       const route = /^\/(file\/)?bot([^/]*)\/(.+)$/.exec(req.pathname);
       if (!route) return reply(bad("Not Found", 404));
       const [, file, token = "", rest = ""] = route;

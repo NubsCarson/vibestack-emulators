@@ -622,10 +622,7 @@ function buildDriverFields(driver: (typeof RIDE_DRIVER_ROSTER)[number]) {
 
 const LOOPBACK_HOSTNAMES = ["127.0.0.1", "localhost", "[::1]"];
 
-export function isLoopbackHost(req: ParsedRequest, res: ServerResponse): boolean {
-  const port = String(res.socket?.localPort ?? "");
-  return LOOPBACK_HOSTNAMES.some((name) => req.headers.host === `${name}:${port}`);
-}
+export const isLoopbackHost = (req: ParsedRequest, res: ServerResponse) => isLoopbackAuthority(req.headers.host, res.socket?.localPort);
 
 export function loopbackUrl(raw: unknown): URL | undefined {
   if (typeof raw !== "string" || !URL.canParse(raw)) return undefined;
@@ -866,16 +863,10 @@ export function stripWavHeaderToPcm(wavBytes: Buffer, alignEven = false): Buffer
   return payload;
 }
 
-const loopbackNames = ["127.0.0.1", "localhost", "[::1]"];
+export const isLoopbackAuthority = (host: string | undefined, port: number | undefined) =>
+  host !== undefined && port !== undefined && LOOPBACK_HOSTNAMES.some((name) => host === `${name}:${String(port)}`);
 
-export const isLoopbackHost = (host: string | undefined, port: number | undefined) =>
-  host !== undefined && port !== undefined && loopbackNames.some((name) => host === `${name}:${String(port)}`);
-
-export function isLoopbackUrl(raw: unknown): boolean {
-  if (typeof raw !== "string" || !URL.canParse(raw)) return false;
-  const url = new URL(raw);
-  return ["http:", "https:"].includes(url.protocol) && loopbackNames.includes(url.hostname) && !url.username && !url.password;
-}
+export const isLoopbackUrl = (raw: unknown) => loopbackUrl(raw) !== undefined;
 
 export async function readMultipart(req: ParsedRequest): Promise<FormData | undefined> {
   const type = req.headers["content-type"] ?? "";

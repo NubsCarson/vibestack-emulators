@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import { asNumber, asRecord, asString, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker } from "../data/markers.ts";
-import { handleClockControl, isLoopbackHost, Refusal } from "./shared.ts";
+import { handleClockControl, isLoopbackAuthority, Refusal } from "./shared.ts";
 
 type Json = Record<string, unknown>;
 interface Account { id: string; name: string; created_utc: number; link_karma: number; comment_karma: number }
@@ -338,7 +338,7 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
       const c: Call = { req, state, now: Date.now() + state.clockOffsetMs, params: { ...req.query, ...(asRecord(req.body) ?? {}) } };
       const send = (r: Refusal) => sendJson(res, r.status, c.params.raw_json === "1" || r.status !== 200 ? r.body : escaped(r.body));
       const agent = req.headers["user-agent"] ?? "";
-      if (!isLoopbackHost(req.headers.host, res.socket?.localPort)) return send(error(403, "Forbidden"));
+      if (!isLoopbackAuthority(req.headers.host, res.socket?.localPort)) return send(error(403, "Forbidden"));
       if (!agent.trim() || GENERIC_AGENTS.test(agent)) return send(error(429, "Too Many Requests"));
       if (path === "/api/v1/access_token" || path === "/api/v1/revoke_token") {
         if (req.method !== "POST") return send(error(405, "Method Not Allowed"));

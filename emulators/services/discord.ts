@@ -14,7 +14,7 @@ import {
 } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker } from "../data/markers.ts";
-import { deliverLoopback, handleClockControl, isLoopbackHost, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.ts";
+import { deliverLoopback, handleClockControl, isLoopbackAuthority, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.ts";
 
 type Json = Record<string, unknown>;
 interface User { id: string; username: string; global_name: string | null; discriminator: string; avatar: null; public_flags: number; bot?: boolean }
@@ -797,7 +797,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     },
     onControl: (req, res, ctx) => control(req, res, ctx.namespace, ctx.getState()),
     onRequest: async (req, res, ctx) => {
-      if (!isLoopbackHost(req.headers.host, res.socket?.localPort)) return sendJson(res, 403, { message: "403: Forbidden", code: 0 });
+      if (!isLoopbackAuthority(req.headers.host, res.socket?.localPort)) return sendJson(res, 403, { message: "403: Forbidden", code: 0 });
       const state = ctx.getState();
       const origin = `http://${req.headers.host ?? ""}`;
       const asset = /^\/attachments\/\d{17,20}\/(\d{17,20})\/[^/]+$/.exec(req.pathname);
@@ -842,7 +842,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const run = /^\/run\/([\w-]{1,64})\/?$/.exec(url.pathname)?.[1];
       const local = req.socket.localPort;
-      if ((url.pathname !== "/" && !run) || !isLoopbackHost(req.headers.host, local)) return void socket.destroy();
+      if ((url.pathname !== "/" && !run) || !isLoopbackAuthority(req.headers.host, local)) return void socket.destroy();
       const namespace = run ?? ctx.namespace;
       const state = () => ctx.getState(namespace);
       const conn: Conn = { ws: undefined as unknown as EmulatorWebSocket, intents: 0 };
