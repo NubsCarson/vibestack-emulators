@@ -1722,7 +1722,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "apollo",
@@ -1787,7 +1787,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state. Test credential x-api-key: sim-apollo-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "social",
@@ -1852,7 +1852,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state. Test credential authorization: Bearer rehearsal-x or Bearer rehearsal-facebook or Bearer rehearsal-instagram or Bearer rehearsal-mastodon or Bearer rehearsal-bluesky or Bearer rehearsal-tiktok or Bearer rehearsal-youtube (one per network, for example Bearer rehearsal-x for every X API v2 route).",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "boards",
@@ -1917,7 +1917,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "community",
@@ -1982,7 +1982,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "mail",
@@ -2047,7 +2047,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "page-reels",
@@ -2112,7 +2112,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "professional",
@@ -2177,7 +2177,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "threads",
@@ -2242,7 +2242,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     },
     {
       "service": "pinterest",
@@ -2307,7 +2307,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "eb14e518be766b950d6783f16a65a9151c53eb844fbd6444a5245a3fd31bf880"
+      "contractHash": "5f7d0ab10b32b97ea7ac523a3816e9d76c6f27984a675730912d6f963cdf9457"
     }
   ]
 }
