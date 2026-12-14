@@ -32,10 +32,14 @@ const fail = (res: ServerResponse, status: number, code: string, message: string
 const invalid = (res: ServerResponse, path: string, message: string) => fail(res, 422, "unprocessable_entity", `Validation error: ${message} at "${path}"`);
 const workspace = (ns: string) => `ws_${digest(`dub:${ns}`, 24)}`;
 
+const web = (value: unknown) => ["http:", "https:"].includes(URL.parse(asString(value) ?? "")?.protocol ?? "");
+
 function linkProblem(input: Json): [string, string] | undefined {
   for (const key of BOOLEANS) if (input[key] !== undefined && typeof input[key] !== "boolean") return [key, "Expected boolean"];
   for (const key of [...STRINGS, "domain", "key", "prefix"]) if (input[key] !== undefined && input[key] !== null && typeof input[key] !== "string") return [key, "Expected string"];
   if (input.geo !== undefined && input.geo !== null && !asRecord(input.geo)) return ["geo", "Expected object"];
+  for (const key of ["ios", "android", "expiredUrl"]) if (typeof input[key] === "string" && !web(input[key])) return [key, "Invalid URL"];
+  for (const [country, target] of Object.entries(asRecord(input.geo) ?? {})) if (!web(target)) return [`geo.${country}`, "Invalid URL"];
   if (typeof input.key === "string" && !/^[\w\-/.~]{1,190}$/.test(input.key)) return ["key", "Invalid key"];
   if (typeof input.expiresAt === "string" && Number.isNaN(Date.parse(input.expiresAt))) return ["expiresAt", "Invalid datetime"];
   return undefined;
@@ -197,7 +201,7 @@ export async function createDubEmulator(options: EmulatorOptions = {}): Promise<
         const problem = linkProblem(input);
         if (problem) return [422, "unprocessable_entity", `Validation error: ${problem[1]} at "${problem[0]}"`];
         if (typeof input.url !== "string") return [422, "unprocessable_entity", 'Validation error: Required at "url"'];
-        if (!URL.canParse(input.url)) return [400, "bad_request", "Invalid destination URL"];
+        if (!web(input.url)) return [400, "bad_request", "Invalid destination URL"];
         const domain = String(input.domain ?? "dub.sh").toLowerCase();
         if (!DOMAINS.includes(domain)) return [403, "forbidden", "Domain does not belong to workspace."];
         const key = typeof input.key === "string" ? input.key : `${String(input.prefix ?? "")}${digest(`${ctx.namespace}:key:${String(state.seq + 1)}`, 7)}`;
@@ -217,7 +221,7 @@ export async function createDubEmulator(options: EmulatorOptions = {}): Promise<
       const update = (link: Json, input: Json): Json | [number, string, string] => {
         const problem = linkProblem(input);
         if (problem) return [422, "unprocessable_entity", `Validation error: ${problem[1]} at "${problem[0]}"`];
-        if (input.url !== undefined && (typeof input.url !== "string" || !URL.canParse(input.url))) return [400, "bad_request", "Invalid destination URL"];
+        if (input.url !== undefined && !web(input.url)) return [400, "bad_request", "Invalid destination URL"];
         const domain = String(input.domain ?? link.domain).toLowerCase();
         const key = String(input.key ?? link.key);
         if (!DOMAINS.includes(domain)) return [403, "forbidden", "Domain does not belong to workspace."];

@@ -1,7 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { asRecord, asString, sendJson, type EmulatorContext, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
-import { createFixtureServer } from "../data/fixture-server.ts";
+import { createLocalFixtureServer } from "../data/fixture-server.ts";
 
 export type Json = Record<string, unknown>;
 export type Delivery = { readonly event: string; readonly url: string; readonly status: number };
@@ -61,23 +61,17 @@ export async function createLoopbackService<S>(config: {
   readonly onControl?: Handler<S>;
   readonly onRequest: Handler<S>;
 }): Promise<RunningEmulator<S>> {
-  const local = (req: ParsedRequest, res: ServerResponse) => {
-    const port = String(res.socket?.localPort ?? "");
-    if (["127.0.0.1", "localhost", "[::1]"].some((host) => req.headers.host === `${host}:${port}`)) return true;
-    sendJson(res, 403, { ok: false, error: "Local requests only" });
-    return false;
-  };
-  return createFixtureServer<S>({
+  const control = config.onControl;
+  return createLocalFixtureServer<S>({
     options: config.options,
     createInitial: config.createInitial,
     onControl: async (req, res, ctx) => {
-      if (!local(req, res)) return true;
-      if (!config.onControl) return false;
-      await config.onControl(req, res, ctx);
+      if (!control) return false;
+      await control(req, res, ctx);
       return res.headersSent;
     },
     onRequest: async (req, res, ctx) => {
-      if (local(req, res)) await config.onRequest(req, res, ctx);
+      await config.onRequest(req, res, ctx);
     },
   });
 }

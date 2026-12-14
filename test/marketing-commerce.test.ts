@@ -41,17 +41,28 @@ function client(origin: string, base: Record<string,string>) {
   }
 }
 
-async function foreignHost(origin: string) {
+async function foreign(origin: string, method: string, path: string, headers: Record<string,string>) {
   const url = new URL(origin)
-  const req = request({host:url.hostname,port:url.port,path:"/v1/anything",headers:{host:"api.example.com"}})
+  const req = request({host:url.hostname,port:url.port,method,path,headers})
   req.end()
   const [res] = await once(req,"response")
   res.resume()
   return res.statusCode
 }
 
+async function foreignHost(origin: string) {
+  const host = {host:"api.example.com"}
+  const page = {origin:"https://attacker.example.net"}
+  return [
+    await foreign(origin,"GET","/v1/anything",host), await foreign(origin,"GET","/__control/state?all=true",host),
+    await foreign(origin,"POST","/__control/reset",host), await foreign(origin,"GET","/__control/requests",host),
+    await foreign(origin,"GET","/__control/state",page), await foreign(origin,"POST","/__control/reset",page),
+    await foreign(origin,"GET","/__control/state",{origin:"http://localhost:5173"}),
+  ]
+}
+
 async function isolation(provider: Provider, call: ReturnType<typeof client>, path: string, read: (body: unknown) => number) {
-  expect(await foreignHost(provider.origin)).toBe(403)
+  expect(await foreignHost(provider.origin)).toEqual([403,403,403,403,403,403,200])
   const own = await call("GET",path)
   expect(read(own.body)).toBeGreaterThan(0)
   expect(read((await call("GET",path,undefined,{},"other")).body)).toBe(0)
@@ -82,6 +93,12 @@ test("Dub shortens links, redirects with click tracking, tracks leads and sales,
     expect((await call("POST","/links",{url:"https://shop.example.com/other",key:"spring"})).body).toMatchObject({error:{code:"conflict"}})
     expect((await call("POST","/links",{key:"nourl"})).status).toBe(422)
     expect((await call("POST","/links",{url:"not a url"})).body).toMatchObject({error:{code:"bad_request"}})
+    expect((await call("POST","/links",{url:"javascript:alert(1)"})).body).toMatchObject({error:{code:"bad_request",message:"Invalid destination URL"}})
+    for (const [field,value,path] of [["ios","javascript:alert(1)","ios"],["android","data:text/html,hi","android"],["expiredUrl","not a url","expiredUrl"],["geo",{US:"not a url"},"geo.US"]] as const) {
+      const refused = await call("POST","/links",{url:"https://shop.example.com/geo",[field]:value})
+      expect(refused.status).toBe(422)
+      expect(refused.body).toMatchObject({error:{code:"unprocessable_entity",message:'Validation error: Invalid URL at "' + path + '"'}})
+    }
     expect((await call("POST","/links",{url:"https://shop.example.com/x",domain:"short.example.org"})).status).toBe(403)
     expect((await call("GET","/links/info?domain=dub.sh&key=spring")).body.id).toBe(created.body.id)
     expect((await call("GET","/links/info?externalId=promo-1")).body.id).toBe(created.body.id)
@@ -127,6 +144,12 @@ test("Dub shortens links, redirects with click tracking, tracks leads and sales,
     expect((await call("GET","/links/count")).body).toBe(3)
     expect((await call("PATCH","/links/ext_promo-1",{key:upserted.body.key})).status).toBe(409)
     expect((await call("PATCH","/links/ext_promo-1",{title:"Spring"})).body).toMatchObject({id:created.body.id,title:"Spring"})
+    expect((await call("PATCH","/links/ext_promo-1",{geo:{US:"not a url"}})).status).toBe(422)
+    expect((await call("PATCH","/links/ext_promo-1",{url:"javascript:alert(1)"})).status).toBe(400)
+    expect((await call("PUT","/links/upsert",{url:"https://shop.example.com/fall",ios:"javascript:alert(1)"})).status).toBe(422)
+    expect((await call("POST","/links/bulk",[{url:"https://shop.example.com/c",android:"javascript:alert(1)"}])).body).toMatchObject([{code:"unprocessable_entity"}])
+    expect((await call("GET","/links/info?externalId=promo-1")).body).toMatchObject({url:"https://shop.example.com/spring",geo:null,ios:null})
+    expect((await call("GET","/links/count")).body).toBe(3)
     expect((await call("DELETE","/links/" + created.body.id)).body).toEqual({id:created.body.id})
     expect((await call("DELETE","/links/" + created.body.id)).status).toBe(404)
     const state = (await call("GET","/__control/state")).body.state
@@ -249,7 +272,7 @@ test("4over serves its catalog and accepts signed orders", () => run("4over", as
   expect((await raw("POST","/__control/jobs/" + jobId + "/advance")).body.status).toBe("Files Approved")
   expect((await get("/orders/" + jobId + "/status")).body.entities[0].status).toBe("Files Approved")
   expect((await get("/orders/" + jobId + "/status","other")).status).toBe(404)
-  expect(await foreignHost(provider.origin)).toBe(403)
+  expect(await foreignHost(provider.origin)).toEqual([403,403,403,403,403,403,200])
   expect((await raw("POST","/__control/reset",{})).status).toBe(200)
   expect((await get("/orders/" + jobId + "/status")).status).toBe(404)
 }),60000)
