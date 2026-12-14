@@ -19,6 +19,7 @@
         "src/bridge.ts",
         "src/illustrations.ts",
         "src/marks.ts",
+        "src/ui.ts",
         "emulators/marks/NOTICE",
         "emulators/marks/chase.jpg",
         "emulators/marks/cloudflare.png",
@@ -131,7 +132,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "0357ffb015c28c626c749a63e6e96ac0ca4e9cc4bf4721624e7ecf9f05b38e77"
+      "contractHash": "48841f9f08d0771f2d0c927f947ac517e1fd5edcd7f3dfc20098b2ed316c916b"
     },
     {
       "service": "google",
