@@ -1,3 +1,4 @@
+import { referencePage, sourceDetails } from "../emulators/gtm/web/lab-reference.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
@@ -188,6 +189,18 @@ export async function runGtmSmoke() {
   assert.deepEqual(Object.keys(scenarios).sort(), [...gtmServiceNames].sort());
   await assert.rejects(startGtmService("constructor"), /Choose a GTM service/);
   await assert.rejects(startGtmService("boards", 443), /port/);
+  for (const [id, expected] of [["alpha-phone", 18], ["the-network", 1]]) {
+    const { pages } = sourceDetails(id);
+    assert.equal(pages.length, expected);
+    for (const { view, sha256 } of pages) {
+      const html = referencePage(id, new URLSearchParams({ view }));
+      assert.ok(html.includes('data-reference="' + sha256 + '"'));
+      assert.doesNotMatch(html, /<script\b|This form sends an email to the Alpha team\./iu);
+    }
+  }
+  const inquiry = referencePage("alpha-phone", new URLSearchParams({ view: "inquiry" }));
+  assert.match(inquiry, /href="\/alpha-phone\/compose\/enterprise"/u);
+  assert.match(inquiry, /No email will be sent/u);
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);

@@ -75,12 +75,14 @@ export function referencePage(id: string, query: URLSearchParams) {
       z-index:20000;gap:.6rem;align-items:center;max-width:98vw;border-radius:7px;padding:.45rem .75rem;
       color:white;background:#102e30;font:12px/1.4 system-ui,sans-serif;box-shadow:0 2px 12px #162c3826}
     #qa-tools a,#qa-continue{font-weight:650;text-decoration:underline;text-underline-offset:2px}
-    #qa-tools a{color:#d5f6c0}#qa-continue{display:block;margin-top:1rem}
+    #qa-tools a{color:#d5f6c0}#contact form button[disabled]{display:none}
     dialog[open]{display:block;position:fixed;z-index:10000;inset:0;margin:auto;max-height:85svh;overflow:auto}
     body:has(dialog[open])::before{content:"";position:fixed;inset:0;z-index:9999;background:#05103975}
     @media(max-width:600px){#qa-tools{font-size:10px;bottom:0}.foot{bottom:34px!important}}
     ${backdrop(row)}</style>`;
   let body = row.html.replaceAll('data-qa-nav=""', () => bind)
+    .replace(/<p class="destination">.*?<\/p>/, () => `<p class="destination">Offline example · <a id="qa-continue" href="${root}compose/enterprise" ${bind}>Review fictional inquiry</a></p>`)
+    .replace("This form sends an email to the Alpha team.", "These sample fields are locked. No email will be sent.")
     .replace("</head>", () => style + "</head>")
     .replace("</body>", () => controls + "</body>");
   if (view === "menu") {
@@ -91,9 +93,6 @@ export function referencePage(id: string, query: URLSearchParams) {
     const key = view === "inquiry" ? "contact" : "data";
     body = body.replace('id="' + key + '">', 'id="' + key + '" open>')
       .replace("<header", "<header inert").replace("<main", "<main inert");
-    if (view === "inquiry") {
-      body = body.replace("</dialog>", () => `<a id="qa-continue" href="${root}compose/enterprise" ${bind}>Review fictional inquiry</a></dialog>`);
-    }
   }
   return body;
 }
