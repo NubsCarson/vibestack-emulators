@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, type Hash } from "node:crypto";
 import { Schema as S } from "effect";
 import { socialExamples } from "./social-fixtures.ts";
 import { numberId } from "./social-ids.ts";
@@ -11,14 +11,16 @@ const channel = S.Literals(["x", "instagram", "facebook", "tiktok", "youtube", "
 const label = S.NonEmptyString.check(S.isMaxLength(128));
 const upload = S.Struct({
   channel: S.Literals(["youtube", "tiktok"]), id: label, receipt: label, received: S.Boolean,
-  size: S.Int.check(S.isBetween({ minimum: 24, maximum: 16_777_216 })),
+  size: S.Int.check(S.isBetween({ minimum: 0, maximum: 16_777_216 })),
   privacy: S.optionalKey(S.Literals(["private", "public", "unlisted"])),
 });
 const snapshot = S.Struct({
   version: S.Literal(1), sequence, posts: S.Array(S.Tuple([label, channel])),
   containers: S.Array(numberId), reels: reelState, uploads: S.Array(upload), xVideos: S.optionalKey(xVideoState),
 });
-type Upload = { -readonly [K in keyof typeof upload.Type]: typeof upload.Type[K] } & { key: string };
+type Upload = { -readonly [K in keyof typeof upload.Type]: typeof upload.Type[K] } & {
+  key: string; offset?: number; digest?: Hash; chunk?: number; title?: string; description?: string;
+};
 export type State = {
   posts: Map<string, SocialChannel>;
   containers: Set<string>;
@@ -59,7 +61,8 @@ function restore(data: typeof snapshot.Type): State {
     claim(serial);
     if (video.channel === "youtube") {
       if (!video.privacy || video.id !== serial.padStart(11, "y") || video.receipt !== "upload:" + video.id) throw invalid;
-    } else if (video.privacy || video.id !== "7400000000000" + serial || video.receipt !== "inbox:v_inbox_file~v2." + serial) {
+    } else if (video.privacy || video.id !== "7400000000000" + serial ||
+      !new RegExp("^(?:inbox:v_inbox|direct:v_pub)_(?:file|url)~v2\\." + serial + "$").test(video.receipt)) {
       throw invalid;
     }
     if (video.received) creator.set(video.id, video.channel);

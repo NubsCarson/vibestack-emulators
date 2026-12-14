@@ -18,3 +18,13 @@ export function fingerprint(value: unknown): string {
 export function parse<T>(schema: S.Decoder<T>, input: unknown): T {
   return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(input);
 }
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: object;
+  constructor(status: number, body: object) {
+    super("Provider error " + status);
+    this.status = status;
+    this.body = body;
+  }
+}

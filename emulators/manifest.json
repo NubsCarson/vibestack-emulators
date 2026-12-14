@@ -864,6 +864,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -894,7 +896,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "apollo",
@@ -927,6 +929,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -957,7 +961,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state. Test credential x-api-key: sim-apollo-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "social",
@@ -990,6 +994,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -1017,10 +1023,10 @@
         "emulators/gtm/web/social-views.json"
       ],
       "startCommand": "node emulators/gtm/service.ts social",
-      "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state.",
+      "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state. Test credential authorization: Bearer rehearsal-x or Bearer rehearsal-facebook or Bearer rehearsal-instagram or Bearer rehearsal-mastodon or Bearer rehearsal-bluesky or Bearer rehearsal-tiktok or Bearer rehearsal-youtube (one per network, for example Bearer rehearsal-x for every X API v2 route).",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "boards",
@@ -1053,6 +1059,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -1083,7 +1091,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "community",
@@ -1116,6 +1124,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -1146,7 +1156,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "mail",
@@ -1179,6 +1189,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -1209,7 +1221,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "page-reels",
@@ -1242,6 +1254,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -1272,7 +1286,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "professional",
@@ -1305,6 +1319,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -1335,7 +1351,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "threads",
@@ -1368,6 +1384,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -1398,7 +1416,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     },
     {
       "service": "pinterest",
@@ -1431,6 +1449,8 @@
         "emulators/gtm/api/social-xvideo-emulator.ts",
         "emulators/gtm/api/threads-emulator.ts",
         "emulators/gtm/api/threads-text.ts",
+        "emulators/gtm/api/x-api.ts",
+        "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
@@ -1461,7 +1481,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "9c950159b5df0e07cfea77ed751fad56cc0e2c859f7e9631220d94318e33c93f"
+      "contractHash": "38f74fa0439c8451c240e118689869b88819e343430569ccf536dc0357cb4f5d"
     }
   ]
 }
