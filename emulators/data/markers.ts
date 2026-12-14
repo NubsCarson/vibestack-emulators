@@ -3,6 +3,11 @@ type Marker = { service: string, route: RegExp, name: string, values: readonly s
 const bearer = (service: string, route: RegExp, token: string): Marker =>
   ({ service, route, name: "authorization", values: ["Bearer " + token] })
 
+export const twilioAccount = {
+  sid: "AC5ea1c0de5ea1c0de5ea1c0de5ea1c0de", authToken: "sim-twilio-auth-token",
+  apiKey: "SK5ea1c0de5ea1c0de5ea1c0de5ea1c0de", apiSecret: "sim-twilio-api-key-secret"
+} as const
+
 export const markers: readonly Marker[] = [
   { service: "discovery", route: /^(?:POST \/(?:google\/places|venues\/google)\/v1\/places:(?:searchNearby|searchText)|GET \/(?:google\/places|venues\/google)\/v1\/places\/[\w-]+)$/,
     name: "x-goog-api-key", values: ["sim-google-places-api-key", "mock-twin-google-places-key"] },
@@ -35,7 +40,30 @@ export const markers: readonly Marker[] = [
     ({ service: "uber-health", route: /^POST \/oauth\/v2\/token$/, name, values: [value] })),
   bearer("uber-health", /^(?:GET|POST|DELETE) \/v1\/health\//, "sim-uber-health-access-token"),
   { service: "openfda", route: /^GET \/drug\/label\.json$/, name: "?api_key", values: ["sim-openfda-api-key"] },
+  { service: "twilio", route: /^(?:GET|POST|DELETE) \/(?:2010-04-01|v2)\//, name: "basic auth",
+    values: [twilioAccount.sid + ":" + twilioAccount.authToken, twilioAccount.apiKey + ":" + twilioAccount.apiSecret] },
+  bearer("telnyx", /^(?:GET|POST|PATCH) \/v2\//, "KEYSIMTELNYX_sim-telnyx-api-key"),
+  bearer("blooio", /^(?:GET|POST|DELETE) \/v4\//, "sim-blooio-api-key"),
+  bearer("resend", /^(?:GET|POST|PATCH|DELETE) \//, "re_sim_resend_api_key"),
+  bearer("resend", /^POST \/emails(?:\/batch)?$/, "re_sim_resend_sending_key"),
+  bearer("sendgrid", /^(?:GET|POST|PATCH) \/v3\//, "SG.sim-sendgrid.sim-sendgrid-api-key"),
+  { service: "postmark", route: /^(?:GET|POST|PUT|DELETE) \//, name: "x-postmark-server-token", values: ["sim-postmark-server-token", "POSTMARK_API_TEST"] },
+  bearer("agentmail", /^(?:GET|POST|PATCH|DELETE) \/v0\//, "am_sim_agentmail_api_key"),
+  bearer("microsoft-graph", /^(?:GET|POST|PATCH|DELETE) \/v1\.0\//, "sim-graph-access-token"),
+  { service: "microsoft-graph", route: /^POST \/[^/]+\/oauth2\/v2\.0\/token$/, name: "client_secret", values: ["sim-graph-client-secret"] },
   { service: "apollo", route: /^(?:GET|POST) \/api\/v1\//, name: "x-api-key", values: ["sim-apollo-api-key"] },
+  { service: "stripe", route: /^(?:GET|POST|DELETE) \/v1\//, name: "authorization", values: ["Bearer sk_test_sim_emulator_key", "Bearer rk_test_sim_emulator_key"] },
+  { service: "plaid", route: /^POST \//, name: "plaid-client-id", values: ["sim-plaid-client-id"] },
+  { service: "plaid", route: /^POST \//, name: "plaid-secret", values: ["sim-plaid-sandbox-secret"] },
+  { service: "checkbook", route: /^(?:GET|POST|DELETE) \/v3\//, name: "authorization", values: ["sim-checkbook-key:sim-checkbook-secret"] },
+  bearer("tremendous", /^(?:GET|POST) \/api\/v2\//, "TEST_sim-tremendous-api-key"),
+  { service: "discord", route: /^(?:GET|POST|PUT|PATCH|DELETE) \/api\/v(?:9|10)\//, name: "authorization",
+    values: ["Bot MTEwMDAwMDAwMDAwMDAwMDAwMQ.GsimDc.sim-discord-bot-token-000000000000000000"] },
+  { service: "telegram", route: /^(?:GET|POST) \/(?:file\/)?bot\/$/, name: "bot<token>", values: ["7000000001:AAEsimTelegramBotToken-Example12345"] },
+  { service: "reddit", route: /^POST \/api\/v1\/access_token$/, name: "authorization",
+    values: ["sim-reddit-script-id:sim-reddit-script-secret", "sim-reddit-installed-id:"].map(pair => "Basic " + Buffer.from(pair).toString("base64")) },
+  { service: "reddit", route: /^POST \/api\/v1\/access_token$/, name: "?username", values: ["sim_reader"] },
+  { service: "reddit", route: /^POST \/api\/v1\/access_token$/, name: "?password", values: ["sim-reddit-password"] },
 ]
 
 export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>

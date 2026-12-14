@@ -9,7 +9,9 @@ order, payment or message leaves the run.
 > I pick a site, sign in as the test user and approve the two-step prompt.
 > Denying it keeps me out. I can cancel or sign out at any time, and reset
 > the run to its original data. Each site shows one practice task, done once
-> the run's activity meets it.
+> the run's activity meets it. When my machine points a site's real hostname
+> at the simulator, such as `www.google.com` or `x.com`, that hostname opens
+> the site; any other hostname is refused.
 
 ### A fresh run has no activity
 
@@ -41,12 +43,26 @@ pure def stepChallengeBeforeAccess(before: Session, after: Session): bool =
 pure def sometimesSignedIn(s: Session): bool = s.phase == Active
 ```
 
+### Only this machine reaches a site, by a loopback name or a hostname the catalog lists
+
+A loopback name needs the simulator's port; a listed hostname may omit it.
+This keeps pages on other hostnames from reaching a run.
+
+```quint
+pure def servesHost(name: str, port: str, own: str, listed: bool, local: bool): bool =
+  local and (if (listed) port == "" or port == own else (name == "127.0.0.1" or name == "localhost") and port == own)
+pure def lawOnlyLocalPeersAreServed(name: str, port: str, own: str, listed: bool): bool =
+  not(servesHost(name, port, own, listed, false))
+```
+
 ## Story: Find and select
 
 > I search a site's own data, open a result or a profile, and go home to the
 > full list. On a classifieds site I switch cities, and each city lists only
 > its own listings. On a professional network I also search job openings,
-> open one, and open a person's profile or a job by its own address. A run
+> open one, and open a person's profile or a job by its own address. Outside
+> the classifieds, `/search?q=` searches and an X post opens at
+> `/{handle}/status/{id}`; before sign-in an address shows the sign-in page. A run
 > can make a site read-only: then I can still sign in, search, open results
 > and read messages, every other action is refused, and the practice task is
 > a search.
@@ -69,7 +85,8 @@ pure def sometimesSelected(s: Session): bool = s.selected != ""
 ### An address opens what it names unless it is already open
 
 Opening `/in/{handle}/` opens that person's profile, `/jobs/view/{job}/` that
-job and `/jobs/` the job openings for the current search, as the matching
+job, `/jobs/` the job openings for the current search, `/search?q=` the results
+for `q` and an X post's `/{handle}/status/{id}` that post, as the matching
 navigation would. An address already on screen changes nothing, so reloading
 it keeps an open review. A job stays on screen while it is reviewed and
 after its receipt.
@@ -79,6 +96,7 @@ pure val jobViews = Set("item", "review", "receipt")
 pure def shows(s: Session, refId: str, view: str): bool =
   s.phase == Active and s.selected == refId and (if (view == "item") jobViews.contains(s.view) else s.view == view)
 pure def showsList(s: Session): bool = s.phase == Active and s.view == "home"
+pure def showsSearch(s: Session, q: str): bool = showsList(s) and s.query == q
 ```
 
 ### A read-only site offers only browsing actions

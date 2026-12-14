@@ -77,6 +77,7 @@ const paths = {
   queue:"M4 4h16M4 10h16M4 16h8m3-2 6 4-6 4Z",
   settings:ring(3) + "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1",
   unread:"M21 11v8H3V5h10M3 6l9 7 3-2.3M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  link:"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   help:ring(9) + "M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.01"
 }
 export type IconName = keyof typeof paths

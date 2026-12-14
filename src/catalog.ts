@@ -9,7 +9,7 @@ export const surfaces: Record<string,Surface> = JSON.parse(readFileSync(new URL(
 export type Item = { id: string, title: string, author: string, body: string, cents: number, city?: string, category?: string }
 export type Site = {
   id: string, title: string, category: string, heading: string, prompt: string,
-  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, readOnly?: true, jobs?: Item[]
+  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, hosts: string[], readOnly?: true, jobs?: Item[]
 }
 
 export const headlines: Record<string,string> = { "Maya Chen":"Design lead at Lantern Labs", "Sam Rivera":"Product engineer", "Alex Morgan":"Community builder", "Riley Park":"Product designer" }
@@ -28,6 +28,16 @@ const mail = [
   ...inbox, row("m4", "Your order is ready", "Harbor Market", "Pickup is available at the front desk until 5 pm."),
   row("m5", "Quarterly planning", "Lantern Labs", "Please share your priorities for next quarter.")
 ]
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+const hostnames: Record<string,string> = {
+  craigslist:"craigslist.org www.craigslist.org sfbay.craigslist.org", linkedin:"linkedin.com www.linkedin.com",
+  x:"x.com www.x.com twitter.com www.twitter.com mobile.x.com", tiktok:"tiktok.com www.tiktok.com",
+  instagram:"instagram.com www.instagram.com", facebook:"facebook.com www.facebook.com m.facebook.com",
+  chase:"chase.com www.chase.com secure.chase.com", youtube:"youtube.com www.youtube.com m.youtube.com",
+  spotify:"open.spotify.com", instacart:"instacart.com www.instacart.com", uber:"uber.com www.uber.com m.uber.com",
+  taskrabbit:"taskrabbit.com www.taskrabbit.com", wikipedia:"wikipedia.org www.wikipedia.org en.wikipedia.org",
+  google:"google.com www.google.com", cloudflare:"dash.cloudflare.com", gmail:"mail.google.com", gcal:"calendar.google.com"
+}
 const messaging = "messages readMessage reply compose writeMessage"
 const social = `${messaging} profile follow unfollow post comment like unlike save unsave`
 const media = "play pause"
@@ -37,7 +47,7 @@ function site(id: string, title: string, category: string, heading: string, prom
     id, title, category, heading, prompt, items,
     search: {label:surfaces[id]?.attrs["aria-label"] ?? "Search",field:surfaces[id]?.attrs.name ?? "q"},
     messages: extra.includes("messages") ? messages : [],
-    path: `/sites/${id}/`, apiPath: `/api/${id}`,
+    path: `/sites/${id}/`, apiPath: `/api/${id}`, hosts: hostnames[id]?.split(" ") ?? [],
     actions: ["signIn", "verify", "signOut", "reset", "search", "selectItem", ...extra.split(" ")]
   }
 }
@@ -181,6 +191,6 @@ export function scopedSite(site: Site, readOnlySites?: ReadonlySet<string>): Sit
 }
 
 export function catalog(available: Site[]) {
-  return { version: 1, sites: available.map(({ id, title, category, path, apiPath, actions, search, readOnly }) =>
-    ({ id, title, category, path, apiPath, actions, search, readOnly })) }
+  return { version: 1, sites: available.map(({ id, title, category, path, apiPath, hosts, actions, search, readOnly }) =>
+    ({ id, title, category, path, apiPath, hosts, actions, search, readOnly })) }
 }

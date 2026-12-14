@@ -5,6 +5,14 @@ import { dataServices } from "./data/index.ts"
 import { markerNotes } from "./data/markers.ts"
 import { platformServices } from "./platform/serve.mjs"
 import { socialExamples } from "./gtm/api/social-fixtures.ts"
+import { telnyxPublicKey } from "./services/telnyx.ts"
+import { blooioSigningSecret } from "./services/blooio.ts"
+import { verifyTestCode } from "./services/twilio.ts"
+import { resendSigningSecret } from "./services/resend.ts"
+import { sendgridPublicKey } from "./services/sendgrid.ts"
+import { graphClients, graphTenantId } from "./services/microsoft-graph.ts"
+import { autoconfigServers } from "./services/mail-autoconfig.ts"
+import { DISCORD_VERIFY_KEY } from "./services/discord.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
@@ -18,6 +26,27 @@ const catalog = [
   ["openai", "llm", "OPENAI_BASE_URL", ["openai",shared]],
   ["cerebras", "llm", "CEREBRAS_BASE_URL", ["cerebras",shared]]
 ]
+const messaging = [
+  ["twilio","http","TWILIO_BASE_URL",4370,[],["Point twilio-node at TWILIO_BASE_URL by setting client.api.baseUrl, client.lookups.baseUrl and client.verify.baseUrl.",
+    "Form-encoded /2010-04-01/Accounts/{AccountSid}/Messages.json, Calls.json and IncomingPhoneNumbers.json, Lookup GET /v2/PhoneNumbers/{number}?Fields=line_type_intelligence, and Verify /v2/Services, /v2/Services/{sid}/Verifications and VerificationCheck.",
+    "The account owns +12065550100 and +12065550101. Each GET of a message moves it queued, sent, delivered; each GET of a call moves it queued, ringing, in-progress, which fetches TwiML from Url.",
+    "POST /__control/advance {Sid, Status?, Digits?} forces a status or answers a <Gather>; POST /__control/inbound {From, To, Body} posts a signed inbound SMS to the number's SmsUrl and queues its <Message> replies.",
+    "StatusCallback, Url and SmsUrl must be loopback URLs; requests carry X-Twilio-Signature (HMAC-SHA1 of the URL and sorted parameters, keyed by the auth token).",
+    "Verify test code " + verifyTestCode(6) + " (the first CodeLength digits of 1234567890)."]],
+  ["telnyx","voice","TELNYX_API_ORIGIN",4371,[],["Call Control v2 at TELNYX_BASE_URL, which the telnyx SDK reads: POST /calls, GET /calls/{call_control_id} and POST /calls/{call_control_id}/actions/answer, hangup, speak, gather_using_speak, playback_start or transfer.",
+    "Use connection_id 2000000000000000001 or POST /call_control_applications; set webhook_event_url (or webhook_url on dial) to a loopback URL.",
+    "Webhooks carry telnyx-signature-ed25519 over {telnyx-timestamp}|{body}; verify with public key " + telnyxPublicKey + ".",
+    "POST /__control/inbound {from, to, connection_id?} rings an incoming call; POST /__control/advance {call_control_id, event: answered, hangup or gather, digits?} acts for the far end."]],
+  ["blooio","http","BLOOIO_API_ORIGIN",4372,[shared],["Messaging v4 at BLOOIO_BASE_URL: POST /messages (Idempotency-Key), GET /chats, GET /chats/{chat_id}/messages, POST /chats/{chat_id}/messages, GET /chats/{chat_id}/messages/{message_id}/status and /webhooks.",
+    "The channel is +12065550142. Each status GET moves an outbound message queued, sent, delivered; POST /__control/advance {message_id, status?} and POST /__control/inbound {from, text} drive the rest.",
+    "Webhooks go only to loopback URLs with X-Blooio-Signature t={unix},v1={hex HMAC-SHA256 of t.body}; the signing_secret is " + blooioSigningSecret + "."]]
+]
+const payments = [
+  ["stripe","STRIPE_BASE_URL",4380,"Stripe API under /v1 with form-encoded bodies, Stripe-Version, Idempotency-Key, expand[] and starting_after pagination: customers, products, prices, Checkout Sessions with a hosted page at the session url, Billing Portal sessions, subscriptions, invoices, payment intents, refunds, balance, Connect accounts, account links and transfers, webhook endpoints and events. stripe-node takes {host:\"127.0.0.1\",port,protocol:\"http\"}; other SDKs take STRIPE_API_BASE as api_base. Test cards pm_card_visa, pm_card_mastercard and pm_card_amex succeed; pm_card_chargeDeclined, pm_card_chargeDeclinedInsufficientFunds and pm_card_chargeDeclinedExpiredCard decline. Redirect and webhook URLs must be loopback; events are signed with the whsec_ secret returned by POST /v1/webhook_endpoints. Documented Stripe parameters the emulator does not model (for example shipping_address_collection or discounts) are accepted and ignored; names Stripe does not define return parameter_unknown. POST /__control/advance with subscription=sub_ID bills the next period or ends a subscription whose cancel_at has passed."],
+  ["plaid","PLAID_BASE_URL",4381,"Plaid sandbox: POST /link/token/create, /sandbox/public_token/create (institutions ins_109508 to ins_109512), /item/public_token/exchange, /item/get, /item/remove, /accounts/get, /auth/get, /identity/get, /transactions/sync and /sandbox/transactions/create. Set the client basePath to PLAID_BASE_URL and send client_id and secret in the JSON body or as PLAID-CLIENT-ID and PLAID-SECRET headers."],
+  ["checkbook","CHECKBOOK_BASE_URL",4382,"Checkbook digital checks: POST /v3/check/digital, GET /v3/check (page, per_page, status), GET and DELETE /v3/check/{id} with Authorization: KEY:SECRET. POST /__control/checks/{id} with status IN_PROCESS, PAID, EXPIRED, FAILED or REFUNDED moves a check on."],
+  ["tremendous","TREMENDOUS_BASE_URL",4383,"Tremendous rewards: GET /api/v2/products, GET /api/v2/funding_sources, POST and GET /api/v2/orders (reward or rewards; a repeated external_id returns the first order with 201), GET /api/v2/rewards/{id}, POST and GET /api/v2/webhooks with a loopback url, and POST /api/v2/webhooks/{id}/simulate. Webhooks carry Tremendous-Webhook-Signature: sha256=HMAC-SHA256 of the body keyed by the webhook private_key."]
+]
 const gtm = [
   ["marketing","MARKETING_BASE_URL",47833],["apollo","APOLLO_BASE_URL",47834],
   ["social","SOCIAL_BASE_URL",47835],["boards","BOARDS_BASE_URL",47836],
@@ -28,6 +57,14 @@ const gtm = [
 const files = name => readdirSync(resolve(root,"emulators",name),{recursive:true,withFileTypes:true})
   .filter(entry => entry.isFile())
   .map(entry => relative(root, resolve(entry.parentPath,entry.name)).split(sep).join("/")).sort()
+const mail = [
+  ["resend","RESEND_BASE_URL",4350,["resend","mail",shared],"POST /emails (Idempotency-Key), POST /emails/batch (x-batch-validation strict or permissive), GET /emails/{id}, /domains (list, create, get, POST /domains/{id}/verify) and /webhooks (create, list, get, delete; loopback endpoints only). The from domain must be verified: example.com is seeded and resend.dev is always allowed. Recipients delivered@, bounced@, complained@ and suppressed@resend.dev drive email.* webhooks signed with svix-id, svix-timestamp and svix-signature using signing secret " + resendSigningSecret + ". GET /__control/messages lists sent emails; POST /__control/events {id,event} emits another email.* event."],
+  ["sendgrid","SENDGRID_BASE_URL",4351,["sendgrid","mail"],"POST /v3/mail/send answers 202 with X-Message-Id (personalizations, content, categories, custom_args, mail_settings.sandbox_mode, dynamic template_id with dynamic_template_data). POST /v3/templates, GET /v3/templates/{id} and POST /v3/templates/{id}/versions. Event Webhook through GET|PATCH /v3/user/webhooks/event/settings (loopback url) and /v3/user/webhooks/event/settings/signed, signed with ECDSA P-256 public key " + sendgridPublicKey + ". Recipients named bounce@ bounce and are suppressed (later sends are dropped); spamreport@ also report spam. GET /__control/messages; POST /__control/events {id,event}. Set the client baseUrl to SENDGRID_BASE_URL."],
+  ["postmark","POSTMARK_BASE_URL",4352,["postmark","mail"],"POST /email, /email/batch, /email/withTemplate and /email/batchWithTemplates; /templates (create, list, get by id or alias); /webhooks (create, list, get, edit, delete; loopback Url with HttpAuth and HttpHeaders). Errors carry ErrorCode and Message. Delivery webhooks follow each send; hardbounce@, softbounce@ and bademailaddress@bounce-testing.postmarkapp.com bounce, and a hard bounce makes the recipient inactive (ErrorCode 406). POSTMARK_API_TEST validates without sending. GET /__control/messages; POST /__control/events {id,event} with Open, Click or SpamComplaint."],
+  ["agentmail","AGENTMAIL_BASE_URL",4353,["agentmail","mail"],"AgentMail v0: POST|GET /v0/inboxes, GET|DELETE /v0/inboxes/{inbox_id}, POST .../messages/send, GET .../messages, GET|PATCH .../messages/{message_id}, POST .../messages/{message_id}/reply, GET .../threads and .../threads/{thread_id} with limit and page_token. Mail between inboxes in one namespace arrives with labels received and unread. GET /__control/messages; POST /__control/messages {inbox_id,from,subject,text|html} delivers an outside message. Pass AGENTMAIL_BASE_URL as the SDK baseUrl."],
+  ["microsoft-graph","MICROSOFT_GRAPH_BASE_URL",4354,["microsoft-graph","mail"],"Local tenant " + graphTenantId + " (or common, organizations): /{tenant}/oauth2/v2.0/authorize (consent page, loopback redirect_uri, PKCE S256 or plain, response_mode query, fragment or form_post), POST /{tenant}/oauth2/v2.0/token (authorization_code, refresh_token with offline_access), /{tenant}/v2.0/.well-known/openid-configuration and /{tenant}/discovery/v2.0/keys. Public client " + graphClients.public + "; confidential client " + graphClients.confidential + ". Graph v1.0 for Avery Quinn: GET /me, GET /me/messages ($top, $skip, $select, $count, $orderby, $filter with eq, ne, gt, ge, lt, le, contains, startswith, endswith joined by and), GET|PATCH|DELETE /me/messages/{id}, POST /me/sendMail, /me/mailFolders[/{id}[/messages]], GET|POST /me/events and GET|DELETE /me/events/{id}. POST /__control/messages {from,subject,text|html} delivers to the inbox. The token endpoint accepts MSAL's form body (client_info=1 returns client_info, return-client-request-id echoes client-request-id), but MSAL itself refuses an http authority (authority_uri_insecure), so drive MICROSOFT_AUTHORITY_URL with a generic OAuth 2.0 client or raw requests. @microsoft/microsoft-graph-client attaches tokens only to https hosts, so give it a custom auth middleware or set the Authorization header yourself."],
+  ["mail-autoconfig","MAIL_AUTOCONFIG_BASE_URL",4355,["mail-autoconfig","mail"],"Thunderbird autoconfig: GET /.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=, /mail/config-v1.1.xml?emailaddress= and ISPDB /v1.1/{domain} for reserved example domains (example.com, example.net, example.org, *.example, *.test). Describes IMAP " + autoconfigServers.host + ":" + autoconfigServers.imap + " and SMTP " + autoconfigServers.host + ":" + autoconfigServers.smtp + " (plain, password-cleartext); those servers are not provided."]
+]
 const fixtureServer = "emulators/data/fixture-server.ts"
 const gtmFiles = [fixtureServer,...files("gtm")]
 const platformFiles = files("platform")
@@ -70,6 +107,26 @@ const entries = [{
 ].map(([service,kind,baseUrlEnv,port,module,notes]) => ({
   service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[module,shared].map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...messaging.map(([service,kind,baseUrlEnv,port,modules,notes]) => ({
+  service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"webhooks",...modules].map(id => "emulators/services/" + id + ".ts")],
+  notes:[...notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...mail.map(([service,baseUrlEnv,port,modules,notes]) => ({
+  service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...modules.map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...payments.map(([service,baseUrlEnv,port,notes]) => ({
+  service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"callbacks",...(service === "stripe" ? [shared] : [])].map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...[
+  ["discord","DISCORD_BASE_URL",4390,"Discord REST v10 under /api/v10 (point discord.js rest.api at DISCORD_API_URL): users/@me, users, guilds, channels, members, messages with embeds, components and multipart files, DMs, reactions, application commands, interaction callbacks and followup webhooks, with X-RateLimit-* headers for 50 requests per second per route. GET /api/v10/gateway/bot returns the Gateway WebSocket: HELLO, IDENTIFY to READY and GUILD_CREATE, heartbeats, RESUME and MESSAGE_CREATE dispatches. POST /__control/message injects a user message; POST /__control/interaction injects a slash command or component click, sent over the Gateway or, once PATCH /api/v10/applications/@me sets a loopback interactions_endpoint_url that answers the signed PING, posted with X-Signature-Ed25519 from the seed SHA-256(sim-discord-interactions-signing-key), verify_key " + DISCORD_VERIFY_KEY + ". POST /__control/clock advances the 3 second callback and 15 minute token windows."],
+  ["telegram","TELEGRAM_API_URL",4391,"Bot API at /bot<token>/<method> (telegraf apiRoot, or python-telegram-bot base_url TELEGRAM_BOT_API_URL): getMe, getChat, sendMessage with HTML, MarkdownV2 or Markdown, editMessageText, deleteMessage, sendPhoto and sendDocument (multipart, file_id, or an URL that is recorded without downloading), getFile with /file/bot<token>/<file_path>, getUpdates (timeout treated as 0), setWebhook, deleteWebhook, getWebhookInfo and answerCallbackQuery. POST /__control/message and /__control/callback_query inject updates; a loopback webhook receives them with X-Telegram-Bot-Api-Secret-Token and POST /__control/deliver retries pending ones. POST /__control/clock advances time."],
+  ["reddit","REDDIT_OAUTH_URL",4392,"OAuth2 at POST /api/v1/access_token: Basic sim-reddit-script-id:sim-reddit-script-secret with the password or client_credentials grant, or sim-reddit-installed-id with an empty secret and the installed_client grant; PRAW oauth_url and reddit_url both point here. Bearer tokens it issues reach /api/v1/me, /api/submit, /api/comment, /api/compose, /api/read_message, /message/inbox, unread and sent, /r/{sub}/new, hot and about (.json optional) and /api/info. Send a descriptive User-Agent. POST /__control/message and /__control/comment add inbound mail and replies; POST /__control/clock advances time."]
+].map(([service,baseUrlEnv,port,notes]) => ({
+  service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,shared].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",

@@ -15,6 +15,22 @@ import { createAnthropicEmulator } from "./services/anthropic.ts"
 import { createUberHealthEmulator } from "./services/uber-health.ts"
 import { createOpenFdaEmulator, createRxNavEmulator } from "./services/drugs.ts"
 import { createVectorTileEmulator } from "./services/vector-tiles.ts"
+import { createTwilioEmulator } from "./services/twilio.ts"
+import { createTelnyxEmulator } from "./services/telnyx.ts"
+import { createBlooioEmulator } from "./services/blooio.ts"
+import { createResendEmulator } from "./services/resend.ts"
+import { createSendGridEmulator } from "./services/sendgrid.ts"
+import { createPostmarkEmulator } from "./services/postmark.ts"
+import { createAgentMailEmulator } from "./services/agentmail.ts"
+import { createMicrosoftGraphEmulator } from "./services/microsoft-graph.ts"
+import { createMailAutoconfigEmulator } from "./services/mail-autoconfig.ts"
+import { createStripeEmulator } from "./services/stripe.ts"
+import { createPlaidEmulator } from "./services/plaid.ts"
+import { createCheckbookEmulator } from "./services/checkbook.ts"
+import { createTremendousEmulator } from "./services/tremendous.ts"
+import { createDiscordEmulator } from "./services/discord.ts"
+import { createTelegramEmulator } from "./services/telegram.ts"
+import { createRedditEmulator } from "./services/reddit.ts"
 
 export const providers = {
   ...dataProviders,
@@ -34,7 +50,23 @@ export const providers = {
   "uber-health": createUberHealthEmulator,
   rxnav: createRxNavEmulator,
   openfda: createOpenFdaEmulator,
-  openfreemap: createVectorTileEmulator
+  openfreemap: createVectorTileEmulator,
+  twilio: createTwilioEmulator,
+  telnyx: createTelnyxEmulator,
+  blooio: createBlooioEmulator,
+  resend: createResendEmulator,
+  sendgrid: createSendGridEmulator,
+  postmark: createPostmarkEmulator,
+  agentmail: createAgentMailEmulator,
+  "microsoft-graph": createMicrosoftGraphEmulator,
+  "mail-autoconfig": createMailAutoconfigEmulator,
+  stripe: createStripeEmulator,
+  plaid: createPlaidEmulator,
+  checkbook: createCheckbookEmulator,
+  tremendous: createTremendousEmulator,
+  discord: createDiscordEmulator,
+  telegram: createTelegramEmulator,
+  reddit: createRedditEmulator
 }
 
 export async function startProvider(id: string, port = 0) {
