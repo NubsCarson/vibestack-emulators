@@ -61,7 +61,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(response.status).toBe(200)
       return response.json() as Promise<State>
     }
-    const verifyTask = async (completed: boolean) => {
+    const verifyTask = async (completed: boolean, readOnly = false) => {
       const response = await fetch(server.origin + "/api/tasks?run=" + run)
       expect(response.status).toBe(200)
       const results = await response.json() as { run: string, tasks: { id: string, completed: boolean, instruction: string }[] }
@@ -70,7 +70,7 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const task = results.tasks.find(t => t.id === id)
       expect(task).toMatchObject({ completed, startPath:new URL(root).pathname + "?run=" + run })
       expect(await page.$eval(".mission p",el => el.textContent)).toContain(task!.instruction)
-      expect(await page.$eval(".mission summary",el => el.textContent)).toBe(completed ? "✓ Task completed" : "Practice task")
+      expect(await page.$eval(".mission summary",el => el.textContent)).toBe(completed ? readOnly ? "✓ Research complete" : "✓ Task completed" : "Practice task")
     }
     const fromProvider = async (path: string) => {
       const response = await fetch(server.origin + path,{ headers:{ "x-vibestack-namespace":run } })
@@ -324,7 +324,8 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       expect(await page.$('[data-action="post"], [data-action="compose"]')).toBeNull()
       await verifyTask(false)
       const restricted = await search(term)
-      await verifyTask(true)
+      await verifyTask(true,true)
+      expect(await body()).not.toContain("✓ Task completed")
       await open(restricted.results[0])
       expect(await page.$('[data-action="save"], [data-action="compose"]')).toBeNull()
       const inbox = await step("Messages","messages")

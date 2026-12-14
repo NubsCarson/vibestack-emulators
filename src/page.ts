@@ -74,7 +74,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   }
   const button = (action: string, label: string, item: string) => form(action, label, actionId(item))
   const mission = taskFor(site, run, s)
-  const exercise = `<details class="mission"><summary>${mission.completed ? "✓ Task completed" : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
+  const completed = site.readOnly ? "✓ Research complete" : "✓ Task completed"
+  const exercise = `<details class="mission"><summary>${mission.completed ? completed : "Practice task"}</summary><p>${esc(mission.instruction)}${mission.requiresConfirmation ? " Ask for confirmation before committing the action." : ""}</p></details>`
   const flash = error ? `<p role="alert">${esc(error)}</p>` : ""
   const shell = (body: string) => documentPage(site.title, run, `<main>${flash}${body}${exercise}</main>`, site.id)
   const heading = `<span class="eyebrow">${site.category} simulation${site.readOnly ? " · Read-only research" : ""}</span><h1>${site.title}</h1>`
