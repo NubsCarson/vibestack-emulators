@@ -2,7 +2,7 @@ import { computeContractHash } from "vibestack/emulate"
 import { readFileSync, writeFileSync, readdirSync } from "node:fs"
 import { resolve, relative, sep } from "node:path"
 import { dataServices } from "./data/index.ts"
-import { markerNotes } from "./data/markers.ts"
+import { klingKeys, markerNotes } from "./data/markers.ts"
 import { platformServices } from "./platform/serve.mjs"
 import { socialExamples } from "./gtm/api/social-fixtures.ts"
 import { telnyxPublicKey } from "./services/telnyx.ts"
@@ -18,13 +18,13 @@ import { CLOUDFLARE_ACCOUNT_ID } from "./services/cloudflare.ts"
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
 const catalog = [
-  ["google", "http", "GOOGLE_API_BASE_URL", ["google","google-mime","calendar","seed-data",shared]],
+  ["google", "http", "GOOGLE_API_BASE_URL", ["google","google-mime","calendar","google-workspace","seed-data",shared]],
   ["grocery", "http", "GROCERY_API_URL", ["grocery","seed-data",shared]],
   ["rides", "http", "RIDES_API_URL", [shared]],
   ["google-places", "maps", "GOOGLE_PLACES_BASE_URL", ["google-places"]],
   ["cloudflare-ai", "llm", "CLOUDFLARE_AI_BASE_URL", ["cloudflare-ai",shared], ["emulators/data/decision/index.ts"]],
   ["cartesia", "voice", "CARTESIA_BASE_URL", ["cartesia",shared,"data/markers"]],
-  ["openai", "llm", "OPENAI_BASE_URL", ["openai",shared]],
+  ["openai", "llm", "OPENAI_BASE_URL", ["openai","openai-media","media","cartesia",shared]],
   ["cerebras", "llm", "CEREBRAS_BASE_URL", ["cerebras",shared]]
 ]
 const messaging = [
@@ -59,12 +59,27 @@ const infra = [
   ["daily","DAILY_BASE_URL",["daily"],"Daily REST at DAILY_API_URL (origin + /v1): rooms create, list, get, update and delete, and meeting tokens create and validate (HS256 tokens signed with the API key), with Daily error bodies."],
   ["google-dns","GOOGLE_DNS_BASE_URL",["google-dns"],"Google Public DNS JSON API: GET /resolve?name=&type= (A, AAAA, CNAME, MX, NS, SOA, SRV, TXT, ANY) from the fixture zone example.test, following CNAMEs; other names are NXDOMAIN (Status 3). POST /__control/records with name, type, data and ttl adds records to the run namespace."]
 ]
+const catalogNotes = {
+  google:"Synthetic API fixtures only. Gmail, Calendar, Drive v3 (/drive/v3/files with q, fields, orderBy and pageToken; /upload/drive/v3/files with uploadType media, multipart or resumable; alt=media; permissions), People v1 (people:searchContacts, people/me/connections, otherContacts:search) and Meet v2 (spaces, conferenceRecords; POST /__control/meet/conference {space} starts or ends a conference). Bearer ya29.emu-default-token carries the drive, contacts and meet scopes; issued tokens need the matching https://www.googleapis.com/auth/ scope.",
+  openai:"Synthetic API fixtures only. Chat, responses, embeddings, POST /v1/images/generations and /v1/images/edits (url or b64_json; png, jpeg or webp), POST /v1/audio/speech (mp3, opus, aac, flac, wav or pcm; stream_format sse) and POST /v1/audio/transcriptions and /v1/audio/translations (json, text, srt, verbose_json or vtt). Audio from /v1/audio/speech transcribes back to its input."
+}
 const gtm = [
   ["marketing","MARKETING_BASE_URL",47833],["apollo","APOLLO_BASE_URL",47834],
   ["social","SOCIAL_BASE_URL",47835],["boards","BOARDS_BASE_URL",47836],
   ["community","COMMUNITY_BASE_URL",47837],["mail","MAIL_BASE_URL",47838],
   ["page-reels","PAGE_REELS_BASE_URL",47839],["professional","PROFESSIONAL_BASE_URL",47840],
   ["threads","THREADS_BASE_URL",47841],["pinterest","PINS_BASE_URL",47842]
+]
+const commerce = [
+  ["dub","DUB_BASE_URL",4410,"dub","Dub links API (new Dub({ token, serverURL })): POST/GET /links, PATCH/DELETE /links/{linkId|ext_id}, GET /links/info and /links/count, PUT /links/upsert, POST /links/bulk, GET /analytics (event, groupBy, interval, start, end, linkId), POST /track/lead and /track/sale. GET {origin}/{domain}/{key} redirects, records a click and appends dub_id when trackConversion is set. Register loopback webhooks with POST /__control/webhooks {url, events}; payloads carry Dub-Signature, the HMAC-SHA256 hex of the raw body with whsec_sim_dub_signing_secret."],
+  ["printful","PRINTFUL_BASE_URL",4411,"printful","Printful v1 (base https://api.printful.com): GET /store/products and /store/products/{id|@external_id}, POST /orders (?confirm=true), GET /orders, GET/DELETE /orders/{id|@external_id}, POST /orders/{id}/confirm, POST /shipping/rates, GET/POST/DELETE /webhooks with loopback URLs (unsigned, as in v1). POST /__control/orders/{id}/ship fulfils a confirmed order and sends package_shipped and order_updated."],
+  ["lob","LOB_BASE_URL",4412,"lob","Lob (SDK basePath LOB_API_URL): POST/GET /v1/addresses, POST /v1/us_verifications with the documented test primary_line values, POST/GET /v1/postcards and /v1/letters (Idempotency-Key), GET/DELETE /v1/postcards|letters/{id}. Basic auth with the API key as username. Register loopback webhooks with POST /__control/webhooks {url, events}; POST /__control/{id}/advance adds the next USPS tracking event. Events carry Lob-Signature, the HMAC-SHA256 hex of `${Lob-Signature-Timestamp}.${raw body}` (timestamp in Unix milliseconds) with sim-lob-webhook-secret."],
+  ["4over","FOUROVER_BASE_URL",4413,"fourover","4over (base https://api.4over.com): GET /printproducts/categories, /printproducts/categories/{uuid}/products, /printproducts/products, /printproducts/products/{uuid}, /baseprices and /optiongroups (max, offset), POST /orders and GET /orders/{job_id}/status. GET and DELETE sign with ?apikey=&signature=, POST with Authorization: API {public}:{signature}; signature is HMAC-SHA256 of the HTTP method keyed by SHA-256 hex of the private key. POST /__control/jobs/{job_id}/advance moves a job through production."],
+  ["meta-ads","META_GRAPH_BASE_URL",4414,"meta-ads","Meta Marketing API on the Graph path (/v{version}/...): GET/POST /act_100000000000001/campaigns, adsets, ads and adcreatives, GET/POST/DELETE /{id}, GET insights on the account or an object (fields, date_preset, time_range, time_increment, level), and the Conversions API POST /200000000000001/events with event_id deduplication. No spend leaves the emulator; insights are deterministic per ad and day."],
+  ["google-ads","GOOGLE_ADS_BASE_URL",4415,"google-ads","Google Ads REST (/v{N}/customers/1234567890/...): googleAds:searchStream and googleAds:search with a GAQL subset (customer, campaign, campaign_budget, conversion_action, metrics, segments.date with DURING or BETWEEN), campaigns:mutate and campaignBudgets:mutate (partialFailure, validateOnly), :uploadClickConversions, GET customers:listAccessibleCustomers. Send developer-token and an OAuth bearer token."],
+  ["tiktok-ads","TIKTOK_BUSINESS_BASE_URL",4416,"tiktok-ads","TikTok Marketing API (TIKTOK_BUSINESS_API_URL): POST /open_api/v1.3/campaign/create/, GET /campaign/get/, POST /campaign/status/update/, GET /report/integrated/get/ (BASIC, campaign or advertiser level) and the Events API POST /event/track/ with event_id deduplication. Advertiser 7000000000000000001, pixel CSIMPIXEL00000000001; errors return HTTP 200 with a non-zero code."],
+  ["reddit-ads","REDDIT_ADS_BASE_URL",4417,"reddit-ads","Reddit Ads API v3 (REDDIT_ADS_API_URL): GET/POST /api/v3/ad_accounts/a2_fictional01/campaigns, GET/PATCH /api/v3/campaigns/{id} and the Conversions API POST /api/v3/pixels/a2_fictionalpx1/conversion_events with metadata.conversion_id deduplication."],
+  ["x-ads","X_ADS_BASE_URL",4418,"x-ads","X Ads API v12 (X_ADS_API_URL) with OAuth 1.0a HMAC-SHA1 signatures: GET /12/accounts, /12/accounts/18ce55fict, funding_instruments, GET/POST /campaigns and /line_items, GET/PUT/DELETE /campaigns|line_items/{id}, and POST /12/measurement/conversions/simpx1 with conversion_id deduplication."]
 ]
 const files = name => readdirSync(resolve(root,"emulators",name),{recursive:true,withFileTypes:true})
   .filter(entry => entry.isFile())
@@ -95,7 +110,7 @@ const entries = [{
     ...modules.map(id => "emulators/" + (id.includes("/") ? id : "services/" + id) + ".ts"),...extra],
   notes:[service === "google-places"
     ? "POST /v1/places:searchText, POST /v1/places:searchNearby and GET /v1/places/{id} with an X-Goog-FieldMask. Synthetic places only."
-    : "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
+    : [catalogNotes[service] ?? "Synthetic API fixtures only.","Supply a local namespace via x-vibestack-namespace."].join(" "),
     ...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"jev",kind:"llm",baseUrlEnv:"TYPESAFE_BASE_URL",port:4328,healthPath:"/__control/state",
@@ -145,6 +160,13 @@ const entries = [{
   startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[...modules,"infra"].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...[
+  ["elevenlabs","voice","ELEVENLABS_BASE_URL",4420,"Pass the origin as the ElevenLabs SDK baseUrl (ELEVENLABS_BASE_URL). POST /v1/text-to-speech/{voice_id} plus /stream, /with-timestamps and /stream/with-timestamps with ?output_format=mp3_44100_128, pcm_24000, ulaw_8000, opus_48000_64 or wav_24000 return valid generated audio; GET /v1/voices, /v2/voices, /v1/voices/{voice_id}, /v1/models and /v1/user/subscription. Requests must use a loopback Host and no foreign Origin."],
+  ["video","http","VIDEO_GENERATION_BASE_URL",4421,"Async video jobs for Runway (RUNWAYML_BASE_URL; POST /v1/image_to_video, GET or DELETE /v1/tasks/{id}, X-Runway-Version: 2024-11-06), Kling (KLING_BASE_URL; /v1/videos/text2video and /v1/videos/image2video with an HS256 JWT signed by access key " + klingKeys.accessKey + " and secret key " + klingKeys.secretKey + "), HeyGen (HEYGEN_BASE_URL; POST /v2/video/generate, GET /v1/video_status.get, /v1/webhook/endpoint.add signs avatar_video events with the returned secret in the Signature header) and Hedra (HEDRA_BASE_URL; assets, uploads, generations and generations/{id}/status). Each status poll advances queued, running, done; POST /__control/video {id,status} sets a job to queued, running, succeeded or failed. Callbacks and webhooks go only to loopback URLs, are sent after the response that causes them and are recorded with their reply status in /__control/state deliveries. Requests must use a loopback Host and no foreign Origin. Results are small valid MP4, PNG and MP3 files served under /media/."]
+].map(([service,kind,baseUrlEnv,port,notes]) => ({
+  service,kind,baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"media","cartesia"].map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts slack",files:[...providerFiles,fixtureServer,...files("data/slack")],
@@ -157,6 +179,10 @@ const entries = [{
   service,kind,baseUrlEnv,port:4334 + index,healthPath:"/__control/state",files:dataFiles,
   startCommand:"node emulators/providers.ts " + service,
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...commerce.map(([service,baseUrlEnv,port,module,notes]) => ({
+  service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...["commerce",module].map(id => "emulators/services/" + id + ".ts")],
+  notes:[notes,"Supply a local namespace via x-vibestack-namespace.",...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), ...gtm.map(([service,baseUrlEnv,port]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/health",files:gtmFiles,
   startCommand:"node emulators/gtm/service.ts " + service,

@@ -548,6 +548,15 @@ export function replayIdempotentRecord<T extends object>(
   return true;
 }
 
+export function localOrigin(req: ParsedRequest, res: ServerResponse): string | undefined {
+  const port = String(res.socket?.localPort ?? "");
+  const { host, origin } = req.headers;
+  const own = host === `127.0.0.1:${port}` || host === `localhost:${port}` ? `http://${host}` : undefined;
+  if (own && (origin === undefined || origin === own) && req.headers["sec-fetch-site"] !== "cross-site") return own;
+  sendJson(res, 403, { error: "Local requests only" });
+  return undefined;
+}
+
 export function requireBearerAuth(
   req: ParsedRequest,
   res: ServerResponse,

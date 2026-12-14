@@ -39,6 +39,17 @@ import { createApnsEmulator, createFcmEmulator } from "./services/push.ts"
 import { createLiveKitEmulator } from "./services/livekit.ts"
 import { createDailyEmulator } from "./services/daily.ts"
 import { createGoogleDnsEmulator } from "./services/google-dns.ts"
+import { createDubEmulator } from "./services/dub.ts"
+import { createPrintfulEmulator } from "./services/printful.ts"
+import { createLobEmulator } from "./services/lob.ts"
+import { createFourOverEmulator } from "./services/fourover.ts"
+import { createMetaAdsEmulator } from "./services/meta-ads.ts"
+import { createGoogleAdsEmulator } from "./services/google-ads.ts"
+import { createTikTokAdsEmulator } from "./services/tiktok-ads.ts"
+import { createRedditAdsEmulator } from "./services/reddit-ads.ts"
+import { createXAdsEmulator } from "./services/x-ads.ts"
+import { createElevenLabsEmulator } from "./services/elevenlabs.ts"
+import { createVideoEmulator } from "./services/video.ts"
 
 export const providers = {
   ...dataProviders,
@@ -83,7 +94,18 @@ export const providers = {
   fcm: createFcmEmulator,
   livekit: createLiveKitEmulator,
   daily: createDailyEmulator,
-  "google-dns": createGoogleDnsEmulator
+  "google-dns": createGoogleDnsEmulator,
+  dub: createDubEmulator,
+  printful: createPrintfulEmulator,
+  lob: createLobEmulator,
+  "4over": createFourOverEmulator,
+  "meta-ads": createMetaAdsEmulator,
+  "google-ads": createGoogleAdsEmulator,
+  "tiktok-ads": createTikTokAdsEmulator,
+  "reddit-ads": createRedditAdsEmulator,
+  "x-ads": createXAdsEmulator,
+  elevenlabs: createElevenLabsEmulator,
+  video: createVideoEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

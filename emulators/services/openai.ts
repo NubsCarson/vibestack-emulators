@@ -15,10 +15,12 @@ import {
   requireBearerAuth,
   sendChatCompletion,
 } from "./shared.ts";
+import { handleOpenAiMedia, serveOpenAiImageFile } from "./openai-media.ts";
 
 export interface OpenAiEmulatorState {
   requests: number;
   scriptedReplies: string[];
+  spoken: Record<string, string>;
 }
 
 export interface OpenAiEmulatorOptions extends EmulatorOptions {
@@ -58,10 +60,11 @@ export async function createOpenAiEmulator(
   }));
 
   return createFixtureServer<OpenAiEmulatorState>({
-    options,
-    createInitial: () => ({ requests: 0, scriptedReplies: [] }),
+    options: { maxBodyBytes: 26 * 1024 * 1024, ...options },
+    createInitial: () => ({ requests: 0, scriptedReplies: [], spoken: {} }),
     onControl: handleScriptControl,
     onRequest: async (req, res, ctx) => {
+      if (serveOpenAiImageFile(req, res)) return;
       if (requireBearerAuth(req, res, options.requireAuth, { error: { message: "Unauthorized", type: "invalid_request_error" } })) {
         return;
       }
@@ -124,6 +127,7 @@ export async function createOpenAiEmulator(
         });
         return;
       }
+      if (await handleOpenAiMedia(req, res, state)) return;
       sendJson(res, 404, { error: { message: `Unhandled OpenAI route: ${req.method} ${req.pathname}`, type: "not_found" } });
     },
   });
