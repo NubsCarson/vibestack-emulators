@@ -180,15 +180,6 @@ function mcpResponse(
 const googleQuery = /^\/(?:google\/places|venues\/google)\/v1\/places:(?:searchNearby|searchText)$/
 export const venueQuery = (path:string) => googleQuery.test(path) || path==="/mcp/yelp"
 
-export function isVenueMarker(method:string, path:string, name:string, value:string | string[]):boolean {
-  if (name === "x-goog-api-key" && (value === "sim-google-places-api-key" || value === "mock-twin-google-places-key")) {
-    return (method === "POST" && googleQuery.test(path)) ||
-      (method === "GET" && /^\/(?:google\/places|venues\/google)\/v1\/places\/[\w-]+$/.test(path))
-  }
-  if (name !== "authorization") return false
-  if (method === "GET" && /^\/venues\/yelp\/v3\/businesses\/[\w-]+$/.test(path)) return value === "Bearer sim-yelp-api-key"
-  return method === "POST" && path === "/mcp/yelp" && value === "Bearer sim-yelp-mcp-key"
-}
 
 export function venueRequest(verb:string, url:URL, body:Record<string,unknown>, req:IncomingHttpHeaders):Response | null {
   const path = url.pathname

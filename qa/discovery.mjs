@@ -206,6 +206,23 @@ async function venues(api,request,origin) {
   assert.deepEqual(await api(business.url,{headers:fusion}),hours)
   assert.deepEqual((await api(yelp+"search?categories=coffee",{headers:fusion})).businesses[0].name,business.name)
   assert.deepEqual((await api(path,marked(query,mcp))).result,data)
+  const meetupQuery = post({query:"{ eventSearch { count } }",variables:{filter:{city:"sf",query:"coffee"},first:1}})
+  for (const [target,options,token] of [
+    ["/events/meetup/gql-ext",meetupQuery,"sim-meetup-token"],
+    ["/discovery/meetup?city=nyc",{},"sim-meetup-token"],
+    ["/events/eventbrite/v3/organizations/all/events/",{},"sim-eventbrite-token"],
+    ["/jobs/indeed/v1/search?q=engineer",{},"sim-indeed-token"],
+    ["/exchange/taskrabbit/v1/taskers?skill=assembly",{},"sim-taskrabbit-token"],
+    ["/exchange/upwork/v1/jobs?city=nyc",{},"sim-upwork-token"]
+  ]) {
+    assert.deepEqual(await api(target,marked(options,{authorization:"Bearer "+token})),await api(target,options))
+    assert.deepEqual(await api(target,marked(options,{authorization:"Bearer "+token+"-invalid"}),400),
+      {error:"Use synthetic fixtures without credentials"})
+  }
+  const adzuna = "/jobs/adzuna/v1/api/jobs/us/search/1?what=react"
+  assert.deepEqual(await api(adzuna+"&app_id=sim-adzuna-app-id&app_key=sim-adzuna-app-key"),await api(adzuna))
+  for (const query of ["&app_id=live-id&app_key=sim-adzuna-app-key","&app_id=sim-adzuna-app-id&app_id=sim-adzuna-app-id"])
+    assert.deepEqual(await api(adzuna+query,{},400),{error:"Use synthetic fixtures without credentials"})
   for (const [target,options] of [
     [places+"/"+id, {headers:{"x-goog-api-key":"sim-google-places-api-key-invalid"}}],
     [places+":searchText", marked(post({}),{"x-goog-api-key":"invalid"})],

@@ -71,6 +71,10 @@ async function redis({api,state}) {
   assert.equal(await command("HSET","__proto__","constructor","isolated"),1)
   assert.equal(await command("HGET","__proto__","constructor"),"isolated")
   assert.equal(await command("HGET","other","constructor"),null)
+  const keyed = (token,args) => ({...post(args),headers:{"content-type":"application/json",authorization:"Bearer "+token}})
+  assert.equal((await api("/",keyed("sim-redis-token",["SET","marked","1"]))).result,"OK")
+  await api("/",keyed("live-token",["SET","refused","1"]),400)
+  assert.equal(await command("EXISTS","refused"),0)
   await api("/pipeline",post([["SET","denied","x"],["EVAL","unused"]]),400)
   assert.equal(await command("EXISTS","denied"),0)
   assert.equal((await api("/",{...post(["HGET","fixture","color"]),headers:{"content-type":"application/json","x-vibestack-namespace":"other"}})).result,null)
@@ -131,6 +135,10 @@ async function maps({request,api}) {
   const geocode = "/maps.googleapis.com/maps/api/geocode/json"
   assert.equal((await api(geocode+"?address=Market")).results[0].place_id,"qa-1-market-st-sf")
   assert.equal((await api(geocode+"?latlng=38.9071,-77.0368")).status,"OK")
+  assert.deepEqual(await api(geocode+"?address=Market&key=sim-google-maps-key"),await api(geocode+"?address=Market"))
+  assert.deepEqual(await api(places+"/"+place.id,{headers:{"x-goog-api-key":"sim-google-maps-key"}}),place)
+  await api(geocode+"?address=Market&key=live-key",{},400)
+  await api(places+"/"+place.id,{headers:{"x-goog-api-key":"live-key"}},400)
   const route = "/routes.googleapis.com/directions/v2:computeRoutes"
   const payload = {origin:{location:{latLng:center}},destination:{location:{latLng:place.location}}}
   const directions = (await api(route,post(payload))).routes[0]

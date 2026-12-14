@@ -1,0 +1,29 @@
+type Marker = { service: string, route: RegExp, name: string, values: readonly string[] }
+
+const bearer = (service: string, route: RegExp, token: string): Marker =>
+  ({ service, route, name: "authorization", values: ["Bearer " + token] })
+
+export const markers: readonly Marker[] = [
+  { service: "discovery", route: /^(?:POST \/(?:google\/places|venues\/google)\/v1\/places:(?:searchNearby|searchText)|GET \/(?:google\/places|venues\/google)\/v1\/places\/[\w-]+)$/,
+    name: "x-goog-api-key", values: ["sim-google-places-api-key", "mock-twin-google-places-key"] },
+  bearer("discovery", /^GET \/venues\/yelp\/v3\/businesses\/[\w-]+$/, "sim-yelp-api-key"),
+  bearer("discovery", /^POST \/mcp\/yelp$/, "sim-yelp-mcp-key"),
+  bearer("discovery", /^(?:GET|POST) \/(?:events\/meetup\/gql(?:-ext)?|discovery\/meetup(?:\/[\w./-]*)?)$/, "sim-meetup-token"),
+  bearer("discovery", /^GET \/events\/eventbrite\/v3\/[\w./-]*$/, "sim-eventbrite-token"),
+  bearer("discovery", /^(?:GET \/jobs\/indeed\/v1\/[\w./-]*|POST \/mcp\/jobs)$/, "sim-indeed-token"),
+  bearer("discovery", /^GET \/exchange\/taskrabbit\/v1\/[\w./-]*$/, "sim-taskrabbit-token"),
+  bearer("discovery", /^(?:GET \/exchange\/upwork\/v1\/[\w./-]*|POST \/exchange\/upwork\/graphql)$/, "sim-upwork-token"),
+  { service: "discovery", route: /^GET \/jobs\/adzuna\/v1\/[\w./-]*$/, name: "?app_id", values: ["sim-adzuna-app-id"] },
+  { service: "discovery", route: /^GET \/jobs\/adzuna\/v1\/[\w./-]*$/, name: "?app_key", values: ["sim-adzuna-app-key"] },
+  { service: "google-maps", route: /^(?:GET|POST) \//, name: "x-goog-api-key", values: ["sim-google-maps-key"] },
+  { service: "google-maps", route: /^(?:GET|POST) \//, name: "?key", values: ["sim-google-maps-key"] },
+  bearer("redis-rest", /^POST \//, "sim-redis-token"),
+]
+
+export const isMarker = (service: string, method: string, path: string, name: string, value: unknown) =>
+  typeof value === "string" &&
+  markers.some(marker => marker.service === service && marker.name === name &&
+    marker.route.test(method + " " + path) && marker.values.includes(value))
+
+export const markerNotes = (service: string) => markers.filter(marker => marker.service === service)
+  .map(marker => (marker.name.startsWith("?") ? marker.name.slice(1) + "=" : marker.name + ": ") + marker.values.join(" or "))
