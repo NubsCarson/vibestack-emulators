@@ -16,7 +16,7 @@ const uploadScenario = S.Literals(["pending","processed-pending","uploaded-publi
   "wrong-owner","wrong-video","wrong-visibility","wrong-request","wrong-bytes","stale","missing-time","future-time","changed-time","later-ambiguous","read-auth","ambiguous","missing-address"]);
 type Proof = typeof uploadProof.Type;
 type State = StoredState & {
-  x:ReturnType<typeof xApi>; measured:Set<string>; proofs:Map<string,Proof>; scenario:typeof uploadScenario.Type;
+  x:ReturnType<typeof xApi>; measured:Set<string>; downloaded:Set<string>; proofs:Map<string,Proof>; scenario:typeof uploadScenario.Type;
 };
 type Upload = StoredState["uploads"] extends Map<string, infer T> ? T : never;
 
@@ -45,7 +45,7 @@ function restore(sequence:number, seed:unknown, reels:unknown, x:unknown, scenar
     const job = jobs.find(item => item.postId === id);
     api.adopt(id,job ? "13_"+job.id : undefined);
   }
-  return {...state,proofs,x:api,measured:new Set<string>(),scenario:parse(uploadScenario,scenario)};
+  return {...state,proofs,x:api,measured:new Set<string>(),downloaded:new Set<string>(),scenario:parse(uploadScenario,scenario)};
 }
 
 function publishUpload(state:State, id:string, channel:SocialChannel) {
@@ -118,7 +118,7 @@ const youtube = S.Struct({
 });
 const videoParts = ["brandPartner", "contentDetails", "id", "liveStreamingDetails", "localizations", "paidProductPlacementDetails",
   "player", "recordingDetails", "snippet", "statistics", "status"];
-const privacyOptions = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"];
+const privacyOptions = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"] as const;
 const megabyte = 1_048_576;
 const error = { code: "ok", message: "", log_id: "local" };
 const google = (code: number, reason: string, message: string, domain = "youtube.video") =>
@@ -250,12 +250,17 @@ function tiktokStatus(state: State, input: unknown, res: ServerResponse) {
   if (!upload) throw refuse(400, "invalid_publish_id", "publish_id does not exist.");
   const published = state.posts.get(upload.id) === "tiktok";
   const file = publish_id.includes("_file~");
-  const status = published ? "PUBLISH_COMPLETE" : !upload.received ? (file ? "PROCESSING_UPLOAD" : "PROCESSING_DOWNLOAD") :
-    upload.receipt.startsWith("inbox:") ? "SEND_TO_USER_INBOX" : "PROCESSING_UPLOAD";
+  const inbox = upload.receipt.startsWith("inbox:");
+  const downloading = !file && !published && !state.downloaded.has(upload.id);
+  const status = downloading ? "PROCESSING_DOWNLOAD" : published ? "PUBLISH_COMPLETE" : !upload.received ? "PROCESSING_UPLOAD" :
+    inbox ? "SEND_TO_USER_INBOX" : "PROCESSING_UPLOAD";
+  state.downloaded.add(upload.id);
+  if (downloading && !inbox) publishUpload(state, upload.id, "tiktok");
   const ambiguous = state.scenario === "ambiguous" || (state.scenario === "later-ambiguous" && state.measured.has(upload.id));
   const ids = ambiguous ? [upload.id,"7400000000000100002"] : [upload.id];
-  return json(res, { data: { publish_id, status, publicaly_available_post_id: published ? ids : [],
-    ...(file ? { uploaded_bytes: upload.received ? upload.size : upload.offset ?? 0 } : {}) }, error });
+  const open = inbox || upload.privacyLevel === "PUBLIC_TO_EVERYONE";
+  return json(res, { data: { publish_id, status, publicaly_available_post_id: published && open ? ids : [],
+    ...(file ? { uploaded_bytes: upload.received ? upload.size : upload.offset ?? 0 } : downloading ? { downloaded_bytes: 0 } : {}) }, error });
 }
 
 function tiktokInit(state: State, url: URL, input: unknown, direct: boolean, res: ServerResponse) {
@@ -266,7 +271,8 @@ function tiktokInit(state: State, url: URL, input: unknown, direct: boolean, res
     throw refuse(400, "invalid_param", "The request body is invalid.");
   }
   const { source_info: source, post_info: post } = request;
-  if (direct && !privacyOptions.includes(post?.privacy_level ?? "")) {
+  const privacyLevel = privacyOptions.find(option => option === post?.privacy_level);
+  if (direct && !privacyLevel) {
     throw refuse(403, "privacy_level_option_mismatch", "privacy_level is not one of the privacy_level_options returned by creator_info.");
   }
   if (direct && Array.from(post?.title ?? "").length > 2200) throw refuse(400, "invalid_param", "title exceeds 2200 characters.");
@@ -295,9 +301,8 @@ function tiktokInit(state: State, url: URL, input: unknown, direct: boolean, res
   const publish_id = (direct ? "v_pub_" : "v_inbox_") + (file ? "file" : "url") + "~v2." + session;
   const id = "7400000000000" + session;
   state.uploads.set(session, { channel: "tiktok", id, receipt: (direct ? "direct:" : "inbox:") + publish_id, key, size: file ? size : 0,
-    received: !file, offset: 0, chunk });
+    received: !file, offset: 0, chunk, ...(direct ? { privacyLevel } : {}) });
   state.proofs.set(id, file ? { id } : { id, assetHash: sha256(location) });
-  if (!file && direct) publishUpload(state, id, "tiktok");
   if (!file || state.scenario === "missing-address") return json(res, { data: { publish_id }, error });
   const upload_url = url.origin + "/video/?upload_id=" + session + "&upload_token=" + key;
   return json(res, { data: { publish_id, upload_url }, error });
@@ -443,8 +448,13 @@ function finishYouTube(state: State, upload: Upload, assetHash: string, res: Ser
   if (scenario !== "pending" && scenario !== "processed-pending" && upload.privacy !== "private") {
     publishUpload(state,upload.id,upload.channel);
   }
+  json(res, youtubeVideo(state, upload), code);
+}
+
+function youtubeVideo(state: State, upload: Upload) {
+  const {scenario} = state;
   const published = state.proofs.get(upload.id)?.publishedAt;
-  json(res, {
+  return {
     kind: "youtube#video", etag: createHash("sha256").update(upload.id).digest("base64url").slice(0, 27), id: upload.id,
     snippet: { channelId: socialExamples.youtube.accountId, ...(upload.title === undefined ? {} : {
       title: upload.title, description: upload.description, categoryId: "22", liveBroadcastContent: "none",
@@ -452,12 +462,12 @@ function finishYouTube(state: State, upload: Upload, assetHash: string, res: Ser
     ...(published ? { publishedAt: new Date(published).toISOString() } : {}) },
     status: { privacyStatus: upload.privacy, uploadStatus:scenario === "pending" || scenario === "uploaded-published" ? "uploaded" : "processed",
       license: "youtube", embeddable: true, publicStatsViewable: true },
-  }, code);
+  };
 }
 
 function putVideo(state: State, url: URL, bytes: Buffer, req: IncomingMessage, res: ServerResponse) {
   const upload = state.uploads.get(url.searchParams.get("upload_id") ?? "");
-  if (!upload || upload.received) return json(res, {}, 404);
+  if (!upload) return json(res, {}, 404);
   const tiktok = upload.channel === "tiktok";
   if (tiktok) {
     requireRequest(url.pathname === "/video/" && url.searchParams.get("upload_token") === upload.key && !req.headers.authorization &&
@@ -466,6 +476,7 @@ function putVideo(state: State, url: URL, bytes: Buffer, req: IncomingMessage, r
     requireRequest(url.pathname === "/upload/youtube/v3/videos" && req.headers.authorization === "Bearer rehearsal-youtube");
     if (bytes.length) mediaType(req.headers["content-type"]);
   }
+  if (upload.received) return tiktok ? json(res, {}, 404) : json(res, youtubeVideo(state, upload));
   const offset = upload.offset ?? 0;
   const range = /^bytes (?:(\d+)-(\d+)|\*)\/(\d+|\*)$/.exec(req.headers["content-range"] ?? "");
   if (!tiktok && range && range[1] === undefined && !bytes.length) {

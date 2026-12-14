@@ -94,11 +94,24 @@ function many(url: URL, name: string, pattern: RegExp) {
   for (const item of values) id(name, item, pattern);
   return values;
 }
+const jsonType = (value: unknown) => value === null ? "null" : Array.isArray(value) ? "array" :
+  Number.isInteger(value) ? "integer" : typeof value;
 function body<T>(schema: S.Decoder<T>, input: unknown) {
   try {
     return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(input);
   } catch (cause) {
-    throw invalid({ message: "$: " + (cause instanceof Error ? cause.message.split("\n")[0] : "invalid body") });
+    const [problem = "", at = ""] = cause instanceof Error ? cause.message.split("\n") : [];
+    const keys = [...at.matchAll(/\[(?:"((?:[^"\\]|\\.)*)"|(\d+))\]/g)].map(([, key, index]) => key === undefined ? Number(index) : key);
+    const found = keys.reduce<unknown>((value, key) => value && typeof value === "object" ? Reflect.get(value, key) : undefined, input);
+    const path = "$" + keys.map(key => typeof key === "number" ? "[" + key + "]" : "." + key).join("");
+    const expected = /^Expected (string|number|boolean|array|object)$/.exec(problem)?.[1];
+    const choices = /^Expected ("[^"]*"(?: \| "[^"]*")*)$/.exec(problem)?.[1];
+    throw invalid({ message: path + ": " + (problem === "Expected no excess property"
+      ? "is not defined in the schema and the schema does not allow additional properties"
+      : problem === "Missing key" ? "is missing but it is required"
+        : expected ? jsonType(found) + " found, " + expected + " expected"
+          : choices ? "does not have a value in the enumeration [" + choices.replaceAll('"', "").split(" | ").join(", ") + "]"
+            : problem || "is invalid") });
   }
 }
 
@@ -122,7 +135,7 @@ type Metrics = { retweet_count: number; reply_count: number; like_count: number;
 type Reference = { type: "replied_to" | "quoted" | "retweeted"; id: string };
 type Tweet = {
   id: string; text?: string; author_id: string; created_at: string; conversation_id: string; order: number; base: Metrics;
-  in_reply_to_user_id?: string; referenced_tweets?: Reference[]; reply_settings: string; deleted?: boolean;
+  in_reply_to_user_id?: string; referenced_tweets?: Reference[]; reply_settings: string; deleted?: boolean; nullcast?: boolean;
   attachments?: { media_keys?: string[]; poll_ids?: string[] }; poll?: { id: string; options: readonly string[]; duration_minutes: number };
 };
 type Message = { id: string; text?: string; sender_id: string; dm_conversation_id: string; created_at: string; media_keys?: string[] };
@@ -133,6 +146,18 @@ export type XHooks = {
   video: (id: string, body: { text: string; media: { media_ids: readonly string[] } }) => { data?: object };
   media: (id: string) => boolean;
 };
+
+const narrow = [[0, 4351], [8192, 8205], [8208, 8223], [8242, 8247]];
+const urls = /https?:\/\/\S+/g;
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+function weighted(value: string) {
+  let length = 0;
+  for (const { segment } of graphemes.segment(value.normalize("NFC").replace(urls, "x".repeat(23)))) {
+    length += /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(segment) ? 2 : Array.from(segment, char => char.codePointAt(0) ?? 0)
+      .reduce((sum, code) => sum + (narrow.some(([low, high]) => code >= low && code <= high) ? 1 : 2), 0);
+  }
+  return length;
+}
 
 const fixtureMetrics = { retweet_count: 3, reply_count: 0, like_count: 12, quote_count: 1, bookmark_count: 2, impression_count: 480 };
 const owned = (id: string) => id === xOwner.id;
@@ -314,6 +339,8 @@ export function xApi(base: Metrics, start = Date.now()) {
     if (query.length > 512) throw fail("Query is too long");
     const tokens = query.match(/-?"[^"]*"|\(|\)|[^\s()]+/g) ?? [];
     let index = 0;
+    let negated = 0;
+    let positive = false;
     type Test = (item: Tweet) => boolean;
     const any = (): Test => {
       const parts = [all()];
@@ -331,17 +358,13 @@ export function xApi(base: Metrics, start = Date.now()) {
     };
     const unary = (): Test => {
       const token = tokens[index];
-      if (token === "-") {
-        index++;
-        const inner = atom();
-        return item => !inner(item);
-      }
-      if (token.startsWith("-")) {
-        tokens[index] = token.slice(1);
-        const inner = atom();
-        return item => !inner(item);
-      }
-      return atom();
+      if (!token.startsWith("-")) return atom();
+      if (token === "-") index++;
+      else tokens[index] = token.slice(1);
+      negated++;
+      const inner = atom();
+      negated--;
+      return item => !inner(item);
     };
     const atom = (): Test => {
       const token = tokens[index++];
@@ -351,22 +374,31 @@ export function xApi(base: Metrics, start = Date.now()) {
         return inner;
       }
       if (token === undefined || token === ")") throw fail("Invalid query at position " + index);
+      positive ||= !negated;
       if (token.startsWith('"')) {
         const phrase = token.slice(1, -1).toLowerCase();
         return item => (item.text ?? "").toLowerCase().includes(phrase);
       }
       const operator = /^([a-z_]+):(.+)$/.exec(token);
       if (!operator) return item => words(item).has(token.toLowerCase());
-      const [, name, value] = operator;
+      const [, name] = operator;
+      const value = operator[2].replace(/^"(.*)"$/, "$1");
       const lower = value.toLowerCase();
-      const refers = (item: Tweet, type: Reference["type"]) => !!item.referenced_tweets?.some(ref => ref.type === type);
+      const user = (userId: string | undefined) => !!userId && (users.get(userId)?.username.toLowerCase() === lower || userId === value);
+      const refers = (item: Tweet, type: Reference["type"], target?: string) =>
+        !!item.referenced_tweets?.some(ref => ref.type === type && (target === undefined || ref.id === target));
+      const nowhere = () => false;
       const tests: Record<string, Test> = {
-        from: item => users.get(item.author_id)?.username.toLowerCase() === lower || item.author_id === value,
-        to: item => !!item.in_reply_to_user_id && (users.get(item.in_reply_to_user_id)?.username.toLowerCase() === lower || item.in_reply_to_user_id === value),
-        conversation_id: item => item.conversation_id === value,
-        lang: () => lower === "en",
+        from: item => user(item.author_id), to: item => user(item.in_reply_to_user_id),
+        retweets_of: item => !!item.referenced_tweets?.some(ref => ref.type === "retweeted" && user(tweets.get(ref.id)?.author_id)),
+        retweets_of_tweet_id: item => refers(item, "retweeted", value), quotes_of_tweet_id: item => refers(item, "quoted", value),
+        in_reply_to_tweet_id: item => refers(item, "replied_to", value),
+        url: item => [...(item.text ?? "").matchAll(urls)].some(([link]) => link.toLowerCase().includes(lower)),
+        conversation_id: item => item.conversation_id === value, lang: () => lower === "en", place: nowhere, place_country: nowhere,
         "is:retweet": item => refers(item, "retweeted"), "is:reply": item => refers(item, "replied_to"), "is:quote": item => refers(item, "quoted"),
-        "has:media": item => !!item.attachments?.media_keys?.length, "has:links": item => /https?:\/\//.test(item.text ?? ""),
+        "is:verified": nowhere, "is:nullcast": item => !!item.nullcast, "has:geo": nowhere, "has:images": nowhere,
+        "has:media": item => !!item.attachments?.media_keys?.length, "has:videos": item => !!item.attachments?.media_keys?.length,
+        "has:links": item => /https?:\/\//.test(item.text ?? ""), "has:cashtags": item => /(?<![\w$])\$[A-Za-z]{1,6}(?!\w)/.test(item.text ?? ""),
         "has:mentions": item => /(?<![\w@])@\w/.test(item.text ?? ""), "has:hashtags": item => /(?<![\w#])#\w/.test(item.text ?? ""),
       };
       const test = tests[name] ?? tests[name + ":" + lower];
@@ -375,6 +407,7 @@ export function xApi(base: Metrics, start = Date.now()) {
     };
     const matcher = any();
     if (index !== tokens.length) throw fail("Invalid query at position " + (index + 1));
+    if (!positive) throw fail("Rules must contain a non-negation term (at position 1)");
     return live().filter(matcher);
   }
 
@@ -383,7 +416,11 @@ export function xApi(base: Metrics, start = Date.now()) {
     const rule = (path: string, ok: boolean, message: string) => {
       if (!ok) throw invalid({ message: "$." + path + ": " + message });
     };
-    rule("text", !!post.text || !!post.media, "is missing but it is required");
+    const value = post.text ?? "";
+    rule("text", !!value.trim() || !!post.media, "is missing but it is required");
+    const attached = (["media", "poll", "quote_tweet_id", "card_uri"] as const).filter(key => post[key] !== undefined);
+    if (attached.length > 1) throw invalid({ parameters: Object.fromEntries(attached.map(key => [key, []])),
+      message: "$." + attached[1] + ": must not be present when $." + attached[0] + " is present" });
     for (const [path, value] of [["quote_tweet_id", post.quote_tweet_id], ["reply.in_reply_to_tweet_id", post.reply?.in_reply_to_tweet_id],
       ["community_id", post.community_id], ...(post.media?.media_ids ?? []).map(media => ["media.media_ids", media])] as const) {
       rule(path, value === undefined || digits.test(value), "does not match the regex pattern ^[0-9]{1,19}$");
@@ -395,21 +432,26 @@ export function xApi(base: Metrics, start = Date.now()) {
       rule("poll.duration_minutes", Number.isInteger(post.poll.duration_minutes) && post.poll.duration_minutes >= 5 &&
         post.poll.duration_minutes <= 10080, "must be an integer between 5 and 10080");
     }
-    const value = post.text ?? "";
-    if (Array.from(value.replace(/https?:\/\/\S+/g, "x".repeat(23))).length > 280) {
+    if (weighted(value) > 280) {
       throw forbidden("Your Tweet text is too long. For more information on how X determines text length see https://github.com/twitter/twitter-text.");
     }
     const parent = post.reply ? tweets.get(post.reply.in_reply_to_tweet_id) : undefined;
     if (post.reply && !visible(parent)) throw forbidden("You attempted to reply to a Tweet that is deleted or not visible to you.");
     const quoted = post.quote_tweet_id ? tweets.get(post.quote_tweet_id) : undefined;
     if (post.quote_tweet_id && !visible(quoted)) throw forbidden("You attempted to quote a Tweet that is deleted or not visible to you.");
+    if (value.trim() && live().some(item => owned(item.author_id) && item.text === value)) {
+      throw forbidden("You are not allowed to create a Tweet with duplicate content.");
+    }
     const tweetId = hooks.mint();
     let result: { data?: object } = { data: { id: tweetId, text: value, edit_history_tweet_ids: [tweetId] } };
     if (post.media) {
+      const ids = post.media.media_ids;
+      const unusable = () => invalid({ parameters: { "media.media_ids": [...ids] }, message: "Your media IDs are invalid." });
+      if (ids.length > 1 || !ids.every(hooks.media)) throw unusable();
       try {
-        result = hooks.video(tweetId, { text: value, media: { media_ids: post.media.media_ids } });
+        result = hooks.video(tweetId, { text: value, media: { media_ids: ids } });
       } catch {
-        throw invalid({ parameters: { "media.media_ids": [...post.media.media_ids] }, message: "Your media IDs are invalid." });
+        throw unusable();
       }
       if (result.data) result = { data: { ...result.data, text: value } };
     }
@@ -417,7 +459,7 @@ export function xApi(base: Metrics, start = Date.now()) {
     const refs = [...(parent ? [{ type: "replied_to" as const, id: parent.id }] : []), ...(quoted ? [{ type: "quoted" as const, id: quoted.id }] : [])];
     tweets.set(tweetId, { id: tweetId, text: value, author_id: xOwner.id, created_at: new Date().toISOString(), order: order++, base,
       conversation_id: parent?.conversation_id ?? tweetId, reply_settings: post.reply_settings ?? "everyone",
-      ...(parent ? { in_reply_to_user_id: parent.author_id } : {}), ...(refs.length ? { referenced_tweets: refs } : {}),
+      ...(post.nullcast ? { nullcast: true } : {}), ...(parent ? { in_reply_to_user_id: parent.author_id } : {}), ...(refs.length ? { referenced_tweets: refs } : {}),
       ...(post.media ? { attachments: { media_keys: post.media.media_ids.map(media => "13_" + media) } } : {}),
       ...(post.poll ? { poll: { id: "1" + tweetId.padStart(18, "0"), options: post.poll.options, duration_minutes: post.poll.duration_minutes },
         attachments: { poll_ids: ["1" + tweetId.padStart(18, "0")] } } : {}) });
@@ -497,6 +539,21 @@ export function xApi(base: Metrics, start = Date.now()) {
     return { ...(data.length ? { data } : {}), ...includes(o, { messages: slice }), meta };
   }
 
+  function recent(searchParams: URLSearchParams) {
+    const floor = Math.floor((Date.now() - 7 * 86_400_000) / 60_000) * 60_000;
+    const after = new Date(floor).toISOString().slice(0, 16) + "Z";
+    const start = searchParams.get("start_time");
+    if (start !== null && Date.parse(start) < floor) {
+      throw invalid({ parameters: { start_time: [start] }, message: "Invalid 'start_time':'" + start + "'. 'start_time' must be on or after " + after });
+    }
+    const since = searchParams.get("since_id");
+    const known = since === null ? undefined : tweets.get(since);
+    if (since !== null && (known ? Date.parse(known.created_at) : Number(BigInt(since) >> 22n) + 1_288_834_974_657) < floor) {
+      throw invalid({ parameters: { since_id: [since] }, message: "Invalid 'since_id':'" + since + "'. 'since_id' must be a tweet id created after " +
+        after + ". Please use a 'since_id' that is larger than " + ((BigInt(floor) - 1_288_834_974_657n) << 22n) });
+    }
+  }
+
   function route(method: string, url: URL, input: unknown, hooks: XHooks): { status?: number; body: object } | undefined {
     const path = url.pathname;
     const match = (pattern: RegExp) => pattern.exec(path);
@@ -524,6 +581,7 @@ export function xApi(base: Metrics, start = Date.now()) {
       if (path === "/2/tweets") return { body: tweetResult(options(url, "tweet", ["ids"]), many(url, "ids", digits), false) };
       if (path === "/2/tweets/search/recent") {
         const o = options(url, "tweet", [...timeline, "query", "next_token", "sort_order"], [10, 100, 10]);
+        recent(url.searchParams);
         return { body: tweetPage(o, search(url.searchParams.get("query") ?? ""), "next_token") };
       }
       if ((m = match(/^\/2\/tweets\/([^/]+)$/))) return { body: tweetResult(options(url, "tweet"), [id("id", m[1])], true) };

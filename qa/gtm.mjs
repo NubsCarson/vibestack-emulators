@@ -365,6 +365,18 @@ async function xReads(x, accountId, latest) {
   await x("/2/tweets/search/recent", {}, 400);
   await x("/2/tweets/search/recent?query=bakery&max_results=5", {}, 400);
   await x("/2/tweets/search/recent?query=color:blue", {}, 400);
+  assert.deepEqual((await search("url:riverside-library")).data.map(item => item.id), ["1860000000000000102"]);
+  assert.deepEqual((await search("in_reply_to_tweet_id:1860000000000000102")).data.map(item => item.id), ["1860000000000000103"]);
+  assert.deepEqual((await search("#bakery -is:verified -is:nullcast -has:images")).data.length, 2);
+  assert.deepEqual(await search("bakery (has:cashtags OR has:geo OR has:videos)"), { meta: { result_count: 0 } });
+  const negated = await x("/2/tweets/search/recent?query=-bakery", {}, 400);
+  assert.match(negated.errors[0].message, /non-negation term/);
+  const day = 86_400_000;
+  const since = time => "/2/tweets/search/recent?query=bakery&start_time=" + new Date(Date.now() - time).toISOString();
+  assert.equal((await x(since(6 * day))).meta.result_count, 2);
+  assert.match((await x(since(8 * day), {}, 400)).errors[0].message, /'start_time' must be on or after/);
+  assert.equal((await x("/2/tweets/search/recent?query=bakery&since_id=1860000000000000101")).meta.result_count, 1);
+  assert.match((await x("/2/tweets/search/recent?query=bakery&since_id=1", {}, 400)).errors[0].message, /'since_id' must be a tweet id/);
   assert.deepEqual((await x("/2/users/2001/tweets?max_results=5&exclude=replies")).data.map(item => item.id), ["1860000000000000101"]);
   const mentions = await x("/2/users/" + accountId + "/mentions?max_results=5");
   assert.deepEqual(mentions.data.map(item => item.id), ["1860000000000000105", "1860000000000000102"]);
@@ -383,17 +395,31 @@ async function xWrites(x, accountId) {
   assert.equal(replied.data.reply_settings, "mentionedUsers");
   assert.deepEqual(replied.data.referenced_tweets, [{ type: "replied_to", id: "1860000000000000105" }]);
   const quote = await x("/2/tweets", send({ text: "Worth a visit.", quote_tweet_id: "1860000000000000101" }), 201);
+  const duplicate = await x("/2/tweets", send({ text: "Worth a visit." }), 403);
+  assert.equal(duplicate.detail, "You are not allowed to create a Tweet with duplicate content.");
   const quoted = await x("/2/tweets/1860000000000000101?tweet.fields=public_metrics");
   assert.equal(quoted.data.public_metrics.quote_count, 2);
   const unknown = await x("/2/tweets", send({ text: "Hello", reply: { in_reply_to_tweet_id: "1999999999999999999" } }), 403);
   assert.equal(unknown.detail, "You attempted to reply to a Tweet that is deleted or not visible to you.");
-  assert.equal((await x("/2/tweets", send({ text: "Hello", colour: "blue" }), 400)).title, "Invalid Request");
+  const colour = await x("/2/tweets", send({ text: "Hello", colour: "blue" }), 400);
+  assert.equal(colour.title, "Invalid Request");
+  assert.equal(colour.errors[0].message, "$.colour: is not defined in the schema and the schema does not allow additional properties");
+  assert.equal((await x("/2/tweets", send({ text: 7 }), 400)).errors[0].message, "$.text: integer found, string expected");
   await x("/2/tweets", send({}), 400);
+  assert.equal((await x("/2/tweets", send({ text: "   " }), 400)).errors[0].message, "$.text: is missing but it is required");
   await x("/2/tweets", send({ text: "x".repeat(281) }), 403);
+  await x("/2/tweets", send({ text: "\u65e5".repeat(141) }), 403);
+  await x("/2/tweets", send({ text: "\u65e5".repeat(140) }), 201);
+  await x("/2/tweets", send({ text: "\u{1f389}".repeat(141) }), 403);
+  await x("/2/tweets", send({ text: "See https://example.com/" + "a".repeat(300) }), 201);
   const poll = await x("/2/tweets", send({ text: "Which day?", poll: { options: ["Friday", "Saturday"], duration_minutes: 60 } }), 201);
   const polled = await x("/2/tweets/" + poll.data.id + "?expansions=attachments.poll_ids&poll.fields=duration_minutes");
   assert.deepEqual(polled.includes.polls[0].options.map(option => option.label), ["Friday", "Saturday"]);
   await x("/2/tweets", send({ text: "Which day?", poll: { options: ["Only"], duration_minutes: 60 } }), 400);
+  const both = await x("/2/tweets", send({ text: "Which one?", quote_tweet_id: "1860000000000000101",
+    poll: { options: ["Friday", "Saturday"], duration_minutes: 60 } }), 400);
+  assert.equal(both.errors[0].message, "$.quote_tweet_id: must not be present when $.poll is present");
+  await xMedia(x);
   const users = "/2/users/" + accountId;
   assert.equal((await x(users + "/likes", send({ tweet_id: "1860000000000000101" }))).data.liked, true);
   assert.equal((await x("/2/tweets/1860000000000000101?tweet.fields=public_metrics")).data.public_metrics.like_count, 13);
@@ -401,6 +427,8 @@ async function xWrites(x, accountId) {
   assert.equal((await x(users + "/likes/1860000000000000101", { method: "DELETE" })).data.liked, false);
   const repost = await x(users + "/retweets", send({ tweet_id: "1860000000000000102" }));
   assert.equal(repost.data.retweeted, true);
+  const reposts = await x("/2/tweets/search/recent?query=" + encodeURIComponent("retweets_of:riverside_books"));
+  assert.deepEqual(reposts.data.map(item => item.id), [repost.data.id]);
   assert.equal((await x("/2/tweets/1860000000000000102?tweet.fields=public_metrics")).data.public_metrics.retweet_count, 4);
   await x(users + "/retweets", send({ tweet_id: "1860000000000000104" }), 403);
   assert.equal((await x(users + "/retweets/1860000000000000102", { method: "DELETE" })).data.retweeted, false);
@@ -410,6 +438,7 @@ async function xWrites(x, accountId) {
   assert.equal((await x(users + "/following/2001", { method: "DELETE" })).data.following, false);
   assert.equal((await x("/2/tweets/" + quote.data.id, { method: "DELETE" })).data.deleted, true);
   assert.equal((await x("/2/tweets/" + quote.data.id)).errors[0].title, "Not Found Error");
+  await x("/2/tweets", send({ text: "Worth a visit." }), 201);
   const dm = await x("/2/dm_conversations/with/2002/messages", send({ text: "Yes, three seats are open." }), 201);
   assert.equal(dm.data.dm_conversation_id, accountId + "-2002");
   const events = await x("/2/dm_events?dm_event.fields=sender_id,dm_conversation_id&expansions=sender_id");
@@ -420,6 +449,30 @@ async function xWrites(x, accountId) {
   await x("/2/dm_conversations/with/2003/messages", send({ text: "Hello" }), 403);
   await x("/2/dm_conversations/with/2002/messages", send({}), 400);
   await x("/2/dm_events?event_types=Unknown", {}, 400);
+}
+
+async function xMedia(x) {
+  const video = Buffer.from(xVideoExample.videoBase64, "base64");
+  const upload = async () => {
+    const { id } = (await x("/2/media/upload/initialize", send({ media_category: "tweet_video", media_type: "video/mp4", total_bytes: video.length }))).data;
+    await x("/2/media/upload/" + id + "/append", send({ media: video.toString("base64"), segment_index: 0 }));
+    await x("/2/media/upload/" + id + "/finalize", { method: "POST" });
+    assert.equal((await x("/2/media/upload?command=STATUS&media_id=" + id)).data.processing_info.state, "succeeded");
+    return id;
+  };
+  const media = await upload();
+  const poll = { options: ["Friday", "Saturday"], duration_minutes: 60 };
+  assert.equal((await x("/2/tweets", send({ media: { media_ids: [media] }, poll }), 400)).errors[0].message,
+    "$.poll: must not be present when $.media is present");
+  assert.equal((await x("/2/tweets", send({ media: { media_ids: [media, await upload()] } }), 400)).errors[0].message, "Your media IDs are invalid.");
+  assert.equal((await x("/2/tweets", send({ media: { media_ids: ["1999999999999999999"] } }), 400)).errors[0].message, "Your media IDs are invalid.");
+  const clip = await x("/2/tweets", send({ media: { media_ids: [media] } }), 201);
+  const posted = await x("/2/tweets/" + clip.data.id + "?tweet.fields=attachments");
+  assert.deepEqual(posted.data.attachments.media_keys, ["13_" + media]);
+  const spaced = await x("/2/tweets", send({ text: " Studio clip ", media: { media_ids: [await upload()] } }), 201);
+  assert.equal(spaced.data.text, " Studio clip ");
+  const videos = await x("/2/tweets/search/recent?query=" + encodeURIComponent("from:studio_rehearse has:videos"));
+  assert.deepEqual(videos.data.map(item => item.id), [spaced.data.id, clip.data.id]);
 }
 
 async function youtubeUploads(as, origin, request) {
@@ -458,6 +511,11 @@ async function youtubeUploads(as, origin, request) {
   const resource = await done.json();
   assert.equal(resource.snippet.title, "Studio tour");
   assert.equal(resource.status.privacyStatus, "public");
+  const finished = await put(Buffer.alloc(0), "bytes */" + video.length);
+  assert.equal(finished.status, 200);
+  assert.deepEqual(await finished.json(), resource);
+  const lost = await fetch(location.replace(/upload_id=\w+/, "upload_id=missing"), { method: "PUT", headers: { ...auth, "content-range": "bytes */" + video.length } });
+  assert.equal(lost.status, 404);
 }
 
 async function tiktokPosts(tiktok, request) {
@@ -480,7 +538,12 @@ async function tiktokPosts(tiktok, request) {
   await put(chunk, video.length - 1, 201);
   const complete = await status(publish_id);
   assert.equal(complete.data.status, "PUBLISH_COMPLETE");
-  assert.equal(complete.data.publicaly_available_post_id.length, 1);
+  assert.deepEqual(complete.data.publicaly_available_post_id, []);
+  const small = video.subarray(0, 1024);
+  const single = { source: "FILE_UPLOAD", video_size: small.length, chunk_size: small.length, total_chunk_count: 1 };
+  const open = await tiktok("/v2/post/publish/video/init/", send({ post_info: { privacy_level: "PUBLIC_TO_EVERYONE" }, source_info: single }));
+  await request(open.data.upload_url, { method: "PUT", body: small, headers: { "content-type": "video/mp4", "content-range": "bytes 0-1023/1024" } }, 201);
+  assert.equal((await status(open.data.publish_id)).data.publicaly_available_post_id.length, 1);
   const refusal = async (path, body, code, expected) =>
     assert.equal((await tiktok(path, send(body), expected)).error.code, code);
   await refusal("/v2/post/publish/video/init/", { post_info: { privacy_level: "FOLLOWER_OF_CREATOR" }, source_info: source },
@@ -491,10 +554,15 @@ async function tiktokPosts(tiktok, request) {
   const pulled = await tiktok("/v2/post/publish/video/init/", send({ post_info: { privacy_level: "PUBLIC_TO_EVERYONE" }, source_info: pull }));
   assert.match(pulled.data.publish_id, /^v_pub_url~v2\.\d+$/);
   assert.equal(pulled.data.upload_url, undefined);
-  assert.equal((await status(pulled.data.publish_id)).data.status, "PUBLISH_COMPLETE");
+  assert.deepEqual((await status(pulled.data.publish_id)).data, { publish_id: pulled.data.publish_id, status: "PROCESSING_DOWNLOAD",
+    publicaly_available_post_id: [], downloaded_bytes: 0 });
+  const live = await status(pulled.data.publish_id);
+  assert.equal(live.data.status, "PUBLISH_COMPLETE");
+  assert.equal(live.data.publicaly_available_post_id.length, 1);
   await refusal("/v2/post/publish/video/init/", { post_info: { privacy_level: "SELF_ONLY" },
     source_info: { source: "PULL_FROM_URL", video_url: "http://127.0.0.1/video.mp4" } }, "url_ownership_unverified", 403);
   const inbox = await tiktok("/v2/post/publish/inbox/video/init/", send({ source_info: pull }));
+  assert.equal((await status(inbox.data.publish_id)).data.status, "PROCESSING_DOWNLOAD");
   assert.equal((await status(inbox.data.publish_id)).data.status, "SEND_TO_USER_INBOX");
   assert.equal((await status("v_pub_file~v2.1", 400)).error.code, "invalid_publish_id");
 }
