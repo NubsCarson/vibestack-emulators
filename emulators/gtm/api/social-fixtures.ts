@@ -17,6 +17,15 @@ export const socialExamples = {
 for (const example of Object.values(socialExamples)) Object.freeze(example);
 Object.freeze(socialExamples);
 
+export const xVideoExample = Object.freeze({
+  channel: "x", accountId: socialExamples.x.accountId, text, videoBase64, original: true,
+  assetHash: sha256(Buffer.from(videoBase64, "base64")),
+} as const);
+export const reelExample = Object.freeze({
+  channel: "instagram", accountId: socialExamples.instagram.accountId, text, videoBase64,
+  videoUrl: "https://media.example.com/" + sha256(Buffer.from(videoBase64, "base64")) + ".mp4",
+} as const);
+
 export const linkedinExample = Object.freeze({
   channel: "linkedin", accountId: "rehearsal-member", text,
 } as const);

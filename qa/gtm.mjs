@@ -9,7 +9,10 @@ import { icon as sharedIcon } from "../src/ui.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
-import { linkedinExample, pinsExample, socialExamples, threadsExample } from "../emulators/gtm/api/social-fixtures.ts";
+import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExample, xVideoExample } from "../emulators/gtm/api/social-fixtures.ts";
+import { apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.ts";
+import { decodeFeed } from "../emulators/gtm/api/boards-feed.ts";
+import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.ts";
 
 const token = name => "Bearer rehearsal-" + name;
 const json = { "content-type": "application/json" };
@@ -275,6 +278,23 @@ function labPages() {
   assert.match(rendered[7], /class="stat bad">.*Replies closed/);
 }
 
+async function clientHelpers() {
+  const query = searchQuery(apolloFilters({ person_titles: ["Founder", "Owner"], q_keywords: "bakery", page: 2, per_page: 10 }));
+  assert.equal(query.toString(), "person_titles%5B%5D=Founder&person_titles%5B%5D=Owner&q_keywords=bakery&page=2&per_page=10");
+  const feed = decodeFeed({ jobs: [{ id: 7, title: "Baker", absolute_url: "https://jobs.example/7" }] });
+  assert.equal(feed._tag, "Some");
+  assert.equal(decodeFeed({ jobs: "none" })._tag, "None");
+  for (const [example, channel] of [[xVideoExample, "x"], [reelExample, "instagram"]]) {
+    assert.equal(example.channel, channel);
+    assert.equal(example.accountId, socialExamples[channel].accountId);
+  }
+  const digest = createHash("sha256").update(Buffer.from(xVideoExample.videoBase64, "base64")).digest("hex");
+  assert.equal(xVideoExample.assetHash, digest);
+  assert.equal(reelExample.videoUrl, "https://media.example.com/" + digest + ".mp4");
+  const mail = await startMailEmulator();
+  try { assert.equal(emulatorConnection(mail), undefined); } finally { await mail.close(); }
+}
+
 function deliveryNotices() {
   const site = channelSites().get("email");
   const target = "missing@studio.example";
@@ -301,6 +321,7 @@ export async function runGtmSmoke() {
   references();
   labPages();
   deliveryNotices();
+  await clientHelpers();
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);

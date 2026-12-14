@@ -9,7 +9,7 @@ const flag = opt(S.Boolean);
 
 const name = S.Struct({ name: nullable });
 const description = opt(S.NullOr(S.String.check(S.isMaxLength(250000))));
-const posting = S.Struct({
+export const posting = S.Struct({
   id: opt(S.Union([S.Int, line])),
   title: field, text: field, absolute_url: field, hostedUrl: field, jobUrl: field, applyUrl: field,
   location: opt(S.NullOr(S.Union([name, line]))),
@@ -26,6 +26,7 @@ const posting = S.Struct({
 });
 const postings = S.Array(posting).check(S.isMaxLength(1000));
 const boardFeed = S.Struct({ jobs: postings, meta: opt(S.JsonObject) });
+export const decodeFeed = S.decodeUnknownOption(S.Union([postings, boardFeed]));
 
 function example<T>(name: string, schema: S.Decoder<T>): T {
   const path = new URL("./fixtures/" + name + ".json", import.meta.url);
