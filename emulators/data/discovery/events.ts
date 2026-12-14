@@ -7,9 +7,14 @@ const record = (value: unknown) =>
 const zoneCity: Record<string, SeedCity> = { "America/New_York": "nyc", "America/Chicago": "chicago", "America/Los_Angeles": "sf" }
 const validZone = (zone: string) => Intl.supportedValuesOf("timeZone").includes(zone) || zone === "UTC"
 const lumaError = (message: string, status: number) => jsonResponse({ message }, status)
-const lumaGuests = (event: SeedEvent) => [1, 2, 3].map(n => ({
-  id: "gst-" + event.id + "-" + n, email: "guest" + n + "@example.com", name: "Demo Guest " + n,
-}))
+const guestStatuses = ["approved", "session", "pending_approval", "invited", "declined", "waitlist"]
+const lumaGuests = (event: SeedEvent) => [1, 2, 3].map(n => {
+  const at = new Date(Math.min(event.startsAtMs, nowMs) - n * 3_600_000).toISOString()
+  return { id: "gst-" + event.id + "-" + n, user_id: "usr-demo-guest-" + n, user_email: "guest" + n + "@example.com",
+    user_name: "Demo Guest " + n, user_first_name: "Demo", user_last_name: "Guest " + n, check_in_qr_code: "qr-" + event.id + "-" + n,
+    eth_address: null, solana_address: null, invited_at: null, joined_at: at, registered_at: at, phone_number: null,
+    registration_answers: null, attribution_params: null, utm_source: null, event_tickets: [] }
+})
 
 function lumaWrite(path: string, body: Record<string, unknown>, l2: Fixtures, origin: string): Response {
   const w = l2.writes
@@ -26,7 +31,7 @@ function lumaWrite(path: string, body: Record<string, unknown>, l2: Fixtures, or
     const geo = record(body.geo_address_json)
     const address = strField(geo, "address") || strField(geo, "query") || strField(geo, "description")
     const city = normalizeCity(address) || zoneCity[timezone] || "nyc"
-    const id = "evt-" + seed36(w.events.size + w.cancelled.size + 1)
+    const id = "evt-" + seed36(++w.seq)
     w.events.set(id, { id, site: "luma", city, title: name, description: strField(body, "description_md"),
       venueName: address || "Online", venueAddress: address, neighborhood: "", startsAtMs: start, endsAtMs: end,
       priceCents: 0, audienceCeiling: "all_ages", vettedAllAges: false, calendarId: "calendar-" + city,
@@ -39,14 +44,14 @@ function lumaWrite(path: string, body: Record<string, unknown>, l2: Fixtures, or
   if (path === "/v1/events/guests/update-status") {
     const status = strField(body, "status")
     const guestId = strField(body, "guest_id")
-    const guest = lumaGuests(event).find(g => g.id === guestId || g.email === guestId.toLowerCase())
+    const guest = lumaGuests(event).find(g => g.id === guestId || g.user_email === guestId.toLowerCase())
     if (!["approved", "declined", "pending_approval", "waitlist"].includes(status)) return lumaError("Invalid status", 400)
     if (!guest) return lumaError("Guest not found", 404)
     w.statuses.set(event.id + " " + guest.id, status)
     return jsonResponse({})
   }
   if (path === "/v1/events/cancel/request") {
-    const token = "cxl-" + seed36(w.tokens.size + 1) + "-" + event.id
+    const token = "cxl-" + seed36(++w.seq) + "-" + event.id
     w.tokens.set(token, event.id)
     return jsonResponse({ cancellation_token: token, is_paid: false,
       guest_count: lumaGuests(event).filter(g => (w.statuses.get(event.id + " " + g.id) ?? "approved") === "approved").length })
@@ -70,7 +75,7 @@ function meetupCreate(variables: Record<string, unknown>, l2: Fixtures, origin: 
     : !duration || !(duration[1] || duration[2]) ? ["duration", "Duration must be an ISO-8601 duration"] : undefined
   if (failure || !city || !duration) return { event: null, errors: [{ message: failure?.[1], code: "INVALID_ARGUMENT", field: failure?.[0] }] }
   if (!roomFor(l2.writes)) return { event: null, errors: [{ message: "Too many requests", code: "RATE_LIMITED", field: null }] }
-  const id = String(310_000_000 + l2.writes.events.size + l2.writes.drafts.size + 1)
+  const id = String(310_000_000 + ++l2.writes.seq)
   const status = strField(input, "publishStatus", "PUBLISHED") === "DRAFT" ? "DRAFT" : "PUBLISHED"
   const event: SeedEvent = { id, site: "meetup", city, title, description: strField(input, "description"),
     venueName: "Demo Community Hall", venueAddress: "1 Example Plaza", neighborhood: "", startsAtMs,
@@ -231,9 +236,18 @@ export function eventsRequest(method:string, url:URL, body:Record<string,unknown
   if (lumaPath === "/v1/events/guests/list" && method === "GET") {
     const event = l2.events.get(url.searchParams.get("event_id") ?? "")
     if (!event || event.site !== "luma") return lumaError("Event not found", 404)
-    const entries = lumaGuests(event).map(g => ({ ...g, event_id: event.id,
-      approval_status: l2.writes.statuses.get(event.id + " " + g.id) ?? "approved" }))
-    return jsonResponse({ entries, has_more: false, next_cursor: null })
+    const wanted = url.searchParams.get("approval_status")
+    const limit = Number(url.searchParams.get("pagination_limit") ?? 50)
+    const cursor = url.searchParams.get("pagination_cursor")
+    const start = cursor === null ? 0 : /^gc-\d+$/.test(cursor) ? Number(cursor.slice(3)) : NaN
+    if (wanted !== null && !guestStatuses.includes(wanted)) return lumaError("approval_status must be one of " + guestStatuses.join(", "), 400)
+    if (!Number.isInteger(limit) || limit < 1) return lumaError("pagination_limit must be a positive integer", 400)
+    if (!Number.isFinite(start)) return lumaError("Invalid pagination_cursor", 400)
+    const guests = lumaGuests(event).map(g => ({ ...g, approval_status: l2.writes.statuses.get(event.id + " " + g.id) ?? "approved" }))
+      .filter(g => wanted === null || g.approval_status === wanted)
+    const entries = guests.slice(start, start + Math.min(limit, 100))
+    const more = start + entries.length < guests.length
+    return jsonResponse({ entries, has_more: more, ...more ? { next_cursor: "gc-" + (start + entries.length) } : {} })
   }
   if (
     (path === "/events/luma/v1/calendars/events/list" ||

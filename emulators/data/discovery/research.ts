@@ -93,6 +93,8 @@ const nonprofits = DISCOVERY_CITIES.flatMap((city, i) => (["P20", "A50", "S20"] 
     subseccd: 3, has_subseccd: true, have_filings: true, have_extracts: true, have_pdfs: false, score: 1 }
 }))
 
+const nteeGroups: Record<string, string> = { 1: "A", 2: "B", 3: "CD", 4: "EFGH", 5: "IJKLMNOP", 6: "Q", 7: "RSTUVW", 8: "X", 9: "Y", 10: "Z" }
+
 function propublica(url: URL, path: string) {
   const detail = /\/organizations\/(\d+)\.json$/.exec(path)?.[1]
   if (detail) {
@@ -111,7 +113,7 @@ function propublica(url: URL, path: string) {
   const q = url.searchParams.get("q") ?? ""
   const tokens = words(q)
   const matched = nonprofits.filter(o => (!state || o.state === state) && (!code || String(o.subseccd) === code) &&
-    (!ntee || o.ntee_code.startsWith(String.fromCharCode(64 + Number(ntee)))) && hits(`${o.name} ${o.city}`, tokens))
+    (!ntee || (nteeGroups[ntee] ?? "").includes(o.ntee_code[0]!)) && hits(`${o.name} ${o.city}`, tokens))
   return jsonResponse({ total_results: matched.length, num_pages: Math.ceil(matched.length / 25), cur_page: page, page_offset: page * 25,
     per_page: 25, search_query: q || null, selected_state: state || null, selected_ntee: ntee || null, selected_code: code || null,
     data_source: "local", api_version: 2, organizations: matched.slice(page * 25, page * 25 + 25) })
@@ -171,26 +173,48 @@ const pending = places.flatMap(([city, county, zipcode, lon, lat], i) => kinds.s
   state_name: "New York", zip_code: zipcode, received_date: iso(nowMs - (i * 2 + j + 1) * day).slice(0, 19) + ".000",
   status: j ? "IntakeComplete" : "UnderReview", georeference: { type: "Point", coordinates: [lon - j / 1000, lat - j / 1000] } })))
 
+const soql = (code: string, message: string, data?: object) => jsonResponse({ code, error: true, message, ...data && { data } }, 400)
+const clause = /^\s*(\w+)\s*(=|!=|<>|>=|<=|>|<|not\s+like|like)\s*'((?:[^']|'')*)'\s*(?:and\s+(?=\S)|$)/i
+const likeRegex = (pattern: string) => new RegExp("^" + pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("%", ".*").replaceAll("_", ".") + "$", "s")
+const compare = (value: string, op: string, literal: string) => {
+  const c = value < literal ? -1 : value > literal ? 1 : 0
+  return op === "=" ? c === 0 : op === "!=" || op === "<>" ? c !== 0 : op === "<" ? c < 0 : op === ">" ? c > 0 : op === "<=" ? c <= 0
+    : op === ">=" ? c >= 0 : likeRegex(literal).test(value) === (op === "like")
+}
+
 function socrata(url: URL, rows: readonly Record<string, unknown>[]) {
   const columns = Object.keys(rows[0]!)
-  const filters: [string, string][] = []
+  const missing = (column: string) => soql("query.soql.no-such-column", "No such column: " + column, { column })
+  const filters: [string, string, string][] = []
   for (const [key, value] of url.searchParams) {
     if (key === "run") continue
-    if (key.startsWith("$") && !["$limit", "$offset", "$q", "$order", "$select"].includes(key))
-      return jsonResponse({ code: "query.soql.invalid", error: true, message: "Unrecognized arguments [" + key.slice(1) + "]" }, 400)
-    if (!key.startsWith("$") && !columns.includes(key))
-      return jsonResponse({ code: "query.soql.no-such-column", error: true, message: "No such column: " + key, data: { column: key } }, 400)
-    if (!key.startsWith("$")) filters.push([key, value])
+    if (key.startsWith("$") && !["$limit", "$offset", "$q", "$order", "$select", "$where"].includes(key))
+      return soql("query.soql.invalid", "Unrecognized arguments [" + key.slice(1) + "]")
+    if (!key.startsWith("$") && !columns.includes(key)) return missing(key)
+    if (!key.startsWith("$")) filters.push([key, "=", value])
+  }
+  for (let rest = url.searchParams.get("$where") ?? ""; rest.trim(); ) {
+    const m = clause.exec(rest)
+    if (!m) return soql("query.compiler.malformed", "Could not parse SoQL query: " + rest.trim().slice(0, 80))
+    const [whole, column, op, literal] = m as unknown as [string, string, string, string]
+    if (!columns.includes(column)) return missing(column)
+    if (typeof rows[0]![column] !== "string") return soql("query.soql.type-mismatch", "Type mismatch for column: " + column)
+    filters.push([column, op.toLowerCase().replace(/\s+/, " "), literal.replaceAll("''", "'")])
+    rest = rest.slice(whole.length)
   }
   const limit = int(url.searchParams.get("$limit"), 1000)
   const offset = int(url.searchParams.get("$offset"), 0)
   if (![limit, offset].every(n => Number.isInteger(n) && n >= 0))
-    return jsonResponse({ code: "query.soql.type-mismatch", error: true, message: "$limit and $offset must be non-negative integers" }, 400)
+    return soql("query.soql.type-mismatch", "$limit and $offset must be non-negative integers")
   const tokens = words(url.searchParams.get("$q") ?? "")
-  const order = /^(\w+)(?:\s+(ASC|DESC))?$/i.exec(url.searchParams.get("$order") ?? "")
-  if (order && !columns.includes(order[1]!)) return jsonResponse({ code: "query.soql.no-such-column", error: true, message: "No such column: " + order[1] }, 400)
-  const matched = rows.filter(r => filters.every(([k, v]) => String(r[k]) === v) && hits(Object.values(r).filter(v => typeof v === "string").join(" "), tokens))
-  if (order) matched.sort((a, b) => String(a[order[1]!]).localeCompare(String(b[order[1]!])) * (order[2]?.toUpperCase() === "DESC" ? -1 : 1))
+  const orderRaw = url.searchParams.get("$order")
+  const order = orderRaw === null ? [] : orderRaw.split(",").map(part => /^\s*(\w+)(?:\s+(asc|desc))?\s*$/i.exec(part))
+  if (order.some(o => !o)) return soql("query.compiler.malformed", "Could not parse SoQL $order: " + orderRaw)
+  const unknown = order.find(o => !columns.includes(o![1]!))
+  if (unknown) return missing(unknown[1]!)
+  const matched = rows.filter(r => filters.every(([k, op, v]) => typeof r[k] === "string" && compare(r[k], op, v)) &&
+    hits(Object.values(r).filter(v => typeof v === "string").join(" "), tokens))
+  matched.sort((a, b) => order.reduce((d, o) => d || String(a[o![1]!]).localeCompare(String(b[o![1]!])) * (o![2]?.toUpperCase() === "DESC" ? -1 : 1), 0))
   const select = url.searchParams.get("$select")?.split(",").map(s => s.trim()).filter(s => columns.includes(s))
   return jsonResponse(matched.slice(offset, offset + limit).map(r => select?.length ? Object.fromEntries(select.map(k => [k, r[k]])) : r))
 }

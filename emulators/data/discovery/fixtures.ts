@@ -130,13 +130,12 @@ export function seedCity(raw: string): SeedCity | "" {
   const text = raw.trim().toLowerCase().replace(/[-_\s]+/g, " ");
   const prefix = text.split(",")[0].trim();
   const hit = cityAliases.find(([code, short, names]) =>
-    prefix === short || prefix === code || names.some(name => text.includes(name)) ||
-    (/\s/.test(text) && text.split(/[\s,]+/).at(-1) === short));
+    prefix === short || prefix === code || names.some(name => text.includes(name)));
   return hit ? hit[0] : "";
 }
 
 export const discoveryWrites = () => ({
-  events: new Map<string,SeedEvent>(), drafts: new Map<string,SeedEvent>(), cancelled: new Set<string>(),
+  seq: 0, events: new Map<string,SeedEvent>(), drafts: new Map<string,SeedEvent>(), cancelled: new Set<string>(),
   statuses: new Map<string,string>(), tokens: new Map<string,string>(),
   intros: new Map<string,Record<string,unknown>>(), proposals: new Map<string,Record<string,unknown>>(),
 })
