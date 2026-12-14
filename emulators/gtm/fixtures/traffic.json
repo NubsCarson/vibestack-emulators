@@ -1175,7 +1175,7 @@
       "service": "social",
       "scenario": "tiktok/metrics",
       "method": "POST",
-      "path": "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count",
+      "path": "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count,create_time",
       "auth": true,
       "headers": [
         "content-type=application/json; charset=UTF-8"
@@ -1215,7 +1215,7 @@
       "service": "social",
       "scenario": "tiktok/wrong-bytes",
       "method": "POST",
-      "path": "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count",
+      "path": "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count,create_time",
       "auth": true,
       "headers": [
         "content-type=application/json; charset=UTF-8"

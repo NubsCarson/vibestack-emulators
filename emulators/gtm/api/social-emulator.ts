@@ -12,10 +12,10 @@ const uploadProof = S.Struct({
   publishedAt:S.optionalKey(S.Int.check(S.isBetween({minimum:1,maximum:8_640_000_000_000_000}))),
 });
 const uploadScenario = S.Literals(["pending","processed-pending","uploaded-published","processed-published",
-  "wrong-owner","wrong-video","wrong-visibility","wrong-request","wrong-bytes","stale","read-auth","ambiguous","missing-address"]);
+  "wrong-owner","wrong-video","wrong-visibility","wrong-request","wrong-bytes","stale","missing-time","future-time","changed-time","later-ambiguous","read-auth","ambiguous","missing-address"]);
 type Proof = typeof uploadProof.Type;
 type State = StoredState & {
-  xText:Map<string,string>; proofs:Map<string,Proof>; scenario:typeof uploadScenario.Type;
+  xText:Map<string,string>; measured:Set<string>; proofs:Map<string,Proof>; scenario:typeof uploadScenario.Type;
 };
 
 function restore(sequence:number, seed:unknown, reels:unknown, x:unknown, scenario:unknown):State {
@@ -36,7 +36,7 @@ function restore(sequence:number, seed:unknown, reels:unknown, x:unknown, scenar
     if (!proof || (upload.channel === "youtube") !== !!proof.requestHash || upload.received !== !!proof.assetHash ||
       state.posts.has(upload.id) !== !!proof.publishedAt) throw new Error("Invalid social rehearsal state");
   }
-  return {...state,proofs,scenario:parse(uploadScenario,scenario),xText:new Map()};
+  return {...state,proofs,measured:new Set<string>(),scenario:parse(uploadScenario,scenario),xText:new Map()};
 }
 
 function publishUpload(state:State, id:string, channel:SocialChannel) {
@@ -210,6 +210,7 @@ function createPost(state: State, channel: SocialChannel, path: string, input: u
     if (path === "/v27.0/" + owner + "/media_publish") {
       const { creation_id } = S.decodeUnknownSync(S.Struct({ creation_id: words }), { onExcessProperty: "error" })(input);
       if (state.reels.has(creation_id)) {
+        if (state.reels.publishLimited()) return json(res,{},429);
         const receipt = state.reels.publish(creation_id, id);
         state.posts.set(id, channel);
         return json(res, receipt);
@@ -242,10 +243,15 @@ function tiktok(state: State, url: URL, input: unknown, res: ServerResponse) {
     requireRequest(upload);
     const published = state.posts.get(upload.id) === "tiktok";
     const status = published ? "PUBLISH_COMPLETE" : upload.received ? "SEND_TO_USER_INBOX" : "PROCESSING_UPLOAD";
-    const ids = state.scenario === "ambiguous" ? [upload.id,"7400000000000100002"] : [upload.id];
+    const ambiguous = state.scenario === "ambiguous" || (state.scenario === "later-ambiguous" && state.measured.has(upload.id));
+    const ids = ambiguous ? [upload.id,"7400000000000100002"] : [upload.id];
     return json(res, { data: { publish_id, status, publicaly_available_post_id: published ? ids : [] }, error });
   }
-  if (url.pathname === "/v2/video/query/" && url.searchParams.get("fields") === "id,view_count,like_count,comment_count,share_count") {
+  if (url.pathname === "/v2/video/query/") {
+    const fields = url.searchParams.getAll("fields");
+    const counters = "id,view_count,like_count,comment_count,share_count";
+    const withTime = fields[0] === counters + ",create_time";
+    requireRequest(fields.length === 1 && (fields[0] === counters || withTime));
     const { filters } = S.decodeUnknownSync(S.Struct({ filters: S.Struct({ video_ids: S.Array(words) }) }))(input);
     const [id] = filters.video_ids;
     requireRequest(filters.video_ids.length === 1 && state.posts.get(id) === "tiktok");
@@ -253,8 +259,11 @@ function tiktok(state: State, url: URL, input: unknown, res: ServerResponse) {
     const proof = state.proofs.get(id);
     const upload = [...state.uploads.values()].find(entry => entry.id === id && entry.channel === "tiktok");
     requireRequest(upload && proof?.publishedAt && proof.assetHash);
+    const timestamp = state.scenario === "stale" ? 1 : state.scenario === "future-time" ? Date.now() + 120_000 :
+      state.scenario === "changed-time" && state.measured.has(id) ? proof.publishedAt + 1_000 : proof.publishedAt;
+    state.measured.add(id);
     return json(res, { data: { videos: [{ id, view_count: views, like_count: likes, comment_count: comments, share_count: shares,
-      create_time:state.scenario === "stale" ? 1 : Math.floor(proof.publishedAt/1000),
+      ...(withTime && state.scenario !== "missing-time" ? { create_time: Math.max(1, Math.floor(timestamp / 1000)) } : {}),
       rehearsal_publish_id:state.scenario === "wrong-request" ? "v_inbox_file~other" : upload.receipt.slice(6),
       rehearsal_video_sha256:state.scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash,
     }] }, error });
@@ -331,6 +340,11 @@ async function handle(state: State, origin: string, req: IncomingMessage, res: S
       const id = url.searchParams.get("media_id");
       requireRequest(id && url.searchParams.size === 2 && url.searchParams.get("command") === "STATUS");
       return json(res,state.xVideos.status(id));
+    }
+    if (channel === "instagram" && req.url === "/v27.0/me?fields=instagram_business_account") {
+      const fault = state.reels.retryIdentity();
+      if (fault === "limited") return json(res,{},429);
+      if (fault === "changed") return json(res,{instagram_business_account:{id:socialExamples.instagram.accountId+"1"}});
     }
     identity(res, channel, req.url);
     if (!res.writableEnded) query(state, channel, url, res);

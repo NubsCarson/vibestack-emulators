@@ -3,8 +3,8 @@ import { numberId } from "./social-ids.ts";
 import { sha256 as captionDigest } from "./shared.ts";
 
 const scenario = S.Literals([
-  "success", "pending", "ready-later", "rejected", "expired", "unknown", "conflict", "published",
-  "ambiguous", "same-id", "wrong-caption", "wrong-account", "wrong-media", "wrong-surface", "wrong-type",
+  "success", "pending", "ready-later", "identity-limited", "identity-changed", "publish-limited", "rejected", "expired", "unknown", "conflict", "published",
+  "ambiguous", "unlinked", "same-id", "wrong-caption", "wrong-account", "wrong-media", "wrong-surface", "wrong-type",
   "unexpected-feed", "stale", "delayed", "partial", "status-auth", "read-auth", "status-offline",
 ]);
 const submission = S.Struct({
@@ -31,9 +31,11 @@ export function reelEmulator(owner: string, input: unknown, seed?: typeof reelSt
   const initial = new Map<string, Container["status"]>([
     ["pending", "IN_PROGRESS"], ["ready-later", "IN_PROGRESS"], ["rejected", "ERROR"], ["expired", "EXPIRED"],
     ["published", "PUBLISHED"], ["unknown", "UNKNOWN"],
+    ["identity-limited", "IN_PROGRESS"], ["identity-changed", "IN_PROGRESS"], ["publish-limited", "IN_PROGRESS"],
   ]);
+  const readyLater = ["ready-later","identity-limited","identity-changed","publish-limited"].includes(mode);
   for (const job of seed?.jobs ?? []) {
-    const status = mode === "ready-later" && job.statusReads > 1 ? "FINISHED" : initial.get(mode) ?? "FINISHED";
+    const status = readyLater && job.statusReads > 1 ? "FINISHED" : initial.get(mode) ?? "FINISHED";
     if (new Date(job.timestamp).toISOString() !== job.timestamp || jobs.has(job.id)
       || job.status !== (job.mediaId ? "PUBLISHED" : status)
       || (job.mediaId ? status !== "FINISHED" || !job.statusReads || media.has(job.mediaId) : job.lookups > 0)) {
@@ -56,10 +58,10 @@ export function reelEmulator(owner: string, input: unknown, seed?: typeof reelSt
     status(id: string) {
       const job = jobs.get(id);
       if (!job) throw new Error("Unknown Reel container");
-      if (mode === "ready-later" && job.statusReads && !job.mediaId) job.status = "FINISHED";
+      if (readyLater && job.statusReads && !job.mediaId) job.status = "FINISHED";
       job.statusReads++;
       return { id: mode === "conflict" ? id + "1" : id, status_code: job.status,
-        ...(job.mediaId ? {rehearsal_media_id:job.mediaId} : {}) };
+        ...(job.mediaId && mode !== "unlinked" ? {rehearsal_media_id:job.mediaId} : {}) };
     },
     publish(container: string, id: string) {
       const job = jobs.get(container);
@@ -67,7 +69,7 @@ export function reelEmulator(owner: string, input: unknown, seed?: typeof reelSt
       job.mediaId = id;
       job.status = "PUBLISHED";
       media.set(id, job);
-      if (mode === "ambiguous") return { id, media_id: id + "1" };
+      if (mode === "ambiguous" || mode === "unlinked") return { id, media_id: id + "1" };
       if (mode === "partial") return { id, config_issue: "CAPTION_NOT_ATTACHED" };
       return { id: mode === "same-id" ? container : id };
     },
@@ -87,6 +89,12 @@ export function reelEmulator(owner: string, input: unknown, seed?: typeof reelSt
         is_shared_to_feed: mode === "unexpected-feed",
       };
     },
+    retryIdentity() {
+      if (!jobs.size) return;
+      if (mode === "identity-limited") return "limited";
+      if (mode === "identity-changed") return "changed";
+    },
+    publishLimited() { return mode === "publish-limited"; },
     interruptStatus(id:string) {
       const item = jobs.get(id);
       return item?.statusReads === 1 ? (mode === "status-auth" ? 403 : mode === "status-offline" ? 503 : 0) : 0;

@@ -8,6 +8,7 @@ import { conversationPage } from "../emulators/gtm/web/lab-conversations.ts";
 import { icon as sharedIcon } from "../src/ui.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { escapeHtml } from "vibestack/emulate";
 import { readFileSync } from "node:fs";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
 import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExample, xVideoExample } from "../emulators/gtm/api/social-fixtures.ts";
@@ -99,6 +100,8 @@ async function mail({ as }) {
 
 async function marketing({ html, state }) {
   const path = "/action/email/message";
+  const binding = escapeHtml('spec/index.md, "Story: Participate on a site"');
+  assert.ok((await html(path)).includes('data-story="' + binding + '" data-quint="participate"'));
   const action = {
     productId: "demo", accountId: "operator", id: "first", target: "operator@studio.example",
     subject: "Workshop", body: "Would you like a local preview?", amountCents: "0", scenario: "stop",
@@ -175,7 +178,7 @@ async function professional({ request, as }) {
   assert.equal(published.commentary, linkedinExample.text);
 }
 
-async function social({ as, api }) {
+async function social({ as, api, request }) {
   const x = as("x");
   const { accountId, text } = socialExamples.x;
   await api("/2/tweets", send({ text }), 401);
@@ -184,6 +187,28 @@ async function social({ as, api }) {
   assert.equal(post.data.text, text);
   assert.equal(post.data.author_id, accountId);
   assert.equal(post.data.public_metrics.impression_count, 83);
+  const tiktok = as("tiktok");
+  const bytes = Buffer.from(socialExamples.tiktok.videoBase64, "base64");
+  const start = await tiktok("/v2/post/publish/inbox/video/init/", send({
+    source_info: { source: "FILE_UPLOAD", video_size: bytes.length, chunk_size: bytes.length, total_chunk_count: 1 },
+  }));
+  const { upload_url, publish_id } = start.data;
+  await request(upload_url, { method: "PUT", body: bytes, headers: {
+    "content-type": "video/mp4", "content-range": "bytes 0-" + (bytes.length - 1) + "/" + bytes.length,
+  } }, 201);
+  const published = await tiktok("/_rehearsal/publish", send({ receipt: "inbox:" + publish_id }));
+  const query = async fields => {
+    const result = await tiktok("/v2/video/query/?fields=" + fields, send({ filters: { video_ids: [published.id] } }));
+    assert.equal(result.data.videos.length, 1);
+    return result.data.videos[0];
+  };
+  const counters = "id,view_count,like_count,comment_count,share_count";
+  const legacy = await query(counters);
+  assert.equal(legacy.id, published.id);
+  assert.ok(!Object.hasOwn(legacy, "create_time"));
+  const { create_time, ...video } = await query(counters + ",create_time");
+  assert.ok(Number.isSafeInteger(create_time) && create_time > 0 && create_time <= Math.floor(Date.now() / 1000));
+  assert.deepEqual(video, legacy);
 }
 
 async function threads({ as }) {
@@ -235,6 +260,8 @@ function references() {
   const inquiry = referencePage("sample-launch", new URLSearchParams({ view: "inquiry" }));
   assert.match(inquiry, /href="\/sample-launch\/compose\/enterprise"/u);
   assert.match(inquiry, /No email will be sent/u);
+  const binding = escapeHtml('spec/index.md, "Story: Participate on a site"');
+  assert.ok(inquiry.includes('data-story="' + binding + '" data-quint="participate"'));
   assert.match(inquiry, /id="contact" open>/u);
   assert.match(inquiry, /<main inert/u);
   const menu = referencePage("sample-launch", new URLSearchParams({ view: "menu" }));
