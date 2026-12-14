@@ -55,6 +55,7 @@ import {
   wireEvent,
 } from "./calendar.ts";
 import { readFormOrJson } from "./shared.ts";
+import { createWorkspaceState, handleWorkspaceControl, handleWorkspaceRoutes, type GoogleWorkspaceState } from "./google-workspace.ts";
 
 export type { GoogleEmailMessage, GoogleMessageAttachment, GoogleMessageSuspicion } from "./google-mime.ts";
 
@@ -208,6 +209,7 @@ export interface GoogleEmulatorState {
   history: GoogleHistoryRecord[];
   drafts: GoogleDraftRecord[];
   events: GoogleCalendarEvent[];
+  workspace: GoogleWorkspaceState;
 }
 
 export interface GoogleEmulatorOptions extends EmulatorOptions {
@@ -292,13 +294,14 @@ function defaultGoogleState(options: GoogleEmulatorOptions): GoogleEmulatorState
     accounts: [...(options.accounts ?? [{ email: "avery@example.test", name: "Avery Stone" }])],
     authCodes: {},
     tokens: {
-      "ya29.emu-default-token": { email, scope: "openid email profile gmail calendar", revoked: false },
+      "ya29.emu-default-token": { email, scope: "openid email profile gmail calendar drive contacts meet", revoked: false },
     },
     refreshTokens: {},
     messages,
     history: [],
     drafts,
     events: createSeedGoogleEvents(email, name),
+    workspace: createWorkspaceState(),
   };
 }
 
@@ -599,7 +602,7 @@ function handleToken(req: ParsedRequest, res: ServerResponse, state: GoogleEmula
   }
   const grant: GoogleGrant = {
     email: codeEntry?.email ?? state.email,
-    scope: codeEntry?.scope ?? "openid email profile gmail calendar",
+    scope: codeEntry?.scope ?? "openid email profile gmail calendar drive contacts meet",
     clientId: codeEntry?.clientId || clientId,
     ...(codeEntry?.nonce ? { nonce: codeEntry.nonce } : {}),
   };
@@ -1237,6 +1240,7 @@ function handleGoogleControl(
   ctx: EmulatorContext<GoogleEmulatorState>,
 ): boolean {
   const state = ctx.getState();
+  if (handleWorkspaceControl(req, res, state.workspace)) return true;
   if (req.method === "POST" && req.pathname === "/__control/inject") {
     const body = asRecord(req.body);
     if (!body) {
@@ -1287,6 +1291,7 @@ export async function createGoogleEmulator(
       if (handleOAuthRoutes(req, res, state)) return;
       if (handleGmailRoutes(req, res, state)) return;
       if (handleCalendarRoutes(req, res, state)) return;
+      if (handleWorkspaceRoutes(req, res, (ns) => ctx.getState(ns), (r, s) => requireGoogleBearer(r, s, state))) return;
       sendJson(res, 404, { error: { code: 404, message: `Unhandled Google route: ${req.method} ${req.pathname}` } });
     },
   });

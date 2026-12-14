@@ -48,6 +48,8 @@ import { createGoogleAdsEmulator } from "./services/google-ads.ts"
 import { createTikTokAdsEmulator } from "./services/tiktok-ads.ts"
 import { createRedditAdsEmulator } from "./services/reddit-ads.ts"
 import { createXAdsEmulator } from "./services/x-ads.ts"
+import { createElevenLabsEmulator } from "./services/elevenlabs.ts"
+import { createVideoEmulator } from "./services/video.ts"
 
 export const providers = {
   ...dataProviders,
@@ -101,7 +103,9 @@ export const providers = {
   "google-ads": createGoogleAdsEmulator,
   "tiktok-ads": createTikTokAdsEmulator,
   "reddit-ads": createRedditAdsEmulator,
-  "x-ads": createXAdsEmulator
+  "x-ads": createXAdsEmulator,
+  elevenlabs: createElevenLabsEmulator,
+  video: createVideoEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

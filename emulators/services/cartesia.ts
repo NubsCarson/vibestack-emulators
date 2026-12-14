@@ -33,8 +33,8 @@ export interface CartesiaEmulatorOptions extends EmulatorOptions {
 }
 
 type Problem = { readonly status: number; readonly title: string; readonly message: string; readonly code: string | null };
-type Format = { readonly container: string; readonly encoding: string; readonly sampleRate: number; readonly bitRate: number };
-type Word = { readonly word: string; readonly start: number; readonly end: number };
+export type Format = { readonly container: string; readonly encoding: string; readonly sampleRate: number; readonly bitRate: number };
+export type Word = { readonly word: string; readonly start: number; readonly end: number };
 type Speech = { readonly transcript: string; readonly format: Format; readonly words: boolean; readonly phonemes: boolean };
 
 const ttsEncodings = ["pcm_s16le", "pcm_f32le", "pcm_mulaw", "pcm_alaw"];
@@ -119,7 +119,7 @@ function timeline(text: string, from = 0, duration?: number): Word[] {
   return words.map((word) => ({ word, start: round(at), end: round((at += ((2 + word.length) / 20) * scale)) }));
 }
 
-function synthesize(words: readonly Word[], format: Format): Buffer {
+export function synthesize(words: readonly Word[], format: Format): Buffer {
   const rate = format.sampleRate;
   const first = Math.round((words[0]?.start ?? 0) * rate);
   const samples = new Int16Array(Math.max(0, Math.round((words.at(-1)?.end ?? 0) * rate) - first));
@@ -191,7 +191,7 @@ function riff(id: string, data: Buffer): Buffer {
   return Buffer.concat([head, data, Buffer.alloc(data.byteLength % 2)]);
 }
 
-function wav(data: Buffer, format: Format, transcript: string): Buffer {
+export function wav(data: Buffer, format: Format, transcript: string): Buffer {
   const code = wavCodes[format.encoding] ?? 1;
   const width = widths[format.encoding] ?? 2;
   const fmt = Buffer.alloc(code === 1 ? 16 : 18);
@@ -208,7 +208,7 @@ function wav(data: Buffer, format: Format, transcript: string): Buffer {
     riff("LIST", info), riff("data", data)]));
 }
 
-function mp3(seconds: number, format: Format): Buffer {
+export function mp3(seconds: number, format: Format): Buffer {
   const rate = format.sampleRate;
   const mpeg1 = rate > 24000;
   const rates = mpeg1 ? [44100, 48000, 32000] : rate > 12000 ? [22050, 24000, 16000] : [11025, 12000, 8000];
