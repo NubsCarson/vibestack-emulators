@@ -630,6 +630,71 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await expanded()).toBe("false")
     }
     if (id === "google") {
+      const initial = await state()
+      expect(await page.$$eval(".CoM3Df a.w5hRs,.gb_R .gb_da,.Ij8KCd a.eQtdDf",nodes => nodes.map(el => el.textContent))).toEqual([
+        "About","Store","Gmail","Images","Advertising","Business","How Search works",
+        "Build, create, and do more with AI tools from Google","Privacy","Terms"
+      ])
+      const focusedText = () => page.evaluate(() => document.activeElement?.textContent?.trim())
+      const apps = await page.$('::-p-aria([role="button"][name="Google apps"])')
+      expect(apps).toBeTruthy()
+      await apps!.press("Enter")
+      expect(await apps!.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await focusedText()).toBe("Search")
+      expect(await page.$$eval("#google-apps a",links => links.map(el => el.getAttribute("href"))))
+        .toEqual(["google","youtube","gmail","gcal"].map(site => "/sites/" + site + "/?run=" + run))
+      await page.keyboard.press("ArrowDown")
+      expect(await focusedText()).toBe("YouTube")
+      await page.keyboard.press("Escape")
+      expect(await apps!.evaluate(el => document.activeElement === el && el.getAttribute("aria-expanded"))).toBe("false")
+      await apps!.click()
+      await page.click("textarea.gLFyf")
+      expect(await page.$("#google-apps[hidden]")).toBeTruthy()
+      for (const name of ["store","lens","advertising","business","how","privacy","terms"]) {
+        await page.click('a[data-local-dialog="' + name + '"]')
+        expect(await page.$("dialog#" + name + "[open]")).toBeTruthy()
+        await page.keyboard.press("Escape")
+      }
+      const settings = await page.$('::-p-aria([role="button"][name="Settings"])')
+      expect(settings).toBeTruthy()
+      await settings!.press("Space")
+      expect(await settings!.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await focusedText()).toBe("Search settings")
+      expect(await page.$$eval("#google-settings [role=menuitem]",nodes => nodes.map(el => el.textContent))).toEqual([
+        "Search settings","Advanced search","Your data in Search","Search history","Search help","Send feedback","Dark theme: Off"
+      ])
+      await page.keyboard.press("End")
+      expect(await focusedText()).toBe("Dark theme: Off")
+      await page.keyboard.press("Enter")
+      expect(await page.$("body[data-theme=dark]")).toBeTruthy()
+      expect(await settings!.evaluate(el => document.activeElement === el && el.getAttribute("aria-expanded"))).toBe("false")
+      await settings!.click()
+      await page.click('#google-settings [data-local-dialog=preferences]')
+      expect(await page.$eval("dialog[open] [data-google-theme]",el => el.textContent)).toBe("Dark theme: On")
+      await page.click("dialog[open] [data-google-theme]")
+      expect(await page.$("body[data-theme=light]")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      for (const name of ["data","history","help","feedback","feedback"]) {
+        await settings!.click()
+        await page.click('#google-settings [data-local-dialog="' + name + '"]')
+        expect(await page.$("dialog#" + name + "[open]")).toBeTruthy()
+        if (name === "feedback") {
+          expect(await page.$eval("#feedback textarea",el => (el as HTMLTextAreaElement).value)).toBe("")
+          await page.locator("#feedback textarea").fill("Local example")
+          await page.click("#feedback .stack button")
+        } else await page.keyboard.press("Escape")
+      }
+      expect(await state()).toEqual(initial)
+      await settings!.press("Enter")
+      await page.keyboard.press("ArrowDown")
+      expect(await focusedText()).toBe("Advanced search")
+      await page.keyboard.press("Enter")
+      await page.locator("#as_q").fill("visitor")
+      await page.locator("#as_sitesearch").fill("lantern.test")
+      const advanced = await step("Advanced Search","search")
+      expect(advanced.query).toBe("visitor lantern.test")
+      expect(advanced.results.map(r => r.title)).toEqual(["Lantern Observatory | Visitor information"])
+      await home()
       for (const [id,label,example] of [["lens","Search by image","Solar System"],["voice","Search by voice","Lantern Observatory"]]) {
         const trigger = await page.$(`::-p-aria([role="button"][name="${label}"])`)
         expect(trigger).toBeTruthy()

@@ -6263,6 +6263,218 @@
           142.5,
           36
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "about",
+        "selector": "div.CoM3Df[role=navigation] > a.w5hRs:first-of-type",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 27,
+        "tag": "a",
+        "size": [
+          46.59375,
+          26
+        ],
+        "attrs": {
+          "class": "w5hRs"
+        },
+        "label": "About"
+      },
+      {
+        "stage": "home",
+        "slot": "store",
+        "selector": "div.CoM3Df[role=navigation] > a.w5hRs:nth-of-type(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 28,
+        "tag": "a",
+        "size": [
+          43.46875,
+          26
+        ],
+        "attrs": {
+          "class": "w5hRs"
+        },
+        "label": "Store"
+      },
+      {
+        "stage": "home",
+        "slot": "mail",
+        "selector": "header#gb .gb_R > .gb_ea:first-child > a.gb_da",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 34,
+        "tag": "a",
+        "size": [
+          33.953125,
+          24
+        ],
+        "attrs": {
+          "class": "gb_da",
+          "aria-label": "Gmail "
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "images",
+        "selector": "header#gb .gb_R > .gb_ea:nth-child(2) > a.gb_da",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 36,
+        "tag": "a",
+        "size": [
+          42.640625,
+          24
+        ],
+        "attrs": {
+          "class": "gb_da",
+          "aria-label": "Search for Images "
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "apps launcher",
+        "selector": "#gbwa .gb_D > a.gb_C[role=button][aria-label=\"Google apps\"]",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 39,
+        "tag": "a",
+        "size": [
+          40,
+          40
+        ],
+        "attrs": {
+          "class": "gb_C",
+          "role": "button",
+          "aria-label": "Google apps",
+          "aria-expanded": "false",
+          "tabindex": "0"
+        },
+        "label": "Google apps"
+      },
+      {
+        "stage": "home",
+        "slot": "advertising",
+        "selector": ".Ij8KCd .osh6F > a.eQtdDf:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 276,
+        "tag": "a",
+        "size": [
+          99.265625,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Advertising"
+      },
+      {
+        "stage": "home",
+        "slot": "business",
+        "selector": ".Ij8KCd .osh6F > a.eQtdDf:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 277,
+        "tag": "a",
+        "size": [
+          86.8125,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Business"
+      },
+      {
+        "stage": "home",
+        "slot": "how search works",
+        "selector": ".Ij8KCd .osh6F > a.eQtdDf:nth-child(3)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 278,
+        "tag": "a",
+        "size": [
+          146.703125,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "How Search works"
+      },
+      {
+        "stage": "home",
+        "slot": "tools",
+        "selector": ".Ij8KCd .Z849od > a.eQtdDf",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 280,
+        "tag": "a",
+        "size": [
+          353.734375,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Build, create, and do more with AI tools from Google"
+      },
+      {
+        "stage": "home",
+        "slot": "privacy",
+        "selector": ".Ij8KCd .rWLVme > a.eQtdDf:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 283,
+        "tag": "a",
+        "size": [
+          75.90625,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Privacy"
+      },
+      {
+        "stage": "home",
+        "slot": "terms",
+        "selector": ".Ij8KCd .rWLVme > a.eQtdDf:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 284,
+        "tag": "a",
+        "size": [
+          68.125,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Terms"
+      },
+      {
+        "stage": "home",
+        "slot": "settings",
+        "selector": ".Ij8KCd g-popup > div.CcNe6e[role=button][aria-haspopup=true][tabindex=\"0\"]",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 290,
+        "tag": "div",
+        "size": [
+          80.59375,
+          46
+        ],
+        "attrs": {
+          "class": "CcNe6e",
+          "role": "button",
+          "aria-expanded": "false",
+          "aria-haspopup": "true",
+          "tabindex": "0"
+        },
+        "label": "Settings"
       }
     ],
     "cloudflare": [

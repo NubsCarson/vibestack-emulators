@@ -16829,6 +16829,177 @@
         "visible": false
       },
       {
+        "node": 25,
+        "par": 21,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "acUsEb Qi40Vc CoM3Df",
+          "role": "navigation"
+        },
+        "visible": true
+      },
+      {
+        "node": 27,
+        "par": 25,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "w5hRs"
+        },
+        "visible": true,
+        "size": [
+          46.59375,
+          26
+        ],
+        "label": "About"
+      },
+      {
+        "node": 28,
+        "par": 25,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "w5hRs"
+        },
+        "visible": true,
+        "size": [
+          43.46875,
+          26
+        ],
+        "label": "Store"
+      },
+      {
+        "node": 29,
+        "par": 25,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "AorTac"
+        },
+        "visible": false
+      },
+      {
+        "node": 30,
+        "par": 29,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 31,
+        "par": 30,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "id": "gb",
+          "class": "gb_y gb_2d",
+          "role": "none"
+        },
+        "visible": true
+      },
+      {
+        "node": 32,
+        "par": 31,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "gb_R gb_fa gb_dg gb_kg"
+        },
+        "visible": false
+      },
+      {
+        "node": 33,
+        "par": 32,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "gb_ea gb_fa"
+        },
+        "visible": false
+      },
+      {
+        "node": 34,
+        "par": 33,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "gb_da",
+          "aria-label": "Gmail "
+        },
+        "visible": true,
+        "size": [
+          33.953125,
+          24
+        ]
+      },
+      {
+        "node": 35,
+        "par": 32,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "gb_ea gb_fa"
+        },
+        "visible": false
+      },
+      {
+        "node": 36,
+        "par": 35,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "gb_da",
+          "aria-label": "Search for Images "
+        },
+        "visible": true,
+        "size": [
+          42.640625,
+          24
+        ]
+      },
+      {
+        "node": 37,
+        "par": 31,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "gbwa",
+          "class": "gb_L gb_Td gb_fa"
+        },
+        "visible": false
+      },
+      {
+        "node": 38,
+        "par": 37,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "gb_D"
+        },
+        "visible": false
+      },
+      {
+        "node": 39,
+        "par": 38,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "gb_C",
+          "role": "button",
+          "aria-label": "Google apps",
+          "aria-expanded": "false",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ],
+        "label": "Google apps"
+      },
+      {
         "node": 48,
         "par": 21,
         "ordinal": 4,
@@ -17032,6 +17203,200 @@
           142.5,
           36
         ]
+      },
+      {
+        "node": 271,
+        "par": 21,
+        "ordinal": 8,
+        "tag": "div",
+        "attributes": {
+          "class": "acUsEb"
+        },
+        "visible": false
+      },
+      {
+        "node": 272,
+        "par": 271,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Ij8KCd",
+          "role": "contentinfo"
+        },
+        "visible": true
+      },
+      {
+        "node": 274,
+        "par": 272,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "g55egf xQQEXb"
+        },
+        "visible": false
+      },
+      {
+        "node": 275,
+        "par": 274,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "g55egf osh6F"
+        },
+        "visible": false
+      },
+      {
+        "node": 276,
+        "par": 275,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          99.265625,
+          46
+        ],
+        "label": "Advertising"
+      },
+      {
+        "node": 277,
+        "par": 275,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          86.8125,
+          46
+        ],
+        "label": "Business"
+      },
+      {
+        "node": 278,
+        "par": 275,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          146.703125,
+          46
+        ],
+        "label": "How Search works"
+      },
+      {
+        "node": 279,
+        "par": 274,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "g55egf Z849od"
+        },
+        "visible": false
+      },
+      {
+        "node": 280,
+        "par": 279,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          353.734375,
+          46
+        ],
+        "label": "Build, create, and do more with AI tools from Google"
+      },
+      {
+        "node": 282,
+        "par": 274,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "g55egf rWLVme"
+        },
+        "visible": false
+      },
+      {
+        "node": 283,
+        "par": 282,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          75.90625,
+          46
+        ],
+        "label": "Privacy"
+      },
+      {
+        "node": 284,
+        "par": 282,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          68.125,
+          46
+        ],
+        "label": "Terms"
+      },
+      {
+        "node": 285,
+        "par": 282,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 287,
+        "par": 285,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 289,
+        "par": 287,
+        "ordinal": 1,
+        "tag": "g-popup",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 290,
+        "par": 289,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "CcNe6e",
+          "role": "button",
+          "aria-expanded": "false",
+          "aria-haspopup": "true",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          80.59375,
+          46
+        ],
+        "label": "Settings"
       }
     ],
     "observed": [
@@ -17049,6 +17414,42 @@
       ],
       [
         229
+      ],
+      [
+        27
+      ],
+      [
+        28
+      ],
+      [
+        34
+      ],
+      [
+        36
+      ],
+      [
+        39
+      ],
+      [
+        276
+      ],
+      [
+        277
+      ],
+      [
+        278
+      ],
+      [
+        280
+      ],
+      [
+        283
+      ],
+      [
+        284
+      ],
+      [
+        290
       ]
     ]
   },
