@@ -5,10 +5,9 @@ import { channelActions, channelSites } from "../emulators/gtm/web/lab-catalog.t
 import { mailFolder, workspaceExamples } from "../emulators/gtm/web/lab-listings.ts";
 import { createLabPages, labStyles } from "../emulators/gtm/web/lab-pages.ts";
 import { conversationPage } from "../emulators/gtm/web/lab-conversations.ts";
-import { icon as sharedIcon } from "../src/ui.ts";
+import { esc as escapeHtml, icon as sharedIcon } from "../src/ui.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { escapeHtml } from "vibestack/emulate";
 import { readFileSync } from "node:fs";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
 import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExample, xVideoExample } from "../emulators/gtm/api/social-fixtures.ts";
