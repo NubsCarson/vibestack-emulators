@@ -6,7 +6,7 @@ const bearer = (service: string, route: RegExp, token: string): Marker =>
 export const twilioAccount = {
   sid: "AC5ea1c0de5ea1c0de5ea1c0de5ea1c0de", authToken: "sim-twilio-auth-token",
   apiKey: "SK5ea1c0de5ea1c0de5ea1c0de5ea1c0de", apiSecret: "sim-twilio-api-key-secret"
-} as const,
+} as const
 export const awsKeys = [["AKIASIMULATEDKEY0001", "sim-aws-secret-access-key"]] as const
 export const awsSecret = (accessKeyId: string) => awsKeys.find(([id]) => id === accessKeyId)?.[1]
 export const turnstileSecrets = ["1x0000000000000000000000000000000AA", "2x0000000000000000000000000000000AA", "3x0000000000000000000000000000000AA", "0x4AAAAAAAsimTurnstileSecretKey"]
