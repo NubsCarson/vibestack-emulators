@@ -15,6 +15,13 @@
         "src/catalog.ts",
         "src/server.ts",
         "src/bridge.ts",
+        "src/media.ts",
+        "src/media/solar.webm",
+        "src/media/sky.webm",
+        "src/media/eclipse.webm",
+        "src/media/moon.ogg",
+        "src/media/summer.ogg",
+        "src/media/blue.ogg",
         "src/registry.ts",
         "src/page.ts",
         "src/tasks.ts",
@@ -27,7 +34,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "78e049a6b10165a0bafee3405bfddafc0b58da21af8e1071e7c2c3fe0de3b405"
+      "contractHash": "1ceab60686d0982cd78cba3a2bde65aeca1c189fe3f89d8e994a738193eb96cf"
     },
     {
       "service": "google",

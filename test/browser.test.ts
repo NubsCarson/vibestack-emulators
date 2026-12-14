@@ -173,7 +173,19 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     if (supports("play")) {
       await step("Play","play")
       expect(await body()).toContain("Now playing")
+      const element = id === "spotify" ? "audio" : "video"
+      await page.waitForFunction(tag => {
+        const el = document.querySelector<HTMLMediaElement>(tag)
+        return el && el.readyState >= 2 && el.currentTime > 0 && !el.paused
+      },{timeout:30000},element)
+      const clip = await page.$eval(element,el => {
+        const media = el as HTMLMediaElement
+        return [media.currentSrc,media.duration] as const
+      })
+      expect(new URL(clip[0]).origin).toBe(server.origin)
+      expect(clip[1]).toBeCloseTo(element === "audio" ? 8 : 15,1)
       await step("Pause","pause")
+      expect(await page.$(element)).toBeNull()
     }
     if (supports("comment")) {
       await page.locator('::-p-aria([name="Add a comment"])').setTimeout(30000).fill("Wonderful!")

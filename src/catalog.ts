@@ -47,8 +47,8 @@ export const sites: Site[] = [
   ]),
   site("tiktok", "TikTok", "Social", "For You", "Search videos and creators", `${social} ${media}`, [
     row("sky", "Night sky in 15 seconds", "Maya Chen", "A quick guide to finding the North Star. #stargazing"),
-    row("bread", "Three folds for sourdough", "Sam Rivera", "An overnight loaf from start to finish. #baking"),
-    row("skate", "Skate the waterfront", "Alex Morgan", "Early morning by the pier. #city")
+    row("eclipse", "A passing eclipse", "Sam Rivera", "Watch the solar corona emerge at totality. #eclipse"),
+    row("solar", "Eight planets in motion", "Alex Morgan", "One trip through the solar system. #space")
   ]),
   site("instagram", "Instagram", "Social", "Home", "Search people and posts", social, [
     row("sunrise", "Sunrise over the bay", "Maya Chen", "First light on the trail. #outdoors"),
@@ -67,8 +67,8 @@ export const sites: Site[] = [
   ], [row("m1", "December statement", "Demo support", "Your synthetic monthly statement is ready."),row("m2", "Payment question", "Billing team", "Which demo payee would you like to review?")]),
   site("youtube", "YouTube", "Media", "Recommended", "Search", `profile follow unfollow post comment like unlike save unsave ${media}`, [
     row("solar", "Tour of the Solar System", "Maya Chen", "Eight planets and a very bright star. Science for beginners."),
-    row("soup", "Tomato soup in ten minutes", "Sam Rivera", "A simple recipe for a weeknight dinner."),
-    row("blues", "Acoustic blues lesson", "Alex Morgan", "Start with a twelve bar progression.")
+    row("sky", "Finding the North Star", "Sam Rivera", "A clear winter night in the mountains."),
+    row("eclipse", "The Moon crosses the Sun", "Alex Morgan", "How to recognize a total eclipse.")
   ]),
   site("spotify", "Spotify", "Media", "Made for you", "What do you want to play?", `profile follow unfollow save unsave playlist ${media}`, [
     row("moon", "Moonlit Avenue", "Maya Chen", "Night Train · 3:15"),

@@ -71,10 +71,18 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const toggle = (row: Item, kind: string, label: string, undo: string, target = row.id) =>
     has(kind,target) ? button("un" + kind,undo,row.id) : button(kind,label,row.id)
   const stamp = (row: Item) => `<div class="byline">${person(row)}${row.cents ? `<strong>${money(row.cents)}${site.id === "taskrabbit" ? "/hr" : ""}</strong>` : ""}</div>`
-  const media = (row: Item) => supports("play") ?
-    `<div class="player" aria-label="Media player">${playing(s) === row.id
-      ? `<span role="status">Now playing · ${esc(row.title)}</span>${button("pause","Pause",row.id)}`
-      : button("play","Play",row.id)}</div>` : ""
+  function media(row: Item) {
+    if (!supports("play")) return ""
+    const active = playing(s) === row.id
+    const audio = site.id === "spotify"
+    const id = row.author === "You" ? "solar" : row.id
+    const sample = audio
+      ? `<audio autoplay muted loop controls aria-label="Local audio preview" src="/media/${id}.ogg"></audio>`
+      : `<video autoplay muted loop playsinline aria-label="Local video preview" src="/media/${id}.webm"></video>`
+    return `<section class="player" aria-label="Media player">${active
+      ? `<span role="status">Now playing · ${esc(row.title)}</span>${button("pause","Pause",row.id)}${sample}`
+      : button("play","Play",row.id)}<small>${audio ? "8 second preview · Starts muted" : "15 second preview · No sound"}</small></section>`
+  }
   const empty = `<p>No matches. Try another search.</p>`
   const date = input("Date","date","date","2026-12-18")
   const time = input("Start time","time","time","13:00")

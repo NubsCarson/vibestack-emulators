@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog } from "./catalog.ts"
+import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
 import { directory, page } from "./page.ts"
@@ -71,6 +72,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         throw new Refusal("Ambiguous run.")
       const run = url.searchParams.get("run") ?? scope ?? "default"
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(run) || url.searchParams.getAll("run").length > 1) throw new Refusal("Invalid run.")
+      if (path.startsWith("/media/")) return serveMedia(req,res,path)
       if (req.method === "GET") {
         if (path === "/health") return send(res, 200, { ok: true, version: 1 })
         if (path === "/api/tasks") return send(res, 200, {

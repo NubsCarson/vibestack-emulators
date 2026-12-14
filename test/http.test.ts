@@ -169,3 +169,20 @@ test("provider requests and browser forms operate on the same scoped data",async
   await login("gmail",run)
   expect(await send(inbox + "?labelIds=SENT")).toMatchObject({resultSizeEstimate:0})
 },60000)
+
+test("all local previews support byte ranges and refuse writes",async () => {
+  for (const file of ["moon.ogg","summer.ogg","blue.ogg","solar.webm","sky.webm","eclipse.webm"]) {
+    const url = server.origin + "/media/" + file
+    const head = await fetch(url,{method:"HEAD"})
+    const size = Number(head.headers.get("Content-Length"))
+    expect(size).toBeGreaterThan(1000)
+    const get = (range:string) => fetch(url,{headers:{range}})
+    const chunk = await get("bytes=0-3")
+    expect(chunk.status).toBe(206)
+    expect(chunk.headers.get("Content-Range")).toBe("bytes 0-3/" + size)
+    expect(Buffer.from(await chunk.arrayBuffer()).toString("hex")).toBe(file.endsWith("ogg") ? "4f676753" : "1a45dfa3")
+    expect((await (await get("bytes=-7")).arrayBuffer()).byteLength).toBe(7)
+    expect((await get("bytes=100000000-")).status).toBe(416)
+    expect((await fetch(url,{method:"POST"})).status).toBe(405)
+  }
+})

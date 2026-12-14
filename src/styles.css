@@ -115,3 +115,10 @@ article:nth-child(3n) .art { background:linear-gradient(-135deg,#8f4872,#db726a 
 .service summary { cursor:pointer; }
 .service[open] summary { margin-bottom:.8rem; }
 .service > code { display:block; padding:.6rem; background:#e4f0ec; }
+
+.player { gap:.75rem; }
+.player video { width:100%; max-width:700px; aspect-ratio:16/9; display:block; border-radius:.5rem; }
+.player audio { max-width:100%; }
+.player button { background:#fff; color:#15263e; }
+.tiktok .detail { max-width:540px; }
+.tiktok .player { background:#101321; }
