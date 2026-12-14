@@ -227,6 +227,35 @@ test("The public month widget navigates weeks, filters a calendar and opens the 
   await open("gcal")
   const grid = "c-wiz main#YPCqFe.qYTtoc .gXroOc .RAaXne[role=grid]"
   const month = () => page.$eval(grid,el => el.getAttribute("aria-label"))
+  const initial = await state()
+  await page.click('a[aria-label="Expand calendar"]')
+  await page.waitForSelector("#calendar-widget:target")
+  const dims = await page.evaluate(() => ["header.XO0AXd","main#YPCqFe","footer.RWN8Nc"].map(selector => {
+    const rect = document.querySelector(selector)!.getBoundingClientRect()
+    return [rect.width,rect.height]
+  }))
+  expect(dims).toEqual([[1416,56],[1416,768],[1416,76]])
+  await page.click('button[aria-label="Send feedback to Google"]')
+  expect(await page.$eval("#calendar-feedback[open]",el => el.textContent)).toContain("Nothing is sent")
+  await page.click("#calendar-feedback button")
+  expect(await page.$("#calendar-feedback[open]")).toBeNull()
+  const localTab = async (name:string,hash:string,marker:string) => {
+    const tab = browser.waitForTarget(target => target.url() === server.origin + "/sites/gcal/" + scope + hash,{timeout:30000})
+    await page.click(`button[aria-label="${name}"]`)
+    const opened = await (await tab).page()
+    try {
+      await opened!.waitForSelector(marker,{visible:true})
+      expect(await opened!.$eval(".bar strong",el=>el.textContent)).toBe("Local simulation")
+      expect(await opened!.evaluate(()=>window.opener === null)).toBe(true)
+    } finally { await opened?.close() }
+  }
+  await page.click('[aria-label="Next month"]')
+  await localTab("Print my calendar (shows preview in new window)","#calendar-print-2027-01",'.print-preview [role=grid][aria-label="January 2027"]')
+  await page.click('[aria-label="Previous month"]')
+  await localTab("Add to Google Calendar (opens a new tab)","#event-editor","#event-editor:target")
+  expect(await state()).toEqual(initial)
+  await page.click("a.calendar-back")
+  await page.waitForSelector(".productivity .mast",{visible:true})
   expect(await page.$$(grid + ' [role="columnheader"]')).toHaveLength(7)
   expect(await page.$$(grid + ' .qLWd9c[role="gridcell"]')).toHaveLength(35)
   expect(await page.$eval(grid + ' .w48V4c.F262Ye',el => el.textContent)).toBe("14")

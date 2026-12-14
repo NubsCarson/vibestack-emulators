@@ -5410,6 +5410,186 @@
           1416,
           76
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "previous arrow",
+        "selector": "header.XO0AXd button[aria-label=\"Previous month\"] span.notranslate > svg.hhikbc",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 37,
+        "tag": "svg",
+        "attrs": {
+          "class": " NMm5M hhikbc"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "next arrow",
+        "selector": "header.XO0AXd button[aria-label=\"Next month\"] span.notranslate > svg.hhikbc",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 47,
+        "tag": "svg",
+        "attrs": {
+          "class": " NMm5M hhikbc"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "picker arrow",
+        "selector": "header.XO0AXd button.nUt0vb .wnocYb > svg.L4yjSd",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 64,
+        "tag": "svg",
+        "attrs": {
+          "class": "L4yjSd NMm5M"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "feedback",
+        "selector": "header.XO0AXd div.tzd7ee > span > button.hpi8hf.OGQKlc",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 69,
+        "tag": "button",
+        "attrs": {
+          "class": "pYTkkf-Bz112c-LgbsSe pYTkkf-Bz112c-LgbsSe-OWXEXe-SfQLQb-suEOdc hpi8hf OGQKlc",
+          "aria-label": "Send feedback to Google"
+        },
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "feedback icon",
+        "selector": "header.XO0AXd button.OGQKlc span.notranslate > svg.NMm5M",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 74,
+        "tag": "svg",
+        "attrs": {
+          "class": " NMm5M"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "calendar icon",
+        "selector": "header.XO0AXd .RTjpid button[aria-label=\"Select calendar\"] span.notranslate > svg.NMm5M",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 87,
+        "tag": "svg",
+        "attrs": {
+          "class": " NMm5M"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "print preview",
+        "selector": "header.XO0AXd div.tzd7ee > span > button.hEdKs",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 115,
+        "tag": "button",
+        "attrs": {
+          "class": "pYTkkf-Bz112c-LgbsSe pYTkkf-Bz112c-LgbsSe-OWXEXe-SfQLQb-suEOdc hEdKs",
+          "aria-label": "Print my calendar (shows preview in new window)"
+        },
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "print icon",
+        "selector": "header.XO0AXd button.hEdKs span.notranslate > svg.NMm5M",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 120,
+        "tag": "svg",
+        "attrs": {
+          "class": " NMm5M"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "view arrow",
+        "selector": "nav.mgdU0e button.iaI6xb svg.NMm5M",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 136,
+        "tag": "svg",
+        "attrs": {
+          "class": " NMm5M"
+        },
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "add to calendar",
+        "selector": "footer.RWN8Nc > .d7sTbf > button.F1uglc",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 498,
+        "tag": "button",
+        "attrs": {
+          "class": "mUIrbf-LgbsSe mUIrbf-kSE8rc-FoKg4d-sLO9V-YoZ4jf F1uglc",
+          "aria-label": "Add to Google Calendar (opens a new tab)"
+        },
+        "size": [
+          157,
+          16
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "calendar brand",
+        "selector": "footer.RWN8Nc > .NsFz3b > img.ERCTV",
+        "source": "Public Google Calendar holiday embed",
+        "capture": "calendar-widget",
+        "node": 515,
+        "tag": "img",
+        "attrs": {
+          "class": "ERCTV",
+          "role": "presentation"
+        },
+        "size": [
+          60,
+          24
+        ]
       }
     ],
     "gmail": [

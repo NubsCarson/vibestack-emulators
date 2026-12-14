@@ -154,6 +154,16 @@ function enableMonthWidget(widget) {
     })
   }
   for (const li of widget.querySelectorAll("[popover] li")) li.addEventListener("click",() => select(li))
+  const tab = hash => {
+    const url = new URL(location.href)
+    url.hash = hash
+    window.open(url,"_blank","noopener,noreferrer")
+  }
+  const feedback = find("#calendar-feedback")
+  find(".OGQKlc").addEventListener("click",() => feedback.showModal())
+  feedback.querySelector("button").addEventListener("click",() => feedback.close())
+  find(".F1uglc")?.addEventListener("click",() => tab("event-editor"))
+  find(".hEdKs").addEventListener("click",() => tab("calendar-print-" + cursor.toISOString().slice(0,7)))
   find("#month-picker button").addEventListener("click",chooseMonth)
   find(".UZLCCd").addEventListener("click",() => jump(today.slice(0,7)))
   for (const shift of widget.querySelectorAll("[data-shift]")) shift.addEventListener("click",() => {
@@ -173,7 +183,18 @@ function enableMonthWidget(widget) {
     next.tabIndex = 0
     next.focus()
   })
-  render()
+  const preview = /^#calendar-print-(\d{4}-(?:0[1-9]|1[012]))$/.exec(location.hash)
+  if (preview && !preview[1].startsWith("0000")) {
+    widget.classList.add("print-preview")
+    widget.querySelector("main").inert = true
+    const back = find(".calendar-back")
+    back.textContent = "Close preview"
+    back.addEventListener("click",event => {
+      event.preventDefault()
+      location.replace(location.pathname+location.search)
+    })
+    jump(preview[1])
+  } else render()
 }
 
 const monthWidget = document.querySelector(".gcal c-wiz > .ymR7fe")

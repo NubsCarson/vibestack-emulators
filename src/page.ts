@@ -298,7 +298,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     }
     const months = [...new Set(sorted.map(r => r.body.slice(0,7)))]
     const agenda = `<section id="results" aria-label="Schedule">${months.map(monthGrid).join("") || empty}</section>`
-    return calendarWidget({query,agenda})
+    return calendarWidget({query,agenda,canAdd:supports("createEvent")})
   }
   // spec/index.md, "Story: Participate on a site"
   const answers: Record<string,IconName> = { Yes:"check", No:"close", Maybe:"help" }

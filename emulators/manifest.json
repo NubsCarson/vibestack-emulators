@@ -94,6 +94,14 @@
         "src/search.ts",
         "src/tools.js",
         "emulators/controls/NOTICE",
+        "emulators/controls/gcal-0.svg",
+        "emulators/controls/gcal-1.svg",
+        "emulators/controls/gcal-2.svg",
+        "emulators/controls/gcal-3.svg",
+        "emulators/controls/gcal-4.svg",
+        "emulators/controls/gcal-5.svg",
+        "emulators/controls/gcal-6.svg",
+        "emulators/controls/gcal-7.svg",
         "emulators/controls/google-0.svg",
         "emulators/controls/google-1.svg",
         "emulators/controls/google-2.svg",
@@ -155,7 +163,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e0eb779bbeaa518b7a903d7fe5309211ab509ffa6a3dab12b98449e1ccdcae39"
+      "contractHash": "58a72aa8e7aa4457fb8567895f6866fb1112278915d8e80016fcc4044226ba3e"
     },
     {
       "service": "google",

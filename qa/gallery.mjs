@@ -21,8 +21,12 @@ async function capture(page,url,id,stage,title) {
   const record = {id,stage,title,frames:[]}
   for (const {name,width,height} of screens) {
     await page.setViewport({width,height,deviceScaleFactor:1})
-    const response = await page.goto(url+run,{waitUntil:"load"})
-    assert.equal(response.status(),200,id+" "+stage)
+    const target = url+run+(stage === "embed" ? "#calendar-widget" : "")
+    if (stage === "embed" || new URL(page.url()).hash) await page.goto("about:blank")
+    const response = await page.goto(target,{waitUntil:"load"})
+    assert.equal(response?.status(),200,id+" "+stage)
+    assert.equal(page.url(),target)
+    if (stage === "embed") assert.ok(await page.$("#calendar-widget:target"))
     const checks = await page.evaluate(async () => {
       await document.fonts.ready
       const empty = [...document.querySelectorAll("button,a[href],[role=button]")].filter(node =>
@@ -135,6 +139,7 @@ try {
     if (id === "wikipedia") await capture(page,url,"directory","verify","Two-step verification")
     const state = await action({action:"verify",approved:true})
     await capture(page,url,id,"home",title+" · Home")
+    if (id === "gcal") await capture(page,url,id,"embed",title+" · Expanded calendar")
     const item = state.results[0]
     const show = (stage,description) => capture(page,url,id,stage,title+" · "+description)
     const found = await action({action:"search",q:item.title})
@@ -185,10 +190,10 @@ try {
   const version = await browser.version()
   const images = records.flatMap(record=>record.frames)
   assert.equal(records.filter(row => ["directory","signin","verify","home","detail"].includes(row.stage)).flatMap(row=>row.frames).length,74)
-  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose"].map(stage =>
+  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed"].map(stage =>
     [stage,records.filter(row => row.stage === stage).length]))
-  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:4,confirmation:4,inbox:11,thread:11,compose:11})
-  assert.equal(images.length,210)
+  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:4,confirmation:4,inbox:11,thread:11,compose:11,embed:1})
+  assert.equal(images.length,212)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
   writeFileSync(resolve(root,"checks.json"),JSON.stringify({version:1,browser:version,synthetic:true,records,problems},null,2)+"\n")
   writeFileSync(resolve(root,"index.html"),render(sites,version))

@@ -190,6 +190,18 @@ async function inspect(page,site,origin) {
   await show()
   await checks("home")
   if (id === "craigslist") await inspectClassifieds(page,row)
+  if (id === "gcal") {
+    await page.click('a[aria-label="Expand calendar"]')
+    await page.waitForSelector("#calendar-widget:target")
+    const expanded = {id,controls:[]}
+    for (const anchor of profiles.controls[id].filter(item => item.capture === "calendar-widget")) {
+      const actual = await measure(page,anchor.selector,0)
+      compare(expanded,anchor.slot,actual,anchor)
+    }
+    row.expandedCalendar = expanded.controls
+    await page.click(".calendar-back")
+    await page.waitForSelector(".productivity .mast",{visible:true})
+  }
   const measured = fieldContract(id)
   if (measured) {
     if (id === "wikipedia") {
@@ -259,8 +271,10 @@ try {
   })
   for (const site of sites) await inspect(page,site,server.origin)
   const controls = report.flatMap(row => row.controls)
+  const expanded = report.find(row => row.id === "gcal").expandedCalendar
   const counts = {sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
     controls:controls.length,archivedNodes:seen.size,
+    expandedCalendarChecks:expanded.length,expandedCalendarDifferences:expanded.filter(c => c.differences.length > 0).length,
     pointerTargets:controls.reduce((n,c) => n + (c.actual.interaction?.method === "pointer" ? c.actual.interaction.tested : 0),0),
     keyboardTargets:controls.reduce((n,c) => n + (c.actual.interaction?.method === "keyboard" ? c.actual.interaction.tested : 0),0),
     documentedAdaptations:controls.filter(c => c.adaptation).length,unexpectedMismatches:issues.length,geometryOrTypeDifferences:controls.filter(c => c.differences.length).length}
@@ -275,7 +289,8 @@ try {
   assert.equal(controls.filter(c => c.capture === "fb-public").length,8)
   assert.equal(controls.filter(c => c.capture === "ig-public").length,19)
   assert.equal(controls.filter(c => c.capture === "ln-public").length,15)
-  assert.equal(controls.filter(c => c.capture === "calendar-widget").length,19)
+  assert.equal(controls.filter(c => c.capture === "calendar-widget").length,30)
+  assert.equal(counts.expandedCalendarChecks,30)
   for (const [capture,count] of [["yt-search",11],["yt-watch",12],["yt-idle",2],["yt-public",5],["tt-public",11],["sp-search",9],["home-spotify",19]])
     assert.equal(controls.filter(c => c.capture === capture).length,count)
   assert.equal(controls.filter(c => c.source === "Public X profile controls observed in Chrome").length,21)
@@ -283,9 +298,9 @@ try {
   assert.equal(controls.filter(c => c.capture === "home-gmail").length,3)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)
   assert.equal(controls.filter(c => c.capture === "home-craigslist").length,23)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 352)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 363)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 297)
+  assert.ok(controls.filter(c => c.capture).length >= 308)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

@@ -1,16 +1,16 @@
-import { glyph, icon } from "./ui.ts"
+import { icon } from "./ui.ts"
+import { graphic } from "./search.ts"
 
-type Workspace = { query: string, agenda: string }
-const caret = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="m5 7 4 4 4-4Z" fill="currentColor"/></svg>'
+type Workspace = { query: string, agenda: string, canAdd: boolean }
+const logo = "data:image/svg+xml;base64," + Buffer.from(graphic("gcal-brand")).toString("base64")
+const symbol = (name:string) => `<span class="XjoK4b pYTkkf-Bz112c-UHGRz"></span><span class="UTNHae"></span>
+  <span class="pYTkkf-Bz112c-kBDsod-Rtc0Jf"><span class="notranslate VfPpkd-kBDsod">${graphic("gcal-" + name)}</span></span>`
 const small = "pYTkkf-Bz112c-LgbsSe pYTkkf-Bz112c-LgbsSe-OWXEXe-SfQLQb-suEOdc"
 const pill = "AeBiU-LgbsSe-OWXEXe-dgl2Hf AeBiU-kSE8rc-FoKg4d-sLO9V-YoZ4jf"
 
 const shift = (label:string,direction:number) => `<span>
   <button type="button" class="${small} X2i7Ne" aria-label="${label}" data-shift="${direction}" title="${label}">
-    <span class="UTNHae"></span><span class="pYTkkf-Bz112c-kBDsod-Rtc0Jf"><span class="notranslate VfPpkd-kBDsod">
-      <svg class=" NMm5M hhikbc" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-        <path d="${direction === -1 ? "m12 6-4 4 4 4" : "m8 6 4 4-4 4"}" fill="none" stroke="currentColor" stroke-width="1.5"/>
-      </svg></span></span><span class="XuJrye">${label}</span>
+    ${symbol(direction === -1 ? "previous" : "next")}<span class="XuJrye">${label}</span>
   </button></span>`
 
 const dateNav = `<nav class="HZmwP FcxZKb" aria-label="Date navigation">
@@ -23,8 +23,8 @@ const dateNav = `<nav class="HZmwP FcxZKb" aria-label="Date navigation">
     ${shift("Previous month",-1)}${shift("Next month",1)}
   </div>
   <div class="mrYXIc zmjlge"><div class="Hk3pOd"><div class="tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd"><div>
-    <button class="nUt0vb BXgjid" type="button" aria-expanded="false" aria-controls="month-picker" popovertarget="month-picker">
-      <span class="UTNHae"></span><div class="x5FT4e kkUTBb"><div class="wnocYb"><div class="gTMcsb"><div class="UyW9db">December 2026</div></div>${caret}</div></div>
+    <button class="nUt0vb BXgjid" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="month-picker" popovertarget="month-picker">
+      <span class="UTNHae"></span><div class="x5FT4e kkUTBb"><div class="wnocYb"><div class="gTMcsb"><div class="UyW9db">December 2026</div></div>${graphic("gcal-picker")}</div></div>
     </button>
     <div id="month-picker" popover><label>Go to month<input type="month" required min="0001-01" max="9999-12"></label>
       <button type="button">Go</button></div>
@@ -32,18 +32,20 @@ const dateNav = `<nav class="HZmwP FcxZKb" aria-label="Date navigation">
 </nav>`
 
 const views = `<div class="tzd7ee">
+  <span class="widget-tool"><button type="button" class="${small} hpi8hf OGQKlc" aria-label="Send feedback to Google" aria-haspopup="dialog" aria-controls="calendar-feedback">${symbol("feedback")}</button></span>
   <div class="tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd RTjpid"><div><span>
     <button type="button" class="${small}" aria-label="Select calendar" aria-controls="calendar-list" aria-expanded="false" popovertarget="calendar-list">
-      ${icon("calendar")}<span class="XuJrye">Select calendar</span>
+      ${symbol("select")}<span class="XuJrye">Select calendar</span>
     </button></span></div>
     <ul popover id="calendar-list" class="aqdrmf-rymPhb pa1Qpd uC1A1c" role="listbox" tabindex="0" aria-label="List of calendars">
       <li role="option" aria-selected="true" tabindex="-1"><span class="swatch" aria-hidden="true">${icon("check")}</span>Riley Park</li>
     </ul>
   </div>
+  <span class="widget-tool"><button type="button" class="${small} hEdKs" aria-label="Print my calendar (shows preview in new window)">${symbol("print")}</button></span>
   <nav class="mgdU0e" aria-label="View navigation">
     <div class="tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd QFmm9e"><div><div class="VfPpkd-dgl2Hf-ppHlrf-sM5MNb">
       <button type="button" class="AeBiU-LgbsSe AeBiU-LgbsSe-OWXEXe-Bz112c-UbuQg ${pill} iaI6xb" aria-expanded="false" aria-controls="calendar-views" popovertarget="calendar-views">
-        <span class="UTNHae"></span><span class="AeBiU-vQzf8d">Month</span>${caret}
+        <span class="UTNHae"></span><span class="AeBiU-vQzf8d">Month</span>${graphic("gcal-caret")}
       </button>
     </div></div>
     <ul class="aqdrmf-rymPhb O68mGe-hqgu2c" id="calendar-views" popover role="menu" tabindex="-1" aria-label="Views">
@@ -55,11 +57,14 @@ const views = `<div class="tzd7ee">
 
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Participate on a site"
-export function calendarWidget({query,agenda}: Workspace) {
+export function calendarWidget({query,agenda,canAdd}: Workspace) {
+  const add = canAdd ? `<button type="button" class="mUIrbf-LgbsSe mUIrbf-kSE8rc-FoKg4d-sLO9V-YoZ4jf F1uglc" aria-label="Add to Google Calendar (opens a new tab)">
+    <span class="XjoK4b mUIrbf-UHGRz"></span><span class="UTNHae"></span><span class="mUIrbf-kBDsod-Rtc0Jf mUIrbf-kBDsod-Rtc0Jf-OWXEXe-M1Soyc"></span>
+    <span class="mUIrbf-vQzf8d">Add to Google Calendar</span><span class="mUIrbf-kBDsod-Rtc0Jf mUIrbf-kBDsod-Rtc0Jf-OWXEXe-UbuQg"></span></button>` : ""
   const weekdays = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
   const heading = weekdays.map((day,i) => `<div class="w6FdBf ChfiMc${i === 1 ? " UIuf6e" : ""}" role="columnheader" aria-label="${day}">
       <span class="XuJrye">${day}</span><span class="EeuFAf" aria-hidden="true">${day.slice(0,3)}</span></div>`).join("")
-  return `<c-wiz><div class="ymR7fe">
+  return `<c-wiz id="calendar-widget"><div class="ymR7fe">
     <header class="XO0AXd"><div class="oQzrCd">
       <div class="tzd7ee ZO1Jif">${dateNav}</div>
       ${views}
@@ -75,7 +80,14 @@ export function calendarWidget({query,agenda}: Workspace) {
     </main>
     <footer class="RWN8Nc">
       <div class="d7sTbf"><div class="qBEX"><span>Riley Park</span></div>
-        <div class="xJa3ge">${glyph("globe","Events shown in local time","glyph MhsGvc")}</div></div>
+        <div class="xJa3ge"><span class="MhsGvc">Events shown in local time</span></div>${add}</div>
+      <a class="calendar-back" href="#mainContent">Back to calendar</a>
+      <div class="NsFz3b"><img class="ERCTV" role="presentation" src="${logo}" alt="" width="60" height="24">Calendar</div>
     </footer>
+    <dialog id="calendar-feedback" aria-labelledby="feedback-title">
+      <h2 id="feedback-title">Calendar feedback</h2><p>Local simulation. Nothing is sent to Google.</p>
+      <label>What went wrong?<select><option>Dates</option><option>Events</option><option>Navigation</option></select></label>
+      <button type="button">Close</button>
+    </dialog>
   </div></c-wiz>`
 }

@@ -178,5 +178,101 @@
       24
     ],
     "sha256": "7c7e4828479a15dd67a32570a39601f91ba579365ecac675ee8cb15d65f39070"
+  },
+  {
+    "key": "gcal-previous",
+    "file": "gcal-0.svg",
+    "date": "2026-12-14",
+    "source": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com&ctz=America%2FNew_York&hl=en",
+    "selector": "header.XO0AXd button svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "bde4248569580ec6aed4c99aa0fffbac5ac67c024ef9b573dd718049a382d4ef"
+  },
+  {
+    "key": "gcal-next",
+    "file": "gcal-1.svg",
+    "date": "2026-12-14",
+    "source": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com&ctz=America%2FNew_York&hl=en",
+    "selector": "header.XO0AXd button svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "e6d82cc873bd10c76c38f481c52da1ce2de9f5d15e62beb7fdf49ca37e0f741a"
+  },
+  {
+    "key": "gcal-picker",
+    "file": "gcal-2.svg",
+    "date": "2026-12-14",
+    "source": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com&ctz=America%2FNew_York&hl=en",
+    "selector": "header.XO0AXd button svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "45b22a6dd4d1e7115e9a96d348855d28b8fc147c874aded46672e347d5e810c6"
+  },
+  {
+    "key": "gcal-feedback",
+    "file": "gcal-3.svg",
+    "date": "2026-12-14",
+    "source": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com&ctz=America%2FNew_York&hl=en",
+    "selector": "header.XO0AXd button svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "01165023c5537ad4acd9519e1bca983e0264494b1a562589a38fc788e4378531"
+  },
+  {
+    "key": "gcal-select",
+    "file": "gcal-4.svg",
+    "date": "2026-12-14",
+    "source": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com&ctz=America%2FNew_York&hl=en",
+    "selector": "header.XO0AXd button svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "9e98169ec85920354092be2fa1acce3525e628023fbbe90453082c3335b7b50b"
+  },
+  {
+    "key": "gcal-print",
+    "file": "gcal-5.svg",
+    "date": "2026-12-14",
+    "source": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com&ctz=America%2FNew_York&hl=en",
+    "selector": "header.XO0AXd button svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "c81c046def659bbb396d41a0f4248fcbcd3568257188e13ecbbe9f31ee43cda6"
+  },
+  {
+    "key": "gcal-caret",
+    "file": "gcal-6.svg",
+    "date": "2026-12-14",
+    "source": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com&ctz=America%2FNew_York&hl=en",
+    "selector": "header.XO0AXd button svg",
+    "size": [
+      18,
+      18
+    ],
+    "sha256": "43a213bf1ecf97f92115bdf4c3255386d6187a6605785cc2bfa1c12f2c525d74"
+  },
+  {
+    "key": "gcal-brand",
+    "file": "gcal-7.svg",
+    "date": "2026-12-14",
+    "source": "https://www.gstatic.com/images/branding/googlelogo/svg/googlelogo_clr_60x24px.svg",
+    "selector": "footer .NsFz3b > img.ERCTV",
+    "size": [
+      60,
+      24
+    ],
+    "sha256": "1502b8a1a0f5f1fafb180b7a0b4ad84552eaba4405f6f8a2fcfa6868391c6b26"
   }
 ]
