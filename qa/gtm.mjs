@@ -3,11 +3,12 @@ import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
 import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.ts";
 import { channelActions, channelSites } from "../emulators/gtm/web/lab-catalog.ts";
 import { mailFolder, workspaceExamples } from "../emulators/gtm/web/lab-listings.ts";
-import { createLabPages } from "../emulators/gtm/web/lab-pages.ts";
+import { createLabPages, labStyles } from "../emulators/gtm/web/lab-pages.ts";
 import { conversationPage } from "../emulators/gtm/web/lab-conversations.ts";
 import { icon as sharedIcon } from "../src/ui.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.ts";
 import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExample, xVideoExample } from "../emulators/gtm/api/social-fixtures.ts";
 import { apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.ts";
@@ -103,6 +104,9 @@ async function marketing({ html, state }) {
     subject: "Workshop", body: "Would you like a local preview?", amountCents: "0", scenario: "stop",
   };
   await assert.rejects(html("https://outside.invalid/"), assert.AssertionError);
+  const desk = await html("/");
+  assert.match(desk, /<title>Channel lab<\/title>[\s\S]*Channel lab<\/strong>[\s\S]*<h1>Channel lab<\/h1>/);
+  for (const kind of ["Send message", "Search", "Run test ad"]) assert.match(desk, new RegExp(`<nav class="tiles" aria-label="${kind}">`));
   assert.match(await html(path, { ...form(action), headers: { origin: "https://outside.invalid" } }, 403), /Local requests only/);
   assert.equal((await state()).deliveries, 0);
   assert.match(await html(path, form(action)), /data-state="confirmed"/);
@@ -242,6 +246,11 @@ function references() {
 
 function labPages() {
   for (const name of Object.keys(labIconPaths)) assert.equal(labIcon(name), sharedIcon(name), "lab icon " + name + " matches the shared set");
+  const tokens = css => new Map([...css.matchAll(/(--[\w-]+):([^;}]+)/g)].map(([, name, value]) => [name, value.trim()]));
+  const literal = value => { while (/^var\(--[\w-]+,.*\)$/.test(value)) value = value.replace(/^var\(--[\w-]+,(.*)\)$/, "$1"); return value; };
+  const shared = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.deepEqual(new Map([...tokens(labStyles.slice(0, labStyles.indexOf("}")))].map(([name, value]) => [name, literal(value)])),
+    tokens(shared.slice(shared.indexOf(":root"), shared.indexOf("}", shared.indexOf(":root")))), "lab tokens match the shared set");
   const sites = channelSites();
   const pages = createLabPages({
     documentPage: (title, content) => content, actions: channelActions, charged: entry => entry.packet.amountCents ?? 0,
@@ -272,6 +281,9 @@ function labPages() {
   assert.match(workspace, /<button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out" data-story="[^"]+" data-quint="signOut">/);
   assert.match(workspace, /<span class="stat" title="Recorded attempts">.*1<span class="sr-only"> attempts<\/span>/);
   assert.match(rendered[1], /role="alert">.*Access denied or expired<\/p>/);
+  assert.match(rendered[1], /Deny<\/button><\/form><form [^>]+><button type="submit" data-story="[^"]+Enter a simulation[^"]+" data-quint="verify">/);
+  assert.match(rendered[0], /data-quint="signIn">.*Use fixture account<\/button>/);
+  assert.match(rendered[5], /action="\/email\/cancel">.*data-quint="search">.*action="\/email\/commit">.*data-quint="checkout">/s);
   assert.match(rendered[5], /class="stat warn" title="Test balance">.*300 USD cents/);
   assert.match(rendered[6], /class="state confirmed">.*confirmed · Accepted/);
   assert.match(rendered[6], /<dl class="metric" data-metrics="[^"]+"><div><dt>impressions<\/dt><dd>5<\/dd>/);
