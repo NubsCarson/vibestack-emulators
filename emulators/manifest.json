@@ -236,12 +236,14 @@
         "emulators/providers.ts",
         "emulators/environment.ts",
         "emulators/data/fixture-server.ts",
+        "emulators/data/google-maps.ts",
+        "emulators/data/markers.ts",
         "emulators/services/google-places.ts"
       ],
-      "notes": "POST /v1/places:searchText and GET /v1/places/{id} with X-Goog-Api-Key demo-only and an X-Goog-FieldMask. Synthetic places only.",
+      "notes": "POST /v1/places:searchText, POST /v1/places:searchNearby and GET /v1/places/{id} with an X-Goog-FieldMask. Synthetic places only. Test credential x-goog-api-key: demo-only or gplaces-test-key or places-loopback-key or places-key or k_places or sim-google-places-api-key or sim-google-maps-key. Test credential key=demo-only or gplaces-test-key or places-loopback-key or places-key or k_places or sim-google-places-api-key or sim-google-maps-key. Test credential authorization: Bearer demo-only.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b661288ac5dc8ed4185ead5130fdde13a959ff73fb5b6e52744220f6eec49e5b"
+      "contractHash": "22e84a02ed46a465216d455b8322a3d0524f56b33c7437b2e25d7fb3702759c7"
     },
     {
       "service": "cloudflare-ai",
@@ -281,7 +283,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace. Test credential authorization: Bearer demo-only or Bearer sim-cartesia-api-key. Test credential x-api-key: demo-only or sim-cartesia-api-key. Test credential api_key=demo-only or sim-cartesia-api-key. Test credential access_token=demo-only or sim-cartesia-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "94762ae614b70b8f2605292b59714cb2e7b7ec8a686c8b7dc1e3fa06a52a8623"
+      "contractHash": "7b6cc94f7be074af144c87022d7a793655b1d8a3b8d7b39057cdc2d34d076041"
     },
     {
       "service": "openai",
@@ -357,7 +359,7 @@
       "notes": "Messages API: POST /v1/messages (JSON or SSE), POST /v1/messages/count_tokens, GET /v1/models. Send anthropic-version: 2023-06-01. POST /__control/script queues replies. Test credential x-api-key: sim-anthropic-api-key. Test credential authorization: Bearer sim-anthropic-auth-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "93b4e2d1cfe20f34d44f3567d3f9960de5847e0fd908c96e847aa91a54fa6ea3"
+      "contractHash": "7179b7b3f47974f1a086a275c1c66547b4578ba0ce75d64c81f322864da3f5cb"
     },
     {
       "service": "slack",
@@ -504,16 +506,17 @@
         "emulators/data/markers.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
+        "emulators/data/redis-script.ts",
         "emulators/data/slack/index.ts",
         "emulators/data/slack/oauth.ts",
         "emulators/data/slack/workspace.ts",
         "emulators/data/weather.ts"
       ],
       "startCommand": "node emulators/providers.ts radio",
-      "notes": "GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges.",
+      "notes": "GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges and play cross-origin like a public stream CDN.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b247666c98d85159becde769a912efd7e72171f0a0fc30f1fe685283e3d11170"
+      "contractHash": "55decc377bb9a987a885f292bead589ddbf9369e730f074ddc565233fc0e7d6c"
     },
     {
       "service": "connectivity-check",
@@ -548,6 +551,7 @@
         "emulators/data/markers.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
+        "emulators/data/redis-script.ts",
         "emulators/data/slack/index.ts",
         "emulators/data/slack/oauth.ts",
         "emulators/data/slack/workspace.ts",
@@ -557,7 +561,7 @@
       "notes": "GET /generate_204 and POST /__control/mode with mode online or offline.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b247666c98d85159becde769a912efd7e72171f0a0fc30f1fe685283e3d11170"
+      "contractHash": "55decc377bb9a987a885f292bead589ddbf9369e730f074ddc565233fc0e7d6c"
     },
     {
       "service": "redis-rest",
@@ -592,16 +596,17 @@
         "emulators/data/markers.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
+        "emulators/data/redis-script.ts",
         "emulators/data/slack/index.ts",
         "emulators/data/slack/oauth.ts",
         "emulators/data/slack/workspace.ts",
         "emulators/data/weather.ts"
       ],
       "startCommand": "node emulators/providers.ts redis-rest",
-      "notes": "POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts. Test credential authorization: Bearer sim-redis-token.",
+      "notes": "POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. EVAL, EVAL_RO, EVALSHA, EVALSHA_RO and SCRIPT LOAD|EXISTS|FLUSH run a sandboxed Lua subset: local, assignment, if/elseif/else, numeric for, return, arithmetic, comparison, and/or/not, .., #, tables, KEYS, ARGV, redis.call/pcall with the supported commands, tonumber, tostring, type and math.floor|ceil|min|max|abs. Other scripts are refused with an ERR error. Test credential authorization: Bearer sim-redis-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b247666c98d85159becde769a912efd7e72171f0a0fc30f1fe685283e3d11170"
+      "contractHash": "55decc377bb9a987a885f292bead589ddbf9369e730f074ddc565233fc0e7d6c"
     },
     {
       "service": "open-meteo",
@@ -636,6 +641,7 @@
         "emulators/data/markers.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
+        "emulators/data/redis-script.ts",
         "emulators/data/slack/index.ts",
         "emulators/data/slack/oauth.ts",
         "emulators/data/slack/workspace.ts",
@@ -645,7 +651,7 @@
       "notes": "GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b247666c98d85159becde769a912efd7e72171f0a0fc30f1fe685283e3d11170"
+      "contractHash": "55decc377bb9a987a885f292bead589ddbf9369e730f074ddc565233fc0e7d6c"
     },
     {
       "service": "nominatim",
@@ -680,16 +686,17 @@
         "emulators/data/markers.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
+        "emulators/data/redis-script.ts",
         "emulators/data/slack/index.ts",
         "emulators/data/slack/oauth.ts",
         "emulators/data/slack/workspace.ts",
         "emulators/data/weather.ts"
       ],
       "startCommand": "node emulators/providers.ts nominatim",
-      "notes": "GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0.",
+      "notes": "GET /search?q=London, /reverse?lat=51.5&lon=-0.12&zoom=10 or /lookup?osm_ids=R65606 with format json, jsonv2 or geojson and an identifying User-Agent such as VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b247666c98d85159becde769a912efd7e72171f0a0fc30f1fe685283e3d11170"
+      "contractHash": "55decc377bb9a987a885f292bead589ddbf9369e730f074ddc565233fc0e7d6c"
     },
     {
       "service": "met",
@@ -724,6 +731,7 @@
         "emulators/data/markers.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
+        "emulators/data/redis-script.ts",
         "emulators/data/slack/index.ts",
         "emulators/data/slack/oauth.ts",
         "emulators/data/slack/workspace.ts",
@@ -733,7 +741,7 @@
       "notes": "GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b247666c98d85159becde769a912efd7e72171f0a0fc30f1fe685283e3d11170"
+      "contractHash": "55decc377bb9a987a885f292bead589ddbf9369e730f074ddc565233fc0e7d6c"
     },
     {
       "service": "google-maps",
@@ -768,16 +776,17 @@
         "emulators/data/markers.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
+        "emulators/data/redis-script.ts",
         "emulators/data/slack/index.ts",
         "emulators/data/slack/oauth.ts",
         "emulators/data/slack/workspace.ts",
         "emulators/data/weather.ts"
       ],
       "startCommand": "node emulators/providers.ts google-maps",
-      "notes": "Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. Test credential x-goog-api-key: sim-google-maps-key. Test credential key=sim-google-maps-key.",
+      "notes": "Local Places, geocoding, Routes computeRoutes (X-Goog-FieldMask required; alternatives and TRANSIT) and per-tile PNG and viewport fixtures. Include the API hostname in the URL path. Test credential x-goog-api-key: sim-google-maps-key. Test credential key=sim-google-maps-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b247666c98d85159becde769a912efd7e72171f0a0fc30f1fe685283e3d11170"
+      "contractHash": "55decc377bb9a987a885f292bead589ddbf9369e730f074ddc565233fc0e7d6c"
     },
     {
       "service": "discovery",
@@ -812,6 +821,7 @@
         "emulators/data/markers.ts",
         "emulators/data/radio.ts",
         "emulators/data/redis-rest.ts",
+        "emulators/data/redis-script.ts",
         "emulators/data/slack/index.ts",
         "emulators/data/slack/oauth.ts",
         "emulators/data/slack/workspace.ts",
@@ -821,7 +831,7 @@
       "notes": "GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace. Test credential x-goog-api-key: sim-google-places-api-key or mock-twin-google-places-key. Test credential authorization: Bearer sim-yelp-api-key. Test credential authorization: Bearer sim-yelp-mcp-key. Test credential authorization: Bearer sim-meetup-token. Test credential authorization: Bearer sim-eventbrite-token. Test credential authorization: Bearer sim-indeed-token. Test credential authorization: Bearer sim-taskrabbit-token. Test credential authorization: Bearer sim-upwork-token. Test credential authorization: Bearer sim-thumbtack-token. Test credential authorization: Bearer sim-github-token. Test credential x-luma-api-key: sim-luma-api-key. Test credential x-app-token: sim-socrata-app-token. Test credential app_id=sim-adzuna-app-id. Test credential app_key=sim-adzuna-app-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b247666c98d85159becde769a912efd7e72171f0a0fc30f1fe685283e3d11170"
+      "contractHash": "55decc377bb9a987a885f292bead589ddbf9369e730f074ddc565233fc0e7d6c"
     },
     {
       "service": "marketing",

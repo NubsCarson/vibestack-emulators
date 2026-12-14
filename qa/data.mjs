@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { get } from "node:http"
+import { get, request as httpRequest } from "node:http"
 import { startProvider } from "../emulators/providers.ts"
 import { dataServices } from "../emulators/data/index.ts"
 import { discoveryService } from "./discovery.mjs"
@@ -43,6 +43,22 @@ async function radio({request,state}) {
     assert.equal((await invalid.arrayBuffer()).byteLength,0)
   }
   await (await request("/unknown.mp3",{},404)).json()
+  const player = {origin:"https://player.example","sec-fetch-site":"cross-site"}
+  const shared = await request(path,{headers:{...player,range:"bytes=0-43"}},206)
+  assert.equal(shared.headers.get("access-control-allow-origin"),"*")
+  assert.equal(shared.headers.get("cross-origin-resource-policy"),"cross-origin")
+  assert.match(shared.headers.get("access-control-expose-headers"),/Content-Range/)
+  assert.deepEqual(Buffer.from(await shared.arrayBuffer()),full.subarray(0,44))
+  assert.equal((await request(path,{method:"HEAD",headers:player})).headers.get("access-control-allow-origin"),"*")
+  for (const [target,method] of [[path,"POST"],["/__control/state","GET"],["/__control/reset","POST"]]) {
+    const refused = await request(target,{method,headers:player},403)
+    assert.equal(refused.headers.get("cross-origin-resource-policy"),"same-origin")
+    await refused.body?.cancel()
+  }
+  const origin = new URL(await (await request("/health")).url).origin
+  const hosted = await new Promise((resolve,reject) => httpRequest(origin+path,{headers:{host:"stream.example","user-agent":"VibestackTest/1.0"}},
+    response => { response.resume(); resolve(response.statusCode) }).on("error",reject).end())
+  assert.equal(hosted,403)
 }
 
 async function connectivity({request,api,state}) {
@@ -80,6 +96,47 @@ async function redis({api,state}) {
   assert.equal(await command("EXISTS","refused"),0)
   await api("/pipeline",post([["SET","denied","x"],["EVAL","unused"]]),400)
   assert.equal(await command("EXISTS","denied"),0)
+  const fixed = 'local r = redis.call("INCRBY", KEYS[1], ARGV[2])\nif r == tonumber(ARGV[2]) then\n  redis.call("PEXPIRE", KEYS[1], ARGV[1])\nend\nreturn r'
+  assert.equal(await command("EVAL",fixed,1,"limit",60000,1),1)
+  assert.equal(await command("EVAL",fixed,"1","limit","60000","2"),3)
+  const expiry = await command("PTTL","limit")
+  assert.ok(expiry > 0 && expiry <= 60000)
+  const sha = createHash("sha1").update(fixed).digest("hex")
+  assert.equal(await command("EVALSHA",sha,1,"limit",60000,1),4)
+  assert.equal(await command("SCRIPT","LOAD",fixed),sha)
+  assert.deepEqual(await command("SCRIPT","EXISTS",sha,"f".repeat(40)),[1,0])
+  const missing = await api("/pipeline",post([["EVALSHA","f".repeat(40),0],["EVALSHA",sha,1,"limit",60000,1]]))
+  assert.match(missing[0].error,/^NOSCRIPT /)
+  assert.equal(missing[1].result,5)
+  assert.match((await api("/",post(["EVALSHA","f".repeat(40),0]),400)).error,/^NOSCRIPT /)
+  const bucket = [
+    'local bucket = redis.call("HMGET", KEYS[1], "tokens")',
+    'local tokens = tonumber(bucket[1]) or tonumber(ARGV[1])',
+    'if tokens <= 0 then return {-1, 0} end',
+    'redis.call("HSET", KEYS[1], "tokens", tokens - 1)',
+    'redis.call("PEXPIRE", KEYS[1], 1000)',
+    'return {tokens - 1, redis.call("PTTL", KEYS[1]) > 0 and 1 or 0}',
+  ].join("\n")
+  for (const expected of [[1,1],[0,1],[-1,0]]) assert.deepEqual(await command("EVAL",bucket,1,"bucket",2),expected)
+  const keys = "local out = {}\nfor i, key in ipairs(KEYS) do out[i] = key .. '=' .. tostring(redis.call('GET', key)) end\nreturn out"
+  assert.equal(await command("SET","ro","v"),"OK")
+  assert.deepEqual(await command("EVAL_RO",keys,2,"ro","none"),["ro=v","none=false"])
+  assert.match((await api("/",post(["EVAL_RO",'return redis.call("SET", KEYS[1], "x")',1,"ro"]),400)).error,/^ERR Write commands are not allowed/)
+  assert.equal(await command("GET","ro"),"v")
+  assert.match((await api("/",post(["INCR","ro"]),400)).error,/^ERR value is not an integer/)
+  assert.equal(await command("EVAL",'local r = redis.pcall("INCR", KEYS[1])\nif type(r) == "table" and r.err then return "caught" end\nreturn r',1,"ro"),"caught")
+  assert.equal(await command("EVAL","return redis.call('SET', KEYS[1], ARGV[1])",1,"status","x"),"OK")
+  assert.match((await api("/",post(["EVAL","return 1",2,"only-one"]),400)).error,/^ERR Number of keys/)
+  const spent = (await state()).commands
+  for (const script of ['os.execute("true")',"while true do end","local f = function() end","return loadstring('x')()","x = 1"]) {
+    assert.match((await api("/",post(["EVAL",script,0]),400)).error,/^ERR Unsupported script/)
+  }
+  await api("/pipeline",post([["SET","denied","x"],["EVAL","return io.open('x')",0]]),400)
+  assert.equal(await command("EXISTS","denied"),0)
+  assert.equal((await state()).commands,spent+1)
+  assert.match((await api("/",post(["EVAL","local n = 0\nfor i = 1, 1e9 do n = n + 1 end\nreturn n",0]),400)).error,/step budget/)
+  assert.equal(await command("SCRIPT","FLUSH"),"OK")
+  await api("/",post(["EVALSHA",sha,1,"limit",60000,1]),400)
   assert.equal((await api("/",{...post(["HGET","fixture","color"]),headers:{"content-type":"application/json","x-vibestack-namespace":"other"}})).result,null)
   await api("/__control/reset",post({}),200,"other")
   assert.ok(!JSON.stringify(await state()).includes("blue"))
@@ -104,9 +161,38 @@ async function openMeteo({api}) {
 async function nominatim({api}) {
   const path = "/search?format=jsonv2&addressdetails=1&q=San+Francisco,+CA"
   await api(path,{headers:{"user-agent":"curl"}},403)
+  const [sf] = await api(path)
   assert.deepEqual((await api(path)).map(place => place.place_id),[2])
-  assert.equal((await api("/search?q=London+UK"))[0].address.country_code,"gb")
+  assert.deepEqual([sf.osm_type,sf.osm_id,sf.category,sf.type,sf.addresstype,sf.place_rank],["relation",111968,"boundary","administrative","city",16])
+  assert.deepEqual(sf.boundingbox,["37.6403143","37.9298443","-123.1738249","-122.2817799"])
+  assert.match(sf.licence,/OpenStreetMap/)
+  assert.equal(sf.extratags,undefined)
+  assert.equal((await api(path+"&extratags=1"))[0].extratags.wikidata,"Q62")
+  const plain = (await api("/search?format=json&q=San+Francisco"))
+  assert.deepEqual(plain.map(place => [place.osm_id,place.class,place.category,place.address]),[[111968,"boundary",undefined,undefined],[13512345,"boundary",undefined,undefined]])
+  assert.equal((await api("/search?q=London+UK&addressdetails=1"))[0].address.country_code,"gb")
   assert.deepEqual(await api("/search?q=Unknown"),[])
+  const reverse = "/reverse?format=jsonv2&lat=37.78&lon=-122.42"
+  await api(reverse,{headers:{"user-agent":"curl"}},403)
+  for (const [zoom,id] of [[18,111968],[10,111968],[5,165475],[3,148838]]) {
+    const found = await api(reverse+"&zoom="+zoom)
+    assert.equal(found.osm_id,id)
+    assert.equal(found.address.country_code,"us")
+  }
+  assert.equal((await api(reverse+"&addressdetails=0")).address,undefined)
+  assert.deepEqual(await api("/reverse?lat=0&lon=0"),{error:"Unable to geocode"})
+  assert.equal((await api("/reverse?lat=95&lon=0",{},400)).error.code,400)
+  await api("/reverse?lon=0",{},400)
+  const geo = await api("/reverse?format=geojson&lat=51.5&lon=-0.12&zoom=10")
+  assert.equal(geo.type,"FeatureCollection")
+  assert.deepEqual([geo.features[0].properties.osm_id,geo.features[0].geometry.coordinates],[65606,[-0.1276474,51.5073219]])
+  assert.equal(geo.features[0].bbox.length,4)
+  const lookup = await api("/lookup?osm_ids=R65606,N1,r111968,bogus")
+  assert.deepEqual(lookup.map(place => [place.osm_type,place.osm_id,place.address]),[["relation",65606,undefined],["relation",111968,undefined]])
+  assert.equal((await api("/lookup?addressdetails=1&osm_ids=R62149"))[0].address.country,"United Kingdom")
+  await api("/lookup?osm_ids=bogus",{},400)
+  await api("/lookup?osm_ids="+Array.from({length:51},(_,i) => "N"+i).join(","),{},400)
+  await api("/search?format=xml&q=London",{},400)
   await api("/weatherapi/locationforecast/2.0/compact",{},404)
 }
 
@@ -131,10 +217,24 @@ async function maps({request,api}) {
   assert.deepEqual(Object.keys(ranked.places[0]).sort(),["displayName","id"])
   const place = await api(places+"/"+ranked.places[0].id)
   assert.equal(place.displayName.text,"Starbucks")
-  await api(places+"/unknown",{},404)
+  assert.equal(place.businessStatus,"OPERATIONAL")
+  assert.equal((await api(places+"/unknown",{},404)).error.status,"NOT_FOUND")
+  assert.equal((await api(places+"/bad!id",{},400)).error.status,"INVALID_ARGUMENT")
+  const open = await api(places+"/qa-starbucks-dupont")
+  assert.equal(open.websiteUri,"https://www.starbucks.com/")
+  assert.equal(open.regularOpeningHours.weekdayDescriptions.length,7)
+  assert.equal(open.currentOpeningHours.periods.length,7)
+  assert.equal(typeof open.currentOpeningHours.openNow,"boolean")
+  assert.ok(open.currentOpeningHours.periods.every(period => period.open.date.year >= 2026 && period.close.hour === 21))
+  assert.deepEqual(await api(places+"/qa-starbucks-dupont",{headers:{"x-goog-fieldmask":"displayName.text,websiteUri"}}),
+    {displayName:{text:"Starbucks"},websiteUri:"https://www.starbucks.com/"})
   const nearby = post({locationRestriction:{circle:{center,radius:250}},maxResultCount:2})
   assert.equal((await api(places+":searchNearby",nearby)).places.length,2)
   await api(places+":searchNearby",post({}),400)
+  for (const bad of [{radius:0},{radius:50001},{radius:250,count:21}]) {
+    const asked = post({locationRestriction:{circle:{center,radius:bad.radius}},maxResultCount:bad.count ?? 2})
+    assert.equal((await api(places+":searchNearby",asked,400)).error.status,"INVALID_ARGUMENT")
+  }
   const geocode = "/maps.googleapis.com/maps/api/geocode/json"
   assert.equal((await api(geocode+"?address=Market")).results[0].place_id,"qa-1-market-st-sf")
   assert.equal((await api(geocode+"?latlng=38.9071,-77.0368")).status,"OK")
@@ -144,11 +244,37 @@ async function maps({request,api}) {
   await api(places+"/"+place.id,{headers:{"x-goog-api-key":"live-key"}},400)
   const route = "/routes.googleapis.com/directions/v2:computeRoutes"
   const payload = {origin:{location:{latLng:center}},destination:{location:{latLng:place.location}}}
-  const directions = (await api(route,post(payload))).routes[0]
+  const masked = (body,mask = "*") => ({...post(body),headers:{"content-type":"application/json","x-goog-fieldmask":mask}})
+  const directions = (await api(route,masked(payload))).routes[0]
   assert.ok(directions.distanceMeters > 0)
   assert.equal(directions.legs[0].steps.length,2)
   assert.ok(directions.polyline.encodedPolyline.length)
-  await api(route,post({}),400)
+  assert.deepEqual(directions.routeLabels,["DEFAULT_ROUTE"])
+  const [depart,turn] = directions.legs[0].steps.map(step => step.navigationInstruction)
+  assert.match(depart.instructions,/^Head (north|south) on \w+ St$/)
+  assert.match(turn.instructions,/^Turn (left|right) onto \w+ Ave$/)
+  assert.equal(depart.maneuver,"DEPART")
+  const elsewhere = (await api(route,masked({...payload,origin:{placeId:"qa-1-market-st-sf"}}))).routes[0]
+  assert.ok(elsewhere.distanceMeters > 3_000_000)
+  assert.notEqual(elsewhere.legs[0].steps[0].navigationInstruction.instructions,depart.instructions)
+  assert.equal((await api(route,post(payload),400)).error.status,"INVALID_ARGUMENT")
+  assert.deepEqual(await api(route,masked(payload,"routes.distanceMeters,routes.duration")),{routes:[{distanceMeters:directions.distanceMeters,duration:directions.duration}]})
+  assert.deepEqual(await api(route+"?fields=routes.distanceMeters",post(payload)),{routes:[{distanceMeters:directions.distanceMeters}]})
+  const alternatives = (await api(route,masked({...payload,computeAlternativeRoutes:true},"routes.routeLabels,routes.polyline"))).routes
+  assert.deepEqual(alternatives.map(one => one.routeLabels[0]),["DEFAULT_ROUTE","DEFAULT_ROUTE_ALTERNATE","DEFAULT_ROUTE_ALTERNATE"])
+  assert.equal(new Set(alternatives.map(one => one.polyline.encodedPolyline)).size,3)
+  const transit = (await api(route,masked({...payload,travelMode:"TRANSIT",departureTime:"2026-12-14T15:00:00Z"}))).routes[0].legs[0].steps
+  assert.deepEqual(transit.map(step => step.travelMode),["WALK","TRANSIT","WALK"])
+  const ride = transit[1].transitDetails
+  assert.equal(ride.transitLine.vehicle.type,"BUS")
+  assert.ok(ride.stopDetails.departureTime >= "2026-12-14T15:00:00Z" && ride.stopDetails.arrivalTime > ride.stopDetails.departureTime)
+  assert.ok(ride.stopDetails.departureStop.name && ride.stopDetails.arrivalStop.location.latLng)
+  const line = (await api(route,masked({...payload,polylineEncoding:"GEO_JSON_LINESTRING"},"routes.polyline"))).routes[0].polyline
+  assert.deepEqual(line.geoJsonLinestring.coordinates[0],[center.longitude,center.latitude])
+  for (const body of [{},{...payload,travelMode:"TELEPORT"},{...payload,travelMode:"WALK",routingPreference:"TRAFFIC_AWARE"},
+    {...payload,origin:{placeId:"unknown"}},{...payload,computeAlternativeRoutes:true,intermediates:[{location:{latLng:center}}]}]) {
+    assert.equal((await api(route,masked(body),400)).error.status,"INVALID_ARGUMENT")
+  }
   const tiles = "/tile.googleapis.com/v1/"
   const session = await api(tiles+"createSession",post({}))
   const tile = tiles+"2dtiles/11/12/14"
@@ -159,6 +285,17 @@ async function maps({request,api}) {
   assert.equal(bytes.toString("hex",0,8),"89504e470d0a1a0a")
   assert.equal(bytes.readUInt32BE(16),session.tileWidth)
   assert.equal(bytes.readUInt32BE(20),session.tileHeight)
+  const image = async path => Buffer.from(await (await request(tiles+"2dtiles/"+path+"?session="+session.session)).arrayBuffer())
+  assert.deepEqual(await image("11/12/14"),bytes)
+  assert.equal(new Set([bytes,await image("11/13/14"),await image("11/12/15"),await image("0/0/0")].map(one => one.toString("hex"))).size,4)
+  assert.equal((await api(tiles+"2dtiles/2/4/0?session="+session.session,{},400)).error.status,"INVALID_ARGUMENT")
+  const viewport = "/tile.googleapis.com/tile/v1/viewport?zoom=6&north=15&south=-15&east=20&west=-18"
+  await api(viewport,{},401)
+  const view = await api(viewport+"&session="+session.session)
+  assert.deepEqual(view.maxZoomRects,[{maxZoom:21,north:15,south:-15,east:20,west:-18}])
+  assert.ok(view.copyright)
+  await api(viewport.replace("north=15","north=-20")+"&session="+session.session,{},400)
+  await api("/tile.googleapis.com/tile/v1/viewport?session="+session.session,{},400)
 }
 
 const tests = {radio,"connectivity-check":connectivity,"redis-rest":redis,"open-meteo":openMeteo,nominatim,met,"google-maps":maps,discovery:discoveryService}

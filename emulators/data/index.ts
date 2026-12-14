@@ -2,7 +2,7 @@ import { once } from "node:events"
 import { createServer, type IncomingMessage } from "node:http"
 import { sendBytes, sendJson } from "vibestack/emulate"
 import { googleMaps } from "./google-maps.ts"
-import { radio } from "./radio.ts"
+import { isStationRead, radio } from "./radio.ts"
 import { cacheRequest, emptyCache } from "./redis-rest.ts"
 import { weather } from "./weather.ts"
 import { invalidDiscoveryInput, discoveryRequest } from "./discovery/index.ts"
@@ -10,13 +10,13 @@ import { discoveryWrites } from "./discovery/fixtures.ts"
 import { isMarker } from "./markers.ts"
 
 export const dataServices = {
-  radio:["http","VITE_RADIO_STREAM_ORIGIN","GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges."],
+  radio:["http","VITE_RADIO_STREAM_ORIGIN","GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges and play cross-origin like a public stream CDN."],
   "connectivity-check":["http","CONNECTIVITY_CHECK_BASE_URL","GET /generate_204 and POST /__control/mode with mode online or offline."],
-  "redis-rest":["http","INFERENCE_CACHE_REST_URL","POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts."],
+  "redis-rest":["http","INFERENCE_CACHE_REST_URL","POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. EVAL, EVAL_RO, EVALSHA, EVALSHA_RO and SCRIPT LOAD|EXISTS|FLUSH run a sandboxed Lua subset: local, assignment, if/elseif/else, numeric for, return, arithmetic, comparison, and/or/not, .., #, tables, KEYS, ARGV, redis.call/pcall with the supported commands, tonumber, tostring, type and math.floor|ceil|min|max|abs. Other scripts are refused with an ERR error."],
   "open-meteo":["http","OPEN_METEO_BASE_URL","GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather."],
-  nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0."],
+  nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London, /reverse?lat=51.5&lon=-0.12&zoom=10 or /lookup?osm_ids=R65606 with format json, jsonv2 or geojson and an identifying User-Agent such as VibestackTest/1.0."],
   met:["http","MET_BASE_URL","GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
-  "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path."],
+  "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, Routes computeRoutes (X-Goog-FieldMask required; alternatives and TRANSIT) and per-tile PNG and viewport fixtures. Include the API hostname in the URL path."],
   discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace."],
 } as const
 
@@ -51,7 +51,6 @@ async function startData(id: Id, { port }: { port: number }) {
   const getState = (namespace = "default") => snapshot(id,states.get(namespace) ?? world())
   const server = createServer(async (req,res) => {
     res.setHeader("cache-control","no-store")
-    res.setHeader("cross-origin-resource-policy","same-origin")
     res.setHeader("x-content-type-options","nosniff")
     try {
       const method = req.method ?? "GET"
@@ -60,8 +59,10 @@ async function startData(id: Id, { port }: { port: number }) {
       if (headers.host !== "127.0.0.1:"+port && headers.host !== "localhost:"+port) return sendJson(res,403,{error:"Local requests only"})
       const origin = "http://" + headers.host
       const url = new URL(req.url ?? "/",origin)
+      const shared = id === "radio" && isStationRead(method,url.pathname)
+      res.setHeader("cross-origin-resource-policy",shared ? "cross-origin" : "same-origin")
       if (req.url !== url.pathname + url.search || url.origin !== origin ||
-          (headers.origin !== undefined && headers.origin !== origin) || headers["sec-fetch-site"] === "cross-site") {
+          (!shared && ((headers.origin !== undefined && headers.origin !== origin) || headers["sec-fetch-site"] === "cross-site"))) {
         return sendJson(res,403,{error:"Local requests only"})
       }
       const unsupportedHeader = ["authorization","proxy-authorization","x-goog-api-key","x-api-key","x-luma-api-key","x-app-token"].some(name => {
