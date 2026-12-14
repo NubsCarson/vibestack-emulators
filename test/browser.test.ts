@@ -160,6 +160,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const [posting] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(".cl-goto-post")])
       expect(posting?.status()).toBe(200)
       expect(page.url()).toBe(server.origin + "/sites/craigslist/sfbay/post?run=" + run)
+      await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "detail", {timeout:5000})
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("detail")
       await page.goto(root)
       const group = ".cl-groups .category-sse + .link-container"
