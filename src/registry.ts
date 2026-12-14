@@ -52,7 +52,8 @@ export function registry(run: string, query: string, routes = apiRoutes) {
   function result(project: Project, entry: Reference) {
     return `<details class="service"><summary><strong>${esc(entry.key)}</strong> · ${esc(entry.kind)} · ${entry.files.length} source file(s)</summary>
     <p>${esc(project.repo)} at <code>${project.revision.slice(0,12)}</code> · ${esc(entry.provider)} · ${esc(entry.lifecycle)}</p>
-    <code>pnpm upstream ${esc(entry.key)} --github --export ./${esc(entry.key.replace("/","-"))}</code>
+    <code>pnpm upstream ${esc(entry.key)} --github --export "$HOME/${esc(entry.key.replace("/","-"))}"</code>
+    <code>pnpm upstream ${esc(entry.key)} --from "$HOME/vibestack-sources" --export "$HOME/${esc(entry.key.replace("/","-"))}"</code>
     <ul>${entry.files.map(file => `<li><code>${esc(file)}</code></li>`).join("")}</ul></details>`
   }
   const groups = upstream.projects.map(project => {
@@ -89,6 +90,13 @@ export function registry(run: string, query: string, routes = apiRoutes) {
       <p>Check <code>http://127.0.0.1:${svc.port}${svc.healthPath}</code> and stop with Control-C.</p></article>`).join("")}
     <h2>Source index</h2>
     <p>These entries point to the original projects. Exporting requires repository access through GitHub CLI, or omit <code>--github</code> to use a sibling checkout. Exports verify Git object IDs and never execute the source. Some modules depend on the original application.</p>
+    <details><summary>Save verified sources for offline use</summary>
+    <p>Use an existing private parent directory and a new destination. Keep the files outside version control, public directories and downloads. Only share them with authorized readers.</p>
+    <code>pnpm upstream --pack "$HOME/vibestack-sources"</code>
+    <p>Add <code>--project grace</code> for a single project. Add <code>--directory PATH</code> to locate the parent of sibling checkouts, or <code>--github</code> to read the pinned blobs using your GitHub CLI permissions.</p>
+    <p>Each project keeps its original file paths. The private directory includes <code>inventory.json</code> with revisions, service mappings, Git object IDs, lengths and SHA-256 hashes.</p>
+    <code>pnpm upstream --from "$HOME/vibestack-sources" --verify</code>
+    <p>Each service below shows both a GitHub export and an offline export. Choose one. Offline export checks every file against this build’s pinned index before writing to a new directory.</p></details>
     <form action="/registry" role="search" class="inline"><input type="hidden" name="run" value="${run}">
     <label>Project, service or variable <input type="search" name="q" maxlength="100" value="${esc(query)}"></label>
     <button>Filter sources</button><a href="/registry?run=${run}">Clear</a> <a href="/api/upstream">Index JSON</a></form>
