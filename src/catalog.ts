@@ -99,7 +99,14 @@ export const sites: Site[] = [
   site("taskrabbit", "Taskrabbit", "Services", "Book a tasker", "What do you need help with?", `profile ${order} cancelBooking ${messaging}`, [
     row("desk", "Furniture assembly", "Maya Chen", "4.9 stars · 121 tasks · desks and shelves", 4200),
     row("move", "Help moving", "Sam Rivera", "4.8 stars · 86 tasks · packing and lifting", 5500),
-    row("clean", "Home cleaning", "Alex Morgan", "5 stars · 44 tasks · supplies included", 3900)
+    row("clean", "Home cleaning", "Alex Morgan", "5 stars · 44 tasks · supplies included", 3900),
+    row("lights", "Hanging Lights", "Sam Rivera", "4.8 stars · 86 tasks · indoor string lighting", 4800),
+    row("decor", "Holiday Decorating", "Alex Morgan", "5 stars · 44 tasks · custom arrangements", 4500),
+    row("tree", "Tree Setup", "Maya Chen", "4.9 stars · 121 tasks · ornaments and tree trim", 4200),
+    row("wrap", "Gift Wrapping", "Alex Morgan", "5 stars · 44 tasks · wrapping paper included", 3100),
+    row("errands", "Running Errands", "Sam Rivera", "4.8 stars · 86 tasks · local pickups", 3700),
+    row("storage", "Storage", "Maya Chen", "4.9 stars · 121 tasks · office organization", 5100),
+    row("snow", "Snow Removal", "Sam Rivera", "4.8 stars · 86 tasks · sidewalks and driveways", 5500)
   ]),
   site("wikipedia", "Wikipedia", "Knowledge", "The free encyclopedia", "Search Wikipedia", "editArticle comment save unsave", [
     row("solar", "Solar System", "Astronomy", "The Solar System includes the Sun, eight planets and a large population of smaller objects. Earth is the third planet from the Sun."),

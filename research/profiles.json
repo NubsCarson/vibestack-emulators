@@ -251,6 +251,23 @@
           24,
           24
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "home",
+        "selector": "a > img.e-1uj57i3[alt=\"Instacart home\"]",
+        "source": "Anonymous Chrome",
+        "size": [
+          150,
+          24
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "delivery title",
+        "selector": ".e-1bacjr1 .e-1jb18bj h1.e-gbgzrx",
+        "source": "Anonymous Chrome",
+        "label": "Order groceries for delivery or pickup today"
       }
     ],
     "uber": [
@@ -260,6 +277,46 @@
         "selector": "[data-testid=pudo-select-v2] .css-fTxkwt .css-iHtoGj > input#rv-pudo-select-drop0",
         "source": "Anonymous Chrome",
         "many": false
+      },
+      {
+        "stage": "home",
+        "slot": "pickup",
+        "selector": "input#rv-pudo-select-pickup.css-kTlBRW[role=combobox][data-testid=\"dotcom-ui.pickup-destination.input.pickup\"]",
+        "source": "Anonymous Chrome",
+        "size": [
+          2,
+          24
+        ],
+        "label": "Pickup location needs to be filled in",
+        "attrs": {
+          "tabindex": "0",
+          "aria-autocomplete": "list",
+          "aria-expanded": "false",
+          "aria-haspopup": "listbox"
+        },
+        "fontSize": "16px",
+        "lineHeight": "24px"
+      },
+      {
+        "stage": "home",
+        "slot": "planner title",
+        "selector": "h1.css-bIdYaZ",
+        "source": "Anonymous Chrome",
+        "label": "Request a ride"
+      },
+      {
+        "stage": "home",
+        "slot": "price entry",
+        "selector": "div[data-testid=cta-group-container] > a.css-grlaxc[data-testid=button][aria-label=\"See prices\"]",
+        "source": "Anonymous Chrome",
+        "label": "See prices"
+      },
+      {
+        "stage": "home",
+        "slot": "suggested destinations",
+        "selector": "h2.css-iNiNAL",
+        "source": "Anonymous Chrome",
+        "label": "Destination suggestions"
       }
     ],
     "taskrabbit": [
@@ -290,6 +347,38 @@
           24,
           24
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "seasonal headline",
+        "selector": "section.tr-hero-b > h1#tr-hero-b-title.tr-hero-b__title",
+        "source": "Anonymous Chrome",
+        "label": "Bring the holiday magic with a little help at home."
+      },
+      {
+        "stage": "home",
+        "slot": "search region",
+        "selector": "#tr-hero-b-search-slot input#home-search-bar",
+        "source": "Anonymous Chrome"
+      },
+      {
+        "stage": "home",
+        "slot": "seasonal shortcuts",
+        "selector": ".tr-hero-b__tasks ul.tr-hero-b__pills > li > a.tr-hero-b__pill",
+        "source": "Anonymous Chrome",
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "left artwork",
+        "selector": "section.tr-hero-b .tr-hero-b__clip img.tr-hero-b__art--tl",
+        "source": "Anonymous Chrome"
+      },
+      {
+        "stage": "home",
+        "slot": "wordmark",
+        "selector": "svg.MuiBox-root.mui-1k5dv8[role=img]",
+        "source": "Anonymous Chrome"
       }
     ],
     "google": [

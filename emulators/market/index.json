@@ -1,0 +1,58 @@
+[
+  {
+    "file": "instacart-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/",
+    "url": "https://www.instacart.com/assets/beetstrap/brand/2022/instacart-logo-color-6678cb82d531f8910d5ba270a11a7e9b56fc261371bda42ea7a5abeff3492e1c.svg",
+    "selector": "e-1uj57i3",
+    "sha256": "6678cb82d531f8910d5ba270a11a7e9b56fc261371bda42ea7a5abeff3492e1c"
+  },
+  {
+    "file": "grocery-0.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/",
+    "url": "https://www.instacart.com/image-server/x428/www.instacart.com/assets/homepage/homepage_background_full_m3_cropped-8d2d286263821da7decd7c61fb1db1eb0e3dec13e0c356277d6d3cb7484c024a.jpg",
+    "selector": null,
+    "sha256": "d77c32543fde970fa3f571f4bd55fb820cb56e0bc0b72f82e22ea10f03aa5d7d"
+  },
+  {
+    "file": "taskrabbit-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": null,
+    "selector": "MuiBox-root mui-1k5dv8",
+    "sha256": "1930950193aacd772a71463516af8317c33d96c7a36898a5e749cedac173108f"
+  },
+  {
+    "file": "taskrabbit-2.png",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/4Oj5u0HZVFbXHZPv8FBnfJ/9517edaf75e1520f594f58265b9a772f/holiday-2_2.png",
+    "selector": "tr-hero-b__art tr-hero-b__art--tl",
+    "sha256": "4741c930236c84f8c637bc259ac1e54d618dcad038b2015c1f56316ec9a3a93a"
+  },
+  {
+    "file": "taskrabbit-3.png",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/2pAfDWFI43eVTS4RBUu1db/733ee32ab64a677fc7b342f39d4fe580/holiday-3_2.png",
+    "selector": "tr-hero-b__art tr-hero-b__art--tr",
+    "sha256": "5a203e1909adee990c27e4a82255dee61e17db1debdb18102087789d443280bf"
+  },
+  {
+    "file": "taskrabbit-4.png",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/knuYdF3viJv3vj3lIJ5ty/a2a0309ef549c2140c0578652fbfe361/holiday-1_2.png",
+    "selector": "tr-hero-b__art tr-hero-b__art--bl",
+    "sha256": "4548ce595e7b1da945b2567c0d9eb89e541c57fd87ea8ba76961468378665e21"
+  },
+  {
+    "file": "taskrabbit-5.png",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/2bIry0vDLJnoKQUAt8a0Uu/89cd51bf82b285de44106676b5058e6c/holiday-4_2.png",
+    "selector": "tr-hero-b__art tr-hero-b__art--br",
+    "sha256": "37077852d4b987bd06fffcab97e9146b725a4b41c1528428ac5edbc079ea40db"
+  }
+]

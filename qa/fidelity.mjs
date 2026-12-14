@@ -170,7 +170,7 @@ try {
   assert.deepEqual(errors,[])
   assert.deepEqual(issues,[])
   assert.equal(counts.documentedAdaptations,1)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 13 && counts.controls >= 42)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 13 && counts.controls >= 53)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

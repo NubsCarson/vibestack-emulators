@@ -180,6 +180,38 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       const slot = await page.$eval('table[role=grid] td[role=gridcell]:has([data-eventid=planning])',day => day.getAttribute("aria-label"))
       expect(slot).toBe("2026-12-14")
     }
+    if (id === "uber") {
+      const pickup = "#rv-pudo-select-pickup"
+      await page.locator(pickup).fill("Unknown pickup")
+      await page.click('a[data-testid=button][aria-label="See prices"]')
+      expect(await page.$(".pickup-error:not([hidden])")).toBeTruthy()
+      expect((await state()).query).toBe("")
+      await page.locator(pickup).fill("harbor")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("Enter")
+      expect(await page.$eval("input#rv-pudo-select-pickup",el => el.value)).toBe("Harbor Market")
+      await fill(queryName,"penn")
+      await page.keyboard.press("Escape")
+      const prices = await page.$('::-p-aria([role="link"][name="See prices"])')
+      expect(await prices!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual(['spec/index.md, "Story: Find and select"',"search"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),prices!.click()])
+      expect((await state()).query).toBe("penn")
+      await step("Penn Station","selectItem")
+      expect(await page.$eval('select[name=pickup]',el => (el as HTMLSelectElement).value)).toBe("Harbor Market")
+      await step("Review ride","review")
+      expect(await body()).toContain("Harbor Market → Penn Station")
+      await step("Cancel","search")
+      expect((await state()).pending).toBe("")
+      await page.click("[data-home]")
+      expect(await page.$eval("input#rv-pudo-select-pickup",el => el.value)).toBe("Home")
+      await home()
+    }
+    if (id === "instacart") {
+      const bakery = await step("Bakery","search")
+      expect(bakery.results.map(row => row.id)).toEqual(["bread"])
+      await home()
+    }
     if (id === "cloudflare") {
       await page.click('button[aria-label="Search Cloudflare"]')
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")
@@ -257,6 +289,16 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
     }
     if (id === "taskrabbit") {
       expect(await page.$('form[role=search] button[data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
+      const services = ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"]
+      expect(await page.$$eval("ul.tr-hero-b__pills a",links => links.map(el => el.textContent))).toEqual(services)
+      for (const title of services.filter(s => s !== "Furniture Assembly")) {
+        const anchor = await page.$(`::-p-aria([role="link"][name="${title}"])`)
+        expect(await anchor!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+          .toEqual(['spec/index.md, "Story: Find and select"',"search"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),anchor!.click()])
+        expect((await state()).results.map(r => r.title)).toEqual([title])
+        await home()
+      }
       expect((await step("Furniture Assembly","search")).results.map(r => r.id)).toEqual(["desk"])
     }
     if (id === "tiktok") {
