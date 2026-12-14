@@ -162,6 +162,8 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .x .social .post-byline { align-items:flex-start; }
 .x .social .post-byline>[data-testid=User-Name] { flex:1; }
 .x .social [data-testid=User-Name] small { font-size:15px; }
+.x .social [data-testid=User-Name]>a[role=link] { color:var(--muted); margin-left:var(--space-1); vertical-align:middle; }
+.x .social [data-testid=User-Name]>a[role=link]:hover { color:var(--ink); }
 .x .social [data-testid^=UserAvatar-Container-] { flex:none; }
 .x .social .reactions { padding-block:9px; }
 .x .social .reactions :is(.inline,button:not([role=menuitem])) { min-height:0; height:20px; }

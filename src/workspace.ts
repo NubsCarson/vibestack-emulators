@@ -1,5 +1,5 @@
 import { apply, decodeEvent, initial, type Entry, type Event, type Session } from "../gen/index.store.ts"
-import { committed, showsList, shows } from "../gen/index.ts"
+import { committed, showsList, shows, showsSearch } from "../gen/index.ts"
 import { headlines, type Item, type Site } from "./catalog.ts"
 import { stockLabels } from "./stores.ts"
 import { city, listing, listingEntry } from "./classifieds.ts"
@@ -48,6 +48,7 @@ export function records(site: Site, state: Session): Item[] {
 // spec/index.md, "Story: Find and select"
 export const mailAddress = (author: string) => author.toLowerCase().replaceAll(" ",".") + "@example.test"
 export const handle = (author: string) => author.toLowerCase().replaceAll(" ","_")
+export const authorHandle = (author: string) => handle(author === "You" ? "Riley Park" : author)
 export const slug = (author: string) => handle(author).replaceAll("_","-")
 
 // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
@@ -57,11 +58,19 @@ export const people = (site: Site) => [...new Set(site.items.map(row => row.auth
   ({ handle: slug(name), name, headline: headlines[name] ?? "", path: `${site.path}in/${slug(name)}/` }))
 export const jobResults = (site: Site, s: Session) =>
   jobs(site).filter(job => matching(s.query,[job.title,job.author,job.body]))
-export function address(site: Site, s: Session, sub: string): { sub: string, event?: Event } {
+export function address(site: Site, s: Session, sub: string, query = ""): { sub: string, event?: Event } {
   const parts = sub.split("/").filter(Boolean)
   if (!parts.length) return { sub: "" }
   const canonical = parts.join("/") + "/"
   const active = s.phase === "Active"
+  if (canonical === "search/") {
+    const q = query.trim()
+    if (q.length > 1600 || q.includes("\u0000")) throw new Refusal("Invalid field length.")
+    return { sub: "", ...(active && !showsSearch(s,q) ? { event: { type: "search", q } } : {}) }
+  }
+  const post = site.id === "x" && parts.length === 3 && parts[1] === "status"
+    ? records(site,s).find(row => row.id === parts[2] && authorHandle(row.author) === parts[0]) : undefined
+  if (post) return { sub: "", ...(active && !shows(s,post.id,"item") ? { event: { type: "selectItem", refId: post.id } } : {}) }
   if (jobs(site).length && canonical === "jobs/") return { sub: canonical, ...(active && !showsList(s) ? { event: { type: "search", q: s.query } } : {}) }
   const job = jobs(site).length && parts.length === 3 && parts[0] === "jobs" && parts[1] === "view" ? jobOf(site,parts[2]) : undefined
   if (job) return { sub: canonical, ...(active && !shows(s,job.id,"item") ? { event: { type: "selectItem", refId: job.id } } : {}) }

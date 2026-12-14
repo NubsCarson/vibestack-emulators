@@ -1,6 +1,6 @@
 import { headlines, type Item, type Site } from "./catalog.ts"
 import { icon, iconize, tip, withIcon, type IconName } from "./ui.ts"
-import { handle, jobOf, jobs, marked, type Workspace } from "./workspace.ts"
+import { authorHandle, handle, jobOf, jobs, marked, type Workspace } from "./workspace.ts"
 import { shows } from "../gen/index.ts"
 import { jobList, jobsNav, jobsPage } from "./jobs.ts"
 
@@ -13,7 +13,7 @@ type SocialControls = {
   person(row: Item): string
   area(): string
   hidden(name: string, value: string): string
-  all: Item[], matches: Item[], query: string, search: string, nav: string, sub: string
+  all: Item[], matches: Item[], query: string, search: string, nav: string, sub: string, run: string
 }
 
 export function avatar(name: string) {
@@ -39,7 +39,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   const selected = all.find(row => row.id === s.selected)
   const saved = all.filter(row => marked(s,row.id,"save"))
   const followed = (row: Item) => marked(s,row.author,"follow")
-  const handleOf = (name: string) => "@" + handle(name === "You" ? "Riley Park" : name)
+  const handleOf = (name: string) => "@" + authorHandle(name)
   const subline = (name: string) => linked ? headlines[name === "You" ? "Riley Park" : name] ?? "" : fb ? "" : esc(handleOf(name))
   const small = (text: string) => text ? `<small>${text}</small>` : ""
   const iconic = (control: string, label: string, name: IconName, extra = "", filled = false, text = "") =>
@@ -76,8 +76,10 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     if (x) {
       const name = row.author === "You" ? "Riley Park" : row.author
       const actions = button("selectItem","View post",row.id) + (row.author === "You" ? "" : button("profile","View profile",row.id))
+      const address = `${site.path}${authorHandle(row.author)}/status/${row.id}?run=${c.run}`
+      const link = `<a role="link" href="${esc(address)}" data-story='spec/index.md, "Story: Find and select"' data-quint="selectItem"${tip("Post link")}>${icon("link")}</a>`
       return `<div class="post-byline"><div data-testid="UserAvatar-Container-${esc(handle(name))}">${avatar(name)}</div>
-        <div data-testid="User-Name">${c.person(row)} <small>${subline(name)}</small></div>${menu("more-" + row.id,"caret","More",actions)}</div>`
+        <div data-testid="User-Name">${c.person(row)} <small>${subline(name)}</small>${link}</div>${menu("more-" + row.id,"caret","More",actions)}</div>`
     }
     const audience = fb ? `<span class="audience" role="img"${tip("Public")}>${icon("globe")}</span>` : subline(row.author)
     const tag = row.author !== "You" && followed(row) ? `<span class="following" role="img"${tip("Following")}>${icon("check")}</span>` : ""

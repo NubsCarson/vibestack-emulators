@@ -438,7 +438,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     }))
   }
   if (socialSite(site.id)) return shell(social(site,s,{
-    esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden
+    esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden,run
   }))
   if (site.id === "gmail" || site.id === "gcal") {
     const draft = site.id === "gmail" && s.view === "compose"

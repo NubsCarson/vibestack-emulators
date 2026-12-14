@@ -13,13 +13,15 @@ import { taskFor } from "./tasks.ts"
 import { directory, documentPage, page } from "./page.ts"
 import { dnsOverview, docsAsset } from "./cloudflare.ts"
 import { cityPath } from "./classifieds.ts"
-import { listingCities } from "../gen/index.ts"
+import { listingCities, servesHost } from "../gen/index.ts"
 import { type Fields, type Workspace, Workspaces, Refusal, snapshot, results, records, address, location } from "./workspace.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.ts"
 
 const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./video.css","./market.css","./productivity.css","./reference.css","./cloudflare.css","./billdesk.css","./calendar.css"].map(file => readFileSync(new URL(file, import.meta.url))))
 const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./video.js","./ride.js","./productivity.js","./reference.js","./cloudflare.js","./calendar.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
+const loopback = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+const addressed = /^\/(?!(?:sites|api|guide|registry|references|health)(?:\/|$))(?:[a-z0-9_-]+\/)*[a-z0-9_-]*$/
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume"])
 async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
@@ -83,15 +85,18 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
     res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     try {
-      const host = req.headers.host
-      if (!host || !["127.0.0.1", "localhost"].some(h => host === h + ":" + req.socket.localPort))
+      // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+      const host = (req.headers.host ?? "").toLowerCase()
+      const [, name = "", port = ""] = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host) ?? []
+      const mapped = sites.find(site => site.hosts.includes(name))
+      if (!servesHost(name, port, String(req.socket.localPort), !!mapped, loopback.has(req.socket.remoteAddress ?? "")))
         throw new Refusal("Loopback host required.", 403)
       const base = "http://" + host
       const url = new URL(req.url ?? "/", base)
       if (url.origin !== base || (req.headers.origin && req.headers.origin !== base) ||
           (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
         throw new Refusal("Local requests only.", 403)
-      const path = url.pathname
+      const path = mapped && addressed.test(url.pathname) ? mapped.path + url.pathname.slice(1) : url.pathname
       const scope = req.headers["x-vibestack-namespace"]
       if (scope !== undefined && (typeof scope !== "string" || (url.searchParams.has("run") && url.searchParams.get("run") !== scope)))
         throw new Refusal("Ambiguous run.")
@@ -181,7 +186,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       // spec/index.md, "Story: Find and select"
       const payload = posted?.lucky ? feelingLucky(site, current(), posted.fields) : posted?.fields
       // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
-      const {sub,event} = html && !classified ? address(site, current().state, match[2] ?? "") : {sub:""}
+      const {sub,event} = html && !classified ? address(site, current().state, match[2] ?? "", url.searchParams.get("q") ?? "") : {sub:""}
       const place = { city, posting, sub }
       if (req.method === "GET" && html) {
         if (event) runs.dispatch(key, event)

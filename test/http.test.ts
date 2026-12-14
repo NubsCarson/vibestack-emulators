@@ -4,6 +4,7 @@
 // spec/index.md, "Story: Participate on a site"
 // spec/index.md, "Story: Review and confirm"
 import { afterAll, beforeAll, expect, test } from "vitest"
+import { request } from "node:http"
 import { startTwins } from "../src/server.ts"
 
 let server: Awaited<ReturnType<typeof startTwins>>
@@ -396,4 +397,79 @@ test("all local previews support byte ranges and refuse writes",async () => {
     expect((await get("bytes=100000000-")).status).toBe(416)
     expect((await fetch(url,{method:"POST"})).status).toBe(405)
   }
+})
+
+const visit = (host:string, path:string, method = "GET") => new Promise<{status:number,text:string}>((resolve,reject) => {
+  const req = request({host:"127.0.0.1",port:new URL(server.origin).port,path,method,headers:{host}},res => {
+    let text = ""
+    res.setEncoding("utf8").on("data",chunk => { text += chunk }).on("end",() => resolve({status:res.statusCode ?? 0,text}))
+  })
+  req.on("error",reject).end()
+})
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+test("each site answers at its real hostnames from this machine, and every other host is refused", async () => {
+  const {sites} = await (await fetch(server.origin + "/api/catalog")).json() as {sites:{id:string,title:string,hosts:string[]}[]}
+  const all = sites.flatMap(site => site.hosts)
+  expect(new Set(all).size).toBe(all.length)
+  expect(sites.find(site => site.id === "google")?.hosts).toContain("www.google.com")
+  expect(sites.find(site => site.id === "x")?.hosts).toContain("x.com")
+  const port = new URL(server.origin).port
+  for (const {id,hosts} of sites) {
+    expect(hosts.length).toBeGreaterThan(0)
+    for (const host of [hosts[0], hosts.at(-1) + ":" + port, hosts[0].toUpperCase()]) {
+      const {status,text} = await visit(host,"/?run=hosts")
+      expect(status,host).toBe(200)
+      expect(text).toContain(`action="/sites/${id}/?run=hosts"`)
+    }
+    expect((await visit(hosts[0] + ":1","/")).status).toBe(403)
+  }
+  for (const host of ["evil.test","google.com.evil.test","localhost","127.0.0.1","localhost:1","[::1]:" + port])
+    expect((await visit(host,"/")).status,host).toBe(403)
+  expect((await visit("localhost:" + port,"/")).text).toContain("Websites")
+  expect((await visit("www.youtube.com","/styles.css")).status).toBe(200)
+  expect((await visit("www.youtube.com","/api/youtube/state?run=hosts")).text).toContain('"phase":"guest"')
+})
+
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+test("search and post addresses search or open a post as the form would, only after sign-in", async () => {
+  const run = "addresses"
+  const before = await read("google",run)
+  const guest = await visit("www.google.com","/search?q=apple+pie&run=" + run)
+  expect(guest.status).toBe(200)
+  expect(guest.text).toContain('data-quint="signIn"')
+  expect(await read("google",run)).toEqual(before)
+  await login("google",run)
+  for (const [host,path] of [["www.google.com","/search"],["127.0.0.1:" + new URL(server.origin).port,"/sites/google/search"]]) {
+    const {status,text} = await visit(host,path + "?q=apple%20pie&run=" + run)
+    expect(status).toBe(200)
+    expect(text).toContain("Apple pie recipe")
+    expect(await read("google",run)).toMatchObject({query:"apple pie",history:[]})
+  }
+  expect((await visit("www.google.com","/maya_chen/status/lantern?run=" + run)).status).toBe(404)
+  expect((await visit("www.google.com","/search?q=" + "a".repeat(1601) + "&run=" + run)).status).toBe(400)
+
+  await login("x",run)
+  const created = await post("x",run,{action:"post",text:"Comet watch tonight from the harbor"})
+  const {results} = await created.json() as {results:{id:string,author:string}[]}
+  const mine = results.find(row => row.author === "You")!.id
+  const found = await visit("x.com","/search?q=comet&src=typed_query&run=" + run)
+  expect(found.status).toBe(200)
+  expect(found.text).toContain("Comet watch tonight")
+  const searched = await (await fetch(server.origin + "/api/x/state?run=" + run)).json() as {query:string,results:{id:string}[],history:unknown[]}
+  expect(searched.query).toBe("comet")
+  expect(searched.results.map(row => row.id)).toEqual([mine])
+  for (const [path,id] of [["/riley_park/status/" + mine,mine],["/maya_chen/status/launch","launch"]]) {
+    const thread = await visit("x.com",path + "?run=" + run)
+    expect(thread.status).toBe(200)
+    expect(thread.text).toContain(`href="/sites/x/${id === mine ? "riley_park" : "maya_chen"}/status/${id}?run=${run}"`)
+    expect(await read("x",run)).toMatchObject({selected:id,view:"item",history:searched.history})
+    const {version} = await read("x",run)
+    expect((await visit("x.com",path + "?run=" + run)).status).toBe(200)
+    expect((await read("x",run)).version).toBe(version)
+  }
+  for (const path of ["/Maya_Chen/status/launch","/sam_rivera/status/launch","/maya_chen/status/missing","/maya_chen/status/launch/extra"])
+    expect((await visit("x.com",path + "?run=" + run)).status).toBe(404)
+  expect((await post("x",run,{},"reset")).status).toBe(200)
+  expect((await post("google",run,{},"reset")).status).toBe(200)
 })
