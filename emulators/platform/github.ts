@@ -11,6 +11,7 @@ export { reply } from "./github/rest.ts";
 export interface GitHubFakeOptions {
   readonly authority?: string;
   readonly webAuthority?: string;
+  readonly deviceVerificationUri?: string;
   readonly rawAuthority?: string;
   readonly appId?: string;
   readonly appSlug?: string;
@@ -192,7 +193,7 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
       const wantsJson = (incoming.headers.get("accept") ?? "").includes("json");
       if (method === "GET" && url.pathname === "/login/oauth/authorize") return { response: credentials.authorize(url), credential: "browser" };
       if (method === "POST" && url.pathname === "/login/oauth/access_token") return { response: credentials.exchange(form, wantsJson), credential: "oauth-client" };
-      if (method === "POST" && url.pathname === "/login/device/code") return { response: credentials.deviceCode(form, wantsJson, `${webAuthority}/login/device`), credential: "oauth-client" };
+      if (method === "POST" && url.pathname === "/login/device/code") return { response: credentials.deviceCode(form, wantsJson, options.deviceVerificationUri ?? `${webAuthority}/login/device`), credential: "oauth-client" };
       if ((method === "GET" || method === "POST") && url.pathname === "/login/device") return { response: credentials.activation(method, method === "GET" ? url.searchParams : form), credential: "browser" };
       return { response: failure(404, "Not Found"), credential: "browser" };
     }

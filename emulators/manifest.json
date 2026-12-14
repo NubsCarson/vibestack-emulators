@@ -375,10 +375,10 @@
         "emulators/platform/serve.mjs"
       ],
       "startCommand": "node emulators/platform/serve.mjs --service github",
-      "notes": "Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
+      "notes": "Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace; browser pages such as the device verification_uri carry it as ?run=.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e63aba08655d75315e6c3cb8c1a9b5d3cc1b93cc342e0dcca314568b63afa217"
+      "contractHash": "a27860231e148a1d6e80cdcf0e740a4f94fb87c88b8973a9b991a4ddcdfcfae0"
     },
     {
       "service": "githubusercontent",
@@ -398,10 +398,10 @@
         "emulators/platform/serve.mjs"
       ],
       "startCommand": "node emulators/platform/serve.mjs --service githubusercontent",
-      "notes": "Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
+      "notes": "Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace; browser pages such as the device verification_uri carry it as ?run=.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e63aba08655d75315e6c3cb8c1a9b5d3cc1b93cc342e0dcca314568b63afa217"
+      "contractHash": "a27860231e148a1d6e80cdcf0e740a4f94fb87c88b8973a9b991a4ddcdfcfae0"
     },
     {
       "service": "orbio",
@@ -421,10 +421,10 @@
         "emulators/platform/serve.mjs"
       ],
       "startCommand": "node emulators/platform/serve.mjs --service orbio",
-      "notes": "Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
+      "notes": "Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace; browser pages such as the device verification_uri carry it as ?run=.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e63aba08655d75315e6c3cb8c1a9b5d3cc1b93cc342e0dcca314568b63afa217"
+      "contractHash": "a27860231e148a1d6e80cdcf0e740a4f94fb87c88b8973a9b991a4ddcdfcfae0"
     },
     {
       "service": "surplusintelligence",
@@ -444,10 +444,10 @@
         "emulators/platform/serve.mjs"
       ],
       "startCommand": "node emulators/platform/serve.mjs --service surplusintelligence",
-      "notes": "Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace.",
+      "notes": "Synthetic fixtures. POST /__control/seed for GitHub (its app.clientId starts the device flow at /login/device/code), /__control/clock to advance GitHub time, or /__control/reply for provider responses. Use a fresh x-vibestack-namespace; browser pages such as the device verification_uri carry it as ?run=.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e63aba08655d75315e6c3cb8c1a9b5d3cc1b93cc342e0dcca314568b63afa217"
+      "contractHash": "a27860231e148a1d6e80cdcf0e740a4f94fb87c88b8973a9b991a4ddcdfcfae0"
     },
     {
       "service": "radio",

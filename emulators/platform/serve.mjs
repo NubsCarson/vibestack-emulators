@@ -123,7 +123,8 @@ export async function startPlatform(service, port = 0) {
         if (worlds.size >= 64) return await send(reject("Reset a run before starting another",429))
         const run = { requests:0,offset:0 }
         worlds.set(namespace,Object.assign(run,github
-          ? { github:githubFake({ authority:origin,webAuthority:origin,now:() => Date.now() + run.offset }) } : { provider:providerFake() }))
+          ? { github:githubFake({ authority:origin,webAuthority:origin,
+            deviceVerificationUri:origin + "/login/device" + (namespace === "default" ? "" : "?run=" + namespace),now:() => Date.now() + run.offset }) } : { provider:providerFake() }))
       }
       const run = worlds.get(namespace)
       if (path.startsWith("/__control/"))

@@ -182,7 +182,7 @@ export class Credentials {
 
   /** @throws {never} */
   activation(method: string, form: URLSearchParams): Response {
-    const prompt = (status: number, message: string, code: string) => page(status, "Device Activation", `<p>${escaped(message)}</p><form method="post" action="/login/device"><label>Code <input name="user_code" value="${escaped(code)}" autocomplete="off" required></label> <label>Sign in as <input name="login" autocomplete="username" required></label> <button name="decision" value="authorize">Authorize</button> <button name="decision" value="cancel">Cancel</button></form>`);
+    const prompt = (status: number, message: string, code: string) => page(status, "Device Activation", `<p>${escaped(message)}</p><form method="post"><label>Code <input name="user_code" value="${escaped(code)}" autocomplete="off" required></label> <label>Sign in as <input name="login" autocomplete="username" required></label> <button name="decision" value="authorize">Authorize</button> <button name="decision" value="cancel">Cancel</button></form>`);
     const code = (form.get("user_code") ?? "").toUpperCase().replace(/[^A-Z]/gu, "");
     if (method === "GET") return prompt(200, "Enter the code displayed on your device", form.get("user_code") ?? "");
     const device = [...this.#devices.values()].find((candidate) => candidate.userCode.replace("-", "") === code && candidate.approval === "pending" && candidate.expiresAt > this.world.now());
