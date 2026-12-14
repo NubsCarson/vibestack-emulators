@@ -44,6 +44,26 @@ const record = (base:string,focus:string,other:string) => frame(base,focus,
   sequence(9,i => circle(240,150,133-12*i,i%2 ? base:other)) + circle(240,150,69,"#182536")
   + circle(240,150,37,focus) + circle(240,150,9,base) + stroke(other,6,"M280 266L350 42"))
 const artwork: Record<string,string> = {
+  notebook:studio("#f4e9df",group("rotate(10 240 150)",rect(169,48,146,198,5,"#87623e")+rect(169,43,146,198,5,"#fff")
+    +rect(169,39,146,198,5,"#e8ad47")+rect(198,71,94,49,3,"#fff7e9")+stroke("#897364",2,"M210 87H278M210 99H250")
+    +sequence(14,i => rect(158,52+13*i,21,5,2,"#344d55"))+rect(299,39,8,198,0,"#ba4933"))),
+  charger:studio("#e2ebf4",group("rotate(-17 240 148)",rect(194,61,14,79,6,"#959ca6")+rect(260,61,14,79,6,"#959ca6")
+    +rect(169,111,134,114,14,"#bec7d1")+rect(156,104,134,114,14,"#f7fafb")+rect(177,184,94,8,4,"#dfe6ed")
+    +rect(192,143,61,19,10,"#222e46")+rect(202,151,41,3,2,"#7e9ba6"))),
+  dogtoy:studio("#e7efd4",sequence(3,i=>group(`translate(${i===0 ? 240 : 90+100*i} ${i===0 ? 105 : 190}) rotate(${35-i*55})`,
+    circle(0,0,54,["#e7cc26","#90bd39","#b5d933"][i])+stroke("#fffcec",6,"M-32 -40Q8 0 -32 40 M32 -40Q-8 0 32 40")))),
+  paint:studio("#eee9ff",sequence(6,i=>group(`translate(${127+(i%3)*76} ${50+95*Math.floor(i/3)})`,
+    rect(0,10,70,80,13,["#eccd20","#f1764c","#c8465e","#279c87","#257fba","#7745aa"][i])+rect(0,0,70,22,5,"#243146")
+    +rect(0,40,70,32,0,"#f5f4f2")+rect(15,53,40,6,2,"#293c50")))),
+  serum:studio("#f0ddd7",rect(219,28,42,66,21,"#f5f6fd")+rect(200,70,80,39,8,"#a37548")+rect(205,70,38,39,0,"#e5c6a0")
+    +rect(182,107,116,133,21,"#c18b6a")+rect(194,110,67,122,16,"#e1ae90")+rect(182,137,116,72,1,"#fff8f0")
+    +circle(240,164,13,"#f0b090")+stroke("#5a423d",4,"M210 190H270")),
+  planter:studio("#e0ede8",path("#af5a3a","M142 97H338L312 222Q240 258 168 222Z")
+    +path("#d57a4d","M145 105H288L279 237Q210 250 168 222Z")+rect(129,80,222,53,12,"#df8658")
+    +oval(240,78,111,28,"#eea36d")+oval(240,78,92,19,"#884126")),
+  headphones:studio("#d6e3fc",stroke("#293755",20,"M153 189V138C153 9 327 9 327 138V189")
+    +stroke("#50688b",22,"M170 80Q240 9 310 80")+sequence(2,i=>group(`rotate(${i ? 19 : -19} ${158+i*164} 187)`,
+    rect(124+i*164,131,68,108,31,"#384967")+rect(161+i*116,127,42,115,20,"#122238")))),
   apples: studio("#fae8dc",group("translate(170 -9) scale(.78)",apple)+group("translate(-21 5)",apple)),
   milk: studio("#e0efff",path("#73a6d6","M174 92L208 55H292L310 96V228L267 244H174Z")
     + rect(174,94,93,150,0,"#f6fbff")+rect(205,42,90,16,3,"#205789")

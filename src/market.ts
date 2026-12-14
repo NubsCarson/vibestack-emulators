@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { graphic } from "./search.ts"
 import { routes } from "./workspace.ts"
-import { icon, tip } from "./ui.ts"
+import { icon, tip, esc } from "./ui.ts"
+import { grocery, retail, type Store } from "./stores.ts"
 
 type Asset = {file:string,sha256:string}
 const types = {svg:"image/svg+xml",jpg:"image/jpeg",png:"image/png"}
@@ -39,20 +40,53 @@ export function taskMarket(nav:string,search:string,shortcuts:string,landing:boo
     </section>` : `<div class="tr-compact">${search}</div>`}</section>`
 }
 
-export function groceries(nav:string,search:string,landing:boolean,count:number,form:Form,showCart:boolean) {
+const browse = (query:string) => `href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}"`
+
+function shelf(heading:string,rows:Store[]) {
+  const cells = rows.map(({logo,name,eta}) => `<li><div class="e-10ij9pf"><div class="e-eimyo4">
+    <a class="e-175lbhj" ${browse(name)} aria-label="${esc(name)}"><div class="e-lgj0h8">
+      <span class="e-1bfx0ml"><div class="e-79elbk"><div class="e-awcqdm"><img class="e-5qdmem" alt="${esc(name)} logo" src="/art/store-${logo}" width="54" height="54"></div></div></span>
+      <div class="e-uwjwui">${esc(name)}</div><div class="e-b0h4as"><span class="e-1nts3ol">${esc(eta)}</span></div>
+    </div></a>
+  </div></div></li>`)
+  return `<section class="e-3qzm71"><div class="e-ght9ek"><h2 class="e-1rpbitc">${heading}</h2></div>
+    <ul class="e-14gbh1t">${cells.join("")}</ul></section>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function groceries(nav:string,search:string,landing:boolean,cart:string[],form:Form,showCart:boolean,query:string) {
   const logo = siteLogo("ic",'<img width="150" height="24" alt="Instacart home" class="e-1uj57i3" src="/art/instacart-0.svg">')
-  const cart = `${icon("cart")}<span class="sr-only">Cart</span>${count}`
+    .replace("<a ",'<a class="e-vsfbl8" aria-label="Instacart" ')
+  const distinct = new Set(cart).size
+  const tray = `<button type="button" class="e-13p1k1x" aria-label="View Cart. ${distinct} unique items in your cart" ${!cart.length ? "disabled" : showCart ? 'aria-controls="shopping-cart"' : 'data-submit="ic-home" data-story=\'spec/index.md, "Story: Find and select"\' data-quint="search" data-action="search"'}>${icon("cart")}${cart.length}</button>`
   const filters = ["All","Produce","Dairy","Bakery","Pantry"].map(text =>
     form("search",text,`<input type="hidden" name="q" value="${text === "All" ? "" : text}">`,"filter"))
-  return `<section class="mast ic-market">
-    <div class="ic-top"><h1 class="e-v0y5ct">${logo}</h1>${search}
-      <div class="tray">${count && showCart ? `<a href="#shopping-cart" title="Cart">${cart}</a>` : `<span title="Cart">${cart}</span>`}</div>${linkHome(nav,"ic")}</div>
-    ${landing ? `<div class="e-1bacjr1"><div class="e-1jb18bj">
-      <div><h1 class="e-gbgzrx" id="homepage-hero-heading">Order groceries for delivery or pickup today</h1></div>
-      <img src="/art/grocery-0.jpg" alt="Avocados, grapes and fresh produce"></div></div>` : ""}
-    <div class="ic-filters" aria-label="Departments">${filters.join("")}</div>
-  </section>`
+  const departments = [["Home","home"],["Grocery","cart"],["Retail","grid"],["Offers","tag"],["Express","bolt"]] as const
+  const links = departments.map(([name,symbol]) => {
+    const term = name === "Home" ? "" : name
+    const selected = term === query ? ' aria-current="page"' : ""
+    return `<li><a class="e-33hfo3" ${browse(term)}${selected}>${icon(symbol)}${name}</a></li>`
+  })
+  const actions = form("search","Browse",'<input type="hidden" name="q" value="">')
+    .replace(/<button[\s\S]*?<\/button>/,"").replace("<form ",'<form hidden id="ic-browse" ')
+  const box = landing ? search : search.replace("e-1jachf5","e-k62h46").replace("e-l2608g","e-1x3aygd").replace("e-1xp4qxo","e-emhu3g")
+  return `<div class="js-app mast ic-market" id="js-app"><div class="e-ervea7">
+    <header class="e-xdho1a" id="commonHeader"><div class="e-1cut352"><div class="e-1ozi6nc ic-top">
+      <span class="e-1e04bod"><button type="button" tabindex="0" class="e-1p81wkw" data-testid="hamburger-coachmark-button" aria-label="Main Menu" aria-controls="ic-navigation" aria-expanded="true">${icon("menu")}</button></span>
+      ${logo}<div class="e-127oq34"><div class="e-pbxmm7">${box}</div></div>${tray}${linkHome(nav,"ic")}
+    </div></div></header>
+    ${actions}<div class="e-ngzgf3">
+      <div class="e-1jc7t6s" id="ic-navigation"><nav class="e-15hicbc" aria-label="Shop"><ul class="e-17mrx6g">${links.join("")}</ul></nav></div>
+      <div id="store-wrapper"><div class="e-zwxtvg"><div><div class="e-1fkpdcg">
+        ${landing ? shelf("Your stores",grocery) + shelf("Beyond grocery",retail) + `<div class="e-1bacjr1"><div class="e-1jb18bj">
+          <div><h1 class="e-gbgzrx" id="homepage-hero-heading">Order groceries for delivery or pickup today</h1></div>
+          <img src="/art/grocery-0.jpg" alt="Avocados, grapes and fresh produce"></div></div>` : ""}
+        <div class="ic-filters" aria-label="Departments">${filters.join("")}</div>
+      </div></div></div></div>
+    </div>
+  </div></div>`
 }
+
 
 function rideMap() {
   return `<svg class="route-map" role="img" aria-label="Route to Penn Station" viewBox="0 0 576 576">

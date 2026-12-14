@@ -108,7 +108,14 @@ export const sites: Site[] = [
     row("bread", "Sourdough bread", "Bakery", "Fresh baked · 16 oz", 525),
     row("bananas", "Organic bananas", "Produce", "Bunch · six bananas", 190),
     row("eggs", "Large brown eggs", "Dairy", "One dozen · pasture raised", 599),
-    row("coffee", "Medium roast coffee", "Pantry", "Whole beans · 12 oz", 1250)
+    row("coffee", "Medium roast coffee", "Pantry", "Whole beans · 12 oz", 1250),
+    row("charger", "USB-C wall charger", "Electronics", "20W · one port", 1699),
+    row("notebook", "Spiral notebook", "Office", "College ruled · 100 sheets", 289),
+    row("dogtoy", "Tennis ball dog toy", "Pets", "Pack of three · 2.5 in", 549),
+    row("paint", "Acrylic paint set", "Arts and crafts", "Six colors · 2 oz each", 875),
+    row("serum", "Hydrating face serum", "Beauty", "Fragrance free · 1 fl oz", 2250),
+    row("planter", "Terracotta planter", "Garden", "Drainage hole · 6 in", 799),
+    row("headphones", "Wireless headphones", "Electronics", "Over ear · navy blue", 4999)
   ], [row("m1", "Shopping update", "Alex Morgan", "Would green apples work as a substitute?")]),
   site("uber", "Uber", "Services", "Where to?", "Enter destination", `${order} cancelBooking ${messaging}`, [
     row("station", "Penn Station", "Midtown", "Seventh Avenue · 15 min", 1625),

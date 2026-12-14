@@ -18,13 +18,38 @@ function activateControl(event) {
   const identity = element.getAttribute("data-submit")
   const form = identity ? document.getElementById(identity) : element.closest("form")
   if (!(form instanceof HTMLFormElement) || form.method !== "post" || form.action !== location.href.split("#")[0]) return
-  if (identity === "cl-browse" && element.hasAttribute("data-query"))
+  if ((identity === "cl-browse" || identity === "ic-browse") && element.hasAttribute("data-query"))
     form.elements.namedItem("q").value = element.dataset.query
   event.preventDefault()
   form.requestSubmit()
 }
 document.addEventListener("click",activateControl)
 document.addEventListener("keydown",activateControl)
+
+const shopMenu = document.querySelector('[aria-controls="ic-navigation"]')
+const shopNav = document.getElementById("ic-navigation")
+if (shopMenu && shopNav) {
+  const compact = matchMedia("(max-width: 940px)")
+  function showDepartments(open) {
+    shopMenu.setAttribute("aria-expanded",String(open))
+    shopNav.hidden = !open
+  }
+  showDepartments(!compact.matches)
+  compact.addEventListener("change",() => showDepartments(!compact.matches))
+  shopMenu.addEventListener("click",() => showDepartments(shopNav.hidden))
+  document.addEventListener("keydown",event => {
+    if (event.key !== "Escape" || shopNav.hidden || !compact.matches) return
+    showDepartments(false)
+    shopMenu.focus()
+  })
+}
+document.querySelector('[aria-controls="shopping-cart"]')?.addEventListener("click",() => {
+  const cart = document.getElementById("shopping-cart")
+  if (!cart) return
+  cart.tabIndex = -1
+  cart.focus()
+  cart.scrollIntoView({block:"center"})
+})
 
 const recipient = document.querySelector("#composeTo")
 const chip = document.querySelector("#recipient-chip")

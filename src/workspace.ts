@@ -1,5 +1,6 @@
 import { apply, decodeEvent, initial, type Entry, type Event, type Session } from "../gen/index.store.ts"
 import type { Item, Site } from "./catalog.ts"
+import { stockLabels } from "./stores.ts"
 
 export class Refusal extends Error {
   status: number
@@ -80,7 +81,8 @@ export function results(site: Site, state: Session) {
     if (site.id === "gmail" && !state.query && latest(state, r.id, "archive")) return false
     const detail = state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)
     if (mail) return mail({from:mailAddress(r.author),subject:r.title,text:[r.body,...detail].join(" "),labels:mailLabels(state,r.id)})
-    const text = [r.title, r.body, r.author, ...detail].join(" ").toLowerCase()
+    const stock = site.id === "instacart" ? stockLabels(r.id) : ""
+    const text = [r.title, r.body, r.author, stock, ...detail].join(" ").toLowerCase()
     return terms.every(term => text.includes(term))
   })
 }

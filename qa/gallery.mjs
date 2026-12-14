@@ -28,13 +28,19 @@ async function capture(page,url,id,stage,title) {
         node.getClientRects().length && !node.closest('[inert],[aria-hidden="true"]') && !node.innerText?.trim() &&
         !node.getAttribute("aria-label") && !node.getAttribute("aria-labelledby") && !node.getAttribute("title") &&
         !node.querySelector('img[alt]:not([alt=""]),svg title'))
+      const badge = document.querySelector(".bar strong")
+      const label = document.createRange()
+      if (badge?.lastChild) label.selectNodeContents(badge.lastChild)
+      const bounds = label.getBoundingClientRect()
+      const visible = badge && getComputedStyle(badge).visibility === "visible" && bounds.width > 60 && bounds.height >= 12 &&
+        bounds.x >= 0 && bounds.y >= 0 && bounds.right <= window.innerWidth && bounds.bottom <= window.innerHeight
       return {
         width:window.innerWidth,
         overflow:document.documentElement.scrollWidth-window.innerWidth,
         brokenImages:Array.from(document.images).filter(image => !image.complete || !image.naturalWidth).length,
         unnamed:empty.map(node=>[node.localName,node.className]),
         credentialFields:document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete^="cc-"]').length,
-        simulation:document.querySelector(".bar strong")?.innerText,
+        simulation:visible ? badge.innerText : null,
         hasContent:Boolean(document.querySelector("main")?.innerText.trim())
       }
     })

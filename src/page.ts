@@ -5,6 +5,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"
 import { taskMarket, rides, groceries } from "./market.ts"
+import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
 import { article, dnsDocs } from "./reference.ts"
 import { calendarWidget } from "./calendar.ts"
@@ -29,7 +30,7 @@ const textArea = (label: string, text = "") => `<label>${label}<textarea name="t
 const actionId = (item: string) => hidden("item", item)
 export const documentPage = (title: string, run: string, content: string, id = "directory", task = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
-  <body class="${id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
+  <body class="${id === "instacart" ? "instacart store-brand-instacart" : id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
 
 const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
@@ -148,6 +149,9 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       const words = [row.title,row.author,row.body.slice(0,160)].join(" ")
       return `<div id="suggestion-${i}" role="option" aria-selected="false" data-value="${esc(row.id)}" data-search="${esc(words)}">${esc(row.title)}</div>`
     })
+    if (site.id === "instacart") {
+      for (const store of stores) options.push(`<div id="suggestion-${options.length}" role="option" aria-selected="false" data-value="store-${store.logo.split(".")[0]}" data-search="${esc(store.name)}">${esc(store.name)}</div>`)
+    }
     inputMarkup += `<div id="${esc(suggestions)}" data-suggestions="" role="listbox" aria-label="Suggestions" hidden>${options.join("")}</div>`
   }
   const searchForm = form("search","Search",inputMarkup,"search")
@@ -166,7 +170,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
     : site.id === "taskrabbit" ? taskMarket(nav,search,shortcuts(),landing)
     : site.id === "uber" ? rides(nav,search,landing,localControl)
-    : site.id === "instacart" ? groceries(nav,search,landing,s.cart.length,form,s.view === "cart" || s.view === "home")
+    : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run)
     : `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`
   const matches = results(site,s)
@@ -408,7 +412,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
       : form("post","Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? chat.mailbox(matches,empty)
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
-    return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.heading}</h2>`}
+    return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.id === "instacart" && stores.some(row => row.name === s.query) ? esc(s.query) : site.heading}</h2>`}
       ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${site.id === "craigslist" && composer ? `<section id="post-ad">${composer}</section>` : composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
   }
   function area() {

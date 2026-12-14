@@ -3838,6 +3838,168 @@
           384,
           66
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "main menu",
+        "tag": "button",
+        "selector": "body.store-brand-instacart #js-app.js-app > .e-ervea7 > header#commonHeader.e-xdho1a > div.e-1cut352 > div.e-1ozi6nc > span.e-1e04bod > button.e-1p81wkw[data-testid=hamburger-coachmark-button][type=button][tabindex=\"0\"]",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          32,
+          32
+        ],
+        "label": "Main Menu",
+        "attrs": {
+          "aria-label": "Main Menu",
+          "class": "e-1p81wkw"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "store home",
+        "tag": "a",
+        "selector": "body.store-brand-instacart #js-app.js-app > .e-ervea7 > header#commonHeader.e-xdho1a > div.e-1cut352 > div.e-1ozi6nc > a.e-vsfbl8",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          196,
+          56
+        ],
+        "label": "Instacart"
+      },
+      {
+        "stage": "home",
+        "slot": "department links",
+        "tag": "a",
+        "selector": ".e-ngzgf3 > div.e-1jc7t6s > nav.e-15hicbc > ul.e-17mrx6g > li > a.e-33hfo3",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          177,
+          40
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "store shelf",
+        "tag": "section",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71",
+        "source": "Public store controls observed in Chrome",
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "store headings",
+        "tag": "h2",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > div.e-ght9ek > h2.e-1rpbitc",
+        "source": "Public store controls observed in Chrome",
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "store strip",
+        "tag": "ul",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > ul.e-14gbh1t",
+        "source": "Public store controls observed in Chrome",
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "store tile",
+        "tag": "div",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > ul.e-14gbh1t > li > div.e-10ij9pf",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          108,
+          103
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "store link",
+        "tag": "a",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > ul.e-14gbh1t > li > div.e-10ij9pf > div.e-eimyo4 > a.e-175lbhj",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          88,
+          103
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "store name and logo",
+        "tag": "div",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > ul.e-14gbh1t > li > div.e-10ij9pf > div.e-eimyo4 > a.e-175lbhj > div.e-lgj0h8",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          88,
+          103
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "logo slot",
+        "tag": "span",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > ul.e-14gbh1t > li > div.e-10ij9pf > div.e-eimyo4 > a.e-175lbhj > div.e-lgj0h8 > span.e-1bfx0ml",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          88,
+          54
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "retailer mark",
+        "tag": "img",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > ul.e-14gbh1t > li > div.e-10ij9pf > div.e-eimyo4 > a.e-175lbhj > div.e-lgj0h8 > span.e-1bfx0ml > div.e-79elbk > div.e-awcqdm > img.e-5qdmem",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          54,
+          54
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "store label",
+        "tag": "div",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > ul.e-14gbh1t > li > div.e-10ij9pf > div.e-eimyo4 > a.e-175lbhj > div.e-lgj0h8 > div.e-uwjwui",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          102,
+          20
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "delivery estimate",
+        "tag": "div",
+        "selector": "#store-wrapper > div.e-zwxtvg > div > div.e-1fkpdcg > section.e-3qzm71 > ul.e-14gbh1t > li > div.e-10ij9pf > div.e-eimyo4 > a.e-175lbhj > div.e-lgj0h8 > div.e-b0h4as:has(> span.e-1nts3ol)",
+        "source": "Public store controls observed in Chrome",
+        "size": [
+          112,
+          20
+        ],
+        "many": true
+      },
+      {
+        "stage": "item",
+        "slot": "product search",
+        "tag": "input",
+        "selector": "body.store-brand-instacart #js-app.js-app > .e-ervea7 > header#commonHeader.e-xdho1a > div.e-1cut352 > div.e-1ozi6nc > div.e-127oq34 > div.e-pbxmm7 > form.e-k62h46[role=search] > div.e-1x3aygd > div.e-14cv6sq > input.e-emhu3g#search-bar-input",
+        "source": "Public store controls observed in Chrome",
+        "attrs": {
+          "aria-label": "Search",
+          "aria-autocomplete": "both",
+          "aria-expanded": "false",
+          "autocomplete": "off",
+          "placeholder": "Search products, stores, and recipes"
+        }
       }
     ],
     "uber": [

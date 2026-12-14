@@ -54,5 +54,133 @@
     "url": "https://images.ctfassets.net/vwt5n1ljn95x/2bIry0vDLJnoKQUAt8a0Uu/89cd51bf82b285de44106676b5058e6c/holiday-4_2.png",
     "selector": "tr-hero-b__art tr-hero-b__art--br",
     "sha256": "37077852d4b987bd06fffcab97e9146b725a4b41c1528428ac5edbc079ea40db"
+  },
+  {
+    "file": "store-12.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/12/2774c343-1319-4720-a54f-0c46e93f956c.png",
+    "selector": "img[alt=\"ALDI logo\"]",
+    "sha256": "83f9a9cfe212f600e473488a602e6a1ff6aa06c63ff22bfcec0958f02dcd0745"
+  },
+  {
+    "file": "store-4065.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/4065/3a5ae8f7-5b53-4c78-87ec-8bdd21430f95.png",
+    "selector": "img[alt=\"Best Buy logo\"]",
+    "sha256": "c343010083e69415809897709f4d50c126f3e2705050aeca623c4ed066c08878"
+  },
+  {
+    "file": "store-547.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/547/79893584-1890-4007-9bfe-acba54419b73.jpg",
+    "selector": "img[alt=\"Brooklyn Fare logo\"]",
+    "sha256": "430e5917f027c0ac000853ab05ed79a82b27e253ca40acef474cbddfec47b8b9"
+  },
+  {
+    "file": "store-5.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/5/65f2304b-908e-4cd0-981d-0d4e4effa8de.png",
+    "selector": "img[alt=\"Costco logo\"]",
+    "sha256": "c73aecf26138417194af268556ff2d3b505489f9117d527ab42e44fe5a43f4b5"
+  },
+  {
+    "file": "store-1425.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/1425/841f212e-4938-4245-9a31-62f61dd99d6b.jpg",
+    "selector": "img[alt=\"Dollar Tree logo\"]",
+    "sha256": "d9763d70400ca42d99578961e07511d0839551b44a8c87680db36f5c1bdab84a"
+  },
+  {
+    "file": "store-1424.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/1424/cec0f3bd-c2fe-4d14-a18e-856b6f97ee63.jpg",
+    "selector": "img[alt=\"Family Dollar logo\"]",
+    "sha256": "d99610860bdf0129c84404a6ba5260de931c55bb7db0c3700cc72a44a057064d"
+  },
+  {
+    "file": "store-544.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/544/a76436d6-f057-4d2e-be94-162faf85c002.png",
+    "selector": "img[alt=\"Food Bazaar logo\"]",
+    "sha256": "22b8cf88da1c132450d84748b9df7b39ab792bb6db7a5899eafb5d04418c250b"
+  },
+  {
+    "file": "store-1619.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/1619/1e7256ac-31cf-4fa2-9bc2-7d6be4325ad3.jpg",
+    "selector": "img[alt=\"Lincoln Market logo\"]",
+    "sha256": "2f2a84ee0defa7ca93548308f59d22808c79cb7737fab6cefd302ace945436a5"
+  },
+  {
+    "file": "store-1379.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/1379/fd62851a-5de4-4d73-8abc-bffd80fef773.png",
+    "selector": "img[alt=\"Michaels logo\"]",
+    "sha256": "c9c27bfbe1b2bf3121dc74ab57439678f7f57f20026d69d895c67e9229608a88"
+  },
+  {
+    "file": "store-2432.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/2432/475b3500-342c-43c7-9f29-839d576ef062.png",
+    "selector": "img[alt=\"PetSmart logo\"]",
+    "sha256": "fc13d35976f6d114a2d1c3fefb110aae93dfc20f6d41e4379d358f8fb12d316d"
+  },
+  {
+    "file": "store-1493.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/1493/2254cf11-98fd-4ba2-b568-a6a9ab7fc956.png",
+    "selector": "img[alt=\"Sephora logo\"]",
+    "sha256": "9f7a436fbdff44c01a93b7a0a1a3e1463077b0bc8b8a5588c4b5061dd2c1ed8d"
+  },
+  {
+    "file": "store-1322.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/1322/2b2234e3-0159-4624-800e-d1c58d5d7991.png",
+    "selector": "img[alt=\"Staples logo\"]",
+    "sha256": "f0f1f400fe1b986e0791599fdf62755440fa5e9a8062e2558f35ac2696e6a4f0"
+  },
+  {
+    "file": "store-648.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/648/25d6c55a-67f5-4689-a8b2-9e349d80a04a.png",
+    "selector": "img[alt=\"Target logo\"]",
+    "sha256": "b21e4a22e18e403f047378aa7025238c520479fcfd1706e462651b4c280cf3d8"
+  },
+  {
+    "file": "store-32.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/32/7b258dc3-dfe0-4bfe-a2e0-e916623613ab.png",
+    "selector": "img[alt=\"The Food Emporium logo\"]",
+    "sha256": "10cd94c41e6c154b97b2f28030a665977a68a8bd53089d0a38389d6985ce5432"
+  },
+  {
+    "file": "store-2956.jpg",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/2956/d1071161-617c-49a5-8820-e24e93405d35.jpg",
+    "selector": "img[alt=\"The Home Depot logo\"]",
+    "sha256": "bbbd7f4726d43265b35f6a7ff121ad4f6fe8bd184a2c82e215f978b7067fdc54"
+  },
+  {
+    "file": "store-231.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/store/",
+    "url": "https://www.instacart.com/image-server/108x108/www.instacart.com/assets/domains/warehouse/logo/231/30647104-9adb-4346-babc-3757295650b8.png",
+    "selector": "img[alt=\"Wegmans logo\"]",
+    "sha256": "7b14efabee24a52e6c454e771db51a9d0b25d91e1a306af4b589e61257632b9c"
   }
 ]
