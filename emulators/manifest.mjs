@@ -2,6 +2,7 @@ import { computeContractHash } from "vibestack/emulate"
 import { readFileSync, writeFileSync, readdirSync } from "node:fs"
 import { resolve, relative, sep } from "node:path"
 import { dataServices } from "./data/index.ts"
+import { markerNotes } from "./data/markers.ts"
 import { platformServices } from "./platform/serve.mjs"
 
 const root = resolve(import.meta.dirname, "..")
@@ -58,7 +59,8 @@ const entries = [{
   notes:"Synthetic fixtures. POST /__control/seed for GitHub or /__control/reply for provider responses. Use a fresh x-vibestack-namespace."
 })), ...Object.entries(dataServices).map(([service,[kind,baseUrlEnv,notes]],index) => ({
   service,kind,baseUrlEnv,port:4334 + index,healthPath:"/__control/state",files:dataFiles,
-  startCommand:"node emulators/providers.ts " + service,notes
+  startCommand:"node emulators/providers.ts " + service,
+  notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), ...gtm.map(([service,baseUrlEnv,port]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/health",files:gtmFiles,
   startCommand:"node emulators/gtm/service.ts " + service,

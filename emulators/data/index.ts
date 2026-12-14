@@ -6,16 +6,16 @@ import { radio } from "./radio.ts"
 import { cacheRequest, emptyCache } from "./redis-rest.ts"
 import { weather } from "./weather.ts"
 import { invalidDiscoveryInput, discoveryRequest } from "./discovery/index.ts"
-import { isVenueMarker } from "./discovery/venues.ts"
+import { isMarker } from "./markers.ts"
 
 export const dataServices = {
   radio:["http","VITE_RADIO_STREAM_ORIGIN","GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges."],
   "connectivity-check":["http","CONNECTIVITY_CHECK_BASE_URL","GET /generate_204 and POST /__control/mode with mode online or offline."],
-  "redis-rest":["http","INFERENCE_CACHE_REST_URL","POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts or credentials."],
+  "redis-rest":["http","INFERENCE_CACHE_REST_URL","POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. No scripts."],
   "open-meteo":["http","OPEN_METEO_BASE_URL","GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather."],
   nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London with an identifying User-Agent such as VibestackTest/1.0."],
   met:["http","MET_BASE_URL","GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
-  "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path. No keys."],
+  "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, directions and PNG tile fixtures. Include the API hostname in the URL path."],
   discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, research and map tiles. Use --json for prefixed URLs. Read-only synthetic fixtures."],
 } as const
 
@@ -64,12 +64,14 @@ async function startData(id: Id, { port }: { port: number }) {
       const unsupportedHeader = ["authorization","proxy-authorization","x-goog-api-key","x-api-key"].some(name => {
         const value = headers[name]
         if (value === undefined) return false
-        return id !== "discovery" || req.headersDistinct[name]?.length !== 1 ||
-          !isVenueMarker(method,url.pathname,name,value)
+        return req.headersDistinct[name]?.length !== 1 || !isMarker(id,method,url.pathname,name,value)
       })
-      if (unsupportedHeader
-          || (id === "discovery" && invalidDiscoveryInput(url,headers))
-          || [...url.searchParams.keys()].some(k => /^(?:key|api[_-]?key|token|access_token)$/i.test(k))) {
+      const credentialQuery = [...url.searchParams.keys()].filter(key => /^(?:key|api[_-]?key|token|access_token|app[_-]?(?:id|key))$/i.test(key))
+      const unsupportedQuery = credentialQuery.some(key =>
+        url.searchParams.getAll(key).length !== 1 || !isMarker(id,method,url.pathname,"?"+key,url.searchParams.get(key)))
+      for (const key of credentialQuery) url.searchParams.delete(key)
+      if (unsupportedHeader || unsupportedQuery
+          || (id === "discovery" && invalidDiscoveryInput(url,headers))) {
         return sendJson(res,400,{error:"Use synthetic fixtures without credentials"})
       }
       if (!["GET","HEAD","POST"].includes(method)) return sendJson(res,405,{error:"Method not allowed"})
