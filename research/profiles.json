@@ -193,6 +193,19 @@
         "selector": "ol.cl-static-search-results > li.cl-static-search-result[title] > a > div.title + div.details > div.price + div.location",
         "many": true,
         "source": "The Network public response capture"
+      },
+      {
+        "stage": "home",
+        "slot": "post entry",
+        "selector": ".cl-desktop-homepage .content > .left .logo-post-group > a.cl-app-anchor.cl-goto-post[tabindex=\"0\"]",
+        "source": "Anonymous Chrome"
+      },
+      {
+        "stage": "home",
+        "slot": "category",
+        "selector": ".cl-link-table > .link-container > .column > a.cl-app-anchor.text-only[tabindex=\"0\"]",
+        "source": "Anonymous Chrome",
+        "many": true
       }
     ],
     "youtube": [
@@ -209,6 +222,16 @@
         "selector": "button.ytSearchboxComponentSearchButton[title=Search][aria-label=Search]",
         "source": "Anonymous Chrome",
         "many": false
+      },
+      {
+        "stage": "home",
+        "slot": "search icon",
+        "selector": "button.ytSearchboxComponentSearchButton svg",
+        "source": "Anonymous Chrome",
+        "size": [
+          24,
+          24
+        ]
       }
     ],
     "instacart": [
@@ -218,6 +241,16 @@
         "selector": "form[role=search] > button.e-1u55v2j[aria-label=Search][type=submit]",
         "source": "Anonymous Chrome",
         "many": false
+      },
+      {
+        "stage": "home",
+        "slot": "search icon",
+        "selector": "button.e-1u55v2j > svg",
+        "source": "Anonymous Chrome",
+        "size": [
+          24,
+          24
+        ]
       }
     ],
     "uber": [
@@ -247,6 +280,16 @@
         "selector": "ul > li > a.tr-hero-b__pill",
         "source": "Anonymous Chrome",
         "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "search icon",
+        "selector": "button[data-testid=searchButton] svg",
+        "source": "Anonymous Chrome",
+        "size": [
+          24,
+          24
+        ]
       }
     ],
     "google": [
@@ -256,6 +299,42 @@
         "selector": "input.gNO89b[type=submit][role=button][name=btnK][aria-label=\"Google Search\"]",
         "source": "Anonymous Chrome",
         "many": false
+      },
+      {
+        "stage": "home",
+        "slot": "search graphic",
+        "selector": "svg.ESTs9d[aria-label=\"Google\"][role=img]",
+        "source": "Anonymous Chrome",
+        "size": [
+          272,
+          92
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "lucky result",
+        "selector": "div.FPdoLc.T14B5e > center > input#gbqfbb.RNmpXc[role=button][name=btnI][type=submit]",
+        "source": "Anonymous Chrome"
+      },
+      {
+        "stage": "home",
+        "slot": "voice search",
+        "selector": ".dRYYxd .ywK6Rd > div.fzj3ad[role=button][aria-label=\"Search by voice\"]",
+        "source": "Anonymous Chrome",
+        "size": [
+          40,
+          24
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "image search",
+        "selector": ".dRYYxd .ywK6Rd > div.etxtjc[role=button][aria-label=\"Search by image\"]",
+        "source": "Anonymous Chrome",
+        "size": [
+          40,
+          24
+        ]
       }
     ],
     "cloudflare": [

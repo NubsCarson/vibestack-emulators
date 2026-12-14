@@ -39,7 +39,9 @@ function attachSuggestions(list) {
     close()
   }
   input.addEventListener("input",() => input.value.trim() ? matches() : close())
-  input.addEventListener("blur",close)
+  input.addEventListener("blur",event => {
+    if (!(event.relatedTarget?.matches("input[type=submit]") && event.relatedTarget.form === input.form)) close()
+  })
   list.addEventListener("mousedown",event => event.preventDefault())
   list.addEventListener("click",event => {
     const option = event.target.closest('[role="option"]')

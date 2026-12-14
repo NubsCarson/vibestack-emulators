@@ -1,0 +1,9 @@
+Public interface reference assets
+
+The small static SVGs in this folder were extracted from the rendered public
+interfaces identified in index.json using a clean, signed-out Chrome profile.
+Only geometry, text, paint and accessibility attributes are retained. Each
+hash covers the local source. These visual references identify the simulated
+interfaces in offline compatibility tests. Rights in the artwork remain with
+the respective owners. The software license does not extend to these marks.
+The local simulator is independent of each provider.

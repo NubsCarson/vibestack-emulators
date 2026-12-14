@@ -1,0 +1,122 @@
+[
+  {
+    "key": "google",
+    "file": "google-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.google.com/",
+    "selector": "svg.ESTs9d[aria-label=Google],div.fzj3ad svg,div.etxtjc svg,.SDkEP svg",
+    "size": [
+      272,
+      92
+    ],
+    "sha256": "c03f197b05ef8ce95d7f445547f196300a58a57ec20875a0d1d20d178d99a5ea"
+  },
+  {
+    "key": "google-find",
+    "file": "google-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.google.com/",
+    "selector": "svg.ESTs9d[aria-label=Google],div.fzj3ad svg,div.etxtjc svg,.SDkEP svg",
+    "size": [
+      20,
+      20
+    ],
+    "sha256": "dea05c22441f9070508a96bd568b2f81009eb53c2cae8077baff6ed8cb9a2694"
+  },
+  {
+    "key": "google-voice",
+    "file": "google-2.svg",
+    "date": "2026-12-14",
+    "source": "https://www.google.com/",
+    "selector": "svg.ESTs9d[aria-label=Google],div.fzj3ad svg,div.etxtjc svg,.SDkEP svg",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "6ab3944660978860e541308eac52579ce7536bc7ae7674c1fc51ce413d2cff58"
+  },
+  {
+    "key": "google-image",
+    "file": "google-3.svg",
+    "date": "2026-12-14",
+    "source": "https://www.google.com/",
+    "selector": "svg.ESTs9d[aria-label=Google],div.fzj3ad svg,div.etxtjc svg,.SDkEP svg",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "15b99481b9b7c4301cbc7b83e62d29c1e9049fba5e7aa93a4cce6724c9113e3a"
+  },
+  {
+    "key": "youtube",
+    "file": "youtube-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.youtube.com/",
+    "selector": "ytd-topbar-logo-renderer svg, yt-icon#logo-icon svg, yt-searchbox button svg, .ytSearchboxComponentSearchButton svg",
+    "size": [
+      93,
+      20
+    ],
+    "sha256": "567dfd719d95a45e234e890cb939ef8b461d74696e896f5579f17e9db92c41c5"
+  },
+  {
+    "key": "youtube-find",
+    "file": "youtube-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.youtube.com/",
+    "selector": "ytd-topbar-logo-renderer svg, yt-icon#logo-icon svg, yt-searchbox button svg, .ytSearchboxComponentSearchButton svg",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "d550b6e2ddeea7f0b7e7e3828671bdca767122e03210345cba76387fe06bed4a"
+  },
+  {
+    "key": "instacart-find",
+    "file": "instacart-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/",
+    "selector": "header [aria-label*=Instacart] svg, header button[aria-label=Search] svg,svg[aria-label=Instacart]",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "e9b6d58ee1bbe7b3088915e04bf3b4c3ef24dcf66ac86ac1f2bb922e4ce263a2"
+  },
+  {
+    "key": "taskrabbit-find",
+    "file": "taskrabbit-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.taskrabbit.com/",
+    "selector": "button[data-testid=searchButton] svg,.tr-hero-b__pill svg",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "1b7f112fc3f1209be5987f77cfe54d1fed23690eb1bce44b02e406c73cda968b"
+  },
+  {
+    "key": "pickup",
+    "file": "uber-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "[data-testid=pudo-select-v2] svg,nav svg[aria-label=Uber],svg[aria-label=\"Uber logo\"]",
+    "size": [
+      16,
+      16
+    ],
+    "sha256": "a8acaffce98119198316e0c2ad9332c22df315d4ba711c6b2de7c0d70ff78130"
+  },
+  {
+    "key": "dropoff",
+    "file": "uber-2.svg",
+    "date": "2026-12-14",
+    "source": "https://www.uber.com/us/en/ride/",
+    "selector": "[data-testid=pudo-select-v2] svg,nav svg[aria-label=Uber],svg[aria-label=\"Uber logo\"]",
+    "size": [
+      16,
+      16
+    ],
+    "sha256": "cc463f2d8a771849c0b2fb9cadf6c9344620a33a8950309932d465f5406219cf"
+  }
+]

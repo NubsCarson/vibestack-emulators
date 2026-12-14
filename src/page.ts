@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
+import { classifiedDirectory, googleControls, googleLayout, searchIcon } from "./search.ts"
 import { taskFor } from "./tasks.ts"
 import { conversations } from "./conversations.ts"
 import { sites, surfaces, type Site, type Item } from "./catalog.ts"
@@ -75,6 +76,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     }
     if (site.id === "gmail" && action === "reply") return observed('type="submit" data-testid="reply-btn"')
     if (action === "search" && label === "Search") {
+      if (site.id === "craigslist") return observed('type="submit" aria-label="Search"')
       if (site.id === "youtube") return observed('type="submit" class="ytSearchboxComponentSearchButton" title="Search" aria-label="Search"')
       if (site.id === "taskrabbit") return observed('type="submit" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButton-Root mui-zbcbvi" data-testid="searchButton"')
       if (site.id === "wikipedia") return observed('type="submit" class="cdx-button cdx-search-input__end-button"')
@@ -105,7 +107,11 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
     const classes = [style,formAttrs?.class].filter(Boolean).join(" ")
     const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : ""
-    const content = style === "search" && site.id === "instacart" ? control + fields : fields + control
+    const withIcon = style === "search" && ["youtube","instacart","taskrabbit"].includes(site.id)
+      ? searchIcon(control,site.id + "-find") : control
+    const content = style !== "search" ? fields + control : site.id === "google"
+      ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
+        ? withIcon + fields : fields + withIcon
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
       ${hidden("version",w.version)}${hidden("operation",action)}${content}</form>`
   }
@@ -148,7 +154,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   if (suggestions) {
     const options = records(site,s).slice(0,24).map((row,i) => {
       const words = [row.title,row.author,row.body.slice(0,160)].join(" ")
-      return `<div id="suggestion-${i}" role="option" aria-selected="false" data-search="${esc(words)}">${esc(row.title)}</div>`
+      return `<div id="suggestion-${i}" role="option" aria-selected="false" data-value="${esc(row.id)}" data-search="${esc(words)}">${esc(row.title)}</div>`
     })
     inputMarkup += `<div id="${esc(suggestions)}" data-suggestions="" role="listbox" aria-label="Suggestions" hidden>${options.join("")}</div>`
   }
@@ -162,7 +168,10 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
   const nav = `<nav aria-label="Workspace">${opener}${home}${form("messages",site.id === "gmail" ? "All mail" : "Messages")}${form("compose","Compose")}${form("signOut","Sign out")}${form("reset","Reset run")}</nav>`
   const portal = site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
-  const bar = `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`
+  const landing = !s.query && s.view === "home"
+  const bar = site.id === "google" ? googleLayout(nav,search,form,landing,run)
+    : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl)
+    : `<section class="mast">${portal ? "" : heading + search}${nav}</section>${portal}`
   const matches = results(site,s)
   const query = s.query ? `<p role="status">${matches.length || "No"} results for “${esc(s.query)}”</p>` : ""
   const has = (kind: string, id: string) => marked(s, id, kind)
@@ -357,7 +366,7 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? listMail(matches) : site.id === "gcal" ? calendar()
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
     return `<h2>${site.heading}</h2>${site.id === "chase" ? `<p>Available demo balance · ${money(balance(s))}</p>` : ""}
-      ${shortcuts()}${query}${body}${composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
+      ${shortcuts()}${query}${body}${site.id === "craigslist" && composer ? `<section id="post-ad">${composer}</section>` : composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
   }
   function area() {
     const selected = pick(s.selected)
