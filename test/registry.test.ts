@@ -108,7 +108,11 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(31)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(32)
+    expect(launch.services.find(row => row.service === "slack")?.baseUrlEnv).toBe("SLACK_BASE_URL")
+    expect(launch.baseUrlPaths.slack).toEqual({SLACK_API_URL:"/api/"})
+    expect(registry).toContain("node emulators/providers.ts slack --json")
+    expect(registry).toContain("GET /api/conversations.history?channel=C01GENERAL")
     expect(launch.services.find(row => row.service === "discovery")?.baseUrlEnv).toBe("DISCOVERY_BASE_URL")
     expect(launch.baseUrlPaths.jev).toEqual({
       CLOUDFLARE_AI_GATEWAY_URL:"/client/v4/accounts/acct-1/ai/run",CLOUDFLARE_AI_BASE_URL:"/client/v4"

@@ -59,6 +59,12 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <tbody>${routes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
     <p><a href="/api/providers?run=${run}">Provider routes JSON</a></p>
     <h2>Local API servers</h2>
+    <p>Run <code>node emulators/providers.ts slack --json</code> for a synthetic workspace. The command prints
+    <code>SLACK_BASE_URL</code> for the service origin and <code>SLACK_API_URL</code> for a client’s <code>options.api</code>, including the trailing <code>/api/</code>.
+    Use <code>Authorization: Bearer demo-only</code> and <code>x-vibestack-namespace</code> for an isolated test.
+    Start with <code>GET /api/users.conversations</code> and <code>GET /api/conversations.history?channel=C01GENERAL</code>.
+    Submit form or JSON POSTs to open a conversation, send a message, reply, edit, react or mark as read.
+    The workspace holds synthetic messages in memory until reset. It has no OAuth, uploads or external delivery.</p>
     <p>Use <code>node emulators/providers.ts jev --json</code> for routing decision fixtures. Keep its environment separate from the chat providers.
     The Jev simulation uses <code>POST /v1/systemone</code> and the test marker <code>jev-key</code>.
     Clef uses the test account <code>acct-1</code> and marker <code>cf-tok</code>.

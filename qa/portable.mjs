@@ -4,6 +4,7 @@ import { startTwins } from "../src/server.ts"
 import { providers, startProvider } from "../emulators/providers.ts"
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs"
 import { dataServices } from "../emulators/data/index.ts"
+import { verifySlack } from "./slack.mjs"
 import { verifyDecisions } from "./decisions.mjs"
 import { verifyRequestLog } from "./request-log.mjs"
 import { runDataSmoke } from "./data.mjs"
@@ -14,7 +15,7 @@ const { name, scripts } = JSON.parse(readFileSync(file("package.json"),"utf8"))
 const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
-assert.equal(services.length,full ? 31 : 21)
+assert.equal(services.length,full ? 32 : 22)
 assert.equal(Boolean(scripts["gtm:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
 assert.equal(existsSync(file("emulators/effect")),full)
@@ -75,6 +76,7 @@ for (const id of Object.keys(providers)) {
     assert.match(provider.origin,/^http:\/\/127\.0\.0\.1:\d+$/)
     if (!Object.hasOwn(dataServices,id)) await verifyRequestLog(provider.origin)
     const headers = { "x-vibestack-namespace":"archive" }
+    if (id === "slack") await verifySlack(provider.origin)
     if (id === "jev") await verifyDecisions(provider.origin)
     if (id === "google-places") {
       const url = provider.origin+"/v1/places/place-riverview-plumbing"

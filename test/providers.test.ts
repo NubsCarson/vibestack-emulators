@@ -200,6 +200,30 @@ test("the discovery command exposes the exact prefixed URLs and serves scoped jo
     }}}})
   }),60000)
 
+test("the Slack launch exposes team, history and reply endpoints", () =>
+  withCommand("slack",async ({origin,environment}) => {
+    expect(environment).toEqual({SLACK_BASE_URL:origin,SLACK_API_URL:origin+"/api/"})
+    const headers = {authorization:"Bearer demo-only","x-vibestack-namespace":"workspace"}
+    const history = await fetch(environment.SLACK_API_URL+"conversations.history?channel=C01GENERAL",{headers,redirect:"error"})
+    const result = await history.json() as {messages:{ts:string}[]}
+    expect(result).toMatchObject({ok:true,messages:[{user:"U02MAYA",reply_count:2}]})
+    const send = (text:string,auth=headers.authorization) => fetch(environment.SLACK_API_URL+"chat.postMessage",{
+      method:"POST",headers:{...headers,authorization:auth},redirect:"error",
+      body:new URLSearchParams({channel:"C01GENERAL",text,thread_ts:result.messages[0].ts})
+    })
+    expect((await send("refused","Bearer denied")).status).toBe(401)
+    expect(await (await send("Local reply")).json()).toMatchObject({ok:true,message:{user:"U01OWNER"}})
+    const read = async () => {
+      const query = new URLSearchParams({channel:"C01GENERAL",ts:result.messages[0].ts})
+      return (await fetch(environment.SLACK_BASE_URL+"/api/conversations.replies?"+query,{headers,redirect:"error"})).json()
+    }
+    expect(await read()).toMatchObject({messages:[{reply_count:3},{},{},{text:"Local reply"}]})
+    const reset = await fetch(origin+"/__control/reset",{method:"POST",headers:{"x-vibestack-namespace":"workspace"},redirect:"error"})
+    expect(reset.status).toBe(200)
+    await reset.body?.cancel()
+    expect(await read()).toMatchObject({messages:[{reply_count:2},{},{}]})
+  }),60000)
+
 test("the decision launch maps the gateway and API-root clients to the same local endpoints", () =>
   withCommand("jev",async ({origin,environment}) => {
     expect(environment).toEqual({

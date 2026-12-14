@@ -48,6 +48,10 @@ const entries = [{
   service:"jev",kind:"llm",baseUrlEnv:"TYPESAFE_BASE_URL",port:4328,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts jev",files:[...providerFiles,fixtureServer,...files("data/decision")],
   notes:"Routing decision fixtures. POST /v1/systemone or the Clef path under /client/v4. Local script only."
+}, {
+  service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
+  startCommand:"node emulators/providers.ts slack",files:[...providerFiles,fixtureServer,...files("data/slack")],
+  notes:"Messaging and team fixtures. Use SLACK_API_URL with the demo-only marker. No OAuth, uploads or event delivery."
 }, ...Object.entries(platformServices).map(([service,baseUrlEnv],index) => ({
   service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,
   healthPath:"/__control/state",files:platformFiles,startCommand:"node emulators/platform/serve.mjs --service " + service,
