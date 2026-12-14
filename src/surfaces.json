@@ -193,7 +193,8 @@
       "aria-expanded": "false",
       "data-testid": "search-input",
       "spellcheck": "false",
-      "tabindex": "0"
+      "tabindex": "0",
+      "class": "e-101111-form-input e-101111-form-control encore-text-body-medium RYFwfQTMR9mVodv10kWY Qzl14672ZSB_nqIKz_CR"
     },
     "wrappers": [
       {
@@ -201,7 +202,8 @@
       }
     ],
     "form": {
-      "role": "search"
+      "role": "search",
+      "class": "e-101111-form-input-icon e-101111-form-input-icon--leading e-101111-form-input-icon--trailing xLC8OrWuExkkvVyzV00Y"
     },
     "evidence": "Public search in Chrome"
   },

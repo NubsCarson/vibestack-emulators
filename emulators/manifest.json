@@ -94,11 +94,16 @@
         "emulators/controls/google-3.svg",
         "emulators/controls/index.json",
         "emulators/controls/instacart-0.svg",
+        "emulators/controls/spotify-0.svg",
+        "emulators/controls/spotify-1.svg",
+        "emulators/controls/spotify-2.svg",
         "emulators/controls/taskrabbit-0.svg",
         "emulators/controls/uber-0.svg",
         "emulators/controls/uber-2.svg",
         "emulators/controls/youtube-0.svg",
         "emulators/controls/youtube-1.svg",
+        "emulators/controls/youtubemedia-0.svg",
+        "emulators/controls/youtubemedia-1.svg",
         "src/video.ts",
         "src/video.css",
         "src/video.js",
@@ -127,7 +132,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "fecf32ffdac78130c285ac7ee6b6df8d7fbbf6a07a0700319374a836252ae0f8"
+      "contractHash": "6e3ecdf47ede0105e470959ae3516b1949a93d6a55bdab653a0f64a7c43259b4"
     },
     {
       "service": "google",

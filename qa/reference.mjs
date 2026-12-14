@@ -26,7 +26,7 @@ const allowed = extended ? new Map([
   ["yt-public","www.youtube.com"],["yt-search","www.youtube.com"],["yt-watch","www.youtube.com"],
   ["tt-public","www.tiktok.com"],["ig-public","www.instagram.com"],["fb-public","www.facebook.com"],
   ["ln-public","www.linkedin.com"],["calendar-widget","calendar.google.com"],["wiki-solar","en.wikipedia.org"],
-  ["cf-public","developers.cloudflare.com"]
+  ["cf-public","developers.cloudflare.com"],["sp-search","open.spotify.com"]
 ]) : new Map()
 const targets = requested.length ? [...new Set(requested)] : pages.map(s => s.id)
 if (targets.some(id => extended ? !allowed.has(id) || !pages.some(p => p.id === id) : !Object.hasOwn(approved,id))) throw new Error("Choose IDs from the public website catalog.")
@@ -138,7 +138,7 @@ try {
       await page.waitForNetworkIdle({idleTime:600,timeout:8000}).catch(()=>{})
       if (extended) {
         if (id === "yt-watch") await page.waitForSelector("#movie_player video",{visible:true,timeout:12000}).catch(() => {})
-        info.comparison = await page.evaluate(controls => controls.map(({selector,slot,tag,attrs}) => {
+        info.comparison = await page.evaluate(controls => controls.map(({selector,slot,tag,attrs,variant}) => {
           const visible = [...document.querySelectorAll(selector)].filter(el => {
             const rect = el.getBoundingClientRect()
             return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility === "visible"
@@ -150,7 +150,10 @@ try {
             if (el.localName !== tag) changed.unshift("tag")
             return changed
           }).sort((a,b) => a.length - b.length)
-          return {slot,selector,visible:visible.length,matches:matches.length,changed:differences[0] ?? ["missing"]}
+          const player = variant && (document.querySelector('#movie_player .ytp-play-button[aria-label="Play (k)"]') ? "paused"
+            : document.querySelector('#movie_player .ytp-play-button[aria-label="Pause (k)"]') ? "playing" : "unknown")
+          return {slot,selector,visible:visible.length,matches:matches.length,changed:differences[0] ?? ["missing"],
+            ...(variant ? {variant,player,alternate:player !== "unknown" && player !== variant} : {})}
         }),original.selectors)
       }
       const {publicHTML,...frame} = await inspectDocument(page)

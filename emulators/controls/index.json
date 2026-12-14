@@ -118,5 +118,65 @@
       16
     ],
     "sha256": "cc463f2d8a771849c0b2fb9cadf6c9344620a33a8950309932d465f5406219cf"
+  },
+  {
+    "key": "youtube-play",
+    "file": "youtubemedia-0.svg",
+    "date": "2026-12-14",
+    "source": "https://www.youtube.com/watch?v=libKVRa01L8",
+    "selector": "#movie_player .ytp-play-button svg, #movie_player .ytp-fullscreen-button svg",
+    "size": [
+      40,
+      40
+    ],
+    "sha256": "7497fa3506b2bf65eb68057a259e58ba054c817dde0ea27ac04b8dc58b4c7de5"
+  },
+  {
+    "key": "youtube-full",
+    "file": "youtubemedia-1.svg",
+    "date": "2026-12-14",
+    "source": "https://www.youtube.com/watch?v=libKVRa01L8",
+    "selector": "#movie_player .ytp-play-button svg, #movie_player .ytp-fullscreen-button svg",
+    "size": [
+      48,
+      40
+    ],
+    "sha256": "6661cc7bb61ae30f78ce2aeccdce4cd249210f35c5d65bf668b65ddd6abd4480"
+  },
+  {
+    "key": "spotify",
+    "file": "spotify-0.svg",
+    "date": "2026-12-14",
+    "source": "https://open.spotify.com/search",
+    "selector": "#global-nav-bar [data-testid=\"home-button\"] svg, #global-nav-bar [data-testid=\"search-icon\"] svg,#global-nav-bar svg[aria-label=\"Spotify\"]",
+    "size": [
+      32,
+      32
+    ],
+    "sha256": "94156086c89fab0438c93c386d599e82f7016f4b7c11b0c8311fd034a0aa4317"
+  },
+  {
+    "key": "spotify-home",
+    "file": "spotify-1.svg",
+    "date": "2026-12-14",
+    "source": "https://open.spotify.com/search",
+    "selector": "#global-nav-bar [data-testid=\"home-button\"] svg, #global-nav-bar [data-testid=\"search-icon\"] svg,#global-nav-bar svg[aria-label=\"Spotify\"]",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "977c571e040fe7f31c5bdea6c8a8150968c5f63d23ec6f291e32e9236e83606e"
+  },
+  {
+    "key": "spotify-search",
+    "file": "spotify-2.svg",
+    "date": "2026-12-14",
+    "source": "https://open.spotify.com/search",
+    "selector": "#global-nav-bar [data-testid=\"home-button\"] svg, #global-nav-bar [data-testid=\"search-icon\"] svg,#global-nav-bar svg[aria-label=\"Spotify\"]",
+    "size": [
+      24,
+      24
+    ],
+    "sha256": "7c7e4828479a15dd67a32570a39601f91ba579365ecac675ee8cb15d65f39070"
   }
 ]

@@ -4650,6 +4650,100 @@
         ]
       },
       {
+        "node": 756,
+        "par": 685,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-masthead",
+          "id": "center"
+        },
+        "visible": true
+      },
+      {
+        "node": 757,
+        "par": 756,
+        "ordinal": 0,
+        "tag": "yt-searchbox",
+        "attributes": {
+          "class": "ytSearchboxComponentHost ytSearchboxComponentDesktop yt-searchbox-filled-query ytd-masthead ytSearchboxComponentHostNoSuggestions",
+          "role": "search"
+        },
+        "visible": true
+      },
+      {
+        "node": 759,
+        "par": 757,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytSearchboxComponentInputWrapper"
+        },
+        "visible": true
+      },
+      {
+        "node": 760,
+        "par": 759,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytSearchboxComponentInputContainer"
+        },
+        "visible": true
+      },
+      {
+        "node": 774,
+        "par": 760,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "ytSearchboxComponentSearchButton",
+          "title": "Search",
+          "aria-label": "Search"
+        },
+        "visible": true
+      },
+      {
+        "node": 775,
+        "par": 774,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "ytIconWrapperHost"
+        },
+        "visible": true
+      },
+      {
+        "node": 776,
+        "par": 775,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "yt-icon-shape ytSpecIconShapeHost"
+        },
+        "visible": true
+      },
+      {
+        "node": 777,
+        "par": 776,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 778,
+        "par": 777,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
         "node": 921,
         "par": 677,
         "ordinal": 4,
@@ -4905,6 +4999,9 @@
       }
     ],
     "observed": [
+      [
+        778
+      ],
       [
         704
       ],
@@ -6411,6 +6508,2998 @@
       ],
       [
         841
+      ]
+    ]
+  },
+  "home-wikipedia": {
+    "sha256": "f55bc89c438861c77af3ada029300dbb1e5480018cdf97f35cb47227d21b32d5",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 41,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {
+          "class": "mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject page-Main_Page rootpage-Main_Page skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide"
+        },
+        "visible": false
+      },
+      {
+        "node": 44,
+        "par": 41,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "vector-header-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 45,
+        "par": 44,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "class": "vector-header mw-header no-font-mode-scale"
+        },
+        "visible": true
+      },
+      {
+        "node": 109,
+        "par": 45,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "vector-header-end"
+        },
+        "visible": false
+      },
+      {
+        "node": 110,
+        "par": 109,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "p-search",
+          "class": "vector-search-box-vue  vector-search-box-collapses vector-search-box-show-thumbnail vector-search-box-auto-expand-width vector-search-box",
+          "role": "search"
+        },
+        "visible": true
+      },
+      {
+        "node": 114,
+        "par": 110,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "vector-typeahead-search-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 115,
+        "par": 114,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "cdx-typeahead-search cdx-typeahead-search--show-thumbnail cdx-typeahead-search--auto-expand-width"
+        },
+        "visible": false
+      },
+      {
+        "node": 116,
+        "par": 115,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "id": "searchform",
+          "class": "cdx-search-input cdx-search-input--has-end-button"
+        },
+        "visible": true
+      },
+      {
+        "node": 122,
+        "par": 116,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "cdx-button cdx-search-input__end-button"
+        },
+        "visible": true,
+        "size": [
+          70.703125,
+          32
+        ]
+      }
+    ],
+    "observed": [
+      [
+        122
+      ]
+    ]
+  },
+  "home-craigslist": {
+    "sha256": "567163064eb15fa9237affc32dcedc3a633824277525524beecf65f142d04cce",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {
+          "class": "bd-can-hover cl-not-small-viewport cl-landscape js canvas draggable fileAPI geolocation matchMedia picture pushState placeholder no-touchCapable transitions cl-home-page"
+        },
+        "visible": false
+      },
+      {
+        "node": 27,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {
+          "class": "en desktop"
+        },
+        "visible": false
+      },
+      {
+        "node": 28,
+        "par": 27,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "cl-desktop-homepage"
+        },
+        "visible": false
+      },
+      {
+        "node": 29,
+        "par": 28,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "content"
+        },
+        "visible": false
+      },
+      {
+        "node": 30,
+        "par": 29,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "left"
+        },
+        "visible": false
+      },
+      {
+        "node": 31,
+        "par": 30,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "logo-post-group"
+        },
+        "visible": false
+      },
+      {
+        "node": 34,
+        "par": 31,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor cl-goto-post",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          126.75,
+          32
+        ]
+      },
+      {
+        "node": 121,
+        "par": 29,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "center"
+        },
+        "visible": false
+      },
+      {
+        "node": 154,
+        "par": 121,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "categories"
+        },
+        "visible": false
+      },
+      {
+        "node": 155,
+        "par": 154,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "left"
+        },
+        "visible": false
+      },
+      {
+        "node": 156,
+        "par": 155,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "cl-link-table"
+        },
+        "visible": false
+      },
+      {
+        "node": 160,
+        "par": 156,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "link-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 161,
+        "par": 160,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "column"
+        },
+        "visible": false
+      },
+      {
+        "node": 162,
+        "par": 161,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "cl-app-anchor text-only",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          71.375,
+          23
+        ]
+      }
+    ],
+    "observed": [
+      [
+        34
+      ],
+      [
+        162,
+        164,
+        166,
+        168,
+        170,
+        172,
+        174,
+        176,
+        179,
+        181,
+        183,
+        185,
+        187,
+        189,
+        191,
+        193,
+        201,
+        203,
+        205,
+        207,
+        209,
+        211,
+        213,
+        215,
+        217,
+        219,
+        221,
+        224,
+        226,
+        228,
+        230,
+        232,
+        234,
+        236,
+        238,
+        240,
+        242,
+        250,
+        252,
+        254,
+        256,
+        258,
+        260,
+        262,
+        264,
+        266,
+        268,
+        270,
+        272,
+        274,
+        276,
+        278,
+        280,
+        282,
+        285,
+        287,
+        289,
+        291,
+        293,
+        295,
+        297,
+        299,
+        301,
+        303,
+        305,
+        307,
+        309,
+        311,
+        313,
+        315,
+        317,
+        320,
+        322,
+        324,
+        326,
+        328,
+        330,
+        332,
+        334,
+        336,
+        338,
+        340,
+        342,
+        344,
+        346,
+        348,
+        350,
+        352,
+        361,
+        363,
+        365,
+        367,
+        369,
+        371,
+        373,
+        375,
+        377,
+        379,
+        381,
+        383,
+        391,
+        393,
+        395,
+        397,
+        399,
+        401,
+        404,
+        406,
+        408,
+        410,
+        412,
+        414,
+        422,
+        424,
+        426,
+        428,
+        430,
+        432,
+        434,
+        436,
+        438,
+        440,
+        442,
+        444,
+        446,
+        448,
+        450,
+        452,
+        454,
+        457,
+        459,
+        461,
+        463,
+        465,
+        467,
+        469,
+        471,
+        473,
+        475,
+        477,
+        479,
+        481,
+        483,
+        485,
+        487,
+        496,
+        498,
+        500,
+        502,
+        504,
+        506,
+        508,
+        510,
+        512,
+        514,
+        516,
+        518,
+        520,
+        522,
+        524,
+        526,
+        528,
+        530,
+        532,
+        534,
+        536,
+        538,
+        540,
+        542,
+        544,
+        546,
+        548,
+        550,
+        552,
+        554,
+        556,
+        564,
+        566,
+        568,
+        570,
+        573,
+        575,
+        577,
+        579
+      ]
+    ]
+  },
+  "home-youtube": {
+    "sha256": "c4d679b60fcddb36d6e628527e9e9804f67d211841e935bb8924d0a2053fa6df",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 719,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 724,
+        "par": 719,
+        "ordinal": 4,
+        "tag": "ytd-app",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 740,
+        "par": 724,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "id": "content",
+          "class": "style-scope ytd-app"
+        },
+        "visible": false
+      },
+      {
+        "node": 742,
+        "par": 740,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "masthead-container",
+          "class": "style-scope ytd-app"
+        },
+        "visible": false
+      },
+      {
+        "node": 743,
+        "par": 742,
+        "ordinal": 0,
+        "tag": "ytd-masthead",
+        "attributes": {
+          "id": "masthead",
+          "class": "masthead-finish",
+          "role": "banner"
+        },
+        "visible": true
+      },
+      {
+        "node": 748,
+        "par": 743,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "id": "container",
+          "class": "style-scope ytd-masthead"
+        },
+        "visible": false
+      },
+      {
+        "node": 790,
+        "par": 748,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "center",
+          "class": "style-scope ytd-masthead"
+        },
+        "visible": false
+      },
+      {
+        "node": 791,
+        "par": 790,
+        "ordinal": 0,
+        "tag": "yt-searchbox",
+        "attributes": {
+          "class": "ytSearchboxComponentHost ytSearchboxComponentDesktop ytd-masthead ytSearchboxComponentHostNoSuggestions",
+          "role": "search"
+        },
+        "visible": true
+      },
+      {
+        "node": 793,
+        "par": 791,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytSearchboxComponentInputWrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 794,
+        "par": 793,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytSearchboxComponentInputContainer"
+        },
+        "visible": false
+      },
+      {
+        "node": 795,
+        "par": 794,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytSearchboxComponentInputBox"
+        },
+        "visible": false
+      },
+      {
+        "node": 796,
+        "par": 795,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "class": "ytSearchboxComponentSearchForm"
+        },
+        "visible": true
+      },
+      {
+        "node": 797,
+        "par": 796,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "class": "ytSearchboxComponentInput yt-searchbox-input title",
+          "name": "search_query",
+          "type": "text",
+          "role": "combobox"
+        },
+        "visible": true,
+        "size": [
+          515,
+          24
+        ]
+      },
+      {
+        "node": 798,
+        "par": 794,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "ytSearchboxComponentSearchButton",
+          "title": "Search",
+          "aria-label": "Search"
+        },
+        "visible": true,
+        "size": [
+          64,
+          40
+        ]
+      }
+    ],
+    "observed": [
+      [
+        797
+      ],
+      [
+        798
+      ]
+    ]
+  },
+  "home-instacart": {
+    "sha256": "a8d78b6840199cd3f5c1f5a14382a28321a574131a3ecf8ae20651d0809ffa96",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {
+          "class": "js-focus-visible"
+        },
+        "visible": false
+      },
+      {
+        "node": 69,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {
+          "id": "landing",
+          "class": "store-brand-instacart"
+        },
+        "visible": false
+      },
+      {
+        "node": 70,
+        "par": 69,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "react-root"
+        },
+        "visible": false
+      },
+      {
+        "node": 76,
+        "par": 70,
+        "ordinal": 5,
+        "tag": "header",
+        "attributes": {
+          "class": "e-nwkped"
+        },
+        "visible": true
+      },
+      {
+        "node": 294,
+        "par": 76,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1vx2uvz"
+        },
+        "visible": false
+      },
+      {
+        "node": 295,
+        "par": 294,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "e-28p837"
+        },
+        "visible": true
+      },
+      {
+        "node": 302,
+        "par": 295,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-hpnlv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 306,
+        "par": 302,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-v0y5ct"
+        },
+        "visible": false
+      },
+      {
+        "node": 307,
+        "par": 306,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 308,
+        "par": 307,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-1uj57i3",
+          "alt": "Instacart home"
+        },
+        "visible": true,
+        "size": [
+          150,
+          24
+        ]
+      },
+      {
+        "node": 309,
+        "par": 302,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1ljb8t7"
+        },
+        "visible": false
+      },
+      {
+        "node": 310,
+        "par": 309,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-pbxmm7"
+        },
+        "visible": false
+      },
+      {
+        "node": 311,
+        "par": 310,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "class": "e-1jachf5",
+          "role": "search"
+        },
+        "visible": true
+      },
+      {
+        "node": 312,
+        "par": 311,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1u55v2j",
+          "type": "submit",
+          "aria-label": "Search"
+        },
+        "visible": true,
+        "size": [
+          24,
+          28
+        ]
+      },
+      {
+        "node": 313,
+        "par": 312,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "node": 325,
+        "par": 70,
+        "ordinal": 6,
+        "tag": "main",
+        "attributes": {
+          "class": "e-i67yg1"
+        },
+        "visible": true
+      },
+      {
+        "node": 326,
+        "par": 325,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1bacjr1",
+          "data-testid": "AffordabilityHero"
+        },
+        "visible": false
+      },
+      {
+        "node": 327,
+        "par": 326,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1jb18bj"
+        },
+        "visible": false
+      },
+      {
+        "node": 328,
+        "par": 327,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-151f91z"
+        },
+        "visible": false
+      },
+      {
+        "node": 329,
+        "par": 328,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1bc48x9"
+        },
+        "visible": false
+      },
+      {
+        "node": 330,
+        "par": 329,
+        "ordinal": 0,
+        "tag": "h1",
+        "attributes": {
+          "id": "homepage-hero-heading",
+          "class": "e-gbgzrx"
+        },
+        "visible": true,
+        "size": [
+          384,
+          66
+        ],
+        "label": "Order groceries for delivery or pickup today"
+      }
+    ],
+    "observed": [
+      [
+        312
+      ],
+      [
+        313
+      ],
+      [
+        308
+      ],
+      [
+        330
+      ]
+    ]
+  },
+  "home-uber": {
+    "sha256": "ec62f2fa6c50efa94aefc3b9313bb2a208460c753f518f7e37302136be4b5de7",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 275,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 276,
+        "par": 275,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "root"
+        },
+        "visible": false
+      },
+      {
+        "node": 277,
+        "par": 276,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "uwa-capture"
+        },
+        "visible": false
+      },
+      {
+        "node": 278,
+        "par": 277,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bzyevI"
+        },
+        "visible": false
+      },
+      {
+        "node": 281,
+        "par": 278,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "css-PKJb"
+        },
+        "visible": false
+      },
+      {
+        "node": 739,
+        "par": 281,
+        "ordinal": 4,
+        "tag": "main",
+        "attributes": {
+          "id": "main",
+          "tabindex": "-1"
+        },
+        "visible": true
+      },
+      {
+        "node": 879,
+        "par": 739,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 880,
+        "par": 879,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-dmafOG",
+          "data-testid": "responsive.visibility.wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 881,
+        "par": 880,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-jNewcm",
+          "data-testid": "08c78272-4ba2-4a15-b0b2-cec2f28d79c3-desktop"
+        },
+        "visible": false
+      },
+      {
+        "node": 882,
+        "par": 881,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 883,
+        "par": 882,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-beegqO"
+        },
+        "visible": false
+      },
+      {
+        "node": 885,
+        "par": 883,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-PKJb"
+        },
+        "visible": false
+      },
+      {
+        "node": 886,
+        "par": 885,
+        "ordinal": 0,
+        "tag": "section",
+        "attributes": {
+          "class": "css-gqcHgx"
+        },
+        "visible": false
+      },
+      {
+        "node": 887,
+        "par": 886,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-hazmlH"
+        },
+        "visible": false
+      },
+      {
+        "node": 888,
+        "par": 887,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-dpHrtI"
+        },
+        "visible": false
+      },
+      {
+        "node": 889,
+        "par": 888,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "container-inner css-lpinv"
+        },
+        "visible": false
+      },
+      {
+        "node": 890,
+        "par": 889,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bVFrLX",
+          "data-testid": "block-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 891,
+        "par": 890,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-egGXdK"
+        },
+        "visible": false
+      },
+      {
+        "node": 892,
+        "par": 891,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-ivZeHe"
+        },
+        "visible": false
+      },
+      {
+        "node": 899,
+        "par": 892,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cYTjpz",
+          "data-testid": "content-group-dynamic"
+        },
+        "visible": false
+      },
+      {
+        "node": 900,
+        "par": 899,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-PKJb"
+        },
+        "visible": false
+      },
+      {
+        "node": 901,
+        "par": 900,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-etjCRc"
+        },
+        "visible": false
+      },
+      {
+        "node": 902,
+        "par": 901,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-hPnljU",
+          "data-testid": "dotcom-ui.heading"
+        },
+        "visible": false
+      },
+      {
+        "node": 903,
+        "par": 902,
+        "ordinal": 0,
+        "tag": "h1",
+        "attributes": {
+          "class": "css-bIdYaZ",
+          "data-testid": "heading.base"
+        },
+        "visible": true,
+        "size": [
+          444,
+          64
+        ],
+        "label": "Request a ride"
+      },
+      {
+        "node": 905,
+        "par": 892,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cdsowV",
+          "data-testid": "child-content-desktop"
+        },
+        "visible": false
+      },
+      {
+        "node": 906,
+        "par": 905,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cInfKi"
+        },
+        "visible": false
+      },
+      {
+        "node": 907,
+        "par": 906,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 908,
+        "par": 907,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bgjXJM",
+          "data-testid": "cro-map-hero.ride.form-and-cta-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 909,
+        "par": 908,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-eqICon"
+        },
+        "visible": false
+      },
+      {
+        "node": 910,
+        "par": 909,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-UtXZf"
+        },
+        "visible": false
+      },
+      {
+        "node": 911,
+        "par": 910,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-bunVky"
+        },
+        "visible": false
+      },
+      {
+        "node": 912,
+        "par": 911,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 915,
+        "par": 912,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 916,
+        "par": 915,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-gpyJyz",
+          "data-testid": "pudo-select-v2"
+        },
+        "visible": false
+      },
+      {
+        "node": 917,
+        "par": 916,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-ShtPf"
+        },
+        "visible": false
+      },
+      {
+        "node": 921,
+        "par": 917,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fTxkwt"
+        },
+        "visible": false
+      },
+      {
+        "node": 922,
+        "par": 921,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-iHtoGj"
+        },
+        "visible": false
+      },
+      {
+        "node": 923,
+        "par": 922,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "id": "rv-pudo-select-pickup",
+          "class": "css-kTlBRW",
+          "role": "combobox",
+          "aria-label": "Pickup location needs to be filled in",
+          "aria-expanded": "false",
+          "aria-haspopup": "listbox",
+          "aria-autocomplete": "list",
+          "data-testid": "dotcom-ui.pickup-destination.input.pickup",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          2,
+          24
+        ],
+        "label": "Pickup location needs to be filled in"
+      },
+      {
+        "node": 930,
+        "par": 910,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-ldbowJ"
+        },
+        "visible": false
+      },
+      {
+        "node": 931,
+        "par": 930,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 934,
+        "par": 931,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 935,
+        "par": 934,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-gpyJyz",
+          "data-testid": "pudo-select-v2"
+        },
+        "visible": false
+      },
+      {
+        "node": 936,
+        "par": 935,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-ShtPf"
+        },
+        "visible": false
+      },
+      {
+        "node": 940,
+        "par": 936,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fTxkwt"
+        },
+        "visible": false
+      },
+      {
+        "node": 941,
+        "par": 940,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-iHtoGj"
+        },
+        "visible": false
+      },
+      {
+        "node": 942,
+        "par": 941,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "id": "rv-pudo-select-drop0",
+          "class": "css-kTlBRW",
+          "role": "combobox",
+          "aria-label": "Dropoff location needs to be filled in",
+          "data-testid": "dotcom-ui.pickup-destination.input.destination.drop0",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          2,
+          24
+        ]
+      },
+      {
+        "node": 981,
+        "par": 908,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 982,
+        "par": 981,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-fWWTaa"
+        },
+        "visible": false
+      },
+      {
+        "node": 983,
+        "par": 982,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "class": "css-iNiNAL"
+        },
+        "visible": true,
+        "size": [
+          444,
+          24
+        ],
+        "label": "Destination suggestions"
+      },
+      {
+        "node": 996,
+        "par": 908,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "css-cYTjpz",
+          "data-testid": "content-group-dynamic"
+        },
+        "visible": false
+      },
+      {
+        "node": 997,
+        "par": 996,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-PKJb"
+        },
+        "visible": false
+      },
+      {
+        "node": 998,
+        "par": 997,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-MloVC",
+          "data-testid": "cta-group-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 999,
+        "par": 998,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-grlaxc",
+          "aria-label": "See prices",
+          "data-testid": "button"
+        },
+        "visible": true,
+        "size": [
+          127.109375,
+          48
+        ],
+        "label": "See prices"
+      }
+    ],
+    "observed": [
+      [
+        942
+      ],
+      [
+        923
+      ],
+      [
+        903
+      ],
+      [
+        999
+      ],
+      [
+        983
+      ]
+    ]
+  },
+  "home-taskrabbit": {
+    "sha256": "573d59fde59262c2b98ab1d8d5e72b2cb11c3abe97403ea41b6cc86f7e4cb952",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 83,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {
+          "class": "__variable_369652 __variable_632f97"
+        },
+        "visible": false
+      },
+      {
+        "node": 88,
+        "par": 83,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "id": "__next"
+        },
+        "visible": false
+      },
+      {
+        "node": 89,
+        "par": 88,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-14r34si"
+        },
+        "visible": false
+      },
+      {
+        "node": 90,
+        "par": 89,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "class": "mui-1qazpq6"
+        },
+        "visible": true
+      },
+      {
+        "node": 91,
+        "par": 90,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "header__container"
+        },
+        "visible": false
+      },
+      {
+        "node": 92,
+        "par": 91,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-2ct2ru"
+        },
+        "visible": false
+      },
+      {
+        "node": 93,
+        "par": 92,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 100,
+        "par": 93,
+        "ordinal": 2,
+        "tag": "svg",
+        "attributes": {
+          "class": "MuiBox-root mui-1k5dv8",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          226,
+          30.03125
+        ]
+      },
+      {
+        "node": 115,
+        "par": 89,
+        "ordinal": 2,
+        "tag": "main",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 116,
+        "par": 115,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-z0wxjd"
+        },
+        "visible": false
+      },
+      {
+        "node": 128,
+        "par": 116,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "class": "tr-hero-b"
+        },
+        "visible": false
+      },
+      {
+        "node": 129,
+        "par": 128,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "tr-hero-b__clip"
+        },
+        "visible": false
+      },
+      {
+        "node": 130,
+        "par": 129,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "tr-hero-b__art tr-hero-b__art--tl"
+        },
+        "visible": true,
+        "size": [
+          482,
+          252.46875
+        ]
+      },
+      {
+        "node": 137,
+        "par": 128,
+        "ordinal": 1,
+        "tag": "h1",
+        "attributes": {
+          "id": "tr-hero-b-title",
+          "class": "tr-hero-b__title"
+        },
+        "visible": true,
+        "size": [
+          754,
+          146.40625
+        ],
+        "label": "Bring the holiday magic with a little help at home."
+      },
+      {
+        "node": 138,
+        "par": 128,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "id": "tr-hero-b-search-slot",
+          "class": "tr-hero-b__search"
+        },
+        "visible": false
+      },
+      {
+        "node": 139,
+        "par": 138,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1ilmeub"
+        },
+        "visible": false
+      },
+      {
+        "node": 140,
+        "par": 139,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiFormControl-root MuiFormControl-fullWidth mui-af4mmk"
+        },
+        "visible": false
+      },
+      {
+        "node": 141,
+        "par": 140,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiInputBase-root MuiInput-root MuiInputBase-colorPrimary MuiInputBase-formControl TRSearchBar-Root mui-kt46zh",
+          "data-testid": "search-bar"
+        },
+        "visible": false
+      },
+      {
+        "node": 142,
+        "par": 141,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "id": "home-search-bar",
+          "class": "MuiInputBase-input MuiInput-input mui-wqoxg2",
+          "type": "text",
+          "role": "combobox"
+        },
+        "visible": true,
+        "size": [
+          519,
+          25.875
+        ]
+      },
+      {
+        "node": 143,
+        "par": 140,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButton-Root mui-zbcbvi",
+          "type": "button",
+          "data-testid": "searchButton",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          88,
+          64
+        ]
+      },
+      {
+        "node": 144,
+        "par": 143,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-1dysunn"
+        },
+        "visible": false
+      },
+      {
+        "node": 145,
+        "par": 144,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "mui-0 TRIconBase-Root"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "node": 157,
+        "par": 128,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "tr-hero-b__tasks"
+        },
+        "visible": false
+      },
+      {
+        "node": 159,
+        "par": 157,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {
+          "class": "tr-hero-b__pills"
+        },
+        "visible": false
+      },
+      {
+        "node": 160,
+        "par": 159,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 161,
+        "par": 160,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "tr-hero-b__pill"
+        },
+        "visible": true,
+        "size": [
+          164.609375,
+          47.109375
+        ]
+      },
+      {
+        "node": 162,
+        "par": 159,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 163,
+        "par": 162,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "tr-hero-b__pill"
+        },
+        "visible": true,
+        "size": [
+          195.34375,
+          47.109375
+        ],
+        "label": "Holiday Decorating"
+      }
+    ],
+    "observed": [
+      [
+        143
+      ],
+      [
+        163
+      ],
+      [
+        145
+      ],
+      [
+        137
+      ],
+      [
+        142
+      ],
+      [
+        161,
+        163,
+        165,
+        167,
+        169,
+        171,
+        173,
+        175
+      ],
+      [
+        130
+      ],
+      [
+        100
+      ]
+    ]
+  },
+  "home-google": {
+    "sha256": "784edc1c992ec929622226093b66835980ea16d988f43b54ab3a7829777271f7",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 18,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 21,
+        "par": 18,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "plsC5e RqyYHe"
+        },
+        "visible": false
+      },
+      {
+        "node": 48,
+        "par": 21,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "id": "sI1XGe",
+          "class": "acUsEb lGdWHf L2xtTc sI1XGe"
+        },
+        "visible": false
+      },
+      {
+        "node": 50,
+        "par": 48,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "naW5gc uZekje"
+        },
+        "visible": false
+      },
+      {
+        "node": 52,
+        "par": 50,
+        "ordinal": 1,
+        "tag": "svg",
+        "attributes": {
+          "class": "ESTs9d",
+          "role": "img",
+          "aria-label": "Google"
+        },
+        "visible": true,
+        "size": [
+          272,
+          92
+        ]
+      },
+      {
+        "node": 59,
+        "par": 21,
+        "ordinal": 5,
+        "tag": "div",
+        "attributes": {
+          "class": "acUsEb Q6KTif KEY6ib"
+        },
+        "visible": false
+      },
+      {
+        "node": 98,
+        "par": 59,
+        "ordinal": 2,
+        "tag": "form",
+        "attributes": {
+          "role": "search"
+        },
+        "visible": true
+      },
+      {
+        "node": 99,
+        "par": 98,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 100,
+        "par": 99,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "A8SBwf"
+        },
+        "visible": false
+      },
+      {
+        "node": 102,
+        "par": 100,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "RNNXgb"
+        },
+        "visible": false
+      },
+      {
+        "node": 103,
+        "par": 102,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "SDkEP"
+        },
+        "visible": false
+      },
+      {
+        "node": 114,
+        "par": 103,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "dRYYxd"
+        },
+        "visible": false
+      },
+      {
+        "node": 116,
+        "par": 114,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ywK6Rd"
+        },
+        "visible": false
+      },
+      {
+        "node": 118,
+        "par": 116,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "fzj3ad",
+          "role": "button",
+          "aria-label": "Search by voice",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          40,
+          24
+        ]
+      },
+      {
+        "node": 122,
+        "par": 116,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "etxtjc",
+          "role": "button",
+          "aria-label": "Search by image",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          40,
+          24
+        ]
+      },
+      {
+        "node": 226,
+        "par": 100,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "FPdoLc T14B5e"
+        },
+        "visible": false
+      },
+      {
+        "node": 227,
+        "par": 226,
+        "ordinal": 0,
+        "tag": "center",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 228,
+        "par": 227,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "class": "gNO89b",
+          "name": "btnK",
+          "type": "submit",
+          "role": "button",
+          "aria-label": "Google Search",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.40625,
+          36
+        ]
+      },
+      {
+        "node": 229,
+        "par": 227,
+        "ordinal": 1,
+        "tag": "input",
+        "attributes": {
+          "id": "gbqfbb",
+          "name": "btnI",
+          "type": "submit",
+          "role": "button",
+          "aria-label": "I'm Feeling Lucky",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          142.5,
+          36
+        ]
+      }
+    ],
+    "observed": [
+      [
+        228
+      ],
+      [
+        52
+      ],
+      [
+        118
+      ],
+      [
+        122
+      ],
+      [
+        229
+      ]
+    ]
+  },
+  "home-cloudflare": {
+    "sha256": "0279fd40db7bc3185bcb03f28103da395e6b2f6eddadea035b5e567221033ab0",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {
+          "class": "font-stk-bureau-sans js dark"
+        },
+        "visible": false
+      },
+      {
+        "node": 85,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {
+          "class": "relative min-h-svh w-full"
+        },
+        "visible": false
+      },
+      {
+        "node": 97,
+        "par": 85,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 98,
+        "par": 97,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "class": "pointer-events-none absolute top-0 right-0 left-0 z-50 mx-auto w-full transition-colors duration-200 ease-out hover:z-50 md:fixed md:border-b-0 md:bg-transparent border-transparent bg-transparent"
+        },
+        "visible": true
+      },
+      {
+        "node": 100,
+        "par": 98,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 145,
+        "par": 100,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "flex items-center justify-end gap-2 md:justify-self-end"
+        },
+        "visible": false
+      },
+      {
+        "node": 146,
+        "par": 145,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "nav-collapsed:hidden! hidden will-change-transform md:flex md:items-center md:gap-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 189,
+        "par": 146,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "id": "nav-action-buttons",
+          "class": "pointer-events-none flex items-center justify-end gap-1 transition-[filter] duration-200 ease-out"
+        },
+        "visible": false
+      },
+      {
+        "node": 203,
+        "par": 189,
+        "ordinal": 5,
+        "tag": "button",
+        "attributes": {
+          "type": "button",
+          "aria-label": "Search Cloudflare"
+        },
+        "visible": true,
+        "size": [
+          38,
+          38
+        ]
+      }
+    ],
+    "observed": [
+      [
+        203
+      ]
+    ]
+  },
+  "home-tiktok": {
+    "sha256": "636458e354e61add1d8f5ea59f435071e8d024c62f07ce62412413f4f9a2d35b",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 150,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 152,
+        "par": 150,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "app"
+        },
+        "visible": false
+      },
+      {
+        "node": 157,
+        "par": 152,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "css-2kk9ks-7937d88b--BaseBodyContainer e1cqelin0"
+        },
+        "visible": false
+      },
+      {
+        "node": 187,
+        "par": 157,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "main-content-explore_page"
+        },
+        "visible": false
+      },
+      {
+        "node": 188,
+        "par": 187,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-5imlox-7937d88b--DivShareLayoutContentV2 e1m8gkva1"
+        },
+        "visible": false
+      },
+      {
+        "node": 189,
+        "par": 188,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-1lx7195-7937d88b--DivCategoryListWrapper e2e1ltm1"
+        },
+        "visible": false
+      },
+      {
+        "node": 190,
+        "par": 189,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "category-list-container",
+          "class": "css-1b9hxai-7937d88b--DivCategoryListContainer e2e1ltm2"
+        },
+        "visible": false
+      },
+      {
+        "node": 196,
+        "par": 190,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-o7ky9f-7937d88b--DivCategoryList e2e1ltm0"
+        },
+        "visible": false
+      },
+      {
+        "node": 197,
+        "par": 196,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "data-e2e": "explore-category-chip"
+        },
+        "visible": false
+      },
+      {
+        "node": 198,
+        "par": 197,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-chip__vCXLGx_v1_8_0 tux-chip--selected__AuYpMJ_v1_8_0 tux-chip--quiet__ruZWac_v1_8_0",
+          "data-testid": "tux-web-interaction-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 199,
+        "par": 198,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "tux-chip__element__O_AW1u_v1_8_0",
+          "type": "button"
+        },
+        "visible": true,
+        "size": [
+          32,
+          18.203125
+        ],
+        "label": "All"
+      },
+      {
+        "node": 281,
+        "par": 188,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-s3j1bi-7937d88b--DivThreeColumnContainer e1ruc2q31"
+        },
+        "visible": false
+      },
+      {
+        "node": 282,
+        "par": 281,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "explore-item-list",
+          "class": "css-1k93zyl-7937d88b--DivVideoFeedV2 e18bgr7q0",
+          "data-e2e": "explore-item-list"
+        },
+        "visible": false
+      },
+      {
+        "node": 283,
+        "par": 282,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 284,
+        "par": 283,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "grid-item-container-0",
+          "class": "css-h05c1w-7937d88b--DivItemContainerV2 e4o3exi7"
+        },
+        "visible": false
+      },
+      {
+        "node": 285,
+        "par": 284,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-199xmpd-7937d88b--DivContainer-7937d88b--StyledDivContainerV2 e1g2vm160",
+          "role": "button",
+          "aria-label": "Watch in full screen",
+          "data-e2e": "explore-item",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          176,
+          234.65625
+        ]
+      }
+    ],
+    "observed": [
+      [
+        285,
+        311,
+        333,
+        355,
+        377,
+        399,
+        421,
+        443
+      ],
+      [
+        199,
+        203,
+        207,
+        211,
+        215,
+        219,
+        223,
+        227,
+        231,
+        235,
+        239,
+        243,
+        247,
+        251,
+        255,
+        259,
+        263,
+        267,
+        271,
+        275,
+        279
+      ]
+    ]
+  },
+  "yt-idle": {
+    "sha256": "344aeae5bcb2d1eaa87df546749379d535e1be5f4e980266c58a9152611c9e54",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 801,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 853,
+        "par": 801,
+        "ordinal": 16,
+        "tag": "ytd-app",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 874,
+        "par": 853,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "id": "content",
+          "class": "style-scope ytd-app"
+        },
+        "visible": false
+      },
+      {
+        "node": 1088,
+        "par": 874,
+        "ordinal": 4,
+        "tag": "ytd-page-manager",
+        "attributes": {
+          "id": "page-manager",
+          "class": "style-scope ytd-app"
+        },
+        "visible": false
+      },
+      {
+        "node": 1089,
+        "par": 1088,
+        "ordinal": 0,
+        "tag": "ytd-watch-flexy",
+        "attributes": {
+          "class": "style-scope ytd-page-manager watch-root-element hide-skeleton",
+          "role": "main"
+        },
+        "visible": true
+      },
+      {
+        "node": 1108,
+        "par": 1089,
+        "ordinal": 6,
+        "tag": "div",
+        "attributes": {
+          "id": "columns",
+          "class": "style-scope ytd-watch-flexy"
+        },
+        "visible": false
+      },
+      {
+        "node": 1109,
+        "par": 1108,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "primary",
+          "class": "style-scope ytd-watch-flexy"
+        },
+        "visible": false
+      },
+      {
+        "node": 1110,
+        "par": 1109,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "primary-inner",
+          "class": "style-scope ytd-watch-flexy"
+        },
+        "visible": false
+      },
+      {
+        "node": 1111,
+        "par": 1110,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "player",
+          "class": "style-scope ytd-watch-flexy"
+        },
+        "visible": false
+      },
+      {
+        "node": 1114,
+        "par": 1111,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "player-container-outer",
+          "class": "style-scope ytd-watch-flexy"
+        },
+        "visible": false
+      },
+      {
+        "node": 1115,
+        "par": 1114,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "player-container-inner",
+          "class": "style-scope ytd-watch-flexy"
+        },
+        "visible": false
+      },
+      {
+        "node": 1123,
+        "par": 1115,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "player-container",
+          "class": "style-scope ytd-watch-flexy",
+          "role": "complementary"
+        },
+        "visible": true
+      },
+      {
+        "node": 1124,
+        "par": 1123,
+        "ordinal": 0,
+        "tag": "ytd-player",
+        "attributes": {
+          "id": "ytd-player",
+          "class": "style-scope ytd-watch-flexy"
+        },
+        "visible": false
+      },
+      {
+        "node": 1125,
+        "par": 1124,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "container",
+          "class": "style-scope ytd-player"
+        },
+        "visible": false
+      },
+      {
+        "node": 1126,
+        "par": 1125,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "movie_player",
+          "tabindex": "-1"
+        },
+        "visible": false
+      },
+      {
+        "node": 1552,
+        "par": 1126,
+        "ordinal": 34,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-chrome-bottom"
+        },
+        "visible": false
+      },
+      {
+        "node": 1630,
+        "par": 1552,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-chrome-controls"
+        },
+        "visible": false
+      },
+      {
+        "node": 1631,
+        "par": 1630,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-left-controls"
+        },
+        "visible": false
+      },
+      {
+        "node": 1632,
+        "par": 1631,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytp-play-button ytp-button",
+          "aria-label": "Play (k)"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "node": 1677,
+        "par": 1630,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-right-controls"
+        },
+        "visible": false
+      },
+      {
+        "node": 1692,
+        "par": 1677,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-right-controls-right"
+        },
+        "visible": false
+      },
+      {
+        "node": 1699,
+        "par": 1692,
+        "ordinal": 2,
+        "tag": "button",
+        "attributes": {
+          "class": "ytp-fullscreen-button ytp-button",
+          "aria-label": "Full screen (f)"
+        },
+        "visible": true,
+        "size": [
+          48,
+          40
+        ]
+      }
+    ],
+    "observed": [
+      [
+        1632
+      ],
+      [
+        1699
+      ]
+    ]
+  },
+  "sp-search": {
+    "sha256": "7fa23abe2fc43a10d7fe6529600f761c5518233511c22390d978ace54a355535",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {
+          "class": "encore-dark-theme encore-layout-themes no-focus-outline spotify__os--is-macos spotify__container--is-web"
+        },
+        "visible": true
+      },
+      {
+        "node": 3,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 13,
+        "par": 3,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "id": "main"
+        },
+        "visible": true
+      },
+      {
+        "node": 14,
+        "par": 13,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Root global-nav centered-layout",
+          "data-testid": "root"
+        },
+        "visible": true,
+        "size": [
+          1440,
+          900
+        ]
+      },
+      {
+        "node": 15,
+        "par": 14,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "PbMBx95owTmQYYdfnp3j"
+        },
+        "visible": true
+      },
+      {
+        "node": 17,
+        "par": 15,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "EmXZMILXH0bP7U461Va6 _DcYszEgDV5s7JPGo0gQ NwW7HCOazJ4_FZbHInHd FyyrQRrOaAFNukXPE6sg",
+          "id": "global-nav-bar",
+          "data-testid": "global-nav-bar"
+        },
+        "visible": true,
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "node": 20,
+        "par": 17,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "JY1SfrZ5HSbcPdHjWdF3"
+        },
+        "visible": true
+      },
+      {
+        "node": 21,
+        "par": 20,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "q0FidAZWryX6_3wcKwT4"
+        },
+        "visible": true
+      },
+      {
+        "node": 22,
+        "par": 21,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-logo",
+          "role": "img",
+          "aria-label": "Spotify"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 25,
+        "par": 17,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "gfH6yDykeeiL1y60Qzof"
+        },
+        "visible": true
+      },
+      {
+        "node": 26,
+        "par": 25,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "q6Ktr6tnG7LD6lULs88i"
+        },
+        "visible": true
+      },
+      {
+        "node": 27,
+        "par": 26,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "data-testid": "home-button",
+          "aria-label": "Home"
+        },
+        "visible": true,
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "node": 28,
+        "par": 27,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": true
+      },
+      {
+        "node": 29,
+        "par": 28,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "node": 31,
+        "par": 26,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "wk0RNS94VA7q0Pp4Y55Z"
+        },
+        "visible": true
+      },
+      {
+        "node": 32,
+        "par": 31,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "class": "e-101111-form-input-icon e-101111-form-input-icon--leading e-101111-form-input-icon--trailing xLC8OrWuExkkvVyzV00Y",
+          "role": "search"
+        },
+        "visible": true,
+        "size": [
+          474,
+          48
+        ]
+      },
+      {
+        "node": 33,
+        "par": 32,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-101111-form-input-icon__icon e-101111-form-input-icon__icon--leading"
+        },
+        "visible": true
+      },
+      {
+        "node": 34,
+        "par": 33,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "tabindex": "-1",
+          "data-testid": "search-icon",
+          "aria-label": "Search"
+        },
+        "visible": true,
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "node": 35,
+        "par": 34,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": true
+      },
+      {
+        "node": 36,
+        "par": 35,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "node": 38,
+        "par": 32,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "v7y8KylpRn9udNgOgj0r"
+        },
+        "visible": true
+      },
+      {
+        "node": 39,
+        "par": 38,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "class": "e-101111-form-input e-101111-form-control encore-text-body-medium RYFwfQTMR9mVodv10kWY Qzl14672ZSB_nqIKz_CR",
+          "role": "combobox",
+          "type": "search",
+          "tabindex": "0",
+          "data-testid": "search-input",
+          "aria-label": "What do you want to play?",
+          "aria-expanded": "false",
+          "placeholder": "What do you want to play?"
+        },
+        "visible": true,
+        "size": [
+          474,
+          48
+        ]
+      }
+    ],
+    "observed": [
+      [
+        34
+      ],
+      [
+        27
+      ],
+      [
+        14
+      ],
+      [
+        17
+      ],
+      [
+        22
+      ],
+      [
+        29
+      ],
+      [
+        32
+      ],
+      [
+        36
+      ],
+      [
+        39
       ]
     ]
   }

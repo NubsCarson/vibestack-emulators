@@ -445,7 +445,12 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       await step(id === "x" ? "Remove Bookmark" : "Unsave","unsave")
     }
     if (supports("play")) {
-      await step("Play","play")
+      if (id === "youtube") {
+        const paused = "ytd-player > #container > #movie_player > .ytp-chrome-bottom .ytp-left-controls > button.ytp-play-button"
+        expect(await page.$eval(paused,el => el.textContent)).toBe("Play")
+        expect(await page.$eval(paused,el => (el as HTMLButtonElement).form?.id)).toBe("yt-operation")
+      }
+      await step(id === "youtube" ? "Play (k)" : "Play","play")
       expect(await body()).toContain("Now playing")
       const element = id === "spotify" ? "audio" : "video"
       await page.waitForFunction(tag => {
@@ -476,6 +481,19 @@ test.each(scenarios)("exercise every advertised control on %s", async (id, term)
       if (id === "youtube") expect(await page.$eval("button.ytp-play-button",el => el.textContent)).toBe("Pause")
       await step(id === "youtube" ? "Pause (k)" : "Pause","pause")
       expect(await page.$(element)).toBeNull()
+      if (id === "youtube") {
+        await page.focus('textarea[name="text"]')
+        await page.keyboard.type("k")
+        expect(await page.$eval('textarea[name="text"]',el => (el as HTMLTextAreaElement).value)).toBe("k")
+        expect(await page.$("video")).toBeNull()
+        await page.$eval('textarea[name="text"]',el => (el as HTMLElement).blur())
+        for (const kind of ["play","pause"]) {
+          const [nav] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("k")])
+          expect(nav?.status()).toBe(200)
+          expect((await state()).history.at(-1)?.kind).toBe(kind)
+          expect(await page.$("video") !== null).toBe(kind === "play")
+        }
+      }
     }
     if (supports("comment")) {
       await page.locator('::-p-aria([name="Add a comment"])').setTimeout(30000).fill("Wonderful!")

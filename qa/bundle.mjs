@@ -66,7 +66,7 @@ function copy(path) {
 try {
   const files = new Set([
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs","emulators/grace/LICENSE",
-    "qa/evidence.mjs","qa/fidelity.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/slop.mjs","qa/portable.mjs","qa/data.mjs","qa/network.mjs",...(full ? ["qa/gtm.mjs"] : [])
+    "qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/slop.mjs","qa/portable.mjs","qa/data.mjs","qa/network.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])
   for (const path of files) copy(path)
   const lib = import.meta.resolve("vibestack/emulate")

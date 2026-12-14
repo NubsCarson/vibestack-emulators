@@ -206,7 +206,7 @@ try {
   for (const site of sites) await inspect(page,site,server.origin)
   const controls = report.flatMap(row => row.controls)
   const counts = {sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
-    controls:controls.length,documentedAdaptations:controls.filter(c => c.adaptation).length,unexpectedMismatches:issues.length,geometryOrTypeDifferences:controls.filter(c => c.differences.length).length}
+    controls:controls.length,archivedNodes:seen.size,documentedAdaptations:controls.filter(c => c.adaptation).length,unexpectedMismatches:issues.length,geometryOrTypeDifferences:controls.filter(c => c.differences.length).length}
   mkdirSync(root,{recursive:true})
   writeFileSync(resolve(root,"fidelity.json"),JSON.stringify({version:1,browser:await browser.version(),counts,captures:profiles.captures,report,errors},null,2)+"\n")
   process.stdout.write(JSON.stringify(counts)+"\n")
@@ -219,9 +219,10 @@ try {
   assert.equal(controls.filter(c => c.capture === "ig-public").length,19)
   assert.equal(controls.filter(c => c.capture === "ln-public").length,15)
   assert.equal(controls.filter(c => c.capture === "calendar-widget").length,19)
-  for (const [capture,count] of [["yt-search",10],["yt-watch",12],["yt-public",5],["tt-public",11]])
+  for (const [capture,count] of [["yt-search",11],["yt-watch",12],["yt-idle",2],["yt-public",5],["tt-public",11],["sp-search",9]])
     assert.equal(controls.filter(c => c.capture === capture).length,count)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 15 && counts.controls >= 185)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks >= 15 && counts.controls >= 196)
+  assert.ok(controls.filter(c => c.capture).length >= 176)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
 } finally {
   await browser?.close()

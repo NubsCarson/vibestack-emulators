@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { parseArgs } from "node:util"
 import puppeteer from "puppeteer-core"
+import { readEntry } from "./entry-controls.mjs"
 
 const {values} = parseArgs({options:{from:{type:"string"},record:{type:"boolean"}}})
 const digest = bytes => createHash("sha256").update(bytes).digest("hex")
@@ -11,7 +12,7 @@ const read = path => JSON.parse(readFileSync(path,"utf8"))
 const profiles = read(new URL("../research/profiles.json",import.meta.url))
 const measured = new URL("../research/control-paths.json",import.meta.url)
 const retained = values.record ? {} : read(measured)
-const attrs = ["id","class","role","type","name","title","tabindex","data-testid","data-test-id","data-e2e","aria-label","aria-expanded","placeholder"]
+const attrs = ["id","class","role","type","name","title","tabindex","data-testid","data-test-id","data-e2e","aria-label","aria-expanded","aria-autocomplete","aria-haspopup","aria-controls","placeholder","alt"]
 const allowed = (k,v) => attrs.includes(k) && typeof v === "string" && v.length < 500 && !/@|https?:|[a-z0-9_-]{70,}/i.test(v)
 if (values.record && !values.from) throw new Error("Recording requires --from with the public reference directory.")
 
@@ -29,13 +30,29 @@ function validate(records, size) {
   }
 }
 
-function extract(key,capture,checks) {
+async function extract(page,key,capture,checks) {
   const base = resolve(values.from,key)
-  const raw = readFileSync(base + ".json")
-  assert.equal(digest(raw),capture.sha256,key + " DOM digest")
-  assert.equal(digest(readFileSync(base + ".png")),capture.screen,key + " public screenshot digest")
-  assert.deepEqual({site:capture.site,...read(base + "-summary.json"),viewport:[1440,900]},capture)
-  const data = JSON.parse(raw)
+  let data
+  if (capture.entry) {
+    const entry = readEntry(base)
+    assert.deepEqual({site:capture.site,...entry.summary},capture)
+    data = entry.data
+    const headings = checks.filter(c => c.label && /^h[12]$/.test(c.tag))
+    if (headings.length) {
+      const html = readFileSync(resolve(base,"rendered.html.txt"),"utf8")
+      const labels = await page.evaluate(({html,headings}) => {
+        const doc = new DOMParser().parseFromString(html,"text/html")
+        return headings.map(c => doc.querySelector(c.selector)?.textContent?.trim())
+      },{html,headings})
+      for (const [i,heading] of headings.entries()) data[heading.node].text = labels[i]
+    }
+  } else {
+    const raw = readFileSync(base + ".json")
+    assert.equal(digest(raw),capture.sha256,key + " DOM digest")
+    assert.equal(digest(readFileSync(base + ".png")),capture.screen,key + " public screenshot digest")
+    assert.deepEqual({site:capture.site,...read(base + "-summary.json"),viewport:[1440,900]},capture)
+    data = JSON.parse(raw)
+  }
   assert.equal(data.length,capture.nodes)
   const targets = new Map(checks.map(item => [item.node,item]))
   const keep = new Set()
@@ -106,7 +123,7 @@ try {
     assert.match(key,/^[a-z][a-z-]+$/)
     const checks = profiles.controls[capture.site].filter(c => c.capture === key)
     assert.ok(checks.length > 0)
-    const observation = values.from ? extract(key,capture,checks) : retained[key]
+    const observation = values.from ? await extract(page,key,capture,checks) : retained[key]
     const {records,full} = observation
     validate(records,capture.nodes)
     const matched = await selectors(page,records,checks)

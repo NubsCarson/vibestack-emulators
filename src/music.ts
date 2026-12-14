@@ -1,7 +1,7 @@
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Participate on a site"
 import type { Item } from "./catalog.ts"
-import { directoryMark } from "./marks.ts"
+import { graphic } from "./search.ts"
 import { marked, playing, type Workspace } from "./workspace.ts"
 
 type MusicPage = {
@@ -12,8 +12,6 @@ type MusicPage = {
 }
 
 const icons = {
-  home:"M3 10 12 3l9 7v11h-6v-8H9v8H3Z",
-  search:"M16.5 10a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15 15l6 6",
   library:"M4 3v18M9 3v18m5-17 6 16",
   create:"M4 12h16M12 4v16",
   close:"M5 5l14 14M5 19 19 5",
@@ -28,7 +26,7 @@ const icons = {
 }
 type Icon = keyof typeof icons
 function icon(name: Icon) {
-  const fill = ["home","heart","play","pause","next","previous"].includes(name)
+  const fill = ["heart","play","pause","next","previous"].includes(name)
   return '<svg role="presentation" aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path fill="' +
     (fill ? "currentColor" : "none") + '" stroke="currentColor" stroke-width="' + (fill ? "0" : "2") +
     '" stroke-linejoin="round" stroke-linecap="round" d="' + icons[name] + '"/></svg>'
@@ -141,11 +139,19 @@ export function music({ state:s, tracks, results, search, home, form, thumbnail,
     form("playlist","Create playlist",'<label>Playlist name<input name="text" maxlength="160" required placeholder="My playlist"></label>'+
       '<label>First song<select name="item">'+tracks.map(row =>
         '<option value="'+esc(row.id)+'"'+(row.id === start.id ? " selected" : "")+'>'+esc(row.title)+'</option>').join("")+'</select></label>',"sp-create-form")+'</dialog>'
-  return '<div class="sp-app"><header class="sp-header"><strong role="heading" aria-level="1">'+directoryMark("spotify")+' Spotify</strong><nav aria-label="Workspace">'+
-    symbol(home,"home")+symbol(search,"search")+'</nav><div class="sp-account">'+form("signOut","Sign out")+form("reset","Reset run")+'</div></header>'+
+  const mark = (name: string) => '<span class="e-101111-button__icon-wrapper">'+graphic("spotify-"+name)+'</span>'
+  const homeButton = home.slice(home.indexOf("<button"),home.indexOf("</button>")+9)
+  const homeCommand = home.replace("<form ",'<form hidden id="sp-home" ').replace(homeButton,"")
+  const shortcut = homeButton.replace("<button ",'<button form="sp-home" ').replace(">Home</button>",() => ">"+mark("home")+'<span class="sp-sr">Home</span></button>')
+  const find = search.replace(">Search</button>",() => ">"+mark("search")+'<span class="sp-sr">Search</span></button>')
+  return '<div id="main" class="sp-app"><div class="Root global-nav centered-layout" data-testid="root"><div class="PbMBx95owTmQYYdfnp3j">'+
+    '<div id="global-nav-bar" data-testid="global-nav-bar" class="sp-header EmXZMILXH0bP7U461Va6 _DcYszEgDV5s7JPGo0gQ NwW7HCOazJ4_FZbHInHd FyyrQRrOaAFNukXPE6sg">'+
+    '<strong role="heading" aria-label="Spotify" aria-level="1">'+graphic("spotify")+'</strong>'+homeCommand+
+    '<div role="navigation" aria-label="Workspace" class="gfH6yDykeeiL1y60Qzof"><div class="q6Ktr6tnG7LD6lULs88i">'+shortcut+
+    '<div class="wk0RNS94VA7q0Pp4Y55Z">'+find+'</div></div></div><div class="sp-account">'+form("signOut","Sign out")+form("reset","Reset run")+'</div></div>'+
     '<div class="sp-layout">'+library+'<div class="sp-content" id="results">'+filters+caption+
     panel("discover",discover)+panel("liked",heading("Liked Songs")+(liked.length ? rows(liked,"Liked Songs") : '<p class="sp-hint">Save a song to find it here.</p>'))+
     panel("queue",heading("Queue")+rows(tracks.slice(index).concat(tracks.slice(0,index)),"Play queue"))+
     (selected ? "" : panel("songs",heading("Songs")+rows(results,"Songs"))+panel("artists",heading("Artists")+artists))+
-    '</div></div>'+player+dialog+'</div>'
+    '</div></div>'+player+dialog+'</div></div></div>'
 }

@@ -48,16 +48,7 @@ function enableVideoPage(app) {
     event.preventDefault()
     app.querySelector("#video-post input[name=detail]")?.focus()
   })
-  if (!video) return
-  const position = player.querySelector("[aria-label=Seek]")
-  const speed = player.querySelector("select")
-  const time = player.querySelector("[data-elapsed]")
-  video.addEventListener("timeupdate",() => {
-    position.value = video.currentTime
-    time.textContent = "0:" + String(Math.floor(video.currentTime)).padStart(2,"0")
-  })
-  position.addEventListener("input",() => { video.currentTime = Number(position.value) })
-  speed.addEventListener("change",() => { video.playbackRate = Number(speed.value) })
+  if (!player || !player.querySelector("[data-full]")) return
   const full = player.querySelector("[data-full]")
   const expand = async () => {
     if (document.fullscreenElement) await document.exitFullscreen()
@@ -71,6 +62,25 @@ function enableVideoPage(app) {
       full.querySelector("span").textContent = label
     })
   } else full.hidden = true
+  if (!video) {
+    document.addEventListener("keydown",event => {
+      if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.target !== document.body || event.repeat) return
+      if (event.key === "f" && document.fullscreenEnabled) full.click()
+      else if (event.key === "k" || event.key === " ") player.querySelector("[data-action=play]")?.click()
+      else return
+      event.preventDefault()
+    })
+    return
+  }
+  const position = player.querySelector("[aria-label=Seek]")
+  const speed = player.querySelector("select")
+  const time = player.querySelector("[data-elapsed]")
+  video.addEventListener("timeupdate",() => {
+    position.value = video.currentTime
+    time.textContent = "0:" + String(Math.floor(video.currentTime)).padStart(2,"0")
+  })
+  position.addEventListener("input",() => { video.currentTime = Number(position.value) })
+  speed.addEventListener("change",() => { video.playbackRate = Number(speed.value) })
   document.addEventListener("keydown",event => {
     if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.target !== document.body) return
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {

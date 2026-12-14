@@ -63,7 +63,7 @@ ytd-app.show-guide #end nav { display:grid; background:white; position:absolute;
 ytd-app.show-guide #end nav button { width:100%; text-align:left; border-radius:10px; }
 ytd-app ytd-masthead .search { min-width:0; }
 ytd-app ytd-masthead .ytSearchboxComponentInputBox { max-width:600px; height:40px; border:1px solid #c6c6c6; box-shadow:inset 0 1px 2px #0001; }
-ytd-app ytd-masthead .ytSearchboxComponentSearchButton { height:38px; width:64px; padding:7px 19px; border-width:0 0 0 1px; }
+ytd-app ytd-masthead button.ytSearchboxComponentSearchButton[title] { height:40px; width:64px; padding:7px 19px; border-width:0 0 0 1px; }
 ytd-app ytd-masthead .ytSearchboxComponentSearchForm { justify-content:space-between; }
 ytd-app ytd-masthead .ytSearchboxComponentInput { min-width:0; }
 ytd-app ytd-masthead .ytSearchboxComponentInputBox:focus-within { border-color:#1c62b9; }
@@ -112,8 +112,22 @@ ytd-app #top-row .tools button { height:40px; }
 ytd-app .html5-video-player .ytp-fullscreen-button { width:48px; height:40px; }
 ytd-app ytd-watch-flexy #secondary ytd-video-renderer { margin-bottom:8px; }
 ytd-app ytd-watch-flexy #secondary ytd-thumbnail { border-radius:8px; }
-ytd-app .html5-video-player .ytp-play-button[data-action=pause] { width:40px; height:40px; padding:0; }
-ytd-app .html5-video-player[data-playing=true] form { left:12px; }
+ytd-app .ytp-chrome-bottom { position:absolute; z-index:2; bottom:3px; inset-inline:12px; padding-top:3px; }
+ytd-app .ytp-chrome-controls { height:56px; display:flex; gap:8px; align-items:center; font-size:14px; }
+ytd-app .ytp-chrome-controls input { flex:1; min-width:0; padding:0; accent-color:#f03; }
+ytd-app .ytp-chrome-controls select { width:72px; height:40px; padding-inline:8px; border:none; color:white; background:#141414bc; border-radius:20px; }
+ytd-app .ytp-chrome-controls .ytp-button { padding:0; display:grid; place-items:center; border-radius:30px; background:#101010b5; }
+ytd-app .ytp-chrome-controls .ytp-button:hover { background:#333; }
+ytd-app .ytp-chrome-controls .ytp-button svg { width:100%; height:100%; }
+ytd-app #movie_player .ytp-play-button { width:40px; height:40px; padding:0; }
+ytd-app .ytp-right-controls { margin-left:auto; }
+ytd-app #movie_player small { left:50%; transform:translateX(-50%); font-size:11px; bottom:21px; white-space:nowrap; }
+ytd-app #movie_player form[hidden] { display:none; }
+@media(max-width:480px) {
+  ytd-app .ytp-chrome-controls { gap:4px; }
+  ytd-app .ytp-chrome-controls select { width:58px; padding-inline:4px; }
+  ytd-app #movie_player small { bottom:54px; }
+}
 ytd-app ytd-watch-flexy #secondary :is(#metadata-line,.metadata-snippet-text,.clip-avatar) { display:none; }
 ytd-app ytd-watch-flexy #secondary #channel-info { height:auto; }
 ytd-app ytd-watch-flexy #secondary h3 { font-size:15px; line-height:1.3; }

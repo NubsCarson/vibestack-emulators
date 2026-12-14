@@ -118,7 +118,8 @@ export function page(site: Site, run: string, w: Workspace, error = "") {
     const withIcon = style === "search" && ["youtube","instacart","taskrabbit"].includes(site.id)
       ? searchIcon(control,site.id + "-find") : control
     const content = style === "search" && ["gmail","gcal"].includes(site.id)
-      ? productivitySearch(site.id === "gmail", fields, control) : style !== "search" ? fields + control : site.id === "google"
+      ? productivitySearch(site.id === "gmail", fields, control) : style !== "search" ? fields + control : site.id === "spotify"
+      ? '<div class="e-101111-form-input-icon__icon e-101111-form-input-icon__icon--leading">' + control + "</div>" + fields : site.id === "google"
       ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
         ? withIcon + fields : fields + withIcon
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>

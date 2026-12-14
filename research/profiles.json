@@ -715,21 +715,143 @@
       {
         "stage": "home",
         "slot": "search submit",
-        "selector": "button[data-testid=search-icon]",
+        "selector": "div.gfH6yDykeeiL1y60Qzof > div.q6Ktr6tnG7LD6lULs88i > div.wk0RNS94VA7q0Pp4Y55Z > form.e-101111-form-input-icon[role=search] > div.e-101111-form-input-icon__icon--leading > button[data-testid=search-icon]",
         "attrs": {
           "aria-label": "Search",
           "tabindex": "-1"
         },
-        "source": "Chrome public search"
+        "source": "Chrome public search",
+        "capture": "sp-search",
+        "node": 34,
+        "tag": "button",
+        "size": [
+          48,
+          48
+        ]
       },
       {
         "stage": "home",
         "slot": "home",
-        "selector": "button[data-testid=home-button]",
+        "selector": "div.gfH6yDykeeiL1y60Qzof > div.q6Ktr6tnG7LD6lULs88i > button[data-testid=home-button]",
         "attrs": {
           "aria-label": "Home"
         },
-        "source": "Chrome public search"
+        "source": "Chrome public search",
+        "capture": "sp-search",
+        "node": 27,
+        "tag": "button",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "web player",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "selector": "div#main > div.Root.global-nav.centered-layout[data-testid=root]",
+        "attrs": {
+          "class": "Root global-nav centered-layout",
+          "data-testid": "root"
+        },
+        "capture": "sp-search",
+        "node": 14,
+        "tag": "div",
+        "size": [
+          1440,
+          900
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "navigation",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "selector": "div#main > div.Root.global-nav.centered-layout[data-testid=root] > div.PbMBx95owTmQYYdfnp3j > div#global-nav-bar[data-testid=global-nav-bar]",
+        "attrs": {
+          "id": "global-nav-bar",
+          "data-testid": "global-nav-bar"
+        },
+        "capture": "sp-search",
+        "node": 17,
+        "tag": "div",
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "service name",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "selector": "#global-nav-bar svg.e-101111-logo[role=img][aria-label=Spotify]",
+        "capture": "sp-search",
+        "node": 22,
+        "tag": "svg",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "home glyph",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "selector": "button[data-testid=home-button] > span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "capture": "sp-search",
+        "node": 29,
+        "tag": "svg",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "query form",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "selector": "div.gfH6yDykeeiL1y60Qzof > div.q6Ktr6tnG7LD6lULs88i > div.wk0RNS94VA7q0Pp4Y55Z > form.e-101111-form-input-icon[role=search]",
+        "capture": "sp-search",
+        "node": 32,
+        "tag": "form",
+        "size": [
+          474,
+          48
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "query glyph",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "selector": "div.e-101111-form-input-icon__icon--leading > button[data-testid=search-icon] > span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "capture": "sp-search",
+        "node": 36,
+        "tag": "svg",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "query combobox",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "selector": "div.gfH6yDykeeiL1y60Qzof > div.q6Ktr6tnG7LD6lULs88i > div.wk0RNS94VA7q0Pp4Y55Z > form.e-101111-form-input-icon[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]",
+        "attrs": {
+          "placeholder": "What do you want to play?",
+          "aria-label": "What do you want to play?",
+          "class": "e-101111-form-input e-101111-form-control encore-text-body-medium RYFwfQTMR9mVodv10kWY Qzl14672ZSB_nqIKz_CR",
+          "type": "search",
+          "role": "combobox",
+          "tabindex": "0",
+          "aria-expanded": "false"
+        },
+        "capture": "sp-search",
+        "node": 39,
+        "tag": "input",
+        "size": [
+          474,
+          48
+        ]
       }
     ],
     "wikipedia": [
@@ -749,7 +871,14 @@
         "slot": "article search button",
         "selector": "form#searchform > button.cdx-button.cdx-search-input__end-button",
         "source": "Anonymous Chrome",
-        "many": false
+        "many": false,
+        "capture": "home-wikipedia",
+        "node": 122,
+        "tag": "button",
+        "size": [
+          70.703125,
+          32
+        ]
       },
       {
         "stage": "item",
@@ -1160,14 +1289,28 @@
         "stage": "home",
         "slot": "post entry",
         "selector": ".cl-desktop-homepage .content > .left .logo-post-group > a.cl-app-anchor.cl-goto-post[tabindex=\"0\"]",
-        "source": "Anonymous Chrome"
+        "source": "Anonymous Chrome",
+        "capture": "home-craigslist",
+        "node": 34,
+        "tag": "a",
+        "size": [
+          126.75,
+          32
+        ]
       },
       {
         "stage": "home",
         "slot": "category",
         "selector": ".cl-link-table > .link-container > .column > a.cl-app-anchor.text-only[tabindex=\"0\"]",
         "source": "Anonymous Chrome",
-        "many": true
+        "many": true,
+        "capture": "home-craigslist",
+        "node": 162,
+        "tag": "a",
+        "size": [
+          71.375,
+          23
+        ]
       }
     ],
     "youtube": [
@@ -1176,24 +1319,41 @@
         "slot": "masthead search",
         "selector": "ytd-masthead[role=banner] yt-searchbox[role=search] .ytSearchboxComponentInputContainer .ytSearchboxComponentInputBox > form.ytSearchboxComponentSearchForm > input[name=search_query]",
         "source": "Anonymous Chrome",
-        "many": false
+        "many": false,
+        "capture": "home-youtube",
+        "node": 797,
+        "tag": "input",
+        "size": [
+          515,
+          24
+        ]
       },
       {
         "stage": "home",
         "slot": "search submit",
         "selector": "button.ytSearchboxComponentSearchButton[title=Search][aria-label=Search]",
         "source": "Anonymous Chrome",
-        "many": false
+        "many": false,
+        "capture": "home-youtube",
+        "node": 798,
+        "tag": "button",
+        "size": [
+          64,
+          40
+        ]
       },
       {
         "stage": "home",
         "slot": "search icon",
-        "selector": "button.ytSearchboxComponentSearchButton svg",
+        "selector": "button.ytSearchboxComponentSearchButton > span.ytIconWrapperHost > span.yt-icon-shape.ytSpecIconShapeHost > div > svg",
         "source": "Anonymous Chrome",
         "size": [
           24,
           24
-        ]
+        ],
+        "capture": "yt-search",
+        "node": 778,
+        "tag": "svg"
       },
       {
         "stage": "home",
@@ -1508,7 +1668,7 @@
         ]
       },
       {
-        "stage": "item",
+        "stage": "play",
         "slot": "player control container",
         "selector": "ytd-player > #container > ytw-player-with-controls",
         "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
@@ -1519,10 +1679,11 @@
         "size": [
           996,
           560.25
-        ]
+        ],
+        "variant": "playing"
       },
       {
-        "stage": "item",
+        "stage": "play",
         "slot": "web player",
         "selector": "ytw-player-with-controls > ytw-player",
         "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
@@ -1535,10 +1696,11 @@
         "size": [
           996,
           560.25
-        ]
+        ],
+        "variant": "playing"
       },
       {
-        "stage": "item",
+        "stage": "play",
         "slot": "movie player",
         "selector": "ytw-player #movie_player[aria-label='YouTube Video Player']",
         "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
@@ -1553,7 +1715,8 @@
         "size": [
           996,
           560.25
-        ]
+        ],
+        "variant": "playing"
       },
       {
         "stage": "item",
@@ -1624,7 +1787,7 @@
       {
         "stage": "play",
         "slot": "pause control",
-        "selector": "#movie_player button.ytp-play-button.ytp-button",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-chrome-controls > .ytp-left-controls > button.ytp-play-button.ytp-button",
         "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
         "capture": "yt-watch",
         "node": 1515,
@@ -1636,12 +1799,13 @@
         "size": [
           40,
           40
-        ]
+        ],
+        "variant": "playing"
       },
       {
         "stage": "play",
         "slot": "fullscreen control",
-        "selector": "#movie_player button.ytp-fullscreen-button.ytp-button",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-chrome-controls > .ytp-right-controls > .ytp-right-controls-right > button.ytp-fullscreen-button.ytp-button",
         "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
         "capture": "yt-watch",
         "node": 1582,
@@ -1654,6 +1818,42 @@
           48,
           40
         ]
+      },
+      {
+        "stage": "item",
+        "slot": "play control",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "ytd-player#ytd-player > #container > #movie_player > .ytp-chrome-bottom > .ytp-chrome-controls > .ytp-left-controls > button.ytp-play-button.ytp-button",
+        "attrs": {
+          "class": "ytp-play-button ytp-button",
+          "aria-label": "Play (k)"
+        },
+        "capture": "yt-idle",
+        "node": 1632,
+        "tag": "button",
+        "size": [
+          40,
+          40
+        ],
+        "variant": "paused"
+      },
+      {
+        "stage": "item",
+        "slot": "paused fullscreen",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "ytd-player#ytd-player > #container > #movie_player > .ytp-chrome-bottom > .ytp-chrome-controls > .ytp-right-controls > .ytp-right-controls-right > button.ytp-fullscreen-button.ytp-button",
+        "attrs": {
+          "class": "ytp-fullscreen-button ytp-button",
+          "aria-label": "Full screen (f)"
+        },
+        "capture": "yt-idle",
+        "node": 1699,
+        "tag": "button",
+        "size": [
+          48,
+          40
+        ],
+        "variant": "paused"
       }
     ],
     "instacart": [
@@ -1662,7 +1862,14 @@
         "slot": "search submit",
         "selector": "form[role=search] > button.e-1u55v2j[aria-label=Search][type=submit]",
         "source": "Anonymous Chrome",
-        "many": false
+        "many": false,
+        "capture": "home-instacart",
+        "node": 312,
+        "tag": "button",
+        "size": [
+          24,
+          28
+        ]
       },
       {
         "stage": "home",
@@ -1672,7 +1879,10 @@
         "size": [
           24,
           24
-        ]
+        ],
+        "capture": "home-instacart",
+        "node": 313,
+        "tag": "svg"
       },
       {
         "stage": "home",
@@ -1682,14 +1892,28 @@
         "size": [
           150,
           24
-        ]
+        ],
+        "attrs": {
+          "alt": "Instacart home",
+          "class": "e-1uj57i3"
+        },
+        "capture": "home-instacart",
+        "node": 308,
+        "tag": "img"
       },
       {
         "stage": "home",
         "slot": "delivery title",
         "selector": ".e-1bacjr1 .e-1jb18bj h1.e-gbgzrx",
         "source": "Anonymous Chrome",
-        "label": "Order groceries for delivery or pickup today"
+        "label": "Order groceries for delivery or pickup today",
+        "capture": "home-instacart",
+        "node": 330,
+        "tag": "h1",
+        "size": [
+          384,
+          66
+        ]
       }
     ],
     "uber": [
@@ -1698,7 +1922,14 @@
         "slot": "destination",
         "selector": "[data-testid=pudo-select-v2] .css-fTxkwt .css-iHtoGj > input#rv-pudo-select-drop0",
         "source": "Anonymous Chrome",
-        "many": false
+        "many": false,
+        "capture": "home-uber",
+        "node": 942,
+        "tag": "input",
+        "size": [
+          2,
+          24
+        ]
       },
       {
         "stage": "home",
@@ -1717,28 +1948,52 @@
           "aria-haspopup": "listbox"
         },
         "fontSize": "16px",
-        "lineHeight": "24px"
+        "lineHeight": "24px",
+        "capture": "home-uber",
+        "node": 923,
+        "tag": "input"
       },
       {
         "stage": "home",
         "slot": "planner title",
         "selector": "h1.css-bIdYaZ",
         "source": "Anonymous Chrome",
-        "label": "Request a ride"
+        "label": "Request a ride",
+        "capture": "home-uber",
+        "node": 903,
+        "tag": "h1",
+        "size": [
+          444,
+          64
+        ]
       },
       {
         "stage": "home",
         "slot": "price entry",
         "selector": "div[data-testid=cta-group-container] > a.css-grlaxc[data-testid=button][aria-label=\"See prices\"]",
         "source": "Anonymous Chrome",
-        "label": "See prices"
+        "label": "See prices",
+        "capture": "home-uber",
+        "node": 999,
+        "tag": "a",
+        "size": [
+          127.109375,
+          48
+        ]
       },
       {
         "stage": "home",
         "slot": "suggested destinations",
         "selector": "h2.css-iNiNAL",
         "source": "Anonymous Chrome",
-        "label": "Destination suggestions"
+        "label": "Destination suggestions",
+        "capture": "home-uber",
+        "node": 983,
+        "tag": "h2",
+        "size": [
+          444,
+          24
+        ]
       }
     ],
     "taskrabbit": [
@@ -1751,14 +2006,29 @@
         "adapter": {
           "selector": "button.TRButton-Root[data-testid=searchButton][type=submit]:not([data-submit])",
           "reason": "The app walkthrough checks native form submission against the exact approved request. The public JavaScript button has no native submitter."
-        }
+        },
+        "capture": "home-taskrabbit",
+        "node": 143,
+        "tag": "button",
+        "size": [
+          88,
+          64
+        ]
       },
       {
         "stage": "home",
         "slot": "quick links",
-        "selector": "ul > li > a.tr-hero-b__pill",
+        "selector": "ul > li:nth-child(2) > a.tr-hero-b__pill",
         "source": "Anonymous Chrome",
-        "many": true
+        "many": false,
+        "capture": "home-taskrabbit",
+        "node": 163,
+        "tag": "a",
+        "size": [
+          195.34375,
+          47.109375
+        ],
+        "label": "Holiday Decorating"
       },
       {
         "stage": "home",
@@ -1768,39 +2038,77 @@
         "size": [
           24,
           24
-        ]
+        ],
+        "capture": "home-taskrabbit",
+        "node": 145,
+        "tag": "svg"
       },
       {
         "stage": "home",
         "slot": "seasonal headline",
         "selector": "section.tr-hero-b > h1#tr-hero-b-title.tr-hero-b__title",
         "source": "Anonymous Chrome",
-        "label": "Bring the holiday magic with a little help at home."
+        "label": "Bring the holiday magic with a little help at home.",
+        "capture": "home-taskrabbit",
+        "node": 137,
+        "tag": "h1",
+        "size": [
+          754,
+          146.40625
+        ]
       },
       {
         "stage": "home",
         "slot": "search region",
         "selector": "#tr-hero-b-search-slot input#home-search-bar",
-        "source": "Anonymous Chrome"
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 142,
+        "tag": "input",
+        "size": [
+          519,
+          25.875
+        ]
       },
       {
         "stage": "home",
         "slot": "seasonal shortcuts",
         "selector": ".tr-hero-b__tasks ul.tr-hero-b__pills > li > a.tr-hero-b__pill",
         "source": "Anonymous Chrome",
-        "many": true
+        "many": true,
+        "capture": "home-taskrabbit",
+        "node": 161,
+        "tag": "a",
+        "size": [
+          164.609375,
+          47.109375
+        ]
       },
       {
         "stage": "home",
         "slot": "left artwork",
         "selector": "section.tr-hero-b .tr-hero-b__clip img.tr-hero-b__art--tl",
-        "source": "Anonymous Chrome"
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 130,
+        "tag": "img",
+        "size": [
+          482,
+          252.46875
+        ]
       },
       {
         "stage": "home",
         "slot": "wordmark",
         "selector": "svg.MuiBox-root.mui-1k5dv8[role=img]",
-        "source": "Anonymous Chrome"
+        "source": "Anonymous Chrome",
+        "capture": "home-taskrabbit",
+        "node": 100,
+        "tag": "svg",
+        "size": [
+          226,
+          30.03125
+        ]
       }
     ],
     "google": [
@@ -1809,7 +2117,14 @@
         "slot": "query submit",
         "selector": "input.gNO89b[type=submit][role=button][name=btnK][aria-label=\"Google Search\"]",
         "source": "Anonymous Chrome",
-        "many": false
+        "many": false,
+        "capture": "home-google",
+        "node": 228,
+        "tag": "input",
+        "size": [
+          127.40625,
+          36
+        ]
       },
       {
         "stage": "home",
@@ -1819,7 +2134,10 @@
         "size": [
           272,
           92
-        ]
+        ],
+        "capture": "home-google",
+        "node": 52,
+        "tag": "svg"
       },
       {
         "stage": "home",
@@ -1835,7 +2153,10 @@
         "size": [
           40,
           24
-        ]
+        ],
+        "capture": "home-google",
+        "node": 118,
+        "tag": "div"
       },
       {
         "stage": "home",
@@ -1845,6 +2166,26 @@
         "size": [
           40,
           24
+        ],
+        "capture": "home-google",
+        "node": 122,
+        "tag": "div"
+      },
+      {
+        "stage": "home",
+        "slot": "visible lucky button",
+        "source": "Public Chrome https://www.google.com",
+        "selector": "div.FPdoLc.T14B5e > center > input#gbqfbb[role=button][name=btnI][type=submit]",
+        "attrs": {
+          "aria-label": "I'm Feeling Lucky",
+          "tabindex": "0"
+        },
+        "capture": "home-google",
+        "node": 229,
+        "tag": "input",
+        "size": [
+          142.5,
+          36
         ]
       }
     ],
@@ -1854,7 +2195,14 @@
         "slot": "focus search",
         "selector": "button[type=button][aria-label=\"Search Cloudflare\"]",
         "source": "Anonymous Chrome",
-        "many": false
+        "many": false,
+        "capture": "home-cloudflare",
+        "node": 203,
+        "tag": "button",
+        "size": [
+          38,
+          38
+        ]
       },
       {
         "stage": "home",
@@ -2074,7 +2422,14 @@
         "slot": "open clip",
         "selector": "div[role=button][tabindex=\"0\"][data-e2e=explore-item][aria-label=\"Watch in full screen\"]",
         "source": "Anonymous Chrome",
-        "many": true
+        "many": true,
+        "capture": "home-tiktok",
+        "node": 285,
+        "tag": "div",
+        "size": [
+          176,
+          234.65625
+        ]
       },
       {
         "stage": "home",
@@ -2276,6 +2631,24 @@
           146.203125,
           44
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "topic button",
+        "source": "Public Chrome https://www.tiktok.com",
+        "selector": "[data-e2e=explore-category-chip] > [data-testid=tux-web-interaction-container] > button[type=button]",
+        "attrs": {
+          "class": "tux-chip__element__O_AW1u_v1_8_0"
+        },
+        "capture": "home-tiktok",
+        "node": 199,
+        "tag": "button",
+        "size": [
+          32,
+          18.203125
+        ],
+        "many": true,
+        "label": "All"
       }
     ],
     "facebook": [
@@ -2883,6 +3256,170 @@
       "sha256": "a9a217ed7c769d6b5ad597e72c0f473bf77cc70fb17e489e95f5c996b653e3bf",
       "nodes": 923,
       "screen": "1ba66f68f0a3e1aaebdbf9427e75507a33dfc33df0b80f769bffcc4ec36a9b87",
+      "viewport": [
+        1440,
+        900
+      ]
+    },
+    "home-wikipedia": {
+      "site": "wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Main_Page",
+      "at": "2026-12-14T11:49:50.505Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "f55bc89c438861c77af3ada029300dbb1e5480018cdf97f35cb47227d21b32d5",
+      "nodes": 2498,
+      "screen": "390fe4edb2b2abaa64a2a10a25e6023da4511d1f9701b6934344658a595dd0ad",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "wikipedia"
+    },
+    "home-craigslist": {
+      "site": "craigslist",
+      "url": "https://sfbay.craigslist.org",
+      "at": "2026-12-14T11:45:49.162Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "567163064eb15fa9237affc32dcedc3a633824277525524beecf65f142d04cce",
+      "nodes": 1126,
+      "screen": "69ee20732c2b51e20a48dc4eac30df470cb05943e69aa1d4514d6413b557db40",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "craigslist"
+    },
+    "home-youtube": {
+      "site": "youtube",
+      "url": "https://www.youtube.com",
+      "at": "2026-12-14T11:47:54.483Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "c4d679b60fcddb36d6e628527e9e9804f67d211841e935bb8924d0a2053fa6df",
+      "nodes": 1491,
+      "screen": "559454780ca67bbffaf65e4d96a86e892b9f85c03ba19a2999694d514e5a7743",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "youtube"
+    },
+    "home-instacart": {
+      "site": "instacart",
+      "url": "https://www.instacart.com",
+      "at": "2026-12-14T11:48:44.249Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "a8d78b6840199cd3f5c1f5a14382a28321a574131a3ecf8ae20651d0809ffa96",
+      "nodes": 1497,
+      "screen": "c2175424bd2d11ff688dfd17df60db629cd75e54551e9f29676c92ed917da4f0",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "instacart"
+    },
+    "home-uber": {
+      "site": "uber",
+      "url": "https://www.uber.com/us/en/ride/",
+      "at": "2026-12-14T11:49:11.659Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "ec62f2fa6c50efa94aefc3b9313bb2a208460c753f518f7e37302136be4b5de7",
+      "nodes": 3177,
+      "screen": "9787e6bdc1572a5b5e883e321f14c1733b55c63618e1d38b0c747e5e1a787f10",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "uber"
+    },
+    "home-taskrabbit": {
+      "site": "taskrabbit",
+      "url": "https://www.taskrabbit.com",
+      "at": "2026-12-14T11:49:28.901Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "573d59fde59262c2b98ab1d8d5e72b2cb11c3abe97403ea41b6cc86f7e4cb952",
+      "nodes": 1095,
+      "screen": "27b7c41ca407113fddf9d9b5d8724da1c71f927a4ce9de1cb8903eb281efffb0",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "taskrabbit"
+    },
+    "home-google": {
+      "site": "google",
+      "url": "https://www.google.com",
+      "at": "2026-12-14T11:50:03.291Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "784edc1c992ec929622226093b66835980ea16d988f43b54ab3a7829777271f7",
+      "nodes": 357,
+      "screen": "94db430c70189ed2fa3acce7231f2a44cfc7cfde5a058db8f185d14f1e3ab62f",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "google"
+    },
+    "home-cloudflare": {
+      "site": "cloudflare",
+      "url": "https://www.cloudflare.com",
+      "at": "2026-12-14T11:50:13.414Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "0279fd40db7bc3185bcb03f28103da395e6b2f6eddadea035b5e567221033ab0",
+      "nodes": 3166,
+      "screen": "062decac7d0148e35214f15b56b5873cc67a4a498f15dbbbdc97a71ce47f507e",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "cloudflare"
+    },
+    "home-tiktok": {
+      "site": "tiktok",
+      "url": "https://www.tiktok.com",
+      "at": "2026-12-14T11:46:30.086Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "636458e354e61add1d8f5ea59f435071e8d024c62f07ce62412413f4f9a2d35b",
+      "nodes": 540,
+      "screen": "8f81e5a4b5be85b334ca34d8b519abbac160c786e28f750da8a59e15a3e9a146",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "tiktok"
+    },
+    "yt-idle": {
+      "site": "youtube",
+      "url": "https://www.youtube.com/watch?v=libKVRa01L8",
+      "at": "2026-12-14T17:04:49.567Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "344aeae5bcb2d1eaa87df546749379d535e1be5f4e980266c58a9152611c9e54",
+      "nodes": 5872,
+      "screen": "568b754e7466b0f45734f8f727dbbc0caa3b06f802505aaa480aa9fd2f0cf619",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "yt-watch"
+    },
+    "sp-search": {
+      "site": "spotify",
+      "url": "https://open.spotify.com/search",
+      "at": "2026-12-14T15:54:21.470Z",
+      "browser": "Chrome/158.0.8127.108",
+      "status": 200,
+      "sha256": "7fa23abe2fc43a10d7fe6529600f761c5518233511c22390d978ace54a355535",
+      "nodes": 1183,
+      "screen": "3244fa19eccb47d732ec0446e5b0cb059a4a4ff2d009c3ffae2edf04a7742c16",
       "viewport": [
         1440,
         900

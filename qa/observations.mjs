@@ -6,9 +6,10 @@ import { gunzipSync } from "node:zlib"
 
 const base = resolve(import.meta.dirname,"../.cache/public")
 const profiles = JSON.parse(readFileSync(new URL("../research/profiles.json",import.meta.url),"utf8"))
-export const examples = Object.entries(profiles.captures).map(([id,page]) => ({
+export const examples = Object.entries(profiles.captures).filter(([,page]) => !page.entry).map(([id,page]) => ({
   id,url:page.url,scope:"Additional public " + page.site + " page. Compare visible selectors to the recorded sample.",
-  selectors:profiles.controls[page.site].filter(c => c.capture === id).map(({selector,slot,attrs,tag}) => ({selector,slot,attrs,tag}))
+  selectors:profiles.controls[page.site].filter(c => c.capture === id || profiles.captures[c.capture]?.entry === id)
+    .map(({selector,slot,attrs,tag,variant}) => ({selector,slot,attrs,tag,variant}))
 }))
 const sources = [...JSON.parse(readFileSync(new URL("../research/public-surfaces.json",import.meta.url),"utf8")).sites,...examples]
 const hash = data => createHash("sha256").update(data).digest("hex")
@@ -74,8 +75,10 @@ export function summarize(folder) {
     }
     if (trace.comparison) {
       summary.comparison = trace.comparison
-      const missing = trace.comparison.filter(c => !c.matches)
-      preview += `<p>${trace.comparison.length-missing.length} of ${trace.comparison.length} recorded selectors match visible elements and their recorded attributes.</p>`
+      const active = trace.comparison.filter(c => !c.alternate)
+      const missing = active.filter(c => !c.matches)
+      const variant = trace.comparison.find(c => c.player)?.player
+      preview += `<p>${active.length-missing.length} of ${active.length} recorded selectors match visible elements and their recorded attributes.${variant ? " Player state · " + esc(variant) + ". " + (trace.comparison.length-active.length) + " checks belong to the other state." : ""}</p>`
       if (missing.length) preview += `<ul>${missing.map(c => "<li>" + esc(c.slot) + (c.changed ? " · " + esc(c.changed.join(", ")) : "") + "</li>").join("")}</ul>`
     }
     evidence.push(summary)

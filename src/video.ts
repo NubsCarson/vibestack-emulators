@@ -95,12 +95,13 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   }
   function watch(row: Item) {
     const now = playing(s) === row.id
-    const tools = `<div class="video-tools">
-      <span data-elapsed>0:00</span><input type="range" aria-label="Seek" max="15" step="0.01" value="0">
+    const timeline = now ? `<span data-elapsed>0:00</span><input type="range" aria-label="Seek" max="15" step="0.01" value="0">
       <select aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+    ` : ""
+    const tools = `<div class="video-tools">${timeline}
       <button type="button" aria-label="Full screen" data-full>${icon("fullscreen")}<span>Full screen</span></button>
     </div>`
-    const stage = `<div id="player" class="html5-video-player" data-playing="${now}">${now ? "" : poster(row)}${c.media(row)}${now ? tools : ""}</div>`
+    const stage = short ? `<div id="player" class="html5-video-player" data-playing="${now}">${now ? "" : poster(row)}${c.media(row)}${now ? tools : ""}</div>` : ""
     const reactions = c.socialTools(row).replace('<textarea name="text"',short ? '<textarea data-e2e="comment-input" name="text"' : '<textarea id="contenteditable-root" name="text"')
     const byline = `<div class="video-actions">${creator(row)}${subscribe(row)}</div>`
     const title = `<h2>${esc(row.title)}</h2>`
@@ -121,18 +122,28 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           <yt-button-shape id="subscribe-button-shape" class="style-scope ytd-subscribe-button-renderer">${subscribe(row)}</yt-button-shape>
         </ytd-subscribe-button-renderer>
       </div></div>`
+    const label = now ? "Pause" : "Play"
+    const glyph = now ? '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="white" d="M5 3h5v18H5Zm9 0h5v18h-5Z"/></svg>' : graphic("youtube-play")
+    const play = localControl(now ? "pause" : "play",label)
+      .replace('<button type="submit"',`<button type="submit" form="yt-operation" class="ytp-play-button ytp-button" aria-label="${label} (k)" title="${label} (k)"`)
+      .replace(">" + label + "</button>",() => `>${glyph}<span class="only-at">${label}</span></button>`)
+    const media = c.media(row).replace("<form ",'<form hidden id="yt-operation" ')
+      .replace(localControl(now ? "pause" : "play",label),"")
+      .replace("<video ", '<video class="video-stream html5-main-video" tabindex="-1" ')
+    const bar = `<div class="ytp-chrome-bottom"><div class="ytp-chrome-controls">
+      <div class="ytp-left-controls">${play}</div>
+      ${timeline.replace("<span data-elapsed>",'<span class="ytp-time-current" data-elapsed>')}
+      <div class="ytp-right-controls"><div class="ytp-right-controls-right">
+        <button type="button" class="ytp-fullscreen-button ytp-button" aria-label="Full screen (f)" title="Full screen (f)" data-full>${graphic("youtube-full")}<span>Full screen</span></button>
+      </div></div>
+    </div></div>`
+    const player = `<div id="movie_player" class="html5-video-player" tabindex="-1" aria-label="YouTube Video Player" data-playing="${now}">${now ? "" : poster(row)}${media}${bar}</div>`
+    const movie = now ? `<ytw-player-with-controls><ytw-player class="ytwPlayerComponentHost"><div class="ytwPlayerComponentPlayerContainer">${player}</div></ytw-player></ytw-player-with-controls>` : player
     const cinema = `<div id="player" class="style-scope ytd-watch-flexy">
       <div id="player-container-outer" class="style-scope ytd-watch-flexy"><div id="player-container-inner" class="style-scope ytd-watch-flexy">
         <div id="player-container" class="style-scope ytd-watch-flexy" role="complementary">
-          <ytd-player id="ytd-player" class="style-scope ytd-watch-flexy"><div id="container" class="style-scope ytd-player">
-            <ytw-player-with-controls><ytw-player class="ytwPlayerComponentHost"><div class="ytwPlayerComponentPlayerContainer">
-              ${stage.replace('id="player"','id="movie_player" tabindex="-1" aria-label="YouTube Video Player"')
-                .replace("<video ", '<video class="video-stream html5-main-video" tabindex="-1" ')
-                .replace('<button type="submit"',() => `<button type="submit" class="ytp-play-button ytp-button"${now ? ' aria-label="Pause (k)"' : ""} title="${now ? "Pause" : "Play"} (k)"`)
-                .replace('<button type="button" aria-label="Full screen"','<button type="button" class="ytp-fullscreen-button ytp-button" aria-label="Full screen (f)"')
-                .replace("<span data-elapsed>",'<span class="ytp-time-current" data-elapsed>')}
-            </div></ytw-player></ytw-player-with-controls>
-          </div></ytd-player></div></div></div></div>`
+          <ytd-player id="ytd-player" class="style-scope ytd-watch-flexy"><div id="container" class="style-scope ytd-player">${movie}</div></ytd-player>
+        </div></div></div></div>`
     return `<ytd-watch-flexy class="style-scope ytd-page-manager watch-root-element hide-skeleton" role="main">
       <div id="columns" class="style-scope ytd-watch-flexy"><div id="primary" class="style-scope ytd-watch-flexy">
         <div id="primary-inner" class="style-scope ytd-watch-flexy">${cinema}
