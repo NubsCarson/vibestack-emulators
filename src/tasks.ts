@@ -42,6 +42,6 @@ export function taskFor(site: Site, run: string, state: Session) {
   return {
     id:site.id, title:site.title, startPath:site.path + "?run=" + run,
     instruction:mission.task, requiresConfirmation:mission.confirm ?? false,
-    completed:mission.done(state)
+    completed:state.phase === "Active" && mission.done(state)
   }
 }

@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog } from "./catalog.ts"
+import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
 import { directory, page } from "./page.ts"
 import { type Fields, Workspaces, Refusal, snapshot } from "./workspace.ts"
@@ -10,7 +11,7 @@ import { registry, upstream } from "./registry.ts"
 
 const css = readFileSync(new URL("./styles.css", import.meta.url))
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours"])
-async function fields(req: IncomingMessage, html: boolean): Promise<Fields> {
+async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
   if (type !== (html ? "application/x-www-form-urlencoded" : "application/json"))
     throw new Refusal("Wrong content type.", 415)
@@ -19,14 +20,17 @@ async function fields(req: IncomingMessage, html: boolean): Promise<Fields> {
     text += chunk
     if (text.length > 16384) throw new Refusal("Request too large.", 413)
   }
-  let pairs: [string, unknown][]
-  if (html) pairs = [...new URLSearchParams(text)]
-  else {
-    let input: unknown
-    try { input = JSON.parse(text) } catch { throw new Refusal("Invalid JSON.") }
-    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Refusal("Expected a JSON object.")
-    pairs = Object.entries(input)
-  }
+  return text
+}
+function jsonObject(text: string) {
+  let input: unknown
+  try { input = JSON.parse(text) } catch { throw new Refusal("Invalid JSON.") }
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Refusal("Expected a JSON object.")
+  return input as Record<string, unknown>
+}
+async function fields(req: IncomingMessage, html: boolean): Promise<Fields> {
+  const text = await requestText(req, html)
+  const pairs = html ? [...new URLSearchParams(text)] : Object.entries(jsonObject(text))
   const result: Fields = Object.create(null)
   for (const [name, value] of pairs) {
     const key = html && name === "operation" ? "action" : name
@@ -62,7 +66,10 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
           (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
         throw new Refusal("Local requests only.", 403)
       const path = url.pathname
-      const run = url.searchParams.get("run") ?? "default"
+      const scope = req.headers["x-vibestack-namespace"]
+      if (scope !== undefined && (typeof scope !== "string" || (url.searchParams.has("run") && url.searchParams.get("run") !== scope)))
+        throw new Refusal("Ambiguous run.")
+      const run = url.searchParams.get("run") ?? scope ?? "default"
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(run) || url.searchParams.getAll("run").length > 1) throw new Refusal("Invalid run.")
       if (req.method === "GET") {
         if (path === "/health") return send(res, 200, { ok: true, version: 1 })
@@ -71,10 +78,16 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         })
         if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100)), "text/html")
         if (path === "/api/upstream") return send(res, 200, upstream)
+        if (path === "/api/providers") return send(res, 200, {version:1,routes:apiRoutes})
         if (path === "/api/catalog") return send(res, 200, catalog)
         if (path === "/styles.css") return send(res, 200, css, "text/css")
         if (path === "/favicon.ico") return send(res, 204, "")
         if (path === "/") return send(res, 200, directory(run), "text/html")
+      }
+      if (apiRoutes.some(r => path === r.base || path.startsWith(r.base + "/"))) {
+        const body = req.method === "POST" ? jsonObject(await requestText(req,false)) : {}
+        const {status,body:response} = providerRoute(url,req.method ?? "",run,runs,body)
+        return send(res,status,response)
       }
       const match = /^\/(?:sites\/([a-z]+)\/?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
       const html = !!match?.[1]

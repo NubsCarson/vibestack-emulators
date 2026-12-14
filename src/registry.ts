@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { apiRoutes } from "./bridge.ts"
 import { documentPage, esc } from "./page.ts"
 
 type Project = { id: string, repo: string, revision: string }
@@ -36,9 +37,13 @@ export function registry(run: string, query: string) {
   })
   return documentPage("Emulator registry",run,`<main><a href="/?run=${run}">← All websites</a>
     <h1>Emulator registry</h1>
-    <p>These commands run in a vibestack-emulators checkout with its dependencies installed.</p>
+    <h2>Routes shared with a website</h2>
+    <p>Sign in to a website and approve its demo challenge. Send requests to this origin with <code>x-vibestack-namespace: ${run}</code> or the same <code>run</code> query. Each route implements the listed subset on the local fixtures. Refresh the website after a write.</p>
+    <div class="scroll"><table><thead><tr><th>Site</th><th>Base path</th><th>Operations</th></tr></thead>
+    <tbody>${apiRoutes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(m => `<code>${esc(m)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
+    <p><a href="/api/providers">Provider routes JSON</a></p>
     <h2>Local API servers</h2>
-    <p>Each server prints its own loopback URL. Set the matching variable in your app and pass
+    <p>Use an installed vibestack-emulators checkout to run these commands. Each server prints its own loopback URL. Set the matching variable in your app and pass
     <code>x-vibestack-namespace</code> to keep clients separate. Each provider has its own state.
     For the same data as your browser, use <code>/api/{site}/state?run=${run}</code> and the website actions endpoint.</p>
     <div class="scroll"><table><thead><tr><th>Service</th><th>Start</th><th>App variable</th><th>Inspect</th></tr></thead>

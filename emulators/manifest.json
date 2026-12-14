@@ -14,6 +14,7 @@
         "src/cli.ts",
         "src/catalog.ts",
         "src/server.ts",
+        "src/bridge.ts",
         "src/registry.ts",
         "src/page.ts",
         "src/tasks.ts",
@@ -26,7 +27,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c3ee095a71405adf0504d92ab14d43d20ec19518990ab5ea9ae98ec948b1801b"
+      "contractHash": "78e049a6b10165a0bafee3405bfddafc0b58da21af8e1071e7c2c3fe0de3b405"
     },
     {
       "service": "google",

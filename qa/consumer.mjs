@@ -52,9 +52,37 @@ export async function discoverWebsiteTwins({
   return { ok: true, version: 1, origin, run, sites: selected };
 }
 
-export async function websiteCommand({ browse = false, ...options } = {}) {
+export async function practiceTasks(catalog) {
+  const { origin, run, sites } = catalog
+  if (!local.test(origin) || !runId.test(run)) throw new Error("Use a local catalog with a valid run.")
+  const res = await fetch(origin + "/api/tasks?run=" + run, { redirect:"error",signal:AbortSignal.timeout(10_000) })
+  if (!res.ok) throw new Error("Cannot discover practice tasks.")
+  const body = await res.json()
+  if (body.version !== 1 || body.run !== run || !Array.isArray(body.tasks)) throw new Error("Expected the current run's practice tasks.")
+  return sites.map(({ id,url }) => {
+    const task = body.tasks.find(row => row.id === id)
+    if (!task || task.startPath !== "/sites/" + id + "/?run=" + run || origin + task.startPath !== url ||
+        typeof task.instruction !== "string" || !task.instruction.trim() || typeof task.completed !== "boolean" ||
+        typeof task.requiresConfirmation !== "boolean") throw new Error("Unexpected task for " + id)
+    const { instruction,completed,requiresConfirmation } = task
+    const prompt = [
+      "Open " + url + " in the local test browser. Stay on " + origin + ".",
+      "Use the demo account and its simulated second factor. Never enter real credentials.",
+      instruction,
+      requiresConfirmation ? "Ask the user for approval before the final action." : "",
+      "Report the visible result and leave the run intact for verification."
+    ].filter(Boolean).join(" ")
+    return { id,url,instruction,requiresConfirmation,completed,prompt }
+  })
+}
+
+export async function websiteCommand({ browse = false, tasks = false, ...options } = {}) {
   const catalog = await discoverWebsiteTwins(options);
   const lines = catalog.sites.map(({ id, title, url }) => id + " (" + title + ")  " + url);
+  if (tasks) {
+    catalog.tasks = await practiceTasks(catalog)
+    for (const task of catalog.tasks) lines.push((task.completed ? "[done] " : "[open] ") + task.prompt)
+  }
   if (!browse) return { ok: true, data: catalog, lines };
   const { verifyWebsites } = await import("./consumer-browser.mjs");
   const isolated = await discoverWebsiteTwins({ ...options, run: "qa-" + randomUUID() });
@@ -72,10 +100,11 @@ if (import.meta.main) {
         url: { type: "string" },
         run: { type: "string" },
         browse: { type: "boolean" },
+        tasks: { type: "boolean" },
         json: { type: "boolean" },
       },
     });
-    const result = await websiteCommand({ sites: positionals, run: values.run, baseUrl: values.url, browse: values.browse });
+    const result = await websiteCommand({ sites: positionals, run: values.run, baseUrl: values.url, browse: values.browse, tasks: values.tasks });
     process.stdout.write((json ? JSON.stringify(result.data) : result.lines.join("\n")) + "\n");
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

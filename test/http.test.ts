@@ -99,3 +99,73 @@ test("malformed requests, ambiguous scopes and oversized inputs are refused",asy
   expect((await post("google","bad",{action:"search",q:"a".repeat(17000)})).status).toBe(413)
   expect((await read("google","bad")).phase).toBe("guest")
 })
+
+test("provider requests and browser forms operate on the same scoped data",async () => {
+  const run = "bridge"
+  const send = async (path: string, data?: object | "DELETE", expected = 200, ns = run) => {
+    const response = await fetch(server.origin + path,{
+      headers:{"content-type":"application/json","x-vibestack-namespace":ns},
+      method:data === "DELETE" ? "DELETE" : data ? "POST" : "GET",
+      ...(typeof data === "object" ? {body:JSON.stringify(data)} : {})
+    })
+    expect(response.status,path).toBe(expected)
+    return response.status === 204 ? null : response.json()
+  }
+  const html = async (id: string) => (await fetch(server.origin + "/sites/" + id + "/?run=" + run)).text()
+  const { routes } = await send("/api/providers") as {routes:{id:string,base:string}[]}
+  expect(routes).toHaveLength(7)
+  for (const {id,base} of routes) {
+    await send(base,undefined,403)
+    await login(id,run)
+    await send(base,undefined,403,"other")
+    await send(base + "?run=conflict",undefined,400)
+  }
+  expect(await send("/v1/search?type=track&q=moonlit")).toMatchObject({tracks:{total:1,items:[{name:"Moonlit Avenue"}]}})
+  expect(await send("/youtube/v3/search?part=snippet&q=solar")).toMatchObject({items:[{id:{videoId:"solar"}}]})
+  expect(await send("/w/api.php?action=query&list=search&srsearch=astronomy&format=json"))
+    .toMatchObject({query:{search:[{title:"Solar System"}]}})
+  await send("/v1/search?type=unsupported",undefined,405)
+  await send("/2/tweets",{text:""},400)
+  expect(await send("/2/tweets",{text:"Project Luna"},201)).toMatchObject({data:{id:"local-0"}})
+  expect(await html("x")).toContain("Project Luna")
+  expect(await send("/2/tweets/search/recent?query=Luna")).toMatchObject({meta:{result_count:1}})
+  const dns = "/client/v4/zones/lantern/dns_records"
+  const record = {type:"A",name:"app.lantern.test",content:"192.0.2.20"}
+  await send(dns,{...record,content:"127.0.0.1"},400)
+  expect(await send(dns,record)).toMatchObject({result:{...record,id:"dns-0"}})
+  await send(dns,record,409)
+  await post("cloudflare",run,{action:"selectItem",item:"lantern"})
+  expect(await html("cloudflare")).toContain("192.0.2.20")
+  await send("/client/v4/zones/harbor/dns_records/dns-0","DELETE",404)
+  await send(dns + "/dns-0","DELETE")
+  expect(await html("cloudflare")).not.toContain("192.0.2.20")
+  const events = "/calendar/v3/calendars/primary/events"
+  const event = {summary:"Coffee break",location:"Cafe",start:{dateTime:"2026-12-18T08:00:00Z"},end:{dateTime:"2026-12-18T09:00:00Z"}}
+  await send(events,{...event,end:event.start},400)
+  expect(await send(events,event)).toMatchObject({id:"local-0",summary:event.summary})
+  await send(events,event,409)
+  expect(await html("gcal")).toContain(event.summary)
+  expect(await send(events + "?q=coffee")).toMatchObject({items:[{summary:event.summary}]})
+  await send(events + "/local-0","DELETE",204)
+  expect(await html("gcal")).not.toContain(event.summary)
+  const inbox = "/gmail/v1/users/me/messages"
+  const raw = (address:string) => Buffer.from("To: " + address + "\r\nSubject: Demo\r\n\r\nHello Maya").toString("base64url")
+  expect(await send(inbox + "?labelIds=INBOX&q=night")).toMatchObject({messages:[{id:"m1"}]})
+  await send(inbox + "/send",{raw:raw("unsupported@example.invalid")},400)
+  const payload = {raw:raw("maya.chen@example.test")}
+  await send(inbox + "/send",{...payload,threadId:"m1"},409)
+  expect(await send(inbox + "/send",payload)).toMatchObject({id:"sent-0",labelIds:["SENT"]})
+  expect(await html("gmail")).toContain("Hello Maya")
+  expect(await send(inbox + "/sent-0")).toMatchObject({snippet:"Hello Maya"})
+  await post("gmail",run,{action:"readMessage",item:"m1"})
+  await send(inbox + "/send",{...payload,threadId:"m1"})
+  expect(await html("gmail")).toContain("Hello Maya")
+  await post("gmail",run,{action:"signOut"})
+  expect((await read("gmail",run)).history).toEqual([])
+  await send(inbox,undefined,403)
+  await login("gmail",run)
+  expect(await send(inbox + "?labelIds=SENT")).toMatchObject({resultSizeEstimate:2})
+  await post("gmail",run,{},"reset")
+  await login("gmail",run)
+  expect(await send(inbox + "?labelIds=SENT")).toMatchObject({resultSizeEstimate:0})
+},60000)

@@ -124,7 +124,7 @@ function interaction(site: Site, s: Session, f: Fields): Event {
     return event(String(booking))
   }
   if (kind === "deleteRecord") {
-    choice(f.item, dnsRecords(s, s.selected).map(r => r.id))
+    choice(f.item, dnsRecords(s, f.zone ?? s.selected).map(r => r.id))
     return event(f.item)
   }
   const row = byId(records(site, s), f.item)
@@ -208,7 +208,7 @@ export class Workspaces {
 }
 
 export function snapshot(site: Site, run: string, w: Workspace) {
-  const s = w.state
+  const s = w.state.phase === "Active" ? w.state : { ...w.state, history:[] }
   return { site: site.id, run, version: w.version, ...s, phase: s.phase.toLowerCase(),
     results: s.phase === "Active" ? results(site, s) : [],
     messages: s.phase === "Active" ? site.messages : [],
