@@ -26,6 +26,20 @@ type Capture = {site:string,url:string,at:string,browser:string,viewport:number[
 type SourcePaths = {sha256:string,records:ControlPath[],observed:number[][]}
 const paths = evidence<Record<string,SourcePaths>>("control-paths")
 
+type TouchSample = {
+  site:string, key:string, view:string,
+  capture:{url:string,at:string,browser:string,screen:{width:number,height:number}},
+  controls:{
+    node:number,selector:string,localName?:string,localTag?:string,caption?:string,
+    observed:{tag:string,name:string,parents:string[],box:number[],attrs:Record<string,string>}
+  }[]
+}
+const touch = evidence<{cases:TouchSample[]}>("touch").cases
+const products: Record<string,string> = {gmail:"products/gmail/",gcal:"products/calendar/",cloudflare:"about/"}
+const productPath = (site: Site) => products[site.id] ? site.path + products[site.id] : undefined
+const productLink = (title: string,path: string | undefined,run: string) =>
+  path ? iconLink(path+"?run="+run,"Open local "+title+" overview","home") : ""
+
 function publicData(site: Site) {
   const publicPage = surfaces.find(ref => ref.id === site.id)!
   const visit = observations.find(ref => ref.id === site.id)!
@@ -34,6 +48,7 @@ function publicData(site: Site) {
     .map(([key,data]) => ({key,...data,...paths[key]}))
   return {
     id:site.id,title:site.title,publicPage,visit,controls,fieldOverride:profiles.fields[site.id],captures,
+    touch:touch.filter(sample => sample.site === site.id),overviewPath:productPath(site),
     localPath:site.path,wholePageParity:"unverified"
   }
 }
@@ -76,6 +91,24 @@ function showControl(control: PublicControl, captures: ReturnType<typeof publicD
     <p><code>${esc(control.selector)}</code></p>${adapted(control)}${observed}</details>`
 }
 
+function phoneSamples(sample: TouchSample) {
+  const {key,controls,capture:{url,at,browser,screen}} = sample
+  const rows = controls.map(({node,observed,selector,localName,localTag,caption}) => {
+    const [x,y,w,h] = observed.box
+    const label = caption || observed.name || localName || observed.tag
+    const path = [...observed.parents].reverse().concat(observed.tag).join(" › ")
+    const local = localTag || localName !== undefined ? `<p class="meta adapted">${glyph("alert","Local tag or name differs")}<code>${esc(localTag ?? observed.tag)} ${esc(localName ?? observed.name)}</code></p>` : ""
+    return `<details class="selector"><summary>${esc(label)}</summary>
+      <p class="meta">${figure("list","Node",node)}${figure("grid","Size in px",w+" × "+h)}${figure("target","Left and top in px",x+", "+y)}</p>
+      <p class="dom-path">${esc(path)}</p>${code(JSON.stringify(observed.attrs,null,2))}
+      <p class="meta">${glyph("code","Local selector")}<code>${esc(selector)}</code></p>${local}</details>`
+  })
+  return `<details class="selector touch-sample" id="touch-${esc(key)}">
+    <summary>${icon("phone")}${screen.width} × ${screen.height} · ${esc(key)} · ${controls.length} measurements</summary>
+    <p class="meta"><code>${esc(url)}</code>${figure("clock","Captured",at.slice(0,10))}${figure("eye","Browser",browser)}</p>
+    ${rows.join("")}</details>`
+}
+
 const stageIcons: Record<string,IconName> = { home:"home", search:"search", results:"list", item:"bookmark", profile:"user", play:"play" }
 
 // spec/index.md, "Story: Find and select"
@@ -84,6 +117,7 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
   const filterParam = filter ? "?site=" + encodeURIComponent(filter) : ""
   const records = data.sites.flatMap(site => site.controls)
   const samples = data.sites.flatMap(site => site.captures)
+  const phones = data.sites.flatMap(site => site.touch.flatMap(sample => sample.controls))
   const buttons = [{id:"",title:"All sites"},...sites].map(site =>
     `<a href="/references?run=${run}${site.id ? "&amp;site=" + site.id : ""}"${site.id === (filter ?? "") ? ' aria-current="page"' : ""}>${site.id ? directoryMark(site.id) : icon("grid")}${esc(site.title)}</a>`).join("")
   const list = data.sites.map(page => {
@@ -97,15 +131,15 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
     const stages = [...new Set(controls.map(control => control.stage))]
     const groups = stages.map((stage,index) => (stages.length > 1 ? heading(stageIcons[stage] ?? "list",stage[0].toUpperCase() + stage.slice(1),[],3) : "") +
       (index ? "" : field) + controls.filter(control => control.stage === stage).map(control => showControl(control,captures)).join(""))
-    return `<section id="${id}" class="panel"><div class="section-head"><h2>${directoryMark(id)}${esc(page.title)}</h2>${notes}${iconLink(page.localPath + "?run=" + run,"Open simulation","external")}</div>
+    return `<section id="${id}" class="panel"><div class="section-head"><h2>${directoryMark(id)}${esc(page.title)}</h2>${notes}${productLink(page.title,page.overviewPath,run)}${iconLink(page.localPath + "?run=" + run,"Open simulation","external")}</div>
       ${visited(page.publicPage.publicPage ?? page.publicPage.url,page.publicPage.scope,visit)}
-      ${groups.join("") || field}</section>`
+      ${page.touch.map(phoneSamples).join("")}${groups.join("") || field}</section>`
   }).join("")
   const tools: Tool[] = [["/api/references" + filterParam,"Reference data as JSON","braces"],["/guide?run=" + run + "#qa","Verification guide","check"]]
   return developerPage("Public references",run,"references",tools,`
     <nav class="filter" aria-label="Filter websites">${buttons}</nav>
     ${stats([["globe","Sites",data.sites.length],["image","Archived pages",samples.length],
-      ["code","Archived selectors",records.filter(c => c.capture).length],["alert","Adapted selectors",records.filter(c => c.adapter).length]])}
+      ["phone","Touch measurements",phones.length],["code","Archived selectors",records.filter(c => c.capture).length],["alert","Adapted selectors",records.filter(c => c.adapter).length]])}
     ${list || empty()}`)
 }
 
@@ -155,7 +189,7 @@ export function guide(run: string, origin: string, sites: Site[], current: (id: 
     return `<details id="${site.id}"><summary>${directoryMark(site.id)}<strong>${esc(site.title)}</strong>
       <span class="meter"${tip(n + " actions")}><svg viewBox="0 0 ${most} 1" preserveAspectRatio="none" aria-hidden="true"><rect width="${n}" height="1"/></svg><b>${n}</b></span>
       ${glyph(task.completed ? "check" : "target",task.completed ? "Completed" : "Open",task.completed ? "done" : "")}${site.readOnly ? glyph("eye","Read-only") : ""}</summary>
-      <p class="meta">${iconLink(task.startPath,"Open " + site.title,"external")}${iconLink(site.apiPath + "/state?run=" + run,"Inspect state","braces")}
+      <p class="meta">${iconLink(task.startPath,"Open " + site.title,"external")}${productLink(site.title,productPath(site),run)}${iconLink(site.apiPath + "/state?run=" + run,"Inspect state","braces")}
         <span>${esc(task.instruction)}</span>${task.requiresConfirmation ? glyph("lock","Ask for confirmation before committing the action.") : ""}</p>
       <p class="meta">${glyph("search","Search field")}<code title="Accessible name">${esc(site.search.label)}</code><code title="HTML name">${esc(site.search.field)}</code></p>
       <div class="verbs">${site.actions.map(a => `<code>${esc(a)}</code>`).join("")}</div>

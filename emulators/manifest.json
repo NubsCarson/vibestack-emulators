@@ -110,6 +110,7 @@
         "research/public-surfaces.json",
         "research/profiles.json",
         "research/control-paths.json",
+        "research/touch.json",
         "research/classified-directory.json",
         "research/classified-mobile.json",
         "src/page.ts",
@@ -235,7 +236,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "78253463a694dd3b1539c04e28a6af123f5b050cf8f7423739b20db17f76b944"
+      "contractHash": "2f85a89a5626006418d312ba9281c2c5ea3178f48e812ecbd228f0e20a17ae19"
     },
     {
       "service": "google",

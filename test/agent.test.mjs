@@ -283,6 +283,24 @@ test("agent handoffs include named prompts and enforce read-only research in bot
         "VIBESTACK_TWINS_PRACTICE=read-only npm run --silent twins -- gmail --run app-demo --browse --json",
       ]);
       expect(await page.$eval("#practice", panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+      for (const [id,title,route] of [["gmail","Gmail","products/gmail/"],["gcal","Google Calendar","products/calendar/"],["cloudflare","Cloudflare","about/"]]) {
+        const link = `::-p-aria([role="link"][name="Open local ${title} overview"])`;
+        const url = server.origin + "/sites/" + id + "/" + route + "?run=training";
+        await page.click("#" + id + " > summary");
+        expect(await page.$eval(link,e => e.href)).toBe(url);
+        await Promise.all([page.waitForNavigation(),page.click("#" + id + ' a[aria-label="Inspect public controls"]')]);
+        expect(page.url()).toBe(server.origin + "/references?run=training&site=" + id);
+        await page.click("#touch-" + id + " > summary");
+        await page.click("#touch-" + id + " details > summary");
+        const measured = "#touch-" + id + " details[open]";
+        expect(await page.$eval(measured+" .dom-path",e => e.textContent)).toMatch(/^html › /);
+        expect(await page.$eval(measured+" p:last-of-type code",e => e.textContent.length)).toBeGreaterThan(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+        await Promise.all([page.waitForNavigation(),page.click(link)]);
+        expect(page.url()).toBe(url);
+        expect(await page.$eval(".bar strong",e => e.innerText)).toBe("Local simulation");
+        await page.goto(server.origin + "/guide?run=training#websites");
+      }
       await page.goto(server.origin + "/?run=training");
       const guide = await (await fetch(server.origin + "/guide")).text();
       expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=read-only");
