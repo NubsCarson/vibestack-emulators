@@ -20,3 +20,5 @@ export const textBase64url = (text: string) => Buffer.from(text).toString("base6
 export const decodeComponent = (value: string) => decodeURIComponent(value);
 /** @throws {never} */
 export const compareUtf8 = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+/** @throws {never} */
+export const codePoint = (point: number) => String.fromCodePoint(point);

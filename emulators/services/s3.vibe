@@ -4,7 +4,7 @@ import { createFixtureServer } from "../data/fixture-server.vibe";
 import { awsSecret } from "../data/markers.vibe";
 import { isLoopbackHost, sha256, verifySigV4, type SigV4Grant } from "./infra.vibe";
 import { hmacHex } from "./infra.host.ts";
-import { base64urlText, bytesOf, compareUtf8, concatBytes, crc32Base64, decodeComponent, digestBase64, md5, randomText, textBase64url } from "./s3.host.ts";
+import { base64urlText, bytesOf, codePoint, compareUtf8, concatBytes, crc32Base64, decodeComponent, digestBase64, md5, randomText, textBase64url } from "./s3.host.ts";
 
 type Stored = { body: Buffer; etag: string; lastModified: Date; headers: Record<string, string>; parts?: number };
 type Upload = { bucket: string; key: string; initiated: Date; headers: Record<string, string>; parts: Map<number, { etag: string; body: Buffer }> };
@@ -17,6 +17,7 @@ export interface S3EmulatorState {
 
 const NS = "http://s3.amazonaws.com/doc/2006-03-01/";
 const MIN_PART = 5 * 1024 * 1024;
+const MAX_DELETE_BYTES = 2 * 1024 * 1024;
 const OWNER = { id: sha256("s3:owner"), name: "example-owner" };
 const kept = /^(?:content-type|content-encoding|content-disposition|content-language|cache-control|expires|x-amz-meta-[\w.-]+|x-amz-checksum-(?:crc32|crc32c|sha1|sha256)|x-amz-storage-class|x-amz-website-redirect-location)$/;
 const messages: Readonly<Record<string, [number, string]>> = {
@@ -44,6 +45,7 @@ const messages: Readonly<Record<string, [number, string]>> = {
   PreconditionFailed: [412, "At least one of the pre-conditions you specified did not hold"],
   RequestTimeTooSkewed: [403, "The difference between the request time and the current time is too large."],
   SignatureDoesNotMatch: [403, "The request signature we calculated does not match the signature you provided. Check your key and signing method."],
+  UserKeyMustBeSpecified: [400, "The bucket POST must contain the specified field name. If it is specified, please check the order of the fields."],
   XAmzContentSHA256Mismatch: [400, "The provided 'x-amz-content-sha256' header does not match what was computed."],
 };
 
@@ -55,6 +57,31 @@ const tag = (name: string, value: string | number | boolean | undefined) => (val
 const xml = (root: string, inner: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<${root} xmlns="${NS}">${inner}</${root}>`;
 const validBucket = (name: string) => /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name) && !/\.\.|^\d+\.\d+\.\d+\.\d+$/.test(name);
 const decode = (value: string) => sync(() => decodeComponent(value));
+const entities: Readonly<Record<string, string>> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+effect function unesc(value: string): string!S3Error {
+  const pattern = /&(lt|gt|amp|quot|apos|#\d{1,7}|#x[0-9a-f]{1,6});/gi;
+  let out = "";
+  let at = 0;
+  for (const match of value.matchAll(pattern)) {
+    const name = match[1] ?? "";
+    const point = name[0] === "#" ? Number(/^#x/i.test(name) ? "0x" + name.slice(2) : name.slice(1)) : undefined;
+    if (point !== undefined && point > 0x10ffff) throw s3Error("MalformedXML");
+    out += value.slice(at, match.index) + (point === undefined ? entities[name] ?? `&${name};` : codePoint(point));
+    at = match.index + match[0].length;
+  }
+  return out + value.slice(at);
+}
+effect function elements(text: string, name: string, max: number): string[]!S3Error {
+  const [open, close] = [`<${name}>`, `</${name}>`];
+  const found: string[] = [];
+  for (let at = text.indexOf(open); at !== -1; at = text.indexOf(open, at)) {
+    const end = text.indexOf(close, at + open.length);
+    if (end === -1 || found.length === max) throw s3Error("MalformedXML");
+    found.push(text.slice(at + open.length, end));
+    at = end + close.length;
+  }
+  return found;
+}
 const unquote = (etag: string) => etag.replace(/^"|"$/g, "").replace(/^&quot;|&quot;$/g, "");
 
 function reply(res: ServerResponse, status: number, headers: Record<string, string>, body?: Buffer | string, head = false) {
@@ -159,6 +186,28 @@ effect function list(req: ParsedRequest, name: string, bucket: Bucket, v2: boole
   return xml("ListBucketResult", head + paging + contents.join(""));
 }
 
+effect function deleteObjects(body: Buffer, bucket: Bucket, headers: Record<string, string>): string!S3Error {
+  if (!Object.keys(headers).some((name) => name === "content-md5" || /^x-amz-checksum-(?:crc32|crc32c|crc64nvme|sha1|sha256)$/.test(name))) {
+    throw s3Error("InvalidRequest", {}, "Missing required header for this request: Content-MD5 OR x-amz-checksum-*");
+  }
+  if (body.length > MAX_DELETE_BYTES) throw s3Error("MalformedXML");
+  const text = body.toString("utf8");
+  const objects = (try elements(text, "Object", 1000)).map((inner) => ({
+    key: /<Key>([^<]*)<\/Key>/.exec(inner)?.[1], version: /<VersionId>([^<]*)<\/VersionId>/.exec(inner)?.[1],
+  }));
+  if (!/<Delete[\s>]/.test(text) || objects.length === 0 || objects.some((o) => o.key === undefined)) throw s3Error("MalformedXML");
+  if (objects.some((o) => o.key === "")) throw s3Error("UserKeyMustBeSpecified");
+  const quiet = /<Quiet>\s*true\s*<\/Quiet>/.test(text);
+  const decoded: { name: string; id: string | undefined }[] = [];
+  for (const { key = "", version } of objects) decoded.push({ name: try unesc(key), id: version === undefined ? undefined : try unesc(version) });
+  const results = decoded.map(({ name, id }) => {
+    if (id !== undefined && id !== "null") return `<Error>${tag("Key", name)}${tag("VersionId", id)}${tag("Code", "NoSuchVersion")}${tag("Message", "The specified version does not exist.")}</Error>`;
+    bucket.objects.delete(name);
+    return quiet ? "" : `<Deleted>${tag("Key", name)}${tag("VersionId", id)}</Deleted>`;
+  });
+  return xml("DeleteResult", results.join(""));
+}
+
 effect function range(header: string | undefined, size: number): ([number, number] | undefined)!S3Error {
   if (!header) return undefined;
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
@@ -246,6 +295,7 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
             state.buckets.delete(bucketName);
             return reply(res, 204, {});
           }
+          if (req.method === "POST" && q.has("delete")) return reply(res, 200, {}, try deleteObjects(body, bucket, { ...req.headers, ...trailers }));
           if (req.method !== "GET") throw s3Error(req.method === "POST" ? "NotImplemented" : "MethodNotAllowed");
           if (q.has("location")) return reply(res, 200, {}, xml("LocationConstraint", esc(bucket.region === "us-east-1" ? "" : bucket.region)));
           if (q.has("uploads") || q.has("versions") || q.has("cors") || q.has("policy")) throw s3Error("NotImplemented");
@@ -272,8 +322,8 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
         }
         if (req.method === "POST" && upload && uploadId !== null) {
           const text = body.toString("utf8");
-          const parts = [...text.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map((m) => ({
-            number: Number(/<PartNumber>\s*(\d+)\s*<\/PartNumber>/.exec(m[1] ?? "")?.[1]), etag: unquote(/<ETag>([^<]*)<\/ETag>/.exec(m[1] ?? "")?.[1]?.trim() ?? ""),
+          const parts = (try elements(text, "Part", 10000)).map((inner) => ({
+            number: Number(/<PartNumber>\s*(\d+)\s*<\/PartNumber>/.exec(inner)?.[1]), etag: unquote(/<ETag>([^<]*)<\/ETag>/.exec(inner)?.[1]?.trim() ?? ""),
           }));
           if (!/<CompleteMultipartUpload[\s>]/.test(text) || parts.length === 0 || parts.some((p) => !Number.isInteger(p.number))) throw s3Error("MalformedXML");
           if (parts.some((p, i) => i > 0 && p.number <= (parts[i - 1]?.number ?? 0))) throw s3Error("InvalidPartOrder");
