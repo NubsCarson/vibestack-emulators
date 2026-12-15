@@ -45,7 +45,7 @@ const views = `<div class="tzd7ee">
   <span class="widget-tool"><button type="button" class="${small} hEdKs" aria-label="Print my calendar (shows preview in new window)">${symbol("print")}</button></span>
   <nav class="mgdU0e" aria-label="View navigation">
     <div class="tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd QFmm9e"><div><div class="VfPpkd-dgl2Hf-ppHlrf-sM5MNb">
-      <button type="button" class="AeBiU-LgbsSe AeBiU-LgbsSe-OWXEXe-Bz112c-UbuQg ${pill} iaI6xb" aria-expanded="false" aria-controls="calendar-views" popovertarget="calendar-views">
+      <button type="button" class="AeBiU-LgbsSe AeBiU-LgbsSe-OWXEXe-Bz112c-UbuQg ${pill} iaI6xb" aria-haspopup="menu" aria-expanded="false" aria-controls="calendar-views" popovertarget="calendar-views">
         <span class="XjoK4b AeBiU-UHGRz"></span><span class="UTNHae"></span><span class="AeBiU-RLmnJb"></span>
         <span class="AeBiU-kBDsod-Rtc0Jf AeBiU-kBDsod-Rtc0Jf-OWXEXe-M1Soyc"></span>
         <span class="AeBiU-vQzf8d">Month</span>

@@ -1018,6 +1018,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       // spec/index.md, "Story: Find and select"
       const widget = "#calendar-widget"
       const named = (role:string,name:string) => `${widget} ::-p-aria([role="${role}"][name="${name}"])`
+      const viewNav = "html > body#yDmH0d > c-wiz#calendar-widget > div.ymR7fe > header.XO0AXd > div.oQzrCd > div.tzd7ee > nav.mgdU0e"
+      const trigger = 'button[aria-controls="calendar-views"][popovertarget="calendar-views"][aria-haspopup="menu"]'
+      const compactView = viewNav + ' > div[class="tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd IqKifb"] > div > ' + trigger + '[class="pYTkkf-Bz112c-LgbsSe YBE2yf"]'
+      const pillView = viewNav + " > div.tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd.QFmm9e > div > div.VfPpkd-dgl2Hf-ppHlrf-sM5MNb > " + trigger +
+        '[class="AeBiU-LgbsSe AeBiU-LgbsSe-OWXEXe-Bz112c-UbuQg AeBiU-LgbsSe-OWXEXe-dgl2Hf AeBiU-kSE8rc-FoKg4d-sLO9V-YoZ4jf iaI6xb"]:not([aria-label])'
+      const monthButton = named("button","Month")
       const unobstructed = (selector:string) => page.$$eval(selector,nodes => nodes.filter(el => el.checkVisibility()).map(el => {
         el.scrollIntoView({block:"nearest",inline:"nearest"})
         const {x,y,width,height} = el.getBoundingClientRect()
@@ -1038,10 +1044,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.click('::-p-aria([role="link"][name="Expand calendar"])')
           await page.waitForSelector(widget + ":target")
           expect(await page.$("#results:not([hidden])")).toBeTruthy()
+          await page.waitForSelector(compactView + '[aria-label="Schedule"][aria-expanded=false]',{visible:true})
           await page.click(named("button","Schedule"))
           await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Month"])')
           await page.waitForSelector(widget + " .Kr9IMe:not([hidden])",{visible:true})
           expect(await page.$("#results[hidden]")).toBeTruthy()
+          expect(await page.$eval(monthButton,(el,path) => el.matches(path),compactView + '[aria-label="Month"][aria-expanded=false]')).toBe(true)
+          expect(await mobileWorkspaceTarget(page,monthButton)).toEqual({
+            x:width-35,y:6,width:30,height:30,fontFamily:"Arial",font:["13.3333px","400","normal"],hit:true
+          })
+          await page.focus(monthButton)
+          await page.keyboard.press("Enter")
+          await page.waitForSelector('#calendar-views[role=menu]:popover-open > [role=menuitem][data-display="month"]:focus')
+          expect(await page.$(compactView + '[aria-label="Month"][aria-expanded=true]')).toBeTruthy()
+          await page.keyboard.press("ArrowDown")
+          expect(await page.$eval(named("menuitem","Schedule"),el => el === document.activeElement)).toBe(true)
+          await page.keyboard.press("Escape")
+          await page.waitForSelector(compactView + "[aria-expanded=false]:focus")
+          expect(await page.$("#calendar-views:popover-open")).toBeNull()
           expect(await summary()).toBe(announcement)
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
           const layout = await page.evaluate(() => {
@@ -1071,6 +1091,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.focus(widget + ' [data-date="2026-12-14"]')
           await page.keyboard.press("PageDown")
           expect([await summary(),await day()]).toEqual(["January 2027, 0 events",["2027-01-14","0"]])
+          if (width === 390) {
+            for (const size of [768,970,1152,1440,width]) {
+              await page.setViewport({width:size,height:size === 1440 ? 900 : 844})
+              const path = size === width ? compactView + '[aria-label="Month"]' : pillView
+              await page.waitForSelector(path + "[aria-expanded=false]",{visible:true})
+              expect(await page.$eval(monthButton,(el,selector) => el.matches(selector),path)).toBe(true)
+              expect(await page.$$eval(widget + ' [aria-controls="calendar-views"]',nodes => nodes.length)).toBe(1)
+              expect(await page.$eval(named("grid","January 2027"),grid => [
+                grid.querySelectorAll('[role=gridcell]').length,grid.querySelector('[role=gridcell][tabindex="0"]') === document.activeElement
+              ])).toEqual([42,true])
+              expect(await day()).toEqual(["2027-01-14","0"])
+            }
+          }
           await page.keyboard.press("PageUp")
           expect([await summary(),await day()]).toEqual([announcement,["2026-12-14","0"]])
           await page.click(named("button","Dec 2026"))
@@ -1110,8 +1143,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.click(named("button","Month"))
           await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Schedule"])')
           expect(await page.$("#results:not([hidden])")).toBeTruthy()
+          expect(await page.$(compactView + '[aria-label="Schedule"][aria-expanded=false]')).toBeTruthy()
           await page.click(named("link","Back to calendar"))
           await page.waitForSelector(".productivity .mast",{visible:true})
+          await page.waitForSelector(pillView + "[aria-expanded=false]",{visible:true})
+          expect(await page.$eval(named("button","Schedule"),(el,path) => el.matches(path),pillView)).toBe(true)
           expect(page.url()).toBe(root + "#mainContent")
           expect(await state()).toEqual(unchanged)
         }
