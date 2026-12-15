@@ -298,6 +298,7 @@
 .instacart .e-wt46x3 { display:flex; gap:4px; flex-wrap:wrap; }
 .instacart .e-1hp88p1 { padding:0 2px; background:#f6f7f8; }
 .instacart .e-hvcrjm { display:block; margin:19px auto 32px; border-radius:20px; min-height:40px; min-width:107.5625px; font-size:15px; padding:0 20px; }
+.instacart .ic-nearby-store { display:none; }
 .instacart .ic-shop { margin:36px auto; border-top:1px solid #e8e9eb; }
 .instacart #react-root > footer { width:min(1152px,92%); margin:0 auto 48px; }
 .instacart .e-jh1ewx { margin:0 0 12px; font-size:18px; line-height:24px; }
@@ -349,37 +350,51 @@
   .instacart .e-i67yg1 { display:flex; flex-direction:column; }
   .instacart .e-i67yg1 > .e-1wgg2mm { order:1; }
   .instacart .e-i67yg1 > .ic-shop { order:2; width:100%; min-width:0; }
-  .instacart :is(.e-1jb18bj,.e-1wgg2mm,.e-1bxjgk2) { width:calc(100% - 32px); }
+  .instacart :is(.e-1jb18bj,.e-1bxjgk2) { width:calc(100% - 32px); }
   .instacart .e-1bacjr1 { padding:15px 0 16px; }
   .instacart .e-ycb71i { display:none; }
   .instacart .e-151f91z { width:100%; }
-  .instacart .e-gbgzrx { max-width:304px; margin:0 auto; font-size:24px; line-height:28px; font-weight:600; letter-spacing:0; }
-  .instacart .e-gioimx { height:56px; margin:28px 0 20px; font-size:16px; }
-  .instacart .e-1wbpkny { min-height:32px; }
-  .instacart .e-1auaskw { display:inline-block; max-width:250px; }
+  .instacart .e-gbgzrx { max-width:304px; margin:0 auto; font-family:inherit; font-size:24px; line-height:28px; font-weight:600; letter-spacing:0; }
+  .instacart .e-gioimx { display:block; height:56px; margin:28px 0 20px; font-size:16px; }
+  .instacart .e-1wbpkny { min-height:33px; }
+  .instacart .e-1auaskw { display:block; max-width:250px; margin:auto; }
   .instacart .e-1bxjgk2 { margin-top:8px; }
-  .instacart .e-1l4zrf6 { font-size:18px; line-height:22px; font-weight:600; letter-spacing:0; }
-  .instacart .e-1fazlne { min-width:0; line-height:22px; }
-  .instacart #react-root .e-ulr121 { margin-inline:-16px; padding:20px 20px 12px; scroll-padding-inline:20px; overscroll-behavior-x:contain; }
-  .instacart #react-root .e-ulr121 button { min-width:58px; height:32px; padding:0 16px; border-radius:999px; font-size:12px; line-height:18px; font-weight:600; }
+  .instacart .e-1l4zrf6 { display:flex; align-items:center; gap:10px; font-family:inherit; font-size:18px; line-height:22px; font-weight:600; letter-spacing:0; }
+  .instacart .e-1fazlne { display:flex; align-items:center; min-width:42.46875px; height:18px; line-height:22px; }
+  .instacart #react-root .e-ulr121 { margin-inline:-16px; padding:20px; scroll-padding-inline:20px; overscroll-behavior-x:contain; }
+  .instacart #react-root .e-ulr121 button { display:flex; align-items:center; justify-content:center; min-width:58px; height:32px; padding:0 16px; border:0; border-radius:999px; font-family:inherit; font-size:12px; line-height:18px; font-weight:600; color:#242529; }
+  .instacart #react-root .e-ulr121 button[aria-current] { color:white; background:#242529; }
+  .instacart #react-root .e-ulr121 [data-testid=list-filter-button-fastest] { min-width:77.9375px; }
+  .instacart #react-root .e-ulr121 [data-testid=list-filter-button-offers] { min-width:71.5625px; }
+  .instacart #react-root .e-ulr121 [data-testid=list-filter-button-lowPrices] { min-width:98.875px; }
   .instacart .e-1r0n9rd { margin:0 0 8px; }
   .instacart .e-ru2u89 { min-height:0; margin:0 1px; padding:12px 11px; gap:12px; font-size:13px; line-height:18px; }
   .instacart .e-1lpw447 .e-79elbk > div { width:56px; height:42px; }
   .instacart .e-1lpw447 .e-5qdmem { width:42px; height:42px; }
   .instacart .e-1legwu9 { font-size:16px; line-height:20px; }
   .instacart .e-wt46x3 { margin-top:2px; font-size:12px; line-height:16px; }
-  .instacart .e-hvcrjm { margin:12px auto 8px; }
-  .instacart .e-1wgg2mm { margin-top:24px; }
-  .instacart .e-13bt4e1 h2 { font-size:18px; line-height:22px; min-width:0; }
+  .instacart .e-nrnnfn { display:flex; flex-direction:column; }
+  .instacart .e-hvcrjm { margin:24px auto 8px; min-width:109.125px; background:#e8e9eb; color:#242529; font-family:inherit; font-size:16px; font-weight:400; }
+  .instacart .e-hvcrjm[aria-expanded=false]:not([hidden]) ~ .ic-nearby-store { display:flex; justify-content:space-between; margin:0 -16px 0 14px; color:inherit; text-decoration:none; }
+  .instacart .ic-nearby-store h2 { margin:10px 0 4px; font-size:18px; font-weight:600; line-height:22px; letter-spacing:0; }
+  .instacart .ic-nearby-store:hover h2 { text-decoration:underline; }
+  .instacart .ic-nearby-store span { color:#108910; font-size:13px; font-weight:600; }
+  .instacart .ic-nearby-store img { width:100px; height:100px; object-fit:cover; border-radius:8px; flex:none; }
+  .instacart .e-1wgg2mm { width:100%; margin-top:0; }
+  .instacart .e-idhp7a { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+  .instacart .e-13bt4e1 { grid-area:2/2; margin-right:16px; }
+  .instacart .e-13bt4e1 h2 { display:none; }
   .instacart .e-13bt4e1 button { width:32px; height:32px; }
-  .instacart #react-root .e-1h5i4fc { margin-inline:-16px; gap:0; padding-top:12px; }
+  .instacart .e-a7w2kj { grid-area:1/1/2/-1; min-width:0; }
+  .instacart #react-root .e-1h5i4fc { gap:0; padding-top:6px; }
   .instacart .e-1h5i4fc > li { width:calc((100% - 8px) / 4); }
-  .instacart .e-32zw88 { width:auto; }
-  .instacart .e-3k432h { width:64px; height:auto; min-height:107px; font-size:13px; line-height:16px; overflow-wrap:anywhere; }
+  .instacart .e-32zw88 { width:min(96px,25vw); }
+  .instacart .e-3k432h { width:64px; height:auto; min-height:107px; font-size:16px; line-height:normal; }
+  .instacart .e-3k432h .e-lgj0h8 > div { width:min(88px,25vw - 6px); font-size:12px; line-height:16px; }
   .instacart #react-root .e-1rfmvwy { width:64px; height:48px; }
   .instacart .e-1lsyqb { width:48px; height:48px; object-fit:contain; }
   .instacart .e-1hls9th { margin-top:6px; }
-  .instacart .e-1sqa0j8 { text-align:left; margin-top:8px; font-size:12px; }
+  .instacart .e-1sqa0j8 { text-align:left; margin:0 0 0 16px; font-size:12px; }
 }
 
 .ic-market .ic-filters { display:flex; flex-wrap:wrap; gap:8px; margin:20px auto 0; }

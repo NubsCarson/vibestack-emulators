@@ -1251,6 +1251,34 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval("#ic-retailers",nearby => nearby.getBoundingClientRect().top < document.querySelector(".e-idhp7a")!.getBoundingClientRect().top)).toBe(true)
       const chips = 'section[aria-label="Retailer filters"] ul'
       expect(await page.$eval(chips,list => [list.scrollWidth > list.clientWidth,list.scrollLeft])).toEqual([true,0])
+      const box = (selector:string) => page.$eval(selector,node => {
+        const {x,y,width,height} = node.getBoundingClientRect()
+        return [x,y + scrollY,width,height].map(Math.round)
+      })
+      const showAll = '#ic-retailers ::-p-aria([role="button"][name="Show all"])'
+      expect(await box(".bar")).toEqual([0,0,390,40])
+      expect(await box('#ic-retailers ::-p-aria([role="button"][name="NYC"])')).toEqual([129,338,42,18])
+      expect(await page.$eval(chips + " button[aria-current=true]",button=>button.textContent)).toBe("All")
+      for (const [label,x,width] of [["All",20,58],["EBT",86,58],["Fastest",152,78],["Offers",238,72],["Low prices",318,99]] as const)
+        expect(await box(chips + ` ::-p-aria([role="button"][name="${label}"])`)).toEqual([x,378,width,32])
+      expect(await visibleStores()).toEqual([])
+      expect(await box(showAll)).toEqual([140,454,109,40])
+      const cards = '[aria-label="Retailer list carousel"] a[data-action=search][data-quint=search]'
+      for (const [label,x] of [["Costco By 12:45pm",16],["Food Bazaar No markups",112],["Target By 9:30am",207],["Brooklyn Fare No markups",303]] as const) {
+        const card = cards + `[aria-label="${label}"]`
+        expect(await page.$eval(card,el=>el.getAttribute("data-story"))).toBe(bindings.get("search"))
+        expect(await box(card)).toEqual([x,608,64,107])
+      }
+      await page.click(showAll)
+      expect(await visibleStores()).toHaveLength(16)
+      await page.click('#ic-retailers ::-p-aria([role="button"][name="Show less"])')
+      expect(await visibleStores()).toEqual([])
+      const shortcut = await page.$('#ic-retailers ::-p-aria([role="link"][name="Groceries from Lincoln Market"])')
+      expect(await shortcut?.evaluate(el=>[el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual([bindings.get("search"),"search","search"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),shortcut!.click()])
+      expect((await state()).query).toBe("Lincoln Market")
+      await home()
       const retail = 'section[aria-label="Retailer filters"] button[data-testid=list-filter-button-retail]'
       await page.focus(retail)
       expect(await page.$eval(chips,list => list.scrollLeft)).toBeGreaterThan(0)
