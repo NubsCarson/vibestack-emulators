@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { sites } from "../src/catalog.ts"
 import { esc } from "../src/ui.ts"
+import { comparePaths } from "./profile-dom.mjs"
 import { hash, mark, style } from "./report-ui.mjs"
 
 export function annotate(capture,node,actual) {
@@ -54,6 +55,11 @@ function validate(data,profiles,paths) {
   assert.equal(counts.expandedCalendarChecks,report.flatMap(s=>s.expandedCalendar ?? []).length)
   assert.equal(counts.documentationChecks,report.flatMap(s=>s.documentation ?? []).length)
   assert.deepEqual(captures,profiles.captures)
+  assert.deepEqual(report.filter(row => row.visibleProfile).map(row=>row.id),["x"])
+  const sample = report.find(row=>row.id === "x").visibleProfile
+  assert.deepEqual(sample,comparePaths(sample.checks.map(c=>c.actual)))
+  assert.deepEqual([counts.profileChecks,counts.profileTags,counts.profilePositions,counts.profileAttributes],
+    [sample.checks.length,sample.tags,sample.ordinal,sample.attributes])
   assert.deepEqual(Object.keys(captures).sort(),Object.keys(paths).sort())
   assert.equal(report.length,counts.sites)
   assert.deepEqual(report.map(s=>s.id).sort(),sites.map(s=>s.id).sort())
@@ -148,14 +154,33 @@ function comparison(row,control,paths,captures,secondary) {
     </div></details>`
 }
 
+function profileControls(evidence) {
+  const {sample,checks} = evidence
+  return checks.map(({name,selector,tags,ordinal,fields,expected,actual})=>{
+    const flags = ["profile-dom",!tags && "tags",!ordinal && "positions",fields.length && "attributes"].filter(Boolean).join(" ")
+    return `<details class="control" data-stage="profile" data-criteria="${flags}">
+    <summary><span><b>${esc(name)}</b><small>profile · &lt;${esc(expected.path[0].tag)}&gt; · Chrome DOM sample</small></span>
+    <span class="meta">${hint(ordinal ? "Same tags and positions" : tags ? "Different sibling positions" : "Different tags",!ordinal)}
+      ${hint(fields.length ? "Attributes differ" : "Recorded attributes match",fields.length>0)}</span></summary>
+    <div class="body">${code(selector)}
+    <div class="pair"><div><b>Public reference</b>${code(line(expected.path))}</div><div><b>Local page</b>${code(line(actual.path))}</div></div>
+    <div class="attributes"><div><b>Attribute</b><b>Recorded</b><b>Local</b></div>${Object.entries(expected.attributes).map(([k,v])=>
+      `<div data-field="${fields.includes(k) ? "changed" : "same"}">${code(k)}<div>${code(v)}</div><div>${code(actual.attributes[k] ?? "Missing")}</div></div>`).join("")}</div>
+    <p>${esc(sample.at)} · ${type(sample.viewport)} · ${sample.nodes} nodes in the public sample</p>
+    <p>${esc(sample.method)}</p>${code(sample.url)}${code("Sample SHA-256 "+sample.sha256)}
+    </div></details>`
+  }).join("")
+}
+
 function section(row,paths,captures) {
   const controls = controlsFor(row)
   const title = sites.find(s=>s.id===row.id).title
   const extras = controls.length - row.controls.length
   const saved = row.controls.filter(c=>c.archived).length
+  const dom = row.visibleProfile
   return `<details class="site" id="${esc(row.id)}"><summary>${mark(row.id)}<strong>${esc(title)}</strong>
-    <span class="passed${saved ? "" : " manual"}">${saved ? saved+" archived" : "No saved paths"}</span><span class="steps">${row.controls.length} checks${extras ? " + "+extras+" alternate" : ""}</span></summary>
-    <div class="list">${controls.map((control,i)=>comparison(row,control,paths,captures,i>=row.controls.length)).join("")}</div>
+    <span class="passed${saved || dom ? "" : " manual"}">${saved ? saved+" archived" : dom ? dom.checks.length+" DOM paths" : "No saved paths"}</span><span class="steps">${row.controls.length} checks${extras ? " + "+extras+" alternate" : ""}${dom ? " + "+dom.checks.length+" DOM" : ""}</span></summary>
+    <div class="list">${controls.map((control,i)=>comparison(row,control,paths,captures,i>=row.controls.length)).join("")}${dom ? profileControls(dom) : ""}</div>
   </details>`
 }
 
@@ -263,7 +288,7 @@ export function renderComparisons(source,profiles,paths) {
     ["Same parent tag",structure.matchingParent],["Attribute differences",structure.differingAttributes]]
   const filters = [["attributes","Recorded attributes differ"],["tags","Parent tags differ"],
     ["positions","Tags or sibling positions differ"],["dimensions","Dimensions or type differ"],
-    ["adapted","Adapted selector"],["unarchived","No saved path"],["alternate","Alternate layouts"]]
+    ["adapted","Adapted selector"],["unarchived","No saved path"],["alternate","Alternate layouts"],["profile-dom","Chrome profile sample"]]
   const views = [...new Set([...report.flatMap(site=>site.controls.map(c=>c.stage)),...extras.values()])].sort()
   const digest = createHash("sha256").update(source).digest("hex")
   return `<!doctype html>
@@ -279,6 +304,7 @@ export function renderComparisons(source,profiles,paths) {
 <dl class="metrics">${measures.map(([name,n])=>`<div><dt>${name}</dt><dd>${n}</dd></div>`).join("")}</dl>
 <p class="explain">Each archived path starts at the document root. Numbers after each tag show its position among siblings, starting at 1. A matching parent tag counts the immediate parent only. ${structure.matchingTagPath} paths match every tag, and ${structure.matchingSiblingPath} also match every recorded position.</p>
 <p class="explain">Amber marks differences from the recorded public page. These include labels for local people and items. Additional attributes support local actions. The ${counts.expandedCalendarChecks+counts.documentationChecks} alternate calendar and documentation checks appear separately from the totals.</p>
+<p class="explain">A separate public X profile sample covers ${counts.profileChecks} controls. Of these, ${counts.profileTags} match every tag, ${counts.profilePositions} also match sibling positions and ${counts.profileAttributes} match the measured attributes. This sample records DOM structure only. Some controls also appear in the main checks.</p>
 <div hidden class="filters">
   <label>Find a control<input type="search" id="find" placeholder="Site, label, attribute or selector" autocomplete="off"></label>
   <label>View<select id="stage"><option value="">All views</option>${views.map(view=>`<option>${esc(view)}</option>`).join("")}</select></label>
@@ -302,7 +328,8 @@ export async function verifyComparisonPage(browser,html,counts) {
     await page.setOfflineMode(true)
     await page.setViewport({width:1440,height:900})
     await page.setContent(html,{waitUntil:"load",timeout:90000})
-    const multiple = counts.controls+counts.documentationChecks+counts.expandedCalendarChecks
+    const alternate = counts.documentationChecks+counts.expandedCalendarChecks
+    const multiple = counts.controls+alternate+counts.profileChecks
     const visible = ".site:not([hidden]) .control:not([hidden])"
     const count = () => page.$$eval(visible,items=>items.length)
     assert.equal(await count(),multiple)
@@ -310,7 +337,16 @@ export async function verifyComparisonPage(browser,html,counts) {
     await page.click("#expand")
     assert.equal(await page.$$eval(".site[open]",items=>items.length),counts.sites)
     await page.select("#issue","alternate")
-    assert.equal(await count(),multiple-counts.controls)
+    assert.equal(await count(),alternate)
+    await page.select("#issue","profile-dom")
+    assert.equal(await count(),counts.profileChecks)
+    await page.focus(visible+" > summary")
+    await page.keyboard.press("Enter")
+    assert.equal(await page.$eval(visible+"[open] .body",node=>node.textContent.includes("https://x.com/NASA")),true)
+    for (const width of [1440,390,320]) {
+      await page.setViewport({width,height:900})
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+    }
     await page.select("#issue","adapted")
     assert.equal(await count(),counts.documentedAdaptations)
     await page.focus(visible+" > summary")

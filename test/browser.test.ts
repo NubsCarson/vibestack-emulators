@@ -1343,6 +1343,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await step(row.author,"profile")).view).toBe("profile")
       if (id === "x") {
         const before = await state()
+        const column = "body.x > #react-root > div > div > div > main > div > div > div > [data-testid=primaryColumn]"
+        const cards = column + " [data-testid=cellInnerDiv] > div > div > article[data-testid=tweet]"
+        expect(await page.$$eval(cards,items=>items.map(card=>card.getAttribute("data-post-id")))).toEqual(["launch","star-party","polaris"])
+        expect(await page.$eval(cards+' a[aria-label="View photo post"] [data-testid=tweetPhoto] img',node=>node.getAttribute("alt"))).toBe("Lantern night sky preview")
+        const sky = cards+' [data-testid=videoPlayer] [data-testid=videoComponent] video'
+        expect(await page.$eval(sky,async node=>{
+          const player = node as HTMLVideoElement
+          await player.play()
+          const active = !player.paused && player.videoWidth>0 && player.controls
+          player.pause()
+          return active && player.paused
+        })).toBe(true)
         const actions = 'button[data-testid="userActions"][aria-label="More"]'
         await page.click(actions)
         expect(await page.$eval(actions,el=>el.getAttribute("aria-expanded"))).toBe("true")
@@ -1359,6 +1371,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval("[data-testid=UserName]",el=>el.textContent)).toContain(row.author)
         expect(await page.$eval("[data-testid=UserDescription]",el=>el.textContent)).toContain("Lantern")
         expect(await state()).toEqual(before)
+        const back = await step("Back","search")
+        expect(back).toMatchObject({view:"home",query:before.query,history:before.history})
+        await step(row.author,"profile")
+        expect((await step("Like","like")).history.at(-1)?.target).toBe("launch")
+        expect((await step("Unlike","unlike")).history.at(-1)?.target).toBe("launch")
       }
       if (["instagram","linkedin","facebook"].includes(id)) {
         const original = await state()
@@ -1636,10 +1653,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await home()
           await page.click('[role=tab][aria-selected=false]')
           const shown = await page.$$eval('[role=tabpanel] article',rows => rows.filter(el => el.offsetWidth > 0).map(el => el.dataset.postId))
-          expect(shown).toEqual([row.id])
+          expect(shown).toEqual([row.id,"star-party","polaris"])
           await step(row.author,"profile")
         }
         await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : id === "x" ? "Unfollow @maya_chen" : "Unfollow","unfollow")
+        if (id === "x") {
+          await home()
+          await page.click('[role=tab][aria-selected=false]')
+          expect(await page.$$eval('[role=tabpanel] article',rows => rows.filter(el => el.offsetWidth > 0).map(el=>el.dataset.postId))).toEqual([])
+          expect(await body()).toContain("No posts")
+          await page.keyboard.press("ArrowLeft")
+          expect(await page.$eval('[role=tab][aria-selected=true]',el=>el.textContent)).toBe("For you")
+          await step(row.author,"profile")
+        }
         if (id === "tiktok") {
           const following = await page.$('a[data-e2e=nav-following] > button[aria-label=Following]')
           expect(await following?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])

@@ -132,7 +132,9 @@ export const sites: Site[] = [
   site("x", "X / Twitter", "Social", "For you", "Search", social, [
     row("launch", "Lantern is live", "Maya Chen", "The night sky map just shipped. What would you add next? #astronomy"),
     row("market", "Saturday market", "Alex Morgan", "First strawberries of the season spotted on 8th Street."),
-    row("club", "Book club", "Sam Rivera", "Our vote for next month is open. Send me your pick.")
+    row("club", "Book club", "Sam Rivera", "Our vote for next month is open. Send me your pick."),
+    row("star-party", "Night at the observatory", "Maya Chen", "Bring a warm jacket and your binoculars. The east lawn opens at dusk."),
+    row("polaris", "How to find Polaris", "Maya Chen", "Watch the two pointer stars on the edge of the Big Dipper. Trace their line to the North Star.")
   ]),
   site("tiktok", "TikTok", "Social", "For You", "Search videos and creators", `${social} ${media}`, [
     row("sky", "Night sky in 15 seconds", "Maya Chen", "A quick guide to finding the North Star. #stargazing #Education"),

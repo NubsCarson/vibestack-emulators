@@ -103,8 +103,10 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
         ? submit + fields : site.id === "taskrabbit"
           ? fields.replace("</div></div></div>",() => "</div>" + submit + "</div></div>") : fields + submit
+    const state = hidden("version",w.version) + hidden("operation",action)
+    const searchFirst = style === "search" && site.id === "x" && s.view === "profile"
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
-      ${hidden("version",w.version)}${hidden("operation",action)}${content}</form>`
+      ${searchFirst ? content + state : state + content}</form>`
   }
   const button = (action: string, label: string, item: string) => form(action, label, actionId(item))
   const mission = taskFor(site, run, s)
@@ -146,6 +148,10 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     if (site.id === "uber" && wrapper.class === "css-iHtoGj") {
       inputMarkup += '<label for="rv-pudo-select-drop0" data-testid="dotcom-ui.pickup-destination.placeholder.destination.drop0" class="css-haBitS">Enter destination</label>'
     }
+  }
+  if (site.id === "x" && s.view === "profile") {
+    const query = inputMarkup.replace('data-testid="SearchBox_Search_Input_label">',() => `data-testid="SearchBox_Search_Input_label"><span class="sr-only">Search query</span>`)
+    inputMarkup = `<div class="x-search-input"><div><div><div>${query}</div></div></div></div>`
   }
   if (site.id === "uber") inputMarkup = `<div class="css-ldbowJ"><div><label class="css-hGwzUd" for="rv-pudo-select-drop0"><p class="css-bCQvnA">Dropoff location</p></label><div><div data-testid="pudo-select-v2" class="css-gpyJyz">${inputMarkup}</div></div></div></div>`
   if (suggestions) {
@@ -460,6 +466,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const body = social(site,s,{
       esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden,run
     })
+    if (site.id === "x" && s.view === "profile" && site.items.some(row => row.id === s.selected))
+      return documentPage(site.title,run,`<div id="react-root"><div><div>${controls}<a class="x-skip" href="#profile-column">Skip to content</a>${flash}${body}</div></div></div>`,site.id,task)
     if ((site.id === "facebook" || site.id === "instagram") && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,controls+flash+body,site.id,task)
     return shell(body)

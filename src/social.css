@@ -179,7 +179,7 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .x .social .tools button { color:var(--ink); }
 .x .social [hidden] { display:none; }
 .x .social>header [data-testid=AppTabBar_Home_Link] { display:flex; text-decoration:none; gap:18px; align-items:center; color:var(--ink); font-weight:bold; }
-.x .social>header [data-testid=SideNav_NewTweet_Button] { display:grid; justify-content:center; padding:0; color:#0f1419; background:#eff3f4; border-radius:28px; font-weight:bold; width:233px; height:52px; max-width:100%; }
+.x .social>header [data-testid=SideNav_NewTweet_Button] { display:grid; place-content:center; text-decoration:none; padding:0; color:#0f1419; background:#eff3f4; border-radius:28px; font-weight:bold; width:233px; height:52px; max-width:100%; }
 .x .social [data-testid=tweet]:has(.caption button) { cursor:pointer; }
 .x .social [data-testid=tweet]:has(.caption button):hover { background:#080808; }
 .x .social .post-byline { align-items:flex-start; }
@@ -203,7 +203,50 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .x .social .x-menu [role=menuitem] { width:100%; height:auto; padding:12px; text-align:left; border-radius:12px; font-size:15px; font-weight:600; color:var(--ink); background:var(--surface); }
 .x .social .x-menu [role=menuitem]:is(:focus,:hover) { background:#16181c; }
 .x .social .x-profile .cover { margin:0; height:auto; aspect-ratio:3/1; background:linear-gradient(125deg,#293862,#475686 48%,#ecad8c); }
-.x .x-namebar { height:53px; display:grid; align-content:center; padding:0 16px; }
+.x .x-namebar { height:53px; display:flex; align-items:center; gap:22px; padding:0 16px; }
+.x .x-namebar [data-testid=app-bar-back] { background:transparent; color:var(--ink); padding:7px; display:flex; border-radius:50%; }
+.x .x-namebar [data-testid=app-bar-back]:is(:hover,:focus-visible) { background:#191919; }
+.x .x-columns>header>div,.x .x-columns>header>div div { display:contents; }
+.x .x-columns>main { max-width:none; margin:0; padding:0; min-width:0; }
+.x .x-columns [data-testid=primaryColumn] { grid-area:body; border-inline:1px solid var(--line); }
+.x .x-columns [data-testid=sidebarColumn] { padding-top:12px; grid-area:people; }
+.x .x-columns [data-testid=sidebarColumn] aside { padding:0; }
+.x .x-columns .search .x-search-input { flex:1; min-width:0; }
+.x .x-columns .search [data-testid=SearchBox_Search_Input_label] { display:flex; align-items:center; }
+.x .x-columns .search [data-testid=SearchBox_Search_Input_label] > div { flex:1; min-width:0; }
+.x .x-columns .search { padding:0 6px 0 36px; }
+.x .x-columns .search input { padding:12px 8px; }
+.x .x-columns .search button { left:0; right:auto; }
+.x .x-columns .x-profile nav { display:block; }
+.x .x-columns [data-testid=UserProfileHeader_Items] { display:flex; align-items:center; flex-wrap:wrap; row-gap:6px; }
+.x .x-pinned { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:13px; font-weight:700; margin:0 0 6px 22px; }
+.x .x-pinned .icon { width:16px; height:16px; }
+.x .x-tweet-row { display:flex; gap:10px; }
+.x .x-tweet-row .portrait { width:40px; height:40px; }
+.x .x-tweet-body { flex:1; min-width:0; }
+.x .x-tweet-body .post-byline { justify-content:space-between; }
+.x .x-tweet-body [data-testid=User-Name] { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.x .x-columns .x-tweet-body :is(.caption,.reactions,.art) { margin-left:0; }
+.x .x-columns .x-tweet-body :is(.art,video),.x .social [data-testid=tweet]>video { width:100%; height:auto; aspect-ratio:16/10; display:block; object-fit:cover; border:0; border-radius:16px; margin-block:0; }
+.x .social [data-testid=tweet]>video { margin-left:50px; width:calc(100% - 50px); }
+.x .x-columns .x-photo a { display:block; border-radius:16px; }
+.x .x-columns .x-clip { position:relative; isolation:isolate; border-radius:16px; overflow:hidden; }
+.x .x-clip-backdrop { position:absolute; inset:0; z-index:-1; }
+.x .x-clip-backdrop img { width:100%; height:100%; filter:blur(20px); }
+.x .x-time { color:var(--muted); margin:0 0 5px 50px; font-size:13px; }
+.x .x-columns [data-testid=UserLocation] { white-space:nowrap; margin-right:14px; }
+.x .x-columns [data-testid=UserProfileHeader_Items]>div { white-space:nowrap; }
+.x .x-columns .x-profile-link { color:var(--accent); text-decoration:none; }
+.x .x-columns .x-profile-link:hover { text-decoration:underline; }
+.x .x-columns #panel-3 button { position:relative; }
+.x .x-columns #panel-3 button .icon { position:absolute; top:8px; left:8px; color:#fff; }
+.x .x-tweet-body .reactions { justify-content:space-between; }
+.x .x-tweet-body .reactions>div { min-width:0; }
+.x-skip { position:fixed; top:0; left:0; z-index:50; padding:8px; background:#fff; color:#111; transform:translateY(-110%); }
+.x-skip:focus { transform:none; }
+@media (max-width:945px) {
+  .x .x-columns [data-testid=sidebarColumn],.x .x-columns [data-testid=sidebarColumn] > div,.x .x-columns [data-testid=sidebarColumn] > div div:has(form[role=search]) { display:contents; }
+}
 .x .x-namebar h2,.x .social [data-testid=UserName] strong { font:bold 20px/24px Arial,sans-serif; }
 .x .x-bio { padding:0 16px 12px; }
 .x .x-actions { display:flex; gap:8px; align-items:flex-start; padding-top:12px; }
@@ -219,7 +262,7 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .x .x-bio [data-testid=UserProfileHeader_Items] .icon { width:18px; height:18px; margin-right:5px; }
 .x .x-stats b { color:var(--ink); }
 .x .x-stats b+b { margin-left:16px; }
-.x .x-profile [role=presentation] { flex:1; }
+.x .x-profile [role=tablist]>[role=presentation] { flex:1; }
 .x .x-profile [role=tab] { display:grid; place-content:center; height:53px; padding:0; }
 .x .x-profile #panel-3 button { border-radius:0; padding:0; margin:3px; display:flex; }
 .x .x-profile #panel-3 img { max-width:100%; width:192px; aspect-ratio:1; object-fit:cover; }

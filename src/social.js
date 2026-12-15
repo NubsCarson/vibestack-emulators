@@ -312,7 +312,7 @@ function attachXMenus(root) {
       if (event.key === "Enter" && event.target === post) link.click()
     })
     post.addEventListener("click",event => {
-      if (!event.target.closest("a,button,form,textarea,.x-menu") && !window.getSelection()?.toString()) link.click()
+      if (!event.target.closest("a,button,form,textarea,video,.x-menu") && !window.getSelection()?.toString()) link.click()
     })
   }
   const dialog = root.querySelector("dialog.x-composer")

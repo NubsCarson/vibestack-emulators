@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import puppeteer from "puppeteer-core"
 import { startTwins } from "../src/server.ts"
+import { inspectProfile } from "./profile-dom.mjs"
 import { annotate, renderComparisons, structuralCounts, verifyComparisonPage } from "./fidelity-report.mjs"
 
 const read = name => JSON.parse(readFileSync(new URL("../research/" + name + ".json",import.meta.url),"utf8"))
@@ -285,6 +286,7 @@ async function inspect(page,site,origin) {
     await action({action:actionName,item:state.results[0].id})
     await show()
     await checks(stage)
+    if (id === "x" && stage === "profile") row.visibleProfile = await inspectProfile(page)
   }
   await action({action:"reset"})
   process.stdout.write(id + " · " + row.controls.length + " public control checks · whole page unverified\n")
@@ -335,7 +337,9 @@ try {
   const controls = report.flatMap(row => row.controls)
   const expanded = report.find(row => row.id === "gcal").expandedCalendar
   const documentation = report.find(row => row.id === "cloudflare").documentation
-  const counts = {sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
+  const visibleProfile = report.find(row => row.id === "x").visibleProfile
+  const counts = {profileChecks:visibleProfile.checks.length,profileTags:visibleProfile.tags,profilePositions:visibleProfile.ordinal,profileAttributes:visibleProfile.attributes,
+    sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
     controls:controls.length,archivedNodes:seen.size,
     documentationChecks:documentation.length,documentationDifferences:documentation.filter(c => c.differences.length > 0).length,
     expandedCalendarChecks:expanded.length,expandedCalendarDifferences:expanded.filter(c => c.differences.length > 0).length,
@@ -351,6 +355,9 @@ try {
   assert.deepEqual(errors,[])
   assert.deepEqual(issues,[])
   assert.equal(counts.documentedAdaptations,1)
+  assert.equal(counts.profileChecks,29)
+  for (const key of ["profileTags","profilePositions","profileAttributes"])
+    assert.equal(counts[key],counts.profileChecks,JSON.stringify(visibleProfile.checks.filter(c=>!c.ordinal || c.fields.length)))
   assert.equal(controls.filter(c => c.capture === "cf-public").length,107)
   assert.equal(counts.documentationChecks,12)
   assert.equal(controls.filter(c => c.capture === "wiki-solar").length,99)

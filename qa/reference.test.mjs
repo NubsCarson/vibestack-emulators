@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
+import { comparePaths, controls as profileControls, inspectProfile } from "./profile-dom.mjs"
 import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
@@ -40,6 +41,18 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
     const requests = []
     await page.setRequestInterception(true)
     page.on("request",request => { requests.push(request.resourceType()); return request.abort() })
+    const viewport = page.viewport()
+    const partial = await inspectProfile(page)
+    expect(page.viewport()).toEqual(viewport)
+    expect(partial).toMatchObject({attributes:0,tags:0,ordinal:0,sample:{url:"https://x.com/NASA",nodes:154}})
+    const altered = structuredClone(profileControls)
+    altered[0].path[1].tag = "section"
+    altered[1].path[0].ordinal += 1
+    altered[2].attributes.class = "changed"
+    const moved = comparePaths(altered)
+    expect(moved).toMatchObject({tags:28,ordinal:27,attributes:28})
+    expect(moved.checks[2].fields).toEqual(["class"])
+    expect(()=>comparePaths(altered.slice(1))).toThrow()
     const landing = primary.find(p => p.id === "wikipedia")
     await page.setContent('<form id="searchform"><button type="button" class="cdx-button cdx-search-input__end-button">Go</button></form>' +
       '<button hidden>Hidden</button><input type="email" disabled><div id="movie_player"><button class="ytp-play-button" aria-label="Play (k)">Play</button></div>')
