@@ -214,6 +214,7 @@ function enableVideoPage(app) {
   const theater = player.querySelector(".ytp-size-button")
   const mute = player.querySelector(".ytp-volume-icon")
   const toggle = player.querySelector(".ytp-play-button")
+  const subtitles = player.querySelector(".ytp-subtitles-button")
   function display(seconds) {
     position.value = String(seconds)
     time.textContent = "0:" + String(Math.floor(seconds)).padStart(2,"0")
@@ -238,6 +239,7 @@ function enableVideoPage(app) {
     const settings = player.querySelector(".ytp-settings-button")
     const popup = player.querySelector(".ytp-settings-menu")
     const volume = player.querySelector(".ytp-volume-panel")
+    const unmute = player.querySelector(".ytp-unmute")
     const operation = player.querySelector("#yt-operation")
     const item = new FormData(operation).get("item")
     const key = "movie:" + location.pathname + location.search
@@ -296,6 +298,7 @@ function enableVideoPage(app) {
       }
       mute.title = value ? "Mute (m)" : "Unmute (m)"
       mute.setAttribute("aria-label",mute.title)
+      if (unmute) unmute.hidden = Boolean(value)
       player.querySelector(".ytp-volume-tooltip").textContent = value ? value + "%" : "Muted"
     }
     function size(wide) {
@@ -304,21 +307,83 @@ function enableVideoPage(app) {
       theater.setAttribute("aria-label",theater.title)
       player.querySelector(".ytp-tooltip").textContent = theater.title
     }
+    const rightControls = player.querySelector(".ytp-right-controls")
+    const moreControls = player.querySelector(".ytp-expand-right-bottom-section-button")
+    function more(open) {
+      moreControls.setAttribute("aria-expanded",String(open))
+    }
     function menu(open) {
       popup.hidden = !open
       settings.setAttribute("aria-expanded",String(open))
-      if (open) speed.focus()
+      if (open) {
+        more(false)
+        speed.focus()
+      }
     }
     settings.addEventListener("click",() => menu(popup.hidden))
+    moreControls.addEventListener("click",() => more(moreControls.getAttribute("aria-expanded") !== "true"))
     document.addEventListener("click",event => {
       if (!popup.hidden && !settings.contains(event.target) && !popup.contains(event.target)) menu(false)
+      if (!rightControls.contains(event.target)) more(false)
     })
     document.addEventListener("keydown",event => {
-      if (event.key === "Escape" && !popup.hidden) {
+      if (event.key !== "Escape") return
+      if (!popup.hidden) {
         menu(false)
         settings.focus()
+      } else if (moreControls.getAttribute("aria-expanded") === "true") {
+        more(false)
+        moreControls.focus()
       }
     })
+    const autonav = player.querySelector(".ytp-autonav-toggle")
+    const upNext = watch.querySelector('#related yt-lockup-view-model > form[id^="film-"]')
+    const preferencesKey = "yt-player:" + new URLSearchParams(location.search).get("run")
+    const captionWindow = player.querySelector(".ytp-caption-window-container")
+    const segment = captionWindow.querySelector(".ytp-caption-segment")
+    const textTrack = video?.addTextTrack("captions","English","en")
+    if (textTrack) {
+      textTrack.mode = "hidden"
+      for (const [start,end,text] of JSON.parse(captionWindow.dataset.cues)) textTrack.addCue(new VTTCue(start,end,text))
+    }
+    function caption() {
+      const text = subtitles.getAttribute("aria-pressed") === "true" && textTrack?.activeCues
+        ? Array.from(textTrack.activeCues,cue => cue.text).join("\n") : ""
+      segment.textContent = text
+      captionWindow.hidden = !text
+    }
+    function captions(on) {
+      subtitles.setAttribute("aria-pressed",String(on))
+      caption()
+    }
+    function autoplay(on) {
+      autonav.setAttribute("aria-checked",String(on))
+      autonav.title = on ? "Autoplay is on" : "Autoplay is off"
+      if (video) video.loop = !(on && upNext)
+    }
+    function remember() {
+      try {
+        sessionStorage.setItem(preferencesKey,JSON.stringify({autoplay:autonav.getAttribute("aria-checked") === "true",
+          captions:subtitles.getAttribute("aria-pressed") === "true"}))
+      } catch { return }
+    }
+    let preferences
+    try { preferences = JSON.parse(sessionStorage.getItem(preferencesKey)) } catch { preferences = null }
+    autoplay(preferences?.autoplay === true)
+    captions(preferences?.captions === true)
+    textTrack?.addEventListener("cuechange",caption)
+    subtitles.addEventListener("click",() => {
+      captions(subtitles.getAttribute("aria-pressed") !== "true")
+      remember()
+    })
+    autonav.addEventListener("click",() => {
+      autoplay(autonav.getAttribute("aria-checked") !== "true")
+      remember()
+    })
+    video?.addEventListener("ended",() => {
+      if (autonav.getAttribute("aria-checked") === "true" && upNext) upNext.requestSubmit()
+    })
+    unmute?.addEventListener("click",() => sound(level))
     video?.addEventListener("click",() => toggle.click())
     mute.addEventListener("click",() => sound(Number(volume.value) ? 0 : level))
     volume.addEventListener("input",() => sound(Number(volume.value)))
@@ -359,6 +424,8 @@ function enableVideoPage(app) {
       full.click()
     } else if (event.key === "m" && !event.repeat && mute) {
       mute.click()
+    } else if (event.key === "c" && !event.repeat && subtitles) {
+      subtitles.click()
     } else if (event.key === "t" && !event.repeat && theater) {
       theater.click()
     } else if ((event.key === " " && !event.target.closest("button") || event.key === "k") && !event.repeat) {

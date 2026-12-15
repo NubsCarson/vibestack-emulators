@@ -259,6 +259,13 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       .replace('<button type="submit"','<button type="submit" form="yt-operation" class="ytp-large-play-button ytp-button" title="Play" aria-label="Play"')
       .replace(">Play</button>",() => `>${graphic("youtube-play")}</button>`)
     const cue = now ? "" : `<div class="ytp-cued-thumbnail-overlay"><div class="ytp-cued-thumbnail-overlay-image">${poster(row)}</div>${resume}</div>`
+    const unmute = stream ? `<button type="button" class="ytp-unmute ytp-popup ytp-button" aria-label="Unmute">${icon("muted")}<span class="ytp-unmute-text">Unmute</span></button>` : ""
+    const captions = `<div id="ytp-caption-window-container" class="ytp-caption-window-container" hidden data-cues="${esc(JSON.stringify([[0,5,row.title],[5,15,row.body]]))}"><span class="ytp-caption-segment"></span></div>`
+    const settingsMenu = `<div id="ytp-id-5" class="ytp-popup ytp-settings-menu" hidden>
+      <div class="ytp-popup-content"><div class="ytp-panel"><div class="ytp-panel-menu" role="group" aria-label="Player settings"><label class="ytp-menuitem">Playback speed ${speed}</label></div></div></div>
+    </div>`
+    const expand = '<svg aria-hidden="true" viewBox="0 0 48 40"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m17 23 7-7 7 7"/></svg>'
+    const closedCaptions = '<svg aria-hidden="true" viewBox="0 0 48 40" fill="none" stroke="currentColor" stroke-width="2"><rect x="13" y="11" width="22" height="18" rx="3"/><path d="M22.5 17.5a3 3 0 1 0 0 5M30.5 17.5a3 3 0 1 0 0 5"/></svg>'
     const volume = `<span class="ytp-volume-area"><div class="ytp-mute-button">
       <button type="button" class="ytp-volume-icon ytp-button" aria-label="Unmute (m)" title="Unmute (m)">${icon("muted")}${icon("volume")}</button>
       </div><input type="range" class="ytp-volume-panel" aria-label="Volume" min="0" max="100" value="0"></span>`
@@ -284,11 +291,9 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <div class="ytp-left-controls">${play}${volume}${clock}</div>
         <div class="ytp-right-controls">
           <div class="ytp-right-controls-left">
-            <div id="ytp-id-5" class="ytp-popup ytp-settings-menu" hidden>
-              <div class="ytp-popup-content"><div class="ytp-panel"><label class="ytp-menuitem">Playback speed ${speed}</label></div></div>
-            </div>
-            <div class="ytp-overlay ytp-speedmaster-overlay" aria-hidden="true">1×</div>
-            <span id="yt-speed" class="sr-only">Playback speed 1×</span>
+            <button type="button" class="ytp-expand-right-bottom-section-button ytp-button" aria-label="More controls" title="More controls" aria-expanded="false">${expand}</button>
+            <button type="button" class="ytp-button ytp-autonav-toggle delhi-fast-follow-autonav-toggle" role="switch" aria-checked="false" aria-label="Autoplay" title="Autoplay is off"><div class="ytp-autonav-toggle-button-container"><div class="ytp-autonav-toggle-button"></div></div></button>
+            <button type="button" class="ytp-subtitles-button ytp-button" aria-label="Subtitles/closed captions (c)" title="Subtitles/closed captions (c)" aria-keyshortcuts="c" aria-pressed="false" aria-controls="ytp-caption-window-container"><div class="ytp-subtitles-button-icon">${closedCaptions}</div></button>
             <button type="button" class="ytp-button ytp-settings-button" aria-label="Settings" aria-describedby="yt-speed" title="Settings" aria-expanded="false" aria-haspopup="true" aria-controls="ytp-id-5">${icon("settings")}</button>
           </div>
           <div class="ytp-right-controls-right">
@@ -305,12 +310,16 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const playback = `<div class="html5-video-container" role="region" aria-label="Media player" aria-describedby="microformat player-keys">${stream || '<span class="sr-only">Paused</span>'}</div>
       <div class="ytp-gradient-top" aria-hidden="true"></div>
       <div class="ytp-chrome-top" aria-hidden="true"><div class="ytp-title">${esc(row.title)}</div></div>
-      ${operation}
+      ${unmute}${operation}
+      <div class="ytp-overlay ytp-speedmaster-overlay" aria-hidden="true">1×</div>
+      ${cue}${captions}
       <div class="ytp-volume-tooltip" aria-hidden="true">Muted</div>
-      <span class="sr-only" id="player-keys">K plays or pauses. M toggles sound. T changes theater mode. F toggles full screen.</span>
+      <span class="sr-only" id="player-keys">K plays or pauses. M toggles sound. C toggles captions. T changes theater mode. F toggles full screen.</span>
       <span class="sr-only" id="seek-keys">Left and right seek five seconds. Home and End jump to the start and end.</span>
+      <span id="yt-speed" class="sr-only">Playback speed 1×</span>
+      ${settingsMenu}
       <div class="ytp-gradient-bottom" aria-hidden="true"></div>
-      ${cue}${bar}`
+      ${bar}`
     const player = `<div id="movie_player" class="html5-video-player" tabindex="-1" aria-label="YouTube Video Player" data-playing="${now}">
       ${operation ? playback : poster(row)}
     </div>`
@@ -358,7 +367,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           <ytd-playlist-panel-renderer id="playlist" class="style-scope ytd-watch-flexy">${later.length ? `<details>
             <summary>Watch later (${later.length})</summary>${later.map(r => button("selectItem","Watch " + r.title,r.id)).join("")}</details>` : ""}</ytd-playlist-panel-renderer>
           <div id="inline-panels" class="style-scope ytd-watch-flexy">${operation ? `<details><summary>Keyboard shortcuts</summary>
-            <p>K plays or pauses. Left and right seek five seconds. M toggles sound. T changes theater mode. F toggles full screen.</p></details>` : ""}</div>
+            <p>K plays or pauses. Left and right seek five seconds. M toggles sound. C toggles captions. T changes theater mode. F toggles full screen.</p></details>` : ""}</div>
           <div id="persistent-panel-container" class="style-scope ytd-watch-flexy"><span class="sr-only">Up next after ${esc(row.title)}</span></div>
           <div id="donation-shelf" class="style-scope ytd-watch-flexy" hidden></div>
           <div id="related" class="style-scope ytd-watch-flexy" tabindex="-1">
@@ -671,7 +680,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   <details class="yt-shortcuts" data-guide-item><summary>Keyboard shortcuts</summary>
     <div><kbd>/</kbd> Search</div><div><kbd>Esc</kbd> Close guide</div>
     <div><kbd>K</kbd> Play or pause</div><div><kbd>M</kbd> Mute or unmute</div>
-    <div><kbd>T</kbd> Theater mode</div><div><kbd>F</kbd> Full screen</div>
+    <div><kbd>C</kbd> Captions</div><div><kbd>T</kbd> Theater mode</div><div><kbd>F</kbd> Full screen</div>
   </details>
   <yt-playlist-manager class="style-scope ytd-app" data-guide-item>
     <div>Watch later <b>${all.filter(r => active(r,"save")).length}</b></div>

@@ -1634,11 +1634,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$(watch + " > #secondary > #secondary-inner > #related > ytd-watch-next-secondary-results-renderer > #items > ytd-item-section-renderer > #contents > yt-lockup-view-model")).toBeTruthy()
       await page.setViewport({width:320,height:740})
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-      expect(await page.$$eval("#movie_player .ytp-large-play-button,#movie_player .ytp-progress-bar,#movie_player .ytp-chrome-controls button",els => els.map(el => {
+      const reachable = () => page.$$eval("#movie_player .ytp-large-play-button,#movie_player .ytp-progress-bar,#movie_player .ytp-chrome-controls button",els => els.map(el => {
         const box = el.getBoundingClientRect()
         const hit = el.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))
         return hit && el.getAttribute("aria-label")
-      }))).toEqual(["Play","Seek slider","Play (k)","Unmute (m)","Settings","Theater mode (t)","Full screen (f)"])
+      }))
+      expect(await reachable()).toEqual(["Play","Seek slider","Play (k)","Unmute (m)","More controls",false,false,"Settings","Theater mode (t)","Full screen (f)"])
+      const expand = "#movie_player .ytp-right-controls-left > button.ytp-expand-right-bottom-section-button"
+      const cued = await state()
+      await page.click(expand + '[aria-label="More controls"][aria-expanded=false]')
+      expect(await page.$eval(expand,el => el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await reachable()).toEqual(["Play","Seek slider","Play (k)","Unmute (m)","More controls","Autoplay","Subtitles/closed captions (c)","Settings","Theater mode (t)","Full screen (f)"])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(expand,el => [el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
+      expect(await state()).toEqual(cued)
       await page.setViewport(desktop)
       await step("Play","play")
       await step("Pause (k)","pause")
@@ -1670,6 +1680,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await state()).toEqual(afterPlayback)
       await page.click("[data-video-guide]")
       expect((await step("Reopen How to watch the Perseids","selectItem")).selected).toBe("meteor")
+      const autonav = '#movie_player .ytp-right-controls-left > button.ytp-autonav-toggle[role=switch][aria-label="Autoplay"]'
+      expect(await page.$eval(autonav,el => [el.getAttribute("aria-checked"),el.getAttribute("title")])).toEqual(["false","Autoplay is off"])
+      await page.click(autonav)
+      expect(await page.$eval(autonav,el => [el.getAttribute("aria-checked"),el.getAttribute("title")])).toEqual(["true","Autoplay is on"])
+      const recommendation = await page.$eval('#related yt-lockup-view-model a.ytLockupMetadataViewModelTitle',el => [el.getAttribute("href"),el.getAttribute("data-quint"),el.getAttribute("data-story")])
+      expect(recommendation).toEqual([expect.stringMatching(/^#film-[a-z]+$/),"selectItem",'spec/index.md, "Story: Find and select"'])
+      const upNext = recommendation[0]!.slice("#film-".length)
+      expect(upNext).not.toBe("meteor")
+      await step("Play","play")
+      expect(await page.$eval(autonav,el => el.getAttribute("aria-checked"))).toBe("true")
+      await page.waitForFunction(() => {
+        const clip = document.querySelector<HTMLVideoElement>("#movie_player video")
+        return clip && clip.readyState >= 2 && !clip.paused && !clip.loop
+      },{timeout:30000})
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.$eval("#movie_player video",el => {
+        const clip = el as HTMLVideoElement
+        clip.currentTime = clip.duration - 0.2
+      })])
+      expect((await state()).selected).toBe(upNext)
+      expect(await page.$eval("ytd-watch-metadata #title h1",el => el.innerText)).toBe(active.results.find(r => r.id === upNext)?.title)
+      expect(await page.$eval(autonav,el => el.getAttribute("aria-checked"))).toBe("true")
+      await page.click(autonav)
+      expect(await page.$eval(autonav,el => el.getAttribute("aria-checked"))).toBe("false")
       await home()
       for (const [selector,selected] of [["#film-aurora","aurora"],["#film-lunar","lunar"],["#film-meteor","meteor"]]) {
         const link = await page.$('a#video-title[href="' + selector + '"]')
@@ -2290,12 +2323,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       if (element === "video") {
         const current = await state()
         if (id === "youtube") {
+          const unmute = "#movie_player > button.ytp-unmute.ytp-popup.ytp-button"
+          expect(await page.$eval(unmute,el => [el.hasAttribute("hidden"),el.getAttribute("aria-label")])).toEqual([false,"Unmute"])
           await page.click('button.ytp-volume-icon[aria-label="Unmute (m)"]')
           expect(await page.$eval("video",el => el.muted)).toBe(false)
           expect(await page.$eval(".ytp-volume-tooltip",el => el.textContent)).toBe("100%")
+          expect(await page.$eval(unmute,el => el.hasAttribute("hidden"))).toBe(true)
           await page.keyboard.press("m")
           expect(await page.$eval("video",el => el.muted)).toBe(true)
           expect(await page.$eval(".ytp-volume-tooltip",el => el.textContent)).toBe("Muted")
+          expect(await page.$eval(unmute,el => el.hasAttribute("hidden"))).toBe(false)
+          await page.click(unmute)
+          expect(await page.$eval("video",el => el.muted)).toBe(false)
+          expect(await page.$eval(unmute,el => el.hasAttribute("hidden"))).toBe(true)
+          await page.click('button.ytp-volume-icon[aria-label="Mute (m)"]')
+          expect(await page.$eval("video",el => el.muted)).toBe(true)
           await page.click('button.ytp-settings-button[aria-label=Settings]')
           expect(await page.$eval(".ytp-settings-button",el => el.getAttribute("aria-expanded"))).toBe("true")
           expect(await page.$eval(".ytp-settings-menu",el => el.hasAttribute("hidden"))).toBe(false)
@@ -2317,6 +2359,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           input.dispatchEvent(new Event("input",{bubbles:true}))
         })
         await page.waitForFunction(() => document.querySelector("video")!.currentTime >= 6)
+        if (id === "youtube") {
+          const cc = '#movie_player .ytp-right-controls-left > button.ytp-subtitles-button[aria-label="Subtitles/closed captions (c)"]'
+          await page.click(cc)
+          expect(await page.$eval(cc,el => el.getAttribute("aria-pressed"))).toBe("true")
+          await page.waitForFunction(text => document.querySelector("#ytp-caption-window-container:not([hidden]) > .ytp-caption-segment")?.textContent === text,{},row.body)
+          await page.keyboard.press("c")
+          expect(await page.$eval(cc,el => el.getAttribute("aria-pressed"))).toBe("false")
+          expect(await page.$eval("#ytp-caption-window-container",el => [el.hasAttribute("hidden"),el.textContent])).toEqual([true,""])
+        }
         expect(await state()).toEqual(current)
       }
       if (id === "youtube") expect(await page.$eval("button.ytp-play-button",el => el.textContent)).toBe("Pause")

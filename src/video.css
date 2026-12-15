@@ -298,22 +298,48 @@ ytd-app .ytp-volume-area input { width:0; height:18px; padding:0; margin:0; bord
 ytd-app .ytp-volume-area:is(:hover,:focus-within) input { width:70px; margin-inline:4px; opacity:1; }
 ytd-app .ytp-volume-tooltip { position:absolute; z-index:2; left:54px; bottom:76px; padding:4px 8px; border-radius:6px; background:#161616ed; pointer-events:none; }
 ytd-app #movie_player:not(:has(.ytp-volume-area:is(:hover,:focus-within))) .ytp-volume-tooltip { display:none; }
-ytd-app .ytp-settings-menu { position:absolute; right:12px; bottom:76px; z-index:3; padding:12px 16px; background:#191919eb; color:white; border-radius:12px; }
+ytd-app #movie_player .ytp-button[hidden] { display:none; }
+ytd-app #movie_player .ytp-large-play-button { z-index:2; }
+ytd-app #movie_player .ytp-unmute { position:absolute; z-index:2; top:12px; left:12px; width:auto; height:36px; display:flex; gap:6px; padding:0 14px 0 8px; border-radius:18px; background:#fff; color:#0f0f0f; font:500 14px/20px Roboto,Arial,sans-serif; }
+ytd-app #movie_player .ytp-unmute .icon { width:20px; height:20px; }
+ytd-app .ytp-caption-window-container { position:absolute; z-index:1; inset:auto 12px 76px; display:flex; justify-content:center; pointer-events:none; }
+ytd-app .ytp-caption-window-container[hidden] { display:none; }
+ytd-app .ytp-caption-segment { max-width:min(100%,640px); padding:2px 8px; border-radius:4px; background:#080808bf; color:#fff; font-size:clamp(13px,2.4vw,20px); line-height:1.4; text-align:center; white-space:pre-line; }
+ytd-app .ytp-right-controls { position:relative; }
+ytd-app #movie_player .ytp-expand-right-bottom-section-button { display:none; }
+ytd-app #movie_player .ytp-expand-right-bottom-section-button[aria-expanded=true] svg { transform:rotate(180deg); }
+ytd-app .ytp-autonav-toggle-button-container { position:relative; width:36px; height:14px; border-radius:7px; background:#fff6; }
+ytd-app .ytp-autonav-toggle-button { position:absolute; top:-3px; left:0; width:20px; height:20px; border-radius:50%; background:#ccc; transition:left .1s; }
+ytd-app .ytp-autonav-toggle[aria-checked=true] .ytp-autonav-toggle-button-container { background:#fffa; }
+ytd-app .ytp-autonav-toggle[aria-checked=true] .ytp-autonav-toggle-button { left:16px; background:#fff; }
+ytd-app .ytp-subtitles-button-icon { position:relative; width:100%; height:100%; }
+ytd-app .ytp-subtitles-button[aria-pressed=true] .ytp-subtitles-button-icon::after { content:""; position:absolute; inset:auto 30% 6px; height:3px; border-radius:2px; background:#f03; }
+ytd-app .ytp-settings-menu { position:absolute; right:24px; bottom:76px; z-index:3; padding:12px 16px; background:#191919eb; color:white; border-radius:12px; }
 ytd-app .ytp-settings-menu label { display:flex; align-items:center; gap:16px; }
 ytd-app .ytp-settings-menu select { width:72px; padding:6px 8px; border:none; color:white; background:#333; border-radius:8px; }
 ytd-app :is(.ytp-tooltip,.ytp-speedmaster-overlay) { position:absolute; right:0; bottom:76px; padding:4px 8px; border-radius:6px; background:#161616ed; color:white; pointer-events:none; }
 ytd-app .ytp-size-button:not(:hover,:focus-visible) + .ytp-tooltip { display:none; }
-ytd-app .ytp-speedmaster-overlay { display:none; right:88px; }
-ytd-app .ytp-right-controls-left:has(.ytp-settings-button[aria-expanded=false]:is(:hover,:focus-visible)) .ytp-speedmaster-overlay { display:block; }
+ytd-app .ytp-speedmaster-overlay { display:none; right:100px; }
+ytd-app #movie_player:has(.ytp-settings-button[aria-expanded=false]:is(:hover,:focus-visible)) .ytp-speedmaster-overlay { display:block; }
 ytd-app #movie_player form[hidden],ytd-app yt-lockup-view-model form[hidden] { display:none; }
 @media (max-width:550px) {
   ytd-app .ytp-left-controls { gap:4px; }
   ytd-app .ytp-time-display { font-size:12px; }
   ytd-app .ytp-volume-area:is(:hover,:focus-within) input { width:50px; }
+  ytd-app .ytp-left-controls:has(.ytp-volume-area:is(:hover,:focus-within)) :is(.ytp-time-separator,.ytp-time-duration) { display:none; }
   ytd-app #movie_player .ytp-right-controls .ytp-button { width:36px; }
+  ytd-app #movie_player .ytp-expand-right-bottom-section-button { display:grid; }
+  ytd-app #movie_player .ytp-right-controls-left:has(.ytp-expand-right-bottom-section-button[aria-expanded=false]) > :is(.ytp-autonav-toggle,.ytp-subtitles-button) { display:none; }
+  ytd-app #movie_player .ytp-right-controls-left > :is(.ytp-autonav-toggle,.ytp-subtitles-button) { position:absolute; bottom:72px; background:#151515dd; }
+  ytd-app #movie_player .ytp-right-controls-left > .ytp-autonav-toggle { right:40px; width:48px; }
+  ytd-app .ytp-right-controls-left > .ytp-subtitles-button { right:0; }
 }
 @media (max-width:365px) {
   ytd-app .ytp-left-controls:has(.ytp-volume-area:is(:hover,:focus-within)) .ytp-time-display { display:none; }
+  ytd-app :is(.ytp-time-separator,.ytp-time-duration) { display:none; }
+  ytd-app .ytp-volume-area:is(:hover,:focus-within) input { width:40px; }
+  ytd-app #movie_player .ytp-right-controls .ytp-button { width:32px; }
+  ytd-app #movie_player .ytp-right-controls-left > .ytp-autonav-toggle { right:36px; width:48px; }
   ytd-app #movie_player .ytp-large-play-button { top:40%; }
 }
 ytd-app :is(ytd-rich-grid-renderer,chip-bar-view-model,yt-lockup-view-model,yt-thumbnail-view-model,yt-lockup-metadata-view-model) { display:block; }
