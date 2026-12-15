@@ -1,0 +1,170 @@
+import { isMarker } from "../data/markers.vibe";
+import { fictionalDomain } from "./mail-autoconfig.vibe";
+import { decode, encode, utf8 as bytes } from "./mail.host.ts";
+import { buildMime, formatAddress, isEmail, now } from "./mail.vibe";
+import { decodeBase64, digest, randomText, uuid } from "./shared.host.ts";
+
+export interface StoredMessage {
+  uid: number;
+  flags: string[];
+  internalDate: string;
+  raw: string;
+}
+
+export interface Folder {
+  name: string;
+  special: string | null;
+  uidValidity: number;
+  uidNext: number;
+  subscribed: boolean;
+  messages: StoredMessage[];
+}
+
+export interface CalendarObject {
+  name: string;
+  etag: string;
+  ics: string;
+  rev: number;
+  modified: string;
+}
+
+export interface Calendar {
+  id: string;
+  name: string;
+  color: string;
+  rev: number;
+  objects: CalendarObject[];
+  removed: { name: string; rev: number }[];
+}
+
+export interface Account {
+  address: string;
+  name: string;
+  passwords: string[];
+  folders: Folder[];
+  calendars: Calendar[];
+}
+
+export interface Submission {
+  id: string;
+  from: string;
+  to: string[];
+  delivered: string[];
+  at: string;
+  raw: string;
+}
+
+export interface MailServerState {
+  accounts: Record<string, Account>;
+  outbox: Submission[];
+}
+
+export type Protocol = "IMAP" | "SMTP" | "CALDAV";
+
+export const LIMITS = { accounts: 1000, folders: 100, messages: 5000, folderBytes: 64 * 1024 * 1024, outbox: 500, outboxBytes: 64 * 1024 * 1024, calendars: 50, objects: 2000, removed: 1000 } as const;
+
+const VALIDITY = Math.floor(Date.parse("2026-12-01T00:00:00Z") / 1000);
+const FOLDERS = [["INBOX", null], ["Sent", "\\Sent"], ["Drafts", "\\Drafts"], ["Trash", "\\Trash"], ["Junk", "\\Junk"], ["Archive", "\\Archive"]] as const;
+
+export const crlf = (text: string) => text.replace(/\r?\n/g, "\r\n");
+export const HTTP = /^(?:GET|POST|PUT|HEAD|OPTIONS|CONNECT|DELETE|PATCH|TRACE) \S+ HTTP\/\d/i;
+export const binary = (text: string) => encode(text, "latin1");
+export const utf8 = (latin1: string) => decode(latin1, "latin1");
+export const etagOf = (text: string) => `"${digest("sha256", text).slice(0, 20)}"`;
+export const localAddress = (value: unknown) => (isEmail(value) && fictionalDomain(value.split("@")[1]?.toLowerCase() ?? "") ? value.toLowerCase() : undefined);
+const displayName = (address: string) => (address.split("@")[0] ?? "").split(/[._-]+/).filter(Boolean).map((w) => w[0]?.toUpperCase() + w.slice(1)).join(" ");
+
+export function folder(name: string, index: number, special: string | null = null): Folder {
+  return { name, special, uidValidity: VALIDITY + index, uidNext: 1, subscribed: true, messages: [] };
+}
+
+export function store(target: Folder, raw: string, flags: readonly string[] = [], internalDate = now()): StoredMessage {
+  const message = { uid: target.uidNext, flags: [...flags], internalDate, raw: crlf(raw) };
+  target.uidNext += 1;
+  target.messages.push(message);
+  let bytes = target.messages.reduce((sum, m) => sum + m.raw.length, 0);
+  while (target.messages.length > 1 && (target.messages.length > LIMITS.messages || bytes > LIMITS.folderBytes)) bytes -= target.messages.shift()?.raw.length ?? 0;
+  return message;
+}
+
+export function calendarObject(name: string, ics: string, rev: number): CalendarObject {
+  const text = crlf(ics);
+  return { name, etag: etagOf(text), ics: text, rev, modified: now() };
+}
+
+const ics = (domain: string, uid: string, lines: readonly string[]) =>
+  ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vibestack//Local Mail Server//EN", "CALSCALE:GREGORIAN", "BEGIN:VEVENT", `UID:${uid}@${domain}`,
+    "DTSTAMP:20261201T120000Z", ...lines, "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+
+function seed(address: string): Account {
+  const domain = address.split("@")[1] ?? "example.test";
+  const name = displayName(address);
+  const me = formatAddress(name, address);
+  const folders = FOLDERS.map(([title, special], index) => folder(title, index, special));
+  const [inbox] = folders;
+  if (inbox) {
+    store(inbox, binary(buildMime({ from: formatAddress(`${domain} Postmaster`, `postmaster@${domain}`), to: [me], subject: `Welcome to your ${domain} mailbox`,
+      date: "2026-12-07T09:00:00Z", messageId: `<welcome.${digest("sha256", address).slice(0, 12)}@${domain}>`,
+      text: "Your mailbox is ready. Sign in to IMAP, SMTP and CalDAV with an app password." })), ["\\Seen"], "2026-12-07T09:00:00Z");
+    store(inbox, binary(buildMime({ from: formatAddress("Jordan Lee", "jordan.lee@example.org"), to: [me], subject: "Venue options for the offsite",
+      date: "2026-12-10T14:30:00Z", messageId: `<venues.${digest("sha256", address).slice(0, 12)}@example.org>`,
+      text: "Hi, the two venue options are in the attached sheet. Which one works for you?",
+      html: "<p>Hi, the two venue options are in the attached sheet. Which one works for you?</p>",
+      attachments: [{ name: "venues.csv", contentType: "text/csv", bytes: bytes("venue,capacity\r\nHarbor Hall,40\r\nGarden Loft,25\r\n") }] })), [], "2026-12-10T14:30:00Z");
+  }
+  return {
+    address, name, passwords: [], folders,
+    calendars: [{ id: "calendar", name: "Calendar", color: "#1BADF8FF", rev: 2, removed: [], objects: [
+      calendarObject("dentist.ics", ics(domain, "dentist", ["DTSTART:20261217T160000Z", "DTEND:20261217T170000Z", "SUMMARY:Dentist appointment", "LOCATION:Bright Smile Dental"]), 1),
+      calendarObject("standup.ics", ics(domain, "standup", ["DTSTART:20261214T143000Z", "DTEND:20261214T144500Z", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=12", "SUMMARY:Team standup"]), 2),
+    ] }],
+  };
+}
+
+export const hasRoom = (state: MailServerState, address: unknown) => {
+  const key = localAddress(address);
+  return key !== undefined && (Object.hasOwn(state.accounts, key) || Object.keys(state.accounts).length < LIMITS.accounts);
+};
+
+export function account(state: MailServerState, address: unknown): Account | undefined {
+  const key = localAddress(address);
+  if (!key || !hasRoom(state, key)) return undefined;
+  state.accounts[key] ??= seed(key);
+  return state.accounts[key];
+}
+
+export function authenticate(state: MailServerState, protocol: Protocol, user: string, password: string): Account | undefined {
+  const key = localAddress(user);
+  if (!key) return undefined;
+  const known = state.accounts[key]?.passwords.includes(password) ?? false;
+  return known || isMarker("mail-server", protocol, "/", "password", password) ? account(state, key) : undefined;
+}
+
+export function issuePassword(state: MailServerState, address: unknown): string | undefined {
+  const target = account(state, address);
+  if (!target) return undefined;
+  const letters = Array.from(decodeBase64(randomText(16, "base64"), "base64"), (b) => "abcdefghijklmnopqrstuvwxyz"[b % 26]).join("");
+  const password = letters.match(/.{4}/g)?.join("-") ?? letters;
+  target.passwords.push(password);
+  return password;
+}
+
+export function submit(state: MailServerState, from: string, to: readonly string[], raw: string): Submission {
+  const text = crlf(raw);
+  const header = text.slice(0, Math.max(0, text.indexOf("\r\n\r\n")));
+  const id = uuid();
+  const domain = from.split("@")[1] ?? "example.test";
+  const extra = [...(/^message-id:/im.test(header) ? [] : [`Message-ID: <${id}@${domain}>`]), ...(/^date:/im.test(header) ? [] : [`Date: ${new Date().toUTCString().replace(/GMT$/, "+0000")}`])];
+  const full = extra.length ? `${extra.join("\r\n")}\r\n${text}` : text;
+  const delivered = to.flatMap((rcpt) => {
+    const inbox = account(state, rcpt)?.folders.find((f) => f.name === "INBOX");
+    if (!inbox) return [];
+    store(inbox, `Return-Path: <${from}>\r\nDelivered-To: ${rcpt.toLowerCase()}\r\n${full}`);
+    return [rcpt.toLowerCase()];
+  });
+  const submission = { id, from, to: [...to], delivered, at: now(), raw: full };
+  state.outbox.push(submission);
+  let bytes = state.outbox.reduce((sum, m) => sum + m.raw.length, 0);
+  while (state.outbox.length > 1 && (state.outbox.length > LIMITS.outbox || bytes > LIMITS.outboxBytes)) bytes -= state.outbox.shift()?.raw.length ?? 0;
+  return submission;
+}

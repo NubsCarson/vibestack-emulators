@@ -1,12 +1,13 @@
-import { createServer, request, type IncomingMessage } from "node:http"
+import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http"
 import { sendJson } from "vibestack/emulate"
 
-export async function listenLocalFront(innerPort: number, host: string, port: number, local: (req: IncomingMessage) => boolean) {
+export async function listenLocalFront(innerPort: number, host: string, port: number, local: (req: IncomingMessage) => boolean, intercept?: (req: IncomingMessage, res: ServerResponse) => boolean) {
   const front = createServer((req, res) => {
     if (!local(req)) {
       req.resume()
       return sendJson(res, 403, { ok:false, error:"Local requests only" })
     }
+    if (intercept?.(req, res)) return req.resume()
     const upstream = request({ host:"127.0.0.1", port:innerPort, method:req.method, path:req.url, agent:false, headers:{ ...req.headers, connection:"close" } }, reply => {
       res.writeHead(reply.statusCode ?? 502, Object.fromEntries(Object.entries(reply.headers).filter(([name]) => name !== "connection" && name !== "keep-alive")))
       reply.pipe(res)

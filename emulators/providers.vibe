@@ -69,6 +69,7 @@ import { createRentAHumanEmulator } from "./services/rentahuman.vibe"
 import { createTlsFront } from "./services/tls-front.vibe"
 import { createBeaconDbEmulator } from "./services/beacondb.vibe"
 import { createXEmulator } from "./services/x.vibe"
+import { createMailServerEmulator } from "./services/mail-server.vibe"
 
 export const providers = {
   ...dataProviders,
@@ -143,7 +144,8 @@ export const providers = {
   rentahuman: createRentAHumanEmulator,
   "tls-front": createTlsFront,
   beacondb: createBeaconDbEmulator,
-  x: createXEmulator
+  x: createXEmulator,
+  "mail-server": createMailServerEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

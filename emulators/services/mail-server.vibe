@@ -1,0 +1,103 @@
+import { asRecord, asString, CORS_HEADERS, sendBytes, sendJson, type EmulatorOptions, type RunningEmulator } from "vibestack/emulate";
+import { createLocalFixtureServer } from "../data/fixture-server.vibe";
+import { autoconfigServers, autoconfigXml, fictionalDomain } from "./mail-autoconfig.vibe";
+import { DAV_ALLOW, DAV_HEADERS, handleCalDav } from "./mail-caldav.vibe";
+import { imapSession, type Session } from "./mail-imap.vibe";
+import { lineListeners } from "./mail-server.host.ts";
+import { smtpSession } from "./mail-smtp.vibe";
+import { account, binary, hasRoom, issuePassword, LIMITS, localAddress, store, utf8, type MailServerState } from "./mail-store.vibe";
+import { utf8 as bytes } from "./mail.host.ts";
+import { buildMime, formatAddress, isEmail, localRequest, mailbox, now } from "./mail.vibe";
+import { uuid } from "./shared.host.ts";
+
+export type { MailServerState } from "./mail-store.vibe";
+
+export interface MailServerEmulator extends RunningEmulator<MailServerState> {
+  readonly imapPort: number;
+  readonly smtpPort: number;
+}
+
+export async function createMailServerEmulator(options: EmulatorOptions = {}): Promise<MailServerEmulator> {
+  const sessions = new Set<Session>();
+  const notify = () => {
+    for (const session of sessions) session.poke();
+  };
+  const ports = { imap: 0, smtp: 0 };
+  const http = await createLocalFixtureServer<MailServerState>({
+    options,
+    createInitial: () => ({ accounts: {}, outbox: [] }),
+    serializeState: ({ accounts, outbox }) => ({
+      servers: { host: autoconfigServers.host, ...ports },
+      accounts: Object.fromEntries(Object.entries(accounts).map(([address, { passwords, folders, ...rest }]) =>
+        [address, { ...rest, folders: folders.map((f) => ({ ...f, messages: f.messages.map((m) => ({ ...m, raw: utf8(m.raw) })) })), appPasswords: passwords.length }])),
+      outbox: outbox.map((m) => ({ ...m, raw: utf8(m.raw) })),
+    }),
+    onControl: (req, res, ctx) => {
+      const state = ctx.getState();
+      const full = (address: unknown) => localAddress(address) !== undefined && !hasRoom(state, address);
+      if (["/__control/app-passwords", "/__control/messages"].includes(req.pathname) && req.method === "POST" && full(asRecord(req.body)?.[req.pathname.endsWith("messages") ? "to" : "address"])) {
+        sendJson(res, 400, { ok: false, error: `This namespace already holds the maximum of ${String(LIMITS.accounts)} mailboxes; reset it or use an existing address` });
+        return true;
+      }
+      if (req.pathname === "/__control/app-passwords" && req.method === "POST") {
+        const address = asString(asRecord(req.body)?.address);
+        const password = issuePassword(state, address);
+        if (password) sendJson(res, 200, { ok: true, address: address?.toLowerCase(), password });
+        else sendJson(res, 400, { ok: false, error: "POST address at a reserved example domain (example.com, example.net, example.org, *.example or *.test)" });
+        return true;
+      }
+      if (req.pathname !== "/__control/messages") return false;
+      if (req.method === "GET") {
+        sendJson(res, 200, { ok: true, namespace: ctx.namespace, messages: state.outbox.map((m) => ({ ...m, raw: utf8(m.raw) })) });
+        return true;
+      }
+      const body = asRecord(req.body) ?? {};
+      const target = req.method === "POST" ? account(state, body.to) : undefined;
+      const from = mailbox(body.from);
+      const inbox = target?.folders.find((f) => f.name === "INBOX");
+      if (req.method !== "POST" || !target || !inbox || !from || typeof body.subject !== "string") {
+        sendJson(res, 400, { ok: false, error: "POST to (an address at a reserved example domain), from and subject, with optional text or html" });
+        return true;
+      }
+      const added = store(inbox, binary(buildMime({ from: formatAddress(from.name, from.email), to: [formatAddress(target.name, target.address)], subject: body.subject, date: now(),
+        messageId: `<${uuid()}@${from.email.split("@")[1] ?? "example.test"}>`, ...(typeof body.html === "string" ? { html: body.html } : {}),
+        ...(typeof body.text === "string" || typeof body.html !== "string" ? { text: asString(body.text) ?? "" } : {}) })));
+      notify();
+      sendJson(res, 200, { ok: true, uid: added.uid });
+      return true;
+    },
+    onRequest: (req, res, ctx) => {
+      if (!localRequest(req)) return sendBytes(res, 403, bytes("Local requests only\n"), "text/plain; charset=utf-8");
+      if (req.method === "GET" && ["/.well-known/autoconfig/mail/config-v1.1.xml", "/mail/config-v1.1.xml"].includes(req.pathname)) {
+        const domain = isEmail(req.query.emailaddress) ? req.query.emailaddress.split("@")[1]?.toLowerCase() ?? "" : "";
+        if (!fictionalDomain(domain)) return sendBytes(res, 404, bytes("Not Found\n"), "text/plain; charset=utf-8");
+        return sendBytes(res, 200, bytes(autoconfigXml(domain, ports)), "text/xml; charset=utf-8");
+      }
+      if (handleCalDav(req, res, ctx.getState())) return undefined;
+      return sendBytes(res, 404, bytes("Not Found\n"), "text/plain; charset=utf-8");
+    },
+  }, (req, res) => {
+    const path = URL.parse(req.url ?? "/", "http://127.0.0.1")?.pathname ?? "/";
+    if (req.method !== "OPTIONS" || !(path === "/dav" || path.startsWith("/dav/") || path === "/.well-known/caldav")) return false;
+    const requested = req.headers["access-control-request-headers"];
+    res.writeHead(200, { ...CORS_HEADERS, ...DAV_HEADERS, allow: DAV_ALLOW, "access-control-allow-methods": DAV_ALLOW, "content-length": "0",
+      ...(typeof requested === "string" && requested.trim() ? { "access-control-allow-headers": requested } : {}) });
+    res.end();
+    return true;
+  });
+  const host = options.host ?? "127.0.0.1";
+  const fixed = (options.port ?? 0) !== 0;
+  const { listen, close } = lineListeners(host);
+  const stop = async () => {
+    await close();
+    await http.stop();
+  };
+  try {
+    ports.imap = await listen(fixed ? autoconfigServers.imap : 0, (socket) => imapSession(socket, () => http.getState(), sessions, notify));
+    ports.smtp = await listen(fixed ? autoconfigServers.smtp : 0, (socket) => smtpSession(socket, () => http.getState(), notify, autoconfigServers.host));
+  } catch (cause) {
+    await stop();
+    throw cause;
+  }
+  return { ...http, imapPort: ports.imap, smtpPort: ports.smtp, stop };
+}
