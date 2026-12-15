@@ -44,3 +44,53 @@ function localSearchTools(event) {
 }
 document.addEventListener("click",localSearchTools)
 document.addEventListener("keydown",localSearchTools)
+
+// spec/index.md, "Story: Enter a simulation"
+const directoryFilter = document.querySelector(".directory-filter input")
+if (directoryFilter) {
+  const tiles = [...document.querySelectorAll("[data-directory-site]")]
+  const result = document.querySelector(".directory-filter [role=status]")
+  const empty = document.querySelector(".directory .empty")
+  const menu = document.querySelector(".directory-tools details")
+  function filterSites() {
+    const terms = directoryFilter.value.trim().toLowerCase().split(/\s+/)
+    let visible = 0
+    for (const tile of tiles) {
+      const data = tile.dataset.directorySite.toLowerCase()
+      tile.hidden = !terms.every(term => data.includes(term))
+      if (!tile.hidden) visible++
+    }
+    empty.hidden = visible > 0
+    result.textContent = visible + (visible === 1 ? " website" : " websites")
+  }
+  filterSites()
+  directoryFilter.addEventListener("input",filterSites)
+  empty.querySelector("button").addEventListener("click",() => {
+    directoryFilter.value = ""
+    filterSites()
+    directoryFilter.focus()
+  })
+  document.addEventListener("click",event => {
+    if (!menu.contains(event.target)) menu.open = false
+  })
+  menu.addEventListener("keydown",event => {
+    if (event.key !== "Escape") return
+    menu.open = false
+    menu.querySelector("summary").focus()
+  })
+  for (const dialog of document.querySelectorAll(".task-brief")) {
+    const field = dialog.querySelector("textarea")
+    const status = dialog.querySelector("[role=status]")
+    dialog.addEventListener("close",() => { status.textContent = "" })
+    dialog.querySelector("[data-copy-prompt]").addEventListener("click",async () => {
+      try {
+        await navigator.clipboard.writeText(field.value)
+        status.textContent = "Prompt copied"
+      } catch {
+        field.focus()
+        field.select()
+        status.textContent = "Prompt selected. Use your browser’s Copy command."
+      }
+    })
+  }
+}

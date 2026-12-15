@@ -11,13 +11,14 @@ import { videoLayout } from "./video.ts"
 import { article, dnsDocs, wikiResults } from "./reference.ts"
 import { calendarWidget } from "./calendar.ts"
 import { taskFor } from "./tasks.ts"
+import { agentPrompt } from "./prompt.ts"
 import { billDesk } from "./billdesk.ts"
 import { social, socialSite } from "./social.ts"
 import { conversations } from "./conversations.ts"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.ts"
-import { sites, surfaces, type Site, type Item } from "./catalog.ts"
+import { surfaces, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
-import { esc, icon, tip, glyph, iconLink, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.ts"
+import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.ts"
 
 const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
   .map(markup => [markup.match(/data-quint="([^"]+)"/)![1], markup]))
@@ -39,16 +40,59 @@ export const documentPage = (title: string, run: string, content: string | ((bar
 const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
 // spec/index.md, "Story: Enter a simulation"
-export function directory(run: string, available = sites) {
-  const tools = ([["/guide?run=" + run,"Setup and coverage","book"],["/references?run=" + run,"Public references","code"],
-    ["/registry?run=" + run,"API servers and sources","server"],["/api/tasks?run=" + run,"Agent tasks","target"],
-    ["/api/catalog?run=" + run,"JSON catalog","braces"],["/api/upstream","Source index JSON","list"],
-    ["/marks/index.json","Public sources and asset hashes","image"]] as const).map(([href,label,name]) => iconLink(href,label,name)).join("")
+export function directory(run: string, origin: string, available: Site[], current: (id:string) => Workspace) {
+  const tools = ([["/guide?run=" + run,"Setup and coverage","book"],["/registry?run=" + run,"API servers and sources","server"],
+    ["/references?run=" + run,"Public references","code"]] as const)
+    .map(([href,label,name]) => `<a href="${href}">${icon(name)}${label}</a>`).join("")
+  const sources = ([["/api/tasks?run=" + run,"Agent tasks","target"],["/api/catalog?run=" + run,"JSON catalog","braces"],
+    ["/api/upstream","Source index JSON","list"],["/marks/index.json","Public sources and asset hashes","image"]] as const)
+    .map(([href,label,name]) => `<a href="${href}">${icon(name)}${label}</a>`).join("")
+  const cards = available.map(site => {
+    const task = taskFor(site,run,current(site.id).state)
+    const url = origin + task.startPath
+    const stateUrl = origin + site.apiPath + "/state?run=" + run
+    const prompt = agentPrompt(origin,url,task,site.readOnly)
+    const file = {version:1,origin,run,id:site.id,url,stateUrl,prompt,requiresConfirmation:task.requiresConfirmation,readOnly:!!site.readOnly}
+    const taskId = "task-"+site.id
+    const outcome = task.completed ? "Completed" : site.readOnly ? "Research" : "Agent task"
+    const taskName = "Agent task for " + site.title
+    const area = site.category.toLowerCase()
+    return `<div class="service-card cat-${area}" data-directory-site="${esc([site.title,site.id,site.category,...site.actions].join(" "))}">
+      <a class="tile ${site.id} cat-${area}" href="${task.startPath}" aria-label="${esc(site.title)}">
+        ${directoryMark(site.id)}<h2>${esc(site.title)}</h2>
+        <span class="tile-meta">${glyph(categories[site.category] ?? "globe",site.category)}${site.readOnly ? glyph("eye","Read-only") : ""}</span></a>
+      <button type="button" class="task-open${task.completed ? " done" : ""}" aria-label="${esc(taskName)}" aria-haspopup="dialog" aria-controls="${taskId}" data-local-dialog="${taskId}">
+        ${icon(task.completed ? "check" : "target")}${outcome}</button>
+      <dialog class="task-brief" id="${taskId}" aria-labelledby="${taskId}-title">
+        <div class="brief-head">${directoryMark(site.id)}<h2 id="${taskId}-title">${esc(taskName)}</h2>
+          <button type="button" class="icon-btn" data-close-dialog=""${tip("Close task")}>${icon("close")}</button></div>
+        <p class="brief-status">${site.readOnly ? icon("eye")+"Read-only" : task.requiresConfirmation ? icon("lock")+"Approval required for the final action" : icon("shield")+"Local simulation"}
+          ${task.completed ? "<strong>Completed</strong>" : ""}</p>
+        <p>${esc(task.instruction)}</p>
+        <label>Browser agent prompt<textarea readonly spellcheck="false" rows="6">${esc(prompt)}</textarea></label>
+        <p class="brief-note">Links work on this machine while the simulator runs. The task file includes the prompt and local links. Run activity stays here.</p>
+        <div class="brief-tools">
+          <button type="button" data-copy-prompt>${icon("link")}Copy prompt</button>
+          <a download="${site.id}-task.json" href="data:application/json;charset=utf-8,${esc(encodeURIComponent(JSON.stringify(file,null,2)))}">${icon("file")}Save JSON</a>
+          <a href="${task.startPath}">${icon("external")}Open site</a>
+          <a href="${esc(stateUrl)}">${icon("braces")}Inspect state</a>
+        </div>
+        <span role="status"></span>
+      </dialog>
+    </div>`
+  }).join("")
   return documentPage("Website directory", run, `<main>
-  <div class="welcome"><h1>Websites</h1><nav class="directory-tools" aria-label="Developer tools">${tools}</nav>
-  <form class="run" action="/"><input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"${tip("Run name")}><button class="icon-btn"${tip("Open run")}>${icon("arrow")}</button></form></div>
-  <nav class="cards" aria-label="Simulations">${available.map(site => `<a class="tile ${site.id} cat-${site.category.toLowerCase()}" href="${site.path}?run=${run}">
-    ${directoryMark(site.id)}<h2>${site.title}</h2><span class="tile-meta">${glyph(categories[site.category] ?? "globe",site.category)}${site.readOnly ? glyph("eye","Read-only") : ""}</span></a>`).join("")}</nav></main>`)
+    <header class="welcome"><div><p>Vibestack emulators</p><h1>Websites</h1></div>
+      <form class="run" action="/"><label for="workspace-run">Run</label><input id="workspace-run" required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"${tip("Run name")}><button class="icon-btn"${tip("Open run")}>${icon("arrow")}</button></form></header>
+    <nav class="directory-tools" aria-label="Developer tools">${tools}
+      <details><summary>${icon("braces")}JSON</summary><div>${sources}</div></details>
+    </nav>
+    <div class="directory-filter"><label>${icon("search")}<input type="search" placeholder="Filter by site, category or action" aria-label="Filter websites" aria-controls="sites" autocomplete="off"></label>
+      <span role="status">${available.length} websites</span></div>
+    <nav class="cards" aria-label="Simulations" id="sites">${cards}</nav>
+    <p class="empty" hidden>No matching websites. <button type="button" data-clear-filter>Clear filter</button></p>
+    <p class="brief-note">A run shares practice data between the browser and API on this machine. Use a new run name for a fresh start.</p>
+  </main><script src="/controls.js" defer></script>`)
 }
 
 export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string } = { city:"sfbay", posting:false }) {

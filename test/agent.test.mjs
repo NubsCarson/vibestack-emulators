@@ -1,5 +1,9 @@
 // spec/index.md, "Story: Enter a simulation"; spec/index.md, "Story: Find and select"
 import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
@@ -31,13 +35,86 @@ test("agent handoffs include named prompts and enforce read-only research in bot
     expect(restricted.lines.join("\n")).toContain(mail.prompt);
     expect(JSON.stringify(restricted)).not.toContain(listing.instruction);
     expect(restricted.data).not.toHaveProperty("verified");
+    const browser = await puppeteer.launch({
+      ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel:"chrome" }), timeout:150_000, protocolTimeout:150_000,
+    });
+    const folder = mkdtempSync(join(tmpdir(),"vibestack-handoff-"));
+    try {
+      const context = await browser.createBrowserContext();
+      await context.setPermission(server.origin,{ permission:{name:"clipboard-write"}, state:"denied" });
+      const client = await browser.target().createCDPSession();
+      await client.send("Browser.setDownloadBehavior",{
+        browserContextId:context.id, behavior:"allow", downloadPath:folder, eventsEnabled:true,
+      });
+      const page = await context.newPage();
+      const failures = [];
+      page.on("pageerror",e => failures.push(e.message));
+      page.on("request",r => { if (!r.url().startsWith(server.origin + "/") && !r.url().startsWith("data:")) failures.push(r.url()); });
+      await page.setViewport({width:390,height:844});
+      await page.goto(server.origin + "/?run=training");
+      const catalog = await websiteAgentCommand({ baseUrl:server.origin, run:"training" });
+      const tasks = [...catalog.data.tasks, ...catalog.data.readOnly];
+      expect(tasks).toHaveLength(17);
+      expect(await page.$eval(".directory-filter [role=status]",e => e.textContent)).toBe("17 websites");
+      const cards = await page.$$eval(".service-card",nodes => nodes.map(node => ({
+        prompt:node.querySelector("textarea").value, url:node.querySelector("a.tile").href,
+        state:node.querySelector(".brief-tools a:last-child").href,
+      })));
+      expect(cards).toHaveLength(17);
+      for (const {id,prompt,url} of tasks) {
+        expect(cards.find(card => card.url === url)).toEqual({ prompt,url,state:server.origin+"/api/"+id+"/state?run=training" });
+      }
+      const input = page.locator('::-p-aria([name="Filter websites"])');
+      await input.fill("nothing matches this");
+      expect(await page.$eval(".directory-filter [role=status]",e => e.textContent)).toBe("0 websites");
+      await page.click("button[data-clear-filter]");
+      expect(await page.evaluate(() => document.activeElement.getAttribute("aria-controls"))).toBe("sites");
+      await input.fill("craigslist");
+      expect(await page.$$eval(".service-card:not([hidden])",nodes => nodes.map(n => n.querySelector("h2").textContent))).toEqual(["craigslist"]);
+      await page.focus('[aria-label="Agent task for craigslist"]');
+      await page.keyboard.press("Enter");
+      const brief = "dialog[open]#task-craigslist";
+      await page.waitForSelector(brief);
+      expect(await page.$eval(brief+" textarea",field => field.value)).toBe(research.prompt);
+      expect(await page.$eval(brief,e => e.textContent)).not.toContain(listing.instruction);
+      expect(await page.evaluate(async () => (await navigator.permissions.query({name:"clipboard-write"})).state)).toBe("denied");
+      await page.click(brief+" button[data-copy-prompt]");
+      await page.waitForFunction(() => document.activeElement instanceof HTMLTextAreaElement);
+      expect(await page.$eval(brief+" textarea",field => field.value.slice(field.selectionStart,field.selectionEnd))).toBe(research.prompt);
+      const download = new Promise(resolve => client.on("Browser.downloadProgress",event => {
+        if (event.state !== "inProgress") resolve(event.state);
+      }));
+      await page.click(brief+" a[download]");
+      expect(await download).toBe("completed");
+      expect(JSON.parse(readFileSync(join(folder,"craigslist-task.json"),"utf8"))).toEqual({
+        version:1,origin:server.origin,run:"training",id:"craigslist",url:listing.url,prompt:research.prompt,
+        stateUrl:server.origin+"/api/craigslist/state?run=training",requiresConfirmation:false,readOnly:true,
+      });
+      await page.keyboard.press("Escape");
+      expect(await page.evaluate(() => document.activeElement.getAttribute("aria-controls"))).toBe("task-craigslist");
+      await page.setViewport({width:1440,height:900});
+      await input.fill("gmail reply");
+      await page.locator('::-p-aria([name="Agent task for Gmail"])').click();
+      expect(await page.$eval("dialog[open] textarea",field => field.value)).toBe(mail.prompt);
+      expect(await page.$eval("dialog[open] .brief-status",e => e.textContent)).toContain("Approval required");
+      await page.click("dialog[open] [data-close-dialog]");
+      await page.locator('::-p-aria([name="Run name"])').fill("my-team");
+      await Promise.all([page.waitForNavigation(),page.locator('::-p-aria([name="Open run"])').click()]);
+      expect(page.url()).toBe(server.origin+"/?run=my-team");
+      expect(await page.$eval("a.tile.craigslist",link => link.href)).toBe(server.origin+"/sites/craigslist/?run=my-team");
+      expect(await page.$eval("#task-craigslist textarea",field => field.value)).toContain(listing.instruction);
+      expect(failures).toEqual([]);
+    } finally {
+      await browser.close();
+      rmSync(folder,{recursive:true,force:true});
+    }
     for (const site of restricted.data.sites) {
       expect(await (await fetch(site.stateUrl)).json()).toMatchObject({ run: "training", phase: "guest", query: "" });
     }
   } finally {
     await server.close();
   }
-});
+}, 180_000);
 
 test("an older catalog gives an actionable error before launching a browser", async () => {
   const server = createServer((request, response) => {

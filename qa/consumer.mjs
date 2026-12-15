@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
+import { agentPrompt } from "../src/prompt.ts";
 
 const siteId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const runId = /^[A-Za-z0-9_-]{1,64}$/;
@@ -79,19 +80,13 @@ export async function practiceTasks(catalog) {
   if (!res.ok) throw new Error("Cannot discover practice tasks.")
   const body = await res.json()
   if (body.version !== 1 || body.run !== run || !Array.isArray(body.tasks)) throw new Error("Expected the current run's practice tasks.")
-  return sites.map(({ id,url }) => {
+  return sites.map(({ id,url,readOnly }) => {
     const task = body.tasks.find(row => row.id === id)
     if (!task || task.startPath !== "/sites/" + id + "/?run=" + run || origin + task.startPath !== url ||
         typeof task.instruction !== "string" || !task.instruction.trim() || typeof task.completed !== "boolean" ||
         typeof task.requiresConfirmation !== "boolean") throw new Error("Unexpected task for " + id)
     const { instruction,completed,requiresConfirmation } = task
-    const prompt = [
-      "Open " + url + " in the local test browser. Stay on " + origin + ".",
-      "Use the demo account and its simulated second factor. Never enter real credentials.",
-      instruction,
-      requiresConfirmation ? "Ask the user for approval before the final action." : "",
-      "Report the visible result and leave the run intact for verification."
-    ].filter(Boolean).join(" ")
+    const prompt = agentPrompt(origin,url,task,readOnly)
     return { id,url,instruction,requiresConfirmation,completed,prompt }
   })
 }

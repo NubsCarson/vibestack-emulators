@@ -109,6 +109,7 @@
         "research/classified-directory.json",
         "src/page.ts",
         "src/tasks.ts",
+        "src/prompt.ts",
         "src/buttons.html",
         "src/controls.js",
         "src/conversations.ts",
@@ -229,7 +230,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "525dd9a931f562616998df9a6fdbb17e5e6c31cfdf546200a1eec8617aa8a515"
+      "contractHash": "21bc1909d48c1bef738520c31c0e2f7b856c00364b4bde0ea709ecc570118ee7"
     },
     {
       "service": "google",

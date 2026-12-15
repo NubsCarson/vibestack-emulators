@@ -165,10 +165,7 @@ async function agentLinks({ baseUrl, run, sites, readOnlySites }) {
   const restricted = new Set(result.data.sites.filter(site => site.readOnly).map(site => site.id));
   const blocked = result.data.tasks.filter((task) => restricted.has(task.id));
   if (!blocked.length) return result;
-  const readOnly = blocked.map(({ id, url }) => ({
-    id, url, prompt: "Open " + url + " in the local test browser for read-only research. Stay on " + result.data.origin +
-      ". Use only the demo account. Search and read. Do not publish, reply or contact anyone.",
-  }));
+  const readOnly = blocked.map(({ id, url, prompt }) => ({ id, url, prompt }));
   const data = { ...result.data, tasks: result.data.tasks.filter((task) => !restricted.has(task.id)), readOnly };
   const lines = result.lines.filter((line) => !blocked.some((task) => line.includes(task.prompt)));
   return { ok: true, data, lines: [...lines, ...readOnly.map((item) => "[read-only] " + item.prompt)] };

@@ -161,7 +161,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         if (path === "/controls.js") return send(res, 200, controls, "text/javascript")
         if (path === "/styles.css") return send(res, 200, css, "text/css")
         if (path === "/favicon.ico") return send(res, 204, "")
-        if (path === "/") return send(res, 200, directory(run,available()), "text/html")
+        if (path === "/") return send(res, 200, directory(run,base,available(),id => runs.read(id + ":" + run)), "text/html")
       }
       const provider = apiRoutes.find(r => path === r.base || path.startsWith(r.base + "/"))
       if (provider) {
