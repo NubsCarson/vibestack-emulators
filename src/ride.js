@@ -118,8 +118,14 @@ function rideNavigation() {
   const promo = document.querySelector(".ride-promo")
   const intro = planner.querySelector(".css-egGXdK > .css-ivZeHe")
   const content = intro.querySelector(":scope > [data-testid=child-content-desktop]")
+  const date = document.querySelector('#ride-date [data-testid="dotcom-ui.date-picker.input"]')
+  const [dateLabel] = date.labels
+  const wide = {pill:toggle.className,date:date.id}
   function layout() {
     expand(!narrow.matches)
+    toggle.className = narrow.matches ? "css-jqVFNE" : wide.pill
+    date.id = narrow.matches ? "trip-form-date-picker-:R4d6ibl4j4dh:" : wide.date
+    dateLabel.htmlFor = date.id
     const focused = document.activeElement
     if (narrow.matches) {
       planner.after(products,promo)

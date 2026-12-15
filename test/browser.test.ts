@@ -1276,8 +1276,33 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const style = getComputedStyle(el)
         return el.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0
       })
+      const identity = async () => [
+        await page.$eval(ride,el => [el.localName,el.className,el.getAttribute("aria-controls")]),
+        await page.$eval(date,el => [el.localName,el.id,[...(el as HTMLInputElement).labels!].map(label => label.textContent),el.getAttribute("data-story"),el.getAttribute("data-quint")])
+      ]
+      const phoneIdentity = [["button","css-jqVFNE","ride-menu"],["input","trip-form-date-picker-:R4d6ibl4j4dh:",["Date"],bindings.get("review"),"review"]]
+      const wideIdentity = [["button","css-hYoMTs","ride-menu"],["input","trip-form-date-picker-:R139hial4j4dh:",["Date"],bindings.get("review"),"review"]]
+      const hits = (selector:string) => page.$eval(selector,el => {
+        el.scrollIntoView({block:"center"})
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(x+width/2,y+height/2))
+      })
+      const tripAndSchedule = async () => {
+        expect(await hits(ride)).toBe(true)
+        const before = await page.$eval(ride,el => el.getAttribute("aria-expanded"))
+        await page.click(ride)
+        expect(await page.$eval(ride,el => [el.getAttribute("aria-expanded"),document.getElementById("ride-menu")!.hidden])).toEqual([String(before !== "true"),before === "true"])
+        await page.click(ride)
+        expect(await page.$eval(ride,el => el.getAttribute("aria-expanded"))).toBe(before)
+        expect(await hits(date)).toBe(true)
+        await page.click(date)
+        expect(await page.$eval(date,el => [el.getAttribute("aria-expanded"),document.getElementById("ride-days")!.hidden])).toEqual(["true",false])
+        await page.keyboard.press("Escape")
+        expect(await page.$eval(date,el => [el.getAttribute("aria-expanded"),(el as HTMLInputElement).value,document.activeElement === el])).toEqual(["false","",true])
+      }
       await page.setViewport({width:320,height:760})
       await page.waitForSelector(hamburger,{visible:true})
+      expect(await identity()).toEqual(phoneIdentity)
       expect(await page.$eval(hamburger,el => [el.tagName,el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["BUTTON","false","ride-drawer"])
       await page.click(mobile + ' ::-p-aria([role="button"][name="Menu"])')
       expect(await focused()).toBe("Ride — Request a ride")
@@ -1301,7 +1326,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Travel")
       await page.keyboard.press("Escape")
       expect(await page.$eval(hamburger,el=>el.getAttribute("aria-expanded"))).toBe("false")
-      const region = hero + ' .css-gISFFS[role=region][aria-label=Map] > div.css-wZxNE'
+      await tripAndSchedule()
+      expect(await identity()).toEqual(phoneIdentity)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+      const region =hero + ' .css-gISFFS[role=region][aria-label=Map] > div.css-wZxNE'
       const map = region + ' > div#deckgl-wrapper'
       const bounds = () => page.$eval(map + ' > svg.route-map',el=>el.getAttribute("viewBox")!.split(" ").map(Number))
       const zoom = (name:string) => region + ' ::-p-aria([role="button"][name="Zoom ' + name + '"])'
@@ -1329,10 +1357,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Home")
       expect(await bounds()).toEqual([0,0,576,576])
       expect(await state()).toEqual(active)
+      await page.setViewport({width:768,height:900})
+      await page.waitForSelector(hero + ' > div.css-ivZeHe > div[data-testid=child-content-desktop]')
+      expect(await identity()).toEqual(wideIdentity)
+      expect(await page.$eval(ride,el => el.getAttribute("aria-expanded"))).toBe("true")
+      await tripAndSchedule()
+      expect(await identity()).toEqual(wideIdentity)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(768)
+      expect(await state()).toEqual(active)
       await page.setViewport({width:1440,height:900})
       await page.waitForSelector(mast + ' > div[data-testid=responsive-desktop-nav]',{visible:true})
       expect(await page.$(pair + ' ::-p-aria([role="combobox"][name="Pickup location needs to be filled in"])')).toBeTruthy()
       expect(await page.$(hero + ' > div[data-testid=child-content-mobile-tablet]')).toBeNull()
+      expect(await identity()).toEqual(wideIdentity)
       await page.click(ride)
       expect(await page.$eval("#ride-menu",el => el.hasAttribute("hidden"))).toBe(true)
       await page.keyboard.press("ArrowDown")
@@ -1469,6 +1506,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           return [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.contains(document.elementFromPoint(x+width/2,y+height/2))]
         })).toEqual([bindings.get("search"),"search",true])
       }
+      const type = (selector:string) => page.$eval(selector,el => {
+        const {fontSize,fontWeight,lineHeight} = getComputedStyle(el)
+        return [el.localName,fontSize,fontWeight,lineHeight]
+      })
+      const menuButton = mobile + ' ::-p-aria([role="button"][name="Menu"])'
+      const autofill = phonePair + ' ::-p-aria([role="button"][name="Auto-fill my location"])'
+      for (const [selector,expected,size] of [
+        [logo,["a","20px","400","112px"],[24,52,42,40]],
+        [menuButton,["button","14px","500","16px"],[344,54,36,36]],
+        [ride,["button","24px","700","32px"],[24,110,67,52]],
+        [autofill,["svg","24px","400","24px"],[326,312,24,24]],
+        [date,["input","16px","400","24px"],[26,462,150,44]]
+      ] as const) {
+        expect(await type(selector)).toEqual(expected)
+        expect(await box(selector)).toEqual(size)
+      }
+      expect(await identity()).toEqual(phoneIdentity)
+      expect(await page.$eval(menuButton,el => [el.getAttribute("data-testid"),el.getAttribute("aria-controls"),el.getAttribute("aria-expanded")])).toEqual(["wcb3-navigation-hamburger","ride-drawer","false"])
+      expect(await page.$eval(autofill,el => [el.getAttribute("class"),el.getAttribute("tabindex")])).toEqual(["pe-location-fetch css-evRpFR","0"])
       expect(await box(mast + " > nav.css-cavnMF")).toEqual([0,104,390,64])
       expect(await page.$eval(ride,el => [el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["false","ride-menu"])
       expect(await page.$("#ride-menu[hidden]")).toBeTruthy()
@@ -1506,6 +1562,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.goto(root)
       await page.setViewport({width:390,height:844,hasTouch:true})
       expect(await page.$eval(ride,el => el.getAttribute("aria-expanded"))).toBe("false")
+      expect(await identity()).toEqual(phoneIdentity)
       await page.tap('[data-testid=product-suggestions-carousel] ::-p-aria([role="link"][name="Grocery"])')
       await page.waitForSelector("dialog[open]",{visible:true})
       expect(await page.$eval("dialog[open] h2",el => el.textContent)).toBe("Uber Eats")
