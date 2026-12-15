@@ -652,6 +652,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const focusedText = () => page.evaluate(() => document.activeElement?.textContent?.trim())
       const apps = await page.$('::-p-aria([role="button"][name="Google apps"])')
       expect(apps).toBeTruthy()
+      expect(await page.$$eval("#google-apps[hidden] img",nodes => nodes.map(node =>
+        node instanceof HTMLImageElement && node.complete && node.naturalWidth > 0))).toEqual([true,true,true,true])
       await apps!.press("Enter")
       expect(await apps!.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
       expect(await focusedText()).toBe("Search")

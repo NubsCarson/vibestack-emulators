@@ -50,7 +50,7 @@ export function googleControls(input: string, control: string, select: string) {
 
 function googleHeader(nav: string, run: string) {
   const apps = [["google","Search","png"],["youtube","YouTube","png"],["gmail","Gmail","svg"],["gcal","Calendar","svg"]]
-  const tiles = apps.map(([site,title,extension]) => `<a href="/sites/${site}/?run=${run}"><img loading="lazy" src="/marks/${site}.${extension}" alt="">${title}</a>`)
+  const tiles = apps.map(([site,title,extension]) => `<a href="/sites/${site}/?run=${run}"><img src="/marks/${site}.${extension}" alt="">${title}</a>`)
   const dots = [6,12,18].map(y => [6,12,18].map(x => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join("")).join("")
   return `<div class="acUsEb Qi40Vc CoM3Df" role="navigation">
     <a class="w5hRs" href="/guide?run=${run}">About</a><a class="w5hRs" href="#store" data-local-dialog="store">Store</a>
