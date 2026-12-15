@@ -14,7 +14,7 @@ import {
 } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker } from "../data/markers.ts";
-import { deliverLoopback, handleClockControl, isLoopbackAuthority, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.ts";
+import { deliverLoopback, fixtureTime, type FixtureClock, handleClockControl, isLoopbackAuthority, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.ts";
 
 type Json = Record<string, unknown>;
 interface User { id: string; username: string; global_name: string | null; discriminator: string; avatar: null; public_flags: number; bot?: boolean }
@@ -23,8 +23,7 @@ interface Message { id: string; channel_id: string; author: User; content: strin
 interface Interaction { id: string; token: string; type: number; channel_id: string; guild_id?: string; user_id: string; data: Json; message_id?: string; created: number; response?: number; original?: string }
 interface Session { seq: number; intents: number; events: Json[] }
 
-export interface DiscordEmulatorState {
-  clockOffsetMs: number;
+export interface DiscordEmulatorState extends FixtureClock {
   serial: number;
   users: Record<string, User>;
   guilds: Record<string, Json>;
@@ -707,7 +706,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     if (handleClockControl(req, res, state)) return true;
     if (req.method !== "POST" || !["/__control/message", "/__control/interaction"].includes(req.pathname)) return false;
     const body = asRecord(req.body) ?? {};
-    const now = Date.now() + state.clockOffsetMs;
+    const now = fixtureTime(state);
     const c: Call = { req, state, now, origin: "", namespace, body, files: [] };
     const humans = Object.values(state.users).filter((u) => !u.bot);
     const author = state.users[asString(body.author_id) ?? asString(body.user_id) ?? humans[0]?.id ?? ""];
@@ -823,7 +822,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
         const index = /^files\[(\d+)\]$/.exec(key)?.[1];
         return index !== undefined && value instanceof File ? [[Number(index), value] as [number, File]] : [];
       });
-      const c: Call = { req, state, now: Date.now() + state.clockOffsetMs, origin, namespace: ctx.namespace, body, files };
+      const c: Call = { req, state, now: fixtureTime(state), origin, namespace: ctx.namespace, body, files };
       if (bucket(c, `${req.method} ${path.replace(/^(\/(?:interactions|webhooks)\/\d+)\/[^/]+/, "$1/:token").replace(/(\/\d{17,20}\/[^/]+)\/\d{17,20}/, "$1/:id").replace(/\/reactions\/.*$/, "/reactions")}`, res)) return;
       try {
         const reply = await handler(c, ...params.slice(1));
@@ -880,7 +879,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
             conn.session = id;
             conn.intents = intents;
             (hub.get(namespace) ?? hub.set(namespace, new Set()).get(namespace))?.add(conn);
-            const now = Date.now() + s.clockOffsetMs;
+            const now = fixtureTime(s);
             const resume = `ws://127.0.0.1:${String(local)}${run ? `/run/${run}` : ""}`;
             dispatch(namespace, s, "READY", {
               v: 10, user: { ...s.users[BOT], flags: 0, mfa_enabled: true, verified: true, email: null }, guilds: Object.keys(s.guilds).map((g) => ({ id: g, unavailable: true })),
@@ -896,7 +895,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
             const query = String(d.query ?? "").toLowerCase();
             const ids = Array.isArray(d.user_ids) ? d.user_ids.map(String) : undefined;
             const members = (s.members[guild] ?? []).filter((u) => (ids ? ids.includes(u) : (s.users[u]?.username ?? "").startsWith(query)))
-              .slice(0, asNumber(d.limit) || 1000).map((u) => memberOf(s, guild, u, Date.now() + s.clockOffsetMs));
+              .slice(0, asNumber(d.limit) || 1000).map((u) => memberOf(s, guild, u, fixtureTime(s)));
             return dispatch(namespace, s, "GUILD_MEMBERS_CHUNK", { guild_id: guild, members, chunk_index: 0, chunk_count: 1, ...(d.nonce !== undefined ? { nonce: d.nonce } : {}) }, 0, conn);
           }
           if (frame.op === 3 || frame.op === 4) return;

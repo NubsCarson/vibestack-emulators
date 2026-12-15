@@ -258,7 +258,7 @@
       "notes": "Synthetic API fixtures only. Gmail, Calendar, Drive v3 (/drive/v3/files with q, fields, orderBy and pageToken; /upload/drive/v3/files with uploadType media, multipart or resumable; alt=media; permissions), People v1 (people:searchContacts, people/me/connections, otherContacts:search) and Meet v2 (spaces, conferenceRecords; POST /__control/meet/conference {space} starts or ends a conference). Bearer ya29.emu-default-token carries the drive, contacts and meet scopes; issued tokens need the matching https://www.googleapis.com/auth/ scope. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "ee0654f18d3c0d88abc32f0743db6b99ad582f63cd465e56fdc4dc27ff7c1116"
+      "contractHash": "fdba7db9541b489a5d220bab7c28b8322057f9311f39a0768873778abcd754e5"
     },
     {
       "service": "grocery",
@@ -278,7 +278,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a5e1fa2ee0f1a947090750ca8472920f7b8b16378fea5a5f6ac68da2b4177047"
+      "contractHash": "60309df7194c21715f213601dc42bce66b14154cdee4ccf63692af53ddc8f91b"
     },
     {
       "service": "rides",
@@ -296,7 +296,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8d10724e70fc67bd96ea85cf393ad5462c651c4df068caaa3c7afc43e3636a2a"
+      "contractHash": "68dc21c5c3c0b0ba64f0e4f2d57e0abd99529956b662c49308ee812d3cc10c37"
     },
     {
       "service": "google-places",
@@ -336,7 +336,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "844ba7648f3f3562680d0b38170c4bf96979bb07f77552867f4ae37afcd572e7"
+      "contractHash": "7dd0629514fb27e55ef45b9ab0b7a3d17c769ab2e9c6a08278f9d3e677f3716c"
     },
     {
       "service": "cartesia",
@@ -356,7 +356,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace. Test credential authorization: Bearer demo-only or Bearer sim-cartesia-api-key. Test credential x-api-key: demo-only or sim-cartesia-api-key. Test credential api_key=demo-only or sim-cartesia-api-key. Test credential access_token=demo-only or sim-cartesia-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "776b89b025c50bafb5b34ef1af9c1b86ccc078b03bac6662652987916eacd362"
+      "contractHash": "19e2f9dd854d68f3e591439838fa2eca29e81e24dfd5c3dd6b770b1e47d91fa7"
     },
     {
       "service": "openai",
@@ -378,7 +378,7 @@
       "notes": "Synthetic API fixtures only. Chat, responses, embeddings, POST /v1/images/generations and /v1/images/edits (url or b64_json; png, jpeg or webp), POST /v1/audio/speech (mp3, opus, aac, flac, wav or pcm; stream_format sse) and POST /v1/audio/transcriptions and /v1/audio/translations (json, text, srt, verbose_json or vtt). Audio from /v1/audio/speech transcribes back to its input. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b911911024c18ddc375681b5859fd83b3dbbaa8af4da5ee4f186c88d48587973"
+      "contractHash": "c6d5ab08beff7582a5280654d92f6f54c55f30e2867e743194010f1b9b2c142a"
     },
     {
       "service": "cerebras",
@@ -397,7 +397,7 @@
       "notes": "Synthetic API fixtures only. Supply a local namespace via x-vibestack-namespace.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "1a0b038dc2acaee6c22885ea667f5feee086af74af3a73c363b2ee4e6195395d"
+      "contractHash": "0e01b1f6b08992fa227ec58381cee2daff0ae764ab9af9bd0695f5235d30d721"
     },
     {
       "service": "jev",
@@ -435,7 +435,7 @@
       "notes": "Messages API: POST /v1/messages (JSON or SSE), POST /v1/messages/count_tokens, GET /v1/models. Send anthropic-version: 2023-06-01. POST /__control/script queues replies. Test credential x-api-key: sim-anthropic-api-key. Test credential authorization: Bearer sim-anthropic-auth-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "510649c941e38c34228bea84e1a3449e377fee3f643e4fe1e4178867fd65809d"
+      "contractHash": "c9c2981b5783652fd67bc4975723cdf999d7f4c4c0871ee4c29491aff8117d6f"
     },
     {
       "service": "uber-health",
@@ -455,7 +455,7 @@
       "notes": "Uber Health: POST /oauth/v2/token (client_credentials, scope health), GET or POST /v1/health/trips/estimates, POST and GET /v1/health/trips, GET /v1/health/trips/{id}, POST /v1/health/trips/{id}/cancel or DELETE /v1/health/trips/{id}. Idempotency-Key or X-Uber-Idempotency-Key replays a create. UBER_API_BASE_URL and UBER_AUTH_BASE_URL point at the same origin. POST /__control/advance {request_id,status?} moves a trip; /__control/polling {advance:true} advances on each GET; /__control/clock {advance_seconds} ages fares; /__control/webhook {url} registers a loopback callback that receives requests.status_changed events signed with X-Uber-Signature (hex HMAC-SHA256 of the body keyed by the client secret). Test credential client_id=sim-uber-health-client-id. Test credential client_secret=sim-uber-health-client-secret. Test credential authorization: Bearer sim-uber-health-access-token.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2ace01d1aa25b5d552892a16170e7a5681b52911348a0b85c05a697a4d84a71d"
+      "contractHash": "d1dab0415df181e6e96256113d180e028dfdaa02880e7a7c7832bd95b7699432"
     },
     {
       "service": "rxnav",
@@ -475,7 +475,7 @@
       "notes": "RxNorm REST at RXNORM_API_URL (/REST): rxcui.json?name=, drugs.json?name=, approximateTerm.json?term=, spellingsuggestions.json?name=, rxcui/{rxcui}/allrelated.json, properties.json and ndcs.json. JSON only; the retired interaction API is absent. Keyless, like the public API. Synthetic fixtures for six generic ingredients.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "3729aeb353418c5dd2af3cabf80575a23c6f365ef883f2352f868576d4d6613c"
+      "contractHash": "dfdaf0c175221dc83b387cb2c62bf6513397873aa8150c271cbf49f5b56b3527"
     },
     {
       "service": "openfda",
@@ -495,7 +495,7 @@
       "notes": "openFDA GET /drug/label.json with search (field:term, quoted phrases, AND/OR, .exact, _exists_, [a TO b]), limit, skip, sort and count. Keyless; an api_key must be the synthetic marker. Synthetic label text only. Test credential api_key=sim-openfda-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "3729aeb353418c5dd2af3cabf80575a23c6f365ef883f2352f868576d4d6613c"
+      "contractHash": "dfdaf0c175221dc83b387cb2c62bf6513397873aa8150c271cbf49f5b56b3527"
     },
     {
       "service": "openfreemap",
@@ -515,7 +515,7 @@
       "notes": "OpenFreeMap-style vector maps: GET /styles/liberty|bright|positron (MapLibre style at MAP_STYLE_URL), /planet (TileJSON), /tiles/{z}/{x}/{y}.pbf (OpenMapTiles-schema Mapbox Vector Tiles, z0-14, synthetic town at -122.42,37.77), /fonts/{fontstack}/{start}-{end}.pbf (block-shaped SDF glyphs for 32-126) and /sprites/ofm[@2x].json|png. CORS open for browser maps; Host must be loopback. Keyless.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "61fc4b08a9cb81d9fbf8f0aae50e2450969a3041df91e5ef0efbd967d279a507"
+      "contractHash": "00e796ea879edef48b56497a9ee41d7f282b13e1928179d950b83c073d67a507"
     },
     {
       "service": "twilio",
@@ -576,7 +576,7 @@
       "notes": "Messaging v4 at BLOOIO_BASE_URL: POST /messages (Idempotency-Key), GET /chats, GET /chats/{chat_id}/messages, POST /chats/{chat_id}/messages, GET /chats/{chat_id}/messages/{message_id}/status and /webhooks. The channel is +12065550142. Each status GET moves an outbound message queued, sent, delivered; POST /__control/advance {message_id, status?} and POST /__control/inbound {from, text} drive the rest. Webhooks go only to loopback URLs with X-Blooio-Signature t={unix},v1={hex HMAC-SHA256 of t.body}; the signing_secret is sim-blooio-webhook-secret. Test credential authorization: Bearer sim-blooio-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "3fda733c6456946ab9c6570a86b7b52c16dcb744682ffe1ecda5a1439e4ea654"
+      "contractHash": "7b6ae8fd0f049a31c925af4e4c33c76783b6e67d9dc0a71273e6e65099f21ebc"
     },
     {
       "service": "resend",
@@ -597,7 +597,7 @@
       "notes": "POST /emails (Idempotency-Key), POST /emails/batch (x-batch-validation strict or permissive), GET /emails/{id}, /domains (list, create, get, POST /domains/{id}/verify) and /webhooks (create, list, get, delete; loopback endpoints only). The from domain must be verified: example.com is seeded and resend.dev is always allowed. Recipients delivered@, bounced@, complained@ and suppressed@resend.dev drive email.* webhooks signed with svix-id, svix-timestamp and svix-signature using signing secret whsec_c2ltLXJlc2VuZC13ZWJob29rLXNpZ25pbmctc2VjcmV0. GET /__control/messages lists sent emails; POST /__control/events {id,event} emits another email.* event. Test credential authorization: Bearer re_sim_resend_api_key. Test credential authorization: Bearer re_sim_resend_sending_key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6541b1dd6824bfc1cff0a8797d199bde4bc02ab69eac1bcff2e20cf573b5d28f"
+      "contractHash": "5b26b627875f335a1877839e793ca81d4b96002a85d32b67f31483beca1bffae"
     },
     {
       "service": "sendgrid",
@@ -718,7 +718,7 @@
       "notes": "Stripe API under /v1 with form-encoded bodies, Stripe-Version, Idempotency-Key, expand[] and starting_after pagination: customers, products, prices, Checkout Sessions with a hosted page at the session url, Billing Portal sessions, subscriptions, invoices, payment intents, refunds, balance, Connect accounts, account links and transfers, webhook endpoints and events. stripe-node takes {host:\"127.0.0.1\",port,protocol:\"http\"}; other SDKs take STRIPE_API_BASE as api_base. Test cards pm_card_visa, pm_card_mastercard and pm_card_amex succeed; pm_card_chargeDeclined, pm_card_chargeDeclinedInsufficientFunds and pm_card_chargeDeclinedExpiredCard decline. Redirect and webhook URLs must be loopback; events are signed with the whsec_ secret returned by POST /v1/webhook_endpoints. Documented Stripe parameters the emulator does not model (for example shipping_address_collection or discounts) are accepted and ignored; names Stripe does not define return parameter_unknown. POST /__control/advance with subscription=sub_ID bills the next period or ends a subscription whose cancel_at has passed. Test credential authorization: Bearer sk_test_sim_emulator_key or Bearer rk_test_sim_emulator_key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e6e0fde1f50f6738107a44b2e0f57736b71bf2ffaba0b899f5188d965fe5ce8c"
+      "contractHash": "6bda0155e4c9bf77e3c9f309c370157484d53ad58ac41bd820a9e07d04ae84cf"
     },
     {
       "service": "plaid",
@@ -795,10 +795,10 @@
         "emulators/services/discord.ts",
         "emulators/services/shared.ts"
       ],
-      "notes": "Discord REST v10 under /api/v10 (point discord.js rest.api at DISCORD_API_URL): users/@me, users, guilds, channels, members, messages with embeds, components and multipart files, DMs, reactions, application commands, interaction callbacks and followup webhooks, with X-RateLimit-* headers for 50 requests per second per route. GET /api/v10/gateway/bot returns the Gateway WebSocket: HELLO, IDENTIFY to READY and GUILD_CREATE, heartbeats, RESUME and MESSAGE_CREATE dispatches. POST /__control/message injects a user message; POST /__control/interaction injects a slash command or component click, sent over the Gateway or, once PATCH /api/v10/applications/@me sets a loopback interactions_endpoint_url that answers the signed PING, posted with X-Signature-Ed25519 from the seed SHA-256(sim-discord-interactions-signing-key), verify_key 9aa53fb71cdb3ecaced710b562426ecb4f51190e793e1fe23caee58cf94141d6. POST /__control/clock advances the 3 second callback and 15 minute token windows. Test credential authorization: Bot MTEwMDAwMDAwMDAwMDAwMDAwMQ.GsimDc.sim-discord-bot-token-000000000000000000.",
+      "notes": "Discord REST v10 under /api/v10 (point discord.js rest.api at DISCORD_API_URL): users/@me, users, guilds, channels, members, messages with embeds, components and multipart files, DMs, reactions, application commands, interaction callbacks and followup webhooks, with X-RateLimit-* headers for 50 requests per second per route. GET /api/v10/gateway/bot returns the Gateway WebSocket: HELLO, IDENTIFY to READY and GUILD_CREATE, heartbeats, RESUME and MESSAGE_CREATE dispatches. POST /__control/message injects a user message; POST /__control/interaction injects a slash command or component click, sent over the Gateway or, once PATCH /api/v10/applications/@me sets a loopback interactions_endpoint_url that answers the signed PING, posted with X-Signature-Ed25519 from the seed SHA-256(sim-discord-interactions-signing-key), verify_key 9aa53fb71cdb3ecaced710b562426ecb4f51190e793e1fe23caee58cf94141d6. POST /__control/clock with advance_ms advances the 3 second callback and 15 minute token windows. Set freeze to true to pause that namespace, or false to resume from the same instant. Test credential authorization: Bot MTEwMDAwMDAwMDAwMDAwMDAwMQ.GsimDc.sim-discord-bot-token-000000000000000000.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c0240fe67117ca552edba141f88e7be5d8748f152116705ee87543d2899ce427"
+      "contractHash": "d1e397cb427e26630cb22ce58e838b3d48de12c9dcee9f8bda17ef59472596c3"
     },
     {
       "service": "telegram",
@@ -815,10 +815,10 @@
         "emulators/services/telegram.ts",
         "emulators/services/shared.ts"
       ],
-      "notes": "Bot API at /bot<token>/<method> (telegraf apiRoot, or python-telegram-bot base_url TELEGRAM_BOT_API_URL): getMe, getChat, sendMessage with HTML, MarkdownV2 or Markdown, editMessageText, deleteMessage, sendPhoto and sendDocument (multipart, file_id, or an URL that is recorded without downloading), getFile with /file/bot<token>/<file_path>, getUpdates (timeout treated as 0), setWebhook, deleteWebhook, getWebhookInfo and answerCallbackQuery. POST /__control/message and /__control/callback_query inject updates; a loopback webhook receives them with X-Telegram-Bot-Api-Secret-Token and POST /__control/deliver retries pending ones. POST /__control/clock advances time. Test credential bot<token>: 7000000001:AAEsimTelegramBotToken-Example12345.",
+      "notes": "Bot API at /bot<token>/<method> (telegraf apiRoot, or python-telegram-bot base_url TELEGRAM_BOT_API_URL): getMe, getChat, sendMessage with HTML, MarkdownV2 or Markdown, editMessageText, deleteMessage, sendPhoto and sendDocument (multipart, file_id, or an URL that is recorded without downloading), getFile with /file/bot<token>/<file_path>, getUpdates (timeout treated as 0), setWebhook, deleteWebhook, getWebhookInfo and answerCallbackQuery. POST /__control/message and /__control/callback_query inject updates; a loopback webhook receives them with X-Telegram-Bot-Api-Secret-Token and POST /__control/deliver retries pending ones. POST /__control/clock with advance_ms advances time. Set freeze to true to pause that namespace, or false to resume from the same instant. Test credential bot<token>: 7000000001:AAEsimTelegramBotToken-Example12345.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "257fac959b8fee2000400c5437b500dd0e5bf66bba26e43521636567cf81c1e8"
+      "contractHash": "25374f63900dcfc0961d0a82c0f266b40c08e68bc5fb0aac75d2effadb752fc6"
     },
     {
       "service": "signal",
@@ -838,7 +838,7 @@
       "notes": "Local Signal-style simulation. Only synthetic contacts and groups. No account registration, encryption or external delivery. GET /status, /contacts, /contacts/{id}, /search?q=, /messages?thread=river&limit=10&after=m1 and /messages/{id}. POST /read {messageId} or /send {to,text,replyTo?,clientMessageId?,attachmentIds?}. Retry with the same clientMessageId for a single delivery. POST /attachments {name,text} stages a .txt file up to 8192 bytes. GET /attachments/{id} downloads it. POST /__control/message {from,text,group?,replyTo?,attachmentIds?} adds an incoming fixture. GET /events streams message and read events with Last-Event-ID or ?after= for replay. Use x-vibestack-namespace per run. POST /__control/reset restores the inbox and closes the run's streams.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "629af96c56092dfa3b9c2741fbd1f0d9f85865a4cf9bf18c4da2b1dfb578e8ee"
+      "contractHash": "d0796ee76f7820f063e09b293bb105754e34ad154df913410504e844769d2086"
     },
     {
       "service": "reddit",
@@ -855,10 +855,10 @@
         "emulators/services/reddit.ts",
         "emulators/services/shared.ts"
       ],
-      "notes": "OAuth2 at POST /api/v1/access_token: Basic sim-reddit-script-id:sim-reddit-script-secret with the password or client_credentials grant, or sim-reddit-installed-id with an empty secret and the installed_client grant; PRAW oauth_url and reddit_url both point here. Bearer tokens it issues reach /api/v1/me, /api/submit, /api/comment, /api/compose, /api/read_message, /message/inbox, unread and sent, /r/{sub}/new, hot and about (.json optional) and /api/info. Send a descriptive User-Agent. POST /__control/message and /__control/comment add inbound mail and replies; POST /__control/clock advances time. Test credential authorization: Basic c2ltLXJlZGRpdC1zY3JpcHQtaWQ6c2ltLXJlZGRpdC1zY3JpcHQtc2VjcmV0 or Basic c2ltLXJlZGRpdC1pbnN0YWxsZWQtaWQ6. Test credential username=sim_reader. Test credential password=sim-reddit-password.",
+      "notes": "OAuth2 at POST /api/v1/access_token: Basic sim-reddit-script-id:sim-reddit-script-secret with the password or client_credentials grant, or sim-reddit-installed-id with an empty secret and the installed_client grant; PRAW oauth_url and reddit_url both point here. Bearer tokens it issues reach /api/v1/me, /api/submit, /api/comment, /api/compose, /api/read_message, /message/inbox, unread and sent, /r/{sub}/new, hot and about (.json optional) and /api/info. Send a descriptive User-Agent. POST /__control/message and /__control/comment add inbound mail and replies; POST /__control/clock with advance_ms advances time. Set freeze to true to pause that namespace, or false to resume from the same instant. Test credential authorization: Basic c2ltLXJlZGRpdC1zY3JpcHQtaWQ6c2ltLXJlZGRpdC1zY3JpcHQtc2VjcmV0 or Basic c2ltLXJlZGRpdC1pbnN0YWxsZWQtaWQ6. Test credential username=sim_reader. Test credential password=sim-reddit-password.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "5779d09b0ac55cd9e36b1a18e5b0994d487cb5ad518c0f2d2baf99cef2a4ff0e"
+      "contractHash": "a700f13b9fdf3dabe9c84e968f887b76dc846648f825194aaf808f91e1ec0600"
     },
     {
       "service": "assistant-biller",

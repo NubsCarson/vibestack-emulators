@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import { asNumber, asRecord, asString, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker } from "../data/markers.ts";
-import { handleClockControl, isLoopbackAuthority, Refusal } from "./shared.ts";
+import { fixtureTime, type FixtureClock, handleClockControl, isLoopbackAuthority, Refusal } from "./shared.ts";
 
 type Json = Record<string, unknown>;
 interface Account { id: string; name: string; created_utc: number; link_karma: number; comment_karma: number }
@@ -11,8 +11,7 @@ interface Subreddit { id: string; display_name: string; title: string; public_de
 interface Thing { kind: "t1" | "t3" | "t4"; data: Json; unread?: boolean }
 interface Grant { client: string; user?: string; scope: string; expires: number }
 
-export interface RedditEmulatorState {
-  clockOffsetMs: number;
+export interface RedditEmulatorState extends FixtureClock {
   serial: number;
   accounts: Record<string, Account>;
   subreddits: Record<string, Subreddit>;
@@ -310,7 +309,7 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
     if (handleClockControl(req, res, state)) return true;
     if (req.method !== "POST" || !["/__control/message", "/__control/comment"].includes(req.pathname)) return false;
     const body = asRecord(req.body) ?? {};
-    const c: Call = { req, state, now: Date.now() + state.clockOffsetMs, params: body };
+    const c: Call = { req, state, now: fixtureTime(state), params: body };
     const author = state.accounts[(asString(body.author) ?? "avery_example").toLowerCase()];
     if (!author) return (sendJson(res, 400, { ok: false, error: "author must name a seeded account" }), true);
     try {
@@ -335,7 +334,7 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
     onRequest: (req, res, ctx) => {
       const state = ctx.getState();
       const path = req.pathname.replace(/\.json$/, "").replace(/(.)\/$/, "$1");
-      const c: Call = { req, state, now: Date.now() + state.clockOffsetMs, params: { ...req.query, ...(asRecord(req.body) ?? {}) } };
+      const c: Call = { req, state, now: fixtureTime(state), params: { ...req.query, ...(asRecord(req.body) ?? {}) } };
       const send = (r: Refusal) => sendJson(res, r.status, c.params.raw_json === "1" || r.status !== 200 ? r.body : escaped(r.body));
       const agent = req.headers["user-agent"] ?? "";
       if (!isLoopbackAuthority(req.headers.host, res.socket?.localPort)) return send(error(403, "Forbidden"));
