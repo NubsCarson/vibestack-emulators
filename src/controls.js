@@ -280,6 +280,25 @@ document.querySelector('[aria-controls="shopping-cart"]')?.addEventListener("cli
   cart.focus()
   cart.scrollIntoView({block:"center"})
 })
+const clearSearch = document.querySelector('.ic-search button.e-pp9ca7[aria-label="Clear search bar"]')
+const groceryQuery = clearSearch?.closest("form")?.querySelector("input#search-bar-input")
+if (clearSearch && groceryQuery) {
+  const groceryList = document.getElementById(groceryQuery.getAttribute("aria-controls"))
+  groceryQuery.addEventListener("input",() => { clearSearch.hidden = !groceryQuery.value })
+  clearSearch.addEventListener("click",() => {
+    groceryQuery.value = ""
+    groceryQuery.dispatchEvent(new Event("input",{bubbles:true}))
+    groceryQuery.focus()
+    if (!groceryList) return
+    const local = [...groceryList.querySelectorAll('[role="option"]')]
+    local.forEach((option,i) => {
+      option.hidden = i >= 6
+      option.setAttribute("aria-selected","false")
+    })
+    groceryList.hidden = !local.length
+    groceryQuery.setAttribute("aria-expanded",String(local.length > 0))
+  })
+}
 
 // spec/index.md, "Story: Find and select"
 const retailerList = document.getElementById("ic-retailers")

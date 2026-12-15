@@ -1402,6 +1402,76 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         return selected.results.map(r=>r.id)
       }
       expect(await choose("Best Buy")).toEqual(["charger","headphones"])
+      // spec/index.md, "Story: Find and select"
+      const shellHeader = ".ic-search > .e-ervea7 > header#commonHeader"
+      const shellNamed = (role:string,name:string,scope = shellHeader) => `${scope} ::-p-aria([role="${role}"][name="${name}"])`
+      const shellBox = (selector:string) => page.$eval(selector,node => {
+        const {x,y,width,height} = node.getBoundingClientRect()
+        const top = document.querySelector("body > .bar")!.getBoundingClientRect().bottom
+        return [x,y - top,width,height]
+      })
+      const near = async (selector:string,expected:number[]) => {
+        const actual = await shellBox(selector)
+        actual.forEach((value,i) => expect(Math.abs(value - expected[i]),`${selector} ${actual.join(",")}`).toBeLessThanOrEqual(1))
+      }
+      const shellSearch = shellHeader + " form[role=search]"
+      const clearField = shellNamed("button","Clear search bar")
+      const shellCart = shellNamed("button","View Cart. 0 unique items in your cart")
+      const shellMenu = shellNamed("button","Main Menu")
+      const shellHome = shellHeader + ' nav[aria-label=Workspace] ::-p-aria([role="button"][name="Home"])'
+      const firstAdd = '#results ::-p-aria([role="button"][name="Add USB-C wall charger"])'
+      expect(await page.$('::-p-aria([role="button"][name="Sign in"])')).toBeNull()
+      expect(await page.$eval(shellSearch,form => [
+        form.matches(".search.e-k62h46"),new FormData(form as HTMLFormElement).get("operation"),new FormData(form as HTMLFormElement).get("q"),
+        form.querySelector(":scope > button[type=submit][aria-label=Search]")?.getAttribute("data-quint"),
+        form.querySelector("input#search-bar-input[name=q][aria-label=Search] + .e-ugwvw9 > button.e-pp9ca7[type=button]") !== null
+      ])).toEqual([true,"search","Best Buy","search",true])
+      expect(await page.$eval(clearField,el => [el.hasAttribute("data-quint"),el.closest("form")?.getAttribute("role")])).toEqual([false,"search"])
+      expect(await page.$eval(shellHome,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+      expect(await page.$eval(shellCart,el => [el.matches(":disabled"),el.previousElementSibling?.matches('nav[aria-label="Workspace"]')])).toEqual([true,true])
+      expect(await page.$eval('#ic-navigation nav[aria-label="Shop"]',nav => [...nav.querySelectorAll("a")].map(link => [link.textContent,link.getAttribute("data-quint")])))
+        .toEqual([["Home","search"],["Grocery","search"],["Retail","search"],["Offers","search"],["Express","search"]])
+      await near(shellHeader + " > dialog.ic-notice[open]",[0,0,1440,70])
+      await near(shellHeader + " .ic-top",[0,70,1440,80])
+      await near(shellMenu,[20,94,32,32])
+      await near(shellHeader + " a.e-vsfbl8",[68,82,196,56])
+      await near(shellSearch,[288,82,787,56])
+      await near(clearField,[1023,90,40,40])
+      await near(shellCart,[1344,90,72,40])
+      await near('#ic-navigation ::-p-aria([role="link"][name="Home"])',[16,166,177,40])
+      const [filterX,filterY] = await shellBox('.ic-search .ic-filters ::-p-aria([role="button"][name="All"])')
+      expect([Math.round(filterX),Math.round(filterY)]).toEqual([266,166])
+      expect(Math.round((await shellBox(".workspace.ic-results"))[0])).toBe(266)
+      for (const width of [320,390,768,970,1152,1440]) {
+        await page.setViewport({width,height:900})
+        for (const control of [shellMenu,shellHeader + " a.e-vsfbl8",shellSearch + " input#search-bar-input",clearField,shellCart,shellHome]) {
+          const [x,,w,h] = await shellBox(control)
+          expect([x >= 0,x + w <= width,w > 0,h > 0],`${control} at ${width}`).toEqual([true,true,true,true])
+        }
+        expect(await page.$eval(firstAdd,el => {
+          el.scrollIntoView({block:"center"})
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return el.contains(document.elementFromPoint(x + width/2,y + height/2))
+        }),`results at ${width}`).toBe(true)
+      }
+      await page.evaluate(() => scrollTo(0,0))
+      await page.click(clearField)
+      expect(await page.$eval(shellSearch + " input#search-bar-input",el => {
+        const list = document.getElementById(el.getAttribute("aria-controls")!)!
+        const shown = [...list.querySelectorAll('[role="option"]:not([hidden])')].map(option => option.textContent)
+        return [(el as HTMLInputElement).value,el === document.activeElement,el.getAttribute("aria-expanded"),list.hidden,shown.length > 0 && shown.length <= 6]
+      })).toEqual(["",true,"true",false,true])
+      expect(await page.$(clearField)).toBeNull()
+      expect(await page.$eval(shellHeader+' button[aria-label="Clear search bar"]',el => (el as HTMLButtonElement).hidden)).toBe(true)
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(shellSearch + " [data-suggestions]",el => (el as HTMLElement).hidden)).toBe(true)
+      await page.keyboard.type("Best")
+      expect(await page.$eval(clearField,el => (el as HTMLButtonElement).hidden)).toBe(false)
+      expect((await state()).query).toBe("Best Buy")
+      await page.click(shellNamed("button","Dismiss offer banner"))
+      await page.waitForSelector(shellHeader + " > dialog.ic-notice:not([open])")
+      await near(shellHeader + " .ic-top",[0,0,1440,80])
+      expect((await state()).query).toBe("Best Buy")
       await step("Add USB-C wall charger","addToCart")
       expect((await state()).cart).toEqual(["charger"])
       await page.click('button[aria-controls="shopping-cart"]')

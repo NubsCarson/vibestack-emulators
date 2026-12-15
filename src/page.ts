@@ -621,5 +621,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const layout = `${flash}${mast}<main>${workspace}</main>`
     return documentPage(site.title,run,site.id === "craigslist" ? siteFirst(layout) : controls+layout,classes,task)
   }
+  if (site.id === "instacart" && s.view === "home")
+    return shell(mast + workspace.replace('<div class="workspace">','<div class="workspace ic-results">'))
   return shell(mast + workspace)
 }
