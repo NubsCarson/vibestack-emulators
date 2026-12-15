@@ -3,15 +3,16 @@ import { randomUUID } from "node:crypto";
 
 export async function localResultLink(element, step) {
   if (step !== "selectItem") return false;
-  const link = await element.evaluate(node => {
+  const link = await element.evaluate((node, step) => {
     if (!(node instanceof HTMLAnchorElement)) return false;
-    const form = node.closest("form");
-    if (!form?.id || document.querySelectorAll("#" + CSS.escape(form.id)).length !== 1 || form.method !== "post" || form.action !== location.href || form.target ||
+    const form = document.getElementById(node.dataset.submit);
+    if (!(form instanceof HTMLFormElement) || !form.hidden || form.parentElement !== node.parentElement ||
+      form.elements.namedItem("operation")?.value !== step || !form.id || document.querySelectorAll("#" + CSS.escape(form.id)).length !== 1 || form.method !== "post" || form.action !== location.href || form.target ||
       node.target || node.hasAttribute("download") || node.getAttribute("role") !== "button" ||
       node.getAttribute("href") !== "#" + form.id || node.dataset.submit !== form.id ||
       document.getElementById(form.id) !== form) return null;
     return true;
-  });
+  }, step);
   assert.notEqual(link, null, "Expected a local result link with its own form");
   return link;
 }

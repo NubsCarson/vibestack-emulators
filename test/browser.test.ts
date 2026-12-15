@@ -181,7 +181,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(response.status).toBe(200)
       return response.json()
     }
-    const body = () => page.$eval('main,body.facebook .fb-profile[role=main],body.tiktok > #app > .short-app > .tt-main[role=main],body.youtube ytd-page-manager > [role=main]', el => (el as HTMLElement).innerText)
+    const body = () => page.$eval('main,body#store.instacart #store-wrapper[role=main],body.facebook .fb-profile[role=main],body.tiktok > #app > .short-app > .tt-main[role=main],body.youtube ytd-page-manager > [role=main]', el => (el as HTMLElement).innerText)
     const covered = new Set<string>()
     const steps: { action:string, control:string, tag:string, quint:string, story:string, status:number, phase:string, view:string }[] = []
     const fill = async (name: string, value: string) => {
@@ -1475,11 +1475,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await home()
       const menu = 'button[aria-label="Main Menu"][data-testid="hamburger-coachmark-button"]'
       const expanded = () => page.$eval(menu,el => el.getAttribute("aria-expanded"))
-      await page.waitForSelector("#ic-navigation:not([hidden])")
+      await page.waitForSelector("#store-menu-wrapper:not([hidden])")
       expect(await expanded()).toBe("true")
       await page.click(menu)
       expect(await expanded()).toBe("false")
-      expect(await page.$("#ic-navigation[hidden]")).toBeTruthy()
+      expect(await page.$("#store-menu-wrapper[hidden]")).toBeTruthy()
       await page.click(menu)
       const tray = 'button[aria-label="View Cart. 0 unique items in your cart"]'
       expect(await page.$eval(tray,el => el.matches(":disabled"))).toBe(true)
@@ -1524,24 +1524,30 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval(shellSearch,form => [
         form.matches(".search.e-k62h46"),new FormData(form as HTMLFormElement).get("operation"),new FormData(form as HTMLFormElement).get("q"),
         form.querySelector(":scope > button[type=submit][aria-label=Search]")?.getAttribute("data-quint"),
-        form.querySelector("input#search-bar-input[name=q][aria-label=Search] + .e-ugwvw9 > button.e-pp9ca7[type=button]") !== null
+        form.querySelector("input#search-bar-input[name=q][aria-label=Search] + .e-ugwvw9 > button.e-pp9ca7[type=submit][tabindex='0']") !== null
       ])).toEqual([true,"search","Best Buy","search",true])
       expect(await page.$eval(clearField,el => [el.hasAttribute("data-quint"),el.closest("form")?.getAttribute("role")])).toEqual([false,"search"])
       expect(await page.$eval(shellHome,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
       expect(await page.$eval(shellCart,el => [el.matches(":disabled"),el.previousElementSibling?.matches('nav[aria-label="Workspace"]')])).toEqual([true,true])
-      expect(await page.$eval('#ic-navigation nav[aria-label="Shop"]',nav => [...nav.querySelectorAll("a")].map(link => [link.textContent,link.getAttribute("data-quint")])))
+      expect(await page.$eval('#store-menu-wrapper nav[aria-label="Shop"]',nav => [...nav.querySelectorAll("a")].map(link => [link.textContent,link.getAttribute("data-quint")])))
         .toEqual([["Home","search"],["Grocery","search"],["Retail","search"],["Offers","search"],["Express","search"]])
-      await near(shellHeader + " > dialog.ic-notice[open]",[0,0,1440,70])
+      await near(shellHeader + " > div.ic-notice[role=region]:not([hidden])",[0,0,1440,70])
       await near(shellHeader + " .ic-top",[0,70,1440,80])
       await near(shellMenu,[20,94,32,32])
       await near(shellHeader + " a.e-vsfbl8",[68,82,196,56])
       await near(shellSearch,[288,82,787,56])
       await near(clearField,[1023,90,40,40])
       await near(shellCart,[1344,90,72,40])
-      await near('#ic-navigation ::-p-aria([role="link"][name="Home"])',[16,166,177,40])
+      await near('#store-menu-wrapper ::-p-aria([role="link"][name="Home"])',[16,166,177,40])
       const [filterX,filterY] = await shellBox('.ic-search .ic-filters ::-p-aria([role="button"][name="All"])')
       expect([Math.round(filterX),Math.round(filterY)]).toEqual([266,166])
       expect(Math.round((await shellBox(".workspace.ic-results"))[0])).toBe(266)
+      const skip = shellHeader + ' ::-p-aria([role="link"][name="Skip Navigation"])'
+      await page.focus(skip)
+      await page.keyboard.press("Enter")
+      await page.waitForSelector('#store-wrapper[role=main]:focus')
+      await page.evaluate(() => window.scrollTo(0,0))
+      expect(await state()).toMatchObject({query:"Best Buy"})
       for (const width of [320,390,768,970,1152,1440]) {
         await page.setViewport({width,height:900})
         for (const control of [shellMenu,shellHeader + " a.e-vsfbl8",shellSearch + " input#search-bar-input",clearField,shellCart,shellHome]) {
@@ -1569,7 +1575,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval(clearField,el => (el as HTMLButtonElement).hidden)).toBe(false)
       expect((await state()).query).toBe("Best Buy")
       await page.click(shellNamed("button","Dismiss offer banner"))
-      await page.waitForSelector(shellHeader + " > dialog.ic-notice:not([open])")
+      await page.waitForSelector(shellHeader + " > div.ic-notice[role=region][hidden]")
       await near(shellHeader + " .ic-top",[0,0,1440,80])
       expect((await state()).query).toBe("Best Buy")
       await step("Add USB-C wall charger","addToCart")
@@ -1579,7 +1585,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await step("Remove USB-C wall charger","removeFromCart")).cart).toEqual([])
       await home()
       await page.setViewport({width:390,height:844})
-      await page.waitForSelector("#ic-navigation[hidden]")
+      await page.waitForSelector("#store-menu-wrapper[hidden]")
       const mobileMenu = 'nav.e-28p837 > button[data-testid=menu-button][aria-label="Open main menu"]'
       await page.click(mobileMenu)
       expect(await page.$("#ic-drawer[open]")).toBeTruthy()
@@ -1642,7 +1648,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const nearbyCard = await page.$('#ic-retailers .e-2p72iv > li:not([hidden]) a[data-query="Target"][data-action=search][data-quint=search]')
       expect(await nearbyCard?.evaluate(el => [el.getAttribute("data-story"),el.querySelector(".e-1legwu9")?.textContent,el.getBoundingClientRect().width > 0]))
         .toEqual([bindings.get("search"),"Target",true])
-      const [nearbyResponse] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),nearbyCard!.click()])
+      await nearbyCard!.scrollIntoView()
+      expect(await nearbyCard!.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(box.left + box.width / 2,box.top + box.height / 2))
+      })).toBe(true)
+      const [nearbyResponse] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),nearbyCard!.asLocator().click()])
       expect(nearbyResponse?.status()).toBe(200)
       expect((await state()).query).toBe("Target")
       await home()
@@ -3102,9 +3113,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await page.setViewport({width,height:900,hasTouch:true})
         const card = await page.$eval(result(title),el => {
           const bounds = el.getBoundingClientRect()
-          const image = el.querySelector<HTMLImageElement>('img.art[data-testid="item-card-image"]')!
+          const image = el.querySelector<HTMLImageElement>('img.e-19e3dsf[data-testid="item-card-image"]')!
           const art = image.getBoundingClientRect()
-          const add = el.closest("article")!.querySelector("button")!.getBoundingClientRect()
+          const add = el.closest("li.e-wnjhg3")!.querySelector("div.e-4mgja0 > button.e-1ba104q")!.getBoundingClientRect()
           return {
             x:bounds.x,width:bounds.width,height:bounds.height,loaded:image.naturalWidth > 0,
             crop:[art.x,art.y,art.width,art.height],top:bounds.y,
@@ -3121,7 +3132,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const {version} = await state()
         const fields = [["version",version],["operation",action],["item","apples"]]
         expect(await control!.evaluate(el => {
-          const form = el.closest("form")!
+          const form = el instanceof HTMLButtonElement ? el.form : document.getElementById((el as HTMLElement).dataset.submit ?? "")
+          if (!(form instanceof HTMLFormElement) || !form.hidden ||
+            form.parentElement !== el.closest("li.e-wnjhg3 > div.e-tstt3g > div.e-fsno8i")) return []
           const target = el instanceof HTMLAnchorElement
             ? el.getAttribute("role") === "button" && !!form.id && el.dataset.submit === form.id && el.getAttribute("href") === "#" + form.id
             : el instanceof HTMLButtonElement && el.type === "submit" && el.form === form
@@ -4321,14 +4334,14 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (supports("review")) {
       if (id === "instacart") {
         // spec/index.md, "Story: Review and confirm"
-        const pdp = "article.ic-pdp"
+        const pdp = "main.workspace > div[role=article].ic-pdp[data-testid=cross-retailer-product-details]"
         const view = "#ic-zoom-" + row.id
         const product = page.url()
         const viewport = page.viewport()
         const before = await state()
         expect(await page.$eval(pdp + " .ic-info h1",el => el.textContent)).toBe(row.title)
         expect(await page.$$eval(pdp + " .ic-store .ic-price > *",nodes => nodes.map(el => el.textContent))).toEqual(["$3.29","/ one pound"])
-        expect(await page.$$eval(pdp + ' nav[aria-label="Breadcrumb"] a',links => links.map(a =>
+        expect(await page.$$eval('main.e-ol5huf > div.e-135k1p3 > nav[aria-label="You are here"] > ol[role=list] > li > a.e-c7jet5',links => links.map(a =>
           [a.textContent,a.getAttribute("data-story"),a.getAttribute("data-quint"),a.getAttribute("data-action"),a.getAttribute("data-query")])))
           .toEqual([["Home",bindings.get("search"),"search","search",""],["Produce",bindings.get("search"),"search","search","Produce"]])
         const enlarge = () => page.$(`${pdp} .ic-art ::-p-aria([role="button"][name="Enlarge image of ${row.title}"])`)
@@ -4345,7 +4358,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$eval(pdp + " .ic-store",el => getComputedStyle(el).borderStyle)).toBe("solid")
           const zoom = await enlarge()
           expect(await zoom!.evaluate(el => {
-            const art = el.parentElement!.querySelector(".art")!.getBoundingClientRect()
+            const art = el.closest(".ic-art")!.getBoundingClientRect()
             const box = el.getBoundingClientRect()
             return [Math.round(art.right - box.right),Math.round(art.bottom - box.bottom),box.width,box.height]
           }),"width " + width).toEqual([16,16,40,40])
@@ -4381,7 +4394,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await page.goto("about:blank")
         await page.setViewport(viewport)
         await page.goto(product,{waitUntil:"load"})
-        const crumb = await page.$(`${pdp} nav[aria-label="Breadcrumb"] ::-p-aria([role="link"][name="Produce"])`)
+        const crumb = await page.$('main.e-ol5huf > div.e-135k1p3 > nav[aria-label="You are here"] ::-p-aria([role="link"][name="Produce"])')
         await Promise.all([page.waitForNavigation({waitUntil:"load"}),crumb!.click()])
         expect((await state()).results.map(r => r.id)).toEqual(expect.arrayContaining([row.id]))
         await open(row)

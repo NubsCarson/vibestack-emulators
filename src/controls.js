@@ -316,8 +316,8 @@ if (services) {
   })
 }
 
-const shopMenu = document.querySelector('[aria-controls="ic-navigation"]')
-const shopNav = document.getElementById("ic-navigation")
+const shopMenu = document.querySelector('[aria-controls="store-menu-wrapper"]')
+const shopNav = document.getElementById("store-menu-wrapper")
 if (shopMenu && shopNav) {
   const compact = matchMedia("(max-width: 940px)")
   function showDepartments(open) {
@@ -326,6 +326,16 @@ if (shopMenu && shopNav) {
   }
   showDepartments(!compact.matches)
   compact.addEventListener("change",() => showDepartments(!compact.matches))
+  document.querySelector("#skip_navigation_link")?.addEventListener("click",event => {
+    event.preventDefault()
+    const results = document.getElementById("store-wrapper")
+    results.focus()
+    results.scrollIntoView({block:"start"})
+  })
+  document.querySelector(".ic-notice .e-38w375")?.addEventListener("click",event => {
+    event.currentTarget.closest(".ic-notice").hidden = true
+    shopMenu.focus()
+  })
   shopMenu.addEventListener("click",() => showDepartments(shopNav.hidden))
   document.addEventListener("keydown",event => {
     if (event.key !== "Escape" || shopNav.hidden || !compact.matches) return
@@ -345,7 +355,8 @@ const groceryQuery = clearSearch?.closest("form")?.querySelector("input#search-b
 if (clearSearch && groceryQuery) {
   const groceryList = document.getElementById(groceryQuery.getAttribute("aria-controls"))
   groceryQuery.addEventListener("input",() => { clearSearch.hidden = !groceryQuery.value })
-  clearSearch.addEventListener("click",() => {
+  clearSearch.addEventListener("click",event => {
+    event.preventDefault()
     groceryQuery.value = ""
     groceryQuery.dispatchEvent(new Event("input",{bubbles:true}))
     groceryQuery.focus()
