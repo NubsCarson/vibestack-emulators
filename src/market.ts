@@ -192,6 +192,40 @@ const storeFilters = [
 
 const deals = ["Costco","Food Bazaar","Target","Brooklyn Fare","ALDI","Lincoln Market","The Food Emporium","Sephora","Dollar Tree"]
 
+export function assemblyServices(nav:string,home:string,workspace:string) {
+  const brand = siteLogo("tr",files.get("/art/taskrabbit-0.svg")!.body.toString())
+  const binding = `data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search"`
+  const services = `href="${esc(home)}#tr-services" ${binding}`
+  const header = serviceHeader(brand,nav).replaceAll('href="#tr-services"',services)
+  return `<div id="__next"><div class="mui-14r34si task-market tr-assembly">${header}
+    <main>
+      <section class="tr-assembly-hero MuiBox-root mui-1p20ayf" data-testid="hero" aria-labelledby="assembly-title" data-story='spec/index.md, "Story: Find and select"'>
+        <div class="MuiStack-root mui-12ah5ds"><div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-psbvhc"><div class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-md-8 MuiGrid-grid-xs-12 mui-1y8z7bz"><div class="MuiStack-root mui-1ufor5v">
+          <h1 class="MuiTypography-root MuiTypography-h1Trailblazer TRTypography-Root mui-1en9s86" id="assembly-title">Furniture <span>Assembly Services</span></h1>
+          <p class="MuiTypography-root MuiTypography-body1 TRTypography-Root mui-8au7m4">Find a Tasker to assemble a desk for your home office, bookcases for the living room or a new bed for your bedroom.</p>
+          <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic" href="#results" tabindex="0">Book Now</a>
+        </div></div></div></div>
+      </section>
+      <section class="tr-breadcrumbs"><div class="MuiStack-root mui-13oanzh"><div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"><div class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-12 MuiGrid-grid-md-12 MuiGrid-grid-sm-12 MuiGrid-grid-xl-12 MuiGrid-grid-xs-12 mui-19g8rkl">
+        <nav class="MuiTypography-root MuiTypography-body1 MuiBreadcrumbs-root TRBreadcrumbs-Root mui-hentuc" aria-label="breadcrumb"><ol class="MuiBreadcrumbs-ol mui-51eq8m">
+          <li class="MuiBreadcrumbs-li"><a class="mui-40gvcv" href="${esc(home)}" ${binding}>Home</a></li>
+          <li class="MuiBreadcrumbs-separator mui-1nd5pgh" aria-hidden="true">&gt;</li>
+          <li class="MuiBreadcrumbs-li"><a class="mui-40gvcv" ${services}>Services</a></li>
+          <li class="MuiBreadcrumbs-separator mui-1nd5pgh" aria-hidden="true">&gt;</li>
+          <li class="MuiBreadcrumbs-li" aria-current="page"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">Furniture Assembly Services</span></li>
+        </ol></nav>
+      </div></div></div></section>
+      <section class="MuiBox-root mui-0" aria-labelledby="assembly-services">
+        <div class="MuiStack-root mui-1n6fpjr"><div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"><div class="MuiGrid-root MuiGrid-direction-xs-row mui-15jsltm"><div class="MuiStack-root mui-pxv1c1">
+          <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-arqsxn" id="assembly-services"><span>All Furniture Assembly Services</span></h2>
+          <p class="MuiTypography-root MuiTypography-body1 TRTypography-Root mui-1i0jprb">Select a service to see the Tasker’s rate and choose a time.</p>
+        </div></div></div>
+        ${workspace}
+        </div>
+      </section>
+    </main></div></div>`
+}
+
 function retailerCarousel() {
   const rank = (name:string) => deals.includes(name) ? deals.indexOf(name) : deals.length
   const rows = [...retailerList].sort((a,b) => rank(a.name) - rank(b.name))

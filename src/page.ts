@@ -5,7 +5,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"
-import { taskMarket, rides, groceries, groceryDirectory, groceryImage } from "./market.ts"
+import { taskMarket, assemblyServices, rides, groceries, groceryDirectory, groceryImage } from "./market.ts"
 import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
 import { article, dnsDocs, wikiMain, wikiResults } from "./reference.ts"
@@ -240,8 +240,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const mainPage = site.id === "wikipedia" && place.sub === "wiki/Main_Page"
   const portal = !mainPage && site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
+  const assembly = site.id === "taskrabbit" && s.view === "home" && s.query.trim().toLowerCase() === "furniture assembly"
   const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
-    : site.id === "taskrabbit" ? landing ? "" : taskMarket(nav,search,"")
+    : site.id === "taskrabbit" ? landing || assembly ? "" : taskMarket(nav,search,"")
     : site.id === "uber" ? landing ? "" : rides(nav,search,localControl,site.items)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
@@ -541,7 +542,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       </div>${composer}${basketView}`
     }
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? chat.mailbox(matches,empty)
-      : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
+      : `<section class="feed" id="results"${assembly ? ' tabindex="-1" aria-label="Matching Taskers"' : ""}>${matches.map(card).join("") || empty}</section>`
+    if (assembly) return `<div>${body}${query}</div>
+      <div class="mast tr-compact"><h2>${site.heading}</h2>${search}${shortcuts()}</div>`
     return `<h2>${heading}</h2>
       ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${composer}${basketView}`
   }
@@ -640,6 +643,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     return documentPage(site.title,run,siteFirst(flash + rides(nav,search,localControl,site.items,workspace)),site.id,task)
   if (site.id === "taskrabbit" && landing)
     return documentPage(site.title,run,siteFirst(flash + taskMarket(nav,search,shortcuts(),workspace)),site.id,task)
+  if (assembly)
+    return documentPage(site.title,run,siteFirst(flash + assemblyServices(nav,site.path + "search?q=&run=" + run,workspace)),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {
     const classes = site.id === "craigslist" ? "craigslist en desktop" : site.id
     const layout = `${flash}${mast}<main>${workspace}</main>`
