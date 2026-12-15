@@ -289,8 +289,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("#centralNotice")).toBeNull()
       expect(await page.$("main#content:focus")).toBeTruthy()
       const beforeMain = await state()
+      const minerva = "body.page-Main_Page.skin-minerva > #mw-mf-viewport > #mw-mf-page-center"
+      const masthead = minerva + " > header.header-container.header-chrome > div.minerva-header"
       try {
         await page.setViewport({width:390,height:844})
+        await page.waitForSelector(masthead)
+        expect(await page.$("#centralNotice")).toBeNull()
         expect(await page.$eval("#mp-upper",el => {
           const [a,b] = Array.from(el.children,c => c.getBoundingClientRect())
           return [a.left === b.left,a.bottom <= b.top,document.documentElement.scrollWidth]
@@ -315,6 +319,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Enter")
       expect(await page.evaluate(() => document.activeElement?.id)).toBe("searchInput")
       try {
+        const desktopControls = () => page.$$eval(".vector-header #vector-main-menu-dropdown-checkbox,.vector-header a.mw-logo,.vector-header #searchInput,.vector-header #searchform button,.vector-header #p-personal button,#mp-welcomecount a",els => els.map(el => {
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return [el.tagName,el.id,el.parentElement?.tagName,...[x,y + scrollY,width,height].map(Math.round)]
+        }))
+        await page.setViewport({width:1440,height:900})
+        const originalLayout = await desktopControls()
         await page.setViewport({width:390,height:844})
         await page.goto(main)
         expect(await state()).toEqual(restored)
@@ -325,6 +335,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([0,40,"Local simulation"])
         const opener = await page.$('#p-search ::-p-aria([role="button"][name="Search Wikipedia"])')
         const user = await page.$('#vector-user-links-dropdown ::-p-aria([role="button"][name="User menu"])')
+        const menu = await page.$(masthead + ' > nav.navigation-drawer.toggle-list ::-p-aria([role="button"][name="Main menu"])')
+        const wordmark = await page.$(masthead + ' > div.branding-box ::-p-aria([role="link"][name="Wikipedia"])')
+        expect(await wordmark?.evaluate(el => [el.matches("div.branding-box > a.mw-logo"),el.getAttribute("href")])).toEqual([true,"#content"])
+        expect(await menu?.evaluate(el => el.matches("nav.navigation-drawer > input.toggle-list__checkbox[type=checkbox][aria-haspopup=true][aria-expanded=false][aria-controls=vector-main-menu]"))).toBe(true)
+        expect(await user?.evaluate((el,head) => el.matches(head + " > nav.minerva-user-navigation > div.minerva-user-menu.toggle-list > input.toggle-list__checkbox[type=checkbox][aria-haspopup=true][aria-expanded=false][aria-controls=p-personal]"),masthead)).toBe(true)
+        expect(await opener?.evaluate((el,head) => el.matches(head + " > form.minerva-search-form[role=search] > button#searchIcon.cdx-button--size-large.cdx-button--icon-only.cdx-button--weight-quiet.skin-minerva-search-trigger"),masthead)).toBe(true)
         expect(await opener!.evaluate(el => [el.tagName,el.className.includes("search-toggle"),el.getAttribute("aria-controls"),el.getAttribute("aria-expanded")]))
           .toEqual(["BUTTON",true,"searchform","false"])
         expect(await Promise.all(["#vector-main-menu-dropdown-checkbox","a.mw-logo img.mw-logo-wordmark","#p-search > button.search-toggle","#vector-user-links-dropdown-checkbox"].map(box)))
@@ -339,6 +355,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const welcome = ['#mp-welcome ::-p-aria([role="link"][name="Wikipedia"])','#mp-free ::-p-aria([role="link"][name="free"])',
           '#mp-free ::-p-aria([role="link"][name="anyone can edit"])','#articlecount ::-p-aria([role="link"][name="English"])']
         const header = ["#vector-main-menu-dropdown-checkbox","a.mw-logo","#p-search > button.search-toggle","#vector-user-links-dropdown-checkbox"]
+        const banner = minerva + " > main#content > div#bodyContent.content > #mw-content-text > .mw-parser-output > section#mwAQ > #mp-topbanner > #mp-welcomecount"
+        expect(await Promise.all(welcome.map(selector => page.$eval(selector,(el,root) => [
+          el.closest("#mp-welcomecount")?.matches(root),el.parentElement?.localName,el.id,el.getAttribute("title"),el.getAttribute("href")
+        ],banner)))).toEqual([
+          [true,"h1","mwBg","Wikipedia","#mp-other"],[true,"div","mwBw","Free content","#cite-page"],
+          [true,"div","mwCA","Help:Introduction to Wikipedia","#mp-afi"],[true,"li","mwEA","English language","#mp-lang"]
+        ])
+        expect(await page.$(banner + " > #mp-welcome > h1#Welcome_to_Wikipedia.html-heading.mw-html-heading > a#mwBg")).toBeTruthy()
+        expect(await Promise.all([...header,...welcome].map(selector => page.$eval(selector,el => {
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return el.contains(document.elementFromPoint(x + width / 2,y + height / 2))
+        })))).toEqual([true,true,true,true,true,true,true,true])
         const measured = await Promise.all([...header,...welcome].map(type))
         expect(measured.map(row => row.slice(0,7))).toEqual([
           ["INPUT","block","Arial","13.3333px","400","normal","rgb(0, 0, 0)"],
@@ -358,6 +386,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         }))).toEqual([true,true])
         expect(await page.$$eval("#articlecount > ul > li",list=>list.map(el=>el.textContent))).toEqual(["0 local edits","3 example articles in English"])
         expect(await page.$eval('#articlecount a[href="#history"]',el => el.getAttribute('href'))).toBe("#history")
+        await wordmark!.click()
+        expect(await page.$("main#content:target:focus")).toBeTruthy()
+        for (const [index,target] of ["mp-other","cite-page","mp-afi"].entries()) {
+          await page.click(welcome[index])
+          expect(await page.$eval("#"+target+":target",el => el.checkVisibility())).toBe(true)
+        }
         await page.click('#articlecount ::-p-aria([role="link"][name="English"])')
         expect(await page.$eval("#mp-lang",el => [location.hash,el.getBoundingClientRect().top >= 0,el.getBoundingClientRect().top < innerHeight])).toEqual(["#mp-lang",true,true])
         await page.evaluate(() => scrollTo(0,0))
@@ -373,6 +407,27 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const submit = await page.$('#searchform ::-p-aria([role="button"][name="Search"])')
         expect(await submit!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.checkVisibility()])).toEqual([bindings.get("search"),"search",true])
         expect((await box("#searchform"))[1]).toBeGreaterThanOrEqual(54)
+        await page.keyboard.type("s")
+        for (const width of [320,768,970,1152,1440,390]) {
+          await page.setViewport({width,height:width === 1440 ? 900 : 844})
+          const form = width <= 760 ? masthead + " > form#p-search" :
+            "body.page-Main_Page > .vector-header-container > header.vector-header > .vector-header-end > div#p-search > .vector-typeahead-search-container > .cdx-typeahead-search > form#searchform"
+          await page.waitForSelector(form + "[role=search] input#searchInput:focus")
+          expect(await page.$$eval("input#searchInput",els => els.map(el => {
+            const field = el as HTMLInputElement
+            const button = document.querySelector<HTMLButtonElement>("#searchform button[data-quint=search]")
+            return [field.value,field.form === button?.form,button?.checkVisibility(),document.documentElement.scrollWidth]
+          }))).toEqual([["s",true,true,width]])
+          if (width > 760) {
+            expect(await page.$("body.page-Main_Page > .mw-page-container > .mw-page-container-inner > .mw-content-container > main#content #mp-welcome > span > a")).toBeTruthy()
+            expect(await page.$(".vector-header-start > nav > #vector-main-menu-dropdown > input#vector-main-menu-dropdown-checkbox")).toBeTruthy()
+            expect(await page.$("#mw-mf-viewport, #searchIcon")).toBeNull()
+          }
+          if (width === 1440) expect(await desktopControls()).toEqual(originalLayout)
+        }
+        expect(await state()).toEqual(restored)
+        await page.keyboard.press("End")
+        await page.keyboard.press("Backspace")
         await page.keyboard.press("Escape")
         expect(await opener!.evaluate(el => [document.activeElement === el,el.getAttribute("aria-expanded"),document.getElementById("searchInput")!.checkVisibility()])).toEqual([true,"false",false])
         await page.focus("#vector-main-menu-dropdown-checkbox")
@@ -385,6 +440,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await user!.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
         expect(await page.$$eval("#p-personal button",els => els.map(el => [el.getAttribute("aria-label"),el.getAttribute("data-quint"),el.checkVisibility()])))
           .toEqual([["Home","search",true],["Sign out","signOut",true],["Reset run","reset",true]])
+        for (const [label,action] of [["Home","search"],["Sign out","signOut"],["Reset run","reset"]]) {
+          const control = await page.$(`#p-personal ::-p-aria([role="button"][name="${label}"])`)
+          expect(await control?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get(action),action])
+        }
         await page.keyboard.press("Escape")
         expect(await user!.evaluate(el => [document.activeElement === el,el.getAttribute("aria-expanded")])).toEqual([true,"false"])
         expect(await page.$eval("#p-personal",el => el.checkVisibility())).toBe(false)

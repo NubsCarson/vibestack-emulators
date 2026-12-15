@@ -156,17 +156,23 @@ if (appearancePanel) {
   }
 }
 
-const searchOpener = document.querySelector("#p-search > button.search-toggle[aria-controls]")
+const searchOpener = document.querySelector(".mediawiki.page-Main_Page #p-search > button.search-toggle[aria-controls]")
 if (searchOpener) {
   const searchBox = searchOpener.parentElement
   const searchField = document.getElementById("searchInput")
+  const searchForm = searchField.form
+  const formClass = searchForm.className
+  const panel = searchBox.querySelector(".vector-typeahead-search-container")
+  const fields = document.createElement("div")
+  fields.id = "searchform"
+  fields.className = formClass
   const searchOpen = () => searchOpener.getAttribute("aria-expanded") === "true"
   function showSearch(open, focus = true) {
     searchOpener.setAttribute("aria-expanded",String(open))
     if (focus) (open ? searchField : searchOpener).focus()
   }
   searchOpener.addEventListener("click",() => showSearch(!searchOpen()))
-  searchBox.addEventListener("keydown",event => {
+  searchForm.addEventListener("keydown",event => {
     if (event.key !== "Escape" || event.isComposing || !searchOpen()) return
     event.preventDefault()
     showSearch(false)
@@ -175,12 +181,119 @@ if (searchOpener) {
     if (event.target.closest('a[href="#searchInput"]') && searchOpener.getClientRects().length) {
       event.preventDefault()
       showSearch(true)
-    } else if (searchOpen() && !searchBox.contains(event.target)) showSearch(false,false)
+    } else if (searchOpen() && !searchOpener.parentElement.contains(event.target)) showSearch(false,false)
   })
+
+  const narrow = window.matchMedia("(max-width:760px)")
+  const vector = document.querySelector(".vector-header-container")
+  const start = vector.querySelector(".vector-header-start")
+  const end = vector.querySelector(".vector-header-end")
+  const nav = start.querySelector("nav")
+  const dropdown = nav.querySelector(".vector-main-menu-dropdown")
+  const menu = dropdown.querySelector("input")
+  const logo = start.querySelector(".mw-logo")
+  const personal = end.querySelector("nav")
+  const userMenu = personal.querySelector("#vector-user-links-dropdown")
+  const user = userMenu.querySelector("input")
+  const page = document.querySelector(".mw-page-container")
+  const center = page.querySelector(".mw-page-container-inner")
+  const banner = center.querySelector(".vector-sitenotice-container")
+  const main = document.getElementById("content")
+  const column = main.parentElement
+  const welcome = main.querySelector("#mp-welcome > span")
+  const heading = document.createElement("h1")
+  heading.id = "Welcome_to_Wikipedia"
+  heading.className = "html-heading mw-html-heading"
+  const header = document.createElement("header")
+  header.className = "header-container header-chrome"
+  const row = document.createElement("div")
+  row.className = "minerva-header"
+  const brand = document.createElement("div")
+  brand.className = "branding-box"
+  header.append(row)
+
+  function layout({matches: mobile}) {
+    if (mobile === header.isConnected) return
+    const focused = document.activeElement
+    const searching = searchBox.contains(focused) || searchForm.contains(focused)
+    function minerva(node,classes,attributes = {}) {
+      for (const name of classes) node.classList.toggle(name,mobile)
+      for (const [name,value] of Object.entries(attributes)) {
+        if (mobile) node.setAttribute(name,value)
+        else node.removeAttribute(name)
+      }
+    }
+    if (mobile) dropdown.replaceWith(...dropdown.children)
+    minerva(document.body,["skin-minerva","mw-mf"])
+    minerva(page,[],{id:"mw-mf-viewport"})
+    minerva(center,[],{id:"mw-mf-page-center"})
+    minerva(banner,["banner-container"])
+    minerva(document.getElementById("bodyContent"),["content"])
+    minerva(nav,["navigation-drawer","toggle-list","view-border-box","vector-dropdown","vector-main-menu-dropdown"],{id:dropdown.id})
+    minerva(logo,[],{"aria-label":"Wikipedia"})
+    minerva(personal,["minerva-user-navigation"])
+    minerva(userMenu,["minerva-user-menu","toggle-list"])
+    minerva(searchOpener,["cdx-button--size-large","skin-minerva-search-trigger"],{id:"searchIcon"})
+    minerva(searchOpener.querySelector(".cdx-button__icon"),["minerva-icon","minerva-icon--search"])
+    minerva(searchField,["skin-minerva-search-trigger"])
+    minerva(panel,["search-box","search-box--typeahead"])
+    minerva(menu,["toggle-list__checkbox"],{role:"button","aria-haspopup":"true","aria-controls":"vector-main-menu"})
+    minerva(user,["toggle-list__checkbox"],{"aria-controls":"p-personal"})
+    for (const input of [menu,user]) {
+      minerva(input.nextElementSibling,["toggle-list__toggle","cdx-button--size-large","cdx-button--weight-quiet"],
+        {id:input === menu ? "mw-mf-main-menu-button" : "minerva-user-menu-toggle"})
+      input.checked = false
+      input.setAttribute("aria-expanded","false")
+    }
+    minerva(main.querySelector("#mp-welcome a"),[],{id:"mwBg",title:"Wikipedia"})
+    minerva(main.querySelector('#mp-free a[href="#cite-page"]'),[],{id:"mwBw",title:"Free content"})
+    minerva(main.querySelector('#mp-free a[href="#mp-afi"]'),[],{id:"mwCA",title:"Help:Introduction to Wikipedia"})
+    minerva(main.querySelector('#articlecount a[href="#mp-lang"]'),[],{id:"mwEA",title:"English language"})
+    if (mobile) {
+      brand.append(logo)
+      fields.append(...searchForm.childNodes)
+      searchForm.replaceWith(fields)
+      searchForm.id = "p-search"
+      searchForm.className = "minerva-search-form"
+      searchForm.append(panel,searchOpener)
+      row.append(nav,brand,searchForm,personal)
+      vector.remove()
+      center.prepend(header)
+      column.replaceWith(main)
+      main.prepend(banner)
+      heading.append(...welcome.childNodes)
+      welcome.replaceWith(heading)
+    } else {
+      dropdown.append(...nav.children)
+      nav.append(dropdown)
+      start.append(nav,logo)
+      searchForm.replaceChildren(...fields.childNodes)
+      searchForm.id = "searchform"
+      searchForm.className = formClass
+      fields.replaceWith(searchForm)
+      searchBox.append(panel,searchOpener)
+      end.append(personal)
+      page.before(vector)
+      header.replaceWith(banner)
+      main.replaceWith(column)
+      column.append(main)
+      welcome.append(...heading.childNodes)
+      heading.replaceWith(welcome)
+    }
+    showSearch(mobile && searching,false)
+    if (focused === document.body) return
+    let target = focused
+    if (searching && !searchForm.contains(focused)) target = searchField
+    if (nav.contains(focused)) target = menu
+    if (personal.contains(focused)) target = mobile ? user : userMenu.querySelector("button")
+    target?.focus({preventScroll:true})
+  }
+  narrow.addEventListener("change",layout)
+  if (narrow.matches) layout(narrow)
 }
 
 for (const input of document.querySelectorAll("#vector-main-menu-dropdown-checkbox,#vector-page-titlebar-toc-checkbox,#vector-user-links-dropdown-checkbox")) {
-  const dropdown = input.closest(".vector-dropdown")
+  const dropdown = input.closest(".page-Main_Page .vector-main-menu-landmark") ?? input.closest(".vector-dropdown")
   const container = dropdown.querySelector(".vector-dropdown-content")
   const menu = container.querySelector("#vector-main-menu")
   const pin = menu?.querySelector("[data-menu-pin]")
