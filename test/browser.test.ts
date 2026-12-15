@@ -832,6 +832,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click("[data-video-guide]")
       const initial = await state()
       const clear = 'yt-searchbox .ytSearchboxComponentClearButton[aria-label="Clear search query"]'
+      const submit = '.ytSearchboxComponentInputContainer > .ytSearchboxComponentInputBox + button.ytSearchboxComponentSearchButton'
+      expect(await page.$eval(submit,el => [(el as HTMLButtonElement).form?.id,el.getAttribute("aria-label"),el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual(["yt-search","Search",bindings.get("search"),"search"])
       await page.$eval("[data-video-guide]",el => (el as HTMLElement).blur())
       await page.keyboard.press("/")
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("search_query")
@@ -841,6 +844,13 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await state()).toEqual(initial)
       const desktop = page.viewport()
       await page.setViewport({width:390,height:844})
+      await page.type('input[name=search_query]',"solar")
+      const [found] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+      expect(found?.status()).toBe(200)
+      expect((await state()).query).toBe("solar")
+      expect(await page.$('ytd-video-renderer #video-title[href="#film-solar"]')).toBeTruthy()
+      await page.click(clear)
+      expect((await step("Search","search")).query).toBe("")
       expect(await page.$$eval("#chips [role=tab]",els => els.every(el => {
         const box = el.getBoundingClientRect()
         return el.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))
@@ -1263,6 +1273,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const paused = "ytd-player > #container > #movie_player > .ytp-chrome-bottom .ytp-left-controls > button.ytp-play-button"
         expect(await page.$eval(paused,el => el.textContent)).toBe("Play")
         expect(await page.$eval(paused,el => (el as HTMLButtonElement).form?.id)).toBe("yt-operation")
+        const subscription = 'ytd-subscribe-button-renderer > yt-smartimation > .ytSmartImationsContent > yt-button-shape#subscribe-button-shape > button'
+        expect(await page.$eval(subscription,el => [(el as HTMLButtonElement).form?.id,el.querySelector('[role=text]')?.textContent])).toEqual(["yt-subscribe","Subscribe"])
+        expect((await step("Subscribe to " + row.author,"follow")).history.at(-1)?.target).toBe(row.author)
+        expect(await page.$eval("#owner-sub-count",el => el.textContent)).toBe("1 subscriber")
+        const cancel = await page.$(subscription)
+        expect(await cancel?.evaluate(el => [el.getAttribute("aria-label"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+          .toEqual(["Unsubscribe from " + row.author,bindings.get("participate"),"participate","unfollow"])
+        const [unsubscribed] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),cancel!.press("Enter")])
+        expect(unsubscribed?.status()).toBe(200)
+        expect((await state()).history.at(-1)).toMatchObject({kind:"unfollow",target:row.author})
+        expect(await page.$eval("#owner-sub-count",el => el.textContent)).toBe("No subscribers")
         const initial = await state()
         const slider = '.ytp-progress-bar[role=slider][aria-label="Seek slider"]'
         await page.focus(slider)
@@ -1318,6 +1339,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await state()).toEqual(current)
       }
       if (id === "youtube") expect(await page.$eval("button.ytp-play-button",el => el.textContent)).toBe("Pause")
+      if (id === "youtube") {
+        const stream = "#movie_player > .html5-video-container > video.video-stream.html5-main-video"
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(stream)])
+        expect((await state()).history.at(-1)?.kind).toBe("pause")
+        expect(await page.$(stream)).toBeNull()
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("k")])
+        expect((await state()).history.at(-1)?.kind).toBe("play")
+        await page.waitForFunction(selector => (document.querySelector<HTMLVideoElement>(selector)?.readyState ?? 0) >= 2,{},stream)
+      }
       await step(id === "youtube" ? "Pause (k)" : "Pause","pause")
       expect(await page.$(element)).toBeNull()
       if (id === "youtube") {

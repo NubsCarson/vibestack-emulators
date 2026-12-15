@@ -1,6 +1,6 @@
 import type { Item, Site } from "./catalog.ts"
 import { handle, marked, playing, type Workspace } from "./workspace.ts"
-import { graphic } from "./search.ts"
+import { graphic, searchIcon } from "./search.ts"
 import { icon, iconLink, iconize, tip, type IconName } from "./ui.ts"
 
 type VideoControls = {
@@ -182,6 +182,12 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <div class="tt-viewer">${stage}<div class="tt-adjacent">${move(-1,"Previous video","previous")}${move(1,"Next video","next")}</div></div>
         <div class="browse-comments">${byline}${title}${description}${toolbar}${comments(row)}</div></section>`
     }
+    const subscription = subscribe(row)
+    const control = subscription.match(/<button [^]*?<\/button>/)?.[0] ?? ""
+    const request = subscription.replace(control,"").replace("<form ",'<form hidden id="yt-subscribe" ')
+    const verb = active(row,"follow") ? "Unsubscribe from" : "Subscribe to"
+    const shaped = control.replace('<button type="submit"',() => `<button type="submit" form="yt-subscribe" aria-label="${verb} ${esc(row.author)}"`)
+      .replace(/>([^<]+)<\/button>/,'><div class="ytSpecButtonShapeNextButtonTextContent ytSpecButtonShapeNextElevatedContent"><span class="ytAttributedStringHost ytAttributedStringWhiteSpaceNoWrap" role="text">$1</span></div></button>')
     const owner = `<div id="owner" class="item style-scope ytd-watch-metadata">
       <ytd-video-owner-renderer class="style-scope ytd-watch-metadata">
         <yt-img-shadow id="avatar" class="style-scope ytd-video-owner-renderer no-transition">${avatar(row)}</yt-img-shadow>
@@ -190,11 +196,13 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           <yt-formatted-string id="owner-sub-count" class="style-scope ytd-video-owner-renderer">${active(row,"follow") ? "1 subscriber" : "No subscribers"}</yt-formatted-string>
         </div>
       </ytd-video-owner-renderer>
-      <div id="subscribe-button" class="style-scope ytd-watch-metadata">
+      ${control ? `<div id="subscribe-button" class="style-scope ytd-watch-metadata">
         <ytd-subscribe-button-renderer class="style-scope ytd-watch-metadata">
-          <yt-button-shape id="subscribe-button-shape" class="style-scope ytd-subscribe-button-renderer">${subscribe(row)}</yt-button-shape>
+          <yt-smartimation class="style-scope ytd-subscribe-button-renderer ytSmartImationsHost ytSmartImationsEnableMasking">
+            <div class="ytSmartImationsContent"><yt-button-shape id="subscribe-button-shape" class="style-scope ytd-subscribe-button-renderer">${shaped}</yt-button-shape></div>
+          </yt-smartimation>
         </ytd-subscribe-button-renderer>
-      </div></div>`
+        ${request}</div>` : ""}</div>`
     const label = now ? "Pause" : "Play"
     const glyph = now ? icon("pause") : graphic("youtube-play")
     const play = localControl(now ? "pause" : "play",label)
@@ -202,7 +210,9 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       .replace(">" + label + "</button>",() => `>${glyph}<span class="only-at">${label}</span></button>`)
     const media = c.media(row).replace("<form ",'<form hidden id="yt-operation" ')
       .replace(/<button[^>]*>[^]*?<\/button>/,"")
-      .replace("<video ", '<video class="video-stream html5-main-video" tabindex="-1" ')
+      .replace('<section class="player" aria-label="Media player">',"").replace("</section>","")
+      .replace("<video ", '<div class="html5-video-container" role="region" aria-label="Media player"><video class="video-stream html5-main-video" tabindex="-1" ')
+      .replace("</video>","</video></div>")
     const resume = localControl("play","Play")
       .replace('<button type="submit"','<button type="submit" form="yt-operation" class="ytp-large-play-button ytp-button" title="Play" aria-label="Play"')
       .replace(">Play</button>",() => `>${graphic("youtube-play")}</button>`)
@@ -455,7 +465,10 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     <button type="button" class="ytSearchboxComponentClearButton" aria-label="Clear search query">
       <span class="ytIconWrapperHost ytSearchboxComponentClearButtonIcon"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${icon("close")}</div></span></span>
     </button></div>`
-  const bar = search.replace("</form>",() => "</form>" + clear)
+  const find = searchIcon(localControl("search","Search"),"youtube-find")
+  const submit = find.replace('<button type="submit"','<button type="submit" form="yt-search"')
+  const bar = search.replace(find,"").replace("<form ",'<form id="yt-search" ')
+    .replace("</form></div>",() => `</form>${clear}</div>${submit}`)
     .replace('<ytd-masthead role="banner">',() => `<ytd-masthead role="banner"><div id="container" class="style-scope ytd-masthead">${logo}`)
     .replace("</ytd-masthead>",() => `<div id="end">${create}${nav}</div></div></ytd-masthead>`)
   return `<ytd-app>${bar}${panel()}</ytd-app>`

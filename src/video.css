@@ -76,8 +76,9 @@ ytd-app.show-guide #end nav button { display:flex; gap:12px; width:100%; justify
 ytd-app.show-guide #end nav button:hover { background:#f2f2f2; }
 ytd-app.show-guide #end nav .icon-btn::after { content:attr(title); }
 ytd-app ytd-masthead .search { min-width:0; }
-ytd-app ytd-masthead .ytSearchboxComponentInputBox { position:relative; max-width:600px; height:40px; border:1px solid #c6c6c6; box-shadow:inset 0 1px 2px #0001; }
-ytd-app .ytSearchboxComponentClearButtonWrapper { position:absolute; inset:7px 67px auto auto; width:24px; height:24px; }
+ytd-app .ytSearchboxComponentInputContainer { display:flex; align-items:center; max-width:600px; }
+ytd-app .ytSearchboxComponentInputContainer > .ytSearchboxComponentInputBox { position:relative; flex:1; min-width:0; display:flex; align-items:center; height:40px; border:1px solid #c6c6c6; border-radius:24px 0 0 24px; border-right:0; box-shadow:inset 0 1px 2px #0001; }
+ytd-app .ytSearchboxComponentClearButtonWrapper { position:absolute; inset:7px 8px auto auto; width:24px; height:24px; }
 ytd-app .ytSearchboxComponentClearButton { width:40px; min-width:40px; height:40px; margin:-8px; padding:8px; color:inherit; background:none; border-radius:50%; }
 @media (min-width:1100px) {
   ytd-app ytd-masthead yt-searchbox { margin-left:10px; }
@@ -85,10 +86,12 @@ ytd-app .ytSearchboxComponentClearButton { width:40px; min-width:40px; height:40
 ytd-app .ytSearchboxComponentClearButton :is(.ytIconWrapperHost,.icon) { display:block; width:24px; height:24px; }
 ytd-app .ytSearchboxComponentClearButton:hover { background:#eee; }
 ytd-app ytd-masthead .ytSearchboxComponentInputBox:has(.ytSearchboxComponentClearButtonWrapper:not([hidden])) input[name=search_query] { max-width:491px; margin-right:28px; }
-ytd-app ytd-masthead button.ytSearchboxComponentSearchButton[title] { height:40px; width:64px; padding:7px 19px; border-width:0 0 0 1px; }
-ytd-app ytd-masthead .ytSearchboxComponentSearchForm { justify-content:space-between; }
+ytd-app ytd-masthead button.ytSearchboxComponentSearchButton[title] { display:grid; place-items:center; flex:none; height:40px; width:64px; padding:7px 19px; border:1px solid #c6c6c6; border-radius:0 24px 24px 0; background:#f8f8f8; color:#0f0f0f; }
+ytd-app ytd-masthead button.ytSearchboxComponentSearchButton[title]:hover { background:#f0f0f0; }
+ytd-app ytd-masthead .ytSearchboxComponentSearchForm { max-width:515px; }
 ytd-app ytd-masthead .ytSearchboxComponentInput { min-width:0; }
 ytd-app ytd-masthead .ytSearchboxComponentInputBox:focus-within { border-color:#1c62b9; }
+ytd-app .ytSearchboxComponentInputBox:focus-within + .ytSearchboxComponentSearchButton[title] { border-left-color:#1c62b9; }
 ytd-app ytd-search { padding-inline:24px; }
 ytd-app ytd-search>.style-scope { max-width:1280px; margin:auto; padding-inline:15px; }
 ytd-app .video-channel { max-width:1284px; margin:auto; width:calc(100% - 32px); }
@@ -138,7 +141,8 @@ ytd-app #menu yt-icon-button .icon { transform:rotate(90deg); stroke-width:3px; 
   ytd-app #chips .ytChipShapeChip { padding-inline:9px; min-width:0; }
   ytd-app .video-channel { margin-top:12px; }
 }
-ytd-app #movie_player .player video { height:round(down,100%,1px); }
+ytd-app #movie_player .html5-video-container { position:absolute; inset:0; }
+ytd-app #movie_player .html5-main-video { width:100%; height:round(down,100%,1px); display:block; object-fit:contain; cursor:pointer; }
 ytd-app tp-yt-paper-tabs#tabs { height:48px; margin:4px 0 0; }
 ytd-app #tabsContainer { width:100%; height:48px; }
 ytd-app #tabs [data-filter=all] .ytTabShapeTab { min-width:49.3125px; }
@@ -164,7 +168,12 @@ ytd-app #upload-info { display:grid; min-width:110px; }
 ytd-app #upload-info button { color:inherit; background:transparent; padding:0; font-size:16px; font-weight:600; }
 ytd-app #owner .clip-avatar { width:40px; height:40px; font-size:18px; }
 ytd-app #owner-sub-count { font:12px/18px Roboto,Arial,sans-serif; color:#606060; }
-ytd-app #subscribe-button button { min-width:94.546875px; height:40px; padding-inline:12px; }
+ytd-app .ytSmartImationsHost { display:block; border-radius:24px; }
+ytd-app .ytSmartImationsEnableMasking:not(:focus-within) { overflow:hidden; }
+ytd-app .ytSmartImationsContent:active { transform:scale(.96); }
+ytd-app #subscribe-button button { min-width:94.546875px; height:40px; padding:0 12px; }
+ytd-app #subscribe-button button[data-action=unfollow] { background:#f2f2f2; color:#0f0f0f; }
+ytd-app #subscribe-button .ytSpecButtonShapeNextButtonTextContent { display:flex; align-items:center; justify-content:center; height:100%; white-space:nowrap; }
 ytd-app #top-row .tools { margin:0; }
 ytd-app #top-row .tools button { height:40px; }
 ytd-app ytd-watch-flexy[theater] :is(#primary,#primary-inner) { display:contents; }
