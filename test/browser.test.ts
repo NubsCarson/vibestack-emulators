@@ -1952,6 +1952,44 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await step("Like Night sky in 15 seconds","like")).history.at(-1)?.target).toBe("sky")
       expect(await page.$eval("#grid-item-container-0 .tt-quick-like button",el => el.getAttribute("aria-pressed"))).toBe("true")
       expect((await step("Unlike Night sky in 15 seconds","unlike")).history.at(-1)?.target).toBe("sky")
+      // spec/index.md, "Story: Find and select"
+      // spec/index.md, "Story: Exchange messages"
+      const rail = app + ' > div.e1jzny4a0 > div.edu2wnl0'
+      const compact = ["Search","Home","Messages","Explore","Following","Saved","Upload","Compose","Sign out","Reset run"]
+      const reachable = (narrow: boolean) => page.$$eval(compact.map(name => `${rail} [aria-label="${name}"]`).join(","),(nodes,narrow) => Object.fromEntries(nodes.map(el => {
+        el.scrollIntoView({block:"center",inline:"nearest"})
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [el.getAttribute("aria-label"),el.contains(document.elementFromPoint(x + width/2,y + height/2)) && (!narrow || x + width <= 72)]
+      })),narrow)
+      const everywhere = Object.fromEntries(compact.map(name => [name,true]))
+      for (const width of [320,390,768,970,1152,1440]) {
+        await page.setViewport({width,height:844})
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"tiktok at " + width).toBe(true)
+        expect(await reachable(width < 900),"tiktok rail at " + width).toEqual(everywhere)
+      }
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      await page.evaluate(() => scrollTo(0,0))
+      expect(await page.$eval(rail + ' a[data-e2e=tiktok-logo]',el => {
+        const box = el.getBoundingClientRect()
+        return [el.getAttribute("data-quint"),box.right <= 72,box.width < 40,el.querySelector("svg path") !== null]
+      })).toEqual(["search",true,true,true])
+      expect(await page.$$eval('#explore-item-list [data-e2e=explore-item]',tiles => tiles.slice(0,2).map(el => el.getBoundingClientRect())
+        .map((box,i,[first]) => [box.left >= 72,Math.round(box.top) === Math.round(first.top),box.right <= innerWidth,i === 0 || box.left > first.right])))
+        .toEqual([[true,true,true,true],[true,true,true,true]])
+      expect(await page.$eval('#category-list-container .chips',el => el.getBoundingClientRect().top < document.querySelector('#explore-item-list')!.getBoundingClientRect().top)).toBe(true)
+      expect(await page.$eval(finder,el => el.getBoundingClientRect().width > 0)).toBe(true)
+      expect(await page.$eval(finder,el => getComputedStyle(el).visibility)).toBe("hidden")
+      await page.keyboard.press("/")
+      expect(await page.$eval(finder,el => document.activeElement === el)).toBe(true)
+      await page.$eval(finder,el => { if (el instanceof HTMLInputElement) el.blur() })
+      expect(await page.$eval(finder,el => getComputedStyle(el).visibility)).toBe("hidden")
+      await page.tap(rail + ' button[role=searchbox][data-e2e=nav-search][aria-label=Search]')
+      expect(await page.$eval(finder,el => document.activeElement === el && el.getBoundingClientRect().width > 150)).toBe(true)
+      await page.keyboard.type("sky")
+      expect((await step("Search","search")).results.map(r => r.id)).toContain("sky")
+      expect((await step("Messages","messages")).view).toBe("messages")
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect((await home()).view).toBe("home")
       await page.setViewport(desktop)
       await page.click('button[role=searchbox][data-e2e=nav-search]')
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")

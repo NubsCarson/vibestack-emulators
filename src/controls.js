@@ -4,7 +4,12 @@
 function activateControl(event) {
   if (!(event.target instanceof Element)) return
   if (event.type === "click" && event.target.closest('[data-focus="search"]')) {
-    document.querySelector('form[role="search"] input[name=q]')?.focus()
+    const query = document.querySelector('form[role="search"] input[name=q]')
+    if (query) {
+      query.setAttribute("data-opening","")
+      query.focus()
+      query.removeAttribute("data-opening")
+    }
     return
   }
   const element = event.target.closest("[data-submit][data-story][data-quint]")

@@ -581,30 +581,43 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   ytd-app #end { grid-column:1/-1; }
   ytd-app #end nav { flex-wrap:wrap; }
   ytd-app ytd-search { padding:0; }
-  body.tiktok > #app { display:flex; flex-direction:column; }
-  .tiktok #app-header { order:1; padding:12px 16px 0; align-self:stretch; }
-  .short-app { display:contents; }
-  .short-app .tt-rail { padding:14px; }
-  .short-app .tt-rail .e1jzny4a1 { display:flex; justify-content:space-between; align-items:center; }
-  .short-app .tt-rail .e1jzny4a2 { height:auto; padding:0; }
-  .short-app .tt-rail .edu2wnl1 { margin:0; height:auto; }
+  body.tiktok > #app,.short-app { grid-template-columns:72px minmax(0,1fr); }
+  .tiktok #app-header { grid-column:1; grid-row:2; justify-self:start; z-index:1; width:40px; height:40px; margin:64px 0 0 16px; padding:0; }
+  .tiktok #app-header:focus-within { z-index:5; width:min(560px,calc(100vw - 32px)); height:auto; }
+  .tiktok #app-header .search-input { height:40px; max-width:none; border-radius:20px; }
+  .tiktok #app-header:not(:focus-within):not(:has([data-opening])) { visibility:hidden; }
+  .tiktok #app-header:focus-within .search-input { box-shadow:0 6px 18px #000d; }
+  .tiktok #app-header .search-input :is(input,button) { height:40px; }
+  .short-app .tt-rail { padding:0 0 16px; }
+  .short-app .tt-rail .edu2wnl0 { display:flex; flex-direction:column; align-items:center; min-height:calc(100dvh - 40px); }
+  .short-app .tt-rail .e1jzny4a1 { display:grid; justify-items:center; }
+  .short-app .tt-rail .e1jzny4a2 { justify-content:center; }
+  .short-app .tt-rail [data-e2e=tiktok-logo] { width:26px; margin:0; overflow:hidden; }
   .short-app [data-tt-collapse] { display:none; }
-  .short-app .tt-rail [role=navigation] { display:flex; flex-wrap:wrap; gap:4px; }
-  .short-app .tt-rail [role=navigation] :is(button,a) { font-size:14px; height:34px; gap:6px; padding:4px 8px; width:auto; }
-  .short-app .tt-rail [role=navigation] .icon { width:18px; height:18px; }
-  .short-app .tt-rail button[data-e2e=nav-search] { width:auto; height:34px; margin:0; }
-  .short-app .tt-main { order:2; padding:12px 16px; }
-  .short-app #explore-item-list { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .short-app .tt-rail button[data-e2e=nav-search] { position:relative; z-index:2; display:grid; place-items:center; width:40px; height:40px; padding:0; border-radius:50%; }
+  .short-app .tt-rail [data-e2e=nav-search] .TUXButton-content { justify-content:center; }
+  .short-app .tt-rail [data-e2e=nav-search] .TUXButton-label { display:none; }
+  .short-app .tt-rail .edu2wnl3 { flex:1; display:flex; flex-direction:column; }
+  .short-app .tt-rail [role=navigation] { flex:1; display:flex; flex-direction:column; flex-wrap:nowrap; align-items:center; gap:4px; margin-top:12px; }
+  .short-app .tt-rail [role=navigation] :is(button,a) { width:40px; height:40px; padding:0; gap:0; justify-content:center; font-size:0; }
+  .short-app .tt-rail [role=navigation] .TUXButton-content { gap:0; justify-content:center; }
+  .short-app .tt-rail [role=navigation] span { display:none; }
+  .short-app .tt-rail [role=navigation] .icon-btn::after { content:none; }
+  .short-app .tt-rail [role=navigation] form:has([data-quint=signOut]) { margin-top:auto; padding-top:12px; }
+  .short-app .tt-rail [role=navigation] [data-quint=signOut] { border-radius:50%; background:#2f2f2f; }
+  .short-app .tt-main { padding:25px 12px 16px; }
+  .short-app .chips { margin:0 41px 25px 0; }
+  .short-app .e2e1ltm8 { background:black; }
+  .short-app #explore-item-list h3 { margin:8px 0 0; font:400 14px/18px Arial,sans-serif; }
+  .short-app #explore-item-list h3 button { font-weight:400; }
+  .short-app #explore-item-list p { display:none; }
+  .short-app #explore-item-list .creator { margin:2px 0 0; }
+  .short-app #explore-item-list .creator .clip-avatar { display:none; }
+  .short-app #explore-item-list .creator :is(button,a) { font-weight:400; color:#aaa; }
+  .short-app #explore-item-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px 12px; }
 }
 @media (max-width:630px) {
   .short-app #explore-item-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .short-app .tt-rail { padding-bottom:0; }
-  .short-app .tt-rail [role=navigation] { flex-wrap:nowrap; justify-content:space-between; gap:0; overflow-x:auto; }
-  .short-app .tt-rail [role=navigation] :is(button,a) { width:32px; height:40px; padding:0; font-size:0; justify-content:center; gap:0; }
-  .short-app .tt-rail [role=navigation] .icon { width:20px; height:20px; }
-  .short-app .tt-rail [role=navigation] .TUXButton-content { gap:0; justify-content:center; }
-  .short-app .tt-rail [role=navigation] .TUXButton-content span { display:none; }
-  .short-app .tt-rail [role=navigation] .icon-btn::after { content:none; }
   .short-app .tt-profile { display:grid; grid-template-columns:68px minmax(0,1fr); align-items:center; gap:14px; }
   .short-app .tt-profile>div:last-child,.short-app .tt-profile .eukmlj117 { display:contents; }
   .short-app .tt-profile .clip-avatar { width:68px; height:68px; font-size:28px; }
@@ -624,10 +637,6 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   .short-app .e3lvid510,.short-app .e3lvid513 { gap:6px; }
   .short-app .e3lvid512 { width:clamp(44px,14vw,56px); height:clamp(44px,14vw,56px); }
   .short-app .e3lvid514 { font-size:14px; }
-  .short-app .chips { gap:4px; justify-content:space-between; margin-bottom:16px; }
-  .short-app .chips [data-testid=tux-web-interaction-container] { padding-inline:3px; }
-  .short-app .chips button { padding-inline:0; min-width:24px; font-size:13px; }
-  .short-app .chips button::before { inset-inline:-3px; }
   ytd-app ytd-masthead #container { display:flex; flex-wrap:wrap; padding:0 12px; }
   ytd-app ytd-masthead #center { order:3; width:100%; }
   ytd-app #end { flex-wrap:wrap; gap:6px; }
@@ -642,4 +651,7 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   ytd-app yt-page-header-view-model .clip-avatar { width:64px; height:64px; font-size:24px; }
   ytd-app yt-page-header-view-model h1 { font-size:24px; }
   :is(ytd-app,.short-app) .video-tools { gap:4px; padding-left:66px; padding-right:6px; }
+}
+@media (max-width:365px) {
+  .short-app .tt-profile .ent2xlt0 { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
