@@ -408,8 +408,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("dialog[open]")).toBeNull()
       expect(await state()).toEqual(snapshot)
       const desktop = page.viewport()
-      await page.goto(root)
+      await page.goto("about:blank")
       await page.setViewport({width:390,height:844,hasTouch:true})
+      await page.goto(root)
       const picker = ".cl-mobile-homepage > .cl-category-picker"
       await page.waitForSelector(picker)
       const tab = (name:string) => picker + ` .level-section ::-p-aria([role="tab"][name="${name}"])`
