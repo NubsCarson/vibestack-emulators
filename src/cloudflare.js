@@ -174,3 +174,85 @@ if (dnsGuide) {
     })
   }
 }
+
+// spec/index.md, "Story: Find and select"
+const cfHome = document.querySelector(".cf-home")
+if (cfHome) {
+  const toggles = [...cfHome.querySelectorAll("header button[aria-controls]")]
+  const folds = [...cfHome.querySelectorAll("header details")]
+  const panelOf = button => document.getElementById(button.getAttribute("aria-controls"))
+  const expanded = button => button.getAttribute("aria-expanded") === "true"
+  function show(button,open) {
+    button.setAttribute("aria-expanded",String(open))
+    panelOf(button).hidden = !open
+    if (button.classList.contains("cf-home-menu-button")) button.setAttribute("aria-label",open ? "Close menu" : "Open menu")
+  }
+  function closeAll(keep) {
+    for (const button of toggles) if (button !== keep && expanded(button)) show(button,false)
+    for (const fold of folds) if (fold !== keep && fold.open) fold.open = false
+  }
+  for (const button of toggles) button.addEventListener("click",() => {
+    const open = !expanded(button)
+    closeAll(button)
+    show(button,open)
+  })
+  for (const fold of folds) fold.addEventListener("toggle",() => {
+    fold.querySelector("summary").setAttribute("aria-expanded",String(fold.open))
+    if (fold.open) closeAll(fold)
+  })
+  document.addEventListener("keydown",event => {
+    if (event.key !== "Escape" || event.isComposing) return
+    const button = toggles.find(expanded)
+    const fold = folds.find(item => item.open)
+    if (button) {
+      show(button,false)
+      button.focus()
+    } else if (fold) {
+      fold.open = false
+      fold.querySelector("summary").focus()
+    }
+  })
+  cfHome.addEventListener("focusout",event => {
+    const next = event.relatedTarget instanceof Node ? event.relatedTarget : null
+    for (const button of toggles) if (expanded(button) && !(next && (button.contains(next) || panelOf(button).contains(next)))) show(button,false)
+    for (const fold of folds) if (fold.open && !(next && fold.contains(next))) fold.open = false
+  })
+  const opener = cfHome.querySelector("#cf-home-search-button")
+  const search = cfHome.querySelector("#cf-home-search")
+  const field = search.querySelector("input[name=q]")
+  const status = search.querySelector("[role=status]")
+  const rows = [...search.querySelectorAll("li[data-search]")]
+  function results() {
+    const terms = field.value.toLowerCase().trim().split(/\s+/)
+    const hits = rows.filter(row => {
+      row.hidden = !terms.every(term => row.dataset.search.includes(term))
+      return !row.hidden
+    })
+    status.textContent = hits.length ? hits.length+(hits.length === 1 ? " topic" : " topics") : "No matching topics"
+    return hits.map(row => row.querySelector("a"))
+  }
+  function openSearch() {
+    closeAll(null)
+    results()
+    search.showModal()
+    field.focus()
+    field.select()
+  }
+  opener.addEventListener("click",openSearch)
+  field.addEventListener("input",results)
+  search.addEventListener("click",event => {
+    if (event.target === search || event.target.closest("[data-cf-close]")) search.close()
+  })
+  search.addEventListener("keydown",event => {
+    if (event.isComposing || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
+    event.preventDefault()
+    const options = [field,...results()]
+    const step = event.key === "ArrowDown" ? 1 : -1
+    options[(options.indexOf(document.activeElement)+step+options.length)%options.length].focus()
+  })
+  document.addEventListener("keydown",event => {
+    if (event.isComposing || search.open || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return
+    event.preventDefault()
+    openSearch()
+  })
+}

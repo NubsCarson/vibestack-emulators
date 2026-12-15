@@ -217,6 +217,7 @@ try {
     if (id === "gmail") await capture(page,url+"products/gmail/",id,"product",title+" · Product page")
     if (id === "gcal") await capture(page,url+"products/calendar/",id,"product",title+" · Product page")
     if (id === "gcal") await capture(page,url,id,"embed",title+" · Expanded calendar")
+    if (id === "cloudflare") await capture(page,url+"about/",id,"about",title+" · Public home")
     if (id === "cloudflare") await capture(page,url+"dns/",id,"docs",title+" · DNS documentation")
     const item = state.results[0]
     const show = (stage,description,address = path) => {

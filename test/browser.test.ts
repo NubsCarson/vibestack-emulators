@@ -3734,3 +3734,142 @@ test("Gmail fragments resume a local message after approval and preserve search 
     await context.close()
   }
 })
+
+// spec/index.md, "Story: Find and select"
+test("Cloudflare public home keeps its menus, search and routes local at every width", {timeout:120000}, async () => {
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,server.origin)
+    const run = "browser-cf-about"
+    const root = server.origin+"/sites/cloudflare/?run="+run
+    const docs = server.origin+"/sites/cloudflare/dns/?run="+run
+    const about = server.origin+"/sites/cloudflare/about/?run="+run
+    const home = ".cf-home"
+    const named = (name:string,role="button",scope="") => `${home} ${scope} ::-p-aria([role="${role}"][name="${name}"])`
+    const go = (action:Promise<unknown>) => Promise.all([page.waitForNavigation({waitUntil:"load"}),action])
+    const box = (selector:string) => page.$eval(selector,el => {
+      const {x,y,width,height} = el.getBoundingClientRect()
+      return {x,y,width,height,hit:el.contains(document.elementFromPoint(x+width/2,y+height/2))}
+    })
+    const focused = (selector:string) => page.$eval(selector,el => el === document.activeElement)
+    const expanded = (selector:string) => page.$eval(selector,el => el.getAttribute("aria-expanded"))
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+    await page.setViewport({width:390,height:844,hasTouch:true})
+    await page.goto(root)
+    for (const [name,action] of [["Sign in","signIn"],["Approve","verify"]]) {
+      const control = await page.$(`::-p-aria([role="button"][name="${name}"])`)
+      expect(await control!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get(action),action])
+      await go(control!.tap())
+    }
+    await page.goto(docs)
+    await go(page.click('.dns-guide footer ::-p-aria([role="link"][name="About Cloudflare"])'))
+    expect(page.url()).toBe(about)
+    await page.evaluate(async () => { await document.fonts.ready })
+    expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
+    expect(await page.$eval(home+" h1",el => el.textContent)).toBe("Everything we learned from powering 20% of the Internet—yours by default")
+    for (const width of [320,390,768,970,1152,1440]) {
+      await page.setViewport({width,height:900,hasTouch:true})
+      await page.evaluate(() => scrollTo(0,0))
+      expect(await fits()).toBe(true)
+      const shown = [["Cloudflare","link"],["Language: English","button"],["Login","link"],["Search Cloudflare","button"],["Start building for free","link"],
+        width < 1024 ? ["Open menu","button"] : ["Contact sales","button"],
+        ...(width >= 768 ? ["Products","Solutions","Resources","Pricing"].map(name => [name,"button"]) : [])]
+      for (const [name,role] of shown) expect((await box(named(name,role))).hit,name+" at "+width).toBe(true)
+      const title = await box(home+" h1.home-hero-title")
+      const hero = await box(home+" #home-hero > div")
+      if (width === 390) {
+        expect((await box(home+" > header")).height).toBe(54)
+        expect([title.x,title.width,Math.round(title.y-40)]).toEqual([28,334,150])
+        expect(Math.abs(await page.$eval(home+" h1",el => parseFloat(getComputedStyle(el).lineHeight))-39.6)).toBeLessThan(.1)
+        const right = await Promise.all([["Language: English","button"],["Login","link"],["Search Cloudflare","button"],["Open menu","button"]].map(([name,role]) => box(named(name,role))))
+        expect(right.map(item => Math.round(item.y+item.height/2-40))).toEqual([27,27,27,27])
+        expect(right.slice(2).map(item => [item.x,item.width,item.height])).toEqual([[294,42,40],[340,42,40]])
+        expect((await box(home+" #nav-logo-text")).width).toBe(0)
+      }
+      if (width === 1440) {
+        expect((await box(home+" > header")).height).toBe(72)
+        expect([title.x,title.width]).toEqual([180,1080])
+        expect([hero.x,hero.y-40,hero.width]).toEqual([8,80,1424])
+        expect(await page.$eval(home+" #home-hero > div",el => [getComputedStyle(el).borderRadius,getComputedStyle(el).backgroundColor])).toEqual(["16px","rgb(255, 96, 26)"])
+        const start = await box(named("Start building for free","link"))
+        expect([Math.round(start.x+start.width/2),start.height]).toEqual([720,50])
+        expect((await box(home+" #nav-logo-text")).width).toBe(146)
+      }
+    }
+    expect(await page.$eval(home+" #nav-logo-icon",el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+    await page.setViewport({width:390,height:844,hasTouch:true})
+    const menu = home+" #cf-home-menu"
+    await page.tap(named("Open menu"))
+    expect(await expanded(named("Close menu"))).toBe("true")
+    expect((await box(named("Private networks","link","#cf-home-menu"))).hit).toBe(true)
+    expect(await fits()).toBe(true)
+    await page.keyboard.press("Escape")
+    expect(await page.$eval(menu,el => (el as HTMLElement).hidden)).toBe(true)
+    expect(await focused(named("Open menu"))).toBe(true)
+    await page.tap(named("Open menu"))
+    await page.focus(named("Read the DNS documentation","link","#cf-home-menu"))
+    await page.keyboard.press("Tab")
+    expect(await page.$eval(menu,el => (el as HTMLElement).hidden)).toBe(true)
+    expect(await expanded(named("Open menu"))).toBe("false")
+    expect(await focused(named("Start building for free","link"))).toBe(true)
+    await page.tap(named("Open menu"))
+    await go(page.tap(named("Private networks","link","#cf-home-menu")))
+    expect(page.url()).toBe(about+"&q=private#search-results")
+    expect(await page.$eval(home+" #search-results h2",el => el.textContent)).toMatch(/^\d+ documentation topics for “private”$/)
+    expect(await page.$eval(home+" #search-results",el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+    const search = named("Search Cloudflare")
+    const dialog = "dialog#cf-home-search[open]"
+    const field = named("Search documentation","searchbox",dialog)
+    await page.tap(search)
+    expect(await focused(field)).toBe(true)
+    expect(await page.$eval(dialog+" form[role=search]",el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+    await page.locator(field).fill("no-match-docs")
+    expect(await page.$eval(dialog+" [role=status]",el => el.textContent)).toBe("No matching topics")
+    await page.locator(field).fill("cname flattening")
+    expect(await page.$eval(dialog+" [role=status]",el => el.textContent)).toBe("5 topics")
+    await page.keyboard.press("ArrowDown")
+    expect(await focused(named("CNAME flattening","link",dialog))).toBe(true)
+    expect(await fits()).toBe(true)
+    await page.keyboard.press("Escape")
+    expect(await page.$(home+" dialog[open]")).toBeNull()
+    expect(await focused(search)).toBe(true)
+    await page.tap(search)
+    await page.locator(field).fill("dnssec")
+    await go(page.keyboard.press("Enter"))
+    expect(page.url()).toBe(about+"&q=dnssec#search-results")
+    expect(await page.$eval(home+" #search-results h2",el => el.textContent)).toMatch(/^\d+ documentation topics for “dnssec”$/)
+    await go(page.tap(named("DNSSEC","link","#search-results")))
+    expect(page.url()).toBe(docs)
+    await page.setViewport({width:1440,height:900})
+    await page.goto(about)
+    const products = named("Products")
+    await page.click(products)
+    expect(await expanded(products)).toBe("true")
+    expect((await box(named("DNS Firewall","link","#cf-home-products"))).hit).toBe(true)
+    await page.keyboard.press("Escape")
+    expect(await expanded(products)).toBe("false")
+    expect(await focused(products)).toBe(true)
+    await page.click(products)
+    await page.click(named("Solutions"))
+    expect([await expanded(products),await expanded(named("Solutions"))]).toEqual(["false","true"])
+    const language = named("Language: English")
+    await page.click(language)
+    await page.waitForSelector(home+' .cf-home-locale[open] > summary[aria-expanded="true"]')
+    expect(await expanded(named("Solutions"))).toBe("false")
+    await page.keyboard.press("Escape")
+    expect(await page.$eval(home+" .cf-home-locale",el => (el as HTMLDetailsElement).open)).toBe(false)
+    expect(await focused(language)).toBe(true)
+    await page.click(named("Contact sales"))
+    await page.waitForSelector(home+" .cf-home-sales[open]")
+    expect((await box(named("Read the DNS documentation","link",".cf-home-sales"))).hit).toBe(true)
+    await page.click(home+" h1.home-hero-title")
+    await page.waitForSelector(home+" .cf-home-sales:not([open])")
+    expect(await page.$eval(named("Login","link"),el => (el as HTMLAnchorElement).href)).toBe(root)
+    await go(page.click(named("Start building for free","link")))
+    expect(page.url()).toBe(root)
+    expect(problems, problems.join(", ")).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
