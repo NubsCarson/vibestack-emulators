@@ -114,6 +114,28 @@ test("The mail inbox filters, reads and stars the same thread in Chromium and th
     await navigate(() => page.keyboard.press("Enter"))
     expect(await state()).toMatchObject({query:text})
   }
+  await page.click('#searchOptionsBtn[aria-label="Show search options"]')
+  const options = '#searchTips:popover-open > #searchOptionsPanel[data-testid="search-options-panel"]'
+  const advanced = await page.$(options+' ::-p-aria([role="button"][name="Search"])')
+  expect(await advanced?.evaluate(el=>[el.id,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+    .toEqual(["searchOptionsSearchBtn",'spec/index.md, "Story: Find and select"',"search","search"])
+  for (const [test,value] of [["from","Sam Rivera"],["to","riley@example.test"],["subject","Revised itinerary"],["has-words","garden"]]) {
+    await page.locator(options+' .search-options-row input[data-testid=search-'+test+']').fill(value)
+  }
+  await page.click(options+' [data-operator="is:unread"]')
+  expect(await page.$eval("#searchHasWords",input=>(input as HTMLInputElement).value)).toBe("garden is:unread")
+  const combined = 'from:"Sam Rivera" to:riley@example.test subject:"Revised itinerary" garden is:unread'
+  await navigate(() => advanced!.click())
+  expect(await state()).toMatchObject({query:combined,results:[{id:"m2"}],history:[]})
+  expect(await queryMail(combined)).toMatchObject({messages:[{id:"m2"}]})
+  await page.click("#searchOptionsBtn")
+  expect(await page.$eval("#searchFrom",el=>(el as HTMLInputElement).value)).toBe("Sam Rivera")
+  expect(await page.$eval("#searchSubject",el=>(el as HTMLInputElement).value)).toBe("Revised itinerary")
+  expect(await page.$(options+' [data-operator="is:unread"][aria-pressed=true]')).toBeTruthy()
+  await page.click(options+' [data-operator="is:unread"]')
+  await page.click(options+' .btn-text')
+  expect(await page.$eval(combo,input=>(input as HTMLInputElement).value)).toBe(combined)
+  expect(await state()).toMatchObject({query:combined,history:[]})
   await search(query)
   expect(await page.$$(".email-item")).toHaveLength(1)
   expect(await queryMail(query)).toMatchObject({messages:[{id:"m2"}]})
@@ -123,6 +145,8 @@ test("The mail inbox filters, reads and stars the same thread in Chromium and th
   expect(await page.$eval("[data-testid=email-detail-messages] [data-testid=message-card-2] .email-message-sender",el => el.textContent)).toContain("sam.rivera@example.test")
   expect(await page.$eval("[data-testid=message-body-2]",el => el.textContent)).toContain("garden room")
   expect(await queryMail(query)).toMatchObject({messages:[]})
+  await page.keyboard.press("r")
+  expect(await page.$eval("textarea[name=text]",el=>el === document.activeElement)).toBe(true)
   await page.locator("textarea[name=text]").fill("I will be there.")
   await activate("Reply","reply","[data-testid=reply-btn]")
   expect(await queryMail("in:sent to:sam.rivera@example.test subject:itinerary")).toMatchObject({resultSizeEstimate:1})

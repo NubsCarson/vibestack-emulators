@@ -11,7 +11,7 @@ export function productivitySearch(mail: boolean, field: string, submit: string)
   const action = iconOnly(submit,"Search","search",'class="search-icon"')
   const close = `<button type="button" class="close-button"${tip("Close search")}>${icon("close")}</button>`
   if (!mail) return action + field + close
-  const options = `<button type="button" class="search-options-btn" data-testid="search-options-btn" id="searchOptionsBtn"${tip("Show search options")} popovertarget="searchTips">${icon("filter")}</button>`
+  const options = `<button type="button" class="search-options-btn" data-testid="search-options-btn" id="searchOptionsBtn" aria-controls="searchTips" aria-expanded="false"${tip("Show search options")} popovertarget="searchTips">${icon("filter")}</button>`
   return field.replace(/<input [^>]+>/,input => `${action}<div id="searchBar" class="search-bar input-wrapper" data-testid="search-bar">${input}</div>${close}${options}`)
 }
 
@@ -35,6 +35,63 @@ type Layout = {
   body: string, overlay: string, flash: string,
   form(action: string, label: string, fields?: string, style?: string): string,
   hidden(name: string, value: string): string
+}
+
+// spec/index.md, "Story: Find and select"
+function mailSearchOptions(form:Layout["form"],hidden:Layout["hidden"]) {
+  const rows = [
+    ["From","From","from"],["To","To","to"],["Subject","Subject","subject"],["HasWords","Has words","has-words"]
+  ].map(([id,label,test]) => `<div class="search-options-row"><label for="search${id}">${label}</label>
+      <input type="text" class="form-input" id="search${id}" placeholder="" data-testid="search-${test}" autocomplete="off" maxlength="320"></div>`)
+  const choices = ["is:unread","is:starred","in:inbox","in:archive"].map(tag =>
+    `<button type="button" data-operator="${tag}" aria-pressed="false"><code>${tag}</code></button>`)
+  const fields = `${hidden("q","")}${rows.join("")}<div class="mail-operators">${choices.join("")}</div>
+    <div class="search-options-actions"><button type="button" class="btn btn-text" popovertarget="searchTips" popovertargetaction="hide">Close</button>`
+  const options = form("search","Search",fields,"mail-search-options")
+    .replace('<button type="submit"', '<button type="submit" class="btn btn-primary" id="searchOptionsSearchBtn"')
+    .replace("</form>","</div></form>")
+  return `<section id="searchTips" popover aria-label="Search options">
+    <div class="search-options-panel" id="searchOptionsPanel" data-testid="search-options-panel">${options}</div></section>`
+}
+
+const helpTopics = [
+  ["Find messages","Select Show search options beside Search mail. Enter a sender, recipient or subject. Choose is:unread for unread messages, then select Search."],
+  ["Read and reply","Open a subject to read its conversation. Use Your reply below the last message and choose Reply. Back to inbox returns to your messages."],
+  ["Write an email","Choose Compose, then enter a local recipient and a subject. Type in Message Body. Send or Ctrl-Enter records the message in this run only."],
+  ["Archive and star","Archive removes a thread from Inbox. You can still find it in Archived or All mail. Choose a star beside a subject to include it in Starred."],
+  ["Keyboard shortcuts","Use / to focus search. In the message list, J and K move between subjects. Enter opens the focused message. In a conversation, R focuses the reply field."]
+]
+
+// spec/index.md, "Story: Find and select"
+function mailHelp() {
+  const symbol = (name:"search"|"close") => icon(name).replace(' class="icon"',"")
+  const options = helpTopics.map(([title],i) =>
+    `<div id="topic-${i}" role="option" aria-selected="false">${esc(title)}</div>`)
+  const answers = helpTopics.map(([title,answer]) => `<details><summary>${esc(title)}</summary><p>${esc(answer)}</p></details>`)
+  return `<dialog id="gmail-help" aria-labelledby="gmail-help-title" closedby="any">
+    <header><h2 id="gmail-help-title">Gmail Help</h2>
+      <div class="TemplateHeader_headerAside TemplateHeader_headerAsideWithSearch">
+        <gws-search-header-trigger class="AiSearchTrigger_searchTrigger">
+          <button class="AiSearchTrigger_searchTriggerButton" aria-label="Open search" aria-expanded="false" title="Search help">${symbol("search")}</button>
+          <template shadowrootmode="open"><slot></slot><div class="search-backdrop" hidden></div>
+            <div class="search-overlay" hidden><div class="search-container"><gws-ai-search-input>
+              <template shadowrootmode="open"><div class="wrapper"><div class="shadow"></div><div class="container"><div class="container-inner">
+                <form role="search"><div class="search-row">${icon("search").replace('class="icon"','class="sparkle-icon"')}
+                  <div class="input-wrapper"><input type="search" role="combobox" aria-label="Search" autocomplete="off" aria-expanded="false" aria-autocomplete="list" aria-controls="search-listbox" placeholder="Search help"></div>
+                  <button class="close-button" type="button" aria-label="Close search">${symbol("close")}</button>
+                </div></form>
+                <div class="suggestions" role="listbox" aria-label="Popular suggestions" id="search-listbox" hidden>
+                  <div class="suggestions-label">Popular suggestions</div>${options.join("")}
+                </div><div class="sr-only" role="status"></div>
+              </div></div></div></div></template>
+            </gws-ai-search-input></div></div>
+          </template>
+        </gws-search-header-trigger>
+      </div>
+      <button type="button" aria-label="Close help">${icon("close")}</button>
+    </header>
+    <div class="help-topics">${answers.join("")}</div>
+  </dialog>`
 }
 
 // spec/index.md, "Story: Find and select"
@@ -94,12 +151,12 @@ export function productivity({site,state,matches,search,home,body,overlay,flash,
     ${create ? `<div class="compose-btn-wrapper">${create}</div>` : ""}
     <div class="sidebar-nav" id="sidebarNav">${links}</div>
     ${mail ? "" : monthPreview(matches,filter)}</nav>`
-  const tips = mail ? `<section id="searchTips" popover aria-label="Search options">
-    <code>from:maya.chen@example.test</code><code>subject:"Revised itinerary"</code><code>is:unread</code></section>` : ""
+  const tips = mail ? mailSearchOptions(form,hidden) : ""
+  const support = mail ? `<button type="button" class="icon-btn" aria-controls="gmail-help" aria-haspopup="dialog"${tip("Support")}>${icon("help")}</button>` : ""
   const mast = `<header class="top-bar mast" id="topBar">
     <div class="top-bar-left"><button type="button" class="menu-toggle icon-btn" id="menuToggle" data-testid="menu-toggle"${tip("Main menu")} aria-controls="sidebar" aria-expanded="true">${icon("menu")}</button>
     <div class="logo" data-testid="${site.id}-logo">${workspaceMark(mail ? "gmail" : "gcal")}<h1 class="logo-text">${mail ? "Gmail" : "Calendar"}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}</div></div>
-    ${search}${tips}<div class="top-bar-right">${widget ? `<a class="icon-btn" href="#calendar-widget"${tip("Expand calendar")}>${icon("fullscreen")}</a>` : ""}${iconize(form("reset","Reset run"),"Reset run","reset")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}
+    ${search}${tips}<div class="top-bar-right">${support}${widget ? `<a class="icon-btn" href="#calendar-widget"${tip("Expand calendar")}>${icon("fullscreen")}</a>` : ""}${iconize(form("reset","Reset run"),"Reset run","reset")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}
       <span class="user-avatar" id="userAvatar" data-testid="user-avatar" title="Riley Park"><span id="userInitials">RP</span></span></div></header>`
   if (widget) return `<div class="productivity" data-view="${state.view}">${mast}${sidebar}${overlay}</div>${body}`
   const list = active || state.view === "messages"
@@ -111,5 +168,5 @@ export function productivity({site,state,matches,search,home,body,overlay,flash,
   const skip = mail ? '<nav class="TemplateHeader_headerNav" aria-label="Skip links"><a class="TemplateHeader_headerSkipDesktop" href="#mainContent">Skip to main content</a></nav>' : ""
   return `<div class="productivity" data-view="${state.view}">${skip}${mast}${sidebar}
     <main class="main-content" id="mainContent" tabindex="-1" data-testid="main-content">
-    ${toolbar}${flash}<div class="content-wrapper workspace" id="contentWrapper"><section>${body}${overlay}</section></div></main></div>`
+    ${toolbar}${flash}<div class="content-wrapper workspace" id="contentWrapper"><section>${body}${overlay}</section></div></main>${mail ? mailHelp() : ""}</div>`
 }

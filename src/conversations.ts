@@ -33,7 +33,7 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
       ${rows.map(r => {
         const read = !!latest(s,r.id,"readMessage")
         const open = button("readMessage",r.title,r.id)
-          .replace("<button ",() => `<button aria-label="${esc(r.title)}" `)
+          .replace("<button ",() => `<button aria-keyshortcuts="ArrowUp ArrowDown Home End j k o" aria-label="${esc(r.title)}" `)
           .replace(">" + esc(r.title) + "</button>",() => `><span class="email-subject-text">${esc(r.title)}</span><span class="y2 email-snippet"> – ${esc(r.body)}</span></button>`)
         return `<tr class="zA email-item ${read ? "yO" : "zE unread"}" role="row" data-thread-id="${esc(r.id)}" data-email-id="${number(r)}" data-testid="email-item-${number(r)}">
           <td class="apU" role="gridcell">${star(r)}</td>
@@ -69,8 +69,9 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
       <datalist id="recipients">${options.map(name => `<option value="${esc(mailAddress(name))}" label="${esc(name)}"></option>`).join("")}</datalist>`
     const editor = `<input name="subjectbox" id="composeSubject" data-testid="compose-subject" placeholder="Subject" aria-label="Subject" maxlength="160" required>
       <div id="composeBody" data-testid="compose-body" role="textbox" contenteditable="true" aria-label="Message Body" aria-multiline="true"></div><input type="hidden" name="text" value="">`
-    return `<article class="compose compose-modal" data-testid="compose-modal" role="dialog" aria-label="New Message"><h2 class="compose-header">New Message</h2>
-      ${form("writeMessage","Send",address + editor,"stack")}${form("messages","Discard draft").replace(">Discard draft</button>",() => ` class="icon-btn"${tip("Discard draft")}>${icon("trash")}</button>`)}</article>`
+    return `<article class="compose compose-modal" data-testid="compose-modal" role="dialog" aria-label="New Message"><div class="compose-header"><h2 class="compose-title">New Message</h2>
+      <div class="compose-header-actions"><button type="button" class="compose-minimize" data-testid="compose-minimize" aria-label="Minimize" aria-expanded="true" aria-controls="composeFields">–</button></div></div>
+      <div id="composeFields">${form("writeMessage","Send",address + editor,"stack")}${form("messages","Discard draft").replace(">Discard draft</button>",() => ` class="icon-btn"${tip("Discard draft")}>${icon("trash")}</button>`)}</div></article>`
   }
 
   function direct() {
