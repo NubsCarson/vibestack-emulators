@@ -38,6 +38,7 @@ import { createS3Emulator } from "./services/s3.ts"
 import { createKmsEmulator } from "./services/kms.ts"
 import { createAppStoreEmulator } from "./services/appstore.ts"
 import { createPlayEmulator } from "./services/play.ts"
+import { createWebhookSink } from "./services/webhook-sink.ts"
 import { createApnsEmulator, createFcmEmulator } from "./services/push.ts"
 import { createLiveKitEmulator } from "./services/livekit.ts"
 import { createDailyEmulator } from "./services/daily.ts"
@@ -98,6 +99,7 @@ export const providers = {
   kms: createKmsEmulator,
   appstore: createAppStoreEmulator,
   play: createPlayEmulator,
+  "webhook-sink": createWebhookSink,
   apns: createApnsEmulator,
   fcm: createFcmEmulator,
   livekit: createLiveKitEmulator,

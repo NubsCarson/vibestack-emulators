@@ -138,7 +138,13 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     }
     expect(registry).toContain("POST /v1/reviewSubmissionItems")
     expect(registry).toContain("PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(78)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(79)
+    expect(launch.services.find(row => row.service === "webhook-sink")).toMatchObject({
+      baseUrlEnv:"WEBHOOK_SINK_URL",startCommand:"node emulators/providers.ts webhook-sink",healthPath:"/__control/state"
+    })
+    expect(launch.baseUrlPaths["webhook-sink"]).toEqual({SLACK_WEBHOOK_URL:"/slack"})
+    expect(registry).toContain("node emulators/providers.ts webhook-sink --json")
+    expect(registry).toContain("GET /events?after=0&amp;limit=50")
     expect(launch.services.find(row => row.service === "signal")).toMatchObject({
       baseUrlEnv:"SIGNAL_BRIDGE_URL",startCommand:"node emulators/providers.ts signal",healthPath:"/__control/state"
     })

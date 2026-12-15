@@ -16,7 +16,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 78 : 68)
+assert.equal(services.length,full ? 79 : 69)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
@@ -54,6 +54,7 @@ try {
   else assert.doesNotMatch(registry,/pnpm gtm:provider /)
   const launch = JSON.parse(await get("/api/emulators"))
   assert.deepEqual(launch.baseUrlAliases["google-places"],["GOOGLE_PLACES_API_URL"])
+  assert.deepEqual(launch.baseUrlPaths["webhook-sink"],{SLACK_WEBHOOK_URL:"/slack"})
   assert.equal(launch.baseUrlPaths.discovery.ATS_GREENHOUSE_BASE_URL,"/ats/greenhouse")
   assert.equal(launch.baseUrlPaths.discovery.INDEED_MCP_URL,"/mcp/jobs")
   for (const [key,path] of Object.entries(launch.baseUrlPaths.discovery)) {
@@ -142,6 +143,23 @@ for (const id of Object.keys(providers)) {
     }
     if (id === "slack") await verifySlack(provider.origin)
     if (id === "jev") await verifyDecisions(provider.origin)
+    if (id === "webhook-sink") {
+      const deliver = (path,body) => fetch(provider.origin+path,{method:body ? "POST" : "GET",redirect:"error",
+        headers:{...headers,"content-type":"application/json"},body:JSON.stringify(body)})
+      const override = await deliver("/__control/response",{path:"/slack",status:503,retryAfter:0})
+      assert.equal(override.status,200)
+      await override.body?.cancel()
+      const payload = {text:"demo: backup complete",extra:"omitted-field"}
+      const first = await deliver("/slack",payload)
+      assert.equal(first.status,503)
+      assert.equal(first.headers.get("retry-after"),"0")
+      assert.equal(await first.text(),"temporarily_unavailable")
+      assert.equal(await (await deliver("/slack",payload)).text(),"ok")
+      const {events} = await (await deliver("/events")).json()
+      assert.deepEqual(events.map(e => [e.status,e.accepted]),[[503,false],[200,true]])
+      assert.deepEqual(events[1].previews,[payload.text])
+      assert.doesNotMatch(JSON.stringify(events),/omitted-field/)
+    }
     if (id === "signal") {
       const call = async (path,body,expected) => {
         const reply = await fetch(provider.origin+path,{method:body ? "POST" : "GET",redirect:"error",

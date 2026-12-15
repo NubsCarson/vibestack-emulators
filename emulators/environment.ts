@@ -18,6 +18,7 @@ export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:st
 
 export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>>>> = {
   slack:{ SLACK_API_URL:"/api/" },
+  "webhook-sink":{ SLACK_WEBHOOK_URL:"/slack" },
   "cloudflare-ai":{ CLOUDFLARE_API_BASE_URL:"/client/v4" },
   rxnav:{ RXNORM_API_URL:"/REST" },
   openfreemap:{ MAP_STYLE_URL:"/styles/liberty", OPENMAPTILES_TILEJSON_URL:"/planet" },

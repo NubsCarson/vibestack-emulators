@@ -101,6 +101,41 @@ test("a browser reads a synthetic Signal thread, replays its receipt and receive
   }
 })
 
+// spec/index.md, "Story: Exchange messages"
+test("a browser retries a synthetic Slack alert and reads only its run's filtered deliveries", {timeout:60000}, async () => {
+  const { startProvider } = await import("../emulators/providers.ts")
+  const inbox = await startProvider("webhook-sink")
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,inbox.origin)
+    await page.goto(inbox.origin+"/events?run=preview")
+    const proof = await page.evaluate(async () => {
+      const post = (path:string,body:object) => fetch(path+"?run=preview",{method:"POST",redirect:"error",
+        headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+      const arm = await post("/__control/response",{status:503,path:"/slack",retryAfter:0})
+      if (!arm.ok) throw new Error("Could not set a synthetic failure")
+      const payload = {text:"demo: deployment ready",extra:"hidden-alert-value"}
+      const first = await post("/slack",payload)
+      const retry = await post("/slack",payload)
+      const {events} = await (await fetch("/events?run=preview")).json()
+      const other = await (await fetch("/events?run=other")).json()
+      await post("/__control/reset",{})
+      const reset = await (await fetch("/events?run=preview")).json()
+      return {statuses:[first.status,retry.status],retryAfter:first.headers.get("retry-after"),ack:await retry.text(),
+        events,other:other.events,reset:reset.events}
+    })
+    expect(proof).toEqual({statuses:[503,200],retryAfter:"0",ack:"ok",events:[
+      {id:1,path:"/slack",status:503,accepted:false,blocks:0,attachments:0,previews:["demo: deployment ready"]},
+      {id:2,path:"/slack",status:200,accepted:true,blocks:0,attachments:0,previews:["demo: deployment ready"]}
+    ],other:[],reset:[]})
+    expect(problems).toEqual([])
+  } finally {
+    await context.close()
+    await inbox.stop()
+  }
+})
+
 test.for(scenarios)("exercise every advertised control on %s", {timeout:240000}, async ([id,term],{task:journey}) => {
   const context = await browser.createBrowserContext()
   try {

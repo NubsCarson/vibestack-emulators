@@ -165,6 +165,13 @@ const entries = [{
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,shared].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), ...[
+  ["webhook-sink","WEBHOOK_SINK_URL",4396,[
+    "Loopback fixture inbox for synthetic alerts. POST /, /alerts or /fixture-log with a JSON object, or POST /slack with text, blocks or attachments for a plain ok response.",
+    "Scope clients with x-vibestack-namespace or ?run=NAME. GET /events?after=0&limit=50 reads up to 64 recent attempts with HTTP status and delivery outcome.",
+    "The receiver never forwards requests. Readback omits raw headers, query strings and bodies. It retains up to four short, filtered previews with a demo:, test: or fixture: prefix.",
+    "POST /__control/response {status,count?,path?,error?,retryAfter?} overrides the next 1 to 10 matching posts. Use status 429 or 503 with retryAfter from 0 to 60 seconds for retries. Redirects and custom headers are refused.",
+    "DELETE /__control/response clears the override. POST /__control/reset with {} clears the current run."
+  ].join(" ")],
   ["appstore","APPSTORE_API_BASE_URL",4394,"Apple App Store Connect. GET /v1/apps?filter[bundleId]=test.example.orbit and /v1/builds?filter[app]=1000000001. POST /v1/appStoreVersions for IOS 1.1.0 with build 2000000002, POST /v1/reviewSubmissions and /v1/reviewSubmissionItems, then PATCH /v1/reviewSubmissions/{id} with submitted true. POST /__control/builds with version and versionString to add build metadata. POST /__control/builds/{id}/advance or /__control/reviewSubmissions/{id}/advance to advance local state. Synthetic data only. Omit credentials."],
   ["play","PLAY_API_BASE_URL",4395,"Google Play Android Publisher. POST /androidpublisher/v3/applications/test.example.orbit/edits to open a private copy of the local listing. GET details, listings, bundles and tracks under /edits/{editId}. PUT listings/{language} or tracks/{track}, POST /edits/{editId}:validate and :commit, or DELETE the edit. POST synthetic bytes to /upload/androidpublisher/v3/applications/test.example.orbit/edits/{editId}/bundles?uploadType=media for a sequential local versionCode and checksums. No Android binary parsing. Omit credentials."]
 ].map(([service,baseUrlEnv,port,notes]) => ({
