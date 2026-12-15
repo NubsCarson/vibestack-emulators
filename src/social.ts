@@ -157,6 +157,22 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const caption = `<div${x ? ' data-testid="tweetText" dir="auto"' : ""} class="caption${ig ? " ig-caption" : fb ? " fb-post-body" : ""}">${title}<p>${esc(row.body)}</p></div>`
     const attributes = x ? ' role="article" tabindex="0" data-testid="tweet"' : ""
     const controls = detail ? discussion(row) : toolbar(row)
+    if (fb && !detail && s.view === "profile") return `<div class="x1yztbdb x1n2onr6 xh8yej3 x1ja2u2z">
+      <div class="x1n2onr6 x1ja2u2z">
+      <div>
+      <div>
+      <div class="social-post fb-card x1a2a7pz" role="article" data-post-id="${esc(row.id)}" data-following="${followed(row)}"><div class="x78zum5 xdt5ytf">
+      <div class="x9f619 x1n2onr6 x1ja2u2z">
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x1n2onr6 xh8yej3">
+      <div class="x1n2onr6 x1ja2u2z x1jx94hy xw5cjc7 x1dmpuos x1vsv7so xau1kf4 x9f619 xh8yej3 x6ikm8r x10wlt62 xquyuld">
+      <div>
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl">
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl">
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl">${byline(row,detail)}${caption}${media}
+        <div>
+      <div class="xabvvm4 xeyy32k x1ia1hqs x1a2w583 x6ikm8r x10wlt62">
+      <div>
+      <div>${controls}</div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>`
     const card = ig ? " ig-post" : fb ? " fb-card" : ""
     const classes = x ? "css-g5y9jx r-18u37iz r-1udh08x r-1c4vpko r-1c7gwzm r-o7ynqc r-6416eg r-1ny4l3l r-1loqt21" : `social-post${card}${detail ? " detail" : ""}`
     return `<article${attributes} class="${classes}" data-post-id="${esc(row.id)}" data-following="${followed(row)}">
@@ -213,25 +229,77 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const ellipsis = fb ? `<div role="none" class="x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x6s0dn4 xozqiw3 x1q0g3np x14ldlfn x1b1wa69 xws8118 x5fzff1 x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1qhmfi1 x1r1pt67 x7at6mh xkde5i4"><div class="html-div xdj266r xat24cr xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k x14ayic xwyz465 x1n2onr6 x1e0frkt x1vjfegm"><div role="none" class="x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x6s0dn4 x78zum5 x2lah0s xsqbvy7 xb9jzoj"><svg class="x14rh7hd x1lliihq x1tzjh5l x1k90msu x2h7rmj x1qfuztq" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.667"/><circle cx="8" cy="8" r="1.667"/><circle cx="13" cy="8" r="1.667"/></svg></div></div>${fbHover}</div>` : `<svg class="x1lliihq x1n2onr6 x5n08af" role="img" aria-label="Options" viewBox="0 0 32 32" fill="currentColor"><circle cx="8" cy="16" r="2"/><circle cx="16" cy="16" r="2"/><circle cx="24" cy="16" r="2"/></svg>`
     const more = `<div class="profile-menu"><${linked ? 'button type="button" class="ellipsis-menu__trigger collapsible-dropdown__button"' : 'div role="button"'} aria-label="${menuLabel}" aria-expanded="false" aria-controls="profile-options" tabindex="0">${ellipsis}</${linked ? "button" : "div"}>
       <div id="profile-options" hidden>${button("selectItem","Open latest post",row.id)}${form("messages","Go to inbox")}</div></div>`
-    const shell = (content: string) => `<div class="social viewing-profile"><header role="banner">${brand}${search}${nav}${create}</header>${content}</div>`
     const tabs = (labels: string[]) => labels.map((label,i) =>
-      `<a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="${i ? "-1" : "0"}" aria-controls="panel-${i}"><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"><span dir="auto" class="${fbText} ${i ? "xi81zsa" : "x1qq9wsj"}">${label}</span><div class="${i ? "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl xholzvs x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk" : "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk xl8spv7"}"></div></div>${i ? fbHover : ""}</a>`).join("")
+      `<a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="0" aria-controls="panel-${i}"><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"><span dir="auto" class="${fbText} ${i ? "xi81zsa" : "x1qq9wsj"}">${label}</span><div class="${i ? "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl xholzvs x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk" : "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk xl8spv7"}"></div></div>${i ? fbHover : ""}</a>`).join("")
     const panel = (i: number, html: string) => `<div id="panel-${i}" role="tabpanel" aria-labelledby="tab-${i}"${i ? " hidden" : ""}>${html}</div>`
     const dialog = `<dialog aria-label="Photo viewer"><button type="button" class="icon-btn"${tip("Close")}>${icon("close")}</button><img src="${portrait(row.author)}" alt="${name}"><p>${name}</p></dialog>`
     if (fb) {
       const cover = row.id === "club" ? "garden" : row.id === "movie" ? "moon" : "sunrise"
       const gallery = [cover,row.id,"sky"].map((id,i) => `<a href="#photo" data-photo role="link" tabindex="0"><img src="/previews/${id}.svg" alt="${["Cover photo",esc(row.title),"Night sky"][i]}"></a>`).join("")
-      return shell(`<div class="fb-profile">
-        <div class="fb-intro"><a href="#photo" role="link" tabindex="0" aria-label="View profile cover photo" data-photo><img src="/previews/${cover}.svg" alt="Cover photo"></a>
-          <div class="fb-id x1jx94hy x1c9tyrk xeusxvb x1pahc9y x1ertn4p x1iorvi4 x11lfxj5 xjkvuk6 x135b78x x1n2onr6"><a href="#photo" role="link" tabindex="0" aria-label="${name}" data-photo><img src="${portrait(row.author)}" alt="${name}"></a>
-          <div><h1 class="html-h1 xdj266r x14z9mp xat24cr x1lziwak">${name}</h1><p><strong>${followers}</strong> followers · <strong>78</strong> following</p>
-          <div class="profile-actions">${friend}${message}${follow}</div></div></div>
-          <div class="fb-sections"><div class="x1itg65n x6ikm8r x10wlt62 x1n2onr6 xh8yej3 x1ja2u2z x1a2a7pz" role="tablist" aria-label="Profile" data-visualcompletion="ignore-dynamic"><div class="x14ju556 x1n2onr6"><div class="x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"><div class="x1n2onr6 x16dsc37 x192njpj x1x4j4od xyhpeqk x2lwn1j x6ikm8r x10wlt62 x3nfvp2"></div>${tabs(["Posts","About","Photos"])}</div></div></div>${more}</div></div>
-        ${panel(0,`<div class="fb-feed"><div><section><h2 class="html-h2 xdj266r x14z9mp xat24cr x1lziwak">Intro</h2><p>Community events and favorite places around the bay.</p>
-          <ul><li><strong>Profile</strong> · ${role}</li><li>Lives in Harbor City</li></ul></section>
-          <section><h2>Photos</h2><div class="fb-album">${gallery}</div></section></div><div class="x1a2a7pz" role="article">${postList}</div></div>`)}
+      const banner = `<div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np x1ve1bff">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x78zum5 xdt5ytf">
+      <div class="x5yr21d x1n2onr6 xh8yej3">
+      <div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np">
+      <div class="x9f619 x1n2onr6 x1ja2u2z xeuugli x1r8uery x1iyjqo2 xs83m0k x6s0dn4 x78zum5 xdt5ytf xl56j7k x1uyial6">
+      <div class="fb-cover x6ikm8r x10wlt62 x1n2onr6 xh8yej3 xde0f50 x15x8krk x1qq2va3 x1qpcq7s"><a href="#photo" role="link" tabindex="0" aria-label="View profile cover photo" data-photo><img src="/previews/${cover}.svg" alt="Cover photo"></a></div></div></div></div></div></div>`
+      const identity = `<div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np x1l90r2v x1ve1bff">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf xeuugli x1r8uery x1iyjqo2 xs83m0k xf7dkkf xv54qhq xqdwrps">
+      <div>
+      <div class="fb-id x6s0dn4 x78zum5 xvrxa7q x9w375v xxfedj9 x1roke11 x1es02x0"><div class="x15sbx0n x1xy773u x390vds xmpot0u x13bxmoy x14xzxk9 xs6kywh x5wy4b0">
+      <div class="x1jx94hy x1c9tyrk xeusxvb x1pahc9y x1ertn4p x1iorvi4 x11lfxj5 xjkvuk6 x135b78x x1n2onr6"><a href="#photo" role="link" tabindex="0" aria-label="${name}" data-photo><img src="${portrait(row.author)}" alt="${name}"></a></div></div>
+        <div><h1 class="html-h1 xdj266r x14z9mp xat24cr x1lziwak">${name}</h1><p><strong>${followers}</strong> followers · <strong>78</strong> following</p>
+          <div class="profile-actions">${friend}${message}${follow}</div></div></div></div></div></div>`
+      const sections = `<div class="x9f619 x1ja2u2z x1xzczws x7wzq59">
+      <div class="x9f619 x1ja2u2z x78zum5 x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np x1ve1bff xvo6coq x2lah0s">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf xeuugli x1r8uery x1iyjqo2 xs83m0k xf7dkkf xv54qhq xqdwrps">
+      <div class="fb-sections x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 x1qughib x6s0dn4 xozqiw3 x1q0g3np"><div class="fb-rail x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k">
+      <div class="x9f619 x1ja2u2z x6ikm8r x10wlt62 x1n2onr6">
+      <div class="x9f619 x1n2onr6 x1ja2u2z xhb22t3 x11xpdln x1jrttnq">
+      <div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 x1qughib x1qjc9v5 xozqiw3 x1q0g3np x879a55 x1hc1fzr xnpuxes x2r5gy4 x1jl3cmp xu06nn8">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k">
+      <div>
+      <div class="x4k7w5x x1h91t0o x1beo9mf xaigb6o x12ejxvf x3igimt xarpa2k xedcshv x1lytzrv x1t2pt76 x7ja8zs x1n2onr6 x1qrby5j x1jfb8zj"><div class="x1itg65n x6ikm8r x10wlt62 x1n2onr6 xh8yej3 x1ja2u2z x1a2a7pz" role="tablist" aria-label="Profile" data-visualcompletion="ignore-dynamic"><div class="x14ju556 x1n2onr6"><div class="x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"><div class="x1n2onr6 x16dsc37 x192njpj x1x4j4od xyhpeqk x2lwn1j x6ikm8r x10wlt62 x3nfvp2"></div>${tabs(["Posts","About","Photos"])}</div></div></div></div></div></div></div></div></div></div>
+        <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli xamitd3">${more}</div></div></div></div></div>`
+      const summary = `<div class="x9f619 x1n2onr6 x1ja2u2z xeuugli x1iyjqo2 xs83m0k xjl7jj x1xmf6yo x1xegmmw x1e56ztr x13fj5qh xnp8db0 x65f84u x1xzczws">
+      <div class="x7wzq59">
+      <div class="x78zum5 xdt5ytf xgpatz3"><div class="fb-summary">
+      <div>
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x1n2onr6 xh8yej3">
+      <div class="x1n2onr6 x1ja2u2z x1jx94hy xw5cjc7 x1dmpuos x1vsv7so xau1kf4 x9f619 xh8yej3 x6ikm8r x10wlt62 xquyuld">
+      <div class="x1n2onr6 x1ja2u2z x9f619 x78zum5 xdt5ytf x2lah0s x193iq5w xjkvuk6 x1cnzs8">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x1iyjqo2 x2lwn1j"><div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xf7dkkf xv54qhq">
+      <div class="x78zum5 xdt5ytf x4cne27 xifccgj">
+      <div class="xzueoph x1k70j0n">
+      <span class="x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x xudqn12 x41vudc x1603h9y x1u7k74 x1xlr1w8 xzsf02u">
+      <div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 x1qughib x6s0dn4 xozqiw3 x1q0g3np xzt5al7">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k">
+      <h2 class="html-h2 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1vvkbs x1heor9g x1qlqyl8 x1pd3egz x1a2a7pz x193iq5w xeuugli">Intro</h2></div></div></span></div></div></div>
+        <p>Community events and favorite places around the bay.</p>
+          <ul><li><strong>Profile</strong> · ${role}</li><li>Lives in Harbor City</li></ul></div></div></div></div></div></div>
+        <section><h2>Photos</h2><div class="fb-album">${gallery}</div></section></div></div></div>`
+      const posts = `<div class="x9f619 x1n2onr6 x1ja2u2z xeuugli x1iyjqo2 xs83m0k xjl7jj x1xmf6yo x1xegmmw x1e56ztr x13fj5qh x19h7ccj x65f84u">
+      <div>
+      <div>
+      <div>${postList}</div></div></div></div>`
+      const stream = `<div class="x6s0dn4 x78zum5 xdt5ytf x193iq5w" id="panel-0" role="tabpanel" aria-labelledby="tab-0">
+      <div class="x6s0dn4 x78zum5 xdt5ytf x193iq5w">
+      <div class="x9f619 x193iq5w x1talbiv xf7dkkf xv54qhq xw7yly9">
+      <div class="fb-feed x9f619 x1ja2u2z x2lah0s x1n2onr6 x1qjc9v5 x78zum5 x1q0g3np x1a02dak xl56j7k x9otpla x1w5wx5t x1wsgfga x1qfufaz">${summary}${posts}</div></div></div></div>`
+      const page = `<div class="fb-intro x1lliihq"><div>${banner}${identity}</div>${sections}</div>${stream}
         ${panel(1,`<section><h2>About ${name}</h2><p>${role} at Lantern Labs · Harbor City</p><h3>Friends</h3>${links}</section>`)}
-        ${panel(2,`<section><h2>Photos</h2><div class="fb-album">${gallery}</div></section>`)}${dialog}</div>`)
+        ${panel(2,`<section><h2>Photos</h2><div class="fb-album">${gallery}</div></section>`)}${dialog}`
+      return `<div>
+      <div>
+      <div>
+      <div class="social viewing-profile x9f619 x1n2onr6 x1ja2u2z">
+        <header role="banner">${brand}${search}${nav}</header>
+        <div class="x9f619 x1ja2u2z x1pq812k x5yr21d x1o0tod xw2csxc x1odjw0f xixxii4 x1rohswg x13vifvy xh8yej3 xfk6m8 x1yqm8si xjx87ck">
+        <div class="x78zum5 xdt5ytf x1n2onr6 x1ja2u2z">
+        <div class="x78zum5 xdt5ytf x1n2onr6 xat3117 xxzkxad">
+        <div class="x78zum5 xdt5ytf x1t2pt76 x1n2onr6 x1ja2u2z x10cihs4">
+        <div class="x78zum5 xdt5ytf x1t2pt76">
+        <div class="x78zum5 xdt5ytf x1iyjqo2 x1t2pt76 xeuugli">
+        <div class="fb-profile x78zum5 xdt5ytf x1t2pt76 x1n2onr6" role="main">${page}</div></div></div></div></div></div></div></div></div></div></div>`
     }
     if (ig) {
       const username = esc(handle(row.author))

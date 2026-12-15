@@ -195,7 +195,7 @@ function attachProfile(root) {
     for (const item of tabs) {
       const active = item === tab
       item.setAttribute(item.matches('[role=tab]') ? "aria-selected" : "aria-current",String(active))
-      if (item.matches('[role=tab]')) item.tabIndex = active ? 0 : -1
+      if (item.matches('[role=tab]')) item.tabIndex = active || root.closest(".facebook") ? 0 : -1
       document.getElementById(item.getAttribute("aria-controls")).hidden = !active
     }
     tab.focus()

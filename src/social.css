@@ -10,7 +10,7 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .social { --gap:24px; --rail:230px; --right:288px; --center:570px; --width:calc(var(--rail) + var(--right) + var(--center) + 2 * var(--gap)); }
 .social :is(header,nav,.inline,.post-byline,.identity,.account,.reactions,.tools) { display:flex; align-items:center; }
 .social :where(h1,h2,h3,p,.inline) { margin:0; }
-.social :is(article,aside,.panel,.social-left),.social #social-editor { padding:16px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:10px; }
+.social :is(article,.fb-card,aside,.panel,.social-left),.social #social-editor { padding:16px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:10px; }
 .social :where(button,[role=button]) { background:var(--accent); border-radius:24px; padding:8px 18px; font-size:14px; font-weight:600; }
 .social :is(button,[role=button]):hover { filter:none; opacity:.82; }
 .social :is(input,textarea,select) { color:var(--ink); background:var(--surface); border-color:var(--line); min-width:0; }
@@ -104,7 +104,7 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .linkedin .hiring span { padding:3px 10px; border-radius:16px; background:#ffefb8; color:#193959; font-size:13px; }
 
 .facebook .social { --center:610px; --rail:244px; --right:264px; --gap:38px; }
-.facebook .social>header { box-shadow:0 2px 6px #16202d11; }
+.facebook .social>header { min-height:56px; box-shadow:0 2px 6px #16202d11; }
 .facebook .social .wordmark { border-radius:50%; width:40px; height:40px; background:transparent; }
 .facebook .social .wordmark img { display:block; }
 .fb-post-header>form { margin-left:auto; }
@@ -333,17 +333,20 @@ body:has(.viewing-profile) { font-family:-apple-system,BlinkMacSystemFont,"Segoe
 .viewing-profile dialog button { position:absolute; right:12px; top:12px; background:#121212c9; color:white; }
 .viewing-profile dialog img { max-width:100%; width:680px; max-height:72vh; display:block; object-fit:contain; }
 .viewing-profile dialog p { padding:12px 20px; }
+.fb-profile .fb-card { margin-bottom:16px; border-radius:8px; }
+.fb-profile .fb-id [data-photo] { position:relative; }
 .fb-intro { background:linear-gradient(#bad3de 0,#fff 58%); box-shadow:0 2px 4px #18242922; }
-.fb-intro>[data-photo] { max-width:940px; display:block; margin:auto; aspect-ratio:2.7; }
-.fb-intro>[data-photo] img { display:block; width:100%; height:100%; object-fit:cover; border-radius:0 0 8px 8px; }
+.fb-cover>[data-photo] { max-width:940px; display:block; margin:auto; aspect-ratio:2.7; }
+.fb-cover>[data-photo] img { display:block; width:100%; height:100%; object-fit:cover; border-radius:0 0 8px 8px; }
 .fb-id,.fb-sections,.fb-profile>[role=tabpanel] { width:min(876px,95%); margin:auto; }
-.fb-id { display:flex; align-items:center; gap:14px; padding:0 0 16px; }
-.fb-id>[data-photo] { display:block; width:168px; height:168px; flex:none; border-radius:50%; box-shadow:0 0 0 4px white; margin:-18px 4px 0; }
+.fb-id { display:flex; align-items:center; gap:14px; min-height:169px; padding:0 0 16px; }
+.fb-id [data-photo] { display:block; width:168px; height:168px; flex:none; border-radius:50%; box-shadow:0 0 0 4px white; margin:-18px 4px 0; }
 .fb-id img { width:100%; border-radius:50%; }
 .fb-id h1 { font-size:32px; line-height:38px; letter-spacing:-.03em; }
 .fb-id p { line-height:24px; color:#65676b; margin-bottom:12px; }
 .fb-id .profile-actions form:not(:first-child) button,.fb-sections .profile-menu>[aria-controls] { background:#e4e6eb; color:#080809; }
 .fb-sections { display:flex; align-items:center; border-top:1px solid #dadde1; }
+.fb-rail { flex:1; min-width:0; }
 .fb-sections [role=tablist],.fb-sections [role=tablist]>.x14ju556,.fb-sections .x1ey2m1c.x9f619 { display:flex; flex:1; }
 .fb-sections a[role=tab] { position:relative; color:var(--muted); height:60px; text-decoration:none; font-size:12px; border-radius:6px; }
 .fb-sections a[role=tab]>.html-div { display:flex; align-items:center; height:100%; padding:0 16px; }
@@ -355,10 +358,10 @@ body:has(.viewing-profile) { font-family:-apple-system,BlinkMacSystemFont,"Segoe
 .fb-sections .profile-menu svg { width:16px; height:16px; display:block; }
 .fb-feed { display:grid; grid-template-columns:360px minmax(0,500px); gap:16px; }
 .fb-profile>[role=tabpanel] { padding-top:16px; }
-.fb-profile [role=tabpanel] section { padding:16px; margin-bottom:16px; border-radius:8px; background:white; box-shadow:0 1px 3px #32405038; }
+.fb-profile [role=tabpanel] :is(section,.fb-summary) { padding:16px; margin-bottom:16px; border-radius:8px; background:white; box-shadow:0 1px 3px #32405038; }
 .fb-profile [role=tabpanel] h2 { font-size:20px; line-height:24px; margin:0 0 12px; }
 .fb-profile .fb-feed .html-h2 { margin-right:8px; }
-.fb-feed section p { text-align:center; border-bottom:1px solid var(--line); padding:0 6px 12px; margin-bottom:12px; }
+.fb-feed .fb-summary p { text-align:center; border-bottom:1px solid var(--line); padding:0 6px 12px; margin-bottom:12px; }
 .fb-feed li { margin-top:12px; }
 .fb-album { overflow:hidden; display:grid; grid-template-columns:repeat(3,1fr); gap:4px; border-radius:8px; }
 .fb-album img { object-fit:cover; width:100%; aspect-ratio:1; display:block; }
@@ -615,13 +618,13 @@ body.linkedin:has(.viewing-profile) { background:white; }
  .ln-profile .right-rail { margin:24px; }
  .ig-highlights { margin-top:18px; padding-bottom:18px; }
  .fb-id { padding:12px; }
- .fb-id>[data-photo] { width:112px; height:112px; }
+ .fb-id [data-photo] { width:112px; height:112px; }
  .fb-id .profile-actions { gap:6px; }
  .fb-id .profile-actions button { padding:6px 10px; }
 }
 @media(max-width:640px) {
  .fb-id { text-align:center; flex-direction:column; }
- .fb-id>[data-photo] { margin:-48px 0 0; }
+ .fb-id [data-photo] { margin:-48px 0 0; }
  .fb-id .profile-actions { justify-content:center; }
  .fb-sections a[role=tab] { height:48px; }
  .fb-sections a[role=tab]>.html-div { padding:0 10px; }

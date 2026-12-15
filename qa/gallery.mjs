@@ -116,7 +116,7 @@ async function capture(page,url,id,stage,title) {
         unnamed:empty.map(node=>[node.localName,node.className]),
         credentialFields:document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete^="cc-"]').length,
         simulation:visible ? badge.innerText : null,
-        hasContent:Boolean(document.querySelector('main,body.youtube :is(ytd-search,ytd-watch-flexy,ytd-browse)[role="main"]')?.innerText.trim())
+        hasContent:Boolean(document.querySelector('main,body.youtube :is(ytd-search,ytd-watch-flexy,ytd-browse)[role="main"],body.facebook .fb-profile[role="main"],body.tiktok #app .tt-main[role="main"]')?.innerText.trim())
       }
     })
     const file = id+"-"+stage+"-"+width+".png"

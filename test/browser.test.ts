@@ -80,7 +80,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(response.status).toBe(200)
       return response.json()
     }
-    const body = () => page.$eval("main", el => el.innerText)
+    const body = () => page.$eval('main,body.facebook .fb-profile[role=main]', el => (el as HTMLElement).innerText)
     const covered = new Set<string>()
     const steps: { action:string, control:string, tag:string, quint:string, story:string, status:number, phase:string, view:string }[] = []
     const fill = async (name: string, value: string) => {
@@ -1228,6 +1228,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       if (["instagram","linkedin","facebook"].includes(id)) {
         const original = await state()
+        if (id === "facebook") {
+          const main = 'body.facebook > div > div > div > div.social.viewing-profile > div > div > div > div > div > div > div[role=main]'
+          expect(await page.$eval(main + ' .fb-feed span > div > div > h2.html-h2',el => el.textContent)).toBe("Intro")
+          expect(await page.$$eval(main + ' [role=tablist] a[role=tab]',tabs => tabs.map(tab => (tab as HTMLElement).tabIndex))).toEqual([0,0,0])
+          expect(await page.$(main + ' .fb-feed div[role=article] .fb-action-bar div[role=button]')).toBeTruthy()
+          const cover = await page.$('::-p-aria([role=link][name="View profile cover photo"])')
+          await cover!.press("Enter")
+          expect(await page.$eval('dialog[open] img',img => img.getAttribute("alt"))).toBe("Cover photo")
+          await page.keyboard.press("Escape")
+          expect(await page.$("dialog[open]")).toBeNull()
+          expect(await state()).toEqual(original)
+        }
         const menu = id === "instagram" ? "Options" : id === "linkedin" ? "Open menu" : "Profile settings see more options"
         const trigger = await page.$(`::-p-aria([role="button"][name="${menu}"])`)
         if (!trigger) throw new Error("Missing profile menu " + menu)
