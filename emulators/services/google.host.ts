@@ -5,7 +5,7 @@ export const decodeBase64Text = (text: string): string => Buffer.from(text, "bas
 export function rsaKeyPair() {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
   const { n = "", e = "" } = publicKey.export({ format: "jwk" })
-  return { privateKey, publicKey, pem: publicKey.export({ format: "pem", type: "spki" }).toString(), n, e }
+  return { privateKey, publicKey, n, e }
 }
 export const signRsaSha256 = (data: Uint8Array, key: KeyObject): Uint8Array => sign("RSA-SHA256", data, key)
 /** @throws {never} */

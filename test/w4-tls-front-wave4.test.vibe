@@ -1,0 +1,335 @@
+// spec/index.md, "Story: Enter a simulation"
+import { beforeAll, expect, it } from "@effect/vitest"
+import { twilioAccount } from "../emulators/data/markers.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+import { createTlsFront, issueAuthority } from "../emulators/services/tls-front.vibe"
+import { startTwins } from "../src/server.vibe"
+import { http, readJson, readText } from "./journeys.vibe"
+import {
+  attempt, byteLength, caDirectory, certificateOf, client, direct, exchange, handshake, isCa, jwkVerifies, peer, pemVerifies, randomBase64, segment,
+  startGithub, stopServer, tunnel, websocketAccept, websocketKey, type Stoppable
+} from "./w4-tls-front-wave4.host.ts"
+
+type Front = Awaited<ReturnType<typeof createTlsFront>>
+let front: Front
+let ca = ""
+let caFile = ""
+const upstreams: Record<string, Stoppable> = {}
+
+effect function hold(id: string, start: () => Promise<Stoppable>) {
+  upstreams[id] = try acquireRelease(tryPromise(start), (server) => promise(() => stopServer(server)))
+}
+
+beforeAll(effect () => {
+  try hold("github", startGithub)
+  for (const id of ["google", "twilio", "cartesia", "dub", "beacondb"]) try hold(id, () => startProvider(id))
+  try hold("websites", () => startTwins({ port: 0 }))
+  front = try acquireRelease(tryPromise(() => createTlsFront({ upstreams: Object.fromEntries(Object.entries(upstreams).map(([id, server]) => [id, server.origin])) })),
+    (running) => promise(() => running.stop()))
+  ca = try readText(try http(front.origin + "/__control/ca.pem"))
+  const directory = try acquireRelease(Effect.try(() => caDirectory(ca)), (made) => orDie(Effect.try(() => made.remove())))
+  caFile = directory.file
+})
+
+const run = (script: string, env: Record<string, string> = {}, trust = true) => tryPromise(() => client(front.origin, caFile, script, env, trust))
+const post = (url: string, body: unknown) => http(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+
+it.live("a client that trusts the generated CA signs in to GitHub at github.com and api.github.com", () => effect {
+  const seeded = (try readJson(try post(upstreams.github!.origin + "/__control/seed", { users: [{ id: 31, login: "visitor" }] }))) as { app: { clientId: string } }
+  const result = try run(`
+    const json = { accept: "application/json", "content-type": "application/json" }
+    const device = await (await fetch("https://github.com/login/device/code", { method: "POST", headers: json,
+      body: JSON.stringify({ client_id: process.env.CLIENT_ID, scope: "repo read:user" }) })).json()
+    const page = await fetch(device.verification_uri + "?user_code=" + device.user_code)
+    const approved = await fetch("https://github.com/login/device", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ user_code: device.user_code, login: "visitor", decision: "authorize" }) })
+    const token = await (await fetch("https://github.com/login/oauth/access_token", { method: "POST", headers: json,
+      body: JSON.stringify({ client_id: process.env.CLIENT_ID, device_code: device.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }) })).json()
+    const user = await fetch("https://api.github.com/user", { headers: { authorization: "Bearer " + token.access_token, accept: "application/vnd.github+json" } })
+    const forged = await fetch("https://api.github.com/user", { headers: { authorization: "Bearer ghp_" + "0".repeat(36) } })
+    const profile = await (await fetch("https://api.github.com/users/visitor")).json()
+    process.stdout.write(JSON.stringify({ uri: device.verification_uri, page: page.status, approved: (await approved.text()).includes("all set"),
+      token: token.access_token, user: (await user.json()).login, forged: forged.status, profile: [profile.url, profile.html_url] }))
+  `, { CLIENT_ID: seeded.app.clientId })
+  const local = (try readJson(try http(upstreams.github!.origin + "/users/visitor"))) as { url: string, html_url: string }
+  const untrusted = try run(`
+    const outcome = await fetch("https://api.github.com/user").then(r => r.status, e => String(e.cause?.code ?? e))
+    process.stdout.write(JSON.stringify({ outcome }))
+  `, {}, false)
+  try Effect.try(() => {
+    expect(result.uri).toBe("https://github.com/login/device")
+    expect(result.page).toBe(200)
+    expect(result.approved).toBe(true)
+    expect(result.token).toMatch(/^local_ghu_/)
+    expect(result.user).toBe("visitor")
+    expect(result.forged).toBe(401)
+    expect(result.profile).toEqual(["https://api.github.com/users/visitor", "https://github.com/visitor"])
+    expect([local.url, local.html_url]).toEqual([upstreams.github!.origin + "/users/visitor", upstreams.github!.origin + "/repos/visitor"])
+    expect(untrusted.outcome).toMatch(/SELF_SIGNED|UNABLE_TO_VERIFY|CERT/)
+  })
+})
+
+it.live("Google sign-in, ID tokens and Gmail answer at Google's own hostnames", () => effect {
+  const result = try run(`
+    const discovery = await (await fetch("https://accounts.google.com/.well-known/openid-configuration")).json()
+    const verifier = "v".repeat(43)
+    const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))).toString("base64url")
+    const consent = await fetch(discovery.authorization_endpoint + "?" + new URLSearchParams({ client_id: "fictional-app.apps.googleusercontent.com", redirect_uri: "http://127.0.0.1:9/callback",
+      response_type: "code", scope: "openid email https://www.googleapis.com/auth/gmail.readonly", state: "s1", nonce: "n1", code_challenge: challenge, code_challenge_method: "S256" }), { redirect: "manual" })
+    const callback = new URL(consent.headers.get("location"))
+    const exchange = code => fetch(discovery.token_endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: "fictional-app.apps.googleusercontent.com", redirect_uri: "http://127.0.0.1:9/callback", code_verifier: verifier }) })
+    const tokens = await (await exchange(callback.searchParams.get("code"))).json()
+    const replay = await exchange(callback.searchParams.get("code"))
+    const keys = await (await fetch(discovery.jwks_uri)).json()
+    const profile = await (await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { authorization: "Bearer " + tokens.access_token } })).json()
+    const anonymous = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile")
+    process.stdout.write(JSON.stringify({ discovery, callback: callback.origin + callback.pathname, state: callback.searchParams.get("state"),
+      idToken: tokens.id_token, keys, profile, replay: (await replay.json()).error, anonymous: anonymous.status }))
+  `)
+  const direct = (try readJson(try http(upstreams.google!.origin + "/.well-known/openid-configuration"))) as { issuer: string, token_endpoint: string }
+  try Effect.try(() => {
+    const discovery = result.discovery as Record<string, string>
+    expect(discovery.issuer).toBe("https://accounts.google.com")
+    expect(discovery.authorization_endpoint).toBe("https://accounts.google.com/o/oauth2/v2/auth")
+    expect(discovery.token_endpoint).toBe("https://oauth2.googleapis.com/token")
+    expect(discovery.userinfo_endpoint).toBe("https://openidconnect.googleapis.com/v1/userinfo")
+    expect(discovery.jwks_uri).toBe("https://www.googleapis.com/oauth2/v3/certs")
+    expect([result.callback, result.state]).toEqual(["http://127.0.0.1:9/callback", "s1"])
+    const [header = "", payload = "", signature = ""] = String(result.idToken).split(".")
+    const claims = segment(payload)
+    expect([claims.iss, claims.aud, claims.nonce]).toEqual(["https://accounts.google.com", "fictional-app.apps.googleusercontent.com", "n1"])
+    const { kid } = segment(header) as { kid: string }
+    const jwk = (result.keys as { keys: { kid: string }[] }).keys.find(key => key.kid === kid)
+    expect(jwkVerifies(header + "." + payload, jwk, signature)).toBe(true)
+    expect((result.profile as { emailAddress: string }).emailAddress).toBe(claims.email)
+    expect(result.replay).toBe("invalid_grant")
+    expect(result.anonymous).toBe(401)
+    expect([direct.issuer, direct.token_endpoint]).toEqual(["https://accounts.google.com", upstreams.google!.origin + "/token"])
+  })
+})
+
+it.live("Twilio Lookup and the website twins answer on their real hosts over HTTPS", () => effect {
+  const result = try run(`
+    const basic = "Basic " + Buffer.from(process.env.SID + ":" + process.env.TOKEN).toString("base64")
+    const lookup = await fetch("https://lookups.twilio.com/v2/PhoneNumbers/+14155550123?Fields=line_type_intelligence", { headers: { authorization: basic } })
+    const refused = await fetch("https://lookups.twilio.com/v2/PhoneNumbers/+14155550123", { headers: { authorization: "Basic " + Buffer.from(process.env.SID + ":wrong").toString("base64") } })
+    const search = await fetch("https://www.google.com/search?q=observatory")
+    const wiki = await fetch("https://en.wikipedia.org/")
+    process.stdout.write(JSON.stringify({ lookup: await lookup.json(), refused: (await refused.json()).code, search: search.status, searchType: search.headers.get("content-type"),
+      wiki: (await wiki.text()).includes("Wikipedia") }))
+  `, { SID: twilioAccount.sid, TOKEN: twilioAccount.authToken })
+  try Effect.try(() => {
+    expect((result.lookup as { phone_number: string, line_type_intelligence: { type: string } }).line_type_intelligence.type).toBe("mobile")
+    expect((result.lookup as { phone_number: string }).phone_number).toBe("+14155550123")
+    expect(result.refused).toBe(20003)
+    expect(result.search).toBe(200)
+    expect(result.searchType).toMatch(/^text\/html/)
+    expect(result.wiki).toBe(true)
+  })
+})
+
+it.live("the front tunnels only routed hosts on port 443 and serves its CA, PAC file and state", () => effect {
+  const elsewhere = try tryPromise(() => exchange(front.port, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"))
+  const plain = try tryPromise(() => exchange(front.port, "CONNECT api.github.com:80 HTTP/1.1\r\nHost: api.github.com:80\r\n\r\n"))
+  const secure = try tryPromise(() => tunnel(front.port, ca, "api.github.com"))
+  const leaf = try Effect.try(() => peer(secure, ca))
+  secure.destroy()
+  const mismatched = try exit(tryPromise(() => tunnel(front.port, ca, "api.github.com", "unrouted.example.com")))
+  const answered = try tryPromise(() => direct(front.port, ca))
+  const pac = try readText(try http(front.origin + "/__control/proxy.pac"))
+  const state = (try readJson(try http(front.origin + "/__control/state"))) as { state: { hosts: string[] } }
+  const stray = try http(front.origin + "/anything")
+  try Effect.try(() => {
+    expect(elsewhere).toMatch(/^HTTP\/1\.1 403 /)
+    expect(plain).toMatch(/^HTTP\/1\.1 403 /)
+    expect(leaf).toEqual({ subjectAltName: "DNS:api.github.com", issued: true, authorized: true })
+    expect(Exit.isFailure(mismatched)).toBe(true)
+    expect(answered).toMatch(/^HTTP\/1\.1 200 /)
+    expect(answered).toContain('"service":"github"')
+    expect(pac).toContain(`PROXY 127.0.0.1:${String(front.port)}`)
+    expect(pac).toContain('"accounts.google.com"')
+    expect(state.state.hosts).toEqual(expect.arrayContaining(["api.github.com", "gmail.googleapis.com", "lookups.twilio.com", "www.google.com"]))
+    expect(stray.status).toBe(400)
+  })
+})
+
+it.live("WebSocket upgrades pass through the front to the emulator", () => effect {
+  const key = websocketKey()
+  const secure = try tryPromise(() => tunnel(front.port, ca, "api.cartesia.ai"))
+  const reply = try tryPromise(() => handshake(secure, "cartesia_version=2026-08-14&api_key=demo-only", key))
+  secure.destroy()
+  const refused = try tryPromise(() => tunnel(front.port, ca, "api.cartesia.ai"))
+  const denied = try tryPromise(() => handshake(refused, "cartesia_version=2026-08-14&api_key=not-a-marker", key))
+  refused.destroy()
+  try Effect.try(() => {
+    expect(reply).toMatch(/^HTTP\/1\.1 101 /)
+    expect(reply).toContain(websocketAccept(key))
+    expect(denied).not.toMatch(/^HTTP\/1\.1 101 /)
+  })
+})
+
+it.live("the generated CA is name-constrained to the hosts it routes", () => effect {
+  const authority = issueAuthority(["api.example.com"])
+  const routed = try tryPromise(() => attempt(authority, "api.example.com"))
+  const other = try tryPromise(() => attempt(authority, "www.example.net"))
+  try Effect.try(() => {
+    expect(isCa(authority.caPem)).toBe(true)
+    expect(routed).toBe("trusted")
+    expect(other).toMatch(/permitted subtree violation/)
+  })
+})
+
+it.live("a release manifest and its payload download from github.com through the asset redirect", () => effect {
+  const manifest = JSON.stringify({ versionCode: 42, apk: "app-release.apk" })
+  const payload = randomBase64(70_000)
+  const size = byteLength(payload)
+  const seed = (body: unknown) => effect { return (try readJson(try post(upstreams.github!.origin + "/__control/seed", body))) as Record<string, unknown> }
+  try seed({ users: [{ id: 41, login: "octo" }], repos: [{ id: 501, owner: "octo", name: "demo", files: { "README.md": "# demo\n" } }] })
+  const seeded = try seed({ releases: [
+    { repo: "octo/demo", tag: "v1", name: "Stable 1", createdAt: "2026-11-01T00:00:00Z", assets: [{ name: "update.json", content: manifest, contentType: "application/json" }, { name: "app-release.apk", base64: payload }] },
+    { repo: "octo/demo", tag: "v2-beta", prerelease: true, createdAt: "2026-11-10T00:00:00Z", assets: [] },
+    { repo: "octo/demo", tag: "v3", draft: true, createdAt: "2026-11-20T00:00:00Z", assets: [] }
+  ] })
+  const result = try run(`
+    const latest = await (await fetch("https://api.github.com/repos/octo/demo/releases/latest", { headers: { accept: "application/vnd.github+json" } })).json()
+    const listed = await (await fetch("https://api.github.com/repos/octo/demo/releases")).json()
+    const tagged = await fetch("https://api.github.com/repos/octo/demo/releases/tags/v1")
+    const draft = await fetch("https://api.github.com/repos/octo/demo/releases/tags/v3")
+    const [json, apk] = latest.assets
+    const hop = await fetch(json.browser_download_url, { redirect: "manual" })
+    const location = new URL(hop.headers.get("location"))
+    const followed = await fetch(json.browser_download_url)
+    const binary = await fetch(apk.browser_download_url)
+    const bytes = Buffer.from(await binary.arrayBuffer())
+    const viaApi = await fetch(apk.url, { headers: { accept: "application/octet-stream" }, redirect: "manual" })
+    const legacy = await fetch("https://objects.githubusercontent.com" + location.pathname + location.search)
+    const forged = new URL(location); forged.pathname = "/" + "0".repeat(48)
+    const latestHop = await fetch("https://github.com/octo/demo/releases/latest/download/update.json", { redirect: "manual" })
+    const missing = await fetch("https://github.com/octo/demo/releases/download/v1/absent.bin", { redirect: "manual" })
+    const raw = await fetch("https://raw.githubusercontent.com/octo/demo/main/README.md")
+    process.stdout.write(JSON.stringify({ latest: [latest.tag_name, latest.html_url, latest.url], listed: listed.map(r => r.tag_name), tagged: tagged.status, draft: draft.status,
+      download: json.browser_download_url, hop: hop.status, location: location.origin,
+      followed: [followed.status, new URL(followed.url).host, await followed.text()], binary: [binary.status, binary.headers.get("content-length"), bytes.length,
+      "sha256:" + (await import("node:crypto")).createHash("sha256").update(bytes).digest("hex"), apk.digest, apk.size],
+      viaApi: [viaApi.status, new URL(viaApi.headers.get("location")).host], legacy: legacy.status, forged: (await fetch(forged)).status,
+      latestHop: [latestHop.status, new URL(latestHop.headers.get("location")).host], missing: missing.status, expiring: location.href, raw: await raw.text() }))
+  `)
+  try Effect.try(() => {
+    expect((seeded.releases as unknown[]).length).toBe(3)
+    expect(result.latest).toEqual(["v1", "https://github.com/octo/demo/releases/tag/v1", expect.stringMatching(/^https:\/\/api\.github\.com\/repos\/octo\/demo\/releases\/\d+$/)])
+    expect(result.listed).toEqual(["v2-beta", "v1"])
+    expect([result.tagged, result.draft]).toEqual([200, 404])
+    expect(result.download).toBe("https://github.com/octo/demo/releases/download/v1/update.json")
+    expect(result.hop).toBe(302)
+    expect(result.location).toBe("https://release-assets.githubusercontent.com")
+    expect(result.followed).toEqual([200, "release-assets.githubusercontent.com", manifest])
+    const [binaryStatus, length, received, hash, published, publishedSize] = result.binary as [number, string, number, string, string, number]
+    expect([binaryStatus, Number(length), received, hash]).toEqual([200, size, size, published])
+    expect(publishedSize).toBe(size)
+    expect(result.viaApi).toEqual([302, "release-assets.githubusercontent.com"])
+    expect([result.legacy, result.forged, result.missing]).toEqual([200, 403, 404])
+    expect(result.latestHop).toEqual([302, "release-assets.githubusercontent.com"])
+    expect(result.raw).toBe("# demo\n")
+  })
+  try post(upstreams.github!.origin + "/__control/clock", { advanceSeconds: 301 })
+  const expired = try run(`process.stdout.write(JSON.stringify({ status: (await fetch(process.env.URL)).status }))`, { URL: String(result.expiring) })
+  const local = try http(upstreams.github!.origin + "/octo/demo/releases/download/v1/update.json")
+  const text = try readText(local)
+  try Effect.try(() => {
+    expect(expired.status).toBe(403)
+    expect([local.status, text]).toEqual([200, manifest])
+  })
+})
+
+it.live("Dub short links come back on the short domain and resolve there", () => effect {
+  const result = try run(`
+    const auth = { authorization: "Bearer dub_sim_workspace_key", "content-type": "application/json" }
+    const link = await (await fetch("https://api.dub.co/links", { method: "POST", headers: auth, body: JSON.stringify({ url: "https://example.com/launch", domain: "dub.sh", key: "launch42" }) })).json()
+    const visit = await fetch(link.shortLink, { redirect: "manual" })
+    const missing = await fetch("https://dub.sh/not-a-link", { redirect: "manual" })
+    const refused = await fetch("https://api.dub.co/links", { method: "POST", headers: { ...auth, authorization: "Bearer dub_live_wrong" }, body: JSON.stringify({ url: "https://example.com/x" }) })
+    process.stdout.write(JSON.stringify({ shortLink: link.shortLink, qr: link.qrCode, visit: [visit.status, visit.headers.get("location")], missing: missing.status, refused: refused.status }))
+  `)
+  try Effect.try(() => {
+    expect(result.shortLink).toBe("https://dub.sh/launch42")
+    expect(decodeURIComponent(new URL(String(result.qr)).searchParams.get("url") ?? "")).toBe("https://dub.sh/launch42?qr=1")
+    expect(String(result.qr)).toMatch(/^https:\/\/api\.dub\.co\/qr\?/)
+    expect(result.visit).toEqual([302, "https://example.com/launch"])
+    expect([result.missing, result.refused]).toEqual([404, 401])
+  })
+})
+
+it.live("Google's PEM certificates and tokeninfo verify tokens the way google-auth-library does", () => effect {
+  const result = try run(`
+    const discovery = await (await fetch("https://accounts.google.com/.well-known/openid-configuration")).json()
+    const consent = await fetch(discovery.authorization_endpoint + "?" + new URLSearchParams({ client_id: "fictional-app.apps.googleusercontent.com", redirect_uri: "http://127.0.0.1:9/callback",
+      response_type: "code", scope: "openid email", state: "s2" }), { redirect: "manual" })
+    const code = new URL(consent.headers.get("location")).searchParams.get("code")
+    const tokens = await (await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: "fictional-app.apps.googleusercontent.com", redirect_uri: "http://127.0.0.1:9/callback" }) })).json()
+    const certs = await fetch("https://www.googleapis.com/oauth2/v1/certs")
+    const form = body => ({ method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) })
+    const access = await fetch("https://oauth2.googleapis.com/tokeninfo", form({ access_token: tokens.access_token }))
+    const id = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + tokens.id_token)
+    const unknown = await fetch("https://oauth2.googleapis.com/tokeninfo", form({ access_token: "ya29.not-issued" }))
+    const tampered = await fetch("https://www.googleapis.com/oauth2/v3/tokeninfo?id_token=" + tokens.id_token.slice(0, -4) + "AAAA")
+    process.stdout.write(JSON.stringify({ idToken: tokens.id_token, certs: await certs.json(), cache: certs.headers.get("cache-control"),
+      access: await access.json(), id: await id.json(), unknown: [unknown.status, await unknown.json()], tampered: tampered.status }))
+  `)
+  try Effect.try(() => {
+    const [header = "", payload = "", signature = ""] = String(result.idToken).split(".")
+    const { kid } = segment(header) as { kid: string }
+    const pem = (result.certs as Record<string, string>)[kid] ?? ""
+    expect(certificateOf(pem)).toEqual({ subject: "CN=federated-signon.system.gserviceaccount.com", keyType: "rsa" })
+    expect(pemVerifies(header + "." + payload, pem, signature)).toBe(true)
+    expect(pemVerifies(header + "." + payload + "x", pem, signature)).toBe(false)
+    expect(Number(/max-age=(\d+)/.exec(String(result.cache))?.[1])).toBeGreaterThan(0)
+    const claims = segment(payload) as { iss: string, aud: string, sub: string, email: string }
+    expect(claims.iss).toBe("https://accounts.google.com")
+    expect(result.access).toMatchObject({ azp: "fictional-app.apps.googleusercontent.com", aud: "fictional-app.apps.googleusercontent.com", sub: claims.sub, scope: "openid email", email: claims.email, email_verified: "true" })
+    const access = result.access as { exp: string, expires_in: string }
+    expect(Number(access.expires_in)).toBeGreaterThan(3500)
+    expect(Number(access.exp)).toBeGreaterThan(Date.now() / 1000)
+    expect(result.id).toMatchObject({ iss: "https://accounts.google.com", aud: "fictional-app.apps.googleusercontent.com", sub: claims.sub, email_verified: "true", alg: "RS256", kid })
+    expect(result.unknown).toEqual([400, { error: "invalid_token", error_description: "Invalid Value" }])
+    expect(result.tampered).toBe(400)
+  })
+})
+
+it.live("BeaconDB geolocates fixture WiFi and cells at api.beacondb.net and learns from geosubmit", () => effect {
+  const result = try run(`
+    const locate = body => fetch("https://api.beacondb.net/v1/geolocate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    const read = async response => [response.status, await response.json()]
+    const wifi = await read(await locate({ considerIp: false, wifiAccessPoints: [{ macAddress: "3C:52:82:4A:10:01", signalStrength: -50 }, { macAddress: "3c52824a1002", signalStrength: -61 }] }))
+    const lone = await read(await locate({ considerIp: false, fallbacks: { lacf: false }, wifiAccessPoints: [{ macAddress: "3c:52:82:4a:10:01" }, { macAddress: "02:00:00:00:00:09" }] }))
+    const cell = await read(await locate({ cellTowers: [{ radioType: "lte", mobileCountryCode: 310, mobileNetworkCode: 410, locationAreaCode: 7033, cellId: 17811 }] }))
+    const area = await read(await locate({ radioType: "lte", cellTowers: [{ mobileCountryCode: 310, mobileNetworkCode: 410, locationAreaCode: 7033, cellId: 99999 }] }))
+    const noArea = await read(await locate({ fallbacks: { lacf: false }, cellTowers: [{ radioType: "lte", mobileCountryCode: 310, mobileNetworkCode: 410, locationAreaCode: 7033, cellId: 99999 }] }))
+    const submit = await fetch("https://api.beacondb.net/v2/geosubmit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items: [{
+      timestamp: 1765000000000, position: { latitude: 37.7801, longitude: -122.4102, accuracy: 15 },
+      wifiAccessPoints: [{ macAddress: "3c:52:82:4a:20:01" }, { macAddress: "3c:52:82:4a:20:02" }, { macAddress: "3c:52:82:4a:20:03", ssid: "cafe_nomap" }] }] }) })
+    const learned = await read(await locate({ wifiAccessPoints: [{ macAddress: "3c:52:82:4a:20:01" }, { macAddress: "3c:52:82:4a:20:02" }] }))
+    const hidden = await read(await locate({ fallbacks: { lacf: false }, wifiAccessPoints: [{ macAddress: "3c:52:82:4a:20:01" }, { macAddress: "3c:52:82:4a:20:03" }] }))
+    const broken = await fetch("https://api.beacondb.net/v1/geolocate", { method: "POST", headers: { "content-type": "application/json" }, body: "{" })
+    const wrongMethod = await fetch("https://api.beacondb.net/v1/geolocate")
+    process.stdout.write(JSON.stringify({ wifi, lone, cell, area, noArea, submit: submit.status, learned, hidden, broken: await read(broken), wrongMethod: wrongMethod.status }))
+  `)
+  try Effect.try(() => {
+    const [status, body] = result.wifi as [number, { location: { lat: number, lng: number }, accuracy: number }]
+    expect(status).toBe(200)
+    expect(body.location.lat).toBeCloseTo(37.7713, 3)
+    expect(body.location.lng).toBeCloseTo(-122.4191, 3)
+    expect(body.accuracy).toBe(40)
+    const notFound = { error: { errors: [{ domain: "geolocation", reason: "notFound", message: "Not found" }], code: 404, message: "Not found" } }
+    expect(result.lone).toEqual([404, notFound])
+    expect(result.cell).toEqual([200, { location: { lat: 37.77351, lng: -122.41703 }, accuracy: 1200 }])
+    expect(result.area).toEqual([200, { location: { lat: 37.77351, lng: -122.41703 }, accuracy: 10000, fallback: "lacf" }])
+    expect(result.noArea).toEqual([404, notFound])
+    expect(result.submit).toBe(200)
+    expect(result.learned).toEqual([200, { location: { lat: 37.7801, lng: -122.4102 }, accuracy: 30 }])
+    expect(result.hidden).toEqual([404, notFound])
+    expect(result.broken).toEqual([400, { error: { errors: [{ domain: "global", reason: "parseError", message: "Parse Error" }], code: 400, message: "Parse Error" }}])
+    expect(result.wrongMethod).toBe(405)
+  })
+})

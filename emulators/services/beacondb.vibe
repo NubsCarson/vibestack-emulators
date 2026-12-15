@@ -1,0 +1,110 @@
+import { asNumber, asRecord, asString, sendJson, type EmulatorOptions, type RunningEmulator } from "vibestack/emulate"
+import { createFixtureServer } from "../data/fixture-server.vibe"
+import { isLoopbackHost } from "./infra.vibe"
+
+type Spot = { lat: number, lng: number, radius: number }
+type Query = { wifi: number, cells: number, status: number, fallback?: string }
+
+export interface BeaconDbEmulatorState {
+  wifi: Record<string, Spot>
+  cells: Record<string, Spot>
+  queries: Query[]
+  submitted: number
+}
+
+const RADIOS: Readonly<Record<string, string>> = { gsm: "gsm", umts: "wcdma", wcdma: "wcdma", lte: "lte", nr: "nr" }
+
+export const beaconFixtures = {
+  wifi: {
+    "3c:52:82:4a:10:01": { lat: 37.77121, lng: -122.41942, radius: 40 },
+    "3c:52:82:4a:10:02": { lat: 37.77139, lng: -122.41887, radius: 40 },
+    "3c:52:82:4a:10:03": { lat: 37.77093, lng: -122.42011, radius: 50 }
+  },
+  cells: {
+    "lte:310:410:7033:17811": { lat: 37.77351, lng: -122.41703, radius: 1200 },
+    "gsm:310:260:2134:40121": { lat: 37.76902, lng: -122.42496, radius: 2500 }
+  }
+} as const
+
+const mac = (value: unknown) => {
+  const hex = (asString(value) ?? "").replace(/[:-]/g, "").toLowerCase()
+  return /^[0-9a-f]{12}$/.test(hex) && !/^(?:0{12}|f{12})$/.test(hex) ? hex.replace(/(..)(?!$)/g, "$1:") : undefined
+}
+
+const cellKey = (cell: Record<string, unknown>, radio: unknown, withCell = true) => {
+  const kind = RADIOS[(asString(cell.radioType) ?? asString(radio) ?? "").toLowerCase()]
+  const parts = [cell.mobileCountryCode, cell.mobileNetworkCode, cell.locationAreaCode, ...(withCell ? [cell.cellId] : [])].map(asNumber)
+  return kind && parts.every(n => n !== undefined && Number.isInteger(n) && n >= 0) ? [kind, ...parts].join(":") : undefined
+}
+
+const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value : []).flatMap((item: unknown) => {
+  const record = asRecord(item)
+  return record ? [record] : []
+})
+
+const centre = (spots: readonly Spot[]) => ({
+  lat: Number((spots.reduce((sum, s) => sum + s.lat, 0) / spots.length).toFixed(7)),
+  lng: Number((spots.reduce((sum, s) => sum + s.lng, 0) / spots.length).toFixed(7))
+})
+
+function locate(state: BeaconDbEmulatorState, body: Record<string, unknown>): { location: Spot, fallback?: string } | undefined {
+  const networks = list(body.wifiAccessPoints).filter(ap => !(asString(ap.ssid) ?? "").endsWith("_nomap")).flatMap(ap => mac(ap.macAddress) ?? [])
+  const known = [...new Set(networks)].flatMap(id => Object.hasOwn(state.wifi, id) ? [state.wifi[id] as Spot] : [])
+  if (known.length >= 2) return { location: { ...centre(known), radius: Math.max(...known.map(s => s.radius)) } }
+  const towers = list(body.cellTowers)
+  const cells = towers.flatMap(cell => {
+    const key = cellKey(cell, body.radioType)
+    return key && Object.hasOwn(state.cells, key) ? [state.cells[key] as Spot] : []
+  })
+  if (cells.length) return { location: { ...centre(cells), radius: Math.min(...cells.map(s => s.radius)) } }
+  if (asRecord(body.fallbacks)?.lacf === false) return undefined
+  const areas = new Set(towers.flatMap(cell => cellKey(cell, body.radioType, false) ?? []))
+  const area = Object.entries(state.cells).filter(([key]) => areas.has(key.split(":").slice(0, 4).join(":"))).map(([, spot]) => spot)
+  return area.length ? { location: { ...centre(area), radius: Math.max(10_000, ...area.map(s => s.radius)) }, fallback: "lacf" } : undefined
+}
+
+const problem = (status: number, domain: string, reason: string, message: string) => ({ error: { errors: [{ domain, reason, message }], code: status, message } })
+
+export async function createBeaconDbEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<BeaconDbEmulatorState>> {
+  return createFixtureServer<BeaconDbEmulatorState>({
+    options,
+    createInitial: () => ({ wifi: { ...beaconFixtures.wifi }, cells: { ...beaconFixtures.cells }, queries: [], submitted: 0 }),
+    onRequest: (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" })
+      const route = req.pathname === "/v1/geolocate" || req.pathname === "/v2/geosubmit"
+      if (!route) return sendJson(res, 404, problem(404, "global", "notFound", "Not found"))
+      if (req.method !== "POST") return sendJson(res, 405, problem(405, "global", "methodNotAllowed", "Method not allowed"))
+      const body = asRecord(req.body)
+      if (!body) return sendJson(res, 400, problem(400, "global", "parseError", "Parse Error"))
+      const state = ctx.getState()
+      if (req.pathname === "/v2/geosubmit") {
+        const items = Array.isArray(body.items) ? list(body.items) : undefined
+        if (!items) return sendJson(res, 400, problem(400, "global", "parseError", "Parse Error"))
+        for (const item of items) {
+          const position = asRecord(item.position)
+          const lat = asNumber(position?.latitude), lng = asNumber(position?.longitude)
+          if (lat === undefined || lng === undefined || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue
+          const radius = Math.max(10, asNumber(position?.accuracy) ?? 50)
+          for (const ap of list(item.wifiAccessPoints)) {
+            const id = mac(ap.macAddress)
+            if (id && !(asString(ap.ssid) ?? "").endsWith("_nomap")) state.wifi[id] = { lat, lng, radius: Math.max(radius, 30) }
+          }
+          for (const cell of list(item.cellTowers)) {
+            const key = cellKey(cell, item.radioType)
+            if (key) state.cells[key] = { lat, lng, radius: Math.max(radius, 1000) }
+          }
+          state.submitted += 1
+        }
+        return sendJson(res, 200, {})
+      }
+      const found = locate(state, body)
+      const counts = { wifi: list(body.wifiAccessPoints).length, cells: list(body.cellTowers).length }
+      if (!found) {
+        state.queries.push({ ...counts, status: 404 })
+        return sendJson(res, 404, problem(404, "geolocation", "notFound", "Not found"))
+      }
+      state.queries.push({ ...counts, status: 200, ...(found.fallback ? { fallback: found.fallback } : {}) })
+      return sendJson(res, 200, { location: { lat: found.location.lat, lng: found.location.lng }, accuracy: found.location.radius, ...(found.fallback ? { fallback: found.fallback } : {}) })
+    }
+  })
+}
