@@ -1049,6 +1049,46 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       forms:[...document.forms].every(form => form.action === location.href && form.method === "post")
     }))
     expect(screen).toEqual({overflow:false,unlabeled:0,forms:true})
+    if (id === "chase") {
+      const menu = 'nav[aria-label="Customer service"] > ul.jjaBcm[role=menubar][aria-label=Shortcuts]'
+      const items = menu + ' > li[role=none] [role=menuitem]'
+      for (const width of [320,390,768,970,1152,1440]) {
+        await page.setViewport({width,height:844})
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect(await page.$$eval(items,nodes => nodes.map(el => {
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return el.contains(document.elementFromPoint(x + width/2,y + height/2))
+        }))).toEqual([true,true,true,true])
+      }
+      const skip = await page.$('::-p-aria([role="link"][name="Skip to main content"])')
+      expect(await skip!.evaluate(el => el.matches(".foundation_theme > .cKJAcg:nth-child(7) > a.emqwLN:first-child"))).toBe(true)
+      expect(await page.$$eval(".billdesk a[accesskey]",links => links.map(link => [link.getAttribute("accesskey"),link.getAttribute("href")]))).toEqual([
+        ["1","#bill-main"],["2","#bill-balance"],["3","#payment-activity"],["4","#payee-search-input-box"]
+      ])
+      await skip!.press("Enter")
+      const focused = () => page.evaluate(() => document.activeElement?.id)
+      expect(await focused()).toBe("bill-main")
+      const shortcut = (name:string) => page.$(menu + ` ::-p-aria([role="menuitem"][name="${name}"])`)
+      const balance = await shortcut("Balance")
+      await balance!.click()
+      expect(await focused()).toBe("bill-balance")
+      const help = await shortcut("Keyboard help")
+      await help!.press("Enter")
+      expect(await page.$('#bill-keys[role=region]:popover-open button:focus')).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$("#bill-keys:popover-open")).toBeNull()
+      expect(await help!.evaluate(el => document.activeElement === el)).toBe(true)
+      const activity = await shortcut("Activity")
+      await page.keyboard.press("Tab")
+      expect(await activity!.evaluate(el => document.activeElement === el)).toBe(true)
+      await page.keyboard.press("Enter")
+      expect(await focused()).toBe("payment-activity")
+      const find = await shortcut("Search")
+      expect(await find!.evaluate(el => el.matches('li[role=none]:nth-child(4) > a.fASFND[type=link]'))).toBe(true)
+      await find!.click()
+      expect(await focused()).toBe("payee-search-input-box")
+      expect(await state()).toEqual(active)
+    }
     await page.setViewport({width:1280,height:850})
     const supports = (a: string) => active.actions.includes(a)
     const search = async (q: string) => {
