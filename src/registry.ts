@@ -49,6 +49,9 @@ const fixtures: Record<string,string[]> = {
   github:["POST /__control/seed"],
   anthropic:["POST /v1/messages","GET /v1/models","x-api-key: sim-anthropic-api-key","anthropic-version: 2023-06-01"],
   discord:["GET /api/v10/gateway/bot","POST /api/v10/channels/{id}/messages","POST /__control/message","POST /__control/interaction"],
+  signal:["Synthetic contacts only","GET /contacts","GET /search?q=river","GET /messages?thread=river",
+    'POST /read {"messageId":"m1"}','POST /send {"to":"river","text":"See you there","replyTo":"m1"}',
+    "POST /attachments","GET /attachments/{id}","POST /__control/message","GET /events streams message and read events","Last-Event-ID or ?after=0 for replay"],
   telegram:["POST /bot{token}/sendMessage","POST /bot{token}/getUpdates","POST /__control/message","POST /__control/callback_query"],
   reddit:["POST /api/v1/access_token","GET /r/{sub}/new.json","POST /api/submit","POST /__control/message"],
   slack:["Authorization: Bearer demo-only","GET /api/users.conversations","GET /api/conversations.history?channel=C01GENERAL"]

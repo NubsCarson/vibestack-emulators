@@ -52,6 +52,55 @@ async function instrument(page: Page, origin: string) {
   return problems
 }
 
+// spec/index.md, "Story: Exchange messages"
+test("a browser reads a synthetic Signal thread, replays its receipt and receives a live reply", {timeout:60000}, async () => {
+  const { startProvider } = await import("../emulators/providers.ts")
+  const signal = await startProvider("signal")
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,signal.origin)
+    await page.goto(signal.origin+"/status")
+    const result = await page.evaluate(async () => {
+      const call = async (path: string, body?:object, expected = 200) => {
+        const response = await fetch(path,{method:body ? "POST" : "GET",redirect:"error",
+          headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+        if (response.status !== expected) throw new Error(path+" returned "+String(response.status))
+        return response.json()
+      }
+      const [contact] = (await call("/search?q=river")).contacts
+      const [message] = (await call("/messages?thread="+String(contact.id))).messages
+      await call("/read",{messageId:message.id})
+      const stream = new EventSource("/events?after=0")
+      const next = (kind: string) => new Promise<MessageEvent<string>>((resolve,reject) => {
+        stream.addEventListener(kind, event => resolve(event as MessageEvent<string>),{once:true})
+        stream.onerror = () => reject(new Error("Interrupted Signal stream"))
+      })
+      try {
+        const replay = await next("read")
+        const delivery = next("message")
+        const draft = {to:contact.id,text:"See you there",replyTo:message.id,clientMessageId:"browser"}
+        const post = await call("/send",draft,201)
+        const reply = await delivery
+        const retry = await call("/send",draft)
+        await call("/send",{...draft,to:"garden"},400)
+        const stored = await call("/messages/"+String(post.id))
+        const closed = new Promise<void>(resolve => { stream.onerror = () => { stream.close(); resolve() } })
+        await call("/__control/reset",{})
+        await closed
+        return {read:JSON.parse(replay.data).read,ids:[replay.lastEventId,reply.lastEventId],
+          delivered:JSON.parse(reply.data).id === post.id,once:retry.id === post.id,
+          text:stored.text,replyTo:stored.replyTo,cursor:(await call("/status")).cursor}
+      } finally { stream.close() }
+    })
+    expect(result).toEqual({read:true,ids:["1","2"],delivered:true,once:true,text:"See you there",replyTo:"m1",cursor:0})
+    expect(problems).toEqual([])
+  } finally {
+    await context.close()
+    await signal.stop()
+  }
+})
+
 test.for(scenarios)("exercise every advertised control on %s", {timeout:240000}, async ([id,term],{task:journey}) => {
   const context = await browser.createBrowserContext()
   try {
