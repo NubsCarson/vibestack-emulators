@@ -111,6 +111,7 @@
   & [data-nb-toc] + div { margin-top:32px; padding-top:24px; border-top:1px solid var(--line); }
   & nav[aria-label="Page links"] { display:grid; gap:12px; font-size:13px; color:var(--muted); }
   & nav[aria-label="Page links"] a, & [id^="feedback-form"] :is(div,button) { display:flex; align-items:center; gap:8px; }
+  & astro-island { display:contents; }
   & [id^="feedback-form"] { margin-bottom:20px; }
   & [id^="feedback-form"] p { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.1em; font-weight:600; margin-bottom:12px; }
   & [id^="feedback-form"] button { border:1px solid var(--line); border-radius:8px; padding:5px 12px; font-size:13px; height:32px; gap:6px; font-weight:500; }

@@ -100,15 +100,18 @@ body:has(> .cf-reference) { background:#141414; }
 .cf-reference a:hover { color:var(--accent); }
 .cf-reference > header { border-bottom:1px solid var(--line); background:#101010; }
 .cf-reference > header > div { display:flex; gap:16px; align-items:center; min-height:56px; padding:8px 24px; }
-.cf-reference .cf-logo { display:flex; align-items:center; gap:8px; width:247px; line-height:20px; }
-.cf-reference .cf-logo strong { font-size:14px; text-transform:uppercase; font-weight:850; letter-spacing:2.5px; }
-.cf-reference .cf-logo span { padding:0 5px; font-size:10px; line-height:16px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:var(--muted); border:1px solid #454240; border-radius:5px; }
-.cf-reference nav[aria-label="Sections"] { border-left:1px solid var(--line); padding-left:24px; gap:24px; color:var(--muted); }
+.cf-reference > header > div > div,.cf-reference .cf-doc-layout > div,.cf-reference .cf-doc-layout > div > div { display:contents; }
+.cf-reference a[aria-label="Cloudflare Docs"] { display:flex; align-items:center; gap:8px; width:247px; line-height:20px; height:20px; }
+.cf-reference a[aria-label="Cloudflare Docs"] img { height:20px; width:auto; }
+.cf-reference a[aria-label="Cloudflare Docs"] svg { height:11px; width:auto; }
+.cf-reference a[aria-label="Cloudflare Docs"] span { padding:0 5px; font-size:10px; line-height:16px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:var(--muted); border:1px solid #454240; border-radius:5px; }
+.cf-reference nav[aria-label="Sections"] { border-left:1px solid var(--line); width:272.72px; height:24px; padding-left:12px; gap:10px; white-space:nowrap; flex-wrap:nowrap; color:var(--muted); font:500 13px/1.5 "CF Inter",sans-serif; }
 .cf-reference nav button { background:transparent; font-weight:500; padding:0; color:var(--ink); }
 .cf-reference nav[aria-label="Account"] { gap:4px; flex-wrap:nowrap; }
 .cf-reference nav[aria-label="Account"] .icon-btn { color:var(--ink); }
 .cf-reference cfdocs-search { display:flex; align-items:center; gap:12px; min-width:0; margin-left:auto; }
 .cf-reference .zone-search { display:flex; align-items:center; width:fit-content; max-width:100%; border:1px solid #514d49; border-radius:8px; min-width:0; background:#101010; font-size:14px; }
+.cf-reference .zone-search > #nav-action-buttons { display:contents; }
 .cf-reference .zone-search input { min-width:0; }
 .cf-reference .zone-search .search-button { flex:none; }
 .cf-reference cfdocs-search > .search-button { display:flex; flex:none; gap:4px; font-size:12px; white-space:nowrap; align-items:center; justify-content:space-between; width:152.47px; height:36px; padding:0 6px 0 31px; color:var(--muted); background:#1b1a1a; border:1px solid #454240; border-radius:8px; font-weight:400; }
@@ -134,7 +137,7 @@ body:has(> .cf-reference) { background:#141414; }
 .cf-reference .search button { background:#272727; padding:3px 9px; border-radius:5px; font-size:12px; margin:0 4px; }
 .cf-reference .cf-doc-layout { display:grid; grid-template-columns:300px minmax(0,1fr) 288px; min-height:calc(100dvh - 104px); }
 .cf-reference aside { flex:none; font-size:14px; min-width:0; background:#141414; color:var(--ink); border:0; border-radius:0; }
-.cf-reference #desktop-sidebar { padding:16px; border-right:1px solid var(--line); }
+.cf-reference #desktop-sidebar { grid-area:1 / 1; order:-1; padding:16px; border-right:1px solid var(--line); }
 .cf-reference #desktop-sidebar nav { display:block; }
 .cf-reference #desktop-sidebar .bg-background a { display:block; margin:0 12px 18px; font-weight:600; }
 .cf-reference #desktop-sidebar input { width:100%; line-height:20px; margin-bottom:18px; }
@@ -145,7 +148,7 @@ body:has(> .cf-reference) { background:#141414; }
 .cf-reference main { max-width:none; margin:0; padding:0; min-width:0; }
 .cf-reference main > .mx-auto { width:min(100%,696px); margin:0 auto; padding:24px; }
 .cf-reference nav[aria-label="Breadcrumb"] { color:var(--muted); gap:6px; font-weight:500; font-size:12px; line-height:16px; padding-bottom:8px; }
-.cf-reference h1 { width:fit-content; margin:24px 0 12px; font-size:35px; letter-spacing:-.03em; font-weight:600; line-height:1.25; }
+.cf-reference h1 { width:fit-content; margin:24px 0 12px; font:600 35px/1.25 "CF Inter",sans-serif; letter-spacing:-.025em; }
 .cf-reference nav[aria-label="Page actions"] { gap:0; color:var(--muted); padding:4px 8px; margin:0 0 12px -8px; font-size:13px; }
 .cf-reference nav[aria-label="Page actions"] a + a { margin-left:12px; padding-left:12px; border-left:1px solid #4b4643; }
 .cf-reference .docs-content { padding:0; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent; color:inherit; font-size:16px; line-height:1.75; }
@@ -179,10 +182,11 @@ body:has(> .cf-reference) { background:#141414; }
 @media (min-width:1201px) {
   .mediawiki .vector-toc-landmark { margin-inline:-16px -28px; padding-inline:16px; }
   .mediawiki .vector-appearance-landmark { margin-inline:-32px 0; padding-inline:16px; }
-  .cf-reference #desktop-sidebar { max-height:calc(100dvh - 56px); overflow-y:auto; }
+  .cf-reference #desktop-sidebar { height:calc(100dvh - 56px); overflow-y:auto; }
 }
 @media (max-width:1200px) {
-  .cf-reference .cf-logo { width:auto; }
+  .cf-reference a[aria-label="Cloudflare Docs"] { width:auto; }
+  .cf-reference nav[aria-label="Sections"] { display:none; }
   .cf-reference .cf-doc-layout { grid-template-columns:260px minmax(0,1fr); }
   .cf-reference .cf-toc { display:none; }
   .mediawiki :is(.vector-header,.mw-page-container-inner) { padding-inline:24px; gap:22px; }
@@ -191,7 +195,6 @@ body:has(> .cf-reference) { background:#141414; }
   .mediawiki :is(.vector-column-start,.vector-column-end) { padding-left:0; }
 }
 @media (max-width:980px) {
-  .cf-reference nav[aria-label="Sections"] { display:none; }
   .cf-reference .cf-doc-layout { grid-template-columns:220px minmax(0,1fr); }
   .mediawiki .mw-page-container-inner { grid-template-columns:minmax(0,1fr); padding-top:18px; }
   .mediawiki :is(.vector-column-start,.vector-column-end) { padding:0; }
@@ -214,13 +217,13 @@ body:has(> .cf-reference) { background:#141414; }
   .mediawiki .mw-page-container-inner { gap:12px; }
   .mediawiki .vector-menu-content-list { gap:8px; font-size:13px; }
   .cf-reference > header > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; padding:12px 16px; }
-  .cf-reference .cf-logo { width:auto; font-size:12px; gap:6px; }
-  .cf-reference .cf-logo strong { font-size:11px; letter-spacing:1px; }
-  .cf-reference .cf-logo svg { width:32px; }
-  .cf-reference .cf-logo span { display:none; }
-  .cf-reference cfdocs-search { flex-direction:column; gap:8px; grid-row:2; grid-column:1/-1; width:100%; }
+  .cf-reference a[aria-label="Cloudflare Docs"] { gap:6px; }
+  .cf-reference a[aria-label="Cloudflare Docs"] img { width:32px; height:auto; }
+  .cf-reference a[aria-label="Cloudflare Docs"] svg { height:9px; }
+  .cf-reference a[aria-label="Cloudflare Docs"] span { display:none; }
+  .cf-reference cfdocs-search { grid-row:2; grid-column:1/-1; width:100%; }
   .cf-reference cfdocs-search > .search-button { width:100%; }
-  .cf-reference .zone-search { width:100%; }
+  .cf-reference .zone-search { grid-row:3; grid-column:1/-1; width:100%; }
   .cf-reference .zone-search .search { flex:1; }
   .cf-reference .zone-search input { flex:1; }
   .cf-reference .cf-doc-layout { display:flex; flex-direction:column; }

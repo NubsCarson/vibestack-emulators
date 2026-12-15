@@ -4,6 +4,9 @@ import { esc } from "./ui.ts"
 const folder = new URL("../emulators/cloudflare/",import.meta.url)
 const read = (file: string) => readFileSync(new URL(file,folder),"utf8")
 const shell = read("dns.html")
+const brand = shell.match(/<a aria-label="Cloudflare Docs"[^>]*>[\s\S]*?<\/a>/)?.[0]
+if (!brand) throw new Error("Missing documentation home link")
+export const docsBrand = brand.replace('href="/?run=__RUN__"','href="/sites/cloudflare/dns/?run=__RUN__"')
 const topics = JSON.parse(read("topics.json")) as Record<string,[path:string,title:string,description:string]>
 const text = read("overview.txt").trim()
 const assets = new Map(["logo.svg","inter.woff2","mono.woff2"].map(name => [

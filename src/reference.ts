@@ -1,3 +1,4 @@
+import { docsBrand } from "./cloudflare.ts"
 import { illustration, languages, lead, solarContents, solarSections, summaries, viewer } from "./solar.ts"
 import type { Item } from "./catalog.ts"
 import { glyph, icon, iconize, tip } from "./ui.ts"
@@ -187,16 +188,16 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
       <thead><tr><th>Website</th><th>Status</th><th>www</th></tr></thead>
       <tbody>${zones.map(zone => `<tr><td>${button("selectItem",zone.title,zone.id)}</td><td><span class="zone-state">${esc(zone.author)}</span></td><td><code>${esc(zone.body.split(" · ").at(-1) ?? "")}</code></td></tr>`).join("")}</tbody>
     </table></div>` : `<p class="empty">${icon("search")}No matches</p>`}`
-  return `<div class="cf-reference">
+  return `<div class="cf-reference flex min-h-screen flex-col">
     <a class="skip-dns" href="#main-content">Skip to content</a>
     <header class="border-border sticky top-0 z-30 border-b">
       <div class="relative mx-auto flex h-14 items-center justify-between px-4 lg:px-6">
-        <a class="cf-logo" href="/sites/cloudflare/dns/?run=${run}" aria-label="Cloudflare Docs">
-          <svg viewBox="0 0 44 20" width="44" height="20" role="img" aria-label="Cloudflare"><path fill="#ff600e" d="M0 20a7 7 0 0 1 6-7 6 6 0 0 1 8-6 11 11 0 0 1 21 6l-3 3H12l18 1-1 3Z"/><path fill="#ff991d" d="M32 20l2-4 3-6a10 10 0 0 1 7 10Z"/></svg>
-          <strong>Cloudflare</strong><span>Docs</span>
-        </a>
-        <nav aria-label="Sections"><a href="#dns-records">${row ? "DNS records" : "Websites"}</a><a href="#reference">Reference</a></nav>
-        <cfdocs-search id="search">
+        <div class="flex items-center gap-3">${docsBrand.replace("__RUN__",run)}
+          <nav class="border-border ml-4 hidden h-6 items-center gap-1 border-l pl-4 md:flex" aria-label="Sections">
+            <a href="#dns-records">${row ? "DNS records" : "Websites"}</a><a href="#reference">Reference</a><a href="/sites/cloudflare/dns/?run=${run}">Documentation</a>
+          </nav>
+        </div>
+        <div class="flex items-center gap-2"><cfdocs-search id="search">
           <button type="button" class="search-button" aria-label="Search" aria-haspopup="dialog" aria-controls="docs-search" aria-keyshortcuts="Control+K Meta+K">
             <span class="search-placeholder">Search docs</span><kbd>Ctrl K</kbd>
           </button>
@@ -205,24 +206,19 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
             <input type="search" aria-label="Search documentation" placeholder="Search DNS documentation" maxlength="120" autocomplete="off">
             <p role="status" aria-live="polite"></p><ul>${links}</ul>
           </dialog>
-          <div class="zone-search" role="group" aria-label="Website search">${search}</div>
         </cfdocs-search>
-        <nav aria-label="Account">${session}</nav>
+        <div class="zone-search" role="group" aria-label="Website search"><div id="nav-action-buttons">${search}</div></div>
+        <nav aria-label="Account">${session}</nav></div>
       </div>
     </header>
-    <div class="cf-doc-layout">
-      <aside class="border-border relative sticky top-14" id="desktop-sidebar"><div class="flex-1">
-        <nav class="flex-1 pb-12 max-lg:pb-8" aria-label="DNS">
-          <div class="bg-background"><a href="#_top"><span>DNS</span></a></div>
-          <input type="search" aria-label="Filter navigation" placeholder="Filter sidebar">
-          <ul>${links}</ul><p role="status" hidden>No sections found</p>
-        </nav>
-      </div></aside>
-      <main class="min-w-0 flex-1" id="main-content"><div class="mx-auto px-4 pt-6 pb-12 lg:px-6">
+    <div class="mx-auto flex w-full flex-1 flex-col">
+    <div class="cf-doc-layout flex flex-1 lg:grid lg:grid-cols-[var(--nb-sidebar-width)_minmax(0,1fr)]">
+      <div class="flex min-w-0 flex-1 flex-col lg:col-start-2 lg:row-start-1"><div class="flex min-w-0 flex-1">
+      <main class="min-w-0 flex-1" id="main-content"><div class="mx-auto px-4 pt-6 pb-12 lg:px-6 max-w-(--nb-content-max)">
         <nav class="min-w-0 text-xs font-medium pb-2" aria-label="Breadcrumb">${home}<span>/</span><a href="#_top">DNS</a></nav>
         <div id="_top">${flash}
           <div class="mt-6 flex flex-wrap items-center gap-3"><h1 class="text-foreground mb-0 leading-tight">${title}</h1>${readOnly ? glyph("eye","Read-only") : ""}</div>
-          <nav class="not-prose" aria-label="Page actions">
+          <nav class="not-prose -ml-2 flex flex-wrap items-center gap-y-1 text-[0.8125rem] mt-3" aria-label="Page actions">
             <a href="#dns-records">${row ? "Manage DNS" : "View websites"}</a><a href="#reference">API</a>
           </nav>
           <article class="docs-content max-w-none"><section id="dns-records">${body}</section>
@@ -233,8 +229,18 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
           </article>
         </div>
       </div></main>
-      <aside class="sticky top-14 cf-toc"><div class="toc-container"><h2 id="nb-on-this-page">On this page</h2>
-        <nav aria-labelledby="nb-on-this-page"><ul>${links}</ul></nav></div></aside>
-    </div>
+      <aside class="sticky top-14 cf-toc"><div class="pt-6 pr-6 pb-8 pl-8"><div class="toc-container">
+        <h2 class="text-foreground mb-2 text-sm font-semibold" id="nb-on-this-page">On this page</h2>
+        <nav aria-labelledby="nb-on-this-page"><ul>${links}</ul></nav></div></div></aside>
+      </div></div>
+      <aside class="border-border relative sticky top-14 hidden lg:col-start-1 lg:row-start-1 max-h-[calc(100vh-3.5rem)] w-(--nb-sidebar-width) shrink-0 flex-col overflow-y-auto border-r lg:flex" id="desktop-sidebar">
+        <div class="flex-1"><nav class="flex-1 pb-12 max-lg:pb-8" aria-label="DNS">
+          <div class="bg-background z-10 px-4 pb-3 lg:sticky lg:top-0"><a href="#_top"><span>DNS</span></a>
+            <div class="relative mb-0"><input type="search" aria-label="Filter navigation" placeholder="Filter sidebar" autocomplete="off"></div>
+          </div>
+          <ul>${links}</ul><p role="status" hidden>No sections found</p>
+        </nav></div>
+      </aside>
+    </div></div>
   </div>`
 }

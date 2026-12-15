@@ -670,6 +670,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (id === "cloudflare") {
       const original = await state()
       const trigger = 'cfdocs-search#search > button.search-button[type=button][aria-label=Search]'
+      const reference = "body > div.cf-reference > header > div"
+      expect(await page.$(reference + " > div > " + trigger)).toBeTruthy()
+      expect(await page.$eval(reference + ' > div > a[aria-label="Cloudflare Docs"] > img',img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      expect(await page.$(reference + ' > div > nav[aria-label="Sections"]')).toBeTruthy()
       const dialog = 'dialog#docs-search[open]'
       const field = dialog + ' input[aria-label="Search documentation"]'
       expect(await page.$eval(trigger,el => el.closest("form"))).toBeNull()
@@ -745,6 +749,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Escape")
       await page.click("[data-nb-theme-toggle]")
       expect(await page.$(".dns-guide[data-theme=light]")).not.toBeNull()
+      expect(await page.$("aside astro-island > #feedback-form-toc")).toBeTruthy()
       await page.click('#feedback-form-toc ::-p-aria([name="Yes"][role=button])')
       expect(await page.$eval("#feedback-form-toc p",node => node.textContent)).toBe("Feedback noted locally")
       await page.click('aside a[href="#features"]')
@@ -1678,7 +1683,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$$eval("#history li",nodes => nodes.map(el => el.textContent))).toEqual([row.body,"An edited planetary system."])
     }
     if (id === "cloudflare") {
-      expect(await page.$("cfdocs-search#search .search-button[data-focus=search]")).toBeTruthy()
+      expect(await page.$('header > div > div > cfdocs-search#search + .zone-search > #nav-action-buttons > .search-button[data-focus=search][aria-label="Search Cloudflare"]')).toBeTruthy()
+      expect(await page.$('div.cf-doc-layout > aside#desktop-sidebar > div > nav > div.bg-background > div > input[aria-label="Filter navigation"]')).toBeTruthy()
+      expect(await page.$('div.cf-doc-layout > div > div > main#main-content')).toBeTruthy()
       expect(await page.$eval("#desktop-sidebar",el => getComputedStyle(el).backgroundColor)).toBe("rgb(20, 20, 20)")
       expect(await page.$eval("#main-content #_top h1",el => el.textContent)).toBe(row.title)
       expect(await page.$eval("article.docs-content #dns-records tbody td:nth-child(2)",el => el.textContent)).toBe("www")
