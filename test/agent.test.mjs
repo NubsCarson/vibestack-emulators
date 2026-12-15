@@ -86,6 +86,8 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=read-only");
       expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=approve-local");
       expect(guide).toContain("Restricted sites stay read-only.");
+      expect(guide).toContain("pnpm reference:pages --mobile");
+      expect(guide).toContain("results[].links.item");
       const catalog = await websiteAgentCommand({ baseUrl:server.origin, run:"training" });
       const tasks = [...catalog.data.tasks, ...catalog.data.readOnly];
       expect(tasks).toHaveLength(17);
