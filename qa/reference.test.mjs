@@ -76,6 +76,9 @@ test("the 17 primary pages only compare controls recorded at their own entry and
     expect(planned.map(c => c.selector)).toEqual(recorded.map(c => c.selector))
   }
   expect(primary.flatMap(p => p.selectors).length).toBeGreaterThanOrEqual(56)
+  const assembly = examples.find(p => p.id === "tr-furniture")
+  expect(assembly.url).toBe("https://www.taskrabbit.com/services/furniture-assembly")
+  expect(assembly.selectors.filter(row => row.attrs?.["aria-label"]?.startsWith("Book Now "))).toHaveLength(10)
   const watch = examples.find(p => p.id === "yt-watch")
   expect(new Set(watch.selectors.map(c => c.capture))).toEqual(new Set(["yt-watch","yt-idle"]))
   expect(primary.find(p => p.id === "youtube").selectors.every(c => c.capture === "home-youtube")).toBe(true)

@@ -262,6 +262,60 @@ if (taskDirectory) {
   info.querySelector("button").addEventListener("click",()=>info.close())
 }
 
+const services = document.getElementById("_R_hilmH1_-panel-all-services")
+if (services) {
+  const tabs = [...document.querySelectorAll('[role=tab][aria-controls="_R_hilmH1_-panel-all-services"]')]
+  const mobile = matchMedia("(width < 900px)")
+  const more = document.getElementById("tr-expand")
+  const items = [...services.querySelectorAll("ul > li")]
+  const render = () => {
+    const compact = mobile.matches
+    const filter = services.getAttribute("aria-labelledby") === "tr-assembly-only"
+    const expanded = more.getAttribute("aria-expanded") === "true"
+    const matches = items.filter(item=>!filter || !item.hasAttribute("data-disassembly"))
+    for (const item of items) {
+      const index = matches.indexOf(item)
+      item.hidden = index < 0 || compact && !expanded && index >= 4
+    }
+    more.hidden = !compact || matches.length <= 4
+    more.querySelector("span").textContent = expanded ? "Show fewer services" : "Show " + (matches.length - 4) + " more services"
+  }
+  more.addEventListener("click",()=>{
+    more.setAttribute("aria-expanded",String(more.getAttribute("aria-expanded") !== "true"))
+    render()
+  })
+  mobile.addEventListener("change",render)
+  render()
+  const activate = selected => {
+    for (const tab of tabs) {
+      tab.tabIndex = tab === selected ? 0 : -1
+      tab.classList.toggle("trsb-active",tab === selected)
+      tab.setAttribute("aria-selected",String(tab === selected))
+    }
+    services.setAttribute("aria-labelledby",selected.id)
+    render()
+    selected.focus({preventScroll:true})
+  }
+  for (const [index,tab] of tabs.entries()) {
+    tab.addEventListener("click",()=>activate(tab))
+    tab.addEventListener("keydown",event=>{
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      const next = {Home:0,End:tabs.length-1,ArrowRight:index+1,ArrowLeft:index-1}[event.key]
+      if (typeof next !== "number") return
+      event.preventDefault()
+      activate(tabs[(next + tabs.length) % tabs.length])
+    })
+  }
+  for (const link of services.querySelectorAll("[data-description]")) link.addEventListener("click",event=>{
+    event.preventDefault()
+    const extra = document.getElementById(link.getAttribute("aria-controls"))
+    extra.hidden = !extra.hidden
+    link.textContent = extra.hidden ? "See more" : "See less"
+    link.setAttribute("aria-expanded",String(!extra.hidden))
+    link.setAttribute("aria-label",link.textContent + " " + link.dataset.description)
+  })
+}
+
 const shopMenu = document.querySelector('[aria-controls="ic-navigation"]')
 const shopNav = document.getElementById("ic-navigation")
 if (shopMenu && shopNav) {

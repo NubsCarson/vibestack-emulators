@@ -461,5 +461,95 @@
     "publicLabel": "Beats Studio Pro - Wireless Bluetooth Noise Cancelling Headphones, Navy",
     "size": 197,
     "sha256": "8528daeb5e109bd69479c4eaccec38d6246f629eede4595ca1048e9779b26c4e"
+  },
+  {
+    "file": "assembly-0.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/54OBcN05BPxLvuGanz0h4S/fba5adeb8b7845d1223908e51a711935/bed-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "77dedc1d61d94044e3d79c84c23c4276eab3e2acac584ec6f83848188512cf7a",
+    "service": "Bed Assembly"
+  },
+  {
+    "file": "assembly-1.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/69rnwjiLXiHMBWi7PYVzqK/ac1f3a5d3733a95edd4817e1bc0f810b/bookshelf-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "ba3c64b87c01b226779b6796703d2e51037b58d2958520fad3c36c20c8ef3c15",
+    "service": "Bookshelf Assembly"
+  },
+  {
+    "file": "assembly-2.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/2qaDSEOke6HBDPCACZJQ0v/c77abcf0d349fd3db169768718fcb9b3/chair-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "3a76b3c9880bf49d3e977cd6c1a842b5db5aa9d1b790ec38b642ce95761604f4",
+    "service": "Chair Assembly"
+  },
+  {
+    "file": "assembly-3.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/6mVGgXRA76ConDqmSMqYB6/e9a12a6cf0de259ce6b3c4dca25bdbf7/couch-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "18da62154e5479243636031d4c025842533571cf535f36fba314f6904e986b9b",
+    "service": "Couch Assembly"
+  },
+  {
+    "file": "assembly-4.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/33dkroFgHt44b1Je83Y80q/de12eb71554826f02182537d130317fb/desk-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "dfe9edb0741eee903e8285d2aba5a4762a2649609388c46ee5fa21de13a15f33",
+    "service": "Desk Assembly"
+  },
+  {
+    "file": "assembly-5.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/1v8H3KPgxojwWcgnC8KnYz/2bd0a64445c9a6d4b879da6c7adc4461/dresser-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "ed446cafcaf9469320fb509ed3a570134eee20309454cd318c7b5aa658a127aa",
+    "service": "Dresser Assembly"
+  },
+  {
+    "file": "assembly-6.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/4uG3iT6sOkJrEeIwc87mYu/937c821761b1faf3652f1460c1bf334b/Furniture_Disassembly.jpeg?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "0fe73f014c074494cdce3cde1551bacce521a5e4dc9de59958c3d74b18182c6c",
+    "service": "Furniture Disassembly"
+  },
+  {
+    "file": "assembly-7.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/2tkv8RVxEVXJ6ZljkiCMZL/a71504381ceaa1f5a7f5a8897fa715f5/wardrobe-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "efa538f40c2cb63d8890bcb89369ca47d3f7410ffb7039ffe277d5920ac64ac0",
+    "service": "Wardrobe Assembly"
+  },
+  {
+    "file": "assembly-8.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/0dv2JZDb07TKLBFjGvFy1/38c2c613c19a458d01ba3c779ad44195/table-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "6b553e6daa59985f462abe6c0f684f9ad5e19ebd29ad3d587f66b4c48cb3ba71",
+    "service": "Table Assembly"
+  },
+  {
+    "file": "assembly-9.webp",
+    "date": "2026-12-15",
+    "source": "https://www.taskrabbit.com/services/furniture-assembly",
+    "url": "https://images.ctfassets.net/vwt5n1ljn95x/3tTdPVSEcGxrptDexoGU8p/b51018a7b2921506908e99206b6bcbfd/patio-furniture-assembly.png?w=384&q=75&fm=webp",
+    "selector": "img.mui-1uboaha",
+    "sha256": "f3a819f6eea76a497ff8e4c15b2b52f75c3f507b20fcb2cb82b005ee8a68a3ea",
+    "service": "Patio Furniture Assembly"
   }
 ]

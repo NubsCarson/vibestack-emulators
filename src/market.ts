@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
-import { taskFamilies, taskProjects, type Item } from "./catalog.ts"
+import { assemblyTasks, taskFamilies, taskProjects, type Item } from "./catalog.ts"
 import { graphic } from "./search.ts"
 import { routes, rideToday } from "./workspace.ts"
 import { icon, esc } from "./ui.ts"
@@ -8,12 +8,12 @@ import { grocery, retail, type Store } from "./stores.ts"
 
 type Asset = {file:string,sha256:string,product?:string,size?:number}
 const products = new Map<string,{file:string,size:number}>()
-const types = {svg:"image/svg+xml",jpg:"image/jpeg",png:"image/png"}
+const types = {svg:"image/svg+xml",jpg:"image/jpeg",png:"image/png",webp:"image/webp"}
 const base = new URL("../emulators/market/",import.meta.url)
 const index = readFileSync(new URL("index.json",base))
 const files = new Map([["/art/index.json",{body:index,type:"application/json"}]])
 for (const item of JSON.parse(index.toString()) as Asset[]) {
-  if (!/^[a-z]+-[0-9]+\.(svg|png|jpg)$/.test(item.file)) throw new Error("Invalid market asset.")
+  if (!/^[a-z]+-[0-9]+\.(svg|png|jpg|webp)$/.test(item.file)) throw new Error("Invalid market asset.")
   const body = readFileSync(new URL(item.file,base))
   if (createHash("sha256").update(body).digest("hex") !== item.sha256) throw new Error("Market artwork has changed.")
   const type = item.file.split(".").at(-1) as keyof typeof types
@@ -192,16 +192,48 @@ const storeFilters = [
 
 const deals = ["Costco","Food Bazaar","Target","Brooklyn Fare","ALDI","Lincoln Market","The Food Emporium","Sephora","Dollar Tree"]
 
-export function assemblyServices(nav:string,home:string,workspace:string) {
+// spec/index.md, "Story: Find and select"
+function assemblyDirectory(path:string,run:string) {
+  const cards = assemblyTasks.map(([title,service,description],i) => {
+    const [intro,...rest] = description.split(". ")
+    const id = "tr-details-" + service
+    return `<li class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-6 MuiGrid-grid-xl-3 MuiGrid-grid-xs-12 mui-ptqqgk"${title.endsWith("Disassembly") ? " data-disassembly" : ""}>
+      <div class="MuiBox-root mui-uf6rms">
+        <div class="MuiBox-root mui-1j21oc7"><img class="mui-1uboaha" src="/art/assembly-${i}.webp" alt="" width="242" height="161"></div>
+        <div class="MuiBox-root mui-1ge9mdu">
+          <div class="MuiStack-root mui-1821gv5"><h3 class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">${esc(title)}</h3>
+            <p class="mui-1baout1"><span class="mui-bxlrth">${esc(intro)}. </span><span id="${id}" hidden>${esc(rest.join(". "))} </span><span>
+              <a class="MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7" href="#${id}" tabindex="0" aria-label="See more ${esc(title)}" aria-controls="${id}" aria-expanded="false" data-description="${esc(title)}">See more</a>
+            </span></p>
+          </div>
+          <div class="MuiBox-root mui-t7uv1d"><a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic" aria-label="Book Now ${esc(title)}" tabindex="0" href="${path}book/${service}/details?run=${run}" data-story='spec/index.md, "Story: Find and select"' data-quint="selectItem" data-action="selectItem">Book Now</a></div>
+        </div>
+      </div>
+    </li>`
+  })
+  return `<div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"><div class="MuiGrid-root MuiGrid-direction-xs-row mui-15jsltm">
+    <div class="MuiBox-root mui-148fasc" role="tablist" aria-label="All Furniture Assembly Services">
+      <button type="button" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation trsb-active TRButtonChoice-Root TRButton-Root mui-1xi7p38" id="_R_hilmH1_-tab-all-services" role="tab" aria-controls="_R_hilmH1_-panel-all-services" aria-selected="true" tabindex="0"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">All services</span></button>
+      <button type="button" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1xi7p38" id="tr-assembly-only" role="tab" aria-controls="_R_hilmH1_-panel-all-services" aria-selected="false" tabindex="-1"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">Assembly</span></button>
+    </div>
+  </div></div>
+  <div class="MuiBox-root mui-0" id="_R_hilmH1_-panel-all-services" role="tabpanel" tabindex="0" aria-labelledby="_R_hilmH1_-tab-all-services"><ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-u7q0r7">${cards.join("")}</ul></div>
+  <button type="button" id="tr-expand" hidden aria-controls="_R_hilmH1_-panel-all-services" aria-expanded="false"><span></span>${icon("arrow")}</button>`
+}
+
+export function assemblyServices(nav:string,path:string,run:string,workspace:string) {
+  const home = path + "search?q=&run=" + run
   const brand = siteLogo("tr",files.get("/art/taskrabbit-0.svg")!.body.toString())
   const binding = `data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search"`
   const services = `href="${esc(home)}#tr-services" ${binding}`
   const header = serviceHeader(brand,nav).replaceAll('href="#tr-services"',services)
+    .replace('class="header__navigation-link"','class="header__navigation-link header__navigation-active"')
   return `<div id="__next"><div class="mui-14r34si task-market tr-assembly">${header}
     <main>
       <section class="tr-assembly-hero MuiBox-root mui-1p20ayf" data-testid="hero" aria-labelledby="assembly-title" data-story='spec/index.md, "Story: Find and select"'>
         <div class="MuiStack-root mui-12ah5ds"><div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-psbvhc"><div class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-md-8 MuiGrid-grid-xs-12 mui-1y8z7bz"><div class="MuiStack-root mui-1ufor5v">
-          <h1 class="MuiTypography-root MuiTypography-h1Trailblazer TRTypography-Root mui-1en9s86" id="assembly-title">Furniture <span>Assembly Services</span></h1>
+          <div class="MuiBox-root mui-15mgaj8"><a href="#_R_hilm_">Browse ${assemblyTasks.length} services</a></div>
+          <h1 class="MuiTypography-root MuiTypography-h1Trailblazer TRTypography-Root mui-1en9s86" id="assembly-title">Furniture Assembly Services</h1>
           <p class="MuiTypography-root MuiTypography-body1 TRTypography-Root mui-8au7m4">Find a Tasker to assemble a desk for your home office, bookcases for the living room or a new bed for your bedroom.</p>
           <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic" href="#results" tabindex="0">Book Now</a>
         </div></div></div></div>
@@ -215,11 +247,12 @@ export function assemblyServices(nav:string,home:string,workspace:string) {
           <li class="MuiBreadcrumbs-li" aria-current="page"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">Furniture Assembly Services</span></li>
         </ol></nav>
       </div></div></div></section>
-      <section class="MuiBox-root mui-0" aria-labelledby="assembly-services">
+      <section class="MuiBox-root mui-0" aria-labelledby="_R_hilm_">
         <div class="MuiStack-root mui-1n6fpjr"><div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"><div class="MuiGrid-root MuiGrid-direction-xs-row mui-15jsltm"><div class="MuiStack-root mui-pxv1c1">
-          <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-arqsxn" id="assembly-services"><span>All Furniture Assembly Services</span></h2>
+          <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-arqsxn" id="_R_hilm_">All Furniture Assembly Services</h2>
           <p class="MuiTypography-root MuiTypography-body1 TRTypography-Root mui-1i0jprb">Select a service to see the Tasker’s rate and choose a time.</p>
         </div></div></div>
+        ${assemblyDirectory(path,run)}
         ${workspace}
         </div>
       </section>

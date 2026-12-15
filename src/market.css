@@ -47,22 +47,47 @@
 .task-market .header__container { display:flex; align-items:center; justify-content:space-between; margin:auto; width:min(1136px,92vw); }
 .task-market .mui-2ct2ru a,.task-market .mui-2ct2ru svg { display:block; width:226px; height:auto; fill:#0d7a5f; }
 .tr-assembly .mui-2ct2ru a svg:only-child { display:block; }
-.tr-assembly-hero { display:flex; flex-direction:column; align-items:center; padding:124px 16px 72px; background:#0b2b17; color:white; text-align:center; }
+.tr-assembly-hero { display:flex; flex-direction:column; align-items:center; padding:72px 16px; background:#0b2b17; color:white; text-align:center; }
 .tr-assembly-hero > div { width:min(704px,100%); }
-.tr-assembly-hero h1 { width:100%; margin:0; color:inherit; font:400 57px/72px "Ivy Presto Headline","IvyPresto Headline",Georgia,serif; letter-spacing:normal; }
-.tr-assembly-hero h1 span { display:block; }
+.tr-assembly-hero h1 { width:100%; margin:0; color:inherit; font:400 57px/1.26 "Ivy Presto Headline","IvyPresto Headline",Georgia,serif; letter-spacing:normal; }
+.tr-assembly-hero h1 { text-wrap:balance; }
+.tr-assembly-hero .mui-15mgaj8 { display:flex; height:52px; justify-content:center; align-items:flex-start; }
+.tr-assembly-hero .mui-15mgaj8 a { font-size:14px; color:inherit; text-underline-offset:3px; }
+#tr-expand:not([hidden]) { display:flex; gap:8px; width:100%; align-items:center; justify-content:center; margin-top:24px; padding:0; background:none; color:#0d7a5f; border:none; line-height:19px; font-weight:600; }
+#tr-expand .icon { width:16px; height:16px; margin:0; transform:rotate(90deg); }
+#tr-expand[aria-expanded=true] .icon { transform:rotate(-90deg); }
 .tr-assembly-hero p { max-width:704px; margin:32px auto; font:400 18px/1.35 "CF Inter",Inter,Helvetica,sans-serif; color:inherit; text-wrap:balance; }
-.tr-assembly-hero a { margin-inline:auto; display:flex; align-items:center; justify-content:center; width:128px; height:43px; border-radius:1000px; background:#0d7a5f; color:white; font-size:16px; font-weight:600; line-height:normal; text-decoration:none; }
-.tr-assembly-hero a:hover { background:#063f31; }
+.tr-assembly-hero .TRButtonPrimary-Root { margin-inline:auto; display:flex; align-items:center; justify-content:center; width:127.296875px; height:43px; border-radius:1000px; background:#0d7a5f; color:white; font-size:16px; font-weight:600; line-height:normal; text-decoration:none; }
+.tr-assembly-hero .TRButtonPrimary-Root:hover { background:#063f31; }
 .task-market .tr-assembly-hero a:focus-visible { outline-color:white; }
-.tr-assembly main > :is(.tr-breadcrumbs,section[aria-labelledby="assembly-services"]) { width:min(1072px,100% - 32px); margin-inline:auto; }
+.tr-assembly main > :is(.tr-breadcrumbs,section[aria-labelledby="_R_hilm_"]) { width:min(1072px,100% - 32px); margin-inline:auto; }
 .tr-assembly .tr-breadcrumbs nav { display:block; border:0; margin-block:40px 72px; padding:0; font-size:16px; font-weight:600; line-height:1.6; color:#1a1e1d; }
 .tr-assembly .tr-breadcrumbs ol { display:flex; flex-wrap:wrap; list-style:none; padding:0; margin:0; }
 .tr-assembly .MuiBreadcrumbs-separator { margin-inline:8px; }
 .tr-assembly .tr-breadcrumbs a { color:inherit; text-underline-offset:3px; }
 .tr-assembly .tr-breadcrumbs a:hover { color:#0d7a5f; }
-.tr-assembly #assembly-services { max-width:704px; margin:0; color:#1a1e1d; font:700 30px/1.4 "CF Inter",Inter,Helvetica,sans-serif; }
-.tr-assembly #assembly-services + p { margin:24px 0 40px; font-size:18px; line-height:1.35; }
+.tr-assembly #_R_hilm_ { max-width:704px; margin:0; color:#1a1e1d; font:700 30px/1.4 "CF Inter",Inter,Helvetica,sans-serif; }
+.tr-assembly #_R_hilm_ + p { margin:24px 0 40px; font-size:18px; line-height:1.35; }
+.tr-assembly [role=tablist] { display:flex; width:max-content; max-width:100%; align-items:center; gap:16px; min-height:47px; flex-wrap:wrap; }
+.tr-assembly [role=tab] { min-width:125.75px; height:43px; padding:0 20px; color:#1a1e1d; background:white; border:1px solid #505753; border-radius:28px; font:600 16px/20px "CF Inter",sans-serif; }
+.tr-assembly [role=tab]:first-child { min-width:140.625px; }
+.tr-assembly [role=tab][aria-selected=true],.tr-assembly [role=tab]:hover { background:#f5f7f6; color:#1a1e1d; box-shadow:inset 0 0 0 1px #1a1e1d; border-color:#1a1e1d; }
+#_R_hilmH1_-panel-all-services { margin-top:40px; }
+#_R_hilmH1_-panel-all-services ul { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:32px; list-style:none; margin:0; padding:0; }
+#_R_hilmH1_-panel-all-services .mui-uf6rms { height:100%; display:flex; flex-direction:column; border:1px solid #d5d8d6; border-radius:12px; overflow:hidden; }
+#_R_hilmH1_-panel-all-services .mui-1uboaha { display:block; width:100%; height:auto; aspect-ratio:3/2; object-fit:cover; }
+#_R_hilmH1_-panel-all-services .mui-1ge9mdu { display:flex; flex-direction:column; flex:1; justify-content:space-between; padding:16px; gap:16px; }
+#_R_hilmH1_-panel-all-services h3 { margin:0; font:600 16px/20px "CF Inter",sans-serif; }
+#_R_hilmH1_-panel-all-services p { margin:10px 0 0; font:400 14px/20px "CF Inter",sans-serif; }
+#_R_hilmH1_-panel-all-services [data-description] { display:inline-flex; min-width:64.96875px; line-height:1.6; color:#0a6e58; font-weight:600; text-underline-offset:2px; white-space:nowrap; }
+#_R_hilmH1_-panel-all-services .TRButtonPrimary-Root { display:inline-flex; align-items:center; justify-content:center; width:127.296875px; height:43px; border-radius:24px; background:#0d7a5f; color:white; text-decoration:none; font-weight:600; }
+#_R_hilmH1_-panel-all-services .TRButtonPrimary-Root:hover { background:#063f31; }
+@media(max-width:969px) {
+  #_R_hilmH1_-panel-all-services ul { grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+}
+@media(max-width:520px) {
+  #_R_hilmH1_-panel-all-services ul { grid-template-columns:minmax(0,1fr); gap:16px; }
+}
 .taskrabbit .tr-assembly .workspace { width:100%; margin:16px 0 40px; }
 .tr-assembly .workspace > section { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); align-items:start; gap:24px; min-width:0; }
 .tr-assembly #results { scroll-margin-top:56px; }
@@ -77,15 +102,24 @@
 .tr-assembly .pills a { display:inline-flex; align-items:center; min-height:36px; padding:6px 12px; border:1px solid #9faea6; border-radius:1000px; text-decoration:none; font-size:14px; font-weight:600; background:white; color:#1a1e1d; }
 .tr-assembly .pills a:hover { color:#0d7a5f; border-color:currentColor; }
 @media (width < 900px) {
-  .tr-assembly-hero { padding-block:68px 40px; }
-  .tr-assembly-hero h1 { font-size:min(9.6vw,38px); line-height:48px; }
+  .tr-assembly-hero { padding-block:24px 40px; }
+  .tr-assembly-hero .mui-15mgaj8 { height:44px; }
+  .tr-assembly-hero .TRButtonPrimary-Root,#_R_hilmH1_-panel-all-services .TRButtonPrimary-Root { width:128.25px; }
+  .tr-assembly [role=tablist] { padding-inline:16px; margin-inline:-16px; max-width:calc(100% + 32px); }
+  .tr-assembly [role=tab] { min-width:116.5625px; font-size:14px; }
+  .tr-assembly [role=tab]:first-child { min-width:129.96875px; }
+  #_R_hilmH1_-panel-all-services { margin-top:24px; }
+  #_R_hilmH1_-panel-all-services p { font-size:12px; line-height:1.3; }
+  #_R_hilmH1_-panel-all-services [data-description] { min-width:54.734375px; line-height:1.3; }
+  .tr-assembly #_R_hilm_ + p { font-size:16px; margin:16px 0 16px; }
+  .tr-assembly-hero h1 { font-size:min(9.75vw,38px); line-height:1.26; }
   .tr-assembly-hero p { font-size:16px; line-height:1.54; margin:16px 0 24px; }
   .tr-assembly .tr-breadcrumbs nav { margin-block:16px 32px; font-size:14px; line-height:1.32; }
   .tr-assembly .MuiBreadcrumbs-separator { margin-inline:6px; }
-  .tr-assembly #assembly-services { font-size:23px; }
+  .tr-assembly #_R_hilm_ { font-size:23px; }
 }
 @media (max-width:420px) {
-  .tr-assembly #assembly-services span { display:block; max-width:14em; text-wrap:balance; }
+  .tr-assembly #_R_hilm_ { max-width:14em; text-wrap:balance; }
 }
 @media (width < 900px) { .task-market .mui-2ct2ru svg:not(.mui-j73sw2) { display:none; } }
 @media (900px <= width < 1200px) { .task-market .mui-2ct2ru svg:not(.mui-4hk6rs) { display:none; } }

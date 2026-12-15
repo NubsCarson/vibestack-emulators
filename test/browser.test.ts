@@ -137,6 +137,22 @@ test("a browser retries a synthetic Slack alert and reads only its run's filtere
   }
 })
 
+const mobileWorkspaceTarget = (page:Page,selector:string) => page.$eval(selector,el => {
+  const {x,y,width,height} = el.getBoundingClientRect()
+  const {fontFamily,fontSize,fontWeight,lineHeight} = getComputedStyle(el)
+  return {x,y:y-40,width,height,fontFamily,font:[fontSize,fontWeight,lineHeight],
+    hit:el.contains(document.elementFromPoint(x+width/2,y+height/2))}
+})
+
+async function checkMobileWorkspaceHeader(page:Page,scope:string) {
+  for (const [name,x,y,size] of [["Open menu",0,4,48],["Open search",342,10,36]] as const) {
+    const control = scope+`::-p-aria([role="button"][name="${name}"])`
+    expect(await mobileWorkspaceTarget(page,control),name).toEqual({
+      x,y,width:size,height:size,fontFamily:"Arial",font:["13.3333px","400","normal"],hit:true
+    })
+  }
+}
+
 test.for(scenarios)("exercise every advertised control on %s", {timeout:240000}, async ([id,term],{task:journey}) => {
   const context = await browser.createBrowserContext()
   try {
@@ -835,18 +851,38 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await opened()).toEqual([true,false,false])
       await page.click(features+":nth-child(3) >>> summary.accordion-item__summary")
       expect(await opened()).toEqual([true,false,true])
+      const heroLink = (name:string) => `#main .Template5050Hero_body ::-p-aria([role="link"][name="${name}"])`
+      const start = heroLink("Get started with Google Workspace")
+      const contact = heroLink("Contact the sales team at Google Workspace")
       try {
         for (const width of [390,320]) {
-          await page.setViewport({width,height:844})
+          await page.setViewport({width,height:844,isMobile:true,hasTouch:true})
           await page.waitForFunction(()=>{
             const image = document.querySelector<HTMLImageElement>(".Template5050Hero_featureImage img")
             return image?.currentSrc.endsWith("/gmail-mobile.webp") && image.complete && image.naturalWidth > 0
           })
+          await page.evaluate(async () => { await document.fonts.ready; scrollTo(0,0) })
           expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
-          expect(await page.$$eval(".Template5050Hero_body .ButtonGroup_buttonGroup a.button",links=>{
-            const [start,contact] = links.map(link=>link.getBoundingClientRect())
-            return [links.length,contact.top-start.top,contact.left-start.right]
-          })).toEqual([2,0,width===390 ? 24 : 16])
+          expect(await page.$$(".Template5050Hero_body .ButtonGroup_buttonGroup a.button")).toHaveLength(2)
+          expect(await page.$eval(".bar",el => [el.querySelector("strong")?.innerText,el.getBoundingClientRect().height])).toEqual(["Local simulation",40])
+          const primary = await mobileWorkspaceTarget(page,start)
+          const secondary = await mobileWorkspaceTarget(page,contact)
+          for (const link of [primary,secondary]) {
+            expect(link).toMatchObject({height:46,font:["14px","500","22px"],hit:true})
+            expect(link.fontFamily).toContain("Workspace Sans")
+          }
+          expect(secondary.y).toBe(primary.y)
+          expect(secondary.x-primary.x-primary.width).toBe(width === 390 ? 24 : 16)
+          if (width === 390) {
+            await checkMobileWorkspaceHeader(page,"#root > gws-header ")
+            expect(primary.y).toBeCloseTo(329.953125,1)
+            expect([primary.x,primary.width,secondary.x,secondary.width]).toEqual([48.71875,127.40625,200.125,141.140625])
+            expect(await page.$eval(start,el => [el.textContent,el.getAttribute("href")])).toEqual(["Get started","/sites/gmail/?run="+run])
+            await page.tap(contact)
+            await page.waitForSelector("#contact:target")
+            expect(await page.$eval("#contact h3",el => el.textContent)).toBe("Contact sales")
+            await page.evaluate(() => scrollTo(0,0))
+          }
           await page.click('::-p-aria([name="Open menu"][role="button"])')
           expect(await page.$eval('.TemplateHeader_hamburgerOpen',el=>el.getAttribute("aria-expanded"))).toBe("true")
           await page.click('::-p-aria([name="Close menu"][role="button"])')
@@ -1785,6 +1821,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(jump?.status()).toBe(200)
           expect(await page.$("script,iframe")).toBeNull()
           expect(await page.$(inDrawer)).toBeNull()
+          await page.waitForFunction(id => document.activeElement?.id === id,{timeout:5000},target)
           expect(await page.evaluate(() => [document.activeElement?.id,location.hash])).toEqual([target,"#"+target])
         }
         expect(await state()).toEqual(active)
@@ -2365,7 +2402,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const choice = await page.$(quick + ' ::-p-aria([role="link"][name="'+label+'"])')
         expect(await choice?.evaluate(el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
           .toEqual(["A",bindings.get("search"),"search","search"])
-        await Promise.all([page.waitForNavigation({waitUntil:"load"}),choice!.press("Enter")])
+        await choice!.focus()
+        expect(await choice!.evaluate(el=>document.activeElement===el && el.getAttribute("data-submit")==="tr-home"),label).toBe(true)
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),choice!.press("Enter")]).catch(async error=>{
+          const active = await page.evaluate(()=>[document.activeElement?.tagName,document.activeElement?.getAttribute("data-submit"),document.readyState])
+          throw new Error("Quick service " + label + " at " + JSON.stringify(active) + ", query " + (await state()).query,{cause:error})
+        })
         const selectedService = await state()
         expect(selectedService.query).toBe(query)
         expect(selectedService.results.map(row=>row.title)).toEqual([title])
@@ -2419,13 +2461,41 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval(book,el => {
           const box = el.getBoundingClientRect()
           return [box.width,box.height,Math.round(box.x+box.width/2),el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))]
-        })).toEqual([128,43,width/2,true])
+        })).toEqual([width < 900 ? 128.25 : 127.296875,43,width/2,true])
         if (width === 1440 || width === 390) {
           expect(await placed(heroTitle)).toEqual(width === 1440 ? [368,234,704,144] : [16,178,358,96])
           expect((await placed(crumbs))[0]).toBe(width === 1440 ? 184 : 16)
           expect((await placed(allAssembly))[0]).toBe(width === 1440 ? 184 : 16)
         }
       }
+      const list = 'main ::-p-aria([role="tablist"][name="All Furniture Assembly Services"])'
+      const tab = (name:string) => list + ' ::-p-aria([role="tab"][name="' + name + '"])'
+      const serviceLink = (name:string) => '#_R_hilmH1_-panel-all-services ::-p-aria([role="link"][name="' + name + '"])'
+      const shown = () => page.$$eval("#_R_hilmH1_-panel-all-services li:not([hidden]) h3",titles=>titles.map(title=>title.textContent))
+      const servicesShown = ["Bed Assembly","Bookshelf Assembly","Chair Assembly","Couch Assembly","Desk Assembly","Dresser Assembly","Furniture Disassembly","Wardrobe Assembly","Table Assembly","Patio Furniture Assembly"]
+      const more = (count:number) => 'main ::-p-aria([role="button"][name="Show ' + String(count) + ' more services"])'
+      expect(await shown()).toEqual(servicesShown.slice(0,4))
+      expect(await page.$eval(more(6),el=>[el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["false","_R_hilmH1_-panel-all-services"])
+      await page.tap(more(6))
+      expect(await page.$eval('main ::-p-aria([role="button"][name="Show fewer services"])',el=>el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await shown()).toEqual(servicesShown)
+      await page.tap(tab("Assembly"))
+      expect(await page.$eval(tab("Assembly"),el=>[el.getAttribute("aria-selected"),document.activeElement===el])).toEqual(["true",true])
+      expect(await shown()).toEqual(servicesShown.filter(name=>name!=="Furniture Disassembly"))
+      await page.keyboard.press("ArrowLeft")
+      expect(await page.$eval(tab("All services"),el=>[el.getAttribute("aria-selected"),document.activeElement===el])).toEqual(["true",true])
+      expect(await shown()).toEqual(servicesShown)
+      await page.tap('main ::-p-aria([role="button"][name="Show fewer services"])')
+      expect(await shown()).toEqual(servicesShown.slice(0,4))
+      await page.tap(tab("Assembly"))
+      expect(await page.$(more(5))).toBeTruthy()
+      await page.tap(tab("All services"))
+      await page.tap(serviceLink("See more Bed Assembly"))
+      expect(await page.$eval(serviceLink("See less Bed Assembly"),el=>[el.getAttribute("aria-expanded"),document.getElementById(el.getAttribute("aria-controls")!)!.hidden])).toEqual(["true",false])
+      await page.tap(serviceLink("See less Bed Assembly"))
+      expect(await page.$eval(serviceLink("See more Bed Assembly"),el=>el.getAttribute("aria-expanded"))).toBe("false")
+      expect(await page.$$eval("#_R_hilmH1_-panel-all-services li img",pictures=>pictures.map(img=>(img as HTMLImageElement).naturalWidth > 0))).toEqual(servicesShown.map(()=>true))
+      expect(await state()).toEqual(furniture)
       await page.tap(book)
       await page.waitForSelector("#results:target")
       expect(await page.$eval(result,el => {
@@ -2437,6 +2507,22 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await state()).toMatchObject({view:"item",selected:"desk",pending:""})
       expect(await page.$(specialty)).toBeNull()
       expect(await page.$('::-p-aria([role="button"][name="Review booking"])')).toBeTruthy()
+      const assemblyPage = server.origin + "/sites/taskrabbit/services/furniture-assembly?run=" + run
+      expect((await page.goto(assemblyPage))?.status()).toBe(200)
+      const bed = serviceLink("Book Now Bed Assembly")
+      const path = "/sites/taskrabbit/book/6327/details?run=" + run
+      expect(await page.$eval(bed,el=>[el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.getAttribute("href")]))
+        .toEqual([bindings.get("selectItem"),"selectItem","selectItem",path])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(bed)])
+      expect(page.url()).toBe(server.origin + path)
+      expect(await state()).toMatchObject({view:"item",selected:"service-bed-assembly",pending:""})
+      const booking = await step("Review booking","review")
+      expect(JSON.parse(booking.pending)).toMatchObject({title:"Bed Assembly"})
+      await page.goto(server.origin + path)
+      expect(await state()).toEqual(booking)
+      await page.reload({waitUntil:"load"})
+      expect(await state()).toEqual(booking)
+      expect(await step("Cancel","selectItem")).toMatchObject({view:"item",pending:""})
       for (const name of ["Services","Home"]) {
         expect((await search("Furniture assembly")).results.map(row=>row.id)).toEqual(["desk"])
         const crumb = crumbs + ' ::-p-aria([role="link"][name="'+name+'"])'
@@ -4563,7 +4649,7 @@ test.for([390,1440])("Google Calendar overview, navigation and local search at %
       expect(response?.status()).toBe(200)
       expect(page.url()).toBe(url)
     }
-    await page.setViewport({width,height:mobile ? 844 : 900,hasTouch:mobile})
+    await page.setViewport({width,height:mobile ? 844 : 900,isMobile:mobile,hasTouch:mobile})
     await page.goto(overview)
     const hero = "main"+product+" .Template5050Hero_body"
     await follow(hero+" "+named("Sign in to use Google Calendar","link"),root)
@@ -4600,6 +4686,7 @@ test.for([390,1440])("Google Calendar overview, navigation and local search at %
     expect(await ancestors(hero+" "+signIn)).toEqual(heroPath)
     expect(await ancestors(hero+" "+trial)).toEqual(heroPath)
     if (mobile) {
+      await checkMobileWorkspaceHeader(page,top)
       expect(await ancestors(top+named("Open menu"))).toEqual(headerPath)
       for (const link of [signIn,trial]) expect(await ancestors(top+"gws-action-bar "+link)).toEqual(["span","gws-action-bar",...shell])
       expect(await box(top+named("Open menu"))).toEqual([0,44,48,48])
@@ -4716,6 +4803,29 @@ test.for([390,320])("Cloudflare DNS phone navigation, theme and search at %i px"
     })
     expect(overview).toMatchObject({x:16,width:width-32,height:42})
     if (width === 390) expect(Math.abs(overview.y-273)).toBeLessThan(2)
+    const type = (selector:string) => page.$eval(selector,el => {
+      const {fontSize,fontWeight,lineHeight} = getComputedStyle(el)
+      return [fontSize,fontWeight,lineHeight]
+    })
+    expect(await type(named("header","Cloudflare Docs","link"))).toEqual(["16px","400","24px"])
+    expect(await type(theme)).toEqual(["16px","400","24px"])
+    expect(await type(menu)).toEqual(["16px","500","24px"])
+    expect(await type(search)).toEqual(["14px","400","21px"])
+    const near = (actual:number[],recorded:number[]) => actual.forEach((value,index) => expect(Math.abs(value-recorded[index])).toBeLessThan(0.5))
+    const rect = (selector:string) => page.$eval(selector,el => {
+      const {x,y,width,height} = el.getBoundingClientRect()
+      return [x,y,width,height,el.contains(document.elementFromPoint(x+width/2,y+height/2)) ? 1 : 0]
+    })
+    const article = `main article.docs-content p`
+    const ddos = named(article,"DDoS attacks ↗︎","link")
+    const hijack = named(article,"route leaks and hijacking ↗︎","link")
+    for (const link of [ddos,hijack]) expect(await type(link)).toEqual(["16px","500","28px"])
+    if (width === 390) {
+      near((await rect(docs+" main h1")).slice(0,4),[16,169,247.375,43.75])
+      near(markdown.map(link => link.top),[224.75,224.75])
+      near(await rect(ddos),[55.796875,629.25,119.609375,20,1])
+      near((await rect(hijack)).slice(0,4),[16,629.25,313.859375,48])
+    }
     expect(await fits()).toBe(true)
     await page.tap(theme)
     expect(await page.$eval(docs,el => el.getAttribute("data-theme"))).toBe("light")

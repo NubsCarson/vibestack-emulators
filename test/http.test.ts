@@ -290,6 +290,41 @@ test("Taskrabbit category links each resolve to one bookable service and preserv
   expect((await submit({action:"checkout"})).status).toBe(409)
   expect((await submit({action:"reset"})).status).toBe(200)
   expect((await read("taskrabbit",run)).history).toEqual([])
+  const assembly = "/sites/taskrabbit/services/furniture-assembly?run=" + run
+  const serviceRows = [["Bed Assembly","6327"],["Bookshelf Assembly","6333"],["Chair Assembly","6335"],["Couch Assembly","6328"],["Desk Assembly","6330"],["Dresser Assembly","6329"],["Furniture Disassembly","2031"],["Wardrobe Assembly","6336"],["Table Assembly","6331"],["Patio Furniture Assembly","6801"]]
+  const art = await (await fetch(server.origin + "/art/index.json")).json() as {service?:string,file:string,sha256:string,source:string}[]
+  const photos = art.filter(row=>row.service)
+  expect(photos.map(image=>image.service)).toEqual(serviceRows.map(row=>row[0]))
+  const guest = await (await fetch(server.origin + assembly)).text()
+  expect(guest).toContain('data-quint="signIn"')
+  expect(guest).not.toContain('data-quint="selectItem"')
+  await login("taskrabbit",run)
+  const servicePage = await (await fetch(server.origin + assembly)).text()
+  for (const [i,[name,number]] of serviceRows.entries()) {
+    const path = "/sites/taskrabbit/book/" + number + "/details?run=" + run
+    expect(servicePage).toContain('href="' + path + '"')
+    const image = photos[i]
+    expect(image.source).toBe("https://www.taskrabbit.com/services/furniture-assembly")
+    expect(servicePage).toContain('src="/art/' + image.file + '"')
+    const file = await fetch(server.origin + "/art/" + image.file)
+    expect(file.headers.get("Content-Type")).toBe("image/webp")
+    expect(createHash("sha256").update(new Uint8Array(await file.arrayBuffer())).digest("hex")).toBe(image.sha256)
+    const result = await (await submit({action:"search",q:name})).json() as {results:{title:string,links:{item:string}}[]}
+    expect(result.results).toMatchObject([{title:name,links:{item:path}}])
+    expect((await fetch(server.origin + path)).status).toBe(200)
+    expect((await submit({action:"review",hours:"2",date:"2026-12-18",time:"11:00"})).status).toBe(200)
+    const quote = await read("taskrabbit",run)
+    expect(JSON.parse(quote.pending)).toMatchObject({title:name,total:8400})
+    expect(quote.receipts).toEqual([])
+    expect((await fetch(server.origin + path)).status).toBe(200)
+    expect(await read("taskrabbit",run)).toEqual(quote)
+  }
+  const lastQuote = await read("taskrabbit",run)
+  expect((await fetch(server.origin + "/sites/taskrabbit/book/0000/details?run=" + run)).status).toBe(404)
+  expect(await read("taskrabbit",run)).toEqual(lastQuote)
+  expect((await submit({action:"reset"})).status).toBe(200)
+  expect((await fetch(server.origin + assembly)).status).toBe(200)
+  expect(await read("taskrabbit",run)).toMatchObject({phase:"guest",query:"",history:[]})
 },90000)
 
 test("no reply without an open thread, no payment without review, no repeat checkout", async () => {

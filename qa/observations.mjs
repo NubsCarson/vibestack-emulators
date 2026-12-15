@@ -15,7 +15,7 @@ function controls(id,site,url) {
 }
 const sites = JSON.parse(readFileSync(new URL("../research/public-surfaces.json",import.meta.url),"utf8")).sites
 export const primary = sites.map(page => ({...page,selectors:controls(page.id,page.id,page.url)}))
-export const examples = captures.filter(([,page]) => !page.entry).map(([id,page]) => ({
+export const examples = captures.filter(([key,page]) => !page.entry || key === page.entry).map(([id,page]) => ({
   id,url:page.url,scope:"Additional public " + page.site + " page. Compare visible selectors to the recorded sample.",
   selectors:controls(id,page.site,page.url)
 }))
