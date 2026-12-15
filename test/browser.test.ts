@@ -824,10 +824,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect((await unobstructed(widget + " .kbf0gd h2.w48V4c")).map(box => box.hit)).toEqual(Array(35).fill(true))
           const controls = await unobstructed(widget + " header.XO0AXd button")
           expect(controls.map(box => [box.height,box.hit])).toEqual([[30,true],[30,true],[30,true],[28,true],[30,true],[30,true]])
-          for (const [i,box] of controls.slice(1).entries()) expect(box.x).toBeGreaterThanOrEqual(controls[i].x + controls[i].width)
-          expect(controls.at(-1)!.x + controls.at(-1)!.width).toBeLessThanOrEqual(width - 4)
-          const todaySpace = controls[0].width + 2
-          expect(controls.slice(1).map(box => box.x)).toEqual([5+todaySpace,37+todaySpace,68+todaySpace,width-67,width-35])
+          const [today,previous,next,picker,select,view] = controls
+          const leftToRight = [previous,next,picker,today,select,view]
+          for (const [i,box] of leftToRight.slice(1).entries()) expect(box.x).toBeGreaterThanOrEqual(leftToRight[i].x + leftToRight[i].width)
+          expect(view.x + view.width).toBeLessThanOrEqual(width - 4)
+          expect(today.width).toBeGreaterThanOrEqual(44)
+          expect(leftToRight.map(box => box.x)).toEqual([5,37,68,picker.x + picker.width + 9,width-67,width-35])
           expect(await page.$(named("button","Dec 2026"))).toBeTruthy()
           await page.click(named("button","Next month"))
           expect(await summary()).toBe("January 2027, 0 events")
