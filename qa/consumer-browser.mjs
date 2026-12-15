@@ -38,13 +38,19 @@ async function journey(page, site, origin, run) {
   await checkState(site, run, "active");
   // spec/index.md, "Story: Find and select"
   const query = "local QA";
-  const input = `form[role="search"] [name="${site.search.field}"]`;
+  const external = site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" : "";
+  const input = external ? `div[role="search"] input[form="${external}"][name="${site.search.field}"]`
+    : `form[role="search"] [name="${site.search.field}"]`;
+  if (external) assert.ok(await page.$eval(input, field => field.form?.method === "post" &&
+    field.form.action === location.href && field.form.elements.namedItem(field.name) === field &&
+    field.closest("[role=search]").querySelector("button[data-action=search]")?.form === field.form));
   assert.equal(await page.$eval(input, el => el.getAttribute("aria-label")),site.search.label);
   await page.locator(input).fill(query);
   await submit(page, "Search", "search", "Find and select", site.id === "cloudflare" ? "form[role=search] " : "");
   await checkState(site, run, "active", query);
   await page.reload({ waitUntil: "domcontentloaded" });
-  assert.equal(await page.$eval(input, (field) => field.value), query);
+  const result = `form[role="search"] [name="${site.search.field}"]`;
+  assert.equal(await page.$eval(result, (field) => field.value), query);
   assert.deepEqual(failures, []);
 }
 

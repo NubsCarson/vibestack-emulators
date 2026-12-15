@@ -85,7 +85,7 @@ export function taskMarket(nav:string,search:string,shortcuts:string,workspace =
     <section class="tr-hero-b" aria-labelledby="tr-hero-b-title">
       <div class="tr-hero-b__clip">${artwork.join("")}</div>
       <h1 class="tr-hero-b__title" id="tr-hero-b-title">Bring the holiday magic with a little help at home.</h1>
-      <div id="tr-hero-b-search-slot" class="tr-hero-b__search">${search}</div>
+      ${search}
       <div class="tr-hero-b__tasks"><p class="tr-hero-b__label" id="tr-hero-b-label">Popular holiday tasks</p>${shortcuts}</div>
     </section>${serviceDirectory()}</div>${workspace}</main></div></div>`
 }
@@ -243,10 +243,17 @@ export function groceries(nav:string,search:string,landing:boolean,cart:string[]
 
 
 function rideMap() {
-  return `<svg class="route-map" role="img" aria-label="Route to Penn Station" viewBox="0 0 576 576">
+  const zoom = (direction:"in"|"out") => `<button class="${direction === "in" ? "css-jjcffN" : "css-jHXGgd"}" name="maps-sdk-map-controls-zoom-${direction}" type="button" aria-label="Zoom ${direction}" aria-controls="deckgl-wrapper">
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><title>Zoom ${direction}</title>
+      <path d="M2 9H16${direction === "in" ? "M9 2V16" : ""}" stroke="currentColor" stroke-width="2"/></svg></button>`
+  return `<div class="css-ekWnRJ"><div class="css-PKJb"><div class="css-eENBEE"><div class="css-kpjDOI">
+    <div class="css-gISFFS" role="region" aria-label="Map"><div class="css-wZxNE">
+    <div id="deckgl-wrapper" tabindex="0" role="group" aria-label="Route map" aria-describedby="route-map-keys">
+    <span class="sr-only" id="route-map-keys">Drag or use the arrow keys to pan. Use plus and minus to zoom. Home resets the map.</span>
+    <svg class="route-map" role="img" aria-label="Route to Penn Station" viewBox="0 0 576 576">
     <defs><pattern id="blocks" width="77" height="27" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)">
     <rect width="77" height="27" fill="#fff"/><rect x="4" y="2" width="70" height="23" rx="3" fill="#eae7e1"/></pattern></defs>
-    <rect width="576" height="576" fill="#a8d6eb"/>
+    <rect x="-72" y="-72" width="720" height="720" fill="#a8d6eb"/>
     <path d="M0 276L190 576H0M0 0H576V192L512 230L536 284L523 334L576 456V576H317L0 29Z" fill="url(#blocks)"/>
     <path d="M326 0H421L478 99L393 142Z" fill="#b6dcb5"/>
     <path d="M26 128L258 576M173 0L471 576M456 0L576 233M152 343L576 126M280 562L576 412" stroke="#fff" stroke-width="9" fill="none"/>
@@ -260,7 +267,16 @@ function rideMap() {
       <g class="ride-stop"><rect x="366" y="100" width="18" height="18"/>
       <rect x="307" y="56" height="36" width="136" fill="white" rx="6"/><text x="375" y="79">Penn Station</text></g>
     </g>
-  </svg>`
+    </svg></div>
+    <div class="css-olPEc"><div class="css-PWMTc">${zoom("in")}<div class="css-jYOEMa"></div>${zoom("out")}</div></div>
+  </div></div></div></div></div></div>`
+}
+
+function rideBlock(content:string,planner = false) {
+  const hero = planner ? '<div class="css-jNewcm" data-testid="08c78272-4ba2-4a15-b0b2-cec2f28d79c3-desktop">' : ""
+  return `<div tabindex="-1" class="mast ride-mast${planner ? " ride-planner" : ""}">
+    <div class="css-dmafOG" data-testid="responsive.visibility.wrapper">${hero}<div><div class="css-beegqO">
+      ${content}</div></div>${planner ? "</div>" : ""}</div></div>`
 }
 
 // spec/index.md, "Story: Find and select"
@@ -287,8 +303,9 @@ function rideHeader(nav:string) {
       aria-label="${index ? name.toLowerCase() : name}">${name}</a></li>`
   })
   const logo = siteLogo("ride","Uber").replace("<a ",'<a class="css-bLZDAV" aria-label="Uber homepage" data-testid="wcb3-navigation-logo" ')
-  return `<div class="ride-header"><nav class="css-zFBBL" role="navigation"><div class="css-jpTJNR"><div class="css-hWkSKL">
-    ${logo}<ul class="css-ceakVg">${links.join("")}
+  const primary = `<div class="css-hNYSyH" data-testid="responsive-desktop-nav">
+    <nav class="css-zFBBL" role="navigation"><div class="css-jpTJNR"><div class="css-hWkSKL" data-testid="nav-grid">
+    ${logo}<ul class="css-ceakVg" id="ride-drawer">${links.join("")}
       <li class="css-iJiqqk"><button type="button" class="css-MDldu" aria-label="About" aria-expanded="false" aria-haspopup="menu" popovertarget="ride-about">About<div class="css-cDENyl">${graphic("ride-about")}</div></button>
         <div popover id="ride-about" role="menu" aria-label="About"><a role="menuitem" ${modal(8)}>About Uber</a><a role="menuitem" ${modal(5)}>Help</a></div></li>
     </ul><ul class="css-eOLFUs">
@@ -296,12 +313,19 @@ function rideHeader(nav:string) {
         <div popover id="ride-language" role="menu" aria-label="Language"><button type="button" role="menuitemradio" aria-checked="true" popovertarget="ride-language" popovertargetaction="hide">English</button></div></li>
       <li class="css-iJiqqk"><a class="css-MDldu" aria-label="Help" ${modal(5)}>Help</a></li>
     </ul>
-  </div></div></nav>${linkHome(nav,"ride")}</div>
-  <div class="css-beegqO"><nav class="css-cavnMF" role="navigation"><div class="css-cbKgus">
+      <ul class="css-jaByka"><li class="css-bolAuU">
+        <button type="button" class="css-jVXhVQ" aria-label="Menu" data-testid="wcb3-navigation-hamburger" aria-expanded="false" aria-controls="ride-drawer">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 7H21M3 17H21" stroke="currentColor" stroke-width="2"/></svg></button>
+      </li></ul>
+    </div></div>
+  </nav></div>${linkHome(nav,"ride")}`
+  const secondary = `<nav class="css-cavnMF" role="navigation"><div class="css-cbKgus">
     <ul class="css-dqHqAB"><li class="css-kYBTWw"><div class="css-jryyGq"><button type="button" class="css-hYoMTs" data-ride-toggle="" aria-expanded="true" aria-controls="ride-menu"><span class="css-hrQeEu">Ride</span></button></div></li></ul>
     <ul class="css-hGSPxe" id="ride-menu"><div class="css-ktrqKr">${sections.join("")}</div></ul>
-  </div></nav></div>${info.map(([title,description],i)=>`<dialog id="ride-info-${i}" aria-label="${title}"><h2>${title}</h2><p>${description}</p>
-    <button type="button" data-close-dialog="">${i===6?"New York City, US":"Close"}</button></dialog>`).join("")}`
+  </div></nav>`
+  const dialogs = info.map(([title,description],i)=>`<dialog id="ride-info-${i}" aria-label="${title}"><h2>${title}</h2><p>${description}</p>
+    <button type="button" data-close-dialog="">${i===6?"New York City, US":"Close"}</button></dialog>`).join("")
+  return rideBlock(primary + dialogs) + rideBlock(secondary)
 }
 
 // spec/index.md, "Story: Review and confirm"
@@ -358,8 +382,8 @@ function rideSuggestions(destinations:Item[],control:Control) {
 }
 
 // spec/index.md, "Story: Find and select"
-export function rides(nav:string,search:string,landing:boolean,control:Control,destinations:Item[]) {
-  const top = landing ? rideHeader(nav) : `<div class="ride-header"><h1>Uber</h1>${nav}</div>`
+export function rides(nav:string,search:string,control:Control,destinations:Item[],workspace = "") {
+  if (!workspace) return `<section class="mast ride-mast"><div class="ride-header"><h1>Uber</h1>${nav}</div><div class="route-search">${search}</div></section>`
   const locate = graphic("ride-locate").replace("<svg ",'<svg data-home="" tabindex="0" ')
   const pickup = `<div class="css-bunVky" data-pickup=""><div>
     <label class="css-hGwzUd" for="rv-pudo-select-pickup"><p class="css-bCQvnA">Pickup location</p></label>
@@ -376,20 +400,21 @@ export function rides(nav:string,search:string,landing:boolean,control:Control,d
       ${routes.map((place,i) => `<div id="origin-${i}" role="option" aria-selected="false" data-search="${place}">${place}</div>`).join("")}
     </div><p class="pickup-error" role="alert" hidden>Choose a pickup location from the list.</p></div>`
   const see = control("search","See prices").replace('<button type="submit"','<a href="#ride-search" data-submit="ride-search" aria-label="See prices" class="css-grlaxc" data-testid="button"').replace("</button>","</a>")
-  const destination = search.replace("<form ",'<form id="ride-search" ')
+  const destination = search
     .replace('<div class="css-ShtPf">',() => `<div class="css-ShtPf"><div class="css-bDKbOd">${graphic("dropoff")}</div>`)
     .replace(">Enter destination</label>",">Dropoff location</label>")
-  const planner = `<section class="ride-planner">
-    <div class="css-ivZeHe">
+  const planner = `<div class="css-PKJb"><section class="css-gqcHgx" aria-labelledby="ride-title">
+    <div class="css-hazmlH"><div class="css-dpHrtI"><div class="container-inner css-lpinv">
+    <div class="css-bVFrLX" data-testid="block-container"><div class="css-egGXdK"><div class="css-ivZeHe">
       <div class="css-bYqxpw"><div class="css-gjrQew">${graphic("ride-marker")}<div class="css-fxraOV">New York City, US</div>
         <button class="css-cSELXz" type="button" aria-label="Change city" data-local-dialog="ride-info-6">Change city</button></div></div>
-      <div class="css-cYTjpz"><div class="css-PKJb"><div class="css-etjCRc"><div class="css-hPnljU">
-        <h1 class="css-bIdYaZ" data-testid="heading.base">Request a ride</h1>
+      <div class="css-cYTjpz" data-testid="content-group-dynamic"><div class="css-PKJb"><div class="css-etjCRc"><div class="css-hPnljU" data-testid="dotcom-ui.heading">
+        <h1 class="css-bIdYaZ" data-testid="heading.base" id="ride-title">Request a ride</h1>
       </div></div></div><div class="css-PKJb"></div></div>
       <div class="css-cdsowV" data-testid="child-content-desktop"><div class="css-cInfKi"><div>
         <div data-testid="cro-map-hero.ride.form-and-cta-container" class="css-bgjXJM">
           <div class="css-eqICon">
-            <div class="css-UtXZf ride-fields">${pickup}${destination}<div class="css-eyJExJ"></div></div>
+            <div class="css-UtXZf">${pickup}${destination}<div class="css-eyJExJ" data-testid="pudo-connector-line"></div></div>
             ${rideSchedule()}
           </div>
           <span role="status" class="css-hfZbnK"></span>
@@ -400,6 +425,9 @@ export function rides(nav:string,search:string,landing:boolean,control:Control,d
           </div></div>
         </div>
       </div></div></div>
-    </div>${rideMap()}</section>`
-  return `<section class="mast ride-mast">${top}${landing ? planner : `<div class="route-search">${search}</div>`}</section>`
+    </div>${rideMap()}</div></div></div></div></div></section></div>`
+  return `<div id="root"><div class="uwa-capture"><div class="css-bzyevI"><div class="css-PKJb">
+    <a class="css-jcwfVM" href="#main">Skip to main content</a>${rideHeader(nav)}
+    <main id="main" tabindex="-1">${rideBlock(planner,true)}${workspace}</main>
+  </div></div></div></div>`
 }

@@ -251,13 +251,23 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     const queryName = id === "wikipedia" || id === "taskrabbit" ? "search" : id === "youtube" ? "search_query" : "q"
     const queryLabel = id === "wikipedia" ? "Search Wikipedia" : id === "uber" ? "Dropoff location needs to be filled in"
       : id === "spotify" ? "What do you want to play?" : id === "x" ? "Search query" : "Search"
-    const nativeSearch = await page.$('form[role="search"] [name="' + queryName + '"]')
+    const searchScope = id === "uber" ? "div.css-ldbowJ[role=search]" : id === "taskrabbit" ? "div#tr-hero-b-search-slot[role=search]" : "form[role=search]"
+    const nativeSearch = await page.$(searchScope + ' [name="' + queryName + '"]')
+    if (id === "uber" || id === "taskrabbit") {
+      expect(await nativeSearch?.evaluate(node => {
+        const field = node as HTMLInputElement
+        const owner = field.form!
+        const submit = field.closest("[role=search]")!.querySelector<HTMLButtonElement>("button[data-action=search]")!
+        return [owner.id,owner.method,owner.action,owner.elements.namedItem(field.name) === field,
+          field.closest("form"),submit.closest("form"),submit.form === owner,new FormData(owner).get("operation")]
+      })).toEqual([id === "uber" ? "ride-search" : "tr-search","post",root,true,null,null,true,"search"])
+    }
     expect(await nativeSearch?.evaluate(el => el.getAttribute("aria-label"))).toBe(queryLabel)
     const observed = observations.sites.find(site => site.id === id)
     expect(observed).toBeDefined()
     if (observed?.searchControl) {
       expect(observed.observed).toContain(observed.searchControl)
-      expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="' + queryName + '"]')).toBeTruthy()
+      expect(await page.$(searchScope + ' ' + observed.searchControl + '[name="' + queryName + '"]')).toBeTruthy()
     }
     if (id === "craigslist") {
       expect(await page.$("body.en.desktop > div.cl-desktop-homepage > .content > div.left .cl-goto-post")).toBeTruthy()
@@ -497,11 +507,79 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (id === "uber") {
       const pickup = "#rv-pudo-select-pickup"
       await page.setViewport({width:1440,height:900})
+      const app = "body.uber > div#root > div.uwa-capture > div.css-bzyevI > div.css-PKJb"
+      const block = ' > div[tabindex="-1"] > div.css-dmafOG[data-testid="responsive.visibility.wrapper"]'
+      const mast = app + block + ' > div > div.css-beegqO'
+      expect(await page.$(mast + ' > div[data-testid=responsive-desktop-nav] > nav.css-zFBBL[role=navigation]')).toBeTruthy()
+      expect(await page.$(mast + ' > nav.css-cavnMF[role=navigation]')).toBeTruthy()
+      const section = app + ' > main#main[tabindex="-1"]' + block + ' > div.css-jNewcm > div > div.css-beegqO > div.css-PKJb > section.css-gqcHgx'
+      const hero = section + ' > div.css-hazmlH > div.css-dpHrtI > div.container-inner.css-lpinv > div[data-testid=block-container] > div.css-egGXdK'
       const planner = 'div[data-testid="cro-map-hero.ride.form-and-cta-container"]'
+      const path = hero + ' > div.css-ivZeHe > div[data-testid=child-content-desktop] > div.css-cInfKi > div > ' + planner
+      const pair = path + ' > div.css-eqICon > div.css-UtXZf'
+      for (const [side,field] of [["css-bunVky",pickup],["css-ldbowJ","#rv-pudo-select-drop0"]]) {
+        const route = pair + ' > div.' + side + ' > div > div > div[data-testid=pudo-select-v2] > div.css-ShtPf > div.css-fTxkwt > div.css-iHtoGj'
+        expect(await page.$(route + ' > input' + field + '[role=combobox]')).toBeTruthy()
+      }
+      const skip = await page.$('::-p-aria([role="link"][name="Skip to main content"])')
+      await skip!.press("Enter")
+      expect(await page.$eval("main#main",el => document.activeElement === el)).toBe(true)
       const date = planner+' ::-p-aria([role="combobox"][name="Date"])'
       const time = planner+' ::-p-aria([role="combobox"][name="Time"])'
       const ride = '.css-beegqO > nav.css-cavnMF[role=navigation] ::-p-aria([role="button"][name="Ride"])'
       const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      const mobile = mast + ' > div[data-testid=responsive-mobile-nav] > nav.css-zFBBL'
+      const hamburger = mobile + ' [data-testid=wcb3-navigation-hamburger][aria-label=Menu]'
+      await page.setViewport({width:320,height:760})
+      await page.waitForSelector(hamburger,{visible:true})
+      expect(await page.$eval(hamburger,el => [el.tagName,el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["BUTTON","false","ride-drawer"])
+      await page.click(mobile + ' ::-p-aria([role="button"][name="Menu"])')
+      expect(await focused()).toBe("Ride — Request a ride")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("ArrowDown")
+      expect(await focused()).toBe("Travel")
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+      expect(await page.$$eval("#ride-drawer > li > :is(a,button)",nodes => nodes.map(el => {
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width/2,rect.y + rect.height/2))
+      }))).toEqual(Array(7).fill(true))
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(hamburger,el=>[el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
+      await page.click(hamburger)
+      await page.click('#ride-drawer ::-p-aria([role="link"][name="Travel"])')
+      expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Travel")
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(hamburger,el=>el.getAttribute("aria-expanded"))).toBe("false")
+      const region = hero + ' .css-gISFFS[role=region][aria-label=Map] > div.css-wZxNE'
+      const map = region + ' > div#deckgl-wrapper'
+      const bounds = () => page.$eval(map + ' > svg.route-map',el=>el.getAttribute("viewBox")!.split(" ").map(Number))
+      const zoom = (name:string) => region + ' ::-p-aria([role="button"][name="Zoom ' + name + '"])'
+      expect(await bounds()).toEqual([0,0,576,576])
+      for (const direction of ["in","out"]) {
+        expect(await page.$eval(zoom(direction),el=>{
+          el.scrollIntoView({block:"center"})
+          const rect = el.getBoundingClientRect()
+          return [el.getAttribute("name"),el.getAttribute("aria-controls"),rect.width,rect.height,el.contains(document.elementFromPoint(rect.x+20,rect.y+20))]
+        })).toEqual(["maps-sdk-map-controls-zoom-"+direction,"deckgl-wrapper",40,40,true])
+        await page.click(zoom(direction))
+        expect((await bounds())[2]).toBe(direction === "in" ? 460.8 : 576)
+      }
+      await page.focus(map)
+      await page.keyboard.press("=")
+      await page.keyboard.press("ArrowRight")
+      const panned = await bounds()
+      expect(panned[0]).toBeGreaterThan(panned[1])
+      const viewport = await (await page.$(map))!.boundingBox()
+      await page.mouse.move(viewport!.x+80,viewport!.y+80)
+      await page.mouse.down()
+      await page.mouse.move(viewport!.x+120,viewport!.y+80)
+      await page.mouse.up()
+      expect((await bounds())[0]).toBeLessThan(panned[0])
+      await page.keyboard.press("Home")
+      expect(await bounds()).toEqual([0,0,576,576])
+      expect(await state()).toEqual(active)
+      await page.setViewport({width:1440,height:900})
+      await page.waitForSelector(mast + ' > div[data-testid=responsive-desktop-nav]',{visible:true})
       await page.click(ride)
       expect(await page.$eval("#ride-menu",el => el.hasAttribute("hidden"))).toBe(true)
       await page.keyboard.press("ArrowDown")
@@ -875,14 +953,14 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       return response
     }
     if (["x","google","youtube","spotify","instacart","taskrabbit","uber"].includes(id)) {
-      const chooser = `form[role=search] [name="${queryName}"]`
+      const chooser = `${searchScope} [name="${queryName}"]`
       const list = await page.$eval(chooser,input => input.getAttribute("aria-controls"))
       expect(list).toBeTruthy()
       const popup = "#" + list
       const expanded = () => page.$eval(chooser,input => input.getAttribute("aria-expanded"))
       const typed = () => page.$eval(chooser,input => (input as HTMLInputElement).value)
       if (id === "taskrabbit") {
-        const trigger = 'form[role=search] button.TRButton-Root[data-testid="searchButton"]'
+        const trigger = searchScope + ' button.TRButton-Root[form=tr-search][data-testid="searchButton"]'
         const control = await page.$(trigger)
         expect(await page.$$(trigger)).toHaveLength(1)
         expect(await control!.evaluate(el => [el.getAttribute("type"),el.getAttribute("data-story"),el.getAttribute("data-quint")]))
@@ -1036,7 +1114,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.goto(root)
     }
     if (id === "taskrabbit") {
-      expect(await page.$('form[role=search] button[data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
+      expect(await page.$(searchScope + ' button[form=tr-search][data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
       await page.setViewport({width:390,height:844})
       const menu = '::-p-aria([role="button"][name="Menu"])'
       await page.click(menu)

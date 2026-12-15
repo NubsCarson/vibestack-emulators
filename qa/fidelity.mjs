@@ -271,7 +271,14 @@ async function inspect(page,site,origin) {
       await action({action:"search",q:"solar"})
       await show()
     }
-    const selector = 'form[role="search"] ' + measured.tag + ':not([type="hidden"]):not([type="submit"])'
+    const selector = id === "uber" ? '.css-ldbowJ[role=search] input#rv-pudo-select-drop0[form=ride-search]'
+      : id === "taskrabbit" ? '#tr-hero-b-search-slot[role=search] input#home-search-bar[form=tr-search]'
+      : 'form[role="search"] ' + measured.tag + ':not([type="hidden"]):not([type="submit"])'
+    if (id === "uber" || id === "taskrabbit") {
+      assert.ok(await page.$eval(selector,field => field.form?.method === "post" &&
+        field.form.action === location.href && field.form.elements.namedItem(field.name) === field &&
+        field.closest("[role=search]").querySelector("button[data-action=search]")?.form === field.form))
+    }
     const actual = await measure(page,selector,measured.ancestors.length)
     compare(row,"search field",actual,{...measured,selector,stage:"search"})
     await checks("search")

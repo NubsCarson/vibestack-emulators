@@ -1,9 +1,10 @@
 // spec/index.md, "Story: Find and select"
 function attachSuggestions(list) {
-  const input = list.closest("form,[data-pickup]")?.querySelector("[aria-controls]")
+  const group = list.closest("form,[role=search],[data-pickup]")
+  const input = group?.querySelector("[aria-controls]")
   if (!input || input.getAttribute("aria-controls") !== list.id) return
   const options = Array.from(list.querySelectorAll('[role="option"]'))
-  const taskSearch = input.id === "home-search-bar" ? input.form.querySelector('button[data-testid="searchButton"]') : null
+  const taskSearch = input.id === "home-search-bar" ? group.querySelector('button[data-testid="searchButton"]') : null
   let active
   function highlight(option) {
     if (active) active.setAttribute("aria-selected","false")

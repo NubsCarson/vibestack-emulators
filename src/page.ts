@@ -53,6 +53,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
   const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : cityPath(site.path, here.id, place.posting)) + "?run=" + run
+  const landing = !s.query && s.view === "home" && !place.posting
+  const searchOwner = !landing ? "" : site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" : ""
   function localControl(action: string, label: string) {
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
@@ -104,6 +106,11 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
         ? submit + fields : site.id === "taskrabbit"
           ? fields.replace("</div></div></div>",() => "</div>" + submit + "</div></div>") : fields + submit
     const state = hidden("version",w.version) + hidden("operation",action)
+    if (style === "search" && searchOwner) {
+      const region = site.id === "uber" ? 'class="css-ldbowJ search"' : 'id="tr-hero-b-search-slot" class="tr-hero-b__search search"'
+      const owner = `<form id="${searchOwner}" method="post" action="${url}" hidden>${state}</form>`
+      return `<div ${region} role="search">${content.replace("<button ",`<button form="${searchOwner}" `)}${owner}</div>`
+    }
     const searchFirst = style === "search" && site.id === "x" && s.view === "profile"
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
       ${searchFirst ? content + state : state + content}</form>`
@@ -135,6 +142,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     ...(suggestions ? {"aria-controls":suggestions,"aria-expanded":"false"} : {}),
     ...(surface?.tag === "textarea" ? {} : {type:["gmail","gcal"].includes(site.id) ? "search" : "text"}),
     ...(surface ? surface.attrs : {placeholder:site.prompt}),
+    ...(searchOwner ? {form:searchOwner} : {}),
     name:site.search.field,"aria-label":site.search.label
   }
   let inputMarkup = surface?.tag === "textarea"
@@ -153,7 +161,10 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const query = inputMarkup.replace('data-testid="SearchBox_Search_Input_label">',() => `data-testid="SearchBox_Search_Input_label"><span class="sr-only">Search query</span>`)
     inputMarkup = `<div class="x-search-input"><div><div><div>${query}</div></div></div></div>`
   }
-  if (site.id === "uber") inputMarkup = `<div class="css-ldbowJ"><div><label class="css-hGwzUd" for="rv-pudo-select-drop0"><p class="css-bCQvnA">Dropoff location</p></label><div><div data-testid="pudo-select-v2" class="css-gpyJyz">${inputMarkup}</div></div></div></div>`
+  if (site.id === "uber") {
+    inputMarkup = `<div><label class="css-hGwzUd" for="rv-pudo-select-drop0"><p class="css-bCQvnA">Dropoff location</p></label><div><div data-testid="pudo-select-v2" class="css-gpyJyz">${inputMarkup}</div></div></div>`
+    if (!searchOwner) inputMarkup = `<div class="css-ldbowJ">${inputMarkup}</div>`
+  }
   if (suggestions) {
     const rows = records(site,s)
     const options = (site.id === "taskrabbit" ? rows : rows.slice(0,24)).map((row,i) => {
@@ -175,10 +186,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     ${iconize(form("compose","Compose"),"Compose","compose")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}${reset}</nav>`
   const portal = site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
-  const landing = !s.query && s.view === "home" && !place.posting
   const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
     : site.id === "taskrabbit" ? landing ? "" : taskMarket(nav,search,"")
-    : site.id === "uber" ? rides(nav,search,landing,localControl,site.items)
+    : site.id === "uber" ? landing ? "" : rides(nav,search,localControl,site.items)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
     : `<section class="mast">${portal ? "" : heading + (site.id === "craigslist" ? `<div class="cl-city">${citySwitcher(site.path,here,run)}${supports("post") ? postLink(site.path,here,run) : ""}</div>` : "") + search}${nav}</section>${portal}`
@@ -511,6 +521,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const workspace = `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`
   if (site.id === "instacart" && landing)
     return documentPage(site.title,run,controls + groceryDirectory(search,flash,mast + workspace),site.id,task)
+  if (site.id === "uber" && landing)
+    return documentPage(site.title,run,controls + flash + rides(nav,search,localControl,site.items,workspace),site.id,task)
   if (site.id === "taskrabbit" && landing)
     return documentPage(site.title,run,controls + flash + taskMarket(nav,search,shortcuts(),workspace),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {
