@@ -4,9 +4,27 @@ function rideNavigation() {
   const menu = document.getElementById("ride-menu")
   const destination = document.getElementById("rv-pudo-select-drop0")
   if (!menu || !toggle || !destination) return
-  toggle.addEventListener("click",() => {
-    menu.hidden = !menu.hidden
-    toggle.setAttribute("aria-expanded",String(!menu.hidden))
+  function expand(open) {
+    menu.hidden = !open
+    toggle.setAttribute("aria-expanded",String(open))
+  }
+  toggle.addEventListener("click",() => expand(menu.hidden))
+  const links = [...menu.querySelectorAll("a")]
+  menu.closest(".css-beegqO").addEventListener("keydown",event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (event.key === "Escape" && !menu.hidden) {
+      event.preventDefault()
+      expand(false)
+      toggle.focus()
+      return
+    }
+    const index = links.indexOf(event.target)
+    const current = index < 0 ? 0 : index
+    const next = {Home:0,End:links.length-1,ArrowRight:index+1,ArrowLeft:current-1,ArrowDown:index+1,ArrowUp:current-1}[event.key]
+    if (typeof next !== "number") return
+    event.preventDefault()
+    expand(true)
+    links[(next + links.length) % links.length].focus()
   })
   for (const button of document.querySelectorAll('.css-zFBBL button[aria-haspopup="menu"]')) {
     const popup = document.getElementById(button.getAttribute("popovertarget"))
@@ -18,6 +36,18 @@ function rideNavigation() {
   }
   const map = document.querySelector(".route-map")
   const origin = document.getElementById("rv-pudo-select-pickup")
+  const choices = [...document.querySelectorAll("[data-ride-place]")]
+  const clear = document.querySelector(".ride-places .css-jUdoY button")
+  const prices = document.querySelector("#ride-prices a")
+  function choose(place) {
+    destination.focus({preventScroll:Boolean(place)})
+    destination.value = place
+    destination.dispatchEvent(new Event("input",{bubbles:true}))
+    destination.dispatchEvent(new Event("change",{bubbles:true}))
+    if (place) prices.focus()
+  }
+  clear.addEventListener("click",() => choose(""))
+  for (const choice of choices) choice.addEventListener("click",() => choose(choice.dataset.ridePlace))
   const legs = [
     ["Home","M212 372L185 319L323 249","0 0"],
     ["Lantern Observatory","M410 391L351 280L335 288L323 249","198 19"],
@@ -32,6 +62,8 @@ function rideNavigation() {
     const find = (paths,field)=>paths.find(([label])=>field.value.trim() && label.toLowerCase().includes(field.value.trim().toLowerCase()))
     const from = find(legs,origin) ?? legs[0]
     const to = find(ends,destination) ?? ends[0]
+    clear.hidden = !destination.value
+    for (const choice of choices) choice.setAttribute("aria-pressed",String(choice.dataset.ridePlace === destination.value))
     map.setAttribute("aria-label","Route from "+from[0]+" to "+to[0])
     map.querySelector(".ride-line").setAttribute("d",from[1]+to[1])
     for(const [index,node] of map.querySelectorAll(".ride-stop").entries()) {

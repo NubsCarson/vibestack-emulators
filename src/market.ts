@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
-import { taskFamilies, taskProjects } from "./catalog.ts"
+import { taskFamilies, taskProjects, type Item } from "./catalog.ts"
 import { graphic } from "./search.ts"
 import { routes, rideToday } from "./workspace.ts"
 import { icon, esc } from "./ui.ts"
@@ -193,10 +193,10 @@ function rideHeader(nav:string) {
       <li class="css-iJiqqk"><a class="css-MDldu" aria-label="Help" ${modal(5)}>Help</a></li>
     </ul>
   </div></div></nav>${linkHome(nav,"ride")}</div>
-  <nav class="css-cavnMF" role="navigation"><div class="css-cbKgus">
+  <div class="css-beegqO"><nav class="css-cavnMF" role="navigation"><div class="css-cbKgus">
     <ul class="css-dqHqAB"><li class="css-kYBTWw"><div class="css-jryyGq"><button type="button" class="css-hYoMTs" data-ride-toggle="" aria-expanded="true" aria-controls="ride-menu"><span class="css-hrQeEu">Ride</span></button></div></li></ul>
     <ul class="css-hGSPxe" id="ride-menu"><div class="css-ktrqKr">${sections.join("")}</div></ul>
-  </div></nav>${info.map(([title,description],i)=>`<dialog id="ride-info-${i}" aria-label="${title}"><h2>${title}</h2><p>${description}</p>
+  </div></nav></div>${info.map(([title,description],i)=>`<dialog id="ride-info-${i}" aria-label="${title}"><h2>${title}</h2><p>${description}</p>
     <button type="button" data-close-dialog="">${i===6?"New York City, US":"Close"}</button></dialog>`).join("")}`
 }
 
@@ -236,7 +236,25 @@ function rideSchedule() {
 }
 
 // spec/index.md, "Story: Find and select"
-export function rides(nav:string,search:string,landing:boolean,control:Control) {
+function rideSuggestions(destinations:Item[],control:Control) {
+  const choices = destinations.slice(0,2).map(({title,author}) => {
+    const label = "Drop off at " + title
+    const pick = control("search",label)
+      .replace('<button type="submit"',() => `<button type="button" data-ride-place="${esc(title)}" aria-label="${esc(label)}" aria-controls="rv-pudo-select-drop0" aria-pressed="false"`)
+      .replace(">" + esc(label) + "</button>",() => `>${icon("pin")}<span>${esc(title)}</span><small>${esc(author)}</small></button>`)
+    return `<li class="css-elXnqf"><div class="css-dtsAvJ">${pick}</div></li>`
+  })
+  return `<div class="ride-places">
+    <div class="css-fWWTaa">
+      <h2 class="css-iNiNAL" id="ride-suggestions">Destination suggestions</h2>
+      <div class="css-jUdoY"><button type="button" aria-label="Clear dropoff location" aria-controls="rv-pudo-select-drop0" hidden>Clear</button></div>
+    </div>
+    <ul aria-labelledby="ride-suggestions">${choices.join("")}</ul>
+  </div>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function rides(nav:string,search:string,landing:boolean,control:Control,destinations:Item[]) {
   const top = landing ? rideHeader(nav) : `<div class="ride-header"><h1>Uber</h1>${nav}</div>`
   const locate = graphic("ride-locate").replace("<svg ",'<svg data-home="" tabindex="0" ')
   const pickup = `<div class="css-bunVky" data-pickup=""><div>
@@ -272,6 +290,7 @@ export function rides(nav:string,search:string,landing:boolean,control:Control) 
           </div>
           <span role="status" class="css-hfZbnK"></span>
           <p class="schedule-error" role="alert" hidden></p>
+          ${rideSuggestions(destinations,control)}
           <div data-testid="content-group-dynamic" class="css-cYTjpz"><div class="css-PKJb">
             <div data-testid="cta-group-container" class="css-MloVC" id="ride-prices">${see}</div>
           </div></div>

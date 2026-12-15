@@ -173,7 +173,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const landing = !s.query && s.view === "home" && !place.posting
   const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
     : site.id === "taskrabbit" ? landing ? "" : taskMarket(nav,search,"")
-    : site.id === "uber" ? rides(nav,search,landing,localControl)
+    : site.id === "uber" ? rides(nav,search,landing,localControl,site.items)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
     : `<section class="mast">${portal ? "" : heading + (site.id === "craigslist" ? `<div class="cl-city">${citySwitcher(site.path,here,run)}${supports("post") ? postLink(site.path,here,run) : ""}</div>` : "") + search}${nav}</section>${portal}`
@@ -419,7 +419,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       : form("post","Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? chat.mailbox(matches,empty)
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
-    return `${site.id === "uber" ? '<h2 class="css-iNiNAL">Destination suggestions</h2>' : `<h2>${site.id === "instacart" && stores.some(row => row.name === s.query) ? esc(s.query) : site.id === "craigslist" ? esc(here.name) : site.heading}</h2>`}
+    return `<h2>${site.id === "instacart" && stores.some(row => row.name === s.query) ? esc(s.query) : site.id === "craigslist" ? esc(here.name) : site.heading}</h2>
       ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
   }
   function area() {
