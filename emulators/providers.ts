@@ -36,6 +36,8 @@ import { createCloudflareEmulator } from "./services/cloudflare.ts"
 import { createTurnstileEmulator } from "./services/turnstile.ts"
 import { createS3Emulator } from "./services/s3.ts"
 import { createKmsEmulator } from "./services/kms.ts"
+import { createAppStoreEmulator } from "./services/appstore.ts"
+import { createPlayEmulator } from "./services/play.ts"
 import { createApnsEmulator, createFcmEmulator } from "./services/push.ts"
 import { createLiveKitEmulator } from "./services/livekit.ts"
 import { createDailyEmulator } from "./services/daily.ts"
@@ -92,6 +94,8 @@ export const providers = {
   turnstile: createTurnstileEmulator,
   s3: createS3Emulator,
   kms: createKmsEmulator,
+  appstore: createAppStoreEmulator,
+  play: createPlayEmulator,
   apns: createApnsEmulator,
   fcm: createFcmEmulator,
   livekit: createLiveKitEmulator,

@@ -16,7 +16,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 74 : 64)
+assert.equal(services.length,full ? 76 : 66)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
@@ -118,6 +118,28 @@ for (const id of Object.keys(providers)) {
     assert.match(provider.origin,/^http:\/\/127\.0\.0\.1:\d+$/)
     if (!Object.hasOwn(dataServices,id)) await verifyRequestLog(provider.origin)
     const headers = { "x-vibestack-namespace":"archive" }
+    if (id === "appstore" || id === "play") {
+      const request = async (path,method="GET",payload,status=200) => {
+        const response = await fetch(provider.origin+path,{method,redirect:"error",headers:{...headers,"content-type":"application/json"},body:JSON.stringify(payload)})
+        assert.equal(response.status,status,path)
+        return response.json()
+      }
+      if (id === "appstore") {
+        const app = (await request("/v1/apps?filter[bundleId]=test.example.orbit")).data[0]
+        const build = (await request("/v1/builds?filter[app]="+app.id+"&filter[version]=2")).data[0]
+        const created = await request("/v1/appStoreVersions","POST",{data:{type:"appStoreVersions",attributes:{platform:"IOS",versionString:"1.1.0"},
+          relationships:{app:{data:{type:"apps",id:app.id}},build:{data:{type:"builds",id:build.id}}}}},201)
+        assert.equal((await request("/v1/appStoreVersions/"+created.data.id+"/build")).data.id,build.id)
+      } else {
+        const base = "/androidpublisher/v3/applications/test.example.orbit/edits"
+        const edit = base+"/"+(await request(base,"POST",{})).id
+        const track = {track:"internal",releases:[{status:"completed",versionCodes:["1"]}]}
+        await request(edit+"/tracks/internal","PUT",track)
+        await request(edit+":commit","POST")
+        const next = base+"/"+(await request(base,"POST",{})).id
+        assert.deepEqual(await request(next+"/tracks/internal"),track)
+      }
+    }
     if (id === "slack") await verifySlack(provider.origin)
     if (id === "jev") await verifyDecisions(provider.origin)
     if (id === "signal") {

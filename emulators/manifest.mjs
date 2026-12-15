@@ -163,6 +163,12 @@ const entries = [{
   service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,shared].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
+})), ...[
+  ["appstore","APPSTORE_API_BASE_URL",4394,"Apple App Store Connect. GET /v1/apps?filter[bundleId]=test.example.orbit and /v1/builds?filter[app]=1000000001. POST /v1/appStoreVersions for IOS 1.1.0 with build 2000000002, POST /v1/reviewSubmissions and /v1/reviewSubmissionItems, then PATCH /v1/reviewSubmissions/{id} with submitted true. POST /__control/builds with version and versionString to add build metadata. POST /__control/builds/{id}/advance or /__control/reviewSubmissions/{id}/advance to advance local state. Synthetic data only. Omit credentials."],
+  ["play","PLAY_API_BASE_URL",4395,"Google Play Android Publisher. POST /androidpublisher/v3/applications/test.example.orbit/edits to open a private copy of the local listing. GET details, listings, bundles and tracks under /edits/{editId}. PUT listings/{language} or tracks/{track}, POST /edits/{editId}:validate and :commit, or DELETE the edit. POST synthetic bytes to /upload/androidpublisher/v3/applications/test.example.orbit/edits/{editId}/bundles?uploadType=media for a sequential local versionCode and checksums. No Android binary parsing. Omit credentials."]
+].map(([service,baseUrlEnv,port,notes]) => ({
+  service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/services/"+service+".ts"],notes
 })), ...infra.map(([service,baseUrlEnv,modules,notes],index) => ({
   service,kind:"http",baseUrlEnv,port:4400 + index,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts " + service,

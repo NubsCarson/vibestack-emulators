@@ -123,7 +123,13 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(74)
+    for (const [service,baseUrlEnv] of [["appstore","APPSTORE_API_BASE_URL"],["play","PLAY_API_BASE_URL"]]) {
+      expect(launch.services.find(row => row.service === service)).toMatchObject({kind:"http",baseUrlEnv,healthPath:"/__control/state"})
+      expect(registry).toContain("node emulators/providers.ts "+service+" --json")
+    }
+    expect(registry).toContain("POST /v1/reviewSubmissionItems")
+    expect(registry).toContain("PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal")
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(76)
     expect(launch.services.find(row => row.service === "signal")).toMatchObject({
       baseUrlEnv:"SIGNAL_BRIDGE_URL",startCommand:"node emulators/providers.ts signal",healthPath:"/__control/state"
     })
