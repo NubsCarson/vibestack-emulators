@@ -52,7 +52,15 @@ function leverRows(board: string, eu: boolean) {
   });
 }
 
-export async function startBoardsEmulator(port = 0) {
+export function startBoardsEmulator(port = 0) {
+  return serveBoards(port, () => true);
+}
+
+export function startBoardScanProbe(beforeRead: (path: string) => boolean) {
+  return serveBoards(0, beforeRead);
+}
+
+async function serveBoards(port: number, beforeRead: (path: string) => boolean) {
   if (port !== 0 && (!Number.isSafeInteger(port) || port < 1024 || port > 65535)) throw new Error("Invalid board emulator port");
   const server = await createFixtureServer({
     options: { host: "127.0.0.1", port, maxBodyBytes: 16384, maxRequestLog: 1 },
@@ -64,6 +72,7 @@ export async function startBoardsEmulator(port = 0) {
       if (req.headers.origin || req.headers.authorization || req.headers.cookie || req.headers["x-api-key"]) {
         return sendJson(res, 400, { error: "Anonymous requests only" });
       }
+      if (!beforeRead(req.pathname + req.url.search)) return sendJson(res, 503, { error: "Scan interrupted" });
       ctx.getState().reads++;
       if (["/v1/boards/example/jobs", "/v1/boards/open/jobs"].includes(req.pathname) && req.url.search === "?content=true") {
         const jobs = greenhouseRows(req.pathname === "/v1/boards/open/jobs");

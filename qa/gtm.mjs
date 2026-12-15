@@ -23,6 +23,7 @@ import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExamp
 import { apolloApiKey, apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.ts";
 import { markers } from "../emulators/data/markers.ts";
 import { decodeFeed } from "../emulators/gtm/api/boards-feed.ts";
+import { startBoardScanProbe } from "../emulators/gtm/api/boards-emulator.ts";
 import { startCampaignSocial, startSocialEmulator } from "../emulators/gtm/api/social-emulator.ts";
 import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.ts";
 
@@ -369,6 +370,16 @@ async function providerFixtures() {
       await exercise(service, call);
     } finally { await service.close(); }
   };
+  const reads = [];
+  await fixture(() => startBoardScanProbe(path => reads.push(path) !== 2), async (_, call) => {
+    const first = "/v0/postings/paged?mode=json&skip=0&limit=50";
+    const more = "/v0/postings/paged?mode=json&skip=50&limit=50";
+    await (await call("/health", 200)).text();
+    assert.equal((await (await call(first, 200)).json()).length, 50);
+    assert.deepEqual(await (await call(more, 503)).json(), { error: "Scan interrupted" });
+    assert.equal((await (await call(more, 200)).json()).length, 3);
+    assert.deepEqual(reads, [first, more, more]);
+  });
   await fixture(startFeedProbe, async (_, call) => {
     for (const board of ["lever", "ashby", "greenhouse"]) {
       const data = await (await call("/" + board, 200)).json();
