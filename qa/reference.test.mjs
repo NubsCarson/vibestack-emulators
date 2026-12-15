@@ -1,6 +1,9 @@
 // spec/index.md, "Story: Find and select"
 import { createHash, randomInt } from "node:crypto"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { execFileSync } from "node:child_process"
+import { writeBundle } from "./archive.mjs"
 import { join, resolve } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
@@ -39,6 +42,43 @@ test("public touch records reject duplicates and bad sources and distinguish geo
   actual.attrs.tabindex = "-1"
   expect(compareTouch(sample,actual)).toMatchObject({tag:false,attrs:["tabindex"],parents:false,geometry:false})
   expect(() => compareTouch(sample,{...actual,error:"Inactive"})).toThrow()
+})
+
+test("portable website bundles keep the same digest after a fresh checkout", () => {
+  const root = mkdtempSync(join(tmpdir(),"emulator-archive-"))
+  try {
+    const source = join(root,"input")
+    mkdirSync(join(source,"nested"),{recursive:true})
+    const settings = join(source,"nested","a.json")
+    const asset = join(source,"preview.png")
+    const result = join(root,"archive.tar.gz")
+    const pack = () => {
+      writeBundle(source,result)
+      return readFileSync(result)
+    }
+    const bytes = Buffer.from([0,255,128,27])
+    writeFileSync(asset,bytes)
+    writeFileSync(settings,"{}")
+    const first = pack()
+    const restored = join(root,"restored")
+    mkdirSync(restored)
+    execFileSync("tar",["-xzf",result,"-C",restored])
+    expect(readFileSync(join(restored,"preview.png"))).toEqual(bytes)
+    expect(readFileSync(join(restored,"nested","a.json"),"utf8")).toBe("{}")
+    rmSync(source,{recursive:true})
+    mkdirSync(join(source,"nested"),{recursive:true})
+    writeFileSync(settings,"{}")
+    writeFileSync(asset,bytes)
+    chmodSync(settings,0o600)
+    utimesSync(settings,100,100)
+    expect(pack()).toEqual(first)
+    writeFileSync(settings,'{"changed":true}')
+    expect(pack()).not.toEqual(first)
+    symlinkSync(asset,join(source,"link"))
+    expect(pack).toThrow("Only regular files")
+  } finally {
+    rmSync(root,{recursive:true,force:true})
+  }
 })
 
 test("shared evidence refuses missing journeys, unlabelled simulations and paths outside the gallery", () => {

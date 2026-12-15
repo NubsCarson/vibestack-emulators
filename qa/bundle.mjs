@@ -6,6 +6,7 @@ import { isBuiltin } from "node:module"
 import { tmpdir } from "node:os"
 import { join, posix, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { writeBundle } from "./archive.mjs"
 import { parseArgs } from "node:util"
 import { computeContractHash } from "vibestack/emulate"
 
@@ -100,7 +101,7 @@ try {
   })
   const archive = name+".tar.gz"
   const packed = join(scratch,archive)
-  execFileSync("tar",[...(process.platform === "darwin" ? ["--no-xattrs"] : []),"-czf",packed,"-C",stage,"."],{env:{...process.env,COPYFILE_DISABLE:"1"}})
+  writeBundle(stage,packed)
   mkdirSync(extracted)
   execFileSync("tar",["-xzf",packed,"-C",extracted])
   execFileSync(process.execPath,["--permission","--allow-net","--allow-fs-read="+extracted,"qa/portable.mjs"],
