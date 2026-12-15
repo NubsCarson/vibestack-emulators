@@ -248,7 +248,7 @@ test("Calendar preview, Today and the mobile agenda filter the same event grid",
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Enter a simulation"
 test("The public month widget navigates weeks, filters a calendar and opens the native event record", async () => {
-  await page.setViewport({width:1440,height:900})
+  await page.setViewport({width:1440,height:900,hasTouch:true})
   await open("gcal")
   const widget = "body#yDmH0d.yDmH0d.EIlDfe.GrxScd > c-wiz > div.ymR7fe"
   const grid = widget + " > main#YPCqFe.qYTtoc .gXroOc .RAaXne[role=grid]"
@@ -283,7 +283,9 @@ test("The public month widget navigates weeks, filters a calendar and opens the 
   await page.click('[aria-label="Previous month"]')
   await localTab("Add to Google Calendar (opens a new tab)","#event-editor","#event-editor:target")
   expect(await state()).toEqual(initial)
-  const toolbar = ['[aria-label="Previous month"]','[aria-label="Next month"]',"button.nUt0vb",'[aria-label="Today, Monday, December 14"]','[aria-label="Select calendar"]',"nav.mgdU0e button.iaI6xb"]
+  const switcher = 'nav.mgdU0e > div.IqKifb > div > button.pYTkkf-Bz112c-LgbsSe.YBE2yf[aria-controls="calendar-views"][popovertarget="calendar-views"][aria-haspopup="menu"]'
+  const compact = "#calendar-widget:target " + switcher
+  const toolbar = ['[aria-label="Previous month"]','[aria-label="Next month"]',"button.nUt0vb",'[aria-label="Today, Monday, December 14"]','[aria-label="Select calendar"]',switcher]
   const boxes = () => page.evaluate(selectors => {
     const header = document.querySelector("#calendar-widget:target header.XO0AXd")!.getBoundingClientRect()
     return selectors.map(selector => {
@@ -293,11 +295,16 @@ test("The public month widget navigates weeks, filters a calendar and opens the 
   },toolbar)
   for (const width of [390,320]) {
     await page.setViewport({width,height:844,hasTouch:true})
-    await page.waitForSelector("#calendar-widget:target nav.mgdU0e button.iaI6xb",{visible:true})
+    await page.waitForSelector(compact + '[aria-label="Month"]',{visible:true})
+    expect(await page.$(viewIcon)).toBeNull()
     const display = async (name:string) => {
-      await page.tap("#calendar-widget:target nav.mgdU0e button.iaI6xb")
+      const current = name === "Month" ? "Schedule" : "Month"
+      const target = await page.$(`#calendar-widget:target nav.mgdU0e ::-p-aria([role="button"][name="${current}"])`)
+      expect(await target!.evaluate((node,selector)=>node.matches(selector),compact + "[aria-expanded=false]")).toBe(true)
+      await target!.tap()
+      await page.waitForSelector(compact + "[aria-expanded=true]")
       await page.tap(`#calendar-views ::-p-aria([role="menuitem"][name="${name}"])`)
-      expect(await page.$eval("#calendar-widget:target .iaI6xb .AeBiU-vQzf8d",el => el.textContent)).toBe(name)
+      expect(await page.$eval(compact + "[aria-expanded=false]",el => el.getAttribute("aria-label"))).toBe(name)
       expect(await page.$eval("#calendar-widget:target .Kr9IMe",el => el.hasAttribute("hidden"))).toBe(name === "Schedule")
     }
     await display("Schedule")
@@ -335,8 +342,11 @@ test("The public month widget navigates weeks, filters a calendar and opens the 
     await page.keyboard.press("Enter")
     expect(await month()).toBe("December 2026")
   }
-  await page.setViewport({width:1440,height:900})
+  await page.setViewport({width:1440,height:900,hasTouch:true})
   await page.waitForSelector("#calendar-widget:target")
+  await page.waitForSelector(viewIcon,{visible:true})
+  expect(await page.$(compact)).toBeNull()
+  expect(await page.$eval("#calendar-widget:target .iaI6xb .AeBiU-vQzf8d",el => el.textContent)).toBe("Month")
   expect(await state()).toEqual(initial)
   await page.click("a.calendar-back")
   await page.waitForSelector(".productivity .mast",{visible:true})
