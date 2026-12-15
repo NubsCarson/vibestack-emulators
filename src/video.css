@@ -535,6 +535,7 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
 .short-app [data-e2e=follow-button][data-action=unfollow] { background:#222; }
 .short-app .video-actions button[data-action=follow] { border-radius:24px; }
 .short-app .tt-viewer { position:relative; }
+.short-app .video-tools input[data-elapsed] { flex:0 0 4ch; width:4ch; background:transparent; border:0; color:inherit; font:inherit; font-variant-numeric:tabular-nums; }
 .short-app .tt-adjacent { position:absolute; top:50%; transform:translateY(-50%); right:12px; display:grid; gap:12px; }
 .short-app .tt-adjacent button { width:40px; height:40px; border-radius:50%; background:#222d; }
 .short-app .tt-adjacent .icon { transform:rotate(90deg); }

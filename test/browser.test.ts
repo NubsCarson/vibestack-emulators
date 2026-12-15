@@ -2409,6 +2409,35 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           input.dispatchEvent(new Event("input",{bubbles:true}))
         })
         await page.waitForFunction(() => document.querySelector("video")!.currentTime >= 6)
+        if (id === "tiktok") {
+          const clock = await page.$('::-p-aria([role="textbox"][name="Elapsed time"])')
+          const sample = await clock!.evaluate(async el => {
+            const input = el as HTMLInputElement
+            const player = input.closest("#player")!
+            const video = player.querySelector("video")!
+            const start = Math.floor(video.currentTime)
+            let changes = 0
+            const observer = new MutationObserver(records => { changes += records.length })
+            observer.observe(player,{subtree:true,childList:true,attributes:true,characterData:true})
+            await new Promise<void>(resolve => {
+              function tick() {
+                if (Math.floor(video.currentTime) === start) return
+                video.removeEventListener("timeupdate",tick)
+                resolve()
+              }
+              video.addEventListener("timeupdate",tick)
+            })
+            changes += observer.takeRecords().length
+            observer.disconnect()
+            const pause = player.querySelector<HTMLButtonElement>('button[data-action="pause"]')!
+            const box = pause.getBoundingClientRect()
+            const hit = document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2)
+            return {changes,clock:input.value,second:Math.floor(video.currentTime),readOnly:input.readOnly,
+              outsideForm:!input.form,tab:input.tabIndex,visible:input.clientWidth > 0 && input.scrollWidth <= input.clientWidth,clickable:pause.contains(hit)}
+          })
+          expect(sample).toMatchObject({changes:0,clock:"0:" + String(sample.second).padStart(2,"0"),
+            readOnly:true,outsideForm:true,tab:-1,visible:true,clickable:true})
+        }
         if (id === "youtube") {
           const cc = '#movie_player .ytp-right-controls-left > button.ytp-subtitles-button[aria-label="Subtitles/closed captions (c)"]'
           await page.click(cc)

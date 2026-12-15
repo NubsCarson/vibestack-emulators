@@ -202,7 +202,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const now = playing(s) === row.id
     const seek = '<input type="range" aria-label="Seek" max="15" step="0.01" value="0">'
     const speed = '<select aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>'
-    const tools = `<div class="video-tools"><span data-elapsed>0:00</span>${seek}${speed}
+    const tools = `<div class="video-tools"><input data-elapsed type="text" readonly tabindex="-1" aria-label="Elapsed time" value="0:00" size="4">${seek}${speed}
       <button type="button"${tip("Full screen")} data-full>${icon("fullscreen")}</button>
     </div>`
     const stage = short ? `<div id="player" class="html5-video-player" data-playing="${now}">${now ? "" : poster(row)}${c.media(row)}${now ? tools : ""}</div>` : ""

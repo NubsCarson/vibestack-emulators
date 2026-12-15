@@ -217,7 +217,9 @@ function enableVideoPage(app) {
   const subtitles = player.querySelector(".ytp-subtitles-button")
   function display(seconds) {
     position.value = String(seconds)
-    time.textContent = "0:" + String(Math.floor(seconds)).padStart(2,"0")
+    const elapsed = "0:" + String(Math.floor(seconds)).padStart(2,"0")
+    if (time instanceof HTMLInputElement) time.value = elapsed
+    else time.textContent = elapsed
     if (slider) {
       slider.setAttribute("aria-valuenow",position.value)
       slider.setAttribute("aria-valuetext",time.textContent + " of 0:15")
