@@ -26,7 +26,7 @@ const pages = extended ? examples : primary
 const allowed = extended ? new Map([
   ["yt-public","www.youtube.com"],["yt-search","www.youtube.com"],["yt-watch","www.youtube.com"],
   ["tt-public","www.tiktok.com"],["ig-public","www.instagram.com"],["fb-public","www.facebook.com"],
-  ["ln-public","www.linkedin.com"],["calendar-widget","calendar.google.com"],["wiki-solar","en.wikipedia.org"],
+  ["ln-public","www.linkedin.com"],["calendar-widget","calendar.google.com"],["wiki-solar","en.wikipedia.org"],["wiki-search","en.wikipedia.org"],
   ["cf-public","developers.cloudflare.com"],["sp-search","open.spotify.com"],
   ["tr-furniture","www.taskrabbit.com"],["ic-apples","www.instacart.com"],["ic-product","www.instacart.com"]
 ]) : new Map()

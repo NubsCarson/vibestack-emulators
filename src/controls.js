@@ -4,7 +4,7 @@
 function activateControl(event) {
   if (!(event.target instanceof Element)) return
   if (event.type === "click" && event.target.closest('[data-focus="search"]')) {
-    const query = document.querySelector('form[role="search"] input[name=q]')
+    const query = document.querySelector('[role="search"] input[name=q]')
     if (query) {
       query.setAttribute("data-opening","")
       query.focus()
@@ -73,7 +73,6 @@ if (classifiedMobile) {
   }
   function selectCategory(index) {
     tabs.forEach((tab,i) => {
-      tab.tabIndex = i === index ? 0 : -1
       tab.setAttribute("aria-selected",String(i === index))
       tab.classList.toggle("selected",i === index)
       tab.classList.toggle("previous-to-selected",i === index-1)
@@ -127,25 +126,28 @@ if (classifiedMobile) {
     directory.removeAttribute("id")
     picker.id = "cl-directory"
     const city = home.querySelector(".cl-goto-location-picker")
-    move(city,header.querySelector(".cl-left-group"),"bd-button two-line-dropdown-button location-button cl-goto-location-picker")
+    move(city,header.querySelector(".cl-left-group"),"bd-button two-line-dropdown-button location-button")
     const label = document.createElement("span")
     label.textContent = "location"
     move(city.querySelector(".icon"),label,"icom-")
     city.prepend(label)
     restore.push(() => label.remove())
     move(home.querySelector(".action-buttons"),header,"cl-header-main-menu")
-    move(search,home,search.className,picker)
     const combo = search.querySelector(".cl-home-search-query-ng")
-    if (combo && !combo.classList.contains("with-magnifier")) {
+    if (!combo.classList.contains("with-magnifier")) {
       combo.classList.add("with-magnifier")
       restore.push(() => combo.classList.remove("with-magnifier"))
     }
-    const field = search.querySelector("input[name=q]")
-    for (const [name,value] of [["placeholder","search craigslist"],["tabindex","0"],["enterkeyhint","search"]]) {
-      const previous = field.getAttribute(name)
+    move(combo,home,combo.className,picker)
+    move(search,combo)
+    search.removeAttribute("role")
+    restore.push(() => search.setAttribute("role","search"))
+    const field = combo.querySelector("input[name=q]")
+    for (const [node,name,value] of [[combo,"role","search"],[search,"id","cl-search"],[field,"placeholder","search craigslist"],[field,"tabindex","0"],[field,"enterkeyhint","search"],[field,"form","cl-search"]]) {
+      const previous = node.getAttribute(name)
       if (previous === value) continue
-      field.setAttribute(name,value)
-      restore.push(() => previous === null ? field.removeAttribute(name) : field.setAttribute(name,previous))
+      node.setAttribute(name,value)
+      restore.push(() => previous === null ? node.removeAttribute(name) : node.setAttribute(name,previous))
     }
     move(home.querySelector(".cl-footer .copyright"),footer)
     for (const link of [...home.querySelectorAll(".cl-footer a")].slice(0,5)) move(link,footer)
@@ -233,11 +235,33 @@ if (taskDirectory) {
   const actions = document.querySelector(".task-market .task-actions")
   const phone = matchMedia("(max-width:730px)")
   const inside = target => menu.contains(target) || trigger.contains(target) || phone.matches && actions.contains(target)
-  for (const width of ["(max-width:1030px)","(max-width:730px)"]) matchMedia(width).addEventListener("change",()=>toggle(false))
+  for (const width of [matchMedia("(max-width:1030px)"),phone]) width.addEventListener("change",()=>toggle(false))
   for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
     if (!menu.hidden && !inside(event.target)) toggle(false)
   })
   const query = document.getElementById("home-search-bar")
+  const phonePrompt = "What do you need help with?"
+  const serviceLinks = taskDirectory.querySelectorAll('[data-testid="category-button-row"] a.TRButtonChoice-Root')
+  let desktopPrompt
+  function sizeControls() {
+    const small = phone.matches
+    if (small && (!query.closest("[lang]") || query.matches(":lang(en)"))) {
+      desktopPrompt = query.placeholder
+      query.placeholder = phonePrompt
+    } else if (desktopPrompt) {
+      if (query.placeholder === phonePrompt) query.placeholder = desktopPrompt
+      desktopPrompt = null
+    }
+    const resize = (node,wide,narrow) => node.classList.replace(small ? wide : narrow,small ? narrow : wide)
+    for (const link of serviceLinks) {
+      resize(link.parentElement,"mui-9n8416","mui-1m4n54b")
+      resize(link,"MuiButton-sizeMedium","MuiButton-sizeSmall")
+      resize(link,"MuiButton-containedSizeMedium","MuiButton-containedSizeSmall")
+      resize(link,"mui-1wlbmj5","mui-on8v4i")
+    }
+  }
+  phone.addEventListener("change",sizeControls)
+  sizeControls()
   query.closest('[data-testid="search-bar"]').addEventListener("click",event=>{
     if (event.target !== query) query.focus()
   })
@@ -419,6 +443,12 @@ if (retailerList) {
   drawer.addEventListener("close",() => expanded(false))
   const carousel = document.querySelector(".e-idhp7a")
   const strip = carousel.querySelector("ul")
+  const promotions = [...strip.querySelectorAll("a[data-offer]")].map(link => {
+    const badge = document.createElement("span")
+    badge.className = "e-kcnfwn"
+    badge.textContent = link.dataset.offer
+    return {link,badge,label:link.getAttribute("aria-label")}
+  })
   const back = carousel.querySelector("[data-testid=ArrayLeftIcon]")
   const next = carousel.querySelector("[data-testid=ArrayRightIcon]")
   const scrollState = () => {
@@ -491,6 +521,11 @@ if (retailerList) {
     retailerList.scrollIntoView({block:"start"})
   })
   function layoutStores() {
+    for (const {link,badge,label} of promotions) {
+      if (compact.matches) link.querySelector(".e-1hls9th").prepend(badge)
+      else badge.remove()
+      link.setAttribute("aria-label",compact.matches ? badge.textContent + " " + label : label)
+    }
     if (compact.matches) list.before(show)
     else list.after(show)
     updateStores(current(),show.getAttribute("aria-expanded") === "true")

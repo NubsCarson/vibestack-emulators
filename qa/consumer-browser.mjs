@@ -51,7 +51,8 @@ export async function exerciseWebsite(page, site, run) {
   await checkState(site, run, "active");
   // spec/index.md, "Story: Find and select"
   const [[,query]] = researchSteps(site.id);
-  const external = site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" : "";
+  const external = site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" :
+    site.id === "craigslist" && await page.$(".cl-mobile-homepage") ? "cl-search" : "";
   const input = external ? `div[role="search"] input[form="${external}"][name="${site.search.field}"]`
     : `form[role="search"] [name="${site.search.field}"]`;
   if (external) assert.ok(await page.$eval(input, field => field.form?.method === "post" &&

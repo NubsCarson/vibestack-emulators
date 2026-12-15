@@ -92,7 +92,9 @@ async function capture(page,url,id,stage,title) {
     }
     if (id === "craigslist" && (stage.startsWith("city-") || stage.startsWith("post-"))) {
       const label = areas[stage.split("-")[1]]
-      assert.equal(await page.$eval(".cl-goto-location-picker .label",el => el.textContent),label)
+      const picker = width === 390 && stage.startsWith("city-") ? ".cl-mobile-homepage .cl-left-group button.location-button" : "button.cl-goto-location-picker"
+      assert.equal(await page.$eval(picker + ' .label',el => el.textContent),label)
+      assert.equal(await page.$eval(picker,el => el.getAttribute("popovertarget")),"cl-cities")
       if (stage.startsWith("post-")) {
         assert.equal(await page.$eval("#post-ad",el => el.getAttribute("aria-label")),label)
         for (const field of ["select[name=category]","input[name=detail]","input[name=compensation]","textarea[name=text]"])

@@ -201,25 +201,101 @@ export function wikiMain(shared: Shared, rows: Item[], edits: string[], discussi
 }
 
 // spec/index.md, "Story: Find and select"
-export function wikiResults(shared: Shared, query: string, results: Item[], saved: Item[], empty: string) {
+function wikipediaSearch(term:string,results:Item[],esc:Shared["esc"],form:(action:string,label:string,fields:string,style:string)=>string) {
+  const total = results.length
+  const pane = (key:"namespaces" | "options",label:string,contents:string) => {
+    const id = "mw-advancedSearch-expandable-" + key
+    return `<div class="oo-ui-widget oo-ui-widget-enabled mw-advancedSearch-expandablePane-${key}">
+      <span class="mw-advancedSearch-expandablePane-button oo-ui-widget oo-ui-widget-enabled oo-ui-buttonElement oo-ui-buttonElement-framed oo-ui-buttonElement-size-medium oo-ui-indicatorElement oo-ui-labelElement oo-ui-buttonWidget">
+        <a class="oo-ui-buttonElement-button" role="button" tabindex="0" aria-expanded="false" aria-controls="${id}" href="#${id}">${label}</a>
+      </span>
+      <div id="${id}" class="mw-advancedSearch-panel" hidden>${contents}</div>
+    </div>`
+  }
+  const advanced = pane("options","Advanced search:",`<label>All of these words<input type="text" maxlength="150" autocomplete="off" id="wp-all"></label>
+    <label>Not these words<input type="text" maxlength="150" autocomplete="off" id="wp-except"></label>`)
+  const spaces = pane("namespaces",'Search in: <span class="mw-search-target">(Article)</span>',
+    '<label><input type="checkbox" id="wp-titles"> Article titles only</label>')
+  const field = `<div id="mw-search-top-table">
+    <div class="oo-ui-layout oo-ui-fieldLayout oo-ui-fieldLayout-align-top oo-ui-actionFieldLayout"><div class="oo-ui-fieldLayout-body">
+      <div class="oo-ui-fieldLayout-field"><div class="oo-ui-actionFieldLayout-input">
+        <div id="searchText" class="oo-ui-widget oo-ui-widget-enabled oo-ui-inputWidget oo-ui-iconElement oo-ui-textInputWidget oo-ui-textInputWidget-type-text oo-ui-indicatorElement mw-widget-titleWidget oo-ui-lookupElement mw-widget-titleInputWidget mw-widget-searchInputWidget oo-ui-textInputWidget-type-search">
+          <input type="search" id="ooui-php-1" class="oo-ui-inputWidget-input" role="combobox" title="Search Wikipedia" name="search" value="${esc(term)}"
+            autocomplete="off" aria-expanded="false" aria-autocomplete="list" aria-label="Search Wikipedia" aria-controls="wiki-local-options" tabindex="0" maxlength="300">
+          <div data-suggestions id="wiki-local-options" role="listbox" aria-label="Article suggestions" hidden>${results.map((row,index)=>
+            `<div role="option" id="article-suggestion-${index}" data-search="${esc(row.title)}" aria-selected="false">${esc(row.title)}</div>`).join("")}</div>
+        </div>
+      </div><span class="oo-ui-actionFieldLayout-button"><span class="oo-ui-widget oo-ui-widget-enabled oo-ui-inputWidget oo-ui-buttonElement oo-ui-buttonElement-framed oo-ui-buttonElement-size-medium oo-ui-labelElement oo-ui-flaggedElement-progressive oo-ui-flaggedElement-primary oo-ui-buttonInputWidget" data-wiki-submit></span></span></div>
+    </div></div>
+    <div class="results-info" role="status">Results <b>${total ? "1 – " + Math.min(total,20) + " of " : ""}${total}</b> for <q>${esc(term)}</q></div>
+  </div><div class="mw-advancedSearch-container">${advanced}${spaces}</div>`
+  const submit = form("search","Search","","wiki-find")
+    .replace("<form ",'<form id="search" ')
+    .replace('class="cdx-button cdx-search-input__end-button"','class="oo-ui-inputWidget-input oo-ui-buttonElement-button" tabindex="0"')
+  return submit.replace(/<button type="submit"[^>]+>Search<\/button>/,control =>
+    field.replace(/<span class="([^"]+)" data-wiki-submit><\/span>/,(_,classes:string)=>`<span class="${classes}">${control}</span>`))
+}
+
+function searchPager(total:number) {
+  const action = (label:string,id:string,symbol:string,disabled:boolean) => {
+    const mode = disabled ? "disabled" : "enabled"
+    return `<a role="button" class="cdx-button cdx-button--fake-button cdx-button--fake-button--${mode} cdx-button--weight-quiet cdx-button--icon-only" href="#results"
+      aria-label="${label}" title="${label}" data-page="${id}" aria-disabled="${disabled}"><span aria-hidden="true">${symbol}</span></a>`
+  }
+  return `<div class="mw-search-pager-top"><div class="cdx-table-pager">
+    <div class="cdx-table-pager__start"><select aria-label="Results per page">${[20,50,100].map(n=>`<option value="${n}">${n} items</option>`).join("")}</select></div>
+    <div class="cdx-table-pager__end">${action("First page","first","|‹",true)}${action("Previous page","previous","‹",true)}${action("Next page","next","›",total <= 20)}</div>
+  </div></div>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function wikiResults(shared: Shared, term: string, results: Item[], saved: Item[], empty: string,
+  link:(row:Item,label?:string)=>string,form:Parameters<typeof wikipediaSearch>[3]) {
   const {esc,button,flash} = shared
   const links = `<li><a href="#searchInput">Search Wikipedia</a></li><li><a href="#content">Search results</a></li>`
-  const list = results.map(row => `<li class="mw-search-result"><div class="searchResultImage-text">
-    <div class="mw-search-result-heading">${button("selectItem",row.title,row.id)}</div>
-    <div class="searchresult">${esc(row.body)}</div>
-    <div class="mw-search-result-data">${esc(row.author)}</div>
-  </div></li>`).join("")
-  const watch = saved.length ? `<aside aria-label="Activity"><h3>Saved</h3>${saved.map(row => button("selectItem",row.title,row.id)).join("")}</aside>` : ""
+  const words = new Set(term.toLowerCase().split(/\s+/).filter(Boolean))
+  const highlight = (text:string) => text.split(/([\p{L}\p{N}]+)/u).map(part =>
+    words.has(part.toLowerCase()) ? `<span class="searchmatch">${esc(part)}</span>` : esc(part)).join("")
+  const photos: Record<string,string> = {solar:"Solar_System_True_Color_EN-960.png",sizes:"Inner_solar_system_objects_top_view_for_wiki.png",
+    formation:"Interstellar_medium_annotated.jpg",orbits:"Plane_of_Ecliptic.jpg"}
+  const list = results.map(row => {
+    const article = link(row)
+    const preview = photos[row.id]
+    const name = "Thumbnail for " + esc(row.title)
+    const image = preview ? `<img src="/portal/${preview}" width="92" height="92" alt="${name}">` : `<span role="img" aria-label="${name}">${icon("file")}</span>`
+    const anchor = (body:string) => article.replace(">" + esc(row.title) + "</a>",()=>">"+body+"</a>")
+    return `<li class="mw-search-result mw-search-result-ns-0"><div class="searchResultImage">
+      <div class="searchResultImage-thumbnail">${anchor(image)}</div>
+      <div class="searchResultImage-text">
+        <div class="mw-search-result-heading">${anchor(highlight(row.title))}</div>
+        <div class="searchresult">${highlight(row.body)}</div>
+        <div class="mw-search-result-data">${new TextEncoder().encode(row.body).length} bytes (${row.body.split(/\s+/).length} words) – ${esc(row.author)}</div>
+      </div>
+    </div></li>`
+  }).join("")
+  const best = results.find(row => row.title.toLowerCase() === term.toLowerCase()) ?? results[0]
+  const direct = best ? `<div class="mw-search-exists">${best.title.toLowerCase() === term.toLowerCase() ? 'There is a page named' : 'Best match for “'+esc(term)+'”'}
+    ${button("selectItem",best.title,best.id)} on Wikipedia</div>` : ""
+  const watch = saved.length ? `<aside aria-label="Activity"><h3>Saved</h3>${saved.map(row => link(row)).join("")}</aside>` : ""
   return `${vectorHeader(shared,links)}
     <div class="mw-page-container"><div class="mw-page-container-inner mw-special-search">
       <div class="mw-content-container"><main id="content" class="mw-body">${flash}
         <header class="mw-body-header vector-page-titlebar no-font-mode-scale">
           <h1 class="firstHeading mw-first-heading" id="firstHeading">Search results</h1>
         </header>
+        <div class="mw-search-tools"><a href="#vector-appearance">Appearance</a></div>
+        ${appearance.replace(/<nav class="vector-page-tools-landmark"[\s\S]*?<\/nav>/,"")}
         <div class="vector-body" id="bodyContent"><div class="mw-body-content" id="mw-content-text">
-          <div class="searchresults" id="results">${query}
-            ${list ? `<ul class="mw-search-results">${list}</ul>` : empty}
-          </div>${watch}
+          <details class="wiki-help"><summary>Help</summary>Search article titles and summaries. Use Advanced search to include or exclude words on this page.</details>
+          <div class="mw-search-form-wrapper">${wikipediaSearch(term,results,esc,form)}</div>
+          <div class="searchresults mw-searchresults-has-iw">
+            <div class="mw-search-results-info">${direct}</div>
+            ${searchPager(results.length)}
+            <div id="results" class="mw-search-results-container">
+              ${list ? `<ul class="mw-search-results">${list}</ul>` : empty}
+              <p class="wiki-no-match" hidden>No matches</p>${watch}
+            </div>
+          </div>
         </div></div>
       </main></div>
     </div></div>`
