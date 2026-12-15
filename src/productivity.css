@@ -186,7 +186,13 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
   .gmail-product #m2 { padding-bottom:48px; }
 }
 @media (max-width:740px) {
+  .gmail-product :is(.TemplateHeader_hamburgerButton,.AiSearchTrigger_searchTriggerButton):not([hidden]) { display:flex; justify-content:center; font:400 13.3333px Arial; }
+  .gmail-product .TemplateHeader_hamburgerButton:not([hidden]) { background:transparent; border-radius:48px; }
+  .gmail-product .TemplateHeader_hamburgerWrapper svg { width:24px; height:24px; }
+  .gmail-product .AiSearchTrigger_searchTriggerButton { color:#000; background-color:white; }
+  .gmail-product .AiSearchTrigger_searchTriggerButton svg { width:14px; height:14px; }
   .gmail-product .Template5050Hero_heading h1 { font-size:36px; line-height:44px; }
+  .gmail-product .Template5050Hero_fixedRightPadding h1 { line-height:1.22222; }
   .gmail-product .Template5050Hero_body p { font-size:16px; line-height:24px; }
   .gmail-product .Template5050Hero_eyebrowImage { margin-bottom:16px; }
   .gmail-product #m1 { height:24px; }
@@ -194,15 +200,15 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
   .gmail-product #m3,.gmail-product .gws-space { display:none; }
   .gmail-product .gws-section h2 { margin-bottom:36px; }
   .gmail-product .gws-button.breakpoints--mobile { display:inline-flex; }
-  .gmail-product .ButtonGroup_buttonGroup .button { min-height:46px; min-width:127px; font:500 14px/22px "Workspace Sans",Arial,sans-serif; }
-  .gmail-product .ButtonGroup_buttonGroup .button--low { min-width:141px; }
+  .gmail-product .ButtonGroup_buttonGroup .button { min-height:46px; min-width:127.40625px; border-radius:100px; font:500 14px/22px "Workspace Sans",Arial,sans-serif; }
+  .gmail-product .ButtonGroup_buttonGroup .button--low { min-width:141.140625px; background:transparent; }
   .gmail-product gws-jump-action-button { display:grid; place-items:center; height:92px; }
   .gmail-product gws-jump-action-button a { display:grid; place-items:center; width:44px; height:44px; color:#1a73e8; border:1px solid #dadce0; border-radius:50%; }
   .gmail-product gws-jump-action-button svg { transform:rotate(90deg); margin:0; }
   .gmail-product .Template5050Hero_wrapper { display:flex; flex-direction:column; text-align:center; gap:54px; }
   .gmail-product .Template5050Hero_content { max-width:540px; }
   .gmail-product .Template5050Hero_content img { margin-inline:auto; }
-  .gmail-product .ButtonGroup_buttonGroup { margin-top:16px; gap:clamp(8px,5vw,24px); justify-content:center; flex-wrap:wrap; }
+  .gmail-product .ButtonGroup_buttonGroup { margin-top:16px; gap:24px; justify-content:center; flex-wrap:wrap; }
   .gmail-product .gws-section h2 { font-size:28px; line-height:36px; }
   .gmail-product .gws-section p { font-size:16px; }
   .gmail-product .AccordionItem_body p { font-size:16px; line-height:24px; }
@@ -247,8 +253,6 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
   .gmail-product main.calendar-product { padding-bottom:72px; }
   :host(gws-search-header-trigger[data-product=calendar]) .search-overlay { top:97px; width:calc(100vw - 50px); }
   :host(gws-search-header-trigger[data-product=calendar]) .search-container { max-height:calc(100dvh - 113px); }
-  .gmail-product .calendar-product .TemplateHeader_hamburgerWrapper svg { width:24px; height:24px; }
-  .gmail-product .calendar-product .AiSearchTrigger_searchTriggerButton svg { width:14px; height:14px; }
   .gmail-product .calendar-product .TemplateHeader_headerAside .gws-button,.gmail-product .calendar-product #m4 { display:none; }
   .gmail-product .calendar-product #m2 { padding:54px 16px 0; }
   .gmail-product .calendar-product .Template5050Hero_content { width:100%; }
@@ -262,6 +266,7 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
   .gmail-product .calendar-product #schedule { margin-top:150px; }
 }
 @media (max-width:360px) {
+  .gmail-product .ButtonGroup_buttonGroup { gap:16px; }
   .gmail-product .calendar-product .ButtonGroup_buttonGroup { gap:12px; }
   .gmail-product .calendar-product .ButtonGroup_buttonGroup .button { padding-inline:16px; }
 }

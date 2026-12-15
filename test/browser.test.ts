@@ -137,6 +137,22 @@ test("a browser retries a synthetic Slack alert and reads only its run's filtere
   }
 })
 
+const mobileWorkspaceTarget = (page:Page,selector:string) => page.$eval(selector,el => {
+  const {x,y,width,height} = el.getBoundingClientRect()
+  const {fontFamily,fontSize,fontWeight,lineHeight} = getComputedStyle(el)
+  return {x,y:y-40,width,height,fontFamily,font:[fontSize,fontWeight,lineHeight],
+    hit:el.contains(document.elementFromPoint(x+width/2,y+height/2))}
+})
+
+async function checkMobileWorkspaceHeader(page:Page,scope:string) {
+  for (const [name,x,y,size] of [["Open menu",0,4,48],["Open search",342,10,36]] as const) {
+    const control = scope+`::-p-aria([role="button"][name="${name}"])`
+    expect(await mobileWorkspaceTarget(page,control),name).toEqual({
+      x,y,width:size,height:size,fontFamily:"Arial",font:["13.3333px","400","normal"],hit:true
+    })
+  }
+}
+
 test.for(scenarios)("exercise every advertised control on %s", {timeout:240000}, async ([id,term],{task:journey}) => {
   const context = await browser.createBrowserContext()
   try {
@@ -835,14 +851,37 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await opened()).toEqual([true,false,false])
       await page.click(features+":nth-child(3) >>> summary.accordion-item__summary")
       expect(await opened()).toEqual([true,false,true])
+      const heroLink = (name:string) => `#main .Template5050Hero_body ::-p-aria([role="link"][name="${name}"])`
+      const start = heroLink("Get started with Google Workspace")
+      const contact = heroLink("Contact the sales team at Google Workspace")
       try {
         for (const width of [390,320]) {
-          await page.setViewport({width,height:844})
+          await page.setViewport({width,height:844,isMobile:true,hasTouch:true})
           await page.waitForFunction(()=>{
             const image = document.querySelector<HTMLImageElement>(".Template5050Hero_featureImage img")
             return image?.currentSrc.endsWith("/gmail-mobile.webp") && image.complete && image.naturalWidth > 0
           })
+          await page.evaluate(async () => { await document.fonts.ready; scrollTo(0,0) })
           expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
+          expect(await page.$eval(".bar",el => [el.querySelector("strong")?.innerText,el.getBoundingClientRect().height])).toEqual(["Local simulation",40])
+          const primary = await mobileWorkspaceTarget(page,start)
+          const secondary = await mobileWorkspaceTarget(page,contact)
+          for (const link of [primary,secondary]) {
+            expect(link).toMatchObject({height:46,font:["14px","500","22px"],hit:true})
+            expect(link.fontFamily).toContain("Workspace Sans")
+          }
+          expect(secondary.y).toBe(primary.y)
+          expect(secondary.x-primary.x-primary.width).toBe(width === 390 ? 24 : 16)
+          if (width === 390) {
+            await checkMobileWorkspaceHeader(page,"#root > gws-header ")
+            expect(primary.y).toBeCloseTo(329.953125,1)
+            expect([primary.x,primary.width,secondary.x,secondary.width]).toEqual([48.71875,127.40625,200.125,141.140625])
+            expect(await page.$eval(start,el => [el.textContent,el.getAttribute("href")])).toEqual(["Get started","/sites/gmail/?run="+run])
+            await page.tap(contact)
+            await page.waitForSelector("#contact:target")
+            expect(await page.$eval("#contact h3",el => el.textContent)).toBe("Contact sales")
+            await page.evaluate(() => scrollTo(0,0))
+          }
           await page.click('::-p-aria([name="Open menu"][role="button"])')
           expect(await page.$eval('.TemplateHeader_hamburgerOpen',el=>el.getAttribute("aria-expanded"))).toBe("true")
           await page.click('::-p-aria([name="Close menu"][role="button"])')
@@ -4551,7 +4590,7 @@ test.for([390,1440])("Google Calendar overview, navigation and local search at %
       expect(response?.status()).toBe(200)
       expect(page.url()).toBe(url)
     }
-    await page.setViewport({width,height:mobile ? 844 : 900,hasTouch:mobile})
+    await page.setViewport({width,height:mobile ? 844 : 900,isMobile:mobile,hasTouch:mobile})
     await page.goto(overview)
     const hero = "main"+product+" .Template5050Hero_body"
     await follow(hero+" "+named("Sign in to use Google Calendar","link"),root)
@@ -4588,6 +4627,7 @@ test.for([390,1440])("Google Calendar overview, navigation and local search at %
     expect(await ancestors(hero+" "+signIn)).toEqual(heroPath)
     expect(await ancestors(hero+" "+trial)).toEqual(heroPath)
     if (mobile) {
+      await checkMobileWorkspaceHeader(page,top)
       expect(await ancestors(top+named("Open menu"))).toEqual(headerPath)
       for (const link of [signIn,trial]) expect(await ancestors(top+"gws-action-bar "+link)).toEqual(["span","gws-action-bar",...shell])
       expect(await box(top+named("Open menu"))).toEqual([0,44,48,48])
