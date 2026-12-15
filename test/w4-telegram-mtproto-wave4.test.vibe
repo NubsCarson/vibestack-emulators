@@ -1,0 +1,233 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import type { tl } from "@mtcute/core"
+import type { TelegramClient } from "@mtcute/web"
+import { assert, http, readJson, readText } from "./journeys.vibe"
+import { toText } from "./journeys.host.ts"
+import {
+  API_HASH, API_ID, NONCE, TRANSPORT_ERROR, documentOf, download, nextDelete, nextEdit, nextMessage, nextRead, oversizedOverTcp, oversizedOverWebSocket,
+  qrLogin, rejection, resPq, sendCode, signIn, tcpClient, upgrade, userPeerOf, webAppHash, webClient, wrappingClient
+} from "./w4-telegram-mtproto-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+const BOT_TOKEN = "7000000001:AAEsimTelegramBotToken-Example12345"
+const PASSWORD = "sim-telegram-cloud-password"
+
+const refused = (run: () => Promise<unknown>) => tryPromise(() => rejection(run))
+const call = <A>(run: () => Promise<A>) => tryPromise(run)
+effect function control(origin: string, path: string, body: object) {
+  const response = try http(origin + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  return { status: response.status, body: (try readJson(response)) as Record<string, unknown> }
+}
+const userPeer = (peer: tl.TypeInputPeer) => Effect.try(() => userPeerOf(peer))
+const destroy = (clients: readonly TelegramClient[]) => orDie(effect {
+  for (const client of clients) try tryPromise(() => client.destroy())
+})
+
+it.live("a user client signs in with a test-DC code over WebSocket, reads dialogs and history, downloads media and exchanges live messages", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const avery = try tryPromise(() => webClient(server)), riley = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    try assert(try refused(() => avery.sendCode({ phone: "+1 206 555 0100" })), (actual) => expect(actual).toMatchObject({ text: "PHONE_NUMBER_INVALID" }))
+    const sent = try call(() => sendCode(avery, "9996621234"))
+    try assert([sent.type, sent.length], (actual) => expect(actual).toEqual(["app", 5]))
+    try assert(try refused(() => avery.signIn({ phone: "9996621234", phoneCodeHash: sent.phoneCodeHash, phoneCode: "12345" })), (actual) => expect(actual).toMatchObject({ text: "PHONE_CODE_INVALID" }))
+    try assert(try call(() => avery.signIn({ phone: "9996621234", phoneCodeHash: sent.phoneCodeHash, phoneCode: "22222" })), (actual) => expect(actual.displayName).toBe("Avery Example"))
+    try assert(try call(() => avery.start({})), (actual) => expect(actual.id).toBe(6000000001))
+    try assert(try call(() => signIn(riley, "9996620001")), (actual) => expect(actual.username).toBe("riley_fictional"))
+
+    const dialogs = try call(async () => {
+      const names: string[] = []
+      for await (const dialog of avery.iterDialogs()) names.push(dialog.peer.displayName)
+      return names
+    })
+    try assert(dialogs, (actual) => expect(actual).toEqual(["Sim Relay", "Example Book Club", "Riley Fictional"]))
+    const history = try call(() => avery.getHistory("riley_fictional"))
+    try assert(history.map((m) => m.text), (actual) => expect(actual).toEqual(["Here it is.", "Yes! I'll bring the reading list.", "Are we still on for the book club on Thursday?"]))
+    const document = try Effect.try(() => documentOf(history[0]))
+    try assert(document.fileName, (actual) => expect(actual).toBe("reading-list.txt"))
+    const bytes = try call(() => download(avery, document))
+    try Effect.try(() => {
+      expect(bytes.length).toBe(document.fileSize)
+      expect(toText(bytes)).toMatch(/^1\. The Example Chronicles, volume 1/)
+    })
+    const location = { _: "inputDocumentFileLocation", id: document.raw.id, accessHash: document.raw.accessHash, fileReference: document.raw.fileReference, thumbSize: "" } as const
+    const part = try call(() => avery.call({ _: "upload.getFile", location, offset: 4096, limit: 4096 }))
+    try assert(toText((part as tl.upload.RawFile).bytes, "hex"), (actual) => expect(actual).toBe(toText(bytes.subarray(4096, 8192), "hex")))
+    try assert(try refused(() => avery.call({ _: "upload.getFile", location, offset: 0, limit: 1000 })), (actual) => expect(actual).toMatchObject({ text: "LIMIT_INVALID" }))
+    try assert(try refused(() => avery.call({ _: "upload.getFile", location: { ...location, fileReference: new Uint8Array(16) }, offset: 0, limit: 4096 })), (actual) => expect(actual).toMatchObject({ text: "FILE_REFERENCE_EXPIRED" }))
+
+    try assert(try refused(() => avery.call({ _: "contacts.resolveUsername", username: "nobody_example" })), (actual) => expect(actual).toMatchObject({ text: "USERNAME_NOT_OCCUPIED" }))
+    try assert((try userPeer(try call(() => avery.resolvePhoneNumber("9996620001")))).userId, (actual) => expect(actual).toBe(6000000003))
+    const found = try call(() => avery.call({ _: "contacts.search", q: "jor", limit: 10 }))
+    try assert(found.users.map((u) => u._ === "user" && u.username), (actual) => expect(actual).toEqual(["jordan_sample"]))
+
+    const pinged = try Effect.try(() => nextMessage(avery, (m) => m.text.startsWith("Ping")))
+    const state = try call(() => avery.call({ _: "updates.getState" }))
+    try assert(try control(server.origin, "/__control/message", { from: "riley_fictional", to: "avery_example", text: "Ping from the control plane" }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+    try assert(try call(() => pinged), (actual) => expect(actual.sender.id).toBe(6000000003))
+    const difference = try call(() => avery.call({ _: "updates.getDifference", pts: state.pts, date: state.date, qts: 0 }))
+    try assert(difference._ === "updates.difference" && difference.newMessages.map((m) => m._ === "message" && m.message), (actual) => expect(actual).toEqual(["Ping from the control plane"]))
+    try assert((try control(server.origin, "/__control/message", { from: "riley_fictional", to: "nobody", text: "lost" })).status, (actual) => expect(actual).toBe(400))
+
+    const delivered = try Effect.try(() => nextMessage(riley, (m) => m.text === "See you Thursday"))
+    const outgoing = try call(() => avery.sendText("riley_fictional", "See you Thursday"))
+    const received = try call(() => delivered)
+    try assert([received.sender.id, received.isOutgoing], (actual) => expect(actual).toEqual([6000000001, false]))
+    const edited = try Effect.try(() => nextEdit(riley))
+    try call(() => avery.editMessage({ chatId: "riley_fictional", message: outgoing.id, text: "See you Thursday at 7" }))
+    try assert(try call(() => edited), (actual) => expect(actual.text).toBe("See you Thursday at 7"))
+    try assert(try refused(() => avery.editMessage({ chatId: "riley_fictional", message: outgoing.id, text: "See you Thursday at 7" })), (actual) => expect(actual).toMatchObject({ text: "MESSAGE_NOT_MODIFIED" }))
+    try assert(try refused(() => riley.editMessage({ chatId: "avery_example", message: received.id, text: "Not mine" })), (actual) => expect(actual).toMatchObject({ text: "MESSAGE_AUTHOR_REQUIRED" }))
+
+    try call(() => riley.sendReaction({ chatId: "avery_example", message: received.id, emoji: "👍" }))
+    const [reacted] = try call(() => avery.getMessages("riley_fictional", [outgoing.id]))
+    try assert(reacted?.reactions?.reactions.map((r) => [r.emoji, r.count]), (actual) => expect(actual).toEqual([["👍", 1]]))
+    try assert(try refused(() => riley.sendReaction({ chatId: "avery_example", message: received.id, emoji: "🦄" })), (actual) => expect(actual).toMatchObject({ text: "REACTION_INVALID" }))
+
+    const read = try Effect.try(() => nextRead(avery))
+    try call(() => riley.readHistory("avery_example"))
+    try assert(try call(() => read), (actual) => expect(actual).toBe(outgoing.id))
+
+    const deleted = try Effect.try(() => nextDelete(riley))
+    try call(() => avery.deleteMessagesById("riley_fictional", [outgoing.id], { revoke: true }))
+    try assert(try call(() => deleted), (actual) => expect(actual).toEqual([received.id]))
+    try assert((try call(() => riley.getHistory("avery_example"))).map((m) => m.text), (actual) => expect(actual).not.toContain("See you Thursday at 7"))
+
+    try assert((try call(() => avery.searchGlobal({ query: "reading list" }))).map((m) => m.text), (actual) => expect(actual).toEqual(["Yes! I'll bring the reading list."]))
+    try assert(try refused(() => avery.call({ _: "messages.searchGlobal", q: " ", filter: { _: "inputMessagesFilterEmpty" }, minDate: 0, maxDate: 0, offsetRate: 0, offsetPeer: { _: "inputPeerEmpty" }, offsetId: 0, limit: 10 })), (actual) => expect(actual).toMatchObject({ text: "SEARCH_QUERY_EMPTY" }))
+
+    const rileyPeer = try call(() => avery.resolvePeer("riley_fictional"))
+    try assert(try call(() => avery.call({ _: "account.updateNotifySettings", peer: { _: "inputNotifyPeer", peer: rileyPeer }, settings: { _: "inputPeerNotifySettings", muteUntil: 2147483647, silent: true } })), (actual) => expect(actual).toBe(true))
+    try assert(try call(() => avery.call({ _: "account.getNotifySettings", peer: { _: "inputNotifyPeer", peer: rileyPeer } })), (actual) => expect(actual).toMatchObject({ muteUntil: 2147483647, silent: true }))
+
+    const [prompt] = try call(() => avery.getHistory("sim_relay_bot", { limit: 1 }))
+    try assert(prompt?.markup?.type, (actual) => expect(actual).toBe("inline"))
+    try assert(try call(() => avery.getCallbackAnswer({ chatId: "sim_relay_bot", message: prompt?.id ?? 0, data: "remind:morning" })), (actual) => expect(actual).toMatchObject({ message: "Morning selected" }))
+    try assert(try refused(() => avery.getCallbackAnswer({ chatId: "sim_relay_bot", message: prompt?.id ?? 0, data: "remind:never" })), (actual) => expect(actual).toMatchObject({ text: "DATA_INVALID" }))
+    const botPeer = try userPeer(try call(() => avery.resolvePeer("sim_relay_bot")))
+    const view = { _: "messages.requestWebView", peer: botPeer, bot: { _: "inputUser", userId: botPeer.userId, accessHash: botPeer.accessHash }, platform: "web" } as const
+    const web = try call(() => avery.call({ ...view, url: "https://planner.example.com/app" }))
+    const data = new URLSearchParams(new URLSearchParams(new URL(web.url).hash.slice(1)).get("tgWebAppData") ?? "")
+    const check = [...data].filter(([k]) => k !== "hash").sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("\n")
+    try Effect.try(() => {
+      expect(data.get("hash")).toBe(webAppHash(BOT_TOKEN, check))
+      expect(JSON.parse(data.get("user") ?? "{}")).toMatchObject({ id: 6000000001, username: "avery_example" })
+    })
+    try assert(try refused(() => avery.call({ ...view, url: "javascript:alert(1)" })), (actual) => expect(actual).toMatchObject({ text: "URL_INVALID" }))
+    try assert(try refused(() => avery.call({ ...view, bot: { _: "inputUser", userId: 6000000003, accessHash: botPeer.accessHash } })), (actual) => expect(actual).toMatchObject({ text: "PEER_ID_INVALID" }))
+  }, effect {
+    try destroy([avery, riley])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("a two-step verification account signs in with the SRP password check", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const jordan = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    const sent = try call(() => sendCode(jordan, "9996625678"))
+    try assert(try refused(() => jordan.signIn({ phone: "9996625678", phoneCodeHash: sent.phoneCodeHash, phoneCode: "22222" })), (actual) => expect(actual).toMatchObject({ code: 401, text: "SESSION_PASSWORD_NEEDED" }))
+    try assert(try refused(() => jordan.getMe()), (actual) => expect(actual).toMatchObject({ text: "SESSION_PASSWORD_NEEDED" }))
+    try assert(try call(() => jordan.getPasswordHint()), (actual) => expect(actual).toBe("book club"))
+    try assert(try refused(() => jordan.checkPassword("not-the-password")), (actual) => expect(actual).toMatchObject({ text: "PASSWORD_HASH_INVALID" }))
+    try assert(try call(() => jordan.checkPassword(PASSWORD)), (actual) => expect(actual.username).toBe("jordan_sample"))
+    try assert(try call(() => jordan.getMe()), (actual) => expect(actual.id).toBe(6000000002))
+  }, effect {
+    try destroy([jordan])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("a QR login token is accepted from a signed-in device and expires on the emulator clock", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const phone = try tryPromise(() => webClient(server)), desktop = try tryPromise(() => webClient(server))
+  const stale = try tryPromise(() => webClient(server)), foreign = try tryPromise(() => webClient(server, "0".repeat(32)))
+  try ensuring(effect {
+    try call(() => signIn(phone, "9996621234"))
+    const { me, scanned } = try call(() => qrLogin(desktop, phone))
+    try Effect.try(() => {
+      expect(scanned).toMatch(/^tg:\/\/login\?token=[\w-]+$/)
+      expect(me.id).toBe(6000000001)
+    })
+    try assert(try call(() => desktop.getMe()), (actual) => expect(actual.username).toBe("avery_example"))
+
+    const token = try call(() => stale.call({ _: "auth.exportLoginToken", apiId: API_ID, apiHash: API_HASH, exceptIds: [] }))
+    try assert(token._, (actual) => expect(actual).toBe("auth.loginToken"))
+    const bytes = token._ === "auth.loginToken" ? token.token : new Uint8Array()
+    try assert(try control(server.origin, "/__control/clock", { advance_ms: 31000 }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+    try assert(try control(server.origin, "/__control/login_token", { token: toText(bytes, "base64url"), user: "avery_example" }), (actual) => expect(actual).toEqual({ status: 400, body: { ok: false, error: "AUTH_TOKEN_EXPIRED" } }))
+    try assert(try refused(() => foreign.call({ _: "auth.exportLoginToken", apiId: API_ID, apiHash: "0".repeat(32), exceptIds: [] })), (actual) => expect(actual).toMatchObject({ text: "API_ID_INVALID" }))
+  }, effect {
+    try destroy([phone, desktop, stale, foreign])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("a TCP client using the intermediate transport shares the HTTP port and re-handshakes after a reset", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const client = try tryPromise(() => tcpClient(server))
+  try ensuring(effect {
+    try assert(try call(() => signIn(client, "9996620001")), (actual) => expect(actual.id).toBe(6000000003))
+    const config = try call(() => client.call({ _: "help.getConfig" }))
+    try assert(config.dcOptions.find((dc) => dc.id === 2), (actual) => expect(actual).toMatchObject({ ipAddress: "127.0.0.1", port: server.port }))
+    try assert(try call(() => client.sendText("me", "Notes to self")), (actual) => expect(actual.text).toBe("Notes to self"))
+    const snapshot = try readText(try http(server.origin + "/__control/state"))
+    try Effect.try(() => {
+      expect(snapshot).toContain('"user":6000000003')
+      expect(snapshot).not.toMatch(/"(?:key|salt)":/)
+    })
+    try assert((try http(server.origin + "/mtproto/server-key.pem")).headers.get("content-type"), (actual) => expect(actual).toBe("application/x-pem-file"))
+    try assert((try control(server.origin, "/__control/reset", {})).status, (actual) => expect(actual).toBe(200))
+    try assert(try refused(() => client.getMe()), (actual) => expect(actual).toMatchObject({ text: "AUTH_KEY_UNREGISTERED" }))
+  }, effect {
+    try destroy([client])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("a transport packet whose declared length is over 2 MiB closes the connection over TCP and WebSocket after transport error -429", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  try ensuring(effect {
+    for (const replies of [try call(() => oversizedOverTcp(server.port)), try call(() => oversizedOverWebSocket(server.origin))]) {
+      const reply = try Effect.try(() => resPq(replies))
+      try Effect.try(() => {
+        expect(reply.constructor).toBe(0x05162463)
+        expect(toText(reply.nonce, "hex")).toBe(toText(NONCE, "hex"))
+        expect(toText(reply.rest, "hex")).toBe(toText(TRANSPORT_ERROR, "hex"))
+      })
+    }
+  }, orDie(tryPromise(() => server.stop())))
+}, 60000)
+
+it.live("a WebSocket upgrade from a loopback page is accepted and one from a foreign origin is refused", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  try ensuring(effect {
+    try assert(try call(() => upgrade(server, "http://localhost:5173")), (actual) => expect(actual).toBe(101))
+    try assert(try call(() => upgrade(server, "http://app.localhost:5173")), (actual) => expect(actual).toBe(101))
+    try assert(try call(() => upgrade(server, "https://pages.example.com")), (actual) => expect(actual).toBe(403))
+  }, orDie(tryPromise(() => server.stop())))
+}, 60000)
+
+it.live("a client on another API layer is refused with CONNECTION_LAYER_INVALID and gzip_packed bodies unpack within a bound", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const { client, wrap } = try tryPromise(() => wrappingClient(server))
+  const older = try tryPromise(() => tcpClient(server, 214))
+  try ensuring(effect {
+    try assert(try refused(() => older.call({ _: "help.getConfig" })), (actual) => expect(actual).toMatchObject({ text: "CONNECTION_LAYER_INVALID" }))
+    try call(() => signIn(client, "9996620001"))
+    const text = "Agenda for Thursday: ".repeat(12)
+    try assert(try call(() => client.sendText("me", text)), (actual) => expect(actual.text).toBe(text))
+    wrap("packed")
+    try assert(try call(() => client.sendText("me", text + "once more")), (actual) => expect(actual.text).toBe(text + "once more"))
+    wrap("oversized")
+    try assert(try refused(() => client.sendText("me", text)), (actual) => expect(actual).toMatchObject({ text: "INPUT_REQUEST_TOO_LONG" }))
+    wrap("twice")
+    try assert(try refused(() => client.sendText("me", text)), (actual) => expect(actual).toMatchObject({ text: "INPUT_REQUEST_TOO_LONG" }))
+    wrap()
+    try assert(try call(() => client.sendText("me", text)), (actual) => expect(actual.text).toBe(text))
+  }, effect {
+    try destroy([client, older])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)

@@ -87,5 +87,6 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   rentahuman:{ RENTAHUMAN_API_URL:"/api", RENTAHUMAN_MCP_URL:"/api/mcp" },
   "tls-front":{ TLS_FRONT_CA_URL:"/__control/ca.pem", TLS_FRONT_PAC_URL:"/__control/proxy.pac" },
   beacondb:{ BEACONDB_GEOLOCATE_URL:"/v1/geolocate", BEACONDB_GEOSUBMIT_URL:"/v2/geosubmit" },
-  "mail-server":{ CALDAV_URL:"/dav/" }
+  "mail-server":{ CALDAV_URL:"/dav/" },
+  "telegram-mtproto":{ TELEGRAM_MTPROTO_SERVER_KEY_URL:"/mtproto/server-key.pem" }
 }
