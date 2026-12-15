@@ -451,6 +451,7 @@ try {
   assert.ok(controls.filter(c => c.capture).length >= 741)
   assert.equal(structure.matchingParent,structure.recorded)
   assert.equal(structure.matchingTagPath,structure.recorded)
+  assert.equal(controls.filter(c => c.capture === "sp-search" && c.archived.sameOrdinals).length,27)
   assert.equal(controls.filter(c => c.capture === "home-chase" && c.archived.sameOrdinals).length,2)
   assert.equal(controls.filter(c => c.capture === "home-youtube" && c.archived.sameOrdinals).length,2)
   assert.equal(controls.filter(c => c.capture === "yt-search" && c.archived.sameOrdinals).length,25)
