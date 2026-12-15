@@ -221,6 +221,11 @@ type Dns = Shared & {
 export function dnsDocs({run,row,zones,query,records,readOnly,search,home,session,flash,esc,button}: Dns) {
   const sections = [["dns-records",row ? "DNS records" : "Websites"],["reference","Reference"]]
   const links = sections.map(([id,label]) => `<li><a href="#${id}">${label}</a></li>`).join("")
+  const guide = `/sites/cloudflare/dns/?run=${run}`
+  const shortcuts = [
+    ["#dns-records",row ? "View DNS records" : "Browse websites"],["#reference","API reference"],
+    [guide,"DNS overview"],[guide+"#features","DNS features"],[guide+"#related-products","Related products"]
+  ]
   const title = row ? esc(row.title) : "Cloudflare DNS"
   const body = row ? records : `<h2>Websites</h2>${query}
     ${zones.length ? `<div class="scroll"><table aria-label="Websites">
@@ -234,7 +239,7 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
       <div class="relative mx-auto flex h-14 items-center justify-between px-4 lg:px-6">
         <div class="flex items-center gap-3">${docsBrand.replace("__RUN__",run)}
           <nav class="border-border ml-4 hidden h-6 items-center gap-1 border-l pl-4 md:flex" aria-label="Sections">
-            <a href="#dns-records">${row ? "DNS records" : "Websites"}</a><a href="#reference">Reference</a><a href="/sites/cloudflare/dns/?run=${run}">Documentation</a>
+            <a href="#dns-records">${row ? "DNS records" : "Websites"}</a><a href="#reference">Reference</a><a href="${guide}">Documentation</a>
           </nav>
         </div>
         <div class="flex items-center gap-2"><cfdocs-search id="search">
@@ -247,7 +252,14 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
             <p role="status" aria-live="polite"></p><ul>${links}</ul>
           </dialog>
         </cfdocs-search>
-        <div class="zone-search" role="group" aria-label="Website search"><div id="nav-action-buttons">${search}</div></div>
+        <div class="zone-search" role="group" aria-label="Website search" data-story='spec/index.md, "Story: Find and select"' data-quint="search">
+          <button type="button" class="icon-btn" aria-expanded="false" aria-controls="nav-action-buttons"${tip("DNS quick links")}>${icon("menu")}</button>
+          <kbd aria-hidden="true">/</kbd>
+          <div id="nav-action-buttons" class="pointer-events-none flex items-center justify-end gap-1 transition-[filter] duration-200 ease-out" role="navigation" aria-label="Cloudflare">
+            ${shortcuts.map(([href,label]) => `<a href="${href}" hidden>${label}</a>`).join("")}
+            ${search}
+          </div>
+        </div>
         <nav aria-label="Account">${session}</nav></div>
       </div>
     </header>
@@ -262,8 +274,8 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
             <a href="#dns-records">${row ? "Manage DNS" : "View websites"}</a><a href="#reference">API</a>
           </nav>
           ${docsSections(sections)}
-          <article class="docs-content max-w-none"><section id="dns-records">${body}</section>
-            <section id="reference"><h2>Reference</h2>
+          <article class="docs-content max-w-none"><section id="dns-records" tabindex="-1">${body}</section>
+            <section id="reference" tabindex="-1"><h2>Reference</h2>
               <p>An A record maps a host name to an IPv4 address.</p>
               <code class="cf-endpoint">GET /client/v4/zones${row ? "/" + esc(row.id) + "/dns_records" : ""}</code>
             </section>

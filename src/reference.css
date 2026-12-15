@@ -131,12 +131,20 @@ body:has(> .cf-reference) { background:#141414; }
 .cf-reference nav[aria-label="Account"] { gap:4px; flex-wrap:nowrap; }
 .cf-reference nav[aria-label="Account"] .icon-btn { color:var(--ink); }
 .cf-reference cfdocs-search { display:flex; align-items:center; gap:12px; min-width:0; margin-left:auto; }
-.cf-reference .zone-search { display:flex; align-items:center; width:fit-content; max-width:100%; border:1px solid #514d49; border-radius:8px; min-width:0; background:#101010; font-size:14px; }
-.cf-reference .zone-search > #nav-action-buttons { display:contents; }
+.cf-reference .zone-search { position:relative; z-index:1; display:grid; grid-template-columns:38px 38px minmax(0,1fr) auto; grid-template-rows:38px; align-items:center; width:410px; height:40px; max-width:100%; border:1px solid #514d49; border-radius:8px; min-width:0; background:#101010; font-size:14px; }
+.cf-reference .zone-search > .icon-btn { grid-area:1 / 1; width:38px; height:38px; border-radius:7px 0 0 7px; border-right:1px solid #514d49; }
+.cf-reference .zone-search > .icon-btn[aria-expanded=true] { color:var(--accent); background:#272626; }
+.cf-reference .zone-search kbd { grid-area:1 / 4; margin:0 8px 0 2px; color:var(--muted); }
+.cf-reference .zone-search > #nav-action-buttons { display:contents; pointer-events:auto; }
+.cf-reference #nav-action-buttons > a { grid-column:1 / -1; padding:10px 14px; background:#1b1a1a; border-inline:1px solid #514d49; }
+.cf-reference #nav-action-buttons > a:first-child { margin-top:5px; border-top:1px solid #514d49; border-radius:8px 8px 0 0; }
+.cf-reference #nav-action-buttons > a:last-of-type { border-bottom:1px solid #514d49; border-radius:0 0 8px 8px; box-shadow:0 10px 14px #0003; }
+.cf-reference #nav-action-buttons > a:is(:hover,:focus-visible) { background:#302d2b; color:var(--accent); outline-offset:-3px; }
 .cf-reference .zone-search input { min-width:0; }
-.cf-reference .zone-search .search-button { flex:none; }
+.cf-reference .zone-search .search-button { grid-area:1 / 2; }
+.cf-reference .zone-search .search { grid-area:1 / 3; }
 .cf-reference cfdocs-search > .search-button { display:flex; flex:none; gap:4px; font-size:12px; white-space:nowrap; align-items:center; justify-content:space-between; width:152.47px; height:36px; padding:0 6px 0 31px; color:var(--muted); background:#1b1a1a; border:1px solid #454240; border-radius:8px; font-weight:400; }
-.cf-reference cfdocs-search kbd { font:500 10px/18px system-ui,sans-serif; white-space:nowrap; border:1px solid #514d49; padding:1px 4px; border-radius:4px; }
+.cf-reference :is(cfdocs-search,.zone-search) kbd { font:500 10px/18px system-ui,sans-serif; white-space:nowrap; border:1px solid #514d49; padding:1px 4px; border-radius:4px; }
 .cf-reference #docs-search { color:inherit; background:#181818; width:min(34rem,94vw); padding:20px; border:1px solid #454240; border-radius:12px; box-shadow:0 14px 56px #0005; }
 .cf-reference #docs-search::backdrop { background:#000a; }
 .cf-reference #docs-search > div { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
@@ -230,6 +238,10 @@ body:has(> .cf-reference) { background:#141414; }
   .mediawiki #vector-appearance .vector-pinnable-header { width:100%; }
   .mediawiki .vector-sticky-pinned-container { position:static; }
 }
+@media (min-width:761px) and (max-width:900px) {
+  .cf-reference > header > .relative { flex-wrap:wrap; gap:8px 16px; }
+  .cf-reference .zone-search { order:1; width:100%; }
+}
 @media (max-width:760px) {
   .mediawiki :is(.vector-header,.mw-page-container-inner) { padding-inline:16px; }
   .mediawiki .vector-header { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; padding-block:8px; }
@@ -248,8 +260,6 @@ body:has(> .cf-reference) { background:#141414; }
   .cf-reference cfdocs-search { grid-row:2; grid-column:1/-1; width:100%; }
   .cf-reference cfdocs-search > .search-button { width:100%; }
   .cf-reference .zone-search { grid-row:3; grid-column:1/-1; width:100%; }
-  .cf-reference .zone-search .search { flex:1; }
-  .cf-reference .zone-search input { flex:1; }
   .cf-reference .cf-doc-layout { display:flex; flex-direction:column; }
   .cf-reference #desktop-sidebar { border-right:0; border-bottom:1px solid var(--line); padding:8px 16px; }
   .cf-reference #desktop-sidebar .bg-background,.cf-reference #desktop-sidebar input { display:none; }

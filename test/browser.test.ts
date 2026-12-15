@@ -950,8 +950,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const original = await state()
       const trigger = 'cfdocs-search#search > button.search-button[type=button][aria-label=Search]'
       const reference = "body > div.cf-reference > header > div"
+      const zone = 'cfdocs-search#search + div.zone-search[role=group][aria-label="Website search"]'
+      const toggle = zone + ' > button[type=button][aria-label="DNS quick links"]'
+      const actions = zone + ' > div#nav-action-buttons[role=navigation][aria-label=Cloudflare]:nth-child(3)'
+      const focus = actions + ' > button.search-button[type=button][aria-label="Search Cloudflare"][data-focus=search]:nth-child(6)'
+      const form = focus + ' + form[role=search]'
+      const query = form + ' > input[type=text][name=q][aria-label=Search]'
+      const guide = server.origin+"/sites/cloudflare/dns/?run="+run
       expect(await page.$(".cf-reference > header:first-child > div.absolute + div.relative")).toBeTruthy()
       expect(await page.$("div#_top > article:nth-child(5)")).toBeTruthy()
+      expect(await page.$$('button[aria-label="Search Cloudflare"]')).toHaveLength(1)
+      expect(await page.$eval(zone,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+      expect(await page.$eval(form+' > button[type=submit][data-action=search]',el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
       await page.focus("body > a.skip-dns")
       await page.keyboard.press("Enter")
       await page.waitForSelector("#main-content:target")
@@ -968,6 +978,42 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await page.waitForSelector("#main-content:target")
         await page.waitForFunction(()=>document.querySelector<HTMLSelectElement>(".cf-reference select")?.value==="_top")
         await page.goto(root)
+        await page.click(toggle)
+        expect(await page.$$eval(actions+" > a:not([hidden])",links => links.map(link => (link as HTMLAnchorElement).href)))
+          .toEqual([root+"#dns-records",root+"#reference",guide,guide+"#features",guide+"#related-products"])
+        for (const width of [320,390,768,970,1152,1440]) {
+          await page.setViewport({width,height:844})
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+          expect(await page.$$eval([toggle,actions+" > a",focus,query,form+" > button[type=submit]",trigger].join(","),nodes => nodes.map(el => {
+            const box = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))
+          }))).toEqual(Array(10).fill(true))
+          expect(await page.$eval(focus,el => [el.getBoundingClientRect().width,el.getBoundingClientRect().height])).toEqual([38,38])
+        }
+        await page.keyboard.press("ArrowUp")
+        expect(await page.$(actions+' > a[href$="#related-products"]:focus')).toBeTruthy()
+        await page.keyboard.press("ArrowDown")
+        expect(await page.$(actions+' > a[href="#dns-records"]:focus')).toBeTruthy()
+        await page.keyboard.press("Escape")
+        expect(await page.$(toggle+'[aria-expanded=false]:focus')).toBeTruthy()
+        await page.keyboard.press("/")
+        expect(await page.$(query+":focus")).toBeTruthy()
+        await page.keyboard.type("lan/tern")
+        await page.keyboard.press("Escape")
+        expect(await page.$(focus+":focus")).toBeTruthy()
+        expect(await page.$eval(query,el => (el as HTMLInputElement).value)).toBe("lan/tern")
+        await page.click(toggle)
+        await page.click(actions+' > a[href="#reference"]')
+        await page.waitForSelector("section#reference:target:focus")
+        expect(await page.$(toggle+'[aria-expanded=false]')).toBeTruthy()
+        await page.focus(toggle)
+        await page.keyboard.press("End")
+        await page.keyboard.press("ArrowUp")
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+        expect(page.url()).toBe(guide+"#features")
+        expect(await page.$("article.docs-content h2#features:target")).toBeTruthy()
+        await page.goto(root)
+        expect(await state()).toEqual(original)
       } finally { await page.setViewport(initialWidth) }
       expect(await page.$(reference + " > div > " + trigger)).toBeTruthy()
       expect(await page.$eval(reference + ' > div > a[aria-label="Cloudflare Docs"] > img',img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)

@@ -24,6 +24,44 @@ if (dnsMenu) {
     dnsMenu.querySelector("[role=status]").hidden = links.some(link => !link.hidden)
   })
 
+  const zone = document.querySelector(".cf-reference .zone-search")
+  const toggle = zone.querySelector('button[aria-controls="nav-action-buttons"]')
+  const shortcuts = [...zone.querySelectorAll("#nav-action-buttons > a")]
+  const focusSearch = zone.querySelector('button[data-focus="search"]')
+  const query = zone.querySelector('form[role="search"] input[name=q]')
+  focusSearch.setAttribute("aria-keyshortcuts","/")
+  function showLinks(open) {
+    toggle.setAttribute("aria-expanded",String(open))
+    for (const link of shortcuts) link.hidden = !open
+  }
+  toggle.addEventListener("click",() => showLinks(shortcuts[0].hidden))
+  function dismiss(event) {
+    if (!shortcuts[0].hidden && !toggle.contains(event.target) && !shortcuts.includes(event.target)) showLinks(false)
+  }
+  document.addEventListener("focusin",dismiss)
+  document.addEventListener("pointerdown",dismiss)
+  zone.addEventListener("keydown",event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const index = shortcuts.indexOf(event.target)
+    if (event.key === "Escape" && event.target === query) {
+      event.preventDefault()
+      focusSearch.focus()
+      return
+    }
+    if (index < 0 && event.target !== toggle) return
+    if (event.key === "Escape") {
+      showLinks(false)
+      toggle.focus()
+      event.preventDefault()
+    }
+    const keys = {Home:0,End:-1,ArrowDown:(index + 1) % shortcuts.length,ArrowUp:index > 0 ? index - 1 : -1}
+    if (Object.hasOwn(keys,event.key)) {
+      event.preventDefault()
+      showLinks(true)
+      shortcuts.at(keys[event.key]).focus()
+    }
+  })
+
   const trigger = document.querySelector('cfdocs-search > button[aria-controls="docs-search"]')
   const dialog = document.getElementById("docs-search")
   const input = dialog.querySelector("input")
@@ -59,6 +97,12 @@ if (dnsMenu) {
   dialog.querySelector("button").addEventListener("click",() => dialog.close())
   input.addEventListener("input",findDocs)
   document.addEventListener("keydown",event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey) return
+    if (event.key === "/" && !dialog.open && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+        !event.target.closest("input,textarea,select,[contenteditable]")) {
+      event.preventDefault()
+      focusSearch.click()
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault()
       openDocs()
