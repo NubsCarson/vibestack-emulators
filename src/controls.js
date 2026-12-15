@@ -235,11 +235,33 @@ if (taskDirectory) {
   const actions = document.querySelector(".task-market .task-actions")
   const phone = matchMedia("(max-width:730px)")
   const inside = target => menu.contains(target) || trigger.contains(target) || phone.matches && actions.contains(target)
-  for (const width of ["(max-width:1030px)","(max-width:730px)"]) matchMedia(width).addEventListener("change",()=>toggle(false))
+  for (const width of [matchMedia("(max-width:1030px)"),phone]) width.addEventListener("change",()=>toggle(false))
   for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
     if (!menu.hidden && !inside(event.target)) toggle(false)
   })
   const query = document.getElementById("home-search-bar")
+  const phonePrompt = "What do you need help with?"
+  const serviceLinks = taskDirectory.querySelectorAll('[data-testid="category-button-row"] a.TRButtonChoice-Root')
+  let desktopPrompt
+  function sizeControls() {
+    const small = phone.matches
+    if (small && (!query.closest("[lang]") || query.matches(":lang(en)"))) {
+      desktopPrompt = query.placeholder
+      query.placeholder = phonePrompt
+    } else if (desktopPrompt) {
+      if (query.placeholder === phonePrompt) query.placeholder = desktopPrompt
+      desktopPrompt = null
+    }
+    const resize = (node,wide,narrow) => node.classList.replace(small ? wide : narrow,small ? narrow : wide)
+    for (const link of serviceLinks) {
+      resize(link.parentElement,"mui-9n8416","mui-1m4n54b")
+      resize(link,"MuiButton-sizeMedium","MuiButton-sizeSmall")
+      resize(link,"MuiButton-containedSizeMedium","MuiButton-containedSizeSmall")
+      resize(link,"mui-1wlbmj5","mui-on8v4i")
+    }
+  }
+  phone.addEventListener("change",sizeControls)
+  sizeControls()
   query.closest('[data-testid="search-bar"]').addEventListener("click",event=>{
     if (event.target !== query) query.focus()
   })

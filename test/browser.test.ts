@@ -2524,6 +2524,26 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval(logo,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
       expect(await placed(logo)).toEqual([16,59,226,30])
       const query = searchScope + ' [data-testid="search-bar"] > input#home-search-bar[name=search][form=tr-search]'
+      const phonePrompt = "What do you need help with?"
+      const taskInput = searchScope + ' ::-p-aria([role="combobox"][name="Search"])'
+      const taskButton = searchScope + ' ::-p-aria([role="button"][name="Search"])'
+      const checkTaskSearch = async (small:boolean,draft:string) => {
+        const placeholder = small ? phonePrompt : "Describe one task, e.g. fix the hole in my wall"
+        await page.waitForSelector(query+'[aria-label="Search"][placeholder="'+placeholder+'"]')
+        expect(await page.$eval(taskInput,(el,selector) => {
+          const input = el as HTMLInputElement
+          const data = new FormData(input.form!)
+          return [input.matches(selector),input.placeholder,input.value,data.get("search"),data.get("operation")]
+        },query)).toEqual([true,small ? phonePrompt : "Describe one task, e.g. fix the hole in my wall",draft,draft,"search"])
+        expect(await page.$eval(taskButton,el => [
+          el.matches('button[form=tr-search][data-testid=searchButton]:not([data-submit])'),el.getAttribute("type"),
+          el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")
+        ])).toEqual([true,draft ? "submit" : "button",bindings.get("search"),"search","search"])
+      }
+      await checkTaskSearch(true,"nomatch7352")
+      for (const [control,weight,lineHeight] of [[logo,"600","24px"],[menu,"400","24px"],[taskInput,"400","23px"],[taskButton,"600","normal"]]) {
+        expect(await mobileWorkspaceTarget(page,control),control).toMatchObject({font:["16px",weight,lineHeight],hit:true})
+      }
       expect(await placed(query)).toEqual([33,444,248,23])
       expect(await placed(searchScope + ' button[form=tr-search][data-testid=searchButton]')).toEqual([294,428,72,56])
       expect(await page.$eval(menu,el => {
@@ -2561,6 +2581,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
       const familyRow = '[data-testid="categories-icon-container"]'
       const group = '#tr-services > div[role=region][data-testid="category-button-row"][id^=task-services]:not([hidden])'
+      const choiceClass = (size:"Small"|"Medium") => `MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-size${size} MuiButton-containedSize${size} MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root ${size === "Small" ? "mui-on8v4i" : "mui-1wlbmj5"}`
       const titles = ["Assembly","Mounting","Moving","Cleaning","Outdoor Help","Home Repairs","Painting","Trending"]
       const pressed = () => page.$$eval(familyRow + ' button[aria-pressed=true]',nodes=>nodes.map(el=>[el.textContent!.trim(),el===document.activeElement]))
       const startingState = await state()
@@ -2628,8 +2649,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await pressed()).toEqual([["Trending",true]])
       expect(await state()).toEqual(startingState)
       const mobileTv = await page.$(group+'[aria-label="Trending"] ::-p-aria([role="link"][name="TV Mounting"])')
-      expect(await mobileTv?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
-        .toEqual([bindings.get("search"),"search","search"])
+      expect(await mobileTv?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.className]))
+        .toEqual([bindings.get("search"),"search","search",choiceClass("Small")])
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),mobileTv!.press("Enter")])
       expect((await state()).results.map(row => row.title)).toEqual(["TV Mounting"])
       expect(await page.$eval('::-p-aria([role="button"][name="TV Mounting"])',el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
@@ -2640,6 +2661,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         ["Crib Assembly",16,734,118.86],["Bookshelf Assembly",150.86,734,152.75],
         ["Desk Assembly",16,784,123.73],["Patio Furniture Disassembly",155.73,784,195.97]
       ] as const
+      expect(await page.$$(group+'[aria-label="Assembly"] a')).toHaveLength(assembly.length)
       for (const [name,left,top,expectedWidth] of assembly) {
         const link = await page.$(group+'[aria-label="Assembly"] ::-p-aria([role="link"][name="'+name+'"])')
         expect(link,name).toBeTruthy()
@@ -2647,11 +2669,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await document.fonts.ready
           scrollTo(0,0)
           const {x,y,width,height} = el.getBoundingClientRect()
-          return {x,top:Math.round(y+scrollY),width,height,
+          return {x,top:Math.round(y+scrollY),width,height,className:el.className,wrapper:el.parentElement!.className,
             hit:[x+2,x+width/2,x+width-2].every(px => el.contains(document.elementFromPoint(px,y+height/2))),
             binding:[el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.getAttribute("data-query")]}
         })
-        expect(box,name).toMatchObject({top,height:34,hit:true,binding:[bindings.get("search"),"search","search",name]})
+        expect(box,name).toMatchObject({top,height:34,hit:true,className:choiceClass("Small"),wrapper:"mui-1m4n54b",
+          binding:[bindings.get("search"),"search","search",name]})
         expect(Math.abs(box.x-left),name).toBeLessThan(1)
         expect(Math.abs(box.width-expectedWidth),name).toBeLessThan(1)
         await Promise.all([page.waitForNavigation({waitUntil:"load"}),link!.click()])
@@ -2662,7 +2685,33 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           .toEqual([bindings.get("selectItem"),"selectItem"])
         await home()
       }
+      await checkTaskSearch(true,"")
+      await page.click(taskButton)
+      expect(await page.$eval(taskInput,el => [document.activeElement === el,el.getAttribute("aria-expanded")])).toEqual([true,"true"])
+      await page.keyboard.press("Escape")
+      await page.locator(taskInput).fill("TV Mounting")
+      await page.keyboard.press("Escape")
+      const locale = await page.createCDPSession()
+      try {
+        await locale.send("Emulation.setLocaleOverride",{locale:"fr_FR"})
+        for (const width of [768,970,1152,1440,320,390]) {
+          await page.setViewport({width,height:width === 1440 ? 900 : 844})
+          const small = width <= 730
+          await checkTaskSearch(small,"TV Mounting")
+          expect(await page.$eval(query,el => document.activeElement === el)).toBe(true)
+          expect(await page.$eval(group+' ::-p-aria([role="link"][name="General Furniture Assembly"])',el => el.className))
+            .toBe(choiceClass(small ? "Small" : "Medium"))
+        }
+        const matches = await step("Search","search")
+        expect(matches.query).toBe("TV Mounting")
+        expect(matches.results.map(row=>row.title)).toEqual(["TV Mounting"])
+      } finally {
+        await locale.send("Emulation.setLocaleOverride",{locale:""})
+        await locale.detach()
+      }
+      await home()
       await page.setViewport({width:1440,height:900})
+      await checkTaskSearch(false,"")
       const widget = await page.$(help)
       expect(await widget?.evaluate(el=>{
         const rect=el.getBoundingClientRect()
@@ -2699,11 +2748,13 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$$eval(poster+" h6",nodes=>nodes.map(n=>n.textContent))).toEqual([name])
         expect(await page.$eval(poster+" img",el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
         const choices = await page.$$eval(group+' a',links=>links.map(el=>({
-          text:el.textContent!,query:el.getAttribute("data-query"),story:el.getAttribute("data-story"),quint:el.getAttribute("data-quint")
+          text:el.textContent!,query:el.getAttribute("data-query"),story:el.getAttribute("data-story"),quint:el.getAttribute("data-quint"),
+          className:el.className,wrapper:el.parentElement!.className
         })))
         expect(choices).toHaveLength(sizes[i])
         for(const entry of choices) {
-          expect(entry).toEqual({text:entry.text,query:entry.text,story:'spec/index.md, "Story: Find and select"',quint:"search"})
+          expect(entry).toEqual({text:entry.text,query:entry.text,story:'spec/index.md, "Story: Find and select"',quint:"search",
+            className:choiceClass("Medium"),wrapper:"mui-9n8416"})
           labels.add(entry.text)
         }
       }
