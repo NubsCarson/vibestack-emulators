@@ -374,6 +374,13 @@ for (const strip of document.querySelectorAll(".ic-strip")) {
   new ResizeObserver(update).observe(items)
   update()
 }
+document.querySelector(".instacart #skip_navigation_link")?.addEventListener("click",event => {
+  const content = document.getElementById(event.currentTarget.hash.slice(1))
+  if (!content) return
+  event.preventDefault()
+  content.focus({preventScroll:true})
+  content.scrollIntoView({block:"start"})
+})
 const shopMenu = document.querySelector('[aria-controls="store-menu-wrapper"]')
 const shopNav = document.getElementById("store-menu-wrapper")
 if (shopMenu && shopNav) {
@@ -384,12 +391,6 @@ if (shopMenu && shopNav) {
   }
   showDepartments(!compact.matches)
   compact.addEventListener("change",() => showDepartments(!compact.matches))
-  document.querySelector("#skip_navigation_link")?.addEventListener("click",event => {
-    event.preventDefault()
-    const results = document.getElementById("store-wrapper")
-    results.focus()
-    results.scrollIntoView({block:"start"})
-  })
   document.querySelector(".ic-notice .e-38w375")?.addEventListener("click",event => {
     event.currentTarget.closest(".ic-notice").hidden = true
     shopMenu.focus()

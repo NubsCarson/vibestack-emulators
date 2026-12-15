@@ -1669,7 +1669,50 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (id === "instacart") {
       await page.setViewport({width:1440,height:900})
       // spec/index.md, "Story: Find and select"
+      const skipThrough = async (content:string,where:string) => {
+        const initial = page.viewport()!
+        const before = await state()
+        for (const width of [320,390,768,970,1152,1440]) {
+          await page.setViewport({width,height:900})
+          await page.evaluate(() => scrollTo(0,0))
+          const link = await page.$('::-p-aria([role="link"][name="Skip Navigation"])')
+          expect(await link!.evaluate(el => {
+            const tabbable = [...document.querySelectorAll<HTMLElement>("a[href],button,input,select,textarea,summary,[tabindex]")]
+              .filter(node => node.tabIndex >= 0 && !node.matches(":disabled") && node.checkVisibility())
+            const beforeLink = el.closest("#commonHeader")?.querySelector(".ic-notice:not([hidden]) button")
+            const order = beforeLink ? tabbable[0] === beforeLink && tabbable[1] === el : tabbable[0] === el
+            const {width,height} = el.getBoundingClientRect()
+            return [document.querySelectorAll("#skip_navigation_link").length,order,el.getAttribute("href"),el.textContent,width,height,getComputedStyle(el).clipPath]
+          }),`${where} skip at ${width}`).toEqual([1,true,"#" + content,"Skip Navigation",300,40,"inset(50%)"])
+          const banner = await page.$('#commonHeader .ic-notice:not([hidden]) ::-p-aria([role="button"][name="Dismiss offer banner"])')
+          if (banner) {
+            await banner.focus()
+            await page.keyboard.press("Tab")
+            expect(await link!.evaluate(el=>el === document.activeElement)).toBe(true)
+          } else await link!.focus()
+          await page.keyboard.press("Tab")
+          await page.keyboard.down("Shift")
+          await page.keyboard.press("Tab")
+          await page.keyboard.up("Shift")
+          expect(await link!.evaluate(el => {
+            const {x,y,width,height} = el.getBoundingClientRect()
+            return [el === document.activeElement,getComputedStyle(el).clipPath,document.elementFromPoint(x + width/2,y + height/2) === el,x >= 0 && y >= 0 && x + width <= innerWidth,width,height]
+          }),`${where} focused skip at ${width}`).toEqual([true,"none",true,true,300,40])
+          await page.keyboard.press("Enter")
+          await page.waitForSelector(`#${content}:focus`)
+          expect(await page.$eval(`#${content}`,el => {
+            const top = el.getBoundingClientRect().top
+            const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 1
+            return [el === document.activeElement,(el as HTMLElement).tabIndex,Math.abs(top) <= 1 || end && top >= 0 && top < innerHeight]
+          }),`${where} content at ${width}`).toEqual([true,-1,true])
+        }
+        expect(await state()).toEqual(before)
+        await page.setViewport(initial)
+        await page.evaluate(() => scrollTo(0,0))
+      }
       expect(await page.$("body.store-brand-instacart > #react-root > header.e-nwkped + main.e-i67yg1 + footer")).toBeTruthy()
+      expect(await page.$("#react-root > header.e-nwkped > .e-11qtavt:first-child > a#skip_navigation_link:first-child[href='#main-content'][aria-label='Skip Navigation'] + dialog#ic-drawer")).toBeTruthy()
+      await skipThrough("main-content","shop")
       expect(await page.$eval("#react-root > header form.e-1jachf5[role=search]",form => [
         form.firstElementChild?.matches("button.e-1u55v2j[type=submit][aria-label=Search]"),
         form.querySelector("#search-bar-input")?.getAttribute("aria-describedby"),new FormData(form as HTMLFormElement).get("operation")
@@ -1810,12 +1853,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await near(shellMenu,[20,94,32,32])
       await near(shellHeader + " a.e-vsfbl8",[68,82,196,56])
       await near(shellSearch,[288,82,787,56])
+      expect((await shellBox(shellSearch))[2]).toBe(786.890625)
+      await near(shellHeader + " .ic-notice button.e-38w375",[1396,21.296875,28,27.390625])
+      const shellSubmit = shellSearch + " > button.e-1u55v2j[type=submit][aria-label=Search][data-quint=search]"
+      await near(shellSubmit,[300,97.9765625,24,27.390625])
+      const [,,submitWidth,submitHeight] = await shellBox(shellSubmit)
+      expect([submitWidth,submitHeight]).toEqual([24,27.390625])
       await near(clearField,[1023,90,40,40])
       await near(shellCart,[1344,90,72,40])
       await near('#store-menu-wrapper ::-p-aria([role="link"][name="Home"])',[16,166,177,40])
       const [filterX,filterY] = await shellBox('.ic-search .ic-filters ::-p-aria([role="button"][name="All"])')
       expect([Math.round(filterX),Math.round(filterY)]).toEqual([266,166])
       expect(Math.round((await shellBox(".workspace.ic-results"))[0])).toBe(266)
+      expect(await page.$(shellHeader + " > div.ic-notice + div.e-17dcwbw > div.e-1ozi6nc > a#skip_navigation_link:first-child[href='#store-wrapper'][aria-label='Skip Navigation']")).toBeTruthy()
+      await skipThrough("store-wrapper","results")
       const skip = shellHeader + ' ::-p-aria([role="link"][name="Skip Navigation"])'
       await page.focus(skip)
       await page.keyboard.press("Enter")
@@ -1886,6 +1937,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval("#results",el => el.scrollWidth > el.clientWidth)).toBe(true)
       expect(await step("Tennis ball dog toy","selectItem")).toMatchObject({view:"item",selected:"dogtoy",cart:[]})
       expect(await body()).toContain("Tennis ball dog toy")
+      await skipThrough("store-wrapper","product")
       await home()
       await page.evaluate(async () => { await document.fonts.ready; scrollTo(0,0) })
       expect(await page.$eval("#react-root > header nav.e-28p837",nav => {

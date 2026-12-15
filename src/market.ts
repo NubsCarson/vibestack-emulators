@@ -311,6 +311,8 @@ function nearbyRetailers() {
   </div></div>`
 }
 
+const skipLink = (target:string) => `<a id="skip_navigation_link" href="#${target}" aria-label="Skip Navigation">Skip Navigation</a>`
+
 const groceryLogo = (style:string) => siteLogo("ic",`<img width="150" height="24" alt="Instacart home" class="${style}" src="/art/instacart-0.svg">`)
 
 function groceryFooter() {
@@ -329,14 +331,14 @@ export function groceryDirectory(search:string,alert:string,shop:string) {
   const preload = ["instacart-0.svg","grocery-1.png",...deals.slice(0,3).map(name => "store-" + (retailerList.find(row => row.name === name)?.logo ?? ""))]
     .map(file => `<link rel="preload" as="image" href="/art/${file}">`)
   return `<div id="react-root">${preload.join("")}<header class="e-nwkped">
-    <div class="e-11qtavt"><dialog closedby="any" class="e-1txeit4" role="dialog" aria-label="Main menu" id="ic-drawer"><div class="e-l4tmde"><button class="e-15fokgg" aria-label="Close main menu" data-testid="close-button">${icon("close")}</button></div><ul>${menu.join("")}</ul></dialog></div>
+    <div class="e-11qtavt">${skipLink("main-content")}<dialog closedby="any" class="e-1txeit4" role="dialog" aria-label="Main menu" id="ic-drawer"><div class="e-l4tmde"><button class="e-15fokgg" aria-label="Close main menu" data-testid="close-button">${icon("close")}</button></div><ul>${menu.join("")}</ul></dialog></div>
     <div class="e-1vx2uvz"><nav class="e-28p837">
       ${open("e-lq1nu5","menu-button")}<div class="e-1505q65">${groceryLogo("e-fr1yqu")}</div>
       <div class="e-hpnlv5">${open("e-1cqjyen","hamburger-button")}
         <div class="e-v0y5ct">${groceryLogo("e-1uj57i3")}</div><div class="e-1ljb8t7"><div class="e-pbxmm7">${search}</div></div></div>
       <div class="e-5ax1kt"><a href="#js-app">Your stores</a><a ${browse("Grocery")}>Shop grocery</a></div>
     </nav></div>
-  </header><main class="e-i67yg1">${alert}
+  </header><main class="e-i67yg1" id="main-content" tabindex="-1">${alert}
     <div class="e-1bacjr1" data-testid="AffordabilityHero"><div class="e-1jb18bj">
       <div class="e-151f91z"><div class="e-1bc48x9"><h1 class="e-gbgzrx" id="homepage-hero-heading">Order groceries for delivery or pickup today</h1>
         <div class="e-0"><button class="e-gioimx" type="submit" tabindex="0" aria-controls="ic-retailers"><span class="e-192njgr">Explore store offers</span></button>
@@ -420,7 +422,6 @@ export function groceries(nav:string,search:string,landing:boolean,cart:string[]
   const notice = landing ? "" : `<div role="region" class="ic-notice e-18yzkxj" aria-label="Delivery notice"><p>${icon("clock")}Sample delivery windows from local stores. Nothing leaves this run.</p>
     <div class="e-hoe9xz"><button type="submit" tabindex="0" class="e-38w375" aria-label="Dismiss offer banner">${icon("close")}</button></div></div>`
   const workspace = linkHome(nav,"ic")
-  const skip = page ? '<a class="sr-only" id="skip_navigation_link" href="#store-wrapper" aria-label="Skip Navigation">Skip Navigation</a>' : ""
   const panel = `<div class="e-1fkpdcg">
     ${landing ? shelf("Your stores",grocery) + shelf("Beyond grocery",retail) : ""}
     <div class="ic-filters" aria-label="Departments">${filters.join("")}</div>
@@ -429,7 +430,7 @@ export function groceries(nav:string,search:string,landing:boolean,cart:string[]
     ? `<main class="workspace e-ol5huf">${page.content}</main><div class="e-zwxtvg"><div>${panel}</div></div>`
     : `<div class="e-zwxtvg${page ? " workspace ic-results" : ""}"><div>${panel}${page?.content ?? ""}</div></div>`
   return `<div class="js-app mast ic-market${landing ? "" : " ic-search"}${page ? " ic-store-page" : ""}" id="js-app"><div class="e-ervea7">
-    <header class="e-xdho1a" id="commonHeader">${notice}<div class="${!page ? "e-1cut352" : page.item ? "e-17dcwbw e-1cut352" : "e-17dcwbw"}"><div class="e-1ozi6nc ic-top">${skip}
+    <header class="e-xdho1a" id="commonHeader">${notice}<div class="${!page ? "e-1cut352" : page.item ? "e-17dcwbw e-1cut352" : "e-17dcwbw"}"><div class="e-1ozi6nc ic-top">${page ? skipLink("store-wrapper") : ""}
       <span class="e-1e04bod"><button type="button" tabindex="0" class="e-1p81wkw" data-testid="hamburger-coachmark-button" aria-label="Main Menu" aria-controls="store-menu-wrapper" aria-expanded="true">${icon("menu")}</button></span>
       ${logo}<div class="e-127oq34${page ? " e-3eirlz" : ""}"><div class="e-pbxmm7">${box}</div></div>${landing ? tray + workspace : workspace + tray}
     </div></div></header>
