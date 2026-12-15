@@ -323,6 +323,38 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const planner = 'div[data-testid="cro-map-hero.ride.form-and-cta-container"]'
       const date = planner+' ::-p-aria([role="combobox"][name="Date"])'
       const time = planner+' ::-p-aria([role="combobox"][name="Time"])'
+      const ride = '.css-beegqO > nav.css-cavnMF[role=navigation] ::-p-aria([role="button"][name="Ride"])'
+      const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      await page.click(ride)
+      expect(await page.$eval("#ride-menu",el => el.hasAttribute("hidden"))).toBe(true)
+      await page.keyboard.press("ArrowDown")
+      expect(await focused()).toBe("Request a ride")
+      await page.keyboard.press("ArrowRight")
+      expect(await focused()).toBe("reserve a ride")
+      await page.keyboard.press("End")
+      expect(await focused()).toBe("airport rides")
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(ride,el => [el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
+      await page.keyboard.press("Enter")
+      expect(await page.$eval(ride,el => el.getAttribute("aria-expanded"))).toBe("true")
+      const places = planner + " > .ride-places"
+      expect(await page.$eval(places + " > .css-fWWTaa > h2.css-iNiNAL",el => el.textContent)).toBe("Destination suggestions")
+      const destination = async (name:string) => {
+        const button = await page.$(places + ' ::-p-aria([role="button"][name="Drop off at ' + name + '"])')
+        expect(await button?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+          .toEqual([bindings.get("search"),"search","search"])
+        return button!
+      }
+      await (await destination("Central Park Zoo")).press("Enter")
+      expect(await focused()).toBe("See prices")
+      expect(await page.$eval("input#rv-pudo-select-drop0",el => [el.value,el.getAttribute("aria-expanded")])).toEqual(["Central Park Zoo","false"])
+      expect(await page.$eval(".route-map",el => el.getAttribute("aria-label"))).toBe("Route from Home to Central Park Zoo")
+      expect(await state()).toEqual(active)
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+      const pricesForPark = await state()
+      expect(pricesForPark.query).toBe("Central Park Zoo")
+      expect(pricesForPark.results.map(item => item.id)).toEqual(["park"])
+      await home()
       for (const field of [date,time]) {
         expect(await page.$eval(field,el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint")]))
           .toEqual(["INPUT",'spec/index.md, "Story: Review and confirm"',"review"])
@@ -390,6 +422,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval("input#rv-pudo-select-pickup",el=>el.value)).toBe("Home")
       await page.click("[data-home]")
       expect(await page.$eval("input#rv-pudo-select-pickup",el => el.value)).toBe("Home")
+      const draft = await state()
+      const station = await destination("Penn Station")
+      await station.click()
+      expect(await station.evaluate(el => el.getAttribute("aria-pressed"))).toBe("true")
+      expect(await page.$eval("input#rv-pudo-select-drop0",el => el.value)).toBe("Penn Station")
+      await page.click('::-p-aria([role="button"][name="Clear dropoff location"])')
+      expect(await page.$eval("input#rv-pudo-select-drop0",el => [el.value,document.activeElement === el])).toEqual(["",true])
+      expect(await station.evaluate(el => el.getAttribute("aria-pressed"))).toBe("false")
+      expect(await state()).toEqual(draft)
       await page.locator('input#rv-pudo-select-drop0').fill("airport")
       await page.keyboard.press("Escape")
       expect(await page.$eval(".route-map",el=>el.getAttribute("aria-label"))).toBe("Route from Home to JFK Airport")

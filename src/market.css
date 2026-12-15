@@ -200,6 +200,7 @@
 .ride-header nav[aria-label] .icon-btn:hover { background:#333; }
 .ride-planner { display:grid; width:min(1152px,91vw); margin:32px auto 0; grid-template-columns:minmax(375px,444px) minmax(330px,576px); justify-content:space-between; gap:30px; align-items:start; }
 .ride-header:has(.css-zFBBL) { position:relative; padding:0; }
+.uber .ride-mast > .css-beegqO { display:grid; min-width:0; background:#fff; }
 .uber .mast .css-zFBBL,.uber .mast .css-cavnMF { display:block; min-height:64px; width:100%; }
 .uber .css-jpTJNR,.uber .css-cbKgus { width:min(1280px,92vw); margin:auto; }
 .uber .css-hWkSKL,.uber .css-cbKgus { display:flex; min-height:64px; gap:24px; align-items:center; justify-content:space-between; }
@@ -252,7 +253,7 @@
 .ride-fields [data-pickup]:has([role=alert]:not([hidden])) { height:auto; margin-bottom:18px; }
 .ride-fields .pickup-error { font-size:14px; padding:8px; margin-bottom:0; }
 .ride-fields .pickup-error[hidden] { display:none; }
-.ride-planner .css-cvpIEi { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:396px; gap:6px; color:#626262; font-size:14px; margin-bottom:22px; }
+.ride-planner .css-cvpIEi { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:396px; gap:6px; color:#626262; font-size:14px; margin-bottom:17px; }
 .ride-planner .css-eOKgir { font:400 14px/20px system-ui; padding:0; margin:0; }
 .ride-planner .css-Qbhli { display:block; position:relative; height:48px; padding:2px 16px 2px 2px; border-radius:8px; background:#f6f6f6; color:#111; }
 .ride-planner .css-Qbhli input { display:block; width:100%; height:44px; padding:0 0 0 48px; background:transparent; border:0; color:#111; font:400 16px/24px system-ui; }
@@ -304,7 +305,25 @@
 .route-map { display:block; width:100%; border-radius:12px; }
 .route-search { width:min(1152px,92vw); margin:24px auto; }
 .route-search .search { max-width:620px; }
-.uber .workspace .css-iNiNAL { width:min(100%,444px); font:400 16px/24px UberMoveText,system-ui,"Helvetica Neue",Helvetica,Arial,sans-serif; }
+.ride-places { max-width:444px; margin-bottom:22px; }
+.ride-places .css-fWWTaa { position:relative; }
+.ride-places .css-iNiNAL { width:100%; margin:0; font:400 16px/24px UberMoveText,system-ui,"Helvetica Neue",Helvetica,Arial,sans-serif; }
+.ride-places .css-jUdoY { position:absolute; right:0; top:0; }
+.ride-places .css-jUdoY button { height:24px; background:none; color:#111; padding:0; font-size:14px; text-decoration:underline; }
+.ride-places ul { display:grid; gap:24px; width:80%; margin:14px 0 0; padding:0; list-style:none; }
+.ride-places .css-dtsAvJ button { display:flex; gap:10px; align-items:center; width:100%; height:40px; background:#f6f6f6; color:#111; padding:0 12px; font:500 15px/20px system-ui,sans-serif; border-radius:8px; }
+.ride-places .css-dtsAvJ small { margin-left:auto; color:#545454; font-weight:400; }
+.ride-places .css-dtsAvJ [aria-pressed=true] { box-shadow:inset 0 0 0 2px #111; }
+@media(max-width:940px) {
+ .ride-places { max-width:none; margin-bottom:2px; }
+ .ride-places ul { width:100%; gap:8px; }
+ .uber .css-cavnMF .css-hYoMTs::after { content:""; display:inline-block; margin-left:8px; width:6px; height:6px; border:solid; border-width:0 2px 2px 0; transform:rotate(45deg); vertical-align:middle; }
+ .uber .css-cavnMF .css-hYoMTs[aria-expanded=true]::after { transform:rotate(225deg); }
+ .uber .css-cavnMF .css-hYoMTs { width:auto; white-space:nowrap; }
+}
+@media(max-width:350px) {
+ .ride-places .css-dtsAvJ small { display:none; }
+}
 .uber .workspace .feed { display:block; }
 .uber .workspace .feed article { max-width:590px; padding:15px 19px; border-radius:8px; border:1px solid #ddd; margin:12px 0; }
 .uber .workspace .feed article h3,.uber .workspace .feed article p { margin:0; }
