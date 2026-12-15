@@ -46,7 +46,7 @@ function reachability() {
     if (el.matches(":disabled,[aria-disabled=true]") || el.closest("[inert],[hidden]") || !el.checkVisibility({visibilityProperty:true})) continue
     const {width,height} = el.getBoundingClientRect()
     if (!width || !height) continue
-    const skip = el.matches('a[href^="#"]') && /^Skip to |^Jump to /.test(el.textContent.trim())
+    const skip = el.matches('a[href^="#"]') && /^Skip to |^Jump to |^Skip Navigation$/.test(el.textContent.trim())
     const handle = el.matches("input[type=range]") && el.closest('[data-testid="LayoutResizer__resize-bar"]')
     if (skip || handle) el.focus()
     const pointerTarget = handle || el
@@ -144,7 +144,7 @@ async function capture(page,url,id,stage,title) {
         unnamed:empty.map(node=>[node.localName,node.className]),
         credentialFields:document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete^="cc-"]').length,
         simulation:visible ? badge.innerText : null,
-        hasContent:Boolean(document.querySelector('main,body.youtube :is(ytd-search,ytd-watch-flexy,ytd-browse)[role="main"],body.facebook .fb-profile[role="main"],body.tiktok #app .tt-main[role="main"]')?.innerText.trim())
+        hasContent:Boolean(document.querySelector('main,body#store.instacart #store-wrapper[role="main"],body.youtube :is(ytd-search,ytd-watch-flexy,ytd-browse)[role="main"],body.facebook .fb-profile[role="main"],body.tiktok #app .tt-main[role="main"]')?.innerText.trim())
       }
     })
     const file = id+"-"+stage+"-"+width+".png"
@@ -155,6 +155,14 @@ async function capture(page,url,id,stage,title) {
     const image = await page.screenshot({type:"png",path:resolve(root,file),fullPage:month})
     const reach = await page.evaluate(reachability)
     if (!reach.pointer || reach.blocked.length) problems.push({file,reach})
+    if (id === "instacart" && (stage === "search" || stage === "detail")) {
+      assert.ok(reach.keyboard >= 1,file)
+      await page.focus('#skip_navigation_link[href="#store-wrapper"]')
+      await page.keyboard.press("Enter")
+      await page.waitForSelector("#store-wrapper:focus",{visible:true})
+      assert.equal(page.url(),target)
+      assert.ok(await page.$eval("#store-wrapper",el => el.innerText.trim().length > 0),file)
+    }
     record.frames.push({name,width,height:frameHeight,file,sha256:createHash("sha256").update(image).digest("hex"),checks:{...checks,reach}})
   }
   records.push(record)

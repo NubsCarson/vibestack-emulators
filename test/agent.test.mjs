@@ -17,7 +17,7 @@ import { startDeviceTwins } from "../qa/device.mjs";
 import { practiceAgentCommand, rehearseWebsiteTwins, resultActionVersion, websiteAgentCommand } from "../qa/agent.mjs";
 import { validControl } from "../qa/practice-actions.mjs";
 import { localResultLink } from "../qa/practice-walkthrough.mjs";
-import { practiceWebsiteTasks } from "../qa/practice.mjs";
+import { inspectPracticeForm, practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
 
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
@@ -600,6 +600,13 @@ test("an agent only sees a local task and its browser result must match the isol
           expect(await page.$$('[data-quint=addToCart],input[name=operation][value=addToCart],form[id^=ic-add-]')).toHaveLength(0);
           const owner = await control.evaluateHandle(node => document.getElementById(node.dataset.submit));
           expect(await owner.evaluate(form => [form.hidden,form.elements.namedItem("operation").value])).toEqual([true,"selectItem"]);
+          const inspect = () => inspectPracticeForm(control, { id: task.id, actions: state.actions }, title, operation, state);
+          expect((await inspect()).body.get("item")).toBe(item);
+          await owner.evaluate(form => { form.elements.namedItem("item").value = "milk"; });
+          await expect(inspect()).rejects.toThrow("Expected the named practice result");
+          expect(await (await fetch(baseUrl + "/api/" + task.id + "/state" + new URL(task.url).search)).json()).toEqual(state);
+          await owner.evaluate((form, id) => { form.elements.namedItem("item").value = id; }, item);
+          expect((await inspect()).body.get("item")).toBe(item);
           await owner.evaluate(form => { form.hidden = false; });
           await expect(localResultLink(control,operation)).rejects.toThrow("Expected a local result link");
           await owner.evaluate(form => {
