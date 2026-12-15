@@ -189,7 +189,7 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
     if (!section) return ""
     const related = sections.filter(item => !categories.includes(item.title) && (item.title === "resumes" ? "jobs" : "community") === title)
     const nodes = [section,...related].map(item => item.node).join(" ")
-    return `<button class="bd-tree-selector-item" type="button" role="tab" id="cl-tab-${i}" aria-controls="cl-category-links" data-sections="${nodes}" data-categories="${esc(JSON.stringify(phoneDirectory.sections[i][1]))}" aria-selected="${title === "jobs"}">
+    return `<button class="bd-tree-selector-item" type="button" tabindex="0" role="tab" id="cl-tab-${i}" aria-controls="cl-category-links" data-sections="${nodes}" data-categories="${esc(JSON.stringify(phoneDirectory.sections[i][1]))}" aria-selected="${title === "jobs"}">
       <span class="icon icom-" aria-hidden="true">${esc(section.icon)}</span><span class="label">${esc(title)}</span></button>`
   }).join("")
   const mark = '<span aria-hidden="true" class="icon icom-"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8"><circle cx="16" cy="16" r="14.5"/><path d="M16 1v30M5 26l11-11 11 11"/></svg></span>'

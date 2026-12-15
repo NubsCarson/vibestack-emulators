@@ -4,7 +4,7 @@
 function activateControl(event) {
   if (!(event.target instanceof Element)) return
   if (event.type === "click" && event.target.closest('[data-focus="search"]')) {
-    const query = document.querySelector('form[role="search"] input[name=q]')
+    const query = document.querySelector('[role="search"] input[name=q]')
     if (query) {
       query.setAttribute("data-opening","")
       query.focus()
@@ -73,7 +73,6 @@ if (classifiedMobile) {
   }
   function selectCategory(index) {
     tabs.forEach((tab,i) => {
-      tab.tabIndex = i === index ? 0 : -1
       tab.setAttribute("aria-selected",String(i === index))
       tab.classList.toggle("selected",i === index)
       tab.classList.toggle("previous-to-selected",i === index-1)
@@ -127,25 +126,28 @@ if (classifiedMobile) {
     directory.removeAttribute("id")
     picker.id = "cl-directory"
     const city = home.querySelector(".cl-goto-location-picker")
-    move(city,header.querySelector(".cl-left-group"),"bd-button two-line-dropdown-button location-button cl-goto-location-picker")
+    move(city,header.querySelector(".cl-left-group"),"bd-button two-line-dropdown-button location-button")
     const label = document.createElement("span")
     label.textContent = "location"
     move(city.querySelector(".icon"),label,"icom-")
     city.prepend(label)
     restore.push(() => label.remove())
     move(home.querySelector(".action-buttons"),header,"cl-header-main-menu")
-    move(search,home,search.className,picker)
     const combo = search.querySelector(".cl-home-search-query-ng")
-    if (combo && !combo.classList.contains("with-magnifier")) {
+    if (!combo.classList.contains("with-magnifier")) {
       combo.classList.add("with-magnifier")
       restore.push(() => combo.classList.remove("with-magnifier"))
     }
-    const field = search.querySelector("input[name=q]")
-    for (const [name,value] of [["placeholder","search craigslist"],["tabindex","0"],["enterkeyhint","search"]]) {
-      const previous = field.getAttribute(name)
+    move(combo,home,combo.className,picker)
+    move(search,combo)
+    search.removeAttribute("role")
+    restore.push(() => search.setAttribute("role","search"))
+    const field = combo.querySelector("input[name=q]")
+    for (const [node,name,value] of [[combo,"role","search"],[search,"id","cl-search"],[field,"placeholder","search craigslist"],[field,"tabindex","0"],[field,"enterkeyhint","search"],[field,"form","cl-search"]]) {
+      const previous = node.getAttribute(name)
       if (previous === value) continue
-      field.setAttribute(name,value)
-      restore.push(() => previous === null ? field.removeAttribute(name) : field.setAttribute(name,previous))
+      node.setAttribute(name,value)
+      restore.push(() => previous === null ? node.removeAttribute(name) : node.setAttribute(name,previous))
     }
     move(home.querySelector(".cl-footer .copyright"),footer)
     for (const link of [...home.querySelectorAll(".cl-footer a")].slice(0,5)) move(link,footer)
