@@ -114,7 +114,6 @@ const integrations: [string,IconName,string,string][] = [
   ["Vibestack project","braces","pnpm exec vibestack emulate twins gmail --run app-demo --json","Vibestack 0.5.0 or later can discover the registered websites. Choose one site or omit its name for all sites. Earlier versions can use the Node command."],
   ["Any language","globe",'curl --fail-with-body "$VIBESTACK_TWINS_URL/api/catalog?run=app-demo"',"POST actions to each site’s apiPath/actions with the same run"],
   ["Puppeteer practice","play","pnpm test:practice --read-only\npnpm test:practice --approve-local","Run all 17 missions or append site names. Read-only practice verifies search results. Approval applies only to the temporary simulator. Each run checks the outcome after reloading and resets its data."],
-  ["App browser practice","target","VIBESTACK_TWINS_PRACTICE=read-only pnpm cli emulate twins gmail --browse --json\nVIBESTACK_TWINS_PRACTICE=approve-local pnpm cli emulate twins gmail --browse --json","For apps using qa/agent.mjs, prefix one browser command only. Omit site names to run all sites. The attached run supplies the site list and restrictions. Practice uses a fresh local simulator and resets it. Read-only searches each selected site. Approve-local permits each listed task’s final action once, only in that simulator. Restricted sites stay read-only."],
   ["Browser agent prompt","target",'pnpm twins --tasks --json\nnode "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" --run app-demo --tasks --json',"One practice task per site · Restrict the agent’s browser to the local origin"]
 ]
 
@@ -123,7 +122,9 @@ const checks: [string,IconName,string,string?][] = [
   ["pnpm test:browser","play","Browser journeys","dist/browser.html · dist/browser.json"],["pnpm evidence","code","Archived public DOM"],["pnpm fidelity","target","Public DOM comparisons","dist/fidelity.html · dist/fidelity.json"],
   ["pnpm gallery","image","Gallery","dist/gallery/index.html"],["pnpm check","check","Spec","spec/index.md"],["pnpm lint","list","Lint"],["pnpm platform:test","server","Platform providers"],
   ["pnpm bundle","archive","Websites archive","vibestack-websites.tar.gz"],["pnpm bundle:full","archive","Full archive","vibestack-emulators.tar.gz"],
-  ["pnpm reference","globe","Public pages",".cache/public"],["pnpm reference:pages","globe","Public page examples",".cache/public"]
+  ["pnpm reference","globe","Public pages",".cache/public"],["pnpm reference:pages","globe","Public page examples",".cache/public"],
+  ["pnpm reference --mobile","phone","Public pages with touch input","390 × 844 · .cache/public"],
+  ["pnpm reference:pages --mobile","phone","Public examples with touch input","390 × 844 · .cache/public"]
 ]
 
 function reference(id: string, run: string) {

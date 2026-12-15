@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
 import { closeBrowser } from "./close-browser.ts"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
-import { compareControls, compareProfileGraphics, examples, primary, selectorDigest, summarize } from "./observations.mjs"
+import { compareControls, compareProfileGraphics, examples, primary, referenceViewport, selectorDigest, summarize } from "./observations.mjs"
 
 const approved = {
   craigslist:"https://sfbay.craigslist.org", linkedin:"https://www.linkedin.com", x:"https://x.com",
@@ -17,11 +17,11 @@ const approved = {
 }
 const digest = bytes => createHash("sha256").update(bytes).digest("hex")
 const json = (file,value) => writeFileSync(file,JSON.stringify(value,null,2) + "\n")
-const screen = {width:1440,height:900,deviceScaleFactor:1}
+const {screen,args} = referenceViewport(process.argv.slice(2))
 process.umask(0o077)
 const root = resolve(import.meta.dirname,"../.cache/public",new Date().toISOString().replace(/[:.]/g,"-"))
-const extended = process.argv[2] === "--examples"
-const requested = process.argv.slice(extended ? 3 : 2)
+const extended = args[0] === "--examples"
+const requested = args.slice(extended ? 1 : 0)
 const pages = extended ? examples : primary
 const allowed = extended ? new Map([
   ["yt-public","www.youtube.com"],["yt-search","www.youtube.com"],["yt-watch","www.youtube.com"],

@@ -9,13 +9,18 @@ import { comparePaths, controls as profileControls, inspectProfile } from "./pro
 import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
-import { compareControls, compareProfileGraphics, coverage, examples, primary, selectorDigest, summarize } from "./observations.mjs"
+import { compareControls, compareProfileGraphics, coverage, examples, primary, referenceViewport, selectorDigest, summarize } from "./observations.mjs"
 
 const profiles = JSON.parse(readFileSync(new URL("../research/profiles.json",import.meta.url),"utf8"))
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
 
 test("the 17 primary pages only compare controls recorded at their own entry and URL", () => {
   expect(new Set(primary.map(page => page.id)).size).toBe(17)
+  expect(referenceViewport(["youtube"])).toEqual({screen:{width:1440,height:900,deviceScaleFactor:1},args:["youtube"]})
+  expect(referenceViewport(["--examples","--mobile","yt-public"])).toEqual({
+    screen:{width:390,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true},args:["--examples","yt-public"]
+  })
+  expect(referenceViewport(["--mobile","unexpected","wikipedia"]).args).toEqual(["unexpected","wikipedia"])
   const owners = [...primary,...examples]
   for (const [key,capture] of Object.entries(profiles.captures)) {
     const pages = owners.filter(page => page.selectors.some(check => check.capture === key))
@@ -105,13 +110,15 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
     try {
       const dir = join(root,landing.id)
       mkdirSync(dir,{mode:0o700})
-      const trace = {id:landing.id,url:landing.url,status:"public",httpStatus:200,comparison:rows,
+      const trace = {id:landing.id,url:landing.url,screen:page.viewport(),status:"public",httpStatus:200,comparison:rows,
         selectorDigest:selectorDigest(landing.selectors),outline:hash(frame),sanitizedMarkup:hash(markup),screenshot:hash(screenshot)}
       for (const [name,data] of Object.entries({"observation.json":JSON.stringify(trace),"resources.json":"[]",
         "elements.json.gz":gzipSync(frame),"screen.png":screenshot,"rendered.html.txt":markup})) {
         writeFileSync(join(dir,name),data,{mode:0o600})
       }
       expect(summarize(root)[0].selectorCoverage).toMatchObject({status:"compared",matched:1})
+      expect(summarize(root)[0].screen).toEqual(page.viewport())
+      expect(readFileSync(join(root,"index.html"),"utf8")).toContain("Layout viewport " + JSON.parse(frame).viewport.join(" × "))
       expect(readFileSync(join(root,"index.html"),"utf8")).toContain("1 of " + rows.length + " recorded selectors match")
       expect(readFileSync(join(root,"observations.json"),"utf8")).toContain("home-wikipedia")
     } finally { rmSync(root,{recursive:true,force:true}) }
