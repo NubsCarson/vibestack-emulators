@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
 import { closeBrowser } from "./close-browser.ts"
 import { comparePaths, controls as profileControls, inspectProfile } from "./profile-dom.mjs"
+import { galleryImages, publicJourneys } from "./share.mjs"
 import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
@@ -38,6 +39,24 @@ test("public touch records reject duplicates and bad sources and distinguish geo
   actual.attrs.tabindex = "-1"
   expect(compareTouch(sample,actual)).toMatchObject({tag:false,attrs:["tabindex"],parents:false,geometry:false})
   expect(() => compareTouch(sample,{...actual,error:"Inactive"})).toThrow()
+})
+
+test("shared evidence refuses missing journeys, unlabelled simulations and paths outside the gallery", () => {
+  const browser = { success:true,numTotalTests:1,numPassedTests:1,testResults:[{assertionResults:[{status:"passed"}]}] }
+  expect(()=>publicJourneys(browser)).toThrow("Missing or duplicate site")
+  browser.testResults[0].assertionResults[0].status="skipped"
+  expect(()=>publicJourneys(browser)).toThrow("Skipped browser checks")
+  const frames = [1440,390].map(width=>({file:"x-home-"+width+".png",width,sha256:"0".repeat(64),
+    checks:{simulation:"Local simulation",hasContent:true,credentialFields:0,brokenImages:0,unnamed:[],unbound:[],overflow:0,reach:{blocked:[],pointer:3,keyboard:1}}}))
+  const gallery = {synthetic:true,problems:[],records:[{id:"x",stage:"home",frames}],pointer:6,keyboard:2}
+  expect(galleryImages(gallery)).toEqual(frames)
+  for (const change of [{simulation:null},{credentialFields:1},{brokenImages:1},{overflow:5},{reach:{blocked:["a"],pointer:3,keyboard:1}}]) {
+    const bad = structuredClone(gallery)
+    Object.assign(bad.records[0].frames[0].checks,change)
+    expect(()=>galleryImages(bad)).toThrow()
+  }
+  frames[0].file="../private/x-home-1440.png"
+  expect(()=>galleryImages(gallery)).toThrow()
 })
 
 test("the 17 primary pages only compare controls recorded at their own entry and URL", () => {

@@ -16,6 +16,7 @@
     "evidence": "node qa/evidence.mjs",
     "fidelity": "node qa/fidelity.mjs",
     "gallery": "node qa/gallery.mjs",
+    "share": "node qa/share.mjs",
     "twins": "node qa/consumer.mjs",
     "test:grace": "node qa/grace.mjs",
     "test:android": "node qa/android.mjs",

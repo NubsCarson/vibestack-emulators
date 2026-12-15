@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { sites } from "../src/catalog.ts"
-import { hash, mark, style } from "./report-ui.mjs"
+import { hash, mark, openReport, style } from "./report-ui.mjs"
 import { esc } from "../src/ui.ts"
 
 const controls = new Map(readFileSync(new URL("../src/buttons.html",import.meta.url),"utf8").trim().split(/\r?\n/)
@@ -109,6 +109,7 @@ toggle.addEventListener("click",()=>{
 })
 document.querySelector(".filters").hidden=false
 display()
+${openReport}
 `
 
 export function report(buffer) {

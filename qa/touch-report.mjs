@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { esc } from "../src/ui.ts"
-import { hash, mark, style } from "./report-ui.mjs"
+import { hash, mark, openReport, style } from "./report-ui.mjs"
 
 const css = style + `
 header a{color:#aff4d1}
@@ -65,6 +65,7 @@ document.querySelector("#reset").addEventListener("click",()=>{
   q.focus()
 })
 filter()
+${openReport}
 `
 
 const format = list => list.map(n=>Math.round(n*1000)/1000).join(", ")
