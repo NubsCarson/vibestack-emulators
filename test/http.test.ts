@@ -375,8 +375,15 @@ test("provider requests and browser forms operate on the same scoped data",async
     await send(base + "?run=conflict",undefined,400)
   }
   const registry = await (await fetch(server.origin + "/registry?run=" + run)).text()
-  for (const {id,example,source} of routes) {
+  expect(new Set(routes.map(route => route.base)).size).toBe(routes.length)
+  for (const {id,base,example,source} of routes) {
     expect(source).toMatch(/^https:\/\//)
+    const docs = new URL(source)
+    expect([docs.username,docs.password,docs.port,docs.search]).toEqual(["","","",""])
+    expect(docs.pathname).not.toBe("/")
+    const address = new URL(example,server.origin)
+    expect(address.origin).toBe(server.origin)
+    expect(address.pathname === base || address.pathname.startsWith(base + "/")).toBe(true)
     const href = example + (example.includes("?") ? "&" : "?") + "run=" + run
     expect(registry).toContain('href="' + href.replaceAll("&","&amp;") + '"')
     expect(registry).toContain(source)

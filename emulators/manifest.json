@@ -17,6 +17,7 @@
         "src/surfaces.json",
         "src/server.ts",
         "src/bridge.ts",
+        "research/website-routes.json",
         "src/illustrations.ts",
         "src/marks.ts",
         "src/ui.ts",
@@ -231,7 +232,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "46feffd93245130612a980d1cb9bec81eb3203aa311a2e877136ca278b27a2c8"
+      "contractHash": "f0dc486ef05e96e082cffae3db365650732f08dc93c6b672b72354b631e2055c"
     },
     {
       "service": "google",

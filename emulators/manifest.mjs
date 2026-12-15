@@ -101,7 +101,7 @@ const dataFiles = [...providerFiles,...files("data")]
 const entries = [{
   service:"websites", kind:"website", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
-  files:["emulators/environment.ts","spec/index.md","src/cli.ts","src/catalog.ts","src/surfaces.json","src/server.ts","src/bridge.ts","src/illustrations.ts","src/marks.ts","src/ui.ts",...files("marks"),
+  files:["emulators/environment.ts","spec/index.md","src/cli.ts","src/catalog.ts","src/surfaces.json","src/server.ts","src/bridge.ts","research/website-routes.json","src/illustrations.ts","src/marks.ts","src/ui.ts",...files("marks"),
     ...files("productivity"),
     ...["portal.mjs","portal.html","portal.css","NOTICE","LICENSE","assets/Wikipedia-logo-v2.png","assets/Wikipedia-logo-v2-2x.png","assets/sprite-e49fbf32.svg","assets/wikipedia-wordmark-en-25.svg","assets/wikipedia-tagline-en-25.svg","assets/enwiki-25.svg","assets/Solar_System_True_Color_EN.png","assets/Solar_System_True_Color_EN-960.png",
       "assets/Plane_of_Ecliptic.jpg","assets/Inner_solar_system_objects_top_view_for_wiki.png","assets/Interstellar_medium_annotated.jpg"].map(f => "emulators/wikipedia/" + f),
