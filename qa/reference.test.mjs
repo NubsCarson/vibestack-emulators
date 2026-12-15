@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "./close-browser.ts"
 import { comparePaths, controls as profileControls, inspectProfile } from "./profile-dom.mjs"
 import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
@@ -173,5 +174,5 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
     const drift = await page.evaluate(compareProfileGraphics,icons)
     expect(drift.filter(row => row.status !== "matched")).toEqual([{label:"Instagram",status:"changed"},{label:"Clip",status:"missing"}])
     expect(requests).toEqual([])
-  } finally { await browser.close() }
+  } finally { await closeBrowser(browser) }
 },150000)

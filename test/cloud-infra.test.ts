@@ -7,6 +7,7 @@ import { connect } from "node:http2"
 import { crc32 } from "node:zlib"
 import puppeteer from "puppeteer-core"
 import { expect, test } from "vitest"
+import { closeBrowser } from "../qa/close-browser.ts"
 import { baseUrlNames, baseUrlPaths } from "../emulators/environment.ts"
 import { startProvider } from "../emulators/providers.ts"
 import { sigV4Signature } from "../emulators/services/infra.ts"
@@ -570,7 +571,7 @@ test("Turnstile widget tokens pass siteverify once and the published test keys b
     expect((await raw(origin, "POST", "/__control/reset", { "x-vibestack-namespace": "widget" }, "{}")).status).toBe(200)
     expect((await raw(origin, "GET", "/__control/state", { "x-vibestack-namespace": "widget" })).json().state.issued).toBe(0)
   } finally {
-    await browser.close()
+    await closeBrowser(browser)
     app.close()
     await server.stop()
   }

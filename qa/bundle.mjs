@@ -68,7 +68,7 @@ try {
   const journeys = scripts["test:browser"].split(" ").filter(path => path.startsWith("test/"))
   const files = new Set([
     ...journeys,
-    "qa/request-log.mjs","qa/examples.mjs","qa/decisions.mjs","qa/slack.mjs",
+    "qa/close-browser.ts","qa/request-log.mjs","qa/examples.mjs","qa/decisions.mjs","qa/slack.mjs",
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs",
     "qa/browser-report.mjs","qa/report-ui.mjs","qa/fidelity-report.mjs","qa/profile-dom.mjs","research/x-profile-dom.json","qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/gallery.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/practice.mjs","qa/practice-actions.mjs","qa/practice-walkthrough.mjs","qa/platform.mjs","qa/portable.mjs","qa/data.mjs","qa/discovery.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])

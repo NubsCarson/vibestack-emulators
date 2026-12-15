@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { parseArgs } from "node:util"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "./close-browser.ts"
 import { readEntry } from "./entry-controls.mjs"
 
 const {values} = parseArgs({options:{from:{type:"string"},record:{type:"boolean"}}})
@@ -165,5 +166,5 @@ try {
   if (values.record) writeFileSync(measured,JSON.stringify(retained,null,2) + "\n")
   process.stdout.write(tested + " public selectors verified offline in Chrome.\n")
 } finally {
-  await browser.close()
+  await closeBrowser(browser)
 }

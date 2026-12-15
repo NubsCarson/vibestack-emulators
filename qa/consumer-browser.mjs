@@ -1,3 +1,4 @@
+import { closeBrowser } from "./close-browser.ts";
 import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
 
@@ -75,6 +76,6 @@ export async function verifyWebsites({ origin, run, sites }) {
     }
     return sites.map((site) => site.id);
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
   }
 }

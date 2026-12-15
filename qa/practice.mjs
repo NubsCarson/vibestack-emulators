@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { closeBrowser } from "./close-browser.ts";
 import { performWithWalkthrough } from "./practice-walkthrough.mjs";
 import { startTwins } from "../src/server.ts";
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs";
@@ -259,7 +260,7 @@ export async function practiceWebsiteTasks(options = {}) {
     assert.deepEqual(await practiceTasks(catalog), tasks);
     return { run, driver: client?.walkthrough ? "walkthrough" : client?.search ? "playwright-search" : driver ? "playwright" : "puppeteer", results };
   } finally {
-    await browser?.close();
+    await closeBrowser(browser);
     await service.close();
   }
 }

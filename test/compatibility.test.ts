@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest"
 import puppeteer, { type Browser, type Page } from "puppeteer-core"
+import { closeBrowser } from "../qa/close-browser.ts"
 import { startTwins } from "../src/server.ts"
 
 let server: Awaited<ReturnType<typeof startTwins>>
@@ -14,7 +15,7 @@ beforeAll(async () => {
   browser = await puppeteer.launch(process.env.CHROME ? { executablePath:process.env.CHROME } : { channel:"chrome" })
 },120000)
 afterAll(async () => {
-  await browser?.close()
+  await closeBrowser(browser)
   await server?.close()
 },60000)
 beforeEach(async () => {

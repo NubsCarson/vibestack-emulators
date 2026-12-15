@@ -1,4 +1,5 @@
 // spec/index.md, "Story: Enter a simulation"; spec/index.md, "Story: Find and select"
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,9 +7,37 @@ import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
+import { closeBrowser } from "../qa/close-browser.ts";
 import { rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
 import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
+
+test("a live diagnostics writer does not hold the runner open after browser exit", async () => {
+  const child = spawn(process.execPath, ["-e", [
+    'const { spawn } = require("node:child_process")',
+    'spawn(process.execPath, ["-e", "process.stdin.resume()"], { stdio: [3, "ignore", "inherit"] }).unref()',
+    'process.stdin.resume()',
+  ].join("\n")], { stdio: ["pipe", "ignore", "pipe", "pipe"] });
+  const pipes = () => process.getActiveResourcesInfo().filter(kind => kind === "PipeWrap").length;
+  const exited = once(child, "exit");
+  const drained = once(child.stderr, "close");
+  let before;
+  try {
+    await closeBrowser({
+      process: () => child,
+      async close() {
+        child.stdin.end();
+        expect(await exited).toEqual([0, null]);
+        before = pipes();
+      },
+    });
+    expect(child.stderr.closed).toBe(false);
+    expect(pipes()).toBe(before - 1);
+  } finally {
+    child.stdio[3].end();
+    await drained;
+  }
+});
 
 test("agent handoffs include named prompts and enforce read-only research in both JSON and text", async () => {
   const server = await startTwins({ port: 0 });
@@ -105,7 +134,7 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       expect(await page.$eval("#task-craigslist textarea",field => field.value)).toContain(listing.instruction);
       expect(failures).toEqual([]);
     } finally {
-      await browser.close();
+      await closeBrowser(browser);
       rmSync(folder,{recursive:true,force:true});
     }
     for (const site of restricted.data.sites) {

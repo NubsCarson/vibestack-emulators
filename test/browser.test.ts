@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest"
 import { readFileSync } from "node:fs"
 import puppeteer, { type Browser, type Page } from "puppeteer-core"
+import { closeBrowser } from "../qa/close-browser.ts"
 import { startTwins } from "../src/server.ts"
 
 type Observation = { id: string, observed: string[], searchControl?: string }
@@ -35,7 +36,7 @@ beforeAll(async () => {
   browser = await puppeteer.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" })
 }, 120000)
 afterAll(async () => {
-  await browser?.close()
+  await closeBrowser(browser)
   await server?.close()
 }, 60000)
 

@@ -6,6 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "./close-browser.ts"
 import { startTwins } from "../src/server.ts"
 import { inspectProfile } from "./profile-dom.mjs"
 import { annotate, renderComparisons, structuralCounts, verifyComparisonPage } from "./fidelity-report.mjs"
@@ -476,6 +477,6 @@ try {
   writeFileSync(resolve(root,"fidelity.html"),html+"\n")
   process.stdout.write(JSON.stringify(structure)+"\nDOM comparison · dist/fidelity.html\n")
 } finally {
-  await browser?.close()
+  await closeBrowser(browser)
   await server.close()
 }

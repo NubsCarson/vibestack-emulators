@@ -8,6 +8,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "./close-browser.ts"
 import { startTwins } from "../src/server.ts"
 
 const root = resolve(import.meta.dirname,"../dist/gallery")
@@ -300,6 +301,6 @@ try {
   assert.ok(pointer >= images.length && keyboard >= 40)
   process.stdout.write("Verified "+images.length+" simulation views, "+pointer+" pointer targets and "+keyboard+" skip links in dist/gallery/index.html\n")
 } finally {
-  await browser?.close()
+  await closeBrowser(browser)
   await server.close()
 }

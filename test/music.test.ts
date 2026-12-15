@@ -2,6 +2,7 @@
 // spec/index.md, "Story: Participate on a site"
 import { expect, test } from "vitest"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "../qa/close-browser.ts"
 import { startTwins } from "../src/server.ts"
 
 test("Spotify plays the selected preview, browses the queue and reopens a saved playlist", async () => {
@@ -245,7 +246,7 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     expect(await page.$("audio")).toBeNull()
     expect(errors).toEqual([])
   } finally {
-    await browser.close()
+    await closeBrowser(browser)
     await server.close()
   }
 },300000)

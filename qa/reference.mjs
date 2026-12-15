@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve, join } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "./close-browser.ts"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { compareControls, compareProfileGraphics, examples, primary, selectorDigest, summarize } from "./observations.mjs"
 
@@ -124,6 +125,6 @@ try {
       await context.close()
     }
   }
-} finally { await browser.close() }
+} finally { await closeBrowser(browser) }
 summarize(root)
 process.stdout.write("Local public reference report " + join(root,"index.html") + "\n")
