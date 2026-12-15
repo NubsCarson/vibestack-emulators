@@ -110,8 +110,8 @@ function serviceHeader(brand:string,nav:string) {
     <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedSecondary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorSecondary MuiButton-disableElevation TRButtonSecondary-Root TRButton-Root mui-159a0b3" tabindex="0" href="#task-info" data-task-info="">Become a Tasker</a>`
   return `<header class="mui-1qazpq6"><div class="header__container">
     <div class="MuiStack-root mui-2ct2ru">${brand}</div>
-    <div class="task-actions">${linkHome(nav,"tr")}</div>
     <div class="header__navigation-container u-hidden--sm u-hidden--md js-header-navigation--desktop">${browse}</div>
+    <div class="task-actions">${linkHome(nav,"tr")}</div>
     <button type="button" aria-label="Menu" class="header__menu-toggle mui-4ys73a" aria-expanded="false" aria-controls="task-menu">${graphic("task-menu")}</button></div></header>
     <div class="mui-10mfc8x"><div id="task-menu" hidden>${browse}</div>
     <dialog aria-label="Become a Tasker" id="task-info"><h2>Become a Tasker</h2><p>Explore the local task categories and the rates for each service. Registration is unavailable in this simulation.</p>

@@ -1794,6 +1794,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('header ::-p-aria([role="link"][name="Services"])')
       await page.waitForSelector("#tr-services:target")
       const directory = familyRow
+      expect(await page.$$eval("header.mui-1qazpq6 .header__container > :nth-child(2).header__navigation-container > a",links =>
+        links.map(link => link.textContent))).toEqual(["Services","Find a Tasker","Become a Tasker"])
       const taskPage = "body > div#__next > div.mui-14r34si"
       expect(await page.$(taskPage+" > header.mui-1qazpq6 + div.mui-10mfc8x > #task-menu")).toBeTruthy()
       expect(await page.$eval(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b + div.mui-1tgksyl + #tr-services",el=>el.previousElementSibling!.textContent!.replace(/\s+/g," ").trim()))
