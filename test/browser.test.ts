@@ -1933,8 +1933,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
       const familyRow = '[data-testid="categories-icon-container"]'
       const group = '#tr-services > div[role=region][data-testid="category-button-row"][id^=task-services]:not([hidden])'
+      const titles = ["Assembly","Mounting","Moving","Cleaning","Outdoor Help","Home Repairs","Painting","Trending"]
       const pressed = () => page.$$eval(familyRow + ' button[aria-pressed=true]',nodes=>nodes.map(el=>[el.textContent!.trim(),el===document.activeElement]))
       const startingState = await state()
+      await page.evaluate(async () => { await document.fonts.ready })
+      for (const [i,name] of titles.entries()) {
+        const category = familyRow+' ::-p-aria([role="button"][name="'+name+'"])'
+        expect(await placed(category),name).toEqual([16+105*i,564,105,95])
+        expect(await page.$eval(category,el => [
+          el.closest("#tr-services")?.getAttribute("data-story"),getComputedStyle(el).fontWeight,
+          getComputedStyle(el.querySelector("svg.categoryFamilyElementChild")!).fontWeight
+        ])).toEqual([bindings.get("search"),"400","400"])
+      }
       expect(await page.$$eval(group+' a',links => {
         const boxes = links.map(el => el.getBoundingClientRect()).filter(box => box.height > 0 && box.bottom + scrollY <= innerHeight)
         return new Set(boxes.map(box => box.top)).size
@@ -1997,6 +2007,33 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval('::-p-aria([role="button"][name="TV Mounting"])',el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
         .toEqual([bindings.get("selectItem"),"selectItem"])
       await home()
+      const assembly = [
+        ["General Furniture Assembly",16,684,195.33],["IKEA Assembly",227.33,684,122.31],
+        ["Crib Assembly",16,734,118.86],["Bookshelf Assembly",150.86,734,152.75],
+        ["Desk Assembly",16,784,123.73],["Patio Furniture Disassembly",155.73,784,195.97]
+      ] as const
+      for (const [name,left,top,expectedWidth] of assembly) {
+        const link = await page.$(group+'[aria-label="Assembly"] ::-p-aria([role="link"][name="'+name+'"])')
+        expect(link,name).toBeTruthy()
+        const box = await link!.evaluate(async el => {
+          await document.fonts.ready
+          scrollTo(0,0)
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return {x,top:Math.round(y+scrollY),width,height,
+            hit:[x+2,x+width/2,x+width-2].every(px => el.contains(document.elementFromPoint(px,y+height/2))),
+            binding:[el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.getAttribute("data-query")]}
+        })
+        expect(box,name).toMatchObject({top,height:34,hit:true,binding:[bindings.get("search"),"search","search",name]})
+        expect(Math.abs(box.x-left),name).toBeLessThan(1)
+        expect(Math.abs(box.width-expectedWidth),name).toBeLessThan(1)
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),link!.click()])
+        const found = await state()
+        expect(found.query).toBe(name)
+        expect(found.results.map(row => row.title)).toEqual([name])
+        expect(await page.$eval('#results ::-p-aria([role="button"][name="'+name+'"])',el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+          .toEqual([bindings.get("selectItem"),"selectItem"])
+        await home()
+      }
       await page.setViewport({width:1440,height:900})
       const widget = await page.$(help)
       expect(await widget?.evaluate(el=>{
@@ -2020,7 +2057,6 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$(taskForm + ' > button.TRButton-Root[form=tr-search] > div > svg')).toBeTruthy()
       expect(await page.$(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b #tr-hero-b-search-slot .MuiFormControl-root > button[data-testid=searchButton] > div.mui-1dysunn > svg")).toBeTruthy()
       const poster = 'div.mui-z0wxjd > div.mui-1k0avvz:not([hidden]) > div[data-testid=category-copy-and-photo-container]'
-      const titles = ["Assembly","Mounting","Moving","Cleaning","Outdoor Help","Home Repairs","Painting","Trending"]
       const sizes = [6,7,8,6,7,10,6,12]
       const labels = new Set<string>()
       const beforeDirectory = await state()

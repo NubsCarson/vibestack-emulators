@@ -120,8 +120,8 @@
   .task-market .mui-3ikm2v { gap:10px; }
   .task-market .mui-3ikm2v .TRButtonChoice-Root { font-size:14px; padding:8px 12px; }
   .task-market .mui-lcxevf { gap:16px; }
-  .task-market .mui-lcxevf .TRButtonChoice-Root { min-height:34px; padding:6px 16px; font-size:12px; }
-  .task-market .mui-13cj24 { height:104px; }
+  .task-market .mui-lcxevf .TRButtonChoice-Root { min-height:34px; padding:6px 16px; font-size:12px; letter-spacing:normal; }
+  .task-market .mui-13cj24 { height:104px; font-weight:400; }
   .task-market .mui-13cj24 label { font-size:13px; margin-top:8px; }
   .task-market :is(.mui-18ka8ct,.mui-1m4brjn) { font-size:24px; }
 }
