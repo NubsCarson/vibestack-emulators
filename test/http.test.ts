@@ -484,6 +484,10 @@ test("search and post addresses search or open a post as the form would, only af
   const guest = await visit("www.google.com","/search?q=apple+pie&run=" + run)
   expect(guest.status).toBe(200)
   expect(guest.text).toContain('data-quint="signIn"')
+  expect(guest.text).toContain(`action="/sites/google/search?q=apple+pie&amp;run=${run}"`)
+  const typed = await visit("www.google.com","/search?src=discarded&q=blue+%26+yellow%2B%23&run=" + run)
+  expect(typed.text).toContain(`action="/sites/google/search?q=blue+%26+yellow%2B%23&amp;run=${run}"`)
+  expect(typed.text).not.toContain("discarded")
   expect(await read("google",run)).toEqual(before)
   await login("google",run)
   for (const [host,path] of [["www.google.com","/search"],["127.0.0.1:" + new URL(server.origin).port,"/sites/google/search"]]) {

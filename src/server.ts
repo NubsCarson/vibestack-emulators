@@ -186,8 +186,13 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       // spec/index.md, "Story: Find and select"
       const payload = posted?.lucky ? feelingLucky(site, current(), posted.fields) : posted?.fields
       // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
-      const {sub,event} = html && !classified ? address(site, current().state, match[2] ?? "", url.searchParams.get("q") ?? "") : {sub:""}
-      const place = { city, posting, sub }
+      const before = current().state
+      const part = match[2] ?? ""
+      const q = url.searchParams.get("q") ?? ""
+      const {sub,event} = html && !classified ? address(site, before, part, q) : {sub:""}
+      const resume = !classified && part && !sub && before.phase !== "Active"
+        ? site.path + part + "?" + new URLSearchParams(/^search\/?$/.test(part) ? {q:q.trim(),run} : {run}) : undefined
+      const place = { city, posting, sub, resume }
       if (req.method === "GET" && html) {
         if (event) runs.dispatch(key, event)
         return send(res, 200, page(site, run, current(), "", place), "text/html")
@@ -196,7 +201,6 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       if (!payload) throw new Refusal("Method not allowed.", 405)
       if (operation === "reset") payload.action = "reset"
       payload.city = city
-      const before = current().state
       try {
         runs.submit(key, site, payload)
       } catch (error) {
@@ -204,7 +208,8 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         throw error
       }
       if (!html) return send(res, 200, snapshot(site, run, current(), city))
-      res.writeHead(303, { location: (classified ? cityPath(site.path, city, posting && payload.action !== "post") : site.path + location(site, before, current().state, sub, payload)) + "?run=" + run })
+      const destination = classified ? cityPath(site.path, city, posting && payload.action !== "post") : site.path + location(site, before, current().state, sub, payload)
+      res.writeHead(303, { location: resume ?? destination + "?run=" + run })
       res.end()
     } catch (error) {
       if (error instanceof Refusal) return send(res, error.status, { error: error.message })

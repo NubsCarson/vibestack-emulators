@@ -113,6 +113,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     const home = () => step(id === "gmail" ? "Inbox" : "Home","search")
     // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
     let sharedAddress = ""
+    let resultsLink = ""
     const selectedLink = async (label:string,expected:string) => {
       const dialog = "dialog#social-link[open]"
       expect(await page.$eval(dialog + " h2",el => el.textContent)).toBe(label)
@@ -321,7 +322,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("/")
       expect(await page.$eval("[data-testid=SearchBox_Search_Input]",el => document.activeElement === el)).toBe(true)
       await page.click('::-p-aria([role="button"][name="Share search"])')
-      const resultsLink = await selectedLink("Share search",server.origin + "/sites/x/search?q=strawberries&run=" + run)
+      resultsLink = await selectedLink("Share search",server.origin + "/sites/x/search?q=strawberries&run=" + run)
       await page.setViewport(desktop)
       await home()
       expect((await page.goto(resultsLink))?.status()).toBe(200)
@@ -1933,6 +1934,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       await page.goto(root)
       expect((await step("Reset run","reset")).phase).toBe("guest")
+      for (const address of id === "x" ? [sharedAddress,resultsLink] : [sharedAddress]) {
+        expect((await page.goto(address))?.status()).toBe(200)
+        expect(await state()).toMatchObject({phase:"guest",query:"",selected:"",history:[]})
+        expect((await step("Sign in","signIn",200,address)).phase).toBe("challenge")
+        expect(await step("Deny","verify",409,address)).toMatchObject({phase:"challenge",query:"",selected:"",history:[]})
+        const resumed = await step("Approve","verify",200,address)
+        expect(resumed).toMatchObject({phase:"active",run,history:[]})
+        if (address === resultsLink) {
+          expect(resumed).toMatchObject({view:"home",query:"strawberries"})
+          expect(await page.$$eval('article[data-testid="tweet"]',els => els.map(el => el.getAttribute("data-post-id")))).toEqual(["market"])
+        } else expect(resumed).toMatchObject(id === "x" ? {view:"item",selected:"launch"} : {view:"profile",selected:"lantern"})
+        expect(await page.$('[data-action="follow"], [data-action="like"], [data-action="compose"]')).toBeNull()
+        expect((await step("Reset run","reset")).phase).toBe("guest")
+      }
     }
     if (id === "craigslist") {
       await step("Sign in","signIn")
