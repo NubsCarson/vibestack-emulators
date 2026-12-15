@@ -1,6 +1,6 @@
 import { closeBrowser } from "./close-browser.ts";
 import assert from "node:assert/strict";
-import { collapsedSearch, researchResult, researchSteps, validControl } from "./practice-actions.mjs";
+import { researchResult, researchSteps, revealSearch, validControl } from "./practice-actions.mjs";
 import puppeteer from "puppeteer-core";
 
 async function checkState(site, run, phase, query = "") {
@@ -58,12 +58,8 @@ export async function exerciseWebsite(page, site, run) {
   if (external) assert.ok(await page.$eval(input, field => field.form?.method === "post" &&
     field.form.action === location.href && field.form.elements.namedItem(field.name) === field &&
     field.closest("[role=search]").querySelector("button[data-action=search]")?.form === field.form));
-  const compactGoogle = site.id === "google" && await page.$eval(input, field => field.matches("input#mib.FjeS4b[type=text]"));
+  const {compact:compactGoogle} = await revealSearch(page, site.id, input);
   assert.equal(await page.$eval(input, el => el.getAttribute("aria-label")),compactGoogle ? "Google Search" : site.search.label);
-  if (collapsedSearch[site.id] && !await page.$eval(input,el => el.checkVisibility({visibilityProperty:true}))) {
-    await page.click(collapsedSearch[site.id]);
-    assert.ok(await page.$eval(input,el => document.activeElement === el), "Collapsed search did not focus the query");
-  }
   await page.locator(input).fill(query);
   await submit(page, compactGoogle ? "Google Search" : "Search", "search", "Find and select",
     site.id === "cloudflare" || compactGoogle ? "form[role=search] " : "");

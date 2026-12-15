@@ -39,6 +39,24 @@ export const collapsedSearch = {
   youtube:'yt-icon-button#search-button-narrow > button[aria-label="Search"][aria-controls="yt-search"]',
 };
 
+export const compactGoogleSubmit = 'button#tsbb[type="submit"][name="btnG"][aria-label="Google Search"]';
+
+export const searchField = name => '[role="search"] :is(input,textarea)[name="' + name + '"]:not([type="hidden"])';
+
+export async function revealSearch(page, id, field) {
+  const visible = node => node.checkVisibility({visibilityProperty:true});
+  const opener = collapsedSearch[id];
+  const opened = !!opener && !await page.$eval(field, visible);
+  if (opened) {
+    if (!await page.$eval(opener, node => node.type === "button" && !node.disabled)) throw new Error("Unexpected search opener");
+    await page.click(opener);
+    if (!await page.$eval(field, node => document.activeElement === node)) throw new Error("Collapsed search did not focus the query");
+  }
+  if (id === "spotify" && !await page.$eval('[role=search] button[data-action=search]', visible)) await page.focus(field);
+  const compact = id === "google" && await page.$eval(field, node => node.matches("input#mib.FjeS4b[type=text]"));
+  return { compact, opened };
+}
+
 export function researchResult(site, state) {
   const [[,query],[,title,operation]] = researchSteps(site.id);
   const thread = site.id === "gmail";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { researchResult, validControl } from "./practice-actions.mjs";
+import { compactGoogleSubmit, researchResult, revealSearch, searchField, validControl } from "./practice-actions.mjs";
 import { localResultLink, performWithWalkthrough } from "./practice-walkthrough.mjs";
 import { discoverWebsiteTwins, websiteCommand } from "./consumer.mjs";
 
@@ -73,7 +73,7 @@ export async function rehearseWebsiteTwins({ baseUrl, sites, exercise, exerciseR
   return verified;
 }
 
-async function searchWithWalkthrough(page, { id, url, query, searchLabel, searchName }, walkthrough, input) {
+async function searchWithWalkthrough(page, { id, url, query, searchLabel, searchName, button, buttonName, opened }, walkthrough, input) {
   const allowedOrigins = [new URL(url).origin];
   const transport = walkthrough.createPlaywrightWalkthroughTransport(page, {
     allowedOrigins, allowSameSiteSubdomains: false, allowNewTabFollow: false, maxConsequence: "stage",
@@ -88,8 +88,7 @@ async function searchWithWalkthrough(page, { id, url, query, searchLabel, search
       transport,
       ports: {
         async issueCommitGrant({ actionKind, targetLabel, targetSelector }) {
-          if (actionKind !== "click" || targetLabel !== "Search" || !targetSelector || page.url() !== url) return { approved: false };
-          const button = page.getByRole("search").getByRole("button", { name: "Search", exact: true });
+          if (actionKind !== "click" || targetLabel !== buttonName || !targetSelector || page.url() !== url) return { approved: false };
           const matches = await button.evaluate((node, expected) => {
             if (document.querySelector(expected.selector) !== node || !node.form ||
                 new URL(node.form.getAttribute("action"), document.baseURI).href !== expected.url ||
@@ -109,8 +108,8 @@ async function searchWithWalkthrough(page, { id, url, query, searchLabel, search
           }
           const search = observation.controls.filter((item) => !item.disabled);
           const field = search.find((item) => item.label === searchLabel && (item.tag === "input" || item.tag === "textarea"));
-          const submit = search.find((item) => item.label === "Search" && item.tag === "button" &&
-            (id !== "cloudflare" || item.type === "submit"));
+          const submit = search.find((item) => item.label === buttonName && item.tag === "button" &&
+            (!["cloudflare","spotify","tiktok"].includes(id) || item.type === "submit"));
           if (!field || !submit || field.sensitive || field.readOnly) {
             return { action: { kind: "block", reason: "No available search form." } };
           }
@@ -121,6 +120,13 @@ async function searchWithWalkthrough(page, { id, url, query, searchLabel, search
         },
       },
     });
+    if (opened && id === "tiktok") {
+      const filled = await engine.step();
+      assert.equal(filled.status, "continue", "Expected a completed search fill");
+      assert.equal(page.url(), url);
+      assert.equal(await page.locator(searchField(searchName)).inputValue(), query);
+      await revealSearch(page, id, searchField(searchName));
+    }
     const result = await engine.run();
     if (result.status !== "completed" || !result.quotesVerified) {
       throw new Error("Walkthrough " + result.status + " (" + (result.handoff?.kind ?? result.reason ?? "missing evidence") + ")");
@@ -143,9 +149,10 @@ async function drive(browser, driver, { result, ...task }) {
   const { origin, search } = new URL(task.url);
   const state = () => request(origin + "/api/" + task.id + "/state" + search);
   const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
+  const failures = [];
+  let observed;
   try {
     context.setDefaultTimeout(10_000);
-    const failures = [];
     let permit;
     await context.routeWebSocket("**/*", (socket) => socket.close());
     await context.route("**/*", async (route) => {
@@ -190,42 +197,53 @@ async function drive(browser, driver, { result, ...task }) {
       assert.equal(page.url(), task.url);
       return observed;
     }
+    const selector = searchField(task.searchName);
+    const { compact, opened } = await revealSearch(page, task.id, selector);
+    const searchLabel = compact ? "Google Search" : task.searchLabel;
+    const buttonName = compact ? "Google Search" : "Search";
     const scope = page.getByRole("search");
-    const button = scope.getByRole("button", { name:"Search", exact:true });
-    const field = scope.locator(":is(input:not([type=hidden]),textarea)").and(scope.getByLabel(task.searchLabel, { exact:true }));
+    const choices = scope.getByRole("button", { name:buttonName, exact:true });
+    const button = compact ? choices.and(scope.locator(compactGoogleSubmit)) : choices;
+    const field = page.locator(selector).and(scope.getByLabel(searchLabel, { exact:true }));
     assert.equal(await field.getAttribute("name"), task.searchName);
     assert.ok(await button.evaluate((node, input) => node.form && node.form === input.form, await field.elementHandle()));
     const before = await state();
-    const observed = await submit(button, { id:"search", story:"Find and select", version:before.version },
-      { [task.searchName]:task.query }, () => driver.walkthrough
-        ? searchWithWalkthrough(page, task, driver.walkthrough, field)
-        : driver.search(page, { ...task }));
+    observed = await submit(button, { id:"search", story:"Find and select", version:before.version },
+      { [task.searchName]:task.query, ...(compact ? {btnG:""} : {}) }, () => driver.walkthrough
+        ? searchWithWalkthrough(page, { ...task, searchLabel, button, buttonName, opened }, driver.walkthrough, field)
+        : driver.search(page, { ...task, searchLabel }));
     assert.equal(observed, task.query);
-    assert.equal(await field.inputValue(), task.query);
-    if (!result) return observed;
-    const { title, role, item, operation, story } = result;
-    const found = await state();
-    assert.notEqual(found.version, before.version);
-    assert.equal(found.query, task.query);
-    assert.deepEqual(found.results.filter(row => row.title === title).map(row => row.id), [item]);
-    const match = page.getByRole(role, { name:title, exact:true });
-    assert.equal(await match.count(), 1, "Expected a unique matching result");
-    const element = await match.elementHandle();
-    await submit(element, { id:operation, story, version:found.version, item }, { item }, async () => {
-      const native = driver.walkthrough && role === "button" && !await localResultLink(element, operation);
-      const [response] = await Promise.all([page.waitForNavigation({ waitUntil:"domcontentloaded" }), native
-        ? performWithWalkthrough({ walkthrough:driver.walkthrough, page, element, kind:"click", origin, step:operation })
-        : element.click()]);
-      assert.equal(response?.status(), 200);
-    });
-    const heading = page.getByRole("heading", { name:title, exact:true });
-    await heading.waitFor({ state:"visible" });
-    assert.equal((await heading.innerText()).trim(), title);
-    assert.deepEqual(failures, []);
-    return observed;
+    assert.deepEqual(await page.locator(selector).evaluate(el => [el.getAttribute("aria-label"), el.value]), [searchLabel, task.query]);
+    if (result) {
+      const { title, role, item, operation, story } = result;
+      const found = await state();
+      assert.notEqual(found.version, before.version);
+      assert.equal(found.query, task.query);
+      assert.deepEqual(found.results.filter(row => row.title === title).map(row => row.id), [item]);
+      const match = page.getByRole(role, { name:title, exact:true });
+      assert.equal(await match.count(), 1, "Expected a unique matching result");
+      const element = await match.elementHandle();
+      await submit(element, { id:operation, story, version:found.version, item }, { item }, async () => {
+        const native = driver.walkthrough && role === "button" && !await localResultLink(element, operation);
+        const [response] = await Promise.all([page.waitForNavigation({ waitUntil:"domcontentloaded" }), native
+          ? performWithWalkthrough({ walkthrough:driver.walkthrough, page, element, kind:"click", origin, step:operation })
+          : element.click()]);
+        assert.equal(response?.status(), 200);
+      });
+      const heading = page.getByRole("heading", { name:title, exact:true });
+      await heading.waitFor({ state:"visible" });
+      assert.equal((await heading.innerText()).trim(), title);
+    }
   } finally {
-    await context.close();
+    try {
+      await Promise.all(context.pages().map(page => page.close()));
+      await context.unrouteAll({ behavior: "wait" });
+    } finally {
+      await context.close();
+    }
   }
+  assert.deepEqual(failures, []);
+  return observed;
 }
 
 const taskSetup = "Agent handoff needs /api/tasks. Update your vibestack-emulators checkout or bundle, restart the local server and retry.";
