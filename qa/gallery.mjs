@@ -46,7 +46,7 @@ function reachability() {
     if (el.matches(":disabled,[aria-disabled=true]") || el.closest("[inert],[hidden]") || !el.checkVisibility({visibilityProperty:true})) continue
     const {width,height} = el.getBoundingClientRect()
     if (!width || !height) continue
-    const skip = el.matches('a[href^="#"]') && /^Skip to |^Jump to /.test(el.textContent.trim())
+    const skip = el.matches('a[href^="#"]') && /^(?:Skip to |Jump to |Skip Navigation$)/.test(el.textContent.trim())
     const handle = el.matches("input[type=range]") && el.closest('[data-testid="LayoutResizer__resize-bar"]')
     if (skip || handle) el.focus()
     const pointerTarget = handle || el
@@ -144,7 +144,7 @@ async function capture(page,url,id,stage,title) {
         unnamed:empty.map(node=>[node.localName,node.className]),
         credentialFields:document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete^="cc-"]').length,
         simulation:visible ? badge.innerText : null,
-        hasContent:Boolean(document.querySelector('main,body.youtube :is(ytd-search,ytd-watch-flexy,ytd-browse)[role="main"],body.facebook .fb-profile[role="main"],body.tiktok #app .tt-main[role="main"]')?.innerText.trim())
+        hasContent:Boolean(document.querySelector('main,body#store.instacart #store-wrapper[role="main"],body.youtube :is(ytd-search,ytd-watch-flexy,ytd-browse)[role="main"],body.facebook .fb-profile[role="main"],body.tiktok #app .tt-main[role="main"]')?.innerText.trim())
       }
     })
     const file = id+"-"+stage+"-"+width+".png"
@@ -337,7 +337,10 @@ try {
   writeFileSync(resolve(root,"checks.json"),JSON.stringify({version:1,browser:version,synthetic:true,pointer,keyboard,records,problems},null,2)+"\n")
   writeFileSync(resolve(root,"index.html"),render(sites,version))
   assert.deepEqual(problems,[])
-  assert.ok(pointer >= images.length && keyboard >= 40)
+  const grocery = records.filter(row=>row.id === "instacart" && ["search","detail"].includes(row.stage)).flatMap(row=>row.frames)
+  assert.equal(grocery.length,4)
+  assert.ok(grocery.every(frame=>frame.checks.hasContent && frame.checks.reach.keyboard >= 1))
+  assert.ok(pointer >= images.length && keyboard >= 143)
   process.stdout.write("Verified "+images.length+" simulation views, "+pointer+" pointer targets and "+keyboard+" skip links in dist/gallery/index.html\n")
 } finally {
   await closeBrowser(browser)
