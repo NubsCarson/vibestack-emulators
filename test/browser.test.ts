@@ -4704,6 +4704,29 @@ test.for([390,320])("Cloudflare DNS phone navigation, theme and search at %i px"
     })
     expect(overview).toMatchObject({x:16,width:width-32,height:42})
     if (width === 390) expect(Math.abs(overview.y-273)).toBeLessThan(2)
+    const type = (selector:string) => page.$eval(selector,el => {
+      const {fontSize,fontWeight,lineHeight} = getComputedStyle(el)
+      return [fontSize,fontWeight,lineHeight]
+    })
+    expect(await type(named("header","Cloudflare Docs","link"))).toEqual(["16px","400","24px"])
+    expect(await type(theme)).toEqual(["16px","400","24px"])
+    expect(await type(menu)).toEqual(["16px","500","24px"])
+    expect(await type(search)).toEqual(["14px","400","21px"])
+    const near = (actual:number[],recorded:number[]) => actual.forEach((value,index) => expect(Math.abs(value-recorded[index])).toBeLessThan(0.5))
+    const rect = (selector:string) => page.$eval(selector,el => {
+      const {x,y,width,height} = el.getBoundingClientRect()
+      return [x,y,width,height,el.contains(document.elementFromPoint(x+width/2,y+height/2)) ? 1 : 0]
+    })
+    const article = `main article.docs-content p`
+    const ddos = named(article,"DDoS attacks ↗︎","link")
+    const hijack = named(article,"route leaks and hijacking ↗︎","link")
+    for (const link of [ddos,hijack]) expect(await type(link)).toEqual(["16px","500","28px"])
+    if (width === 390) {
+      near((await rect(docs+" main h1")).slice(0,4),[16,169,247.375,43.75])
+      near(markdown.map(link => link.top),[224.75,224.75])
+      near(await rect(ddos),[55.796875,629.25,119.609375,20,1])
+      near((await rect(hijack)).slice(0,4),[16,629.25,313.859375,48])
+    }
     expect(await fits()).toBe(true)
     await page.tap(theme)
     expect(await page.$eval(docs,el => el.getAttribute("data-theme"))).toBe("light")
