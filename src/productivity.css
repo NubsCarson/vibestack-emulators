@@ -221,6 +221,48 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
   .gmail-product .TemplateJumplinks_jumplinks { width:100%; }
 }
 
+.gmail-product .calendar-product .AiSearchTrigger_searchTriggerButton { color:#000; }
+:host(gws-search-header-trigger[data-product=calendar]) .search-overlay { top:53px; }
+.gmail-product .calendar-product .gws-button .button { min-width:0; padding-inline:25px; border-radius:100px; text-decoration:none; }
+.gmail-product .calendar-product .gws-button .button--small { padding-inline:17px; }
+.gmail-product .calendar-product gws-action-bar { display:none; }
+.gmail-product .calendar-product #m2 { padding:24px 24px 80px; }
+.gmail-product .calendar-product .Template5050Hero_content { padding:0; }
+.gmail-product .calendar-product .Template5050Hero_eyebrowImage { width:278.078125px; max-width:100%; margin-bottom:16px; }
+.gmail-product .calendar-product .Template5050Hero_featureImage img { width:100%; aspect-ratio:566/504; }
+.gmail-product .calendar-product .ButtonGroup_buttonGroup { gap:24px; flex-wrap:wrap; }
+.gmail-product .calendar-product .TemplateJumplinks_jumplinks { width:min(890px,100%); padding:0; }
+.gmail-product .calendar-product .TemplateJumplinks_links { gap:8px; padding:4px 40px; justify-content:space-between; background:white; border-radius:25px; }
+.gmail-product .calendar-product .TemplateJumplinks_links > div { flex:auto; }
+.gmail-product .calendar-product .TemplateJumplinks_links > div .TemplateJumplinks_link { min-width:0; }
+.gmail-product .calendar-product #schedule { margin-top:120px; }
+.gmail-product .calendar-product .gws-section h2 { margin-bottom:0; }
+.gmail-product .calendar-product .help-topics { margin-top:24px; }
+.gmail-product .calendar-product .help-topics :is(summary,p) { scroll-margin-block:100px; }
+@media (max-width:1000px) {
+  .gmail-product .calendar-product .TemplateJumplinks_links { padding-inline:16px; }
+}
+@media (max-width:740px) {
+  .gmail-product main.calendar-product { padding-bottom:72px; }
+  :host(gws-search-header-trigger[data-product=calendar]) .search-overlay { top:97px; width:calc(100vw - 50px); }
+  :host(gws-search-header-trigger[data-product=calendar]) .search-container { max-height:calc(100dvh - 113px); }
+  .gmail-product .calendar-product .TemplateHeader_hamburgerWrapper svg { width:24px; height:24px; }
+  .gmail-product .calendar-product .TemplateHeader_headerLogo img { height:24px; object-fit:contain; }
+  .gmail-product .calendar-product .AiSearchTrigger_searchTriggerButton svg { width:14px; height:14px; }
+  .gmail-product .calendar-product .TemplateHeader_headerAside .gws-button,.gmail-product .calendar-product #m4 { display:none; }
+  .gmail-product .calendar-product #m2 { padding:54px 16px 0; }
+  .gmail-product .calendar-product .Template5050Hero_content { width:100%; }
+  .gmail-product .calendar-product .Template5050Hero_featureImage { width:min(100%,540px); }
+  .gmail-product .calendar-product .Template5050Hero_featureImage img { aspect-ratio:358/249; }
+  .gmail-product .calendar-product gws-action-bar { display:flex; position:fixed; z-index:5; inset:auto 0 0; justify-content:center; align-items:center; gap:10px; padding:13px 0; background:white; box-shadow:0 -1px 6px #3c404324; }
+  .gmail-product .calendar-product gws-action-bar .button { font-size:12px; }
+  .gmail-product .calendar-product #schedule { margin-top:150px; }
+}
+@media (max-width:360px) {
+  .gmail-product .calendar-product .ButtonGroup_buttonGroup { gap:12px; }
+  .gmail-product .calendar-product .ButtonGroup_buttonGroup .button { padding-inline:16px; }
+}
+
 .gmail .productivity .mailbox tr.zA:focus-within { box-shadow:inset 3px 0 #0b57d0; background:#edf3ff; }
 .gmail .productivity .compose .compose-header { display:flex; align-items:center; gap:8px; margin:0 -20px; padding:8px 8px 8px 16px; background:#404040; color:white; }
 .gmail .productivity .compose .compose-title { flex:1; font-size:14px; line-height:20px; font-weight:500; margin:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
@@ -414,4 +456,11 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
 }
 @media (max-width:375px) {
   .productivity .user-avatar { display:none; }
+}
+@media (max-width:440px) {
+  .gcal .productivity .top-bar-right .icon-btn { width:34px; height:34px; }
+}
+@media (max-width:350px) {
+  .gcal .productivity .top-bar.mast { padding-inline:4px; gap:4px; }
+  .gcal .productivity .top-bar .icon-btn { width:32px; height:32px; }
 }

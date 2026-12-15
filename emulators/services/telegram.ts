@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import { asNumber, asRecord, asString, sendBytes, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.ts";
 import { isMarker } from "../data/markers.ts";
-import { deliverLoopback, handleClockControl, isLoopbackAuthority, isLoopbackUrl, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.ts";
+import { deliverLoopback, fixtureTime, type FixtureClock, handleClockControl, isLoopbackAuthority, isLoopbackUrl, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.ts";
 
 type Json = Record<string, unknown>;
 interface TUser { id: number; is_bot: boolean; first_name: string; last_name?: string; username?: string; language_code?: string }
@@ -13,8 +13,7 @@ interface Entity { type: string; offset: number; length: number; url?: string; l
 interface Stored { file_id: string; file_unique_id: string; file_size: number; file_path: string; content_type: string; data: string }
 interface Webhook { url: string; secret_token?: string; max_connections: number; allowed_updates?: string[]; last_error_date?: number; last_error_message?: string }
 
-export interface TelegramEmulatorState {
-  clockOffsetMs: number;
+export interface TelegramEmulatorState extends FixtureClock {
   nextUpdateId: number;
   users: Record<string, TUser>;
   chats: Record<string, Chat>;
@@ -409,14 +408,14 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
       const sent = await deliverLoopback(hook.url, JSON.stringify(update), hook.secret_token ? { "x-telegram-bot-api-secret-token": hook.secret_token } : {});
       results.push({ update_id: update.update_id, status: sent.status, ...(sent.error ? { error: sent.error } : {}) });
       if (sent.status < 200 || sent.status > 299) {
-        hook.last_error_date = Math.floor((Date.now() + state.clockOffsetMs) / 1000);
+        hook.last_error_date = Math.floor((fixtureTime(state)) / 1000);
         hook.last_error_message = sent.error ? "Connection refused" : `Wrong response from the webhook: ${String(sent.status)}`;
         break;
       }
       state.updates.shift();
       const reply = asRecord(parseJson(sent.text));
       if (typeof reply?.method === "string") {
-        const outcome = await invoke({ state, now: Date.now() + state.clockOffsetMs, params: reply, files: new Map(), namespace }, reply.method);
+        const outcome = await invoke({ state, now: fixtureTime(state), params: reply, files: new Map(), namespace }, reply.method);
         results.push({ method: reply.method, ok: outcome.body.ok });
       }
     }
@@ -435,7 +434,7 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
     if (handleClockControl(req, res, state)) return true;
     if (req.method !== "POST" || !["/__control/message", "/__control/callback_query", "/__control/deliver"].includes(req.pathname)) return false;
     const body = asRecord(req.body) ?? {};
-    const c: Call = { state, now: Date.now() + state.clockOffsetMs, params: body, files: new Map(), namespace };
+    const c: Call = { state, now: fixtureTime(state), params: body, files: new Map(), namespace };
     const fail = (error: string) => (sendJson(res, 400, { ok: false, error }), true);
     if (req.pathname === "/__control/deliver") return (sendJson(res, 200, { ok: true, deliveries: await deliver(state, namespace), webhook: webhookInfo(state) }), true);
     const given = asRecord(body.from);
@@ -513,7 +512,7 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
           return reply(bad(`can't parse ${field} JSON object`));
         }
       }
-      reply(await invoke({ state, now: Date.now() + state.clockOffsetMs, params, files, namespace: ctx.namespace }, rest));
+      reply(await invoke({ state, now: fixtureTime(state), params, files, namespace: ctx.namespace }, rest));
     },
   });
   redactRequestPaths(server, (path) => path.replace(/^\/(file\/)?bot[^/]*/, "/$1bot"));

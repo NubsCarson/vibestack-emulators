@@ -98,19 +98,35 @@
   .task-market .mui-oqs8pe { margin-inline:0; padding:20px 20px 20px 95px; }
 }
 @media (max-width:730px) {
+  .task-market .header__container { gap:6px; }
+  .task-market .mui-2ct2ru { min-width:0; }
+  .task-market .mui-2ct2ru :is(a,svg) { max-width:100%; }
+  .task-market .task-actions { position:static; flex:none; height:auto; margin-left:auto; }
+  .task-market .task-actions nav { gap:0; margin:0; padding:0; border:none; }
+  .task-market .task-actions button.icon-btn { width:32px; padding:0; }
+  .task-market .header__menu-toggle { flex:none; width:24px; height:24px; padding:0; border:0; background:transparent; color:#0d7a5f; }
+  .task-market .header__menu-toggle svg { width:24px; height:24px; }
+  .task-market .mui-1tgksyl { display:none; }
+  .task-market #tr-services { width:calc(100% - 32px); margin-top:16px; }
+  .task-market svg.categoryFamilyElementChild { width:24px; height:24px; }
   .task-market .mui-j873eh { position:static; width:92%; margin:auto; }
   .task-market .mui-1m4brjn { margin-bottom:16px; }
   .task-market .mui-1llakhy { margin-top:24px; }
   .task-market .mui-1p5618s { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .task-market .mui-oqs8pe { padding:16px; flex-direction:column-reverse; }
   .task-market .mui-1xougxi { padding:20px 10px 6px; width:100%; position:static; background:none; }
-  .task-market :is(.mui-lcxevf,.mui-3ikm2v) { gap:10px; }
-  .task-market .TRButtonChoice-Root { font-size:14px; padding:8px 12px; }
+  .task-market .mui-3ikm2v { gap:10px; }
+  .task-market .mui-3ikm2v .TRButtonChoice-Root { font-size:14px; padding:8px 12px; }
+  .task-market .mui-lcxevf { gap:16px; }
+  .task-market .mui-lcxevf .TRButtonChoice-Root { min-height:34px; padding:6px 16px; font-size:12px; }
   .task-market .mui-13cj24 { height:104px; }
   .task-market .mui-13cj24 label { font-size:13px; margin-top:8px; }
   .task-market :is(.mui-18ka8ct,.mui-1m4brjn) { font-size:24px; }
-  .task-market .task-actions { height:39px; top:58px; justify-content:center; left:0; right:0; }
-  .task-market .mui-1qazpq6 { height:98px; padding:0 0 38px; }
+}
+@media (350px <= width <= 730px) {
+  .task-market [data-testid="categories-icon-container"] { grid-template-columns:repeat(8,105px); overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; margin-right:-16px; }
+  .task-market .mui-13cj24 { height:95px; padding-top:1px; }
+  .task-market .mui-13cj24:focus-visible { outline-offset:-3px; }
 }
 @media (max-width:460px) {
   .task-market .mui-1p5618s { grid-template-columns:1fr; }
@@ -550,12 +566,27 @@
  .uber #root #ride-date .css-fCLXtX { left:10px; }
  .uber #root #ride-date :is(input,.css-bdIkIy) { padding-left:32px; letter-spacing:-.5px; }
 }
+@media(max-width:730px) {
+ .task-market .tr-hero-b { padding:min(40vw,184px) 16px 12px; text-align:left; }
+ .task-market .tr-hero-b__art:not(.tr-hero-b__art--tr) { display:none; }
+ .task-market .tr-hero-b__art--tr { width:min(91%,420px); }
+ .task-market .tr-hero-b .tr-hero-b__title { max-width:none; margin:0 0 32px; font-size:clamp(30px,9.25vw,36px); line-height:1.2; }
+ .task-market .tr-hero-b .search { width:calc(100% - 16px); }
+ .task-market .tr-hero-b .search :is(.mui-12r0gna,.MuiFormControl-root) { min-width:0; }
+ .task-market .tr-hero-b .search .TRSearchBar-Root { min-width:0; height:56px; min-height:56px; padding:0 12px 0 8px; }
+ .task-market .tr-hero-b .search #home-search-bar { min-width:0; height:100%; padding:0; font-size:16px; line-height:23px; }
+ .task-market .tr-hero-b .search button { flex-basis:72px; height:56px; background:#0d7a5f; }
+ .task-market .tr-hero-b .search button svg { width:16px; height:16px; }
+ .task-market .tr-hero-b__tasks { display:flex; align-items:center; gap:12px; margin:12px -16px 0; padding-inline:16px; overflow-x:auto; scrollbar-width:none; }
+ .task-market .tr-hero-b__label { flex:0 0 90px; margin:0; font-size:12px; line-height:16px; }
+ .task-market .tr-hero-b__pills { flex:none; flex-wrap:nowrap; white-space:nowrap; }
+ .task-market .tr-hero-b__pills li a { font-size:12px; }
+ .task-market .tr-hero-b__pills a:focus-visible { outline-color:#ffe59b; outline-offset:-4px; }
+}
 @media(max-width:520px) {
- .task-market .tr-hero-b .tr-hero-b__title { font-size:33px; }
  .task-market .search .TRSearchBar-Root { padding-left:3px; min-height:52px; }
  .task-market .search #home-search-bar { font-size:16px; }
  .task-market .search button { height:52px; }
- .task-market .tr-hero-b__clip .tr-hero-b__art:is(.tr-hero-b__art--bl,.tr-hero-b__art--br) { width:21%; }
  .ic-top nav[aria-label] { flex-basis:100%; justify-content:center; }
 }
 

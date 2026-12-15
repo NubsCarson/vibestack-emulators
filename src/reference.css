@@ -354,3 +354,39 @@ body:has(> .cf-reference) { background:#141414; }
   .mediawiki #p-lang-btn-label { font-size:13px; gap:6px; }
   .mediawiki .firstHeading { font-size:24px; }
 }
+
+.mediawiki.page-Main_Page {
+  & .mw-page-container-inner { grid-template-columns:minmax(0,1fr); gap:24px; padding-top:24px; }
+  & .vector-column-start, & .vector-page-titlebar-blank, & #siteSub, & .vector-page-tools-landmark { display:none; }
+  & #centralNotice { display:grid; grid-template-columns:100px minmax(0,1fr) 24px; align-items:center; background:var(--sunken); padding:3px; text-align:center; border:1px solid var(--line-strong); border-radius:2px; min-height:82px; font-size:15px; }
+  & #centralNotice img { margin:auto; }
+  & #centralNotice button { align-self:start; padding:2px; background:none; color:var(--muted); line-height:1; }
+  & #centralNotice .icon { width:18px; height:18px; margin:0; }
+  & .mw-body { min-width:0; }
+  & .mw-body-content { margin-top:16px; overflow-wrap:anywhere; }
+  & .mp-box { display:flow-root; padding:0 .5em .5em; margin-bottom:4px; border:1px solid #ddd; }
+  & #mp-topbanner { display:grid; align-items:center; min-height:117px; padding:.65em .5em; text-align:center; background:color-mix(in srgb,var(--surface),#aaa 7%); }
+  & #mp-welcome { font-size:1.625em; line-height:1.5; }
+  & #mp-free { margin-top:.3em; font-size:.9375em; }
+  & #articlecount { font-size:.875em; }
+  & #mp-upper { display:grid; grid-template-columns:minmax(0,46fr) minmax(0,54fr); gap:4px; }
+  & #mp-left { --section:#cef2e0; --edge:#a3bfb1; }
+  & #mp-right { --section:#cedff2; --edge:#a3b0bf; }
+  & #mp-lower { --section:#ddcef2; --edge:#afa3bf; }
+  & #mp-bottom { --section:#eee; --edge:#ddd; }
+  & .MainPageBG { background:color-mix(in srgb,var(--section) 20%,var(--surface)); border-color:color-mix(in srgb,var(--section) 98%,black); }
+  & .mp-h2 { display:flow-root; font:700 1.2em/1.375 sans-serif; padding:.2em .4em; margin:.45em 0; color:#101418; background:var(--section); border:1px solid var(--edge); letter-spacing:normal; }
+  & .mp-contains-float ul { padding-left:1.6em; }
+  & .mp-more { text-align:right; }
+  & #mp-tfp { text-align:center; }
+  & #mp-tfp img { display:block; margin:auto; max-width:100%; height:auto; }
+  & #source pre { color:inherit; background:var(--sunken); border:1px solid var(--line); padding:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  & .mp-box :is(p,li) { overflow-wrap:anywhere; }
+  & :is(div,h2,section,main)[id] { scroll-margin-top:50px; }
+}
+@media(max-width:760px) {
+  .mediawiki.page-Main_Page #mp-upper { display:block; }
+  .mediawiki.page-Main_Page #centralNotice { grid-template-columns:56px minmax(0,1fr) 28px; font-size:14px; }
+  .mediawiki.page-Main_Page #centralNotice img { width:44px; height:44px; }
+  .mediawiki.page-Main_Page #mp-welcome { font-size:1.4em; }
+}

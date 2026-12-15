@@ -43,6 +43,7 @@ const method = (line: string) => {
   const [verb = "",...rest] = line.split(" ")
   return `<code><b class="verb ${verbs[verb] ?? ""}">${esc(verb)}</b>${rest.length ? " " + esc(rest.join(" ")) : ""}</code>`
 }
+const clock = ['POST /__control/clock {"freeze":true}','POST /__control/clock {"advance_ms":1000}','POST /__control/clock {"freeze":false}']
 const fixtures: Record<string,string[]> = {
   jev:["POST /v1/systemone","jev-key","acct-1","cf-tok","Check screen → urgent","Set a 5 minute timer → route"],
   "google-places":["POST /v1/places:searchText","textQuery: plumber","GET /v1/places/{id}","X-Goog-Api-Key: demo-only","X-Goog-FieldMask: places.id","X-Goog-FieldMask: id,displayName,rating"],
@@ -57,15 +58,19 @@ const fixtures: Record<string,string[]> = {
   appstore:["GET /v1/apps?filter[bundleId]=test.example.orbit","GET /v1/apps/1000000001/appStoreVersions","GET /v1/builds?filter[app]=1000000001","POST /v1/appStoreVersions","POST /v1/reviewSubmissions","POST /v1/reviewSubmissionItems","PATCH /v1/reviewSubmissions/{id}"],
   play:["POST /androidpublisher/v3/applications/test.example.orbit/edits","GET /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/listings","PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal","POST /androidpublisher/v3/applications/test.example.orbit/edits/{editId}:commit"],
   github:["POST /__control/seed"],
-  plc:["GET /did:plc:abcdefghijklmnopqrstuvwx","GET /did:plc:abcdefghijklmnopqrstuvwx/data","GET /xrpc/com.atproto.identity.resolveHandle?handle=operator.example.com"],
+  cloudflare:["GET /client/v4/accounts","GET /client/v4/accounts/99ea3f8964e1e6dfad9059d0a5a369c8/r2/buckets",'POST /client/v4/accounts/99ea3f8964e1e6dfad9059d0a5a369c8/r2/buckets {"name":"garden-logs"}',
+    "PUT /client/v4/accounts/99ea3f8964e1e6dfad9059d0a5a369c8/r2/buckets/garden-logs/objects/notes.txt","GET /client/v4/accounts/99ea3f8964e1e6dfad9059d0a5a369c8/r2/buckets/garden-logs/objects"],
+  plc:["GET /did:plc:abcdefghijklmnopqrstuvwx","GET /did:plc:abcdefghijklmnopqrstuvwx/data","GET /xrpc/com.atproto.identity.resolveHandle?handle=operator.example.com",
+    "GET /xrpc/app.bsky.feed.getAuthorFeed?actor=operator.example.com&limit=20&filter=posts_no_replies",
+    "GET /xrpc/app.bsky.feed.getPostThread?uri=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3mg5j45h42225&depth=1&parentHeight=0"],
   railway:["POST /graphql/v2","Authorization: Bearer sim-railway-api-token","query { projects { edges { node { id name } } } }"],
   anthropic:["POST /v1/messages","GET /v1/models","x-api-key: sim-anthropic-api-key","anthropic-version: 2023-06-01"],
-  discord:["GET /api/v10/gateway/bot","POST /api/v10/channels/{id}/messages","POST /__control/message","POST /__control/interaction"],
+  discord:["GET /api/v10/gateway/bot","POST /api/v10/channels/{id}/messages","POST /__control/message","POST /__control/interaction",...clock],
   signal:["Synthetic contacts only","GET /contacts","GET /search?q=river","GET /messages?thread=river",
     'POST /read {"messageId":"m1"}','POST /send {"to":"river","text":"See you there","replyTo":"m1"}',
     "POST /attachments","GET /attachments/{id}","POST /__control/message","GET /events streams message and read events","Last-Event-ID or ?after=0 for replay"],
-  telegram:["POST /bot{token}/sendMessage","POST /bot{token}/getUpdates","POST /__control/message","POST /__control/callback_query"],
-  reddit:["POST /api/v1/access_token","GET /r/{sub}/new.json","POST /api/submit","POST /__control/message"],
+  telegram:["POST /bot{token}/sendMessage","POST /bot{token}/getUpdates","POST /__control/message","POST /__control/callback_query",...clock],
+  reddit:["POST /api/v1/access_token","GET /r/{sub}/new.json","POST /api/submit","POST /__control/message",...clock],
   slack:["Authorization: Bearer demo-only","GET /api/users.conversations","GET /api/conversations.history?channel=C01GENERAL"]
 }
 const gateways = ["POST /__control/reply","GET /__control/calls"]
@@ -121,6 +126,18 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <table><tbody><tr><th scope="row">${glyph("archive","Pack")}</th><td><code>pnpm upstream --pack "$HOME/vibestack-sources"</code></td></tr>
       <tr><th scope="row">${glyph("check","Verify")}</th><td><code>pnpm upstream --from "$HOME/vibestack-sources" --verify</code></td></tr>
       <tr><th scope="row">${glyph("filter","Options")}</th><td><code>--project ID</code> <code>--directory PATH</code> <code>--github</code></td></tr></tbody></table>
+    <details><summary>Share a private source pack</summary>
+      <p>Keep the pack and its checkout list outside the website. Only the public index below is served here.</p>
+      <p>In a private JSON file, list the checkouts under one parent folder. Pin a full commit for each. The CLI reads declared files from Git and leaves the working copies alone.</p>
+      <pre><code>[{"id":"demo","repo":"team/demo","revision":"FULL_COMMIT_ID"}]</code></pre>
+      <p>Optional <code>checkout</code> names the folder. Use <code>roots</code> for multiple manifest directories or <code>modules</code> to list relative files per service.</p>
+      <pre><code>chmod 600 "$HOME/projects.json"
+pnpm upstream --projects "$HOME/projects.json" --directory "$HOME/code" --pack "$HOME/team-pack"</code></pre>
+      <p>Share the inventory SHA-256 with authorized recipients separately through a trusted channel. Keep directories mode 700 and files mode 600. To verify, search and extract a service offline, set <code>INVENTORY_SHA256</code> to that trusted value and run</p>
+      <pre><code>pnpm upstream --from "$HOME/team-pack" --digest "$INVENTORY_SHA256" --verify
+pnpm upstream demo --from "$HOME/team-pack" --digest "$INVENTORY_SHA256" --json
+pnpm upstream demo/service --from "$HOME/team-pack" --digest "$INVENTORY_SHA256" --export "$HOME/service"</code></pre>
+    </details>
     <form action="/registry#sources" role="search" class="run"><input type="hidden" name="run" value="${run}">
     ${icon("search")}<input type="search" name="q" maxlength="100" value="${esc(query)}"${tip("Project, service or variable")}>
     <button class="icon-btn"${tip("Filter sources")}>${icon("filter")}</button>${query ? iconLink("/registry?run=" + run + "#sources","Clear","close") : ""}</form>

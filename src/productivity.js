@@ -16,11 +16,13 @@ closeSearch?.addEventListener("click",() => {
 // spec/index.md, "Story: Find and select"
 function workspaceHelp(help,app) {
   const landing = !app
-  const behind = help.querySelectorAll(landing
+  const calendarBar = help.querySelector("gws-header.calendar-product gws-action-bar")
+  const behind = [...help.querySelectorAll(landing
     ? 'main,.TemplateHeader_headerContent > :not(.TemplateHeader_headerAside),.TemplateHeader_headerAside > :not(gws-search-header-trigger),button[aria-label="Open search"]'
-    : '.help-topics,button[aria-label="Close help"],button[aria-label="Open search"],a[href]')
+    : '.help-topics,button[aria-label="Close help"],button[aria-label="Open search"],a[href]')]
+  if (calendarBar) behind.push(calendarBar)
   const host = help.querySelector("gws-search-header-trigger")
-  if (landing) host.setAttribute("data-product","")
+  if (landing) host.setAttribute("data-product",calendarBar ? "calendar" : "")
   const open = host.querySelector("button")
   const overlay = host.shadowRoot.querySelector(".search-overlay")
   const search = overlay.querySelector("gws-ai-search-input").shadowRoot
@@ -63,6 +65,7 @@ function workspaceHelp(help,app) {
     if (!articles[selected]) return
     close()
     articles.forEach((article,i) => { article.open = i === selected })
+    if (calendarBar) articles[selected].scrollIntoView({block:"center"})
     articles[selected].querySelector("summary").focus()
   }
   app?.querySelector('[aria-controls="gmail-help"]').addEventListener("click",() => help.showModal())
@@ -138,6 +141,7 @@ function workspaceHelp(help,app) {
 const gmailProductRoot = document.querySelector(".gmail-product > #root")
 if (gmailProductRoot) {
   workspaceHelp(gmailProductRoot,null)
+  const calendar = gmailProductRoot.querySelector("main.calendar-product")
   const toggle = gmailProductRoot.querySelector(".TemplateHeader_hamburgerOpen")
   const dismiss = gmailProductRoot.querySelector(".TemplateHeader_hamburgerClose")
   const nav = gmailProductRoot.querySelector("#gws-nav")
@@ -159,7 +163,11 @@ if (gmailProductRoot) {
     nav.classList.remove("open")
     if (restore && expanded) toggle.focus()
   }
-  dismiss.addEventListener("click",()=>collapse(true))
+  dismiss.addEventListener("click",()=>{
+    if (!calendar) return collapse(true)
+    collapse(false)
+    toggle.focus()
+  })
   toggle.addEventListener("click",()=>{
     if (nav.classList.contains("open")) return collapse(true)
     nav.classList.add("open")
@@ -195,7 +203,12 @@ if (gmailProductRoot) {
       next.focus()
     })
   }
-  const route = ()=>selectJump(jumps.find(item=>item.hash===location.hash) ?? jumps[0])
+  const route = ()=>{
+    const answer = calendar?.querySelector(".help-topics p:target")
+    if (answer) answer.closest("details").open = true
+    const hash = answer ? "#faqs" : location.hash
+    selectJump(jumps.find(item=>item.hash===hash) ?? jumps[0])
+  }
   window.addEventListener("hashchange",route)
   route()
 }

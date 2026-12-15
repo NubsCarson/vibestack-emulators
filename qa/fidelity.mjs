@@ -9,6 +9,8 @@ import puppeteer from "puppeteer-core"
 import { closeBrowser } from "./close-browser.ts"
 import { startTwins } from "../src/server.ts"
 import { inspectProfile } from "./profile-dom.mjs"
+import { checkTouch } from "./touch.mjs"
+import { checkMobilePage, mobilePage } from "./touch-report.mjs"
 import { annotate, renderComparisons, structuralCounts, verifyComparisonPage } from "./fidelity-report.mjs"
 
 const read = name => JSON.parse(readFileSync(new URL("../research/" + name + ".json",import.meta.url),"utf8"))
@@ -18,7 +20,7 @@ const sources = read("public-surfaces").sites
 const root = resolve(import.meta.dirname,"../dist")
 const paths = read("control-paths")
 const instant = new Date().toISOString()
-rmSync(resolve(root,"fidelity.html"),{force:true})
+for (const file of ["fidelity.html","touch.html","touch.json"]) rmSync(resolve(root,file),{force:true})
 const original = new Map(observations.map(row => [row.id,row]))
 const report = []
 const issues = []
@@ -474,8 +476,17 @@ try {
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
   const html = renderComparisons(source,profiles,paths)
   await verifyComparisonPage(browser,html,counts)
+  const mobile = await checkTouch(page,server.origin,sites,root)
+  assert.deepEqual(errors,[])
+  const {summary} = mobile
+  assert.equal(summary.reachable,summary.checks-2)
+  assert.ok(summary.matched >= 123 && summary.names >= 108 && summary.parents >= 97)
+  assert.ok(summary.geometry >= 80 && summary.typography >= 72 && summary.attributes >= 88)
+  const touch = mobilePage(mobile)
+  await checkMobilePage(browser,touch,summary)
+  writeFileSync(resolve(root,"touch.html"),touch+"\n")
   writeFileSync(resolve(root,"fidelity.html"),html+"\n")
-  process.stdout.write(JSON.stringify(structure)+"\nDOM comparison · dist/fidelity.html\n")
+  process.stdout.write(JSON.stringify(structure)+"\nDOM comparisons · dist/fidelity.html · dist/touch.html\n")
 } finally {
   await closeBrowser(browser)
   await server.close()

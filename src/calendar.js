@@ -23,6 +23,7 @@ function enableMonthWidget(widget) {
   })
   const dateFormat = options => new Intl.DateTimeFormat("en-US",{timeZone:"UTC",...options})
   const monthName = dateFormat({month:"long",year:"numeric"})
+  const shortMonth = dateFormat({month:"short"})
   const shortDate = dateFormat({month:"short",day:"numeric"})
   const longDate = dateFormat({weekday:"long",month:"long",day:"numeric"})
   const today = "2026-12-14"
@@ -52,7 +53,9 @@ function enableMonthWidget(widget) {
   function render() {
     const label = monthName.format(cursor)
     const key = cursor.toISOString().slice(0,7)
-    find(".UyW9db").textContent = label
+    const short = shortMonth.format(cursor)
+    const space = label.indexOf(" ")
+    find(".UyW9db").replaceChildren(short,element("span","month-tail",null,label.slice(short.length,space)),label.slice(space))
     picker.value = key
     find("[data-shift='-1']").disabled = key === "0001-01"
     find("[data-shift='1']").disabled = key === "9999-12"
@@ -173,17 +176,30 @@ function enableMonthWidget(widget) {
     schedule = false
     render()
   })
+  const focusDay = next => {
+    for (const day of weeks.querySelectorAll(".qLWd9c")) day.tabIndex = day === next ? 0 : -1
+    next.focus()
+  }
   grid.addEventListener("keydown",event => {
     const cell = event.target.closest(".qLWd9c")
     const delta = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key]
-    if (!cell || !delta) return
+    const page = {PageUp:-1,PageDown:1}[event.key]
+    if (!cell || !delta && !page) return
     event.preventDefault()
+    if (page) {
+      const shift = find(`[data-shift='${page}']`)
+      if (shift.disabled) return
+      const date = Number(cell.dataset.date.slice(-2))
+      shift.click()
+      const end = new Date(+cursor)
+      end.setUTCMonth(end.getUTCMonth()+1,0)
+      const stamp = cursor.toISOString().slice(0,8) + String(Math.min(date,end.getUTCDate())).padStart(2,"0")
+      focusDay(weeks.querySelector(`[data-date="${stamp}"]`))
+      return
+    }
     const days = [...weeks.querySelectorAll(".qLWd9c")]
     const next = days[days.indexOf(cell)+delta]
-    if (!next) return
-    cell.tabIndex = -1
-    next.tabIndex = 0
-    next.focus()
+    if (next) focusDay(next)
   })
   const preview = /^#calendar-print-(\d{4}-(?:0[1-9]|1[012]))$/.exec(location.hash)
   if (preview && !preview[1].startsWith("0000")) {

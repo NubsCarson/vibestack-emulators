@@ -92,6 +92,99 @@ function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "se
   </div>`
 }
 
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+export function wikiMain(shared: Shared, rows: Item[], edits: string[], discussion: boolean, link: (row: Item, label?: string, section?: string) => string) {
+  const {esc,flash} = shared
+  const find = (id: string) => rows.find(r => r.id === id)!
+  const solar = find("solar"), lantern = find("lantern"), garden = find("garden")
+  const topics = rows.map(row => `<li>${link(row)}</li>`).join("")
+  const pages = `<li><a href="#mp-welcome">Main Page</a></li><li><a href="#mp-tfa">Featured article</a></li>
+    <li><a href="#mp-itn">In the news</a></li><li><a href="#mp-tfp">Featured picture</a></li>${topics}`
+  const menus = [["nstab-main","Main Page","mw-content-text"]]
+  if (discussion) menus.push(["talk","Talk","talk"])
+  const views = [["view","Read","mw-content-text"],["viewsource","View source","source"],["history","View history","history"]]
+  const heading = (id:string,title:string) => `<h2 id="mp-${id}-h2" class="mp-h2 mw-html-heading">${title}</h2>`
+  const history = edits.map(id => `<li>Updated ${link(find(id))}</li>`).join("")
+  const entries = rows.map(row => `== [[${esc(row.title)}]] ==\n${esc(row.body)}`).join("\n\n")
+  return `${vectorHeader(shared,pages)}
+    <div class="mw-page-container"><div class="mw-page-container-inner">
+      <div class="vector-sitenotice-container"><div id="siteNotice">${flash}
+        <div id="centralNotice">
+          <img width="66" height="66" alt="" src="/portal/enwiki-25.svg">
+          <b>Explore the night sky at the ${link(lantern)} open house.</b>
+          <button type="button" aria-label="Close notice" data-dismiss-notice>${icon("close")}</button>
+        </div>
+      </div></div>
+      <div class="vector-column-start"><div class="vector-main-menu-container"><div id="mw-navigation"><nav id="mw-panel" class="vector-main-menu-landmark" aria-label="Main menu">
+        <div class="vector-pinned-container" id="vector-main-menu-pinned-container"></div>
+      </nav></div></div></div>
+      <div class="mw-content-container"><main class="mw-body" id="content" tabindex="-1">
+        <header class="mw-body-header vector-page-titlebar vector-page-titlebar-blank no-font-mode-scale">
+          <h1 class="firstHeading mw-first-heading" id="firstHeading"><span dir="auto"><span class="mw-page-title-main">Main Page</span></span></h1>
+          <div class="mw-indicators"></div>
+        </header>
+        <div class="vector-page-toolbar"><div class="vector-page-toolbar-container">
+          <div id="left-navigation"><nav aria-label="Namespaces">${tabs("p-associated-pages",menus)}</nav></div>
+          <div id="right-navigation" class="vector-collapsible"><nav aria-label="Views">${tabs("p-views",views)}</nav></div>
+        </div></div>
+        ${appearance}
+        <div id="bodyContent" class="vector-body ve-init-mw-desktopArticleTarget-targetContainer">
+          <div class="vector-body-before-content"><div id="siteSub" class="noprint">From Wikipedia, the free encyclopedia</div><div id="contentSub"></div></div>
+          <div id="mw-content-text" class="mw-body-content"><div class="mw-content-ltr mw-parser-output"><section id="mwAQ">
+            <div id="mp-topbanner" class="mp-box"><div id="mp-welcomecount">
+              <div id="mp-welcome"><span>Welcome to <a href="#mp-other">Wikipedia</a>,</span></div>
+              <div id="mp-free">the <a href="#cite-page">free</a> encyclopedia that <a href="#mp-afi">anyone can edit</a>.</div>
+              <div id="articlecount"><a href="#mp-other">${rows.length} articles</a> in <a href="#mp-lang">English</a></div>
+            </div></div>
+            <div id="mp-upper">
+              <div id="mp-left" class="MainPageBG mp-box">
+                ${heading("tfa","From today's featured article")}
+                <div id="mp-tfa" class="mp-contains-float">
+                  <p><b>${link(solar)}</b> · ${esc(solar.body)}</p>
+                  <p>Four rocky planets orbit close to the Sun. Beyond the asteroid belt, Jupiter and Saturn are gas giants. Uranus and Neptune are ice giants. Follow their orbits in the ${link(solar,"full article","General_characteristics")}.</p>
+                  <div class="mp-more">Recently featured · ${link(garden)} · ${link(lantern)}</div>
+                </div>
+                ${heading("dyk","Did you know ...")}
+                <div id="mp-dyk" class="mp-contains-float"><ul>
+                  <li>... that one Earth year marks one trip around the Sun in the ${link(solar)}?</li>
+                  <li>... that the east dome at ${link(lantern)} houses a telescope?</li>
+                </ul></div>
+              </div>
+              <div id="mp-right" class="MainPageBG mp-box">
+                ${heading("afi","Help us improve this article!")}
+                <div id="mp-afi" class="mp-contains-float">
+                  <p>This week's article for improvement is <b>${link(garden)}</b>.</p>
+                  <p>${esc(garden.body)}</p><p><b>You can improve this article by</b></p>
+                  <ul><li>Describing how neighbors choose what to grow</li><li>Adding a source about shared garden plots</li></ul>
+                  <p>Open the ${link(garden,"article source","source")}${discussion ? ` or visit the ${link(garden,"discussion","talk")}` : ""}.</p>
+                </div>
+                ${heading("itn","In the news")}
+                <div id="mp-itn" class="mp-contains-float"><p><b>${link(lantern)}</b> · ${esc(lantern.body)}</p></div>
+                ${heading("otd","On this day")}
+                <div id="mp-otd" class="mp-contains-float"><p>Read about our nearest star in the ${link(solar,"Sun","Sun")} section.</p></div>
+              </div>
+            </div>
+            <div id="mp-lower" class="MainPageBG mp-box">
+              ${heading("tfp","Today's featured picture")}
+              <div id="mp-tfp"><a href="/portal/Solar_System_True_Color_EN.png"><img width="960" alt="The planets and the Sun" src="/portal/Solar_System_True_Color_EN-960.png"></a>
+                <p>${link(solar)} · <a href="/portal/NOTICE">Image credits</a></p></div>
+            </div>
+            <div id="mp-bottom" class="mp-box"><h2 id="mp-other" class="mp-h2 mw-html-heading">Other areas of Wikipedia</h2>
+              <div id="mp-other-content"><ul>${topics}</ul></div>
+              <h2 id="mp-lang" class="mp-h2 mw-html-heading">Wikipedia languages</h2>
+              <div id="mp-lang-content"><a href="#searchInput">Search Wikipedia</a> in English.</div>
+            </div>
+          </section>
+          ${discussion ? `<section id="talk"><h2>Talk</h2><ul>${rows.map(row => `<li>${link(row,row.title,"talk")}</li>`).join("")}</ul></section>` : ""}
+          <section id="source"><h2>View source</h2><pre>${entries}</pre></section>
+          <section id="history"><h2>View history</h2><ol>${history}<li>Initial edition</li></ol></section>
+          <section id="cite-page"><h2>Cite this page</h2><p>Wikipedia contributors. Main Page. Local simulation, revision ${edits.length + 1}.</p></section>
+          </div></div>
+        </div>
+      </main></div>
+    </div></div>`
+}
+
 // spec/index.md, "Story: Find and select"
 export function wikiResults(shared: Shared, query: string, results: Item[], saved: Item[], empty: string) {
   const {esc,button,flash} = shared

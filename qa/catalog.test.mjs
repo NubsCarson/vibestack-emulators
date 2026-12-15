@@ -165,3 +165,88 @@ test("offline reading refuses linked paths, ambiguous flags and unsafe local sou
     expect(existsSync(target)).toBe(false)
   })
 },120000)
+
+test("a separate private checkout list produces an offline, independently pinned catalog without changing public results", () => {
+  fixture(({root,owner,tool,pack,target,revision,binary,script,ok,reject}) => {
+    const selected = join(root,"repositories.json")
+    const entry = {id:"practice",repo:"group/website",revision,checkout:"sample",modules:{demo:["service.js","assets/source.bin"]}}
+    const record = join(pack,"inventory.json")
+    const make = (...entries) => writeFileSync(selected,JSON.stringify(entries),{mode:0o600})
+    const command = ["--projects",selected,"--directory",root,"--pack",pack,"--json"]
+    const listed = ok("--json")
+    const shipped = ["projects","upstream","sources"].map(f => join(tool,f+".json"))
+    const originals = shipped.map(f => readFileSync(f))
+    make(entry)
+    const report = JSON.parse(ok(...command))
+    const digest = createHash("sha256").update(readFileSync(record)).digest("hex")
+    expect(report).toEqual({ok:true,version:1,projects:["practice"],entries:1,files:2,inventorySha256:digest})
+    renameSync(join(owner,".git"),join(owner,"unavailable"))
+    const trusted = ["--from",pack,"--digest",digest]
+    expect(reject("--from",pack,"--verify")).toContain("Unexpected or missing files")
+    expect(reject("--from",pack,"--digest","f".repeat(64),"--verify")).toContain("Unexpected inventory SHA-256")
+    expect(reject("--digest",digest)).toContain("pnpm upstream")
+    for (const flag of ["--github","--rebuild","--pack","--projects"]) {
+      const extra = flag === "--pack" || flag === "--projects" ? [target] : []
+      expect(reject(...trusted,flag,...extra)).toContain("pnpm upstream")
+    }
+    expect(JSON.parse(ok(...trusted,"--verify","--json"))).toEqual(report)
+    const results = JSON.parse(ok("actICE/d",...trusted,"--json"))
+    expect(results).toHaveLength(1)
+    expect(results[0]).toMatchObject({key:"practice/demo",repo:entry.repo,revision,files:["assets/source.bin","service.js"]})
+    expect(reject("sample/web",...trusted)).toContain("No matching")
+    expect(JSON.parse(ok("practice/demo",...trusted,"--export",target,"--json"))).toEqual(results)
+    expect(readFileSync(join(target,"service.js"),"utf8")).toBe(script)
+    expect(readFileSync(join(target,"assets/source.bin"))).toEqual(binary)
+    expect(ok("--json")).toBe(listed)
+    expect(shipped.map(f => readFileSync(f))).toEqual(originals)
+    writeFileSync(join(pack,"practice","service.js"),"changed")
+    expect(reject(...trusted)).toContain("Unexpected Git object")
+    expect(reject("practice/demo",...trusted,"--export",target+"-bad")).toContain("Unexpected Git object")
+    expect(existsSync(target+"-bad")).toBe(false)
+  })
+},120000)
+
+test("a trusted digest still rejects traversal, duplicate services and undeclared files before export", () => {
+  fixture(({root,pack,target,revision,ok,reject}) => {
+    const selected = join(root,"plan.json")
+    const project = {id:"practice",repo:"team/website",revision,checkout:"sample",modules:{demo:["service.js"]}}
+    const command = ["--projects",selected,"--directory",root,"--pack",pack]
+    for (const unsafe of [
+      [project,{...project,id:"Practice"}],
+      [{...project,repo:"owner@example.invalid/repo"}],
+      [{...project,checkout:"../sample"}],
+      [{...project,revision:"HEAD"}],
+      [{...project,roots:["../"]}],
+      [{...project,modules:{test:["assets/../service.js"]}}],
+      [{...project,modules:{test:["service.js"],Test:["service.js"]}}]
+    ]) {
+      writeFileSync(selected,JSON.stringify(unsafe),{mode:0o600})
+      reject(...command)
+      expect(existsSync(pack)).toBe(false)
+    }
+    writeFileSync(selected,JSON.stringify([project]))
+    expect(ok(...command)).toContain("Inventory SHA-256 ")
+    const filename = join(pack,"inventory.json")
+    const original = readFileSync(filename,"utf8")
+    for (const edit of [
+      index => { index.files[0].path = "../other" },
+      index => { index.entries[0].files = ["../other"] },
+      index => { index.entries[0].key = "practice/demo\n" },
+      index => { index.entries.push(index.entries[0]) },
+      index => { index.entries[0].startCommand = "node service.js" },
+      index => { index.projects[0].repo = "user:password@example.invalid/team" },
+      index => { index.files[0].sha256 = "f".repeat(64) },
+      index => { index.files[0].bytes++ },
+      index => { index.files.push(index.files[0]) },
+      index => { index.project = "other" }
+    ]) {
+      const changed = JSON.parse(original)
+      edit(changed)
+      const raw = JSON.stringify(changed,null,2) + "\n"
+      const digest = createHash("sha256").update(raw).digest("hex")
+      writeFileSync(filename,raw)
+      reject("practice/demo","--from",pack,"--digest",digest,"--export",target)
+      expect(existsSync(target)).toBe(false)
+    }
+  })
+},120000)

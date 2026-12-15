@@ -194,6 +194,7 @@ function section(row,paths,captures) {
 }
 
 const css = style+`
+header a{color:#afe4ce}
 .control{margin:0;border:none;border-top:1px solid var(--line);border-radius:0}
 .control summary{font-size:14px;border-radius:0;padding:11px 20px}
 .control summary>span:first-child{flex:1}
@@ -308,6 +309,7 @@ export function renderComparisons(source,profiles,paths) {
 <body><header><div>
 <div class="brandline"><b>V</b> Vibestack · Local simulations <time datetime="${instant}">${instant.slice(0,16).replace("T"," ")} UTC</time></div>
 <h1>Public DOM comparisons</h1>
+<p><a href="touch.html">Open the 390 × 844 mobile comparisons</a></p>
 <p>${report.length} local sites in ${esc(data.browser)} passed the selected control checks. Expand a control to see the recorded attributes and the local result. Whole pages and private screens remain unverified.</p>
 </div></header><main>
 <dl class="metrics">${measures.map(([name,n])=>`<div><dt>${name}</dt><dd>${n}</dd></div>`).join("")}</dl>

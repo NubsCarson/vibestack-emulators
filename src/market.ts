@@ -111,11 +111,11 @@ function serviceHeader(brand:string,nav:string) {
   return `<header class="mui-1qazpq6"><div class="header__container">
     <div class="MuiStack-root mui-2ct2ru">${brand}</div>
     <div class="header__navigation-container u-hidden--sm u-hidden--md js-header-navigation--desktop">${browse}</div>
+    <div class="task-actions">${linkHome(nav,"tr")}</div>
     <button type="button" aria-label="Menu" class="header__menu-toggle mui-4ys73a" aria-expanded="false" aria-controls="task-menu">${graphic("task-menu")}</button></div></header>
     <div class="mui-10mfc8x"><div id="task-menu" hidden>${browse}</div>
     <dialog aria-label="Become a Tasker" id="task-info"><h2>Become a Tasker</h2><p>Explore the local task categories and the rates for each service. Registration is unavailable in this simulation.</p>
-    <button type="button">Close</button></dialog>
-    <div class="task-actions">${linkHome(nav,"tr")}</div></div>`
+    <button type="button">Close</button></dialog></div>`
 }
 
 export function taskMarket(nav:string,search:string,shortcuts:string,workspace = "") {

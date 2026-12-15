@@ -12,8 +12,8 @@ import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
 import { directory, documentPage, page } from "./page.ts"
-import { gmailProduct } from "./productivity.ts"
-import { dnsOverview, docsAsset } from "./cloudflare.ts"
+import { calendarProduct, gmailProduct } from "./productivity.ts"
+import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.ts"
 import { cityPath } from "./classifieds.ts"
 import { listingCities, servesHost } from "../gen/index.ts"
 import { type Fields, type Workspace, Workspaces, Refusal, snapshot, results, records, address, location } from "./workspace.ts"
@@ -77,7 +77,18 @@ function send(res: ServerResponse, status: number, data: unknown, type = "applic
 }
 
 // spec/index.md, "Story: Enter a simulation"
-export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {cert:Buffer, key:Buffer} } = {}) {
+type EmbeddedRun = { origin: string, run: string }
+function localFrame({origin,run}: EmbeddedRun): EmbeddedRun {
+  const match = typeof origin === "string" && /^http:\/\/(?:127\.0\.0\.1|localhost):([1-9][0-9]{3,4})$/.exec(origin)
+  if (!match || Number(match[1]) < 1024 || Number(match[1]) > 65535 || origin !== new URL(origin).origin ||
+      typeof run !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(run))
+    throw new Error("Provide one HTTP loopback app origin with a port from 1024 to 65535 and one run name.")
+  return {origin,run}
+}
+
+export async function startTwins({ port = 4319, tls, frame }: { port?: number, tls?: {cert:Buffer, key:Buffer}, frame?: EmbeddedRun } = {}) {
+  const parent = frame === undefined ? undefined : localFrame(frame)
+  if (parent && (tls || port !== 0)) throw new Error("Embedded tests require a separate temporary HTTP server.")
   const runs = new Workspaces()
   const restrictions = new Map<string, Set<string>>()
   const protocol = tls ? "https:" : "http:"
@@ -86,12 +97,13 @@ export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {c
     res.setHeader("X-Content-Type-Options", "nosniff")
     res.setHeader("Referrer-Policy", "same-origin")
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
-    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    const policy = "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    res.setHeader("Content-Security-Policy",policy)
     try {
       // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
       const host = (req.headers.host ?? "").toLowerCase()
       const [, name = "", port = ""] = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host) ?? []
-      const mapped = tls ? undefined : sites.find(site => site.hosts.includes(name))
+      const mapped = tls || parent ? undefined : sites.find(site => site.hosts.includes(name))
       if (!servesHost(name, port, String(req.socket.localPort), !!mapped, loopback.has(req.socket.remoteAddress ?? "")))
         throw new Refusal("Loopback host required.", 403)
       const base = protocol + "//" + host
@@ -105,6 +117,9 @@ export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {c
         throw new Refusal("Ambiguous run.")
       const run = url.searchParams.get("run") ?? scope ?? "default"
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(run) || url.searchParams.getAll("run").length > 1) throw new Refusal("Invalid run.")
+      if (parent && run === parent.run && url.searchParams.has("run") && parent.origin !== base &&
+          (path === "/" || path.startsWith("/sites/")) && new URL(parent.origin).hostname === name)
+        res.setHeader("Content-Security-Policy",policy.replace("frame-ancestors 'none'","frame-ancestors " + parent.origin))
       if (path.startsWith("/media/")) return serveMedia(req,res,path)
       // spec/index.md, "Story: Participate on a site"
       if (path === "/api/policy" && req.method === "POST") {
@@ -136,6 +151,10 @@ export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {c
         if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
         if (path === "/sites/gmail/products/gmail/")
           return send(res,200,documentPage("Gmail · Google Workspace",run,gmailProduct(run),"gmail-product"),"text/html")
+        if (path === "/sites/gcal/products/calendar/")
+          return send(res,200,documentPage("Google Calendar · Google Workspace",run,calendarProduct(run),"gmail-product"),"text/html")
+        if (path === "/sites/cloudflare/about/")
+          return send(res,200,documentPage("Cloudflare · Connect, protect and build everywhere",run,cloudflareHome(run,(url.searchParams.get("q") ?? "").slice(0,100)),"cloudflare-home"),"text/html")
         if (path === "/sites/cloudflare/dns/") {
           if (runs.read("cloudflare:"+run).state.phase !== "Active") {
             res.writeHead(303,{location:"/sites/cloudflare/?run="+run})
@@ -179,7 +198,7 @@ export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {c
       const target = sites.find(s => s.id === (match?.[1] || match?.[3]))
       if (!match || !target) throw new Refusal("Unknown site.", 404)
       const operation = match[4]
-      const classified = target.id === "craigslist"
+      const classified = target.id === "craigslist" && !/^messages(?:\/|$)/.test(match[2] ?? "")
       const area = classified ? /^(?:([a-z]+)(\/post)?\/?)?$/.exec(match[2] ?? "") : null
       // spec/index.md, "Story: Participate on a site"
       const city = area?.[1] ?? (classified && !html ? url.searchParams.get("city") : null) ?? "sfbay"
@@ -201,9 +220,12 @@ export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {c
       const {sub,event} = html && !classified ? address(site, before, part, q) : {sub:""}
       const resume = !classified && part && !sub && before.phase !== "Active"
         ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
-      const place = { city, posting, sub, resume }
+      const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
+        [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field)
+      const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume }
       if (req.method === "GET" && html) {
-        if (event) runs.dispatch(key, event)
+        if (event?.type === "readMessage") runs.submit(key,site,{action:event.type,item:event.refId})
+        else if (event) runs.dispatch(key, event)
         return send(res, 200, page(site, run, current(), "", place), "text/html")
       }
       if (req.method === "GET" && operation === "state") return send(res, 200, snapshot(site, run, current(), city))

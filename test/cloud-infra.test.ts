@@ -431,6 +431,82 @@ test("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers dom
     expect((await snapshot(origin,"edge")).buckets).toHaveLength(5)
     expect((await cf("POST",buckets,{name:"other-run"},other)).status).toBe(200)
 
+    const item = buckets + "/garden-logs"
+    const objects = item + "/objects"
+    const key = "files/東京/data + title.bin"
+    const file = objects + "/" + key.split("/").map(encodeURIComponent).join("/")
+    const object = (method: string, path = file, body: Buffer | string = "", headers: Record<string, string> = {}) =>
+      raw(origin, method, "/client/v4" + path, { "x-vibestack-namespace":"edge", authorization:"Bearer sim-cloudflare-api-token", ...headers }, body)
+    expect(await cf("GET",file)).toMatchObject({status:404,errors:[{code:10007}]})
+    const bytes = Buffer.from([0, 255, 42, 128, 13, 10])
+    const etag = createHash("md5").update(bytes).digest("hex")
+    const written = await object("PUT",file,bytes,{"content-type":"application/octet-stream"})
+    expect(written.status).toBe(200)
+    const metadata = written.json().result
+    expect(metadata).toEqual({key,etag,size:"6",storage_class:"Standard",version:expect.any(String),uploaded:expect.any(String)})
+    const read = await object("GET")
+    expect(read.status).toBe(200)
+    expect(read.body).toEqual(bytes)
+    expect(read.headers).toMatchObject({"content-type":"application/octet-stream","content-length":"6",etag:'"'+etag+'"',
+      "last-modified":new Date(metadata.uploaded).toUTCString()})
+    expect((await object("GET",objects+"/"+encodeURIComponent(key))).body).toEqual(bytes)
+    expect((await object("GET",file,"",{"if-none-match":'W/"'+etag+'"'})).status).toBe(304)
+    const modified = String(read.headers["last-modified"])
+    expect((await object("GET",file,"",{"if-modified-since":modified})).status).toBe(304)
+    expect((await object("GET",file,"",{"if-none-match":'"other"',"if-modified-since":modified})).status).toBe(200)
+    expect(await cf("GET",file,undefined,eu)).toMatchObject({status:404,errors:[{code:10007}]})
+    expect(await cf("GET",file,undefined,other)).toMatchObject({status:404,errors:[{code:10006}]})
+    expect((await cf("GET",file,undefined,{})).status).toBe(400)
+    expect((await cf("PUT",file,{}, {authorization:"Bearer other"})).status).toBe(403)
+    expect((await object("POST")).status).toBe(405)
+    expect((await object("PUT",file,"reject",{"cf-r2-storage-class":"invalid"})).status).toBe(400)
+    expect((await object("PUT",file,"reject",{"cf-r2-jurisdiction":"moon"})).status).toBe(400)
+    expect((await object("PUT",file,Buffer.alloc(1024*1024+1))).status).toBe(413)
+    expect((await object("GET")).body).toEqual(bytes)
+    expect(await cf("DELETE",item)).toMatchObject({status:409,errors:[{code:10008}]})
+    for (const invalid of ["","%zz","%00",encodeURIComponent("é".repeat(513))]) {
+      expect((await object("PUT",objects+"/"+invalid)).status).toBe(400)
+    }
+    const extra = objects + "/files/a.txt"
+    const updated = (await object("PUT",file,"restored bytes",{"content-type":"text/plain",...changeClass})).json().result
+    expect(updated.version).not.toEqual(metadata.version)
+    expect(updated.storage_class).toBe("InfrequentAccess")
+    expect((await object("GET")).text).toBe("restored bytes")
+    expect((await object("PUT",extra,"abc")).status).toBe(200)
+    expect((await object("PUT",objects+"/files/nested/c")).status).toBe(200)
+    const objectsPage = await cf("GET",objects+"?prefix=files/&per_page=1")
+    expect(objectsPage.result_info).toMatchObject({per_page:1,is_truncated:true,cursor:expect.any(String)})
+    expect(objectsPage.result).toEqual([expect.objectContaining({key:"files/a.txt",size:3})])
+    const cursor = objectsPage.result_info.cursor
+    const rest = await cf("GET",objects+"?prefix=files/&cursor="+cursor)
+    expect(rest.result_info.is_truncated).toBe(false)
+    expect(rest.result).toEqual([expect.objectContaining({key:"files/nested/c",size:0}),
+      expect.objectContaining({key,size:14,storage_class:"InfrequentAccess",etag:updated.etag,http_metadata:{contentType:"text/plain"}})])
+    const folders = await cf("GET",objects+"?prefix=files/&delimiter=/&start_after=files/a.txt")
+    expect(folders.result).toEqual([])
+    expect(folders.result_info.delimited).toEqual(["files/nested/","files/東京/"])
+    expect((await cf("GET",objects+"?prefix=files/&cursor="+cursor,undefined,eu)).status).toBe(400)
+    for (const bad of ["per_page=0","per_page=1001","cursor="+cursor,"delimiter=two","start_after=a&cursor="+cursor]) {
+      expect((await cf("GET",objects+"?"+bad)).status).toBe(400)
+    }
+    expect((await metrics("garden-logs")).data.viewer.accounts[0].r2StorageAdaptiveGroups[0].max)
+      .toMatchObject({objectCount:3,payloadSize:17})
+    expect(JSON.stringify(await snapshot(origin,"edge"))).not.toContain("restored bytes")
+    expect(await cf("DELETE",file)).toMatchObject({status:200,result:{key}})
+    expect((await object("GET")).status).toBe(404)
+    expect((await cf("DELETE",extra)).status).toBe(200)
+    expect((await cf("DELETE",objects+"/files/nested/c")).status).toBe(200)
+    expect((await cf("DELETE",item)).status).toBe(200)
+    expect((await cf("POST",buckets,garden)).status).toBe(200)
+    expect((await cf("GET",objects)).result).toEqual([])
+    expect((await object("PUT",file,"reset me",eu)).status).toBe(200)
+    expect((await object("GET",file,"",eu)).text).toBe("reset me")
+    expect((await object("GET")).status).toBe(404)
+    expect((await cf("DELETE",objects)).status).toBe(405)
+    expect((await object("GET",file,"",eu)).text).toBe("reset me")
+    expect((await metrics("eu_garden-logs")).data.viewer.accounts[0].r2StorageAdaptiveGroups[0].max)
+      .toMatchObject({objectCount:1,payloadSize:8})
+
     expect((await cf("GET", "/zones?name=example.org")).result.map((z: { name: string }) => z.name)).toEqual(["example.org"])
     expect((await cf("GET", "/zones?per_page=500")).errors[0].code).toBe(1001)
     expect((await cf("GET", "/zones/" + zone.id)).result.status).toBe("active")
@@ -504,6 +580,9 @@ test("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers dom
     expect((await cf("GET", dns)).result_info.total_count).toBe(4)
     expect((await cf("GET",buckets)).result.buckets).toEqual([])
     expect((await cf("GET",buckets,undefined,eu)).result.buckets).toEqual([])
+    expect(await cf("GET",file,undefined,eu)).toMatchObject({status:404,errors:[{code:10006}]})
+    expect((await cf("POST",buckets,{name:"garden-logs"},eu)).status).toBe(200)
+    expect(await cf("GET",file,undefined,eu)).toMatchObject({status:404,errors:[{code:10007}]})
     expect((await cf("GET",buckets,undefined,other)).result.buckets).toEqual([expect.objectContaining({name:"other-run"})])
     expect((await cf("POST",buckets,{name:"garden-logs",locationHint:"oc"})).result.location).toBe("oc")
   } finally { await server.stop() }

@@ -80,6 +80,84 @@
       "bytes": 35700,
       "sha256": "1bd65d8b86a12809807804ac47f2b0c6d4a5e71eb9cbc7f056ae2ca1ad0ecd88",
       "license": "OFL.txt"
+    },
+    {
+      "filename": "calendar-title.webp",
+      "source": "https://lh3.googleusercontent.com/_qPr9jekdMQ4NyWkiUX8WoKa1Nps6PUYZlyFg0m4UytntD39hDlEur1aAhSJWfBVorOyms8GyVVTN1yaRXwalHBEOme6j8xsLr2s6Q=e365-pa-nu-rw-w966",
+      "bytes": 15324,
+      "sha256": "93e9bafc6e77be0114a6d39ca81fc69495b49faccb1c75e8086b7f67d734043b",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "deviceScaleFactor": 1,
+        "isMobile": false,
+        "hasTouch": false
+      },
+      "at": "2026-12-15T05:43:52.707Z",
+      "browser": "Chrome/159.0.8154.59",
+      "page": "https://workspace.google.com/products/calendar/",
+      "dimensions": [
+        966,
+        125
+      ],
+      "box": [
+        142,
+        181,
+        278,
+        36
+      ]
+    },
+    {
+      "filename": "calendar-hero.webp",
+      "source": "https://lh3.googleusercontent.com/0gV19jeU6cpBMNkDs6u7q08PQ7E5P_0Bf6oibExy2Mz8Emp7qGp-pkWOwWUNlkUToF5BTOFTeifznQJ33UbY92kd-_5zXs3hLDThkA=e365-pa-nu-rw-w566",
+      "bytes": 107312,
+      "sha256": "ee3685606dc5a64b7690d41954b5e57fdf09827dae92035b112fe0ec612073cf",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "deviceScaleFactor": 1,
+        "isMobile": false,
+        "hasTouch": false
+      },
+      "at": "2026-12-15T05:43:52.707Z",
+      "browser": "Chrome/159.0.8154.59",
+      "page": "https://workspace.google.com/products/calendar/",
+      "dimensions": [
+        566,
+        504
+      ],
+      "box": [
+        732,
+        88,
+        566,
+        504
+      ]
+    },
+    {
+      "filename": "calendar-mobile.webp",
+      "source": "https://lh3.googleusercontent.com/1PQEGb7H8LP5QwcVh0ORBfwIVMolriE0c2nSilOg5XmBxBAUWXWDbDcBCdRfiJ5LI9VLTDy90_vZzG738g3wzCLiGl5c5Hb1A7Khrw=e365-pa-nu-rw-w528",
+      "bytes": 53192,
+      "sha256": "557479c817bc5ebcba0ca449b6f3247a5630425a4b89c1cf90edd1546363afab",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1,
+        "isMobile": true,
+        "hasTouch": true
+      },
+      "at": "2026-12-15T05:43:56.270Z",
+      "browser": "Chrome/159.0.8154.59",
+      "page": "https://workspace.google.com/products/calendar/",
+      "dimensions": [
+        528,
+        367
+      ],
+      "box": [
+        16,
+        430,
+        358,
+        249
+      ]
     }
   ]
 }

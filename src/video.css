@@ -92,6 +92,7 @@ ytd-app #end { justify-content:flex-end; gap:8px; }
 ytd-app #end nav { gap:4px; justify-content:flex-end; }
 ytd-app #end :is(button,a),ytd-app .tools button { border-radius:24px; font-weight:500; padding:8px 12px; background:#f2f2f2; color:#0f0f0f; }
 ytd-app #end :is(button,a):hover { background:#e1e1e1; }
+ytd-app #end > .yt-workspace-menu { display:none; }
 ytd-app tp-yt-app-drawer { background:white; position:absolute; left:12px; width:min(256px,calc(100% - 24px)); padding:12px; max-height:65vh; overflow:auto; border-radius:12px; box-shadow:0 6px 20px #0003; z-index:6; }
 ytd-app tp-yt-app-drawer nav { display:grid; gap:4px; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid #ddd; }
 ytd-app tp-yt-app-drawer button { display:flex; gap:12px; width:100%; justify-content:flex-start; border-radius:10px; background:transparent; color:inherit; text-align:left; overflow-wrap:anywhere; }
@@ -651,6 +652,50 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   ytd-app yt-page-header-view-model .clip-avatar { width:64px; height:64px; font-size:24px; }
   ytd-app yt-page-header-view-model h1 { font-size:24px; }
   :is(ytd-app,.short-app) .video-tools { gap:4px; padding-left:66px; padding-right:6px; }
+}
+@media (max-width:600px) {
+  ytd-app ytd-masthead #container { flex-wrap:nowrap; align-items:center; gap:0; height:56px; min-height:0; padding:0 8px; }
+  ytd-app :is(#start,#end) { margin:0; flex:none; }
+  ytd-app #start { gap:4px; }
+  ytd-app #guide-button { flex:none; }
+  ytd-app ytd-masthead #center { order:0; flex:1; width:auto; min-width:0; display:flex; justify-content:flex-end; }
+  ytd-app ytd-masthead yt-searchbox { flex:none; width:40px; }
+  ytd-app ytd-masthead .ytSearchboxComponentInputContainer { position:relative; height:40px; }
+  ytd-app ytd-masthead yt-searchbox:not(:focus-within,.yt-searchbox-filled-query) {
+    & button.ytSearchboxComponentSearchButton[title] { display:none; }
+    & .ytSearchboxComponentInputBox::before, & .ytSearchboxComponentInputBox::after { content:""; position:absolute; pointer-events:none; color:#0f0f0f; box-sizing:border-box; }
+    & .ytSearchboxComponentInputBox::before { top:9px; left:9px; width:18px; height:18px; border:2px solid; border-radius:50%; }
+    & .ytSearchboxComponentInputBox::after { top:26px; left:23px; width:8px; height:2px; background:currentColor; transform:rotate(45deg); }
+  }
+  ytd-app ytd-masthead .ytSearchboxComponentInputContainer > .ytSearchboxComponentInputBox { position:absolute; inset:0; z-index:1; align-items:stretch; height:auto; padding:0; border:0; border-radius:50%; box-shadow:none; }
+  ytd-app ytd-masthead .ytSearchboxComponentSearchForm { max-width:none; }
+  ytd-app ytd-masthead yt-searchbox .ytSearchboxComponentSearchForm input.ytSearchboxComponentInput[name=search_query] { width:100%; min-width:0; height:100%; margin:0; padding:0; border:0; border-radius:0; color:transparent; background:transparent; caret-color:transparent; cursor:pointer; }
+  ytd-app ytd-masthead yt-searchbox input[name=search_query]::placeholder { color:transparent; }
+  ytd-app ytd-masthead button.ytSearchboxComponentSearchButton[title] { width:40px; height:40px; padding:8px; border:0; border-radius:50%; background:none; }
+  ytd-app ytd-masthead yt-searchbox [data-suggestions]:not([hidden]) { inset-inline:0; }
+  ytd-app ytd-masthead:has(yt-searchbox:is(:focus-within,.yt-searchbox-filled-query)) ytd-topbar-logo-renderer { display:none; }
+  ytd-app ytd-masthead:has(yt-searchbox:is(:focus-within,.yt-searchbox-filled-query)) #center { margin-inline:4px; }
+  ytd-app ytd-masthead:has(yt-searchbox:is(:focus-within,.yt-searchbox-filled-query)) yt-searchbox { flex:1; width:auto; }
+  ytd-app ytd-masthead:has(yt-searchbox:is(:focus-within,.yt-searchbox-filled-query)) .ytSearchboxComponentInputContainer > .ytSearchboxComponentInputBox { position:relative; inset:auto; flex:1; align-items:center; height:40px; border:1px solid #c6c6c6; border-right:0; border-radius:20px 0 0 20px; background:white; }
+  ytd-app ytd-masthead:has(yt-searchbox:is(:focus-within,.yt-searchbox-filled-query)) input[name=search_query] { height:auto; padding:0 12px; color:inherit; caret-color:auto; cursor:text; }
+  ytd-app ytd-masthead:has(yt-searchbox:is(:focus-within,.yt-searchbox-filled-query)) input[name=search_query]::placeholder { color:#606060; }
+  ytd-app ytd-masthead:has(yt-searchbox:is(:focus-within,.yt-searchbox-filled-query)) button.ytSearchboxComponentSearchButton[title] { width:48px; padding:8px 12px; border:1px solid #c6c6c6; border-radius:0 20px 20px 0; background:#f8f8f8; }
+  ytd-app #end { position:relative; display:flex; align-items:center; flex-wrap:nowrap; gap:0; }
+  ytd-app #end > .yt-workspace-menu { display:grid; place-items:center; width:40px; height:40px; padding:8px; border-radius:50%; background:none; color:inherit; }
+  ytd-app #end > .yt-workspace-menu:is(:hover,[aria-expanded=true]) { background:#eee; }
+  ytd-app #end > .yt-workspace-menu .icon { width:24px; height:24px; margin:0; transform:rotate(90deg); stroke-width:3px; }
+  ytd-app #end > a[data-post] { display:flex; align-items:center; gap:6px; height:36px; margin-left:4px; padding:0 12px; white-space:nowrap; text-decoration:none; }
+  ytd-app #end > a[data-post] .icon { width:24px; height:24px; margin:0; }
+  ytd-app #end > nav#guide { display:none; }
+  ytd-app #end:has(> .yt-workspace-menu[aria-expanded=true]) > nav#guide { display:grid; position:absolute; z-index:6; top:calc(100% + 8px); right:0; min-width:200px; max-width:calc(100vw - 16px); padding:8px 0; border-radius:12px; background:white; box-shadow:0 3px 14px #0002; }
+  ytd-app #end > nav#guide form { margin:0; }
+  ytd-app #end > nav#guide button { display:flex; align-items:center; justify-content:flex-start; gap:16px; width:100%; height:40px; padding:0 16px; border-radius:0; background:none; color:inherit; font:14px/20px Roboto,Arial,sans-serif; }
+  ytd-app #end > nav#guide button:is(:hover,:focus-visible) { background:#f2f2f2; }
+  ytd-app #end > nav#guide button .icon { width:24px; height:24px; margin:0; }
+  ytd-app #end > nav#guide button::after { content:attr(title); }
+}
+@media (max-width:360px) {
+  ytd-app #end > a[data-post] { justify-content:center; width:40px; height:40px; padding:0; font-size:0; background:none; }
 }
 @media (max-width:365px) {
   .short-app .tt-profile .ent2xlt0 { grid-template-columns:repeat(3,minmax(0,1fr)); }

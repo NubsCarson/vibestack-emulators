@@ -893,14 +893,32 @@ export async function deliverLoopback(url: string, body: string, headers: Readon
   }
 }
 
-export function handleClockControl(req: ParsedRequest, res: ServerResponse, state: { clockOffsetMs: number }): boolean {
+export interface FixtureClock {
+  clockOffsetMs: number;
+  frozenAtMs?: number;
+}
+
+export const fixtureTime = (state: FixtureClock) => (state.frozenAtMs ?? Date.now()) + state.clockOffsetMs;
+
+export function handleClockControl(req: ParsedRequest, res: ServerResponse, state: FixtureClock): boolean {
   if (req.pathname !== "/__control/clock" || req.method !== "POST") return false;
-  const advance = asNumber(asRecord(req.body)?.advance_ms);
-  if (advance === undefined || advance < 0) sendJson(res, 400, { ok: false, error: "advance_ms must be a non-negative number" });
-  else {
-    state.clockOffsetMs += advance;
-    sendJson(res, 200, { ok: true, now: new Date(Date.now() + state.clockOffsetMs).toISOString() });
+  const input = asRecord(req.body);
+  const freeze = input?.freeze;
+  const advance = input?.advance_ms === undefined && typeof freeze === "boolean" ? 0 : asNumber(input?.advance_ms);
+  if (freeze !== undefined && typeof freeze !== "boolean") {
+    sendJson(res, 400, { ok: false, error: "freeze must be a boolean" });
+    return true;
   }
+  const wall = Date.now();
+  const current = (state.frozenAtMs ?? wall) + state.clockOffsetMs;
+  if (advance === undefined || advance < 0 || !Number.isFinite(new Date(current + advance).getTime())) {
+    sendJson(res, 400, { ok: false, error: "advance_ms must be a non-negative number in range" });
+    return true;
+  }
+  if (freeze === true) state.frozenAtMs ??= wall;
+  if (freeze === false) delete state.frozenAtMs;
+  state.clockOffsetMs = current + advance - (state.frozenAtMs ?? wall);
+  sendJson(res, 200, { ok: true, now: new Date(current + advance).toISOString(), frozen: state.frozenAtMs !== undefined });
   return true;
 }
 

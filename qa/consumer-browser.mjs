@@ -31,7 +31,16 @@ async function journey(page, site, origin, run) {
     return request.abort();
   });
   assert.equal((await page.goto(site.url, { waitUntil: "domcontentloaded" }))?.status(), 200, site.id);
-  // spec/index.md, "Story: Enter a simulation"
+  const query = await exerciseWebsite(page,site,run);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const result = `form[role="search"] [name="${site.search.field}"]`;
+  assert.equal(await page.$eval(result, (field) => field.value), query);
+  assert.deepEqual(failures, []);
+}
+
+// spec/index.md, "Story: Enter a simulation"
+export async function exerciseWebsite(page, site, run) {
+  assert.equal(page.url(), site.url);
   await checkState(site, run, "guest");
   await submit(page, "Sign in", "signIn", "Enter a simulation");
   await checkState(site, run, "challenge");
@@ -46,13 +55,14 @@ async function journey(page, site, origin, run) {
     field.form.action === location.href && field.form.elements.namedItem(field.name) === field &&
     field.closest("[role=search]").querySelector("button[data-action=search]")?.form === field.form));
   assert.equal(await page.$eval(input, el => el.getAttribute("aria-label")),site.search.label);
+  if (site.id === "tiktok" && !await page.$eval(input,el => el.checkVisibility({visibilityProperty:true}))) {
+    await page.click('button[data-e2e="nav-search"][role="searchbox"][aria-label="Search"]');
+    assert.ok(await page.$eval(input,el => document.activeElement === el), "Collapsed search did not focus the query");
+  }
   await page.locator(input).fill(query);
   await submit(page, "Search", "search", "Find and select", site.id === "cloudflare" ? "form[role=search] " : "");
   await checkState(site, run, "active", query);
-  await page.reload({ waitUntil: "domcontentloaded" });
-  const result = `form[role="search"] [name="${site.search.field}"]`;
-  assert.equal(await page.$eval(result, (field) => field.value), query);
-  assert.deepEqual(failures, []);
+  return query;
 }
 
 export async function verifyWebsites({ origin, run, sites }) {

@@ -219,6 +219,110 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     expect(await page.$eval('[role=grid][aria-label="Liked Songs"] [role=row]',row => row.getAttribute("data-song"))).toBe("blue")
     await submit("Home","search")
     for (const width of [320,390,740,768,1024,1440]) await layout(width)
+    const toolbarControl = async (role:string,name:string) => {
+      const el = await page.$('#global-nav-bar ::-p-aria([role="'+role+'"][name="'+name+'"])')
+      if (!el) throw new Error("Missing "+role+" "+name)
+      return el
+    }
+    type Control = Awaited<ReturnType<typeof toolbarControl>>
+    const place = (el:Control) => el.evaluate(node => {
+      const top = document.getElementById("global-nav-bar")!.getBoundingClientRect().y
+      const {x,y,width,height} = node.getBoundingClientRect()
+      return [x,y-top,width,height].map(Math.round)
+    })
+    const hits = (el:Control) => el.evaluate(node => {
+      const {x,y,width,height} = node.getBoundingClientRect()
+      return node.contains(document.elementFromPoint(x+width/2,y+height/2))
+    })
+    const focused = (el:Control) => el.evaluate(node => document.activeElement === node)
+    const typed = (el:Control) => el.evaluate(node => (node as HTMLInputElement).value)
+    const parts = async () => ({
+      logo:await toolbarControl("link","Spotify"), home:await toolbarControl("button","Home"),
+      field:await toolbarControl("combobox","What do you want to play?"), magnifier:(await page.$("#global-nav-bar .e-101111-form-input-icon__icon--leading"))!,
+      browse:await toolbarControl("button","Browse"), session:[await toolbarControl("button","Sign out"),await toolbarControl("button","Reset run")],
+      library:(await page.$('::-p-aria([role="heading"][name="Your Library"])'))!
+    })
+    for (const [width,logoX,homeX,findX,browseX,start,end] of [[390,28,88,144,200,28,16],[320,12,56,112,168,12,8]] as const) {
+      await page.setViewport({width,height:844,hasTouch:true})
+      const compact = async () => {
+        const p = await parts()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect(await p.logo.evaluate(node => node.closest("#global-nav-bar")!.getBoundingClientRect().height)).toBe(64)
+        expect(await place(p.logo)).toEqual([logoX,16,32,32])
+        expect(await place(p.home)).toEqual([homeX,8,48,48])
+        expect(await place(p.field)).toEqual([findX,8,48,48])
+        expect(await place(p.magnifier)).toEqual([findX,8,48,48])
+        expect(await page.$('#global-nav-bar ::-p-aria([role="button"][name="Search"])')).toBeNull()
+        expect(await place(p.browse)).toEqual([browseX,8,48,48])
+        const boxes = await Promise.all([p.logo,p.home,p.field,p.browse,...p.session].map(place))
+        for (const [i,[ax,ay,aw,ah]] of boxes.entries()) {
+          expect(ax >= 0 && ay >= 0 && ax+aw <= width-end && ay+ah <= 64).toBe(true)
+          for (const [bx,by,bw,bh] of boxes.slice(i+1)) expect(ax+aw <= bx || bx+bw <= ax || ay+ah <= by || by+bh <= ay).toBe(true)
+        }
+        expect(await Promise.all([p.logo,p.home,p.field,p.magnifier,p.browse,...p.session].map(hits))).toEqual([true,true,true,false,true,true,true])
+        expect((await place(p.library))[1]).toBeGreaterThanOrEqual(64)
+        return p
+      }
+      const expanded = async () => {
+        const p = await parts()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect(await place(p.field)).toEqual([start,64,width-start-end,48])
+        expect(await place(p.home)).toEqual([homeX,8,48,48])
+        const [fx,fy,fw,fh] = await place(p.field)
+        const [bx,by,bw,bh] = await place(p.browse)
+        expect(bx >= fx && bx+bw <= fx+fw && by >= fy && by+bh <= fy+fh).toBe(true)
+        const searchButton = await toolbarControl("button","Search")
+        expect(await Promise.all([p.logo,p.home,searchButton,p.browse,...p.session].map(hits))).toEqual([true,true,true,true,true,true])
+        expect((await place(p.library))[1]).toBeGreaterThanOrEqual(fy+fh+8)
+        return p
+      }
+      const p = await compact()
+      await p.field.tap()
+      expect(await focused(p.field)).toBe(true)
+      await expanded()
+      const searchButton = await toolbarControl("button","Search")
+      for (const control of [p.home,searchButton]) {
+        expect(await control.evaluate(node => [node.tagName,node.getAttribute("data-story"),node.getAttribute("data-quint"),node.getAttribute("data-action")]))
+          .toEqual(["BUTTON",'spec/index.md, "Story: Find and select"',"search","search"])
+      }
+      await page.keyboard.type("Moonlit")
+      expect(await page.$eval('form[role=search] [role=status]',node => node.textContent)).toBe("1 suggestion")
+      expect(await p.field.evaluate(node => node.getAttribute("aria-expanded"))).toBe("true")
+      await page.keyboard.press("Escape")
+      expect(await p.field.evaluate(node => [(node as HTMLInputElement).value,node.getAttribute("aria-expanded")])).toEqual(["Moonlit","false"])
+      await page.keyboard.press("Escape")
+      expect([await typed(p.field),await focused(p.field),await page.$eval(clear,node => node.hasAttribute("hidden"))]).toEqual(["",true,true])
+      await expanded()
+      await page.keyboard.press("Escape")
+      expect(await focused(p.field)).toBe(false)
+      await compact()
+      await p.home.focus()
+      await page.keyboard.press("Tab")
+      expect(await focused(p.field)).toBe(true)
+      await expanded()
+      await page.keyboard.press("Tab")
+      expect(await focused(p.browse)).toBe(true)
+      await compact()
+      await page.keyboard.press("Tab")
+      expect(await focused(p.session[0])).toBe(true)
+      const combobox = page.locator('#global-nav-bar ::-p-aria([role="combobox"][name="What do you want to play?"])')
+      await combobox.fill("Harbor")
+      expect(await typed(p.field)).toBe("Harbor")
+      await expanded()
+      await (await toolbarControl("button","Clear search field")).tap()
+      expect([await typed(p.field),await focused(p.field)]).toEqual(["",true])
+      await expanded()
+      await combobox.fill("Harbor")
+      const [found] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),searchButton.tap()])
+      expect(found?.status()).toBe(200)
+      expect(page.url()).toBe(root)
+      expect((await state()).query).toBe("Harbor")
+      expect(await page.$$eval('[role=grid][aria-label="Search results"] [role=row]',rows => rows.map(row => row.getAttribute("data-song")))).toEqual(["blue"])
+      const result = await expanded()
+      expect([await typed(result.field),await focused(result.field)]).toEqual(["Harbor",false])
+      expect((await submit("Home","search")).query).toBe("")
+      await compact()
+    }
     await layout(390)
     await (await find("Browse")).click()
     await (await find("Podcasts")).click()

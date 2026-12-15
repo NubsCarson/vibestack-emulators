@@ -4,7 +4,7 @@ import { expect, test } from "vitest"
 import { startTwins } from "../src/server.ts"
 import { glyph } from "../src/ui.ts"
 
-test("the directory and API identify all nine pinned upstream catalogs", async () => {
+test("the directory and API identify public sources and keep owner checkout lists offline", async () => {
   const server = await startTwins({port:0})
   try {
     expect(await (await fetch(server.origin)).text()).toContain("/api/upstream")
@@ -20,6 +20,8 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(initial).toContain("dist/browser.json")
     expect(initial).toContain("dist/fidelity.html")
     expect(initial).toContain("dist/fidelity.json")
+    expect(initial).toContain("dist/touch.html")
+    expect(initial).toContain("dist/touch.json")
     expect(initial).toContain("pnpm evidence\npnpm fidelity")
     expect(initial).toContain("base=" + server.origin + "/api/gmail")
     expect(initial).toContain("VIBESTACK_TWINS_URL=" + server.origin)
@@ -113,6 +115,7 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     }
     expect(launch.baseUrlAliases).toEqual({
       jev:["TYPESAFE_API_BASE_URL"],
+      plc:["BLUESKY_API_BASE_URL"],
       "google-places":["GOOGLE_PLACES_API_URL"],"connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
       google:["VITE_GOOGLE_API_BASE_URL"],grocery:["INSTACART_BASE_URL"],
       "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],reddit:["REDDIT_URL"],s3:["AWS_ENDPOINT_URL_S3"],kms:["AWS_ENDPOINT_URL_KMS"],video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"]
@@ -129,6 +132,10 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(registry).toContain("node emulators/providers.ts plc --json")
     expect(launch.baseUrlPaths.telegram).toEqual({TELEGRAM_BOT_API_URL:"/bot",TELEGRAM_FILE_API_URL:"/file/bot"})
     expect(registry).toContain("node emulators/providers.ts reddit --json")
+    expect(registry).toContain("GET /xrpc/app.bsky.feed.getAuthorFeed?actor=operator.example.com&amp;limit=20&amp;filter=posts_no_replies")
+    expect(registry).toContain("GET /xrpc/app.bsky.feed.getPostThread?uri=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3mg5j45h42225&amp;depth=1&amp;parentHeight=0")
+    expect(registry).toContain("PUT /client/v4/accounts/99ea3f8964e1e6dfad9059d0a5a369c8/r2/buckets/garden-logs/objects/notes.txt")
+    expect(registry.match(/POST \/__control\/clock \{&quot;freeze&quot;:true\}/g)).toHaveLength(3)
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
@@ -188,6 +195,10 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     }
     expect(registry).toContain("pnpm upstream vibestack/leaderboard --github --export")
     expect(registry).toContain('pnpm upstream --pack "$HOME/vibestack-sources"')
+    expect(registry).toContain("Share a private source pack")
+    expect(registry).toContain('pnpm upstream --projects "$HOME/projects.json"')
+    expect(registry).toContain('--digest "$INVENTORY_SHA256" --verify')
+    expect(registry).toContain('demo/service --from "$HOME/team-pack"')
     expect(registry).toContain('pnpm upstream --from "$HOME/vibestack-sources" --verify')
     expect(registry).toContain('pnpm upstream vibestack/leaderboard --from "$HOME/vibestack-sources" --export')
     expect((await fetch(server.origin + "/inventory.json")).status).toBe(404)

@@ -4,17 +4,127 @@ import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { createHash, X509Certificate } from "node:crypto";
 import { request } from "node:https";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { closeBrowser } from "../qa/close-browser.ts";
+import { androidCommand } from "../qa/android.mjs";
+import { startFrameTwins } from "../qa/frame.mjs";
 import { startDeviceTwins } from "../qa/device.mjs";
 import { practiceAgentCommand, rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
 import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+// spec/index.md, "Story: Enter a simulation / Only a guest can start sign-in and only a successful challenge opens a session"
+// spec/index.md, "Story: Find and select"
+test("an embedded browser can use just its named local run, with other apps and API frames refused",async () => {
+  for (const origin of ["http://localhost","https://127.0.0.1:5196","http://127.1:5196","http://127.0.0.1:80",
+    "http://127.0.0.1:65536","http://localhost:5196/","http://localhost:5196/path","http://localhost:5196#other",
+    "http://localhost:5196; frame-src *","http://localhost@outside.invalid:5196","http://example.org:4321",null]) {
+    await expect(startFrameTwins(origin,"trial")).rejects.toThrow("loopback");
+  }
+  const app = createServer((_req,res) => {
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+    res.end('<!doctype html><title>App</title><iframe title="Website" sandbox="allow-forms allow-same-origin allow-scripts"></iframe>');
+  });
+  app.listen(0,"127.0.0.1");
+  await once(app,"listening");
+  const parent = "http://127.0.0.1:" + app.address().port;
+  let browser,service;
+  try {
+    for (const run of [null,undefined,"","demo?run=other","../outside","a".repeat(65)])
+      await expect(startFrameTwins(parent,run)).rejects.toThrow("loopback");
+    service = await startFrameTwins(parent,"handheld");
+    const {origin,run,directory} = service;
+    const other = origin.replace("127.0.0.1","localhost");
+    expect(directory).toBe(origin+"/?run=handheld");
+    const catalog = await (await fetch(origin+"/api/catalog?run="+run)).json();
+    expect(catalog.sites).toHaveLength(17);
+    const urls = [directory,...catalog.sites.map(site => origin + site.path + "?run=" + run)];
+    for (const address of urls) {
+      const response = await fetch(address);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors "+parent+";");
+      expect(response.headers.has("access-control-allow-origin")).toBe(false);
+      await response.text();
+    }
+    for (const path of ["/","/?run=different","/sites/gmail/","/sites/gmail/?run=other","/guide?run=handheld","/api/catalog?run=handheld"]) {
+      const response = await fetch(origin+path);
+      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none';");
+      await response.text();
+    }
+    const state = async name => (await fetch(origin+"/api/gmail/state?run="+name)).json();
+    for (const foreign of ["null",parent,other]) {
+      const denied = await fetch(origin+"/api/gmail/actions?run=handheld",{
+        method:"POST",headers:{origin:foreign,"content-type":"application/json"},body:'{"action":"signIn"}'
+      });
+      expect(denied.status).toBe(403);
+    }
+    browser = await puppeteer.launch({
+      ...(process.env.CHROME ? { executablePath:process.env.CHROME } : {channel:"chrome"}),timeout:150_000,protocolTimeout:150_000,
+    });
+    const page = await browser.newPage();
+    page.setDefaultTimeout(60_000);
+    const foreign = [];
+    const errors = [];
+    const alternate = parent.replace("127.0.0.1","localhost");
+    page.on("pageerror",error => errors.push(error.message));
+    await page.setRequestInterception(true);
+    page.on("request",r => {
+      const url = new URL(r.url());
+      if ([parent,origin,alternate].includes(url.origin) || url.protocol === "data:") return r.continue();
+      foreign.push(url.origin);
+      return r.abort();
+    });
+    async function frame(appUrl,target) {
+      await page.goto(appUrl,{waitUntil:"load"});
+      await page.$eval("iframe",(slot,url) => new Promise(resolve => {
+        slot.addEventListener("load",() => resolve(true),{once:true});
+        slot.src = url;
+      }),target);
+      return page.mainFrame().childFrames()[0];
+    }
+    for (const [owner,target] of [[alternate,directory],[parent,origin+"/?run=other"],[parent,origin+"/api/catalog?run=handheld"]]) {
+      const blocked = await frame(owner,target);
+      expect(blocked.url()).not.toBe(target);
+      expect(await blocked.$("a.tile,pre")).toBeNull();
+    }
+    const website = await frame(parent,directory);
+    expect(await website.$$eval("a.tile",tiles=>tiles.map(el => el.href))).toEqual(urls.slice(1));
+    const navigate = async (role,name,action,status=200) => {
+      const control = await website.$('::-p-aria([role="'+role+'"][name="'+name+'"])');
+      expect(control,name).toBeTruthy();
+      if (action) expect(await control.evaluate(el=>[el.dataset.story,el.dataset.quint]))
+        .toEqual(['spec/index.md, "Story: '+(action === "search" ? "Find and select" : "Enter a simulation")+'"',action]);
+      const [response] = await Promise.all([website.waitForNavigation({waitUntil:"load"}),control.click()]);
+      expect(response.status()).toBe(status);
+      expect(await website.$eval(".bar strong",el=>el.innerText)).toBe("Local simulation");
+      expect(page.url()).toBe(parent+"/");
+    };
+    await navigate("link","Gmail");
+    await navigate("button","Sign in","signIn");
+    await navigate("button","Deny","verify",409);
+    expect(await website.$eval("[role=alert]",el=>el.textContent)).toContain("declined");
+    expect((await state(run)).phase).toBe("challenge");
+    await navigate("button","Approve","verify");
+    await website.type("input[name=q]","observatory");
+    await navigate("button","Search","search");
+    expect((await state(run)).query).toBe("observatory");
+    expect(await website.$('::-p-aria([role="button"][name="Observatory open night"])')).toBeTruthy();
+    expect((await state("other")).phase).toBe("guest");
+    expect(errors).toEqual([]);
+    expect(foreign).toEqual([]);
+  } finally {
+    await closeBrowser(browser);
+    await service?.close();
+    app.closeAllConnections();
+    await new Promise(resolve => app.close(resolve));
+  }
+},300_000);
 
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
 test("HTTPS device sessions use one transient loopback issuer and reject provider hosts",async () => {
@@ -38,11 +148,32 @@ test("HTTPS device sessions use one transient loopback issuer and reject provide
     expect(readdirSync(dirname(caFile))).toEqual(["ca.pem"]);
     expect(createHash("sha256").update(ca).digest("hex")).toBe(service.caFileSha256);
     expect(createHash("sha256").update(new X509Certificate(ca).raw).digest("hex")).toBe(caSha256);
+    const folder = mkdtempSync(join(tmpdir(),"android-session-"));
+    try {
+      const record = join(folder,"session.json");
+      const issue = overrides => {
+        writeFileSync(record,JSON.stringify({...service,...overrides}));
+        return androidCommand(["--certificate",record]);
+      };
+      await expect(issue({})).resolves.toBe(new X509Certificate(ca).raw.toString("base64"));
+      for (const invalid of [
+        {caFileSha256:"0".repeat(64)},{caSha256:"0".repeat(64)},{origin:origin.replace("https","http")},
+        {origin:origin.replace("127.0.0.1","0.0.0.0")},{origin:origin+"/path"},{origin:origin.replace("//","//user@")},
+      ]) await expect(issue(invalid)).rejects.toThrow();
+      await expect(androidCommand(["alpha",record,"browser.apk","--serial","emulator-5554"])).rejects.toThrow("Usage");
+      await expect(androidCommand(["__proto__",record,"browser.apk"])).rejects.toThrow("Usage");
+    } finally { rmSync(folder,{recursive:true,force:true}); }
     await expect(local("/health",{ca:undefined})).rejects.toThrow();
     const guide = (await local("/guide")).body;
     expect(guide).toContain("This HTTPS session is for your test browser.");
     expect(guide).toContain("export VIBESTACK_TWINS_URL=http://127.0.0.1:4319");
     expect(guide).toContain("caFileSha256");
+    expect(guide).toContain("node qa/android.mjs --certificate session.json");
+    expect(guide).toContain("pnpm test:android alpha session.json");
+    expect(guide).toContain("pnpm test:android grace session.json");
+    expect(guide).toContain("checks the selected result in the WebView and in saved state");
+    expect(guide).toContain("--hold to explore a fresh directory with all sites signed out");
+    expect(guide).toContain("pnpm test:grace http://127.0.0.1:5196");
     const response = await local("/api/catalog");
     expect(response.status).toBe(200);
     expect(JSON.parse(response.body).sites).toHaveLength(17);
@@ -133,14 +264,25 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       await page.goto(server.origin + "/guide?run=training#practice");
       const instructions = await page.$eval("#practice", section => section.innerText);
       expect(instructions).toContain("68940d2");
+      expect(instructions).toContain("a10781f");
       expect(instructions).toContain("The attached run stays unchanged.");
       expect(instructions).toContain("data.practice.results");
+      expect(instructions).toContain("practice.results in Eliza, AutoGTM, The Network and Billworld");
       expect(instructions).toContain("Craigslist stays read-only.");
+      expect(instructions).toContain("Billworld defaults to Chase, Gmail, Google and Spotify.");
+      expect(instructions).toContain("run --tasks separately with the practice variable unset");
+      expect(await page.$$eval("#practice article h3", headings => headings.map(el => el.textContent))).toEqual([
+        "Alpha, Grace and SlopDotCash", "Eliza", "AutoGTM", "The Network", "Slop.tech", "Billworld",
+      ]);
       expect(await page.$$eval("#practice pre code", blocks => blocks.map(el => el.textContent))).toEqual([
         "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli emulate twins gmail --run app-demo --browse --json",
         "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s --filter @elizaos/os qa:twins gmail --run app-demo --browse --json",
         'VIBESTACK_TWINS_PRACTICE=read-only pnpm -s gtm twins \'{"sites":["gmail"],"run":"app-demo","browse":true}\'',
+        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s run test:browser-agents --websites --browse --run app-demo gmail",
+        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli twin websites gmail --run app-demo --browse --json",
+        "VIBESTACK_TWINS_PRACTICE=read-only npm run --silent twins -- gmail --run app-demo --browse --json",
       ]);
+      expect(await page.$eval("#practice", panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
       await page.goto(server.origin + "/?run=training");
       const guide = await (await fetch(server.origin + "/guide")).text();
       expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=read-only");

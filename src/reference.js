@@ -127,6 +127,11 @@ if (dnsMenu) {
   })
 }
 
+const dismissNotice = document.querySelector("#centralNotice [data-dismiss-notice]")
+dismissNotice?.addEventListener("click", () => {
+  document.getElementById("centralNotice").remove()
+  document.getElementById("content").focus()
+})
 const appearancePanel = document.getElementById("vector-appearance")
 if (appearancePanel) {
   const groups = appearancePanel.querySelectorAll(".vector-menu")

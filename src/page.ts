@@ -8,7 +8,7 @@ import { classifiedDirectory, googleControls, googleLayout, googleSource, search
 import { taskMarket, rides, groceries, groceryDirectory } from "./market.ts"
 import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
-import { article, dnsDocs, wikiResults } from "./reference.ts"
+import { article, dnsDocs, wikiMain, wikiResults } from "./reference.ts"
 import { calendarWidget } from "./calendar.ts"
 import { taskFor } from "./tasks.ts"
 import { agentPrompt } from "./prompt.ts"
@@ -17,7 +17,7 @@ import { social, socialSite } from "./social.ts"
 import { conversations } from "./conversations.ts"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.ts"
 import { surfaces, type Site, type Item } from "./catalog.ts"
-import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
+import { records, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
 import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.ts"
 
 const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
@@ -172,7 +172,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const task = `<details class="mission${mission.completed ? " done" : ""}"><summary title="${esc(mission.instruction)}">${icon(mission.completed ? "check" : "target")}<span class="sr-only">${progress}</span></summary>
     <p>${mission.requiresConfirmation ? glyph("lock","Ask for confirmation before committing the action.") : ""}<span>${esc(mission.instruction)}</span></p></details>`
   const flash = error ? `<p role="alert">${icon("alert")}${esc(error)}</p>` : ""
-  const controls = s.phase === "Active" && ["facebook","craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber","wikipedia"].includes(site.id)
+  const controls = site.id === "gmail" || s.phase === "Active" && ["facebook","craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gcal","youtube","spotify","instacart","uber","wikipedia"].includes(site.id)
     ? '<script src="/controls.js" defer></script>' : ""
   const siteFirst = (body: string) => (bar: string) => body + controls + bar
   const shell = (body: string, alert = flash) => documentPage(site.title, run, `${controls}<main>${alert}${body}</main>`, site.id, task)
@@ -237,7 +237,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const mailbox = site.id === "gmail" ? "All mail" : "Messages"
   const nav = `<nav aria-label="Workspace">${opener}${iconize(home,site.id === "gmail" ? "Inbox" : "Home",site.id === "gmail" ? "inbox" : "home")}${iconize(form("messages",mailbox),mailbox,"messages")}
     ${iconize(form("compose","Compose"),"Compose","compose")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}${reset}</nav>`
-  const portal = site.id === "wikipedia" && !s.query && s.view === "home"
+  const mainPage = site.id === "wikipedia" && place.sub === "wiki/Main_Page"
+  const portal = !mainPage && site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
   const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
     : site.id === "taskrabbit" ? landing ? "" : taskMarket(nav,search,"")
@@ -577,7 +578,17 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const saved = all.filter(r => has("save",r.id))
   if (site.id === "wikipedia" && !portal) {
     const session = iconize(form("signOut","Sign out"),"Sign out","signOut") + reset
-    const html = wikiResults({search,home,session,flash,esc,button},query,matches,saved,empty)
+    const shared = {search,home,session,flash,esc,button}
+    if (mainPage) {
+      const link = (row: Item, label = row.title, section = "") => {
+        const path = site.path + wikiPath(row) + "?run=" + run + (section ? "#"+section : "")
+        return localControl("selectItem",label).replace('<button type="submit"',() => `<a href="${esc(path)}" title="${esc(row.title)}"`).replace("</button>","</a>")
+      }
+      const edits = s.history.filter(e => e.kind === "editArticle").map(e => e.target)
+      const html = wikiMain(shared,all,edits,supports("comment"),link)
+      return documentPage(site.title,run,siteFirst(html),"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns-0 ns-subject page-Main_Page rootpage-Main_Page skin--responsive skin-vector",task)
+    }
+    const html = wikiResults(shared,query,matches,saved,empty)
     return documentPage(site.title,run,siteFirst(html),"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns--1 page-Special_Search skin--responsive skin-vector",task)
   }
   const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)

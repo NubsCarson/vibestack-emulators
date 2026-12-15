@@ -674,6 +674,17 @@ test("search and post addresses preserve the creator and the active run across s
     expect((await read(service,"elsewhere")).phase).toBe("guest")
     expect((await visit(host,location.replace(service === "wikipedia" ? "Solar_System" : item,"missing"))).status).toBe(404)
   }
+  const main = "/wiki/Main_Page?run=" + run
+  const first = await visit("en.wikipedia.org",main)
+  expect(first.status).toBe(200)
+  expect(first.text).toContain('id="mp-welcome"')
+  const openMain = await read("wikipedia",run)
+  expect(openMain).toMatchObject({phase:"active",view:"home",selected:"",query:"",history:[]})
+  expect((await fetch(server.origin + "/sites/wikipedia" + main)).status).toBe(200)
+  expect((await visit("en.wikipedia.org","/wiki/Main_Page/extra?run=" + run)).status).toBe(404)
+  expect((await visit("en.wikipedia.org","/wiki/Main_Page?run=elsewhere")).text).toContain('action="/sites/wikipedia/wiki/Main_Page?run=elsewhere"')
+  expect((await read("wikipedia","elsewhere")).phase).toBe("guest")
+  expect(await read("wikipedia",run)).toEqual(openMain)
   expect((await visit("www.youtube.com","/results?search_query=north+star&run=" + run)).status).toBe(200)
   expect(await read("youtube",run)).toMatchObject({view:"home",query:"north star",selected:"",history:[]})
   expect((await visit("www.youtube.com","/watch?v=solar&v=eclipse&run=" + run)).status).toBe(400)
@@ -681,3 +692,69 @@ test("search and post addresses preserve the creator and the active run across s
   expect((await visit("www.tiktok.com","/@sam_rivera/video/sky?run=" + run)).status).toBe(404)
   expect((await visit("www.instagram.com","/p/sunrise/extra?run=" + run)).status).toBe(404)
 },30000)
+
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+test("shared inbox and message addresses preserve run, unread status, and replies across reloads",async () => {
+  const run = "share-message"
+  const sites = [
+    ["craigslist","sfbay.craigslist.org","messages","messages/m2"],
+    ["linkedin","www.linkedin.com","messaging/","messaging/thread/m2/"],
+    ["x","x.com","messages","messages/m2"],
+    ["tiktok","www.tiktok.com","messages","messages/m2"],
+    ["instagram","www.instagram.com","direct/inbox/","direct/t/m2/"],
+    ["facebook","www.facebook.com","messages/","messages/t/m2"],
+    ["chase","www.chase.com","messages","messages/m2","Payment question"],
+    ["instacart","www.instacart.com","messages","messages/m1","Shopping update"],
+    ["uber","m.uber.com","messages","messages/m1","Pickup location"],
+    ["taskrabbit","www.taskrabbit.com","messages","messages/m2"],
+    ["gmail","mail.google.com","mail/u/0/all","mail/u/0/inbox/m2"]
+  ]
+  for (const [id,host,list,thread,title = "Revised itinerary"] of sites) {
+    const item = thread.includes("m2") ? "m2" : "m1"
+    const url = (path:string) => "/" + path + "?run=" + run
+    const site = "/sites/" + id
+    const guest = await visit(host,url(thread))
+    expect(guest.status,id).toBe(200)
+    expect(guest.text).toContain('action="' + site + url(thread) + '"')
+    expect(guest.text).not.toContain(title)
+    expect(await read(id,run)).toMatchObject({phase:"guest",messages:[],history:[]})
+    await login(id,run)
+    expect((await visit(host,url(list))).status,id).toBe(200)
+    const inbox = await read(id,run)
+    expect(inbox).toMatchObject({view:"messages",history:[],messages:expect.arrayContaining([
+      expect.objectContaining({id:item,links:{list:site + url(list),thread:site + url(thread)}})
+    ])})
+    expect((await fetch(server.origin+site+url(list))).status,id).toBe(200)
+    expect(await read(id,run)).toEqual(inbox)
+    const open = await visit(host,url(thread))
+    expect(open.status,id).toBe(200)
+    expect(open.text).toContain(title)
+    const readOnce = await read(id,run)
+    expect(readOnce).toMatchObject({view:"thread",selected:item,history:[{kind:"readMessage",target:item}]})
+    expect((await fetch(server.origin+site+url(thread))).status).toBe(200)
+    expect(await read(id,run)).toEqual(readOnce)
+    expect((await post(id,run,{action:"reply",text:"See you Thursday."})).status).toBe(200)
+    const replied = await read(id,run)
+    expect(replied.history).toHaveLength(2)
+    expect((await visit(host,url(thread))).text).toContain("See you Thursday.")
+    expect((await visit(host,url(thread.replace(item,"missing")))).status).toBe(404)
+    expect((await visit(host,url(thread+"extra"))).status).toBe(404)
+    expect(await read(id,run)).toEqual(replied)
+    expect(await read(id,"elsewhere")).toMatchObject({phase:"guest",messages:[],history:[]})
+  }
+  const after = await read("x",run)
+  expect((await visit("x.com","/i/chat/m2?run="+run)).status).toBe(200)
+  expect(await read("x",run)).toEqual(after)
+  expect((await visit("x.com","/i/chat?run="+run)).status).toBe(200)
+  expect(await read("x",run)).toMatchObject({view:"messages",history:after.history})
+  expect((await visit("www.youtube.com","/messages/m2?run="+run)).status).toBe(404)
+  expect((await visit("mail.google.com","/mail/u/1/inbox/m2?run="+run)).status).toBe(404)
+  expect((await fetch(server.origin+"/api/policy?run="+run,{method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({readOnlySites:["instagram"]})})).status).toBe(200)
+  expect((await visit("www.instagram.com","/direct/t/m1/?run="+run)).status).toBe(200)
+  const locked = await read("instagram",run)
+  expect(locked).toMatchObject({view:"thread",selected:"m1",readOnly:true})
+  expect((await post("instagram",run,{action:"reply",text:"Blocked"})).status).toBe(403)
+  expect(await read("instagram",run)).toEqual(locked)
+},60000)

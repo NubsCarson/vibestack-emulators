@@ -1,5 +1,6 @@
 export const baseUrlAliases: Readonly<Record<string,readonly string[]>> = {
   jev:["TYPESAFE_API_BASE_URL"],
+  plc:["BLUESKY_API_BASE_URL"],
   "google-places":["GOOGLE_PLACES_API_URL"],
   "connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
   google:["VITE_GOOGLE_API_BASE_URL"],

@@ -124,6 +124,26 @@ function enableVideoPage(app) {
     }
     current.closest("[popover]")?.hidePopover()
   })
+  const more = app.querySelector("ytd-masthead #end > .yt-workspace-menu")
+  if (more) {
+    const end = more.parentElement
+    const showMenu = open => more.setAttribute("aria-expanded",String(open))
+    more.addEventListener("click",() => {
+      const open = more.getAttribute("aria-expanded") !== "true"
+      showMenu(open)
+      if (open) end.querySelector("nav#guide button")?.focus()
+    })
+    end.addEventListener("keydown",event => {
+      if (event.key !== "Escape" || more.getAttribute("aria-expanded") !== "true") return
+      showMenu(false)
+      more.focus()
+    })
+    const outsideMenu = event => {
+      if (more.getAttribute("aria-expanded") === "true" && !end.contains(event.target)) showMenu(false)
+    }
+    document.addEventListener("focusin",outsideMenu)
+    document.addEventListener("pointerdown",outsideMenu)
+  }
   const query = app.querySelector("yt-searchbox input[name=search_query]")
   if (query) {
     const clear = app.querySelector(".ytSearchboxComponentClearButtonWrapper")
@@ -133,6 +153,7 @@ function enableVideoPage(app) {
         if (!destination) return
         event.preventDefault()
         if (destination === query.form) query.focus()
+        else if (destination.matches("nav") && more && !destination.checkVisibility()) more.click()
         else if (destination.matches("nav")) destination.querySelector("button").focus()
         else destination.focus()
       })

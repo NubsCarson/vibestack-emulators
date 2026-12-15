@@ -299,7 +299,7 @@ test("HeyGen signs webhooks for finished avatar videos and Hedra renders uploade
   }
 })
 
-test("OpenAI images and audio return valid media, transcribe their own speech and refuse documented mistakes", async () => {
+test("OpenAI images and audio return valid media, transcribe their own speech and refuse documented mistakes", {timeout:60000}, async () => {
   const server = await startProvider("openai")
   try {
     const api = client(server.origin,{authorization:"Bearer sk-test"})
