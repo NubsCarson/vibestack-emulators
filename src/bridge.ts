@@ -323,8 +323,19 @@ export function providerRoute(url: URL, method: string, run: string, work: Works
       return ok({tracks:{total:items.length,items}})
     }
     if (site.id === "wikipedia" && query("action") === "query" && query("list") === "search") {
-      const hits = search("srsearch").map(r => ({ns:0,pageid:site.items.findIndex(i => i.id === r.id) + 1,title:r.title,snippet:r.body}))
-      return ok({query:{searchinfo:{totalhits:hits.length},search:hits}})
+      for (const name of ["srsearch","sroffset","srlimit","continue"])
+        if (url.searchParams.getAll(name).length > 1) throw new Refusal("Ambiguous search parameter.")
+      const offset = query("sroffset")
+      const size = query("srlimit")
+      if (url.searchParams.has("sroffset") && !offset || url.searchParams.has("srlimit") && !size ||
+        query("continue") && query("continue") !== "-||") throw new Refusal("Invalid search page.")
+      const start = offset === "0" ? 0 : whole(offset,0,Number.MAX_SAFE_INTEGER)
+      const limit = size === "max" ? 500 : whole(size,10,500)
+      const hits = search("srsearch")
+      const page = hits.slice(start,start+limit).map(r => ({ns:0,pageid:site.items.findIndex(i => i.id === r.id) + 1,title:r.title,snippet:r.body}))
+      const next = start + page.length
+      return ok({batchcomplete:"",...(next < hits.length ? {continue:{sroffset:next,continue:"-||"}} : {}),
+        query:{searchinfo:{totalhits:hits.length},search:page}})
     }
   }
   throw new Refusal("Unsupported operation.",405)
