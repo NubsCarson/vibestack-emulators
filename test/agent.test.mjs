@@ -15,6 +15,7 @@ import { androidCommand, observePage } from "../qa/android.mjs";
 import { startFrameTwins } from "../qa/frame.mjs";
 import { startDeviceTwins } from "../qa/device.mjs";
 import { practiceAgentCommand, rehearseWebsiteTwins, resultActionVersion, websiteAgentCommand } from "../qa/agent.mjs";
+import { validControl } from "../qa/practice-actions.mjs";
 import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
 
@@ -581,11 +582,19 @@ test("an agent only sees a local task and its browser result must match the isol
       const exerciseResult = async task => {
         const observed = await search(task);
         const { title, role, item, operation, story } = task.result;
+        const state = await (await fetch(baseUrl + "/api/" + task.id + "/state" + new URL(task.url).search)).json();
+        expect(state.query).toBe(task.query);
+        expect(state.results.filter(row => row.title === title).map(row => row.id)).toEqual([item]);
         const control = await page.$('::-p-aria([name="' + title + '"][role="' + role + '"])');
         expect(await control.evaluate(el => {
           const form = el.form ?? document.getElementById(el.dataset.submit);
           return [el.dataset.story,el.dataset.quint,form.elements.namedItem("item").value];
         })).toEqual(['spec/index.md, "Story: ' + story + '"',operation,item]);
+        const action = { id:operation, story, item, version:state.version };
+        expect(await control.evaluate(validControl,action)).toBe(true);
+        for (const other of [{ item:"other" },{ version:"stale" },{ id:"reply" },{ story:"Review and confirm" }]) {
+          expect(await control.evaluate(validControl,{ ...action,...other })).toBe(false);
+        }
         const [res] = await Promise.all([page.waitForNavigation(),control.click()]);
         expect(res.status()).toBe(200);
         expect(await page.$eval('::-p-aria([name="' + title + '"][role="heading"])',el => el.innerText.trim())).toBe(title);

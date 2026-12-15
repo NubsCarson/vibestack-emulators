@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { researchResult } from "./practice-actions.mjs";
+import { researchResult, validControl } from "./practice-actions.mjs";
+import { performWithWalkthrough } from "./practice-walkthrough.mjs";
 import { discoverWebsiteTwins, websiteCommand } from "./consumer.mjs";
 
 async function request(url, payload) {
@@ -72,12 +73,13 @@ export async function rehearseWebsiteTwins({ baseUrl, sites, exercise, exerciseR
   return verified;
 }
 
-async function searchWithWalkthrough(page, { id, url, query, searchLabel, searchName }, walkthrough) {
+async function searchWithWalkthrough(page, { id, url, query, searchLabel, searchName }, walkthrough, input) {
   const allowedOrigins = [new URL(url).origin];
   const transport = walkthrough.createPlaywrightWalkthroughTransport(page, {
     allowedOrigins, allowSameSiteSubdomains: false, allowNewTabFollow: false, maxConsequence: "stage",
   });
   try {
+    let submitted = false;
     const engine = walkthrough.createWalkthroughEngine({
       goal: {
         instruction: "Search for " + query + " and quote the search term from the results.",
@@ -102,7 +104,7 @@ async function searchWithWalkthrough(page, { id, url, query, searchLabel, search
       },
       planner: {
         async plan({ observation }) {
-          if (observation.textExcerpt.includes(query)) {
+          if (submitted && observation.textExcerpt.includes(query)) {
             return { action: { kind: "complete", summary: "Observed the search result", quotes: [query] } };
           }
           const search = observation.controls.filter((item) => !item.disabled);
@@ -112,7 +114,8 @@ async function searchWithWalkthrough(page, { id, url, query, searchLabel, search
           if (!field || !submit || field.sensitive || field.readOnly) {
             return { action: { kind: "block", reason: "No available search form." } };
           }
-          return { action: field.hasInput
+          submitted = field.hasInput && await input.inputValue() === query;
+          return { action: submitted
             ? { kind: "click", ref: submit.ref, reason: "Submit the search" }
             : { kind: "fill", ref: field.ref, text: query, reason: "Enter the search term" } };
         },
@@ -128,32 +131,44 @@ async function searchWithWalkthrough(page, { id, url, query, searchLabel, search
   }
 }
 
-async function drive(browser, driver, task) {
-  const { origin } = new URL(task.url);
+function signature(data) {
+  const fields = new URLSearchParams(data);
+  fields.sort();
+  return fields.toString();
+}
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+async function drive(browser, driver, { result, ...task }) {
+  const { origin, search } = new URL(task.url);
+  const state = () => request(origin + "/api/" + task.id + "/state" + search);
   const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
   try {
     context.setDefaultTimeout(10_000);
     const failures = [];
+    let permit;
     await context.routeWebSocket("**/*", (socket) => socket.close());
     await context.route("**/*", async (route) => {
       const incoming = route.request();
       const target = new URL(incoming.url());
-      if (target.origin !== origin || target.username || target.password) {
+      if (target.origin !== origin || target.username || target.password ||
+          (incoming.resourceType() === "document" && target.href !== task.url)) {
         failures.push("Off-site request");
         return route.abort("blockedbyclient");
       }
       if (incoming.method() !== "GET") {
-        const data = new URLSearchParams(incoming.postData() ?? "");
-        if (incoming.method() !== "POST" || target.href !== task.url || data.get("operation") !== "search" ||
-            data.get(task.searchName) !== task.query || data.size !== 3 || !data.has("version")) {
+        if (!permit || incoming.method() !== "POST" || target.href !== task.url || incoming.resourceType() !== "document" ||
+            incoming.headers()["content-type"]?.split(";")[0] !== "application/x-www-form-urlencoded" ||
+            signature(incoming.postData()) !== permit) {
           failures.push("Unexpected website action");
           return route.abort("blockedbyclient");
         }
+        permit = undefined;
       }
       const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
       try {
         const location = response.headers().location;
-        if (location && new URL(location, target).origin !== origin) {
+        if (location && new URL(location, target).href !== task.url) {
           failures.push("Off-site redirect");
           return await route.abort("blockedbyclient");
         }
@@ -165,12 +180,48 @@ async function drive(browser, driver, task) {
     const page = await context.newPage();
     page.on("pageerror", (error) => failures.push(error.message));
     assert.equal((await page.goto(task.url, { waitUntil: "domcontentloaded" }))?.status(), 200);
-    const result = driver.walkthrough
-      ? await searchWithWalkthrough(page, task, driver.walkthrough)
-      : await driver.search(page, task);
-    assert.equal(new URL(page.url()).origin, origin);
+    async function submit(control, action, values, invoke) {
+      assert.equal(page.url(), task.url);
+      assert.ok(await control.evaluate(validControl, action), "Unexpected " + action.id + " form");
+      permit = signature({ operation:action.id, version:action.version, ...values });
+      const observed = await invoke();
+      assert.deepEqual(failures, []);
+      assert.equal(permit, undefined, "Expected one matching browser submission");
+      assert.equal(page.url(), task.url);
+      return observed;
+    }
+    const scope = page.getByRole("search");
+    const button = scope.getByRole("button", { name:"Search", exact:true });
+    const field = scope.locator(":is(input:not([type=hidden]),textarea)").and(scope.getByLabel(task.searchLabel, { exact:true }));
+    assert.equal(await field.getAttribute("name"), task.searchName);
+    assert.ok(await button.evaluate((node, input) => node.form && node.form === input.form, await field.elementHandle()));
+    const before = await state();
+    const observed = await submit(button, { id:"search", story:"Find and select", version:before.version },
+      { [task.searchName]:task.query }, () => driver.walkthrough
+        ? searchWithWalkthrough(page, task, driver.walkthrough, field)
+        : driver.search(page, { ...task }));
+    assert.equal(observed, task.query);
+    assert.equal(await field.inputValue(), task.query);
+    if (!result) return observed;
+    const { title, role, item, operation, story } = result;
+    const found = await state();
+    assert.notEqual(found.version, before.version);
+    assert.equal(found.query, task.query);
+    assert.deepEqual(found.results.filter(row => row.title === title).map(row => row.id), [item]);
+    const match = page.getByRole(role, { name:title, exact:true });
+    assert.equal(await match.count(), 1, "Expected a unique matching result");
+    const element = await match.elementHandle();
+    await submit(element, { id:operation, story, version:found.version, item }, { item }, async () => {
+      const [response] = await Promise.all([page.waitForNavigation({ waitUntil:"domcontentloaded" }), driver.walkthrough && role === "button"
+        ? performWithWalkthrough({ walkthrough:driver.walkthrough, page, element, kind:"click", origin, step:operation })
+        : element.click()]);
+      assert.equal(response?.status(), 200);
+    });
+    const heading = page.getByRole("heading", { name:title, exact:true });
+    await heading.waitFor({ state:"visible" });
+    assert.equal((await heading.innerText()).trim(), title);
     assert.deepEqual(failures, []);
-    return result;
+    return observed;
   } finally {
     await context.close();
   }
@@ -258,11 +309,12 @@ export async function websiteAgentCommand({ baseUrl, run, sites, driver, readOnl
       baseUrl: result.data.origin, sites: result.data.sites.map((row) => row.id),
       readOnlySites: result.data.sites.filter(site => site.readOnly).map(site => site.id),
       exercise: (task) => drive(browser, client, task),
+      exerciseResult: (task) => drive(browser, client, task),
     });
     return {
       ok: true,
       data: { ...result.data, verified },
-      lines: [...result.lines, "Verified browser search and reset for " + verified.join(", ") + "."],
+      lines: [...result.lines, "Verified browser search, matching detail and reset for " + verified.join(", ") + "."],
     };
   } finally {
     await browser.close();
