@@ -465,6 +465,7 @@ try {
     assert.ok(control.archived.sameOrdinals,control.slot)
     assert.deepEqual(control.archived.different,[],control.slot)
   }
+  assert.deepEqual(controls.filter(c => c.capture === "calendar-widget" && c.differences.length).map(c=>c.slot),[])
   assert.equal(controls.filter(c => c.capture === "home-google").length,17)
   assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 966)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
@@ -502,7 +503,7 @@ try {
   assert.equal(summary.parents,summary.checks)
   assert.ok(summary.names >= 140)
   assert.equal(summary.typography,summary.checks)
-  assert.ok(summary.geometry >= 164 && summary.attributes >= 164)
+  assert.ok(summary.geometry >= 164 && summary.attributes >= 165)
   const touch = mobilePage(mobile)
   await checkMobilePage(browser,touch,summary)
   writeFileSync(resolve(root,"touch.html"),touch+"\n")

@@ -415,6 +415,7 @@ body:has(.viewing-profile),body.viewing-profile { font-family:-apple-system,Blin
 .fb-sections .profile-menu [aria-controls]>div { position:relative; display:grid; place-items:center; width:48px; height:36px; border-radius:inherit; }
 .fb-sections .profile-menu [aria-controls] .html-div { padding:0 3px; }
 .fb-sections .profile-menu svg { width:16px; height:16px; display:block; }
+.fb-sections #profile-options [role=menuitem]:focus-visible { background:var(--canvas); outline:2px solid var(--accent); }
 .fb-feed { display:grid; grid-template-columns:360px minmax(0,500px); gap:16px; }
 .fb-profile>[role=tabpanel] { padding-top:16px; }
 .fb-profile [role=tabpanel] :is(section,.fb-summary) { padding:16px; margin-bottom:16px; border-radius:8px; background:white; box-shadow:0 1px 3px #32405038; }

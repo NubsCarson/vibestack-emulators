@@ -226,6 +226,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         }
       })
     }
+    const facebookMenuItem = (name:string) => `#profile-options[role=menu] ::-p-aria([role="menuitem"][name="${name}"])`
     const step = async (name: string, action: string, status = 200, at?: string, reaction?: "Enter" | "Space" | "click") => {
       const quint = bindings.has(action) ? action : "participate"
       const story = bindings.get(quint)
@@ -235,7 +236,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const message = id === "instagram" && name === "Message" || id === "gmail" && ["Compose","Send (Ctrl-Enter)"].includes(name)
       const clip = id === "tiktok" && name === "Watch in full screen"
       const option = id === "taskrabbit" && name === "Furniture Assembly" || id === "x" && name === "Home"
-      const selector = `::-p-aria([role="${listing || option ? "link" : "button"}"][name="${name}"])`
+      const selector = id === "facebook" && name === "Open latest post" ? facebookMenuItem(name)
+        : `::-p-aria([role="${listing || option ? "link" : "button"}"][name="${name}"])`
       const scope = product ? ".ic-shelf ul.e-2asy9h " : id === "cloudflare" && name === "Search" ? "form[role=search] " : ""
       const button = await page.$(scope + selector)
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
@@ -4139,6 +4141,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await trigger.press("Enter")
         expect(await trigger.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
         expect(await page.$eval("#profile-options",el => el.hasAttribute("hidden"))).toBe(false)
+        if (id === "facebook") expect(await page.$eval(facebookMenuItem("Open latest post"),el => el === document.activeElement)).toBe(true)
         if (id === "linkedin") {
           const share = '.ellipsis-menu > .collapsible-dropdown > ul[role=menu] > li[role=presentation] > a[role=menuitem]'
           expect(await page.$eval(share,el => [el.textContent?.trim(),document.activeElement === el])).toEqual(["Share profile",true])
@@ -4154,6 +4157,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         }
         await page.keyboard.press("Escape")
         expect(await trigger.evaluate(el => el.getAttribute("aria-expanded"))).toBe("false")
+        if (id === "facebook") expect(await trigger.evaluate(el => document.activeElement === el)).toBe(true)
         await page.focus("#tab-0")
         await page.keyboard.press("ArrowRight")
         expect(await page.$eval("#panel-1",el => el.hasAttribute("hidden"))).toBe(false)
@@ -4626,6 +4630,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const photo = id === "instagram" ? '#ig-highlights a[aria-label="View Recent highlight"]' : "#panel-2 .fb-album a"
           await page.click(photo)
           expect(await page.$eval("dialog[open] img",el => el.getAttribute("src"))).toBe(await page.$eval(photo + " img",el => el.getAttribute("src")))
+          if (id === "facebook") expect(await page.$eval(".fb-id a[data-photo]",el => el.getAttribute("aria-expanded"))).toBe("false")
           await page.keyboard.press("Escape")
           expect(await page.$("dialog[open]")).toBeNull()
         }
@@ -4639,6 +4644,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const heading = `.fb-id ::-p-aria([role="heading"][name="${row.author}"])`
           const tab = (name:string) => `::-p-aria([role="tab"][name="${name}"])`
           const settings = `::-p-aria([role="button"][name="${menu}"])`
+          const latest = facebookMenuItem("Open latest post")
+          const inbox = facebookMenuItem("Go to inbox")
+          const focused = (selector:string) => page.$eval(selector,el => el === document.activeElement)
+          const menuState = () => page.$eval(settings,el => [
+            el.getAttribute("aria-expanded"),document.getElementById("profile-options")!.hidden,el === document.activeElement
+          ])
+          const portraitExpanded = () => page.$eval(".fb-id a[data-photo]",el => el.getAttribute("aria-expanded"))
+          const portraitClosed = async () => {
+            await page.waitForSelector('.fb-id a[data-photo][aria-expanded=false]:focus')
+            expect(await focused(portrait)).toBe(true)
+            expect(await page.$("dialog[open]")).toBeNull()
+          }
           const field = 'header form[role=search] input[aria-label="Search"][name=q]'
           const typography = (selector:string) => page.$eval(selector,el => {
             const {fontSize,fontWeight,lineHeight} = getComputedStyle(el)
@@ -4649,7 +4666,49 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             if (!el.contains(document.elementFromPoint(x + width/2,y + height/2))) throw new Error("Obscured " + name)
             return [x,y,width,height].map(Math.round)
           },selector)
+          const checkProfileMenu = async () => {
+            expect(await page.$eval(settings,el => [el.localName,el.getAttribute("aria-haspopup"),el.getAttribute("aria-controls"),el.getAttribute("aria-expanded")]))
+              .toEqual(["div","menu","profile-options","false"])
+            expect(await page.$$eval("#profile-options[role=menu][hidden] [role=menuitem]",items => items.map(el => el.textContent)))
+              .toEqual(["Open latest post","Go to inbox"])
+            await page.focus(settings)
+            await page.keyboard.press("ArrowDown")
+            expect(await menuState()).toEqual(["true",false,false])
+            expect(await page.$eval(`::-p-aria([role="menu"][name="${menu}"])`,el => el.id)).toBe("profile-options")
+            expect(await focused(latest)).toBe(true)
+            for (const [selector,action] of [[latest,"selectItem"],[inbox,"messages"]]) {
+              await box(selector)
+              expect(await page.$eval(selector,el => [
+                el.matches('button[type=submit][tabindex="-1"]'),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")
+              ])).toEqual([true,bindings.get(action),action,action])
+            }
+            for (const [key,target] of [["ArrowDown",inbox],["ArrowDown",latest],["ArrowUp",inbox],["Home",latest],["End",inbox]] as const) {
+              await page.keyboard.press(key)
+              expect(await focused(target),key + " to " + target).toBe(true)
+            }
+            await page.keyboard.press("Escape")
+            expect(await menuState()).toEqual(["false",true,true])
+            await page.keyboard.press("ArrowUp")
+            expect(await focused(inbox)).toBe(true)
+            await page.keyboard.press("Tab")
+            expect(await menuState()).toEqual(["false",true,false])
+            expect(await focused('a.profile-skip[href="#fb-posts"]')).toBe(true)
+          }
           try {
+            for (const width of [768,970,1152,1440]) {
+              await page.setViewport({width,height:900})
+              await page.evaluate(() => scrollTo(0,0))
+              await checkProfileMenu()
+              expect(await portraitExpanded()).toBe("false")
+              await page.focus(portrait)
+              await page.keyboard.press("Enter")
+              expect(await page.$eval('::-p-aria([role="dialog"][name="Photo viewer"])',el => el.id)).toBe("photo")
+              expect(await page.$eval('dialog[open] img',el => el.getAttribute("alt"))).toBe(row.author)
+              expect(await portraitExpanded()).toBe("true")
+              await page.keyboard.press("Escape")
+              await portraitClosed()
+              expect(await state()).toEqual(original)
+            }
             await page.goto("about:blank")
             for (const [width,coverHeight,portraitTop] of [[320,119,157],[390,144,170]]) {
               await page.setViewport({width,height:844,hasTouch:true})
@@ -4682,8 +4741,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
                 ...["Posts","About","Photos"].map(name => [tab(name),"x1i10hfl x3ct3a4 xggy1nq x1fmog5m xu25z0z x140muxe xo1y3bh x87ps6o x1lku1pv x1a2a7pz xjyslct xjbqb8w x18o3ruo x13fuv20 x18b5jzi x1q0q8m5 x1t7ytsu x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1heor9g x1ypdohk xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1n2onr6 x16tdsg8 x1hl2dhg x1vjfegm x3nfvp2 xj87blo x1itg65n x16dsc37"] as const),
               ])
               for (const [selector,className] of observedClass) expect(await page.$eval(selector,el => [el.className,el.getAttribute("tabindex")])).toEqual([className,"0"])
-              expect(await page.$eval(settings,el => [el.localName,el.getAttribute("aria-haspopup"),el.getAttribute("aria-controls")])).toEqual(["div",null,"profile-options"])
-              expect(await page.$$eval("#profile-options [role=menuitem]",items => items.length)).toBe(0)
+              expect(await page.$eval(portrait,el => [el.localName,el.getAttribute("href"),el.getAttribute("aria-controls"),el.getAttribute("aria-expanded")]))
+                .toEqual(["a","#photo","photo","false"])
               for (const selector of [cover,portrait,settings]) expect(await typography(selector)).toEqual(["12px","400","16.08px"])
               const [,actionsTop,,actionsHeight] = await box("#profile-actions")
               for (const [index,[name,action,quint]] of [["Add friend","friend","participate"],["Message","compose","compose"],["Follow","follow","participate"]].entries()) {
@@ -4704,15 +4763,22 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
               expect(await page.$$eval('.fb-sections [role=tab] span',labels => labels.map(label =>
                 label.getBoundingClientRect().left - label.closest('[role=tab]')!.getBoundingClientRect().left
               ))).toEqual(Array(3).fill(width === 390 ? 16 : 10))
+              await checkProfileMenu()
               for (const [link,alt] of [[cover,"Cover photo"],[portrait,row.author]]) {
                 await page.tap(link)
                 expect(await page.$eval('dialog[open] img',el => el.getAttribute("alt"))).toBe(alt)
+                expect(await portraitExpanded()).toBe(String(link === portrait))
                 await page.tap('dialog[open] ::-p-aria([role="button"][name="Close"])')
                 expect(await page.$("dialog[open]")).toBeNull()
+                if (link === portrait) await portraitClosed()
               }
+              await page.tap(settings)
+              expect(await menuState()).toEqual(["true",false,false])
+              expect(await focused(latest)).toBe(true)
               for (const [name,panel] of [["About","panel-1"],["Photos","panel-2"],["Posts","panel-0"]]) {
                 expect(await typography(tab(name))).toEqual(["12px","400","0px"])
                 await page.tap(tab(name))
+                expect(await menuState()).toEqual(["false",true,false])
                 expect(await page.$eval(tab(name),el => [el.getAttribute("aria-selected"),el.getAttribute("aria-controls")])).toEqual(["true",panel])
                 expect(await page.$eval('.fb-profile [role=tabpanel]:not([hidden])',el => el.id)).toBe(panel)
               }
@@ -4721,7 +4787,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             for (const [link,alt] of [[cover,"Cover photo"],[portrait,row.author]]) {
               await page.click(link)
               expect(await page.$eval('dialog[open] img',el => el.getAttribute("alt"))).toBe(alt)
+              expect(await portraitExpanded()).toBe(String(link === portrait))
               await page.keyboard.press("Escape")
+              if (link === portrait) await portraitClosed()
             }
             await page.click(tab("About"))
             expect(await page.$eval("#panel-1:not([hidden]) h2",el => el.innerText)).toBe("About " + row.author)
@@ -4736,6 +4804,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             expect(await home()).toMatchObject({view:"home",query:""})
             await open(row)
             await step(row.author,"profile")
+            await page.focus(settings)
+            await page.keyboard.press("Space")
+            expect(await focused(latest)).toBe(true)
+            await page.keyboard.press("ArrowDown")
+            expect(await focused(inbox)).toBe(true)
+            const [messages] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+            expect(messages?.status()).toBe(200)
+            const mailbox = await state()
+            expect(mailbox).toMatchObject({view:"messages",selected:"",history:original.history})
+            expect(await page.$(`::-p-aria([role="button"][name="${mailbox.messages[0].title}"])`)).toBeTruthy()
+            await home()
+            await open(row)
+            await step(row.author,"profile")
             await page.click(field)
             expect(await page.$eval(field,el => document.activeElement === el)).toBe(true)
             expect((await search(term)).results[0].id).toBe(row.id)
@@ -4743,7 +4824,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             expect(await step(row.author,"profile")).toMatchObject({view:"profile",selected:row.id,history:original.history})
             await page.tap(settings)
             expect(await page.$eval(settings,el => el.getAttribute("aria-expanded"))).toBe("true")
-            const latest = '#profile-options ::-p-aria([role="button"][name="Open latest post"])'
+            expect(await focused(latest)).toBe(true)
             expect(await page.$eval(latest,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
               .toEqual([bindings.get("selectItem"),"selectItem","selectItem"])
             const [opened] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(latest)])

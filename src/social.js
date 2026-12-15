@@ -48,6 +48,14 @@ function attachProfileMenu(root) {
   document.addEventListener("click",event => {
     if (!event.target.closest(".profile-menu,.ellipsis-menu")) toggle(false)
   })
+  if (options.closest(".fb-sections")) {
+    options.addEventListener("submit",() => toggle(false))
+    options.addEventListener("keydown",event => {
+      if (event.key !== "Tab") return
+      toggle(false)
+      menu.focus()
+    })
+  }
   if (items.length) {
     menu.addEventListener("keydown",event => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
@@ -339,6 +347,16 @@ function attachProfile(root) {
   }
   const dialog = root.querySelector("dialog")
   if (!dialog) return
+  const portrait = root.querySelector(".fb-id a[data-photo]")
+  if (portrait) {
+    const collapse = () => portrait.setAttribute("aria-expanded","false")
+    dialog.addEventListener("beforetoggle",event => {
+      if (event.newState === "closed") collapse()
+    })
+    dialog.addEventListener("close",() => {
+      if (!dialog.open) collapse()
+    })
+  }
   dialog.querySelector("button").addEventListener("click",() => dialog.close())
   for (const link of root.querySelectorAll("[data-photo]")) {
     link.addEventListener("click",event => {
@@ -348,7 +366,9 @@ function attachProfile(root) {
       preview.setAttribute("src",source.getAttribute("src"))
       preview.alt = source.alt
       dialog.querySelector("p").textContent = source.alt
+      if (link === portrait) link.focus({preventScroll:true})
       dialog.showModal()
+      portrait?.setAttribute("aria-expanded",String(link === portrait))
     })
   }
 }
