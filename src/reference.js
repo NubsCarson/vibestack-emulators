@@ -191,6 +191,7 @@ if (searchOpener) {
   const nav = start.querySelector("nav")
   const dropdown = nav.querySelector(".vector-main-menu-dropdown")
   const menu = dropdown.querySelector("input")
+  const menuIcon = menu.nextElementSibling.textContent
   const logo = start.querySelector(".mw-logo")
   const personal = end.querySelector("nav")
   const userMenu = personal.querySelector("#vector-user-links-dropdown")
@@ -212,15 +213,18 @@ if (searchOpener) {
   brand.className = "branding-box"
   header.append(row)
 
+  const vectorAttributes = new Map()
   function layout({matches: mobile}) {
     if (mobile === header.isConnected) return
     const focused = document.activeElement
     const searching = searchBox.contains(focused) || searchForm.contains(focused)
-    function minerva(node,classes,attributes = {}) {
+    function minerva(node,classes,attributes) {
       for (const name of classes) node.classList.toggle(name,mobile)
-      for (const [name,value] of Object.entries(attributes)) {
-        if (mobile) node.setAttribute(name,value)
-        else node.removeAttribute(name)
+      if (!attributes) return
+      if (mobile) vectorAttributes.set(node,Object.fromEntries(Object.keys(attributes).map(name => [name,node.getAttribute(name)])))
+      for (const [name,value] of Object.entries(mobile ? attributes : vectorAttributes.get(node))) {
+        if (value === null) node.removeAttribute(name)
+        else node.setAttribute(name,value)
       }
     }
     if (mobile) dropdown.replaceWith(...dropdown.children)
@@ -233,15 +237,19 @@ if (searchOpener) {
     minerva(logo,[],{"aria-label":"Wikipedia"})
     minerva(personal,["minerva-user-navigation"])
     minerva(userMenu,["minerva-user-menu","toggle-list"])
-    minerva(searchOpener,["cdx-button--size-large","skin-minerva-search-trigger"],{id:"searchIcon"})
+    minerva(searchOpener,[],{id:"searchIcon",title:"Search",
+      class:"cdx-button cdx-button--size-large cdx-button--icon-only cdx-button--weight-quiet skin-minerva-search-trigger"})
+    searchOpener.querySelector(".sr-only").textContent = searchOpener.title
     minerva(searchOpener.querySelector(".cdx-button__icon"),["minerva-icon","minerva-icon--search"])
     minerva(searchField,["skin-minerva-search-trigger"])
     minerva(panel,["search-box","search-box--typeahead"])
-    minerva(menu,["toggle-list__checkbox"],{role:"button","aria-haspopup":"true","aria-controls":"vector-main-menu"})
-    minerva(user,["toggle-list__checkbox"],{"aria-controls":"p-personal"})
+    minerva(menu,[],{id:"main-menu-input",class:"toggle-list__checkbox",role:"button","aria-haspopup":"true",
+      "aria-label":dropdown.title,"aria-controls":"vector-main-menu"})
+    menu.nextElementSibling.textContent = mobile ? "" : menuIcon
+    minerva(user,[],{id:"minerva-user-menu-checkbox",class:"toggle-list__checkbox","aria-controls":"p-personal"})
     for (const input of [menu,user]) {
-      minerva(input.nextElementSibling,["toggle-list__toggle","cdx-button--size-large","cdx-button--weight-quiet"],
-        {id:input === menu ? "mw-mf-main-menu-button" : "minerva-user-menu-toggle"})
+      minerva(input.nextElementSibling,[],{id:input === menu ? "mw-mf-main-menu-button" : "minerva-user-menu-toggle",for:input.id,
+        class:"cdx-button cdx-button--size-large cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--icon-only cdx-button--weight-quiet toggle-list__toggle"})
       input.checked = false
       input.setAttribute("aria-expanded","false")
     }
@@ -292,7 +300,7 @@ if (searchOpener) {
   if (narrow.matches) layout(narrow)
 }
 
-for (const input of document.querySelectorAll("#vector-main-menu-dropdown-checkbox,#vector-page-titlebar-toc-checkbox,#vector-user-links-dropdown-checkbox")) {
+for (const input of document.querySelectorAll(":is(#vector-main-menu-dropdown,#vector-page-titlebar-toc,#vector-user-links-dropdown) > input[type=checkbox]")) {
   const dropdown = input.closest(".page-Main_Page .vector-main-menu-landmark") ?? input.closest(".vector-dropdown")
   const container = dropdown.querySelector(".vector-dropdown-content")
   const menu = container.querySelector("#vector-main-menu")

@@ -14,11 +14,11 @@
 .mediawiki .vector-header-start { width:180px; gap:20px; flex:none; }
 .mediawiki .vector-header-end { flex:1; min-width:0; gap:12px; justify-content:space-between; }
 .mediawiki .vector-dropdown { position:relative; }
-.mediawiki .vector-dropdown-checkbox { position:absolute; width:100%; height:100%; appearance:none; background:transparent; border:0; margin:0; cursor:pointer; }
-.mediawiki .vector-dropdown-label { font-size:22px; }
-.mediawiki .vector-dropdown-checkbox:focus-visible + label { outline:2px solid var(--accent); }
+.mediawiki :is(.vector-dropdown-checkbox,.toggle-list__checkbox) { position:absolute; width:100%; height:100%; appearance:none; background:transparent; border:0; margin:0; cursor:pointer; }
+.mediawiki :is(.vector-dropdown-label,.toggle-list__toggle) { font-size:22px; }
+.mediawiki :is(.vector-dropdown-checkbox,.toggle-list__checkbox):focus-visible + label { outline:2px solid var(--accent); }
 .mediawiki .vector-dropdown-content { display:none; position:absolute; z-index:2; width:200px; padding:18px; background:var(--surface); border:1px solid var(--line); box-shadow:0 2px 6px #0003; }
-.mediawiki .vector-dropdown-checkbox:checked ~ .vector-dropdown-content { display:block; }
+.mediawiki :is(.vector-dropdown-checkbox,.toggle-list__checkbox):checked ~ .vector-dropdown-content { display:block; }
 .mediawiki a.mw-logo { color:var(--ink); text-decoration:none; }
 .mediawiki .mw-logo-container { display:grid; text-align:center; white-space:nowrap; }
 .mediawiki .mw-logo-wordmark { font:small-caps 26px/1 Georgia,serif; letter-spacing:1px; }
@@ -392,51 +392,50 @@ body:has(> .cf-reference) { background:#141414; }
 }
 .mediawiki #p-search > button.search-toggle { display:none; }
 .mediawiki #vector-user-links-dropdown,.mediawiki #vector-user-links-dropdown > .vector-dropdown-content { display:contents; }
-.mediawiki #vector-user-links-dropdown > :is(input,label) { display:none; }
+.mediawiki #vector-user-links-dropdown > :is(.vector-dropdown-checkbox,.vector-dropdown-label) { display:none; }
 .mediawiki.page-Main_Page #mp-tfa-img { float:left; margin:.5em .9em .4em 0; }
 .mediawiki.page-Main_Page #mp-tfa-img img { display:block; width:137px; height:auto; border:1px solid var(--line); }
-@media(max-width:760px) {
-  .mediawiki.page-Main_Page {
-    & #mw-mf-page-center { --minerva-font:-apple-system, "system-ui", "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif; display:block; padding:0 0 64px; font:16px/1.4 var(--minerva-font); }
-    & .header-chrome { background:var(--line); }
-    & .minerva-header { position:relative; display:flex; align-items:center; height:54px; padding:0 16px; }
-    & .minerva-header .navigation-drawer { display:block; flex:none; width:32px; height:44px; margin-right:5px; }
-    & .minerva-header .vector-dropdown-label { display:grid; place-items:center; height:44px; padding:0; color:var(--ink); }
-    & .minerva-header .toggle-list__checkbox { inset:0; z-index:1; border-radius:0; font:13.3333px Arial; color:black; }
-    & .navigation-drawer > .vector-dropdown-label { width:32px; font-size:20px; }
-    & .navigation-drawer > :is(.toggle-list__checkbox,.toggle-list__toggle) { margin-left:-12px; }
-    & .minerva-header .vector-dropdown-content { max-height:calc(100dvh - 100px); overflow:auto; }
-    & .minerva-header #vector-main-menu a { display:block; padding:6px 0; }
-    & .branding-box a.mw-logo { display:block; line-height:1.4; border-radius:2px; }
-    & .mw-logo img.mw-logo-tagline { display:none; }
-    & #p-search.minerva-search-form { position:static; display:flex; flex:1; justify-content:flex-end; margin:0; padding:0; height:44px; min-width:44px; font:inherit; }
-    & #p-search.minerva-search-form > button.search-toggle { position:static; display:flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; clip-path:none; overflow:visible; border:0; border-radius:2px; background:none; color:light-dark(#404244,var(--ink)); font:bold 16px/normal var(--minerva-font); }
-    & .search-toggle .icon { width:20px; height:20px; }
-    & .minerva-search-form > .vector-typeahead-search-container { display:none; }
-    & #p-search:has(> .search-toggle[aria-expanded=true]) > .vector-typeahead-search-container { display:block; position:absolute; inset:100% 0 auto; z-index:3; padding:8px; background:var(--surface); border-bottom:1px solid var(--line-strong); box-shadow:0 2px 6px #0003; }
-    & .minerva-search-form #searchform { display:flex; align-items:center; width:100%; }
-    & .minerva-user-navigation { flex:none; width:48px; height:54px; justify-content:flex-start; }
-    & #vector-user-links-dropdown { display:block; flex:none; width:60px; height:44px; }
-    & #vector-user-links-dropdown > input { display:block; }
-    & #vector-user-links-dropdown > label { display:grid; grid-auto-flow:column; place-content:center; align-items:center; gap:6px; width:60px; }
-    & #vector-user-links-dropdown > label::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); }
-    & #vector-user-links-dropdown > .vector-dropdown-content { display:none; right:0; top:100%; width:200px; padding:8px 0; font:14px/1.5 Arial,sans-serif; }
-    & #vector-user-links-dropdown > :checked ~ .vector-dropdown-content { display:grid; }
-    & #vector-user-links-dropdown .icon-btn { display:flex; align-items:center; justify-content:flex-start; gap:12px; width:100%; height:44px; padding:0 16px; border-radius:0; color:var(--accent); }
-    & #vector-user-links-dropdown .icon-btn::after { content:attr(aria-label); }
-    & #mw-mf-page-center > #content { padding-inline:16px; }
-    & #bodyContent.content { margin:0; padding:0; }
-    & .banner-container { margin:2px 0 5px; }
-    & #centralNotice { min-height:100px; }
-    & .vector-page-toolbar { order:1; }
-    & .mw-body-content { margin-top:0; }
-    & #mp-welcomecount { font-family:var(--minerva-font); line-height:1.65; }
-    & #mp-welcome > h1 { display:inline; margin:0; padding:0; border:0; font:inherit; letter-spacing:normal; color:inherit; }
-    & #mp-free { font-size:.95em; }
-    & #articlecount { font-size:.85em; }
-    & #articlecount a[href="#mp-other"] { letter-spacing:-.04em; }
-    & #mp-tfa-img { float:none; width:max-content; margin:.5em auto; }
-  }
+.mediawiki.page-Main_Page.skin-minerva {
+  & #mw-mf-page-center { --minerva-font:-apple-system, "system-ui", "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif; display:block; padding:0 0 64px; font:16px/1.4 var(--minerva-font); }
+  & .header-chrome { background:var(--line); }
+  & .minerva-header { position:relative; display:flex; align-items:center; height:54px; padding:0 16px; }
+  & .minerva-header .navigation-drawer { display:block; flex:none; width:32px; height:44px; margin-right:5px; }
+  & .minerva-header .toggle-list__toggle { display:grid; place-items:center; height:44px; padding:0; color:var(--ink); }
+  & .minerva-header .toggle-list__checkbox { inset:0; z-index:1; border-radius:0; font:13.3333px Arial; color:black; }
+  & .navigation-drawer > .toggle-list__toggle { width:32px; }
+  & .navigation-drawer > .toggle-list__toggle::before { content:""; width:20px; height:2px; background:currentColor; box-shadow:0 -6px,0 6px; }
+  & .navigation-drawer > :is(.toggle-list__checkbox,.toggle-list__toggle) { margin-left:-12px; }
+  & .minerva-header .vector-dropdown-content { max-height:calc(100dvh - 100px); overflow:auto; }
+  & .minerva-header #vector-main-menu a { display:block; padding:6px 0; }
+  & .branding-box a.mw-logo { display:block; line-height:1.4; border-radius:2px; }
+  & .mw-logo img.mw-logo-tagline { display:none; }
+  & #p-search.minerva-search-form { position:static; display:flex; flex:1; justify-content:flex-end; margin:0; padding:0; height:44px; min-width:44px; font:inherit; }
+  & .minerva-search-form > #searchIcon { position:static; display:flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; clip-path:none; overflow:visible; border:0; border-radius:2px; background:none; color:light-dark(#404244,var(--ink)); font:bold 16px/normal var(--minerva-font); }
+  & #searchIcon .icon { width:20px; height:20px; }
+  & .minerva-search-form > .vector-typeahead-search-container { display:none; }
+  & .minerva-search-form:has(> #searchIcon[aria-expanded=true]) > .vector-typeahead-search-container { display:block; position:absolute; inset:100% 0 auto; z-index:3; padding:8px; background:var(--surface); border-bottom:1px solid var(--line-strong); box-shadow:0 2px 6px #0003; }
+  & .minerva-search-form #searchform { display:flex; align-items:center; width:100%; }
+  & .minerva-user-navigation { flex:none; width:48px; height:54px; justify-content:flex-start; }
+  & #vector-user-links-dropdown { display:block; flex:none; width:60px; height:44px; }
+  & #vector-user-links-dropdown > input { display:block; }
+  & #vector-user-links-dropdown > label { display:grid; grid-auto-flow:column; place-content:center; align-items:center; gap:6px; width:60px; }
+  & #vector-user-links-dropdown > label::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); }
+  & #vector-user-links-dropdown > .vector-dropdown-content { display:none; right:0; top:100%; width:200px; padding:8px 0; font:14px/1.5 Arial,sans-serif; }
+  & #vector-user-links-dropdown > :checked ~ .vector-dropdown-content { display:grid; }
+  & #vector-user-links-dropdown .icon-btn { display:flex; align-items:center; justify-content:flex-start; gap:12px; width:100%; height:44px; padding:0 16px; border-radius:0; color:var(--accent); }
+  & #vector-user-links-dropdown .icon-btn::after { content:attr(aria-label); }
+  & #mw-mf-page-center > #content { padding-inline:16px; }
+  & #bodyContent.content { margin:0; padding:0; }
+  & .banner-container { margin:2px 0 5px; }
+  & #centralNotice { min-height:100px; }
+  & .vector-page-toolbar { order:1; }
+  & .mw-body-content { margin-top:0; }
+  & #mp-welcomecount { font-family:var(--minerva-font); line-height:1.65; }
+  & #mp-welcome > h1 { display:inline; margin:0; padding:0; border:0; font:inherit; letter-spacing:normal; color:inherit; }
+  & #mp-free { font-size:.95em; }
+  & #articlecount { font-size:.85em; }
+  & #articlecount a[href="#mp-other"] { letter-spacing:-.04em; }
+  & #mp-tfa-img { float:none; width:max-content; margin:.5em auto; }
 }
 
 .page-Special_Search .mw-special-search { padding-top:24px; max-width:var(--view); }
