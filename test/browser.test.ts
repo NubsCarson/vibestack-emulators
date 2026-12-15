@@ -1584,8 +1584,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Become a Tasker")
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
       const familyRow = '[data-testid="categories-icon-container"]'
+      const group = '#tr-services > div[role=region][data-testid="category-button-row"][id^=task-services]:not([hidden])'
       const pressed = () => page.$$eval(familyRow + ' button[aria-pressed=true]',nodes=>nodes.map(el=>[el.textContent!.trim(),el===document.activeElement]))
       const startingState = await state()
+      expect(await page.$$eval(group+' a',links => {
+        const boxes = links.map(el => el.getBoundingClientRect()).filter(box => box.height > 0 && box.bottom + scrollY <= innerHeight)
+        return new Set(boxes.map(box => box.top)).size
+      })).toBeGreaterThanOrEqual(2)
+      const mounting = await page.$(familyRow+' ::-p-aria([role="button"][name="Mounting"])')
+      expect(await mounting?.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        return [el.closest("#tr-services")?.getAttribute("data-story"),box.bottom + scrollY <= innerHeight,
+          el.contains(document.elementFromPoint(box.x + box.width/2,box.y + box.height/2))]
+      })).toEqual([bindings.get("search"),true,true])
+      await mounting!.click()
+      expect(await pressed()).toEqual([["Mounting",true]])
+      expect(await page.$eval(group,el => el.getAttribute("aria-label"))).toBe("Mounting")
+      await page.keyboard.press("End")
+      expect(await pressed()).toEqual([["Trending",true]])
+      expect(await page.$eval(familyRow,el => {
+        const selected = el.querySelector("button[aria-pressed=true]")!.getBoundingClientRect()
+        return el.scrollLeft > 0 && selected.left >= 0 && selected.right <= innerWidth && document.documentElement.scrollWidth === innerWidth
+      })).toBe(true)
+      expect(await state()).toEqual(startingState)
       await page.setViewport({width:320,height:760})
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
       await page.$eval(familyRow,el => el.scrollIntoView({block:"center"}))
@@ -1615,6 +1636,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval("#home-search-bar",el=>document.activeElement === el)).toBe(true)
       await page.keyboard.press("Escape")
       expect(await state()).toEqual(startingState)
+      await page.setViewport({width:390,height:844})
+      await page.click(familyRow+' ::-p-aria([role="button"][name="Mounting"])')
+      await page.keyboard.press("End")
+      expect(await pressed()).toEqual([["Trending",true]])
+      expect(await state()).toEqual(startingState)
+      const mobileTv = await page.$(group+'[aria-label="Trending"] ::-p-aria([role="link"][name="TV Mounting"])')
+      expect(await mobileTv?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual([bindings.get("search"),"search","search"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),mobileTv!.press("Enter")])
+      expect((await state()).results.map(row => row.title)).toEqual(["TV Mounting"])
+      expect(await page.$eval('::-p-aria([role="button"][name="TV Mounting"])',el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual([bindings.get("selectItem"),"selectItem"])
+      await home()
       await page.setViewport({width:1440,height:900})
       const widget = await page.$(help)
       expect(await widget?.evaluate(el=>{
@@ -1635,7 +1669,6 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$(taskForm + ' > div.TRSearchBar-Root > input#home-search-bar[name=search][form=tr-search]')).toBeTruthy()
       expect(await page.$(taskForm + ' > button.TRButton-Root[form=tr-search] > div > svg')).toBeTruthy()
       expect(await page.$(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b #tr-hero-b-search-slot .MuiFormControl-root > button[data-testid=searchButton] > div.mui-1dysunn > svg")).toBeTruthy()
-      const group = '#tr-services > div[role=region][data-testid="category-button-row"][id^=task-services]:not([hidden])'
       const poster = 'div.mui-z0wxjd > div.mui-1k0avvz:not([hidden]) > div[data-testid=category-copy-and-photo-container]'
       const titles = ["Assembly","Mounting","Moving","Cleaning","Outdoor Help","Home Repairs","Painting","Trending"]
       const sizes = [6,7,8,6,7,10,6,12]
