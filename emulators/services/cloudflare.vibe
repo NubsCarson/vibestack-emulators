@@ -2,24 +2,26 @@ import type { ServerResponse } from "node:http";
 import { asBoolean, asNumber, asRecord, asString, bearerToken, parseCookies, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker } from "../data/markers.vibe";
+import { accountRoute, assetUpload, decoded, envelope, failure, page, serveWorker, subdomainLabel, zoneFor, zoneRoutes, type Problem, type WorkersState } from "./cloudflare-workers.vibe";
 import { decodeJwt, digestId, encodeJwt, isLoopbackHost, nowSeconds, verifyJwt } from "./infra.vibe";
 import { accessKeys, compareUtf8, isIPv4, isIPv6, md5Hex, randomHex, utf8Length, uuid } from "./cloudflare.host.ts";
 
-type Problem = { code: number; message: string };
-type Zone = { id: string; name: string; created_on: string };
+type Account = { id: string; name: string; type: string; settings: { enforce_twofactor: boolean }; created_on: string };
+type Zone = { id: string; name: string; account_id: string; status: string; type: string; created_on: string };
 type DnsRecord = {
   id: string; zone_id: string; zone_name: string; name: string; type: string; content: string; proxied: boolean; proxiable: boolean;
   ttl: number; priority?: number; comment: string | null; tags: string[]; created_on: string; modified_on: string;
 };
 type Hyperdrive = {
-  id: string; name: string; origin: { host: string; port: number; database: string; user: string; scheme: string }; password: string;
+  id: string; account_id: string; name: string; origin: { host: string; port: number; database: string; user: string; scheme: string }; password: string;
   caching: Record<string, unknown>; created_on: string; modified_on: string;
 };
 type R2Bucket = { name: string; jurisdiction: string; location: string; storage_class: "Standard" | "InfrequentAccess"; creation_date: string };
 type R2Object = { body: Buffer; type: string; etag: string; uploaded: string; storage_class: R2Bucket["storage_class"] };
 type WorkerDomain = { id: string; zone_id: string; zone_name: string; hostname: string; service: string; environment: string; cert_id: string };
 
-export interface CloudflareEmulatorState {
+export interface CloudflareEmulatorState extends WorkersState {
+  accounts: Account[];
   zones: Zone[];
   dns: DnsRecord[];
   hyperdrive: Hyperdrive[];
@@ -27,24 +29,33 @@ export interface CloudflareEmulatorState {
   buckets: R2Bucket[];
   objects: Map<R2Bucket, Map<string, R2Object>>;
   bucketLocations: Record<string, string>;
-  accessTokens: { email: string; aud: string; sub: string; jti: string }[];
+  accessTokens: { email: string; aud: string; sub: string; jti: string; team: string }[];
+}
+
+export interface CloudflareEmulatorOptions extends EmulatorOptions {
+  readonly accessTeam?: string;
 }
 
 export const CLOUDFLARE_ACCOUNT_ID = digestId("cloudflare:account");
-const ACCOUNT = { id: CLOUDFLARE_ACCOUNT_ID, name: "Example Account", type: "standard", settings: { enforce_twofactor: false }, created_on: "2026-01-05T00:00:00Z" };
+export const CLOUDFLARE_ACCESS_TEAM = "example";
+export const CLOUDFLARE_WORKERS_SUBDOMAIN = "example";
+const ACCOUNT: Account = { id: CLOUDFLARE_ACCOUNT_ID, name: "Example Account", type: "standard", settings: { enforce_twofactor: false }, created_on: "2026-01-05T00:00:00Z" };
+const accountOf = (id: string, name: string): Account => ({ ...ACCOUNT, settings: { ...ACCOUNT.settings }, id, name });
 const TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"];
+const R2_OBJECT_LIMIT = 1024 * 1024;
 const hostname = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const stamp = () => new Date().toISOString();
 
 function seed(): CloudflareEmulatorState {
   const created = "2026-01-05T00:00:00Z";
-  const zones = ["example.com", "example.org"].map((name) => ({ id: digestId("cloudflare:zone:" + name), name, created_on: created }));
+  const zones = ["example.com", "example.org"].map((name) => zoneOf(name, ACCOUNT.id, "active", created));
   const record = (zone: Zone, name: string, type: string, content: string, extra: Partial<DnsRecord> = {}): DnsRecord => ({
     id: digestId(`cloudflare:dns:${name}:${type}`), zone_id: zone.id, zone_name: zone.name, name, type, content,
     proxied: false, proxiable: ["A", "AAAA", "CNAME"].includes(type), ttl: 1, comment: null, tags: [], created_on: created, modified_on: created, ...extra,
   });
   const [com, org] = zones as [Zone, Zone];
   return {
+    accounts: [accountOf(ACCOUNT.id, ACCOUNT.name)],
     zones,
     dns: [
       record(com, "example.com", "A", "192.0.2.10", { proxied: true }),
@@ -59,36 +70,36 @@ function seed(): CloudflareEmulatorState {
     objects: new Map(),
     bucketLocations: {},
     accessTokens: [],
+    subdomains: { [ACCOUNT.id]: CLOUDFLARE_WORKERS_SUBDOMAIN },
+    accountSettings: {},
+    workerScripts: [],
+    workerAssets: {},
+    uploadSessions: [],
+    workerRoutes: [],
+    emails: [],
   };
 }
 
-const zoneView = (zone: Zone) => ({
-  id: zone.id, name: zone.name, status: "active", paused: false, type: "full", development_mode: 0,
+function zoneOf(name: string, account: string, status: string, created = stamp(), type = "full"): Zone {
+  return { id: digestId("cloudflare:zone:" + name), name, account_id: account, status, type, created_on: created };
+}
+
+const zoneView = (zone: Zone, accounts: Account[]) => ({
+  id: zone.id, name: zone.name, status: zone.status, paused: false, type: zone.type, development_mode: 0,
   name_servers: ["ada.ns.cloudflare.com", "bob.ns.cloudflare.com"], original_name_servers: null, original_registrar: null, original_dnshost: null,
-  created_on: zone.created_on, modified_on: zone.created_on, activated_on: zone.created_on,
+  created_on: zone.created_on, modified_on: zone.created_on, activated_on: zone.status === "active" ? zone.created_on : null,
   meta: { step: 2, custom_certificate_quota: 0, page_rule_quota: 3, phishing_detected: false },
-  owner: { id: null, type: "user", email: null }, account: { id: ACCOUNT.id, name: ACCOUNT.name },
+  owner: { id: null, type: "user", email: null }, account: { id: zone.account_id, name: accounts.find((a) => a.id === zone.account_id)?.name ?? "" },
   permissions: ["#dns_records:edit", "#dns_records:read", "#zone:read"],
   plan: { id: "0feeeeeeeeeeeeeeeeeeeeeeeeeeeeee", name: "Free Website", price: 0, currency: "USD", frequency: "", is_subscribed: false, can_subscribe: false, legacy_id: "free", legacy_discount: false, externally_managed: false },
 });
 const dnsView = (r: DnsRecord) => ({ ...r, locked: false, meta: { auto_added: false, managed_by_apps: false, managed_by_argo_tunnel: false }, settings: {} });
 const hyperdriveView = ({ id, name, origin, caching, created_on, modified_on }: Hyperdrive) =>
   ({ id, name, origin, caching, created_on, modified_on });
-
-function envelope(res: ServerResponse, status: number, result: unknown, info?: Record<string, number | string | boolean | string[]>) {
-  sendJson(res, status, { success: true, errors: [], messages: [], result, ...(info ? { result_info: info } : {}) });
-}
-function failure(res: ServerResponse, status: number, ...errors: Problem[]) {
-  sendJson(res, status, { success: false, errors, messages: [], result: null });
-}
-
-function page<T>(req: ParsedRequest, items: T[], perPageDefault: number, perPageMax: number): { items: T[]; info: Record<string, number> } | Problem {
-  const pageNo = req.query.page === undefined ? 1 : Number(req.query.page);
-  const per = req.query.per_page === undefined ? perPageDefault : Number(req.query.per_page);
-  if (!Number.isInteger(pageNo) || pageNo < 1 || !Number.isInteger(per) || per < 1 || per > perPageMax) return { code: 1001, message: "Invalid pagination parameters" };
-  const slice = items.slice((pageNo - 1) * per, pageNo * per);
-  return { items: slice, info: { page: pageNo, per_page: per, count: slice.length, total_count: items.length, total_pages: Math.max(1, Math.ceil(items.length / per)) } };
-}
+const listed = <T>(req: ParsedRequest, res: ServerResponse, items: T[]) => {
+  const paged = page(req, items, 50, 1000);
+  return "code" in paged ? failure(res, 400, paged) : envelope(res, 200, paged.items, paged.info);
+};
 
 function dnsProblem(zone: Zone, input: Record<string, unknown>, state: CloudflareEmulatorState, current?: DnsRecord): Problem | DnsRecord {
   const type = asString(input.type)?.toUpperCase() ?? current?.type;
@@ -130,10 +141,10 @@ function dnsProblem(zone: Zone, input: Record<string, unknown>, state: Cloudflar
   };
 }
 
-function hyperdriveProblem(input: Record<string, unknown>, state: CloudflareEmulatorState, current?: Hyperdrive): Problem | Hyperdrive {
+function hyperdriveProblem(input: Record<string, unknown>, state: CloudflareEmulatorState, account: string, current?: Hyperdrive): Problem | Hyperdrive {
   const name = asString(input.name) ?? current?.name;
   if (!name || !/^[a-zA-Z0-9_-]{1,64}$/.test(name)) return { code: 2001, message: "name: must be 1-64 letters, digits, '-' or '_'" };
-  if (state.hyperdrive.some((c) => c.name === name && c.id !== current?.id)) return { code: 2017, message: `A Hyperdrive config named ${name} already exists` };
+  if (state.hyperdrive.some((c) => c.account_id === account && c.name === name && c.id !== current?.id)) return { code: 2017, message: `A Hyperdrive config named ${name} already exists` };
   const origin = asRecord(input.origin) ?? (current ? {} : undefined);
   if (!origin) return { code: 2001, message: "origin: field required" };
   const pick = (key: "host" | "database" | "user") => asString(origin[key]) ?? current?.origin[key];
@@ -147,16 +158,16 @@ function hyperdriveProblem(input: Record<string, unknown>, state: CloudflareEmul
   const caching = asRecord(input.caching) ?? current?.caching ?? { disabled: false };
   const now = stamp();
   return {
-    id: current?.id ?? randomHex(16), name, origin: { host: host ?? "", port, database: database ?? "", user: user ?? "", scheme }, password: password ?? "",
+    id: current?.id ?? randomHex(16), account_id: account, name, origin: { host: host ?? "", port, database: database ?? "", user: user ?? "", scheme }, password: password ?? "",
     caching, created_on: current?.created_on ?? now, modified_on: now,
   };
 }
 
-function domainProblem(input: Record<string, unknown>, state: CloudflareEmulatorState): Problem | WorkerDomain {
-  const [zoneId, host, service] = [asString(input.zone_id), asString(input.hostname)?.toLowerCase(), asString(input.service)];
-  if (!host || !service || !zoneId) return { code: 100100, message: "zone_id, hostname and service are required" };
-  const zone = state.zones.find((z) => z.id === zoneId);
-  if (!zone) return { code: 100101, message: `Zone ${zoneId} not found` };
+function domainProblem(input: Record<string, unknown>, state: CloudflareEmulatorState, account: string): Problem | WorkerDomain {
+  const [host, service] = [asString(input.hostname)?.toLowerCase(), asString(input.service)];
+  if (!host || !service) return { code: 100100, message: "hostname and service are required" };
+  const zone = zoneFor(state, account, input, host);
+  if (!zone) return { code: 100101, message: `Zone ${asString(input.zone_id) ?? asString(input.zone_name) ?? "for " + host} not found` };
   if (!hostname.test(host) || (host !== zone.name && !host.endsWith("." + zone.name))) return { code: 100116, message: "Hostname must be within the zone" };
   const environment = asString(input.environment) ?? "production";
   const existing = state.domains.find((d) => d.hostname === host);
@@ -167,6 +178,41 @@ function domainProblem(input: Record<string, unknown>, state: CloudflareEmulator
     return { code: 100117, message: "Hostname already has externally managed DNS records. Set override_existing_dns_record to replace them." };
   }
   return { id: existing?.id ?? randomHex(16), zone_id: zone.id, zone_name: zone.name, hostname: host, service, environment, cert_id: digestId("cert:" + host, 36) };
+}
+
+const domainStatus = (problem: Problem) => problem.code >= 100117 ? 409 : problem.code === 100101 ? 404 : 400;
+
+function attachScriptDomains(req: ParsedRequest, res: ServerResponse, state: CloudflareEmulatorState, account: string, service: string, preview: boolean) {
+  if (req.method !== (preview ? "POST" : "PUT")) return failure(res, 405, { code: 10405, message: "Method not allowed" });
+  if (!state.workerScripts.some((s) => s.account_id === account && s.name === service)) return failure(res, 404, { code: 10007, message: "workers.api.error.script_not_found" });
+  const body = asRecord(req.body) ?? {};
+  const origins = (preview ? req.body : body.origins) as unknown;
+  const items = Array.isArray(origins) ? origins.map(asRecord) : [undefined];
+  if (items.some((item) => !asString(item?.hostname))) return failure(res, 400, { code: 100100, message: "Send origins as an array of { hostname } with an optional zone_id or zone_name" });
+  const owned = (d: WorkerDomain) => d.service === service && state.zones.some((z) => z.id === d.zone_id && z.account_id === account);
+  const hosts = new Set(items.map((item) => asString(item?.hostname)?.toLowerCase()));
+  if (preview) {
+    const change = { added: [] as object[], removed: req.query.replace_state === "true" ? state.domains.filter((d) => owned(d) && !hosts.has(d.hostname)) : [], updated: [] as object[], conflicting: [] as object[] };
+    for (const item of items as Record<string, unknown>[]) {
+      const hostname = String(item.hostname).toLowerCase();
+      const zone = zoneFor(state, account, item, hostname);
+      const existing = state.domains.find((d) => d.hostname === hostname);
+      const record = state.dns.find((r) => r.name === hostname);
+      const entry = { hostname, service, environment: "production", zone_id: zone?.id ?? "", zone_name: zone?.name ?? "" };
+      if (existing) change.updated.push({ ...existing, modified: existing.service !== service });
+      else if (record) change.conflicting.push({ ...entry, external_dns_record_id: record.id });
+      else change.added.push(entry);
+    }
+    return envelope(res, 200, change);
+  }
+  const attached: WorkerDomain[] = [];
+  for (const item of items as Record<string, unknown>[]) {
+    const domain = domainProblem({ ...item, service, override_existing_origin: body.override_existing_origin, override_existing_dns_record: body.override_existing_dns_record }, state, account);
+    if ("code" in domain) return failure(res, domainStatus(domain), domain);
+    attached.push(domain);
+  }
+  state.domains = [...state.domains.filter((d) => !hosts.has(d.hostname) && !(body.override_scope === true && owned(d))), ...attached];
+  return envelope(res, 200, attached);
 }
 
 function r2List(req: ParsedRequest, res: ServerResponse, buckets: R2Bucket[], jurisdiction: string) {
@@ -240,6 +286,7 @@ function r2Objects(req: ParsedRequest, res: ServerResponse, bucket: R2Bucket, ob
     const storage = req.headers["cf-r2-storage-class"] ?? bucket.storage_class;
     if (!validClass(storage)) return invalid("Invalid cf-r2-storage-class header");
     const body = req.rawBytes;
+    if (body.length > R2_OBJECT_LIMIT) return sendJson(res, 413, { ok: false, error: "payload_too_large" });
     const etag = md5Hex(body);
     const uploaded = stamp();
     objects.set(key, { body, type: req.headers["content-type"] ?? "application/octet-stream", etag, uploaded, storage_class: storage });
@@ -315,42 +362,72 @@ function filterBy<T extends object>(items: T[], wanted: Readonly<Record<string, 
   return items.filter((item) => Object.entries(wanted).every(([key, value]) => value === undefined || String((item as Record<string, unknown>)[key]).toLowerCase() === value.toLowerCase()));
 }
 
-export async function createCloudflareEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<CloudflareEmulatorState>> {
+export async function createCloudflareEmulator(options: CloudflareEmulatorOptions = {}): Promise<RunningEmulator<CloudflareEmulatorState>> {
+  const defaultTeam = options.accessTeam ?? CLOUDFLARE_ACCESS_TEAM;
+  const issuer = (team: string) => `https://${team}.cloudflareaccess.com`;
   const keys = accessKeys();
   const { jwk } = keys;
   const kid = digestId("access:" + String(jwk.n), 64);
-  const issue = (origin: string, claims: { email: string; aud: string; sub: string; jti: string; ttl: number; country: string }) => {
+  const issue = (iss: string, claims: { email: string; aud: string; sub: string; jti: string; ttl: number; country: string }) => {
     const iat = nowSeconds();
     return encodeJwt({ alg: "RS256", kid, typ: "JWT" }, {
-      aud: [claims.aud], email: claims.email, exp: iat + claims.ttl, iat, nbf: iat, iss: origin, type: "app",
+      aud: [claims.aud], email: claims.email, exp: iat + claims.ttl, iat, nbf: iat, iss, type: "app",
       identity_nonce: claims.jti.slice(0, 16), sub: claims.sub, country: claims.country,
     }, (input) => keys.sign(input));
   };
   return createFixtureServer<CloudflareEmulatorState>({
-    options,
+    options: { ...options, maxBodyBytes: options.maxBodyBytes ?? 64 * 1024 * 1024 },
     createInitial: seed,
-    serializeState: ({ zones, dns, domains, buckets, hyperdrive, accessTokens }) => ({
-      zones, dns, domains, buckets, hyperdrive: hyperdrive.map(hyperdriveView), accessTokens: accessTokens.map(({ email, aud }) => ({ email, aud })),
+    serializeState: ({ accounts, zones, dns, domains, buckets, hyperdrive, accessTokens, subdomains, accountSettings, workerScripts, workerAssets, uploadSessions, workerRoutes, emails }) => ({
+      accounts, zones, dns, domains, buckets, hyperdrive: hyperdrive.map(hyperdriveView), accessTokens: accessTokens.map(({ email, aud, team }) => ({ email, aud, team })),
+      subdomains, accountSettings, workerRoutes, emails,
+      workerAssets: Object.fromEntries(Object.entries(workerAssets).map(([key, { type, size }]) => [key, { type, size }])),
+      uploadSessions: uploadSessions.map(({ account_id, script, pending, redeemed }) => ({ account_id, script, pending, redeemed })),
+      workerScripts: workerScripts.map((script) => ({ ...script, versions: script.versions.map((v) => ({ ...v, modules: v.modules.map(({ name, type }) => ({ name, type })), bindings: v.bindings.map(({ name, type }) => ({ name, type })) })) })),
     }),
     onControl: (req, res, ctx) => {
-      if (req.method !== "POST" || req.pathname !== "/__control/access/token") return false;
+      if (req.method !== "POST") return false;
       const body = asRecord(req.body) ?? {};
-      const [email, aud] = [asString(body.email), asString(body.aud)];
-      const ttl = asNumber(body.ttl) ?? 86400;
-      if (!email || !/^[^@\s]+@[^@\s]+$/.test(email) || !aud || !Number.isInteger(ttl) || ttl < 1) {
-        sendJson(res, 400, { ok: false, error: "Send email, aud and an optional positive integer ttl" });
+      const state = ctx.getState();
+      if (req.pathname === "/__control/accounts") {
+        const id = asString(body.id)?.toLowerCase();
+        const zones = body.zones === undefined ? [] : Array.isArray(body.zones) ? body.zones.map((z) => asString(z)?.toLowerCase().replace(/\.$/, "")) : [undefined];
+        const subdomain = asString(body.workers_subdomain)?.toLowerCase() ?? state.subdomains[id ?? ""] ?? "account-" + (id ?? "").slice(0, 8);
+        const taken = (name: string) => state.zones.some((z) => z.name === name && z.account_id !== id);
+        if (!id || !/^[0-9a-f]{32}$/.test(id) || !zones.every((z): z is string => z !== undefined && hostname.test(z) && z.includes(".") && !taken(z)) ||
+          !subdomainLabel.test(subdomain) || Object.entries(state.subdomains).some(([owner, sub]) => sub === subdomain && owner !== id)) {
+          sendJson(res, 400, { ok: false, error: "Send a 32 hex character id, optional name, zones (domain names no other account holds) and workers_subdomain (a free DNS label)" });
+          return true;
+        }
+        const found = state.accounts.find((a) => a.id === id);
+        const account = { ...(found ?? accountOf(id, "")), name: asString(body.name) ?? (found?.name || "Account " + id.slice(0, 8)) };
+        state.accounts = [...state.accounts.filter((a) => a.id !== id), account];
+        for (const name of zones) if (!state.zones.some((z) => z.name === name)) state.zones.push(zoneOf(name, id, "active"));
+        state.subdomains[id] = subdomain;
+        sendJson(res, 200, { ok: true, account, workers_subdomain: subdomain, zones: state.zones.filter((z) => z.account_id === id).map((z) => ({ id: z.id, name: z.name, status: z.status })) });
         return true;
       }
-      const grant = { email, aud, sub: uuid(), jti: randomHex(16) };
-      ctx.getState().accessTokens.push(grant);
-      const token = issue("http://" + (req.headers.host ?? "127.0.0.1"), { ...grant, ttl, country: asString(body.country) ?? "US" });
-      sendJson(res, 200, { ok: true, token, header: "Cf-Access-Jwt-Assertion", cookie: "CF_Authorization" });
+      if (req.pathname !== "/__control/access/token") return false;
+      const [email, aud] = [asString(body.email), asString(body.aud)];
+      const ttl = asNumber(body.ttl) ?? 86400;
+      const team = asString(body.team)?.toLowerCase().replace(/\.cloudflareaccess\.com$/, "") ?? defaultTeam;
+      if (!email || !/^[^@\s]+@[^@\s]+$/.test(email) || !aud || !Number.isInteger(ttl) || ttl < 1 || !subdomainLabel.test(team)) {
+        sendJson(res, 400, { ok: false, error: "Send email, aud, an optional positive integer ttl and an optional team (a DNS label)" });
+        return true;
+      }
+      const grant = { email, aud, sub: uuid(), jti: randomHex(16), team };
+      state.accessTokens.push(grant);
+      const token = issue(issuer(team), { ...grant, ttl, country: asString(body.country) ?? "US" });
+      sendJson(res, 200, {
+        ok: true, token, header: "Cf-Access-Jwt-Assertion", cookie: "CF_Authorization", team_domain: `${team}.cloudflareaccess.com`, issuer: issuer(team),
+        certs_url: "http://" + (req.headers.host ?? "127.0.0.1") + "/cdn-cgi/access/certs",
+      });
       return true;
     },
-    onRequest: (req, res, ctx) => {
-      if (!isLoopbackHost(req, res)) return failure(res, 403, { code: 10000, message: "Local requests only" });
+    onRequest: async (req, res, ctx) => {
       const state = ctx.getState();
-      const origin = "http://" + (req.headers.host ?? "");
+      if (serveWorker(req, res, state, (req.headers.host ?? "").toLowerCase().replace(/:\d+$/, ""))) return;
+      if (!isLoopbackHost(req, res)) return failure(res, 403, { code: 10000, message: "Local requests only" });
       if (req.method === "GET" && req.pathname === "/cdn-cgi/access/certs") {
         return sendJson(res, 200, { keys: [{ kid, kty: "RSA", alg: "RS256", use: "sig", e: jwk.e, n: jwk.n }] });
       }
@@ -358,16 +435,18 @@ export async function createCloudflareEmulator(options: EmulatorOptions = {}): P
         const jwt = decodeJwt(parseCookies(req.headers.cookie).CF_Authorization ?? req.headers["cf-access-jwt-assertion"]);
         const exp = asNumber(jwt?.claims.exp) ?? 0;
         const grant = state.accessTokens.find((g) => g.sub === jwt?.claims.sub);
-        if (!jwt || jwt.header.kid !== kid || !verifyJwt(jwt, keys.publicKey) || exp < nowSeconds() || jwt.claims.iss !== origin || !grant) {
+        if (!jwt || jwt.header.kid !== kid || !verifyJwt(jwt, keys.publicKey) || exp < nowSeconds() || jwt.claims.iss !== issuer(grant?.team ?? defaultTeam) || !grant) {
           return sendJson(res, 401, { err: "unauthorized" });
         }
         return sendJson(res, 200, {
-          id: grant.jti, name: grant.email.split("@")[0], email: grant.email, user_uuid: grant.sub, account_id: ACCOUNT.id, iat: jwt.claims.iat,
+          id: grant.jti, name: grant.email.split("@")[0], email: grant.email, user_uuid: grant.sub, account_id: ACCOUNT.id, iat: jwt.claims.iat, iss: jwt.claims.iss,
           ip: "127.0.0.1", auth_status: "NONE", common_name: "", service_token_status: false, is_warp: false, is_gateway: false,
           idp: { id: digestId("access:idp"), type: "onetimepin" }, geo: { country: jwt.claims.country }, groups: [], devicePosture: {}, version: 2,
         });
       }
       if (!req.pathname.startsWith("/client/v4/")) return failure(res, 404, { code: 7000, message: "No route for that URI" });
+      const assetsUpload = /^\/client\/v4\/accounts\/([^/]+)\/workers\/assets\/upload$/.exec(req.pathname);
+      if (assetsUpload) return assetUpload(req, res, state, assetsUpload[1] ?? "");
       const auth = req.headers.authorization;
       if (!auth && !req.headers["x-auth-key"]) return failure(res, 400, { code: 9106, message: "Missing X-Auth-Key, X-Auth-Email or Authorization headers" });
       if (auth && !bearerToken(req.headers)) {
@@ -394,25 +473,50 @@ export async function createCloudflareEmulator(options: EmulatorOptions = {}): P
       if (req.method === "GET" && path === "/user/tokens/verify") {
         return sendJson(res, 200, { success: true, errors: [], messages: [{ code: 10000, message: "This API Token is valid and active", type: null }], result: { id: digestId("cloudflare:token"), status: "active" } });
       }
-      if (req.method === "GET" && path === "/accounts") return envelope(res, 200, [ACCOUNT], { page: 1, per_page: 20, count: 1, total_count: 1, total_pages: 1 });
+      if (req.method === "GET" && path === "/accounts") return listed(req, res, state.accounts);
       const account = route(/^\/accounts\/([^/]+)(\/.*)?$/);
-      if (account && account[1] !== ACCOUNT.id) return failure(res, 403, { code: 9109, message: "Unauthorized to access requested resource" });
-      if (account && req.method === "GET" && !account[2]) return envelope(res, 200, ACCOUNT);
+      const owner = account && state.accounts.find((a) => a.id === account[1]);
+      if (account && !owner) return failure(res, 403, { code: 9109, message: "Unauthorized to access requested resource" });
+      if (owner && req.method === "GET" && !account?.[2]) return envelope(res, 200, owner);
+      const scriptDomains = owner && /^\/workers\/scripts\/([^/]+)\/domains\/(records|changeset)$/.exec(account?.[2] ?? "");
+      if (owner && scriptDomains) return attachScriptDomains(req, res, state, owner.id, decoded(scriptDomains[1] ?? "") ?? "", scriptDomains[2] === "changeset");
+      if (owner && await accountRoute(req, res, state, owner.id, account?.[2] ?? "")) return;
       if (req.method === "GET" && path === "/zones") {
         const zones = state.zones.filter((z) => (!req.query.name || z.name === req.query.name.toLowerCase()) &&
-          (!req.query.status || req.query.status === "active") && (!req.query["account.id"] || req.query["account.id"] === ACCOUNT.id));
+          (!req.query.status || req.query.status === z.status) && (!req.query["account.id"] || req.query["account.id"] === z.account_id) &&
+          state.accounts.some((a) => a.id === z.account_id));
         const paged = page(req, zones, 20, 50);
-        return "code" in paged ? failure(res, 400, paged) : envelope(res, 200, paged.items.map(zoneView), paged.info);
+        return "code" in paged ? failure(res, 400, paged) : envelope(res, 200, paged.items.map((z) => zoneView(z, state.accounts)), paged.info);
       }
-      const zoneMatch = route(/^\/zones\/([^/]+)(\/dns_records(?:\/([^/]+))?)?$/);
+      if (req.method === "POST" && path === "/zones") {
+        const name = asString(body.name)?.toLowerCase().replace(/\.$/, "");
+        const accountId = asString(asRecord(body.account)?.id);
+        const type = asString(body.type) ?? "full";
+        if (!accountId || !state.accounts.some((a) => a.id === accountId)) return failure(res, 403, { code: 9109, message: "Unauthorized to access requested resource" });
+        if (!name || !hostname.test(name) || !name.includes(".")) return failure(res, 400, { code: 1097, message: "Please ensure you are providing the root domain and not any subdomains (e.g., example.com, not subdomain.example.com)" });
+        if (!["full", "partial", "secondary"].includes(type)) return failure(res, 400, { code: 1000, message: "type must be full, partial or secondary" });
+        if (state.zones.some((z) => z.name === name)) return failure(res, 400, { code: 1061, message: `${name} already exists` });
+        const zone = zoneOf(name, accountId, "pending", stamp(), type);
+        state.zones.push(zone);
+        return envelope(res, 200, zoneView(zone, state.accounts));
+      }
+      const zoneMatch = route(/^\/zones\/([^/]+)(\/dns_records(?:\/([^/]+))?|\/workers\/routes(?:\/([^/]+))?)?$/);
       if (zoneMatch) {
-        const zone = state.zones.find((z) => z.id === zoneMatch[1]);
+        const zone = state.zones.find((z) => z.id === zoneMatch[1] && state.accounts.some((a) => a.id === z.account_id));
         if (!zone) {
           return /^[0-9a-f]{32}$/.test(zoneMatch[1] ?? "")
             ? failure(res, 404, { code: 1001, message: "Invalid zone identifier" })
             : failure(res, 400, { code: 7003, message: `Could not route to ${req.pathname}, perhaps your object identifier is invalid?` }, { code: 7000, message: "No route for that URI" });
         }
-        if (!zoneMatch[2]) return req.method === "GET" ? envelope(res, 200, zoneView(zone)) : failure(res, 405, { code: 10405, message: "Method not allowed" });
+        if (!zoneMatch[2] && req.method === "DELETE") {
+          state.zones = state.zones.filter((z) => z !== zone);
+          state.dns = state.dns.filter((r) => r.zone_id !== zone.id);
+          state.domains = state.domains.filter((d) => d.zone_id !== zone.id);
+          state.workerRoutes = state.workerRoutes.filter((r) => r.zone_id !== zone.id);
+          return envelope(res, 200, { id: zone.id });
+        }
+        if (!zoneMatch[2]) return req.method === "GET" ? envelope(res, 200, zoneView(zone, state.accounts)) : failure(res, 405, { code: 10405, message: "Method not allowed" });
+        if (zoneMatch[2].startsWith("/workers/routes")) return zoneRoutes(req, res, state, zone, zoneMatch[4]);
         const recordId = zoneMatch[3];
         if (!recordId) {
           if (req.method === "GET") {
@@ -452,14 +556,14 @@ export async function createCloudflareEmulator(options: EmulatorOptions = {}): P
       const hyper = account && /^\/hyperdrive\/configs(?:\/([^/]+))?$/.exec(account[2] ?? "");
       if (hyper) {
         const id = hyper[1];
-        if (!id && req.method === "GET") return envelope(res, 200, state.hyperdrive.map(hyperdriveView));
+        if (!id && req.method === "GET") return listed(req, res, state.hyperdrive.filter((c) => c.account_id === owner?.id).map(hyperdriveView));
         if (!id && req.method === "POST") {
-          const created = hyperdriveProblem(body, state);
+          const created = hyperdriveProblem(body, state, owner?.id ?? "");
           if ("code" in created) return failure(res, created.code === 2017 ? 409 : 400, created);
           state.hyperdrive.push(created);
           return envelope(res, 200, hyperdriveView(created));
         }
-        const index = state.hyperdrive.findIndex((c) => c.id === id);
+        const index = state.hyperdrive.findIndex((c) => c.id === id && c.account_id === owner?.id);
         const current = state.hyperdrive[index];
         if (!id || !current) return failure(res, 404, { code: 2005, message: "Hyperdrive config not found" });
         if (req.method === "GET") return envelope(res, 200, hyperdriveView(current));
@@ -469,7 +573,7 @@ export async function createCloudflareEmulator(options: EmulatorOptions = {}): P
         }
         if (req.method !== "PUT" && req.method !== "PATCH") return failure(res, 405, { code: 10405, message: "Method not allowed" });
         if (req.method === "PUT" && (!body.name || !asRecord(body.origin)?.password)) return failure(res, 400, { code: 2001, message: "name and origin with password are required" });
-        const updated = hyperdriveProblem(body, state, current);
+        const updated = hyperdriveProblem(body, state, current.account_id, current);
         if ("code" in updated) return failure(res, updated.code === 2017 ? 409 : 400, updated);
         state.hyperdrive[index] = updated;
         return envelope(res, 200, hyperdriveView(updated));
@@ -478,11 +582,11 @@ export async function createCloudflareEmulator(options: EmulatorOptions = {}): P
       if (domains) {
         const id = domains[1];
         if (!id && req.method === "GET") {
-          return envelope(res, 200, filterBy(state.domains, Object.fromEntries(["zone_name", "service", "zone_id", "hostname", "environment"].map((k) => [k, req.query[k]]))));
+          return listed(req, res, filterBy(state.domains.filter((d) => state.zones.some((z) => z.id === d.zone_id && z.account_id === owner?.id)), Object.fromEntries(["zone_name", "service", "zone_id", "hostname", "environment"].map((k) => [k, req.query[k]]))));
         }
         if (!id && req.method === "PUT") {
-          const attached = domainProblem(body, state);
-          if ("code" in attached) return failure(res, attached.code >= 100117 ? 409 : attached.code === 100101 ? 404 : 400, attached);
+          const attached = domainProblem(body, state, owner?.id ?? "");
+          if ("code" in attached) return failure(res, domainStatus(attached), attached);
           state.domains = [...state.domains.filter((d) => d.hostname !== attached.hostname), attached];
           return envelope(res, 200, attached);
         }

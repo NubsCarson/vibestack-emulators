@@ -1,0 +1,243 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, parse } from "./journeys.vibe"
+import { blob, digest, formData, toBytes, toText } from "./journeys.host.ts"
+import { call, webVerified } from "./w4-cloudflare-platform-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { CLOUDFLARE_ACCOUNT_ID } from "../emulators/services/cloudflare.vibe"
+
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+const jpeg = toText(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]), "base64")
+const questions = {
+  attractive: { type: "noul", instructions: "Is this a clear, friendly profile photo?" },
+  lighting: { type: "choice", instructions: "Lighting", criteria: { bright: "Bright daylight", dim: "Dim indoor light" } },
+  quality: { type: "score", instructions: "Photo quality", criteria: ["poor", "fair", "great"] },
+}
+const request = (url: string, init: Parameters<typeof call>[1] = {}) => tryPromise(() => call(url, init))
+
+effect function withProvider<E>(id: string, exercise: (origin: string) => void!E!Scope) {
+  const provider = try tryPromise(() => startProvider(id))
+  try ensuring(scoped(effect { try exercise(provider.origin) }), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+it.live("Workers AI Clef answers a string state, the bare clef model and data-URL images on any account", () => withProvider("cloudflare-ai", effect (origin) => {
+  const run = (account: string, model: string, body: object) => request(`${origin}/client/v4/accounts/${account}/ai/run/@cf/cloudflare/${model}`, { body, headers: { authorization: "Bearer any-token" } })
+  const state = "Profile photo for Riley Example, taken outdoors in bright daylight at a park."
+  const rated = try run("0123456789abcdef0123456789abcdef", "clef", { model: "clef", state, questions, images: ["data:image/png;base64," + png] })
+  try Effect.try(() => {
+    expect(rated.status).toBe(200)
+    expect(rated.json).toMatchObject({ success: true, errors: [], result: { model: "clef", usage: { input_tokens: expect.any(Number), output_tokens: 0 },
+      answers: { attractive: { type: "noul", noul: expect.any(Number) }, lighting: { type: "choice", choice: "bright" }, quality: { type: "score", legend: { "0": "poor", "1": "fair", "2": "great" } } } } })
+    expect(Object.keys(rated.json.result.answers)).toEqual(Object.keys(questions))
+  })
+  try assert(try run("acct-9", "clef", { model: "clef", state, questions, images: ["data:image/png;base64," + png] }), (actual) => expect(actual.json).toEqual(rated.json))
+  const flash = try run("acct-9", "clef-flash", { model: "clef-flash", state: { text: state }, questions, images: [{ content_type: "image/jpeg", base64: jpeg }] })
+  try Effect.try(() => expect([flash.status, flash.json.result.model]).toEqual([200, "clef-flash"]))
+  for (const body of [
+    { model: "clef", state, questions, images: ["data:image/png;base64," + jpeg] },
+    { model: "clef", state, questions, images: ["https://example.com/photo.png"] },
+    { model: "clef", state, questions, images: [] },
+    { model: "clef", state: "   ", questions },
+    { model: "clef", state },
+    { model: "clef", state, questions: { only: { type: "choice", criteria: { one: "One" } } } },
+  ]) try assert(try run("acct-9", "clef", body), (actual) => expect(actual).toMatchObject({ status: 400, json: { success: false, errors: [{ code: 5006 }] } }))
+  try assert(try run("acct-9", "clef-flash-or-anything/else", { state, questions }), (actual) => expect(actual.json.result).not.toHaveProperty("answers"))
+  const deploy = try request(`${origin}/client/v4/accounts/acct-9/workers/scripts/site/routes`, { method: "PUT", body: [{ pattern: "app.example.com/*" }], headers: { authorization: "Bearer any-token" } })
+  try Effect.try(() => expect(deploy).toMatchObject({ status: 404, json: { success: false, errors: [{ code: 7000, message: expect.stringContaining("CLOUDFLARE_BASE_URL") }] } }))
+}), 60000)
+
+it.live("the decision server's Clef path accepts the same Clef requests for any account and the Cloudflare marker", () => withProvider("jev", effect (origin) => {
+  const run = (path: string, body: object, marker = "sim-cloudflare-api-token") => request(origin + path, { body, headers: { authorization: "Bearer " + marker } })
+  const path = "/client/v4/accounts/fedcba9876543210fedcba9876543210/ai/run/@cf/cloudflare/clef"
+  const state = "Reviewer note: the venue photo is bright and well framed."
+  try assert(try run(path, { model: "clef", state, questions, images: ["data:image/png;base64," + png] }), (actual) =>
+    expect(actual).toMatchObject({ status: 200, json: { success: true, errors: [], messages: [], result: { model: "clef", answers: { lighting: { type: "choice", choice: "bright" } } } } }))
+  try assert(try run(path.replace("/clef", "/clef-flash"), { model: "@cf/cloudflare/clef-flash", state, questions }), (actual) => expect(actual.json.result.answers.quality.type).toBe("score"))
+  try assert(try run(path, { model: "clef", state, questions }, "cf-tok"), (actual) => expect(actual.status).toBe(200))
+  try assert(try run(path, { model: "clef", state, questions }, "jev-key"), (actual) => expect(actual.status).toBe(401))
+  try assert(try run(path, { model: "clef-flash", state, questions }), (actual) => expect(actual.status).toBe(400))
+  try assert(try run(path, { model: "clef", state, questions, images: ["data:image/png;base64,bm90IGFuIGltYWdl"] }), (actual) => expect(actual.status).toBe(400))
+  try assert(try run(path, { model: "clef", state }), (actual) => expect(actual.status).toBe(400))
+  try assert(try run("/client/v4/accounts/x/ai/run/@cf/meta/llama", { model: "clef", state, questions }), (actual) => expect(actual.status).toBe(404))
+}), 60000)
+
+it.live("Cloudflare Access tokens carry the team issuer and verify like real Access JWTs", () => withProvider("cloudflare", effect (origin) => {
+  const issued = try request(origin + "/__control/access/token", { body: { email: "riley@example.com", aud: "aud-staff", team: "acme-staff" } })
+  try Effect.try(() => expect(issued.json).toMatchObject({ ok: true, team_domain: "acme-staff.cloudflareaccess.com", issuer: "https://acme-staff.cloudflareaccess.com", certs_url: origin + "/cdn-cgi/access/certs" }))
+  const { keys } = (try request(issued.json.certs_url)).json
+  const [header, claims, signature] = String(issued.json.token).split(".")
+  try assert(try tryPromise(() => webVerified(keys[0], toBytes(signature ?? "", "base64url"), toBytes(header + "." + claims))), (actual) => expect(actual).toBe(true))
+  const payload = try parse(toText(toBytes(claims ?? "", "base64url")))
+  try Effect.try(() => expect(payload).toMatchObject({ iss: "https://acme-staff.cloudflareaccess.com", aud: ["aud-staff"], email: "riley@example.com" }))
+  const identity = try request(origin + "/cdn-cgi/access/get-identity", { headers: { "cf-access-jwt-assertion": issued.json.token } })
+  try Effect.try(() => expect([identity.status, identity.json.email, identity.json.iss]).toEqual([200, "riley@example.com", "https://acme-staff.cloudflareaccess.com"]))
+  try assert(try request(origin + "/__control/access/token", { body: { email: "riley@example.com", aud: "aud-staff" } }), (actual) => expect(actual.json.issuer).toBe("https://example.cloudflareaccess.com"))
+  const forged = [header, toText(toBytes(JSON.stringify({ ...payload, iss: origin })), "base64url"), signature].join(".")
+  try assert(try request(origin + "/cdn-cgi/access/get-identity", { headers: { cookie: "CF_Authorization=" + forged } }), (actual) => expect(actual.status).toBe(401))
+  try assert(try request(origin + "/__control/access/token", { body: { email: "riley@example.com", aud: "aud-staff", team: "not a team" } }), (actual) => expect(actual.status).toBe(400))
+}), 60000)
+
+it.live("accounts declared by control own their zones, and zones can be created and deleted through the API", () => withProvider("cloudflare", effect (origin) => {
+  const cf = (method: string, path: string, body?: object) => request(origin + "/client/v4" + path, { method, body, headers: { authorization: "Bearer sim-cloudflare-api-token" } })
+  const other = "abcdefabcdefabcdefabcdefabcdef01"
+  try assert(try cf("GET", `/accounts/${other}`), (actual) => expect(actual.json.errors[0].code).toBe(9109))
+  try assert(try request(origin + "/__control/accounts", { body: { id: other, name: "Fictional Studio", zones: ["studio.example.net"] } }), (actual) =>
+    expect(actual.json).toMatchObject({ ok: true, account: { id: other, name: "Fictional Studio" }, workers_subdomain: "account-abcdefab", zones: [{ name: "studio.example.net", status: "active" }] }))
+  try assert(try request(origin + "/__control/accounts", { body: { id: "short" } }), (actual) => expect(actual.status).toBe(400))
+  try assert(try request(origin + "/__control/accounts", { body: { id: "0".repeat(32), zones: ["example.com"] } }), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("GET", "/accounts"), (actual) => expect(actual.json.result.map((a: { id: string }) => a.id)).toEqual([CLOUDFLARE_ACCOUNT_ID, other]))
+  try assert(try cf("GET", `/zones?name=studio.example.net&account.id=${other}&match=all&per_page=50&page=1`), (actual) =>
+    expect(actual.json).toMatchObject({ result: [{ name: "studio.example.net", account: { id: other, name: "Fictional Studio" } }], result_info: { total_pages: 1 } }))
+  try assert(try cf("GET", `/zones?name=studio.example.net&account.id=${CLOUDFLARE_ACCOUNT_ID}`), (actual) => expect(actual.json.result).toEqual([]))
+  const created = try cf("POST", "/zones", { name: "launch.example.net", account: { id: other }, type: "full" })
+  try Effect.try(() => expect(created.json.result).toMatchObject({ name: "launch.example.net", status: "pending", account: { id: other }, id: expect.stringMatching(/^[0-9a-f]{32}$/) }))
+  try assert(try cf("POST", "/zones", { name: "launch.example.net", account: { id: other } }), (actual) => expect(actual.json.errors[0].code).toBe(1061))
+  try assert(try cf("POST", "/zones", { name: "launch.example.net", account: { id: "1".repeat(32) } }), (actual) => expect(actual.status).toBe(403))
+  try assert(try cf("POST", "/zones", { name: "nodot", account: { id: other } }), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("GET", "/zones?status=pending"), (actual) => expect(actual.json.result.map((z: { name: string }) => z.name)).toEqual(["launch.example.net"]))
+  try assert(try cf("GET", `/accounts/${other}/hyperdrive/configs?per_page=50&page=1`), (actual) => expect(actual.json).toMatchObject({ result: [], result_info: { page: 1, per_page: 50, total_count: 0 } }))
+  try assert(try cf("GET", `/accounts/${other}/workers/domains?per_page=50&page=1`), (actual) => expect(actual.json.result_info.total_count).toBe(0))
+  try assert(try cf("DELETE", "/zones/" + created.json.result.id), (actual) => expect(actual.json.result).toEqual({ id: created.json.result.id }))
+  try assert(try cf("GET", "/zones/" + created.json.result.id), (actual) => expect(actual.status).toBe(404))
+}), 60000)
+
+it.live("renaming an account in one namespace leaves other namespaces and a reset with the seeded account", () => withProvider("cloudflare", effect (origin) => {
+  const as = (ns: string) => ({ "x-vibestack-namespace": ns })
+  const read = effect (ns: string) => (try request(`${origin}/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}`, { headers: { ...as(ns), authorization: "Bearer sim-cloudflare-api-token" } })).json.result.name
+  try assert(try request(origin + "/__control/accounts", { headers: as("first"), body: { id: CLOUDFLARE_ACCOUNT_ID, name: "Renamed Studio" } }), (actual) =>
+    expect(actual.json.account).toMatchObject({ id: CLOUDFLARE_ACCOUNT_ID, name: "Renamed Studio", settings: { enforce_twofactor: false } }))
+  try assert(try read("first"), (actual) => expect(actual).toBe("Renamed Studio"))
+  try assert(try read("second"), (actual) => expect(actual).toBe("Example Account"))
+  try request(origin + "/__control/reset", { headers: as("first"), body: {} })
+  try assert(try read("first"), (actual) => expect(actual).toBe("Example Account"))
+  try assert(try read("third"), (actual) => expect(actual).toBe("Example Account"))
+}), 60000)
+
+it.live("a Worker with static assets deploys the way Wrangler and Alchemy upload it and is served at its workers.dev-style URL", () => withProvider("cloudflare", effect (origin) => {
+  const port = origin.split(":").pop() ?? ""
+  const base = `${origin}/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}`
+  const auth = { authorization: "Bearer sim-cloudflare-api-token" }
+  const cf = (method: string, path: string, body?: unknown, headers: Record<string, string> = auth) => request(base + path, { method, body, headers })
+  const files: Record<string, string> = { "/index.html": '<!doctype html><div id="root"></div>', "/assets/app.js": "console.log('app')", "/about/index.html": "<h1>About</h1>" }
+  const hash = (path: string) => digest("sha256", files[path] ?? "").slice(0, 32)
+  const manifest = Object.fromEntries(Object.keys(files).map(path => [path, { hash: hash(path), size: toBytes(files[path] ?? "").length }]))
+
+  try assert(try cf("GET", "/workers/services/site"), (actual) => expect(actual.json.errors[0].code).toBe(10090))
+  try assert(try cf("GET", "/workers/subdomain"), (actual) => expect(actual.json.result).toEqual({ subdomain: "example" }))
+  try assert(try cf("POST", "/workers/scripts/site/assets-upload-session", { manifest: { "/x": { hash: "short", size: 1 } } }), (actual) => expect(actual.status).toBe(400))
+  const session = try cf("POST", "/workers/scripts/site/assets-upload-session", { manifest })
+  try Effect.try(() => expect(session.json.result.buckets.flat().sort()).toEqual(Object.values(manifest).map(m => m.hash).sort()))
+  const bucket = (paths: string[], sizes: Record<string, string> = {}) => formData(paths.map((path): [string, Blob, string] =>
+    [hash(path), blob([toText(toBytes(sizes[path] ?? files[path] ?? ""), "base64")], { type: path.endsWith(".js") ? "text/javascript" : "text/html" }), hash(path)]))
+  const upload = "/workers/assets/upload?base64=true"
+  const uploader = { authorization: "Bearer " + session.json.result.jwt }
+  try assert(try cf("POST", upload, bucket(["/index.html"])), (actual) => expect(actual.status).toBe(401))
+  try assert(try cf("POST", upload, bucket(["/index.html"], { "/index.html": "short" }), uploader), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("POST", upload, bucket(["/index.html"]), uploader), (actual) => expect(actual.status).toBe(202))
+  const done = try cf("POST", upload, bucket(["/assets/app.js", "/about/index.html"]), uploader)
+  try Effect.try(() => expect([done.status, done.json.result.jwt]).toEqual([201, expect.any(String)]))
+
+  const worker = (metadata: object) => formData([
+    ["metadata", blob([JSON.stringify(metadata)], { type: "application/json" })],
+    ["index.js", blob(["export default { async fetch(request, env) { return env.ASSETS.fetch(request) } }"], { type: "application/javascript+module" }), "index.js"],
+  ])
+  const metadata = {
+    main_module: "index.js", compatibility_date: "2026-01-01", compatibility_flags: ["nodejs_compat"],
+    bindings: [{ name: "ASSETS", type: "assets" }, { name: "GREETING", type: "plain_text", text: "hello" }, { name: "API_KEY", type: "secret_text", text: "fictional-secret-value" }],
+    assets: { jwt: done.json.result.jwt, config: { not_found_handling: "single-page-application" } }, observability: { enabled: true },
+  }
+  try assert(try cf("PUT", "/workers/scripts/site", worker({ ...metadata, main_module: "missing.js" })), (actual) => expect(actual.json.errors[0].code).toBe(10021))
+  try assert(try cf("PUT", "/workers/scripts/site?include_subdomain_availability=true&excludeScript=true", worker(metadata)), (actual) =>
+    expect(actual.json.result).toMatchObject({ id: "site", has_assets: true, has_modules: true, handlers: ["fetch"], compatibility_date: "2026-01-01", startup_time_ms: 0, deployment_id: expect.any(String) }))
+  try assert(try cf("PUT", "/workers/scripts/site", worker(metadata)), (actual) => expect(actual.json.errors[0].message).toMatch(/already used/))
+  const settings = try cf("GET", "/workers/scripts/site/settings")
+  try Effect.try(() => {
+    expect(settings.text).not.toContain("fictional-secret-value")
+    expect(settings.json.result).toMatchObject({ bindings: [{ name: "ASSETS" }, { name: "GREETING", text: "hello" }, { name: "API_KEY", type: "secret_text" }], observability: { enabled: true } })
+  })
+  try assert(try request(origin + "/__control/state"), (actual) => expect(actual.text).not.toContain("fictional-secret-value"))
+
+  const site = `http://site.example.workers.localhost:${port}`
+  try assert(try request(site + "/"), (actual) => expect(actual.status).toBe(404))
+  try assert(try cf("POST", "/workers/scripts/site/subdomain", { enabled: "yes" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("POST", "/workers/scripts/site/subdomain", { enabled: true, previews_enabled: true }), (actual) => expect(actual.json.result).toEqual({ enabled: true, previews_enabled: true }))
+  try assert(try request(site + "/"), (actual) => expect([actual.status, actual.headers.get("content-type"), actual.text]).toEqual([200, "text/html", files["/index.html"]]))
+  try assert(try request(site + "/assets/app.js"), (actual) => expect(actual.headers.get("content-type")).toBe("text/javascript"))
+  try assert(try request(site + "/about"), (actual) => expect(actual.headers.get("location")).toBe("/about/"))
+  try assert(try request(site + "/about/"), (actual) => expect(actual.text).toBe(files["/about/index.html"]))
+  try assert(try request(site + "/settings/profile"), (actual) => expect(actual.text).toContain('id="root"'))
+  try assert(try request(site + "/", { method: "POST", body: {} }), (actual) => expect(actual.status).toBe(405))
+  try assert(try request(`http://other.example.workers.localhost:${port}/`), (actual) => expect(actual.status).toBe(404))
+
+  const again = try cf("POST", "/workers/scripts/site/assets-upload-session", { manifest })
+  try Effect.try(() => expect(again.json.result.buckets).toEqual([]))
+  const version = try cf("POST", "/workers/scripts/site/versions", worker({ ...metadata, bindings: [{ name: "ASSETS", type: "assets" }], assets: { jwt: again.json.result.jwt } }))
+  try Effect.try(() => expect(version.json.result.resources.bindings.map((b: { name: string }) => b.name)).toEqual(["ASSETS", "API_KEY"]))
+  try assert(try request(`http://${String(version.json.result.id).slice(0, 8)}-site.example.workers.localhost:${port}/`), (actual) => expect(actual.status).toBe(200))
+  try assert(try cf("GET", "/workers/scripts/site/versions"), (actual) => expect(actual.json.result.items.map((v: { number: number }) => v.number)).toEqual([2, 1]))
+  try assert(try cf("POST", "/workers/scripts/site/deployments", { strategy: "percentage", versions: [{ version_id: version.json.result.id, percentage: 60 }] }), (actual) => expect(actual.status).toBe(400))
+  const deployment = try cf("POST", "/workers/scripts/site/deployments", { strategy: "percentage", versions: [{ version_id: version.json.result.id, percentage: 100 }] })
+  try assert(try cf("GET", "/workers/scripts/site/deployments"), (actual) => expect(actual.json.result.deployments[0].id).toBe(deployment.json.result.id))
+  try assert(try cf("GET", "/workers/services/site"), (actual) => expect(actual.json.result.default_environment).toMatchObject({ environment: "production", script: { id: "site", has_assets: true } }))
+  try assert(try cf("PUT", "/workers/scripts/site/schedules", [{ cron: "*/5 * * * *" }]), (actual) => expect(actual.json.result.schedules).toMatchObject([{ cron: "*/5 * * * *" }]))
+  try assert(try cf("PUT", "/workers/scripts/site/schedules", [{ cron: "never" }]), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("GET", "/workers/scripts"), (actual) => expect(actual.json.result.map((s: { id: string }) => s.id)).toEqual(["site"]))
+  try assert(try cf("PUT", "/workers/subdomain", { subdomain: "Bad Label" }), (actual) => expect(actual.status).toBe(400))
+
+  const routes = try cf("PUT", "/workers/scripts/site/routes", [{ pattern: "app.example.com/*", zone_name: "example.com" }, { pattern: "docs.example.org/*" }])
+  try Effect.try(() => expect(routes.json.result).toEqual([
+    { id: expect.stringMatching(/^[0-9a-f]{32}$/), pattern: "app.example.com/*", script: "site", zone_id: expect.any(String), zone_name: "example.com" },
+    { id: expect.stringMatching(/^[0-9a-f]{32}$/), pattern: "docs.example.org/*", script: "site", zone_id: expect.any(String), zone_name: "example.org" },
+  ]))
+  const zoneId = routes.json.result[0].zone_id
+  try assert(try request(`${origin}/client/v4/zones/${zoneId}/workers/routes`, { headers: auth }), (actual) =>
+    expect(actual.json.result).toEqual([{ id: routes.json.result[0].id, pattern: "app.example.com/*", script: "site" }]))
+  try assert(try cf("PUT", "/workers/scripts/site/routes", [{ pattern: "app.example.com/*", zone_id: zoneId }]), (actual) => expect(actual.json.result.map((r: { id: string }) => r.id)).toEqual([routes.json.result[0].id]))
+  try assert(try cf("GET", "/workers/scripts/site/routes"), (actual) => expect(actual.json.result.map((r: { pattern: string }) => r.pattern)).toEqual(["app.example.com/*"]))
+  try assert(try cf("PUT", "/workers/scripts/site/routes", [{ pattern: "app.elsewhere.test/*" }]), (actual) => expect(actual.json.errors[0].code).toBe(10022))
+  try assert(try cf("PUT", "/workers/scripts/site/routes", { pattern: "app.example.com/*" }), (actual) => expect(actual.status).toBe(400))
+  try request(`${origin}/client/v4/zones/${zoneId}/workers/routes`, { headers: auth, body: { pattern: "taken.example.com/*", script: "other" } })
+  try assert(try cf("PUT", "/workers/scripts/site/routes", [{ pattern: "taken.example.com/*" }]), (actual) => expect(actual.status).toBe(409))
+  try assert(try cf("GET", "/workers/scripts/site/routes"), (actual) => expect(actual.json.result).toHaveLength(1))
+
+  const origins = [{ hostname: "cd.example.com", zone_name: "example.com" }, { hostname: "www.example.com" }]
+  try assert(try cf("POST", "/workers/scripts/site/domains/changeset?replace_state=true", origins), (actual) =>
+    expect(actual.json.result).toMatchObject({ added: [{ hostname: "cd.example.com", zone_name: "example.com" }], removed: [], updated: [], conflicting: [{ hostname: "www.example.com", external_dns_record_id: expect.any(String) }] }))
+  const records = "/workers/scripts/site/domains/records"
+  const attach = { override_scope: true, override_existing_origin: false, override_existing_dns_record: false, origins }
+  try assert(try cf("PUT", records, attach), (actual) => expect(actual.json.errors[0].code).toBe(100117))
+  try assert(try cf("GET", "/workers/domains"), (actual) => expect(actual.json.result).toEqual([]))
+  try assert(try cf("PUT", records, { ...attach, override_existing_dns_record: true }), (actual) =>
+    expect(actual.json.result).toMatchObject([{ hostname: "cd.example.com", service: "site", zone_name: "example.com" }, { hostname: "www.example.com", service: "site", zone_id: zoneId }]))
+  try assert(try cf("PUT", records, { ...attach, origins: [{ hostname: "cd.example.com" }] }), (actual) => expect(actual.json.result).toHaveLength(1))
+  try assert(try cf("GET", "/workers/domains?service=site"), (actual) => expect(actual.json.result.map((d: { hostname: string }) => d.hostname)).toEqual(["cd.example.com"]))
+  try assert(try cf("PUT", records, { ...attach, origins: [{ hostname: "cd.elsewhere.test" }] }), (actual) => expect(actual.status).toBe(404))
+  try assert(try cf("PUT", "/workers/scripts/missing/domains/records", attach), (actual) => expect(actual.json.errors[0].code).toBe(10007))
+
+  try assert(try cf("DELETE", "/workers/scripts/site?force=true"), (actual) => expect(actual.json.success).toBe(true))
+  try assert(try request(site + "/"), (actual) => expect(actual.status).toBe(404))
+  try assert(try cf("GET", "/workers/scripts/site/settings"), (actual) => expect(actual.json.errors[0].code).toBe(10007))
+  try assert(try cf("GET", "/workers/domains"), (actual) => expect(actual.json.result).toEqual([]))
+}), 60000)
+
+it.live("Workers routes stay inside their zone and the Email Sending API records sign-in mail from an account's own domain", () => withProvider("cloudflare", effect (origin) => {
+  const cf = (method: string, path: string, body?: object) => request(origin + "/client/v4" + path, { method, body, headers: { authorization: "Bearer sim-cloudflare-api-token" } })
+  const zone = (try cf("GET", "/zones?name=example.com")).json.result[0].id
+  const route = try cf("POST", `/zones/${zone}/workers/routes`, { pattern: "app.example.com/*", script: "site" })
+  try Effect.try(() => expect(route.json.result).toEqual({ id: expect.any(String), pattern: "app.example.com/*", script: "site" }))
+  try assert(try cf("POST", `/zones/${zone}/workers/routes`, { pattern: "app.example.com/*", script: "site" }), (actual) => expect(actual.status).toBe(409))
+  try assert(try cf("POST", `/zones/${zone}/workers/routes`, { pattern: "app.example.org/*", script: "site" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("GET", `/zones/${zone}/workers/routes`), (actual) => expect(actual.json.result).toHaveLength(1))
+  try assert(try cf("DELETE", `/zones/${zone}/workers/routes/${route.json.result.id}`), (actual) => expect(actual.json.result.id).toBe(route.json.result.id))
+
+  const send = `/accounts/${CLOUDFLARE_ACCOUNT_ID}/email/sending/send`
+  try assert(try cf("POST", send, { from: { address: "sign-in@example.com", name: "Example" }, to: "riley@example.net", subject: "Your sign-in code", text: "Your code is 482913" }), (actual) =>
+    expect(actual.json.result).toMatchObject({ delivered: ["riley@example.net"], message_id: expect.stringMatching(/@example\.com>$/), queued: [], permanent_bounces: [], suppressed_recipients: [] }))
+  try assert(try cf("POST", send + "_raw", { from: "sign-in@mail.example.com", recipients: ["sam@example.net"], mime_message: "From: sign-in@mail.example.com\r\nTo: sam@example.net\r\nSubject: Code 771204\r\n\r\nUse 771204" }), (actual) =>
+    expect(actual.json.result.delivered).toEqual(["sam@example.net"]))
+  try assert(try cf("POST", send, { from: "sign-in@elsewhere.test", to: "riley@example.net", subject: "Hi", text: "x" }), (actual) => expect(actual.status).toBe(403))
+  try assert(try cf("POST", send, { from: "sign-in@example.com", to: "not-an-address", subject: "Hi", text: "x" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("POST", send, { from: "sign-in@example.com", to: "riley@example.net", subject: "Hi" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try request(origin + "/__control/state"), (actual) =>
+    expect(actual.json.state.emails.map((m: { subject: string, text: string | null }) => [m.subject, m.text])).toEqual([["Your sign-in code", "Your code is 482913"], ["Code 771204", null]]))
+}), 60000)

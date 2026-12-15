@@ -672,12 +672,12 @@ it.live("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers 
     const [header, claims, signature] = try Effect.try(() => issued.token.split("."))
     try Effect.try(() => {
       expect(verified("sha256", toBytes(header + "." + claims), publicKey({ key: jwk, format: "jwk" }), toBytes(signature, "base64url"))).toBe(true)
-      expect(JSON.parse(toText(toBytes(claims, "base64url")))).toMatchObject({ aud: ["aud-tag-123"], email: "ada@example.com", iss: origin, type: "app" })
+      expect(JSON.parse(toText(toBytes(claims, "base64url")))).toMatchObject({ aud: ["aud-tag-123"], email: "ada@example.com", iss: "https://example.cloudflareaccess.com", type: "app" })
     })
     const identity = try tryPromise(() => raw(origin, "GET", "/cdn-cgi/access/get-identity", { cookie: "CF_Authorization=" + issued.token, "x-vibestack-namespace": "edge" }))
     const who = try parse(identity.text)
     try Effect.try(() => expect([identity.status, who.email]).toEqual([200, "ada@example.com"]))
-    try assert(try snapshot(origin, "edge"), (actual) => expect(actual.accessTokens).toEqual([{ email: "ada@example.com", aud: "aud-tag-123" }]))
+    try assert(try snapshot(origin, "edge"), (actual) => expect(actual.accessTokens).toEqual([{ email: "ada@example.com", aud: "aud-tag-123", team: "example" }]))
     try assert(try tryPromise(() => raw(origin, "GET", "/cdn-cgi/access/get-identity", { cookie: "CF_Authorization=" + issued.token.slice(0, -4) + "AAAA", "x-vibestack-namespace": "edge" })), (actual) => expect(actual.status).toBe(401))
     try assert(try tryPromise(() => raw(origin, "POST", "/__control/access/token", { "content-type": "application/json" }, JSON.stringify({ email: "ada@example.com" }))), (actual) => expect(actual.status).toBe(400))
 
