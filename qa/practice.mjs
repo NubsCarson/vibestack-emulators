@@ -17,6 +17,7 @@ const stories = new Map(readFileSync(new URL("../src/buttons.html", import.meta.
   .map(html => [/data-quint="([^"]+)"/.exec(html)[1], /data-story='([^']+)'/.exec(html)[1]]));
 const names = Object.keys(journeys);
 const viewport = { width: 1440, height: 960 };
+export const nativeActionVersion = 1;
 
 async function json(url, reset = false) {
   const response = await fetch(url, { signal: AbortSignal.timeout(10_000), redirect: "error",
@@ -74,20 +75,27 @@ function gate(page, { origin, run }, site) {
   };
 }
 
-async function openPage(context, catalog, site, playwright) {
-  const page = await context.newPage();
+async function openPage(context, catalog, site, playwright, agent) {
+  const page = agent ? agent.page : await context.newPage();
+  if (agent) assert.equal(page.context(), context, "The driver must use the isolated practice context");
   page.setDefaultTimeout(15_000);
   const policy = gate(page, catalog, site);
   if (playwright) {
     await context.routeWebSocket("**/*", socket => socket.close());
-    await context.route("**/*", route => policy.allow(route.request()) ? route.continue() : route.abort("blockedbyclient"));
+    await context.route("**/*", route => {
+      if (!policy.allow(route.request())) return route.abort("blockedbyclient");
+      return agent ? route.fallback() : route.continue();
+    });
   } else {
     await page.setViewport(viewport);
     await page.setBypassServiceWorker(true);
     await page.setRequestInterception(true);
     page.on("request", request => policy.allow(request) ? request.continue() : request.abort());
   }
-  assert.equal((await page.goto(site.url, { waitUntil: "domcontentloaded" }))?.status(), 200);
+  const [response] = agent
+    ? await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), agent.perform("navigate", site.url)])
+    : [await page.goto(site.url, { waitUntil: "domcontentloaded" })];
+  assert.equal(response?.status(), 200);
   policy.check();
   return { page, policy };
 }
@@ -129,7 +137,7 @@ async function inspect(el, site, operation, state, query) {
   return { url: form.url, body };
 }
 
-async function runSite({ page, policy, catalog, site, task, approve, client }) {
+async function runSite({ page, policy, catalog, site, task, approve, client, agent }) {
   const playwright = !!client?.chromium;
   const { id } = site;
   const steps = site.readOnly ? [id === "craigslist" ? ["search", "bicycle"] : journeys[id][0]] : journeys[id];
@@ -140,8 +148,14 @@ async function runSite({ page, policy, catalog, site, task, approve, client }) {
   const native = [];
   const anchored = [];
   const walkthrough = client?.walkthrough;
-  async function perform(element, kind, step, text) {
-    if (walkthrough && !["signIn", "verify"].includes(step)) {
+  async function perform(element, kind, step, text, selector) {
+    if (agent) {
+      const control = page.locator(selector);
+      assert.equal(await control.count(), 1, "Expected a unique control for " + step);
+      assert.ok(await control.evaluate((node, expected) => node === expected, element), "Driver target changed for " + step);
+      await agent.perform(kind, selector, text);
+      native.push(step);
+    } else if (walkthrough && !["signIn", "verify"].includes(step)) {
       if (await performWithWalkthrough({ walkthrough, page, element, kind, text, origin: catalog.origin, step })) anchored.push(step);
       native.push(step);
     } else if (kind === "click") await element.click();
@@ -150,9 +164,9 @@ async function runSite({ page, policy, catalog, site, task, approve, client }) {
     else await element.select(text);
   }
   async function input(selector, kind, text) {
-    const field = walkthrough ? await page.waitForSelector(selector, { state: "visible" }) : page.locator(selector);
+    const field = walkthrough || agent ? await page.waitForSelector(selector, { state: "visible" }) : page.locator(selector);
     if (kind === "select" && !playwright) await page.select(selector, text);
-    else await perform(field, kind, kind + " " + selector, text);
+    else await perform(field, kind, kind + " " + selector, text, selector);
     assert.equal(await page.$eval(selector, el => el.value), text);
   }
   let state = await json(site.stateUrl);
@@ -169,9 +183,10 @@ async function runSite({ page, policy, catalog, site, task, approve, client }) {
       }
     }
     policy.arm(url, body);
+    const selector = (operation === "search" ? '[role="search"] >> ' : "") + "role=button[name=" + JSON.stringify(label) + "s]";
     const [response, observed] = await Promise.all([
       page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-      nativeQuery === undefined ? perform(el, "click", operation) : client.search(page, {
+      nativeQuery === undefined ? perform(el, "click", operation, undefined, selector) : client.search(page, {
         id, title: site.title, url: site.url, query: nativeQuery, searchLabel: site.search.label, searchName: site.search.field,
       }),
     ]);
@@ -203,9 +218,10 @@ async function runSite({ page, policy, catalog, site, task, approve, client }) {
       assert.equal(kind, "link");
       const href = await page.$eval(target, node => node.href);
       assert.ok(policy.inScope(new URL(href)));
-      const link = walkthrough ? await page.waitForSelector(target, { state: "visible" }) : page.locator(target);
-      if (new URL(href).hash) await perform(link, "click", "link");
-      else await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), perform(link, "click", "link")]);
+      const link = walkthrough || agent ? await page.waitForSelector(target, { state: "visible" }) : page.locator(target);
+      const follow = () => perform(link, "click", "link", undefined, target);
+      if (new URL(href).hash) await follow();
+      else await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), follow()]);
     }
     policy.check();
   }
@@ -239,6 +255,7 @@ export async function practiceWebsiteTasks(options = {}) {
     assert.ok(tasks.every(t => !t.completed));
     const client = driver ? await driver() : undefined;
     if (driver) assert.equal(typeof client?.chromium?.launch, "function");
+    if (client?.openAgent) assert.ok(!client.search && !client.walkthrough, "Choose one practice driver");
     browser = driver ? await client.chromium.launch({ headless: true })
       : await (await import("puppeteer-core")).default.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
     const results = [];
@@ -246,8 +263,10 @@ export async function practiceWebsiteTasks(options = {}) {
       const context = driver ? await browser.newContext({ acceptDownloads: false, serviceWorkers: "block", viewport })
         : await browser.createBrowserContext();
       try {
-        const { page, policy } = await openPage(context, catalog, site, !!driver);
-        results.push(await runSite({ page, policy, catalog, site, task: tasks[index], approve, client }));
+        const agent = await client?.openAgent?.(context, viewport);
+        if (client?.openAgent) assert.equal(typeof agent?.perform, "function", "Expected a native action driver");
+        const { page, policy } = await openPage(context, catalog, site, !!driver, agent);
+        results.push(await runSite({ page, policy, catalog, site, task: tasks[index], approve, client, agent }));
       } catch (cause) {
         throw new Error(site.id + " practice failed. " + cause.message, { cause });
       } finally {
@@ -258,7 +277,7 @@ export async function practiceWebsiteTasks(options = {}) {
       }
     }
     assert.deepEqual(await practiceTasks(catalog), tasks);
-    return { run, driver: client?.walkthrough ? "walkthrough" : client?.search ? "playwright-search" : driver ? "playwright" : "puppeteer", results };
+    return { run, driver: client?.openAgent ? "native" : client?.walkthrough ? "walkthrough" : client?.search ? "playwright-search" : driver ? "playwright" : "puppeteer", results };
   } finally {
     await closeBrowser(browser);
     await service.close();
