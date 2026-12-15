@@ -934,6 +934,28 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click(menu)
       expect(await choose("Offers")).toEqual(["apples","coffee","notebook","dogtoy"])
       await home()
+      expect(await page.$eval("#react-root > header nav.e-28p837",nav => {
+        const bar = nav.getBoundingClientRect()
+        const field = nav.querySelector("form[role=search] #search-bar-input")!.getBoundingClientRect()
+        return [bar.height,field.width > 0 && field.top >= bar.top && field.bottom <= bar.bottom]
+      })).toEqual([64,true])
+      expect(await page.$eval(location,el=>el.textContent)).toBe("NYC")
+      expect(await page.$eval("#ic-retailers",nearby => nearby.getBoundingClientRect().top < document.querySelector(".e-idhp7a")!.getBoundingClientRect().top)).toBe(true)
+      const chips = 'section[aria-label="Retailer filters"] ul'
+      expect(await page.$eval(chips,list => [list.scrollWidth > list.clientWidth,list.scrollLeft])).toEqual([true,0])
+      const retail = 'section[aria-label="Retailer filters"] button[data-testid=list-filter-button-retail]'
+      await page.focus(retail)
+      expect(await page.$eval(chips,list => list.scrollLeft)).toBeGreaterThan(0)
+      await page.keyboard.press("Enter")
+      expect(await page.$eval(retail,el=>[el.textContent,el.getAttribute("aria-current")])).toEqual(["Retail","true"])
+      expect(await visibleStores()).toHaveLength(9)
+      const nearbyCard = await page.$('#ic-retailers .e-2p72iv > li:not([hidden]) a[data-query="Target"][data-action=search][data-quint=search]')
+      expect(await nearbyCard?.evaluate(el => [el.getAttribute("data-story"),el.querySelector(".e-1legwu9")?.textContent,el.getBoundingClientRect().width > 0]))
+        .toEqual([bindings.get("search"),"Target",true])
+      const [nearbyResponse] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),nearbyCard!.click()])
+      expect(nearbyResponse?.status()).toBe(200)
+      expect((await state()).query).toBe("Target")
+      await home()
       expect(await choose("Costco")).toEqual(["apples","milk","bananas","eggs","coffee","charger"])
       await home()
       await fill(queryName,"Wegm")
