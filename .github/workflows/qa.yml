@@ -46,6 +46,8 @@ jobs:
           path: |
             dist/fidelity.html
             dist/fidelity.json
+            dist/touch.html
+            dist/touch.json
           if-no-files-found: error
       - run: pnpm gallery
       - uses: actions/upload-artifact@v6

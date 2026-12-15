@@ -20,6 +20,8 @@ test("the directory and API identify public sources and keep owner checkout list
     expect(initial).toContain("dist/browser.json")
     expect(initial).toContain("dist/fidelity.html")
     expect(initial).toContain("dist/fidelity.json")
+    expect(initial).toContain("dist/touch.html")
+    expect(initial).toContain("dist/touch.json")
     expect(initial).toContain("pnpm evidence\npnpm fidelity")
     expect(initial).toContain("base=" + server.origin + "/api/gmail")
     expect(initial).toContain("VIBESTACK_TWINS_URL=" + server.origin)

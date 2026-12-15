@@ -9,10 +9,31 @@ import { comparePaths, controls as profileControls, inspectProfile } from "./pro
 import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
+import { compareTouch, verifyMobileSamples } from "./touch.mjs"
 import { compareControls, compareProfileGraphics, coverage, examples, primary, referenceViewport, selectorDigest, summarize } from "./observations.mjs"
 
 const profiles = JSON.parse(readFileSync(new URL("../research/profiles.json",import.meta.url),"utf8"))
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
+
+test("public touch records reject duplicates and bad sources and distinguish geometry from semantics", () => {
+  const samples = JSON.parse(readFileSync(new URL("../research/touch.json",import.meta.url),"utf8"))
+  expect(verifyMobileSamples(samples)).toEqual({pages:14,sites:11,checks:126})
+  const source = samples.cases[0]
+  const [sample] = source.controls
+  const changed = {version:1,cases:[{...source,controls:[sample,sample]}]}
+  expect(() => verifyMobileSamples(changed)).toThrow()
+  for (const mismatch of [{httpStatus:403},{screenshot:""},{screen:{...source.capture.screen,hasTouch:false}}])
+    expect(() => verifyMobileSamples({version:1,cases:[{...source,capture:{...source.capture,...mismatch}}]})).toThrow()
+  const actual = structuredClone(sample.observed)
+  actual.box[0] += 1
+  expect(compareTouch(sample,actual)).toMatchObject({tag:true,name:true,attrs:[],parents:true,geometry:true})
+  actual.box[3] -= 1.1
+  actual.parents.shift()
+  actual.tag = "span"
+  actual.attrs.tabindex = "-1"
+  expect(compareTouch(sample,actual)).toMatchObject({tag:false,attrs:["tabindex"],parents:false,geometry:false})
+  expect(() => compareTouch(sample,{...actual,error:"Inactive"})).toThrow()
+})
 
 test("the 17 primary pages only compare controls recorded at their own entry and URL", () => {
   expect(new Set(primary.map(page => page.id)).size).toBe(17)
