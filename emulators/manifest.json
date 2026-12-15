@@ -236,7 +236,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "763dae776cd13a57726229f7867745484231ee921f496798845d8572783e8b5f"
+      "contractHash": "ed2eaf75e64bb6064a7871d4417df0104b5374c987d7682598d8b3840e80f712"
     },
     {
       "service": "google",
