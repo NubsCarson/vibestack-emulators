@@ -3,6 +3,7 @@ function musicViews(root) {
   const panels = [...root.querySelectorAll("[data-panel]")]
   const buttons = [...root.querySelectorAll("[data-view]")]
   const field = root.querySelector('input[data-testid="search-input"]')
+  const trigger = root.querySelector('#sp-browse [data-testid="search"]')
   const clear = root.querySelector('button[data-testid="clear-button"]')
   const status = field.parentElement.querySelector('[role="status"]')
   root.addEventListener("input",event => {
@@ -12,11 +13,15 @@ function musicViews(root) {
     status.textContent = field.value.trim() ? count+" suggestion"+(count === 1 ? "" : "s") : ""
   })
   field.addEventListener("blur",() => { status.textContent = "" })
+  function openSearch() {
+    field.focus()
+    field.select()
+  }
+  trigger.addEventListener("click",openSearch)
   document.addEventListener("keydown",event => {
     if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.isComposing || event.key.toLowerCase() !== "l" || root.querySelector("dialog[open]")) return
     event.preventDefault()
-    field.focus()
-    field.select()
+    openSearch()
   })
   const compact = matchMedia("(max-width:479px)")
   function empty() {
@@ -32,7 +37,10 @@ function musicViews(root) {
     if (event.target !== field || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
     event.preventDefault()
     if (field.value) empty()
-    else if (compact.matches) field.blur()
+    else if (compact.matches) {
+      field.blur()
+      if (!trigger.closest("[data-panel]").hidden) trigger.focus()
+    }
   })
   const expand = root.querySelector('button[aria-controls="sp-now-panel"]')
   const now = root.querySelector("#sp-now-panel")
@@ -62,7 +70,8 @@ function musicViews(root) {
       if (!shown) return
       if (button.closest(".sp-browse,.sp-queued") || button.tagName === "A" || name === "browse") shown.focus({preventScroll:true})
       const top = shown.getBoundingClientRect().top
-      if (top < 0 || top > innerHeight - 180) shown.scrollIntoView({block:"start"})
+      if (name === "browse" && compact.matches) window.scrollTo(0,0)
+      else if (top < 0 || top > innerHeight - 180) shown.scrollIntoView({block:"start"})
     })
   }
   root.addEventListener("keydown",event => {
