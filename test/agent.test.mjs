@@ -130,6 +130,17 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       page.on("pageerror",e => failures.push(e.message));
       page.on("request",r => { if (!r.url().startsWith(server.origin + "/") && !r.url().startsWith("data:")) failures.push(r.url()); });
       await page.setViewport({width:390,height:844});
+      await page.goto(server.origin + "/guide?run=training#practice");
+      const instructions = await page.$eval("#practice", section => section.innerText);
+      expect(instructions).toContain("68940d2");
+      expect(instructions).toContain("The attached run stays unchanged.");
+      expect(instructions).toContain("data.practice.results");
+      expect(instructions).toContain("Craigslist stays read-only.");
+      expect(await page.$$eval("#practice pre code", blocks => blocks.map(el => el.textContent))).toEqual([
+        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli emulate twins gmail --run app-demo --browse --json",
+        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s --filter @elizaos/os qa:twins gmail --run app-demo --browse --json",
+        'VIBESTACK_TWINS_PRACTICE=read-only pnpm -s gtm twins \'{"sites":["gmail"],"run":"app-demo","browse":true}\'',
+      ]);
       await page.goto(server.origin + "/?run=training");
       const guide = await (await fetch(server.origin + "/guide")).text();
       expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=read-only");

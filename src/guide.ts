@@ -113,7 +113,6 @@ const integrations: [string,IconName,string,string][] = [
   ["Node or TypeScript","code",'node "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" gmail gcal --run app-demo --browse --json',"Import discoverWebsiteTwins from qa/consumer.mjs to pass readOnlySites"],
   ["Vibestack project","braces","pnpm exec vibestack emulate twins gmail --run app-demo --json","Vibestack 0.5.0 or later can discover the registered websites. Choose one site or omit its name for all sites. Earlier versions can use the Node command."],
   ["Any language","globe",'curl --fail-with-body "$VIBESTACK_TWINS_URL/api/catalog?run=app-demo"',"POST actions to each site’s apiPath/actions with the same run"],
-  ["App browser practice","target","VIBESTACK_TWINS_PRACTICE=read-only pnpm cli emulate twins gmail --browse --json\nVIBESTACK_TWINS_PRACTICE=approve-local pnpm cli emulate twins gmail --browse --json","For apps using qa/agent.mjs, prefix one browser command only. Omit site names to run all sites. The attached run supplies the site list and restrictions. Practice uses a fresh local simulator and resets it. Read-only searches each selected site. Approve-local permits each listed task’s final action once, only in that simulator. Restricted sites stay read-only."],
   ["Puppeteer practice","play","pnpm test:practice --read-only\npnpm test:practice --approve-local","Run all 17 missions or append site names. Read-only practice verifies search results. Approval applies only to the temporary simulator. Each run checks the outcome after reloading and resets its data."],
   ["Browser agent prompt","target",'pnpm twins --tasks --json\nnode "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" --run app-demo --tasks --json',"One practice task per site · Restrict the agent’s browser to the local origin"]
 ]
@@ -163,7 +162,7 @@ export function guide(run: string, origin: string, sites: Site[], current: (id: 
       ${reference(site.id,run)}</details>`
   })
   const tools: Tool[] = [["#launch","Launch","play"],["#websites","Website actions","grid"],["#apps","App commands","target"],
-    ["#http","HTTP examples","braces"],["#qa","Verification","check"],["/registry?run=" + run,"Emulator registry","server"]]
+    ["#practice","App practice","play"],["#http","HTTP examples","braces"],["#qa","Verification","check"],["/registry?run=" + run,"Emulator registry","server"]]
   return developerPage("Using the emulators", run, "guide", tools, `
     <section id="launch" class="panel">${heading("play","Start a run")}
     ${steps([["globe","Directory"],["signIn","Sign in"],["phone","Approve"],["check","Active"],["reset","Reset"]])}
@@ -187,6 +186,15 @@ export function guide(run: string, origin: string, sites: Site[], current: (id: 
     <div class="grid">
       ${card("settings","Environment","The app may run code from this directory · Use a trusted checkout on the browser’s host",code("export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators\nexport VIBESTACK_TWINS_URL=" + shellOrigin),"lock")}
       ${integrations.map(([name,iconName,command,note]) => card(iconName,name,note,code(command))).join("")}
+    </div></section>
+    <section id="practice" class="panel">${heading("target","App browser practice")}
+    <p>Use a trusted emulator checkout at <code>68940d2</code> or later, or an archive built from it. Set the two environment variables above, then run one command in the app’s checkout. Each command opens a local browser without calling a model. The app reads the attached run’s catalog and restrictions. It completes the selected tasks on a fresh local simulator and resets it. The attached run stays unchanged.</p>
+    <p>The examples search Gmail for a simulated message. Replace <code>gmail</code> or omit the site selection for all sites. To permit each selected practice task’s final action once in the temporary simulator, replace the prefix on that command with <code>VIBESTACK_TWINS_PRACTICE=approve-local</code>. Restricted sites stay read-only. Keep approvals with the person for any other browser session.</p>
+    <p>Read the JSON results in <code>data.practice.results</code> for Alpha and Grace, or <code>practice.results</code> for Eliza and AutoGTM. In AutoGTM, Craigslist stays read-only.</p>
+    <div class="grid">
+      ${card("play","Alpha and Grace","Use the app’s pinned walkthrough engine.",code("VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli emulate twins gmail --run app-demo --browse --json"))}
+      ${card("play","Eliza","Requires Eliza’s OS package with the qa:twins command.",code("VIBESTACK_TWINS_PRACTICE=read-only pnpm -s --filter @elizaos/os qa:twins gmail --run app-demo --browse --json"))}
+      ${card("play","AutoGTM","Use a version that reads the trusted checkout. If the app bundles the emulators, check its pinned version.",code('VIBESTACK_TWINS_PRACTICE=read-only pnpm -s gtm twins \'{"sites":["gmail"],"run":"app-demo","browse":true}\''))}
     </div></section>
     <section id="http" class="panel">${heading("braces","Use the same data over HTTP")}
     ${stats([["globe","Shared HTTP routes",apiRoutes.length,"/api/providers?run=" + run],["server","Standalone API servers",serviceCatalog.services.length,"/registry?run=" + run + "#servers"],
