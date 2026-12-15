@@ -398,6 +398,14 @@ test("malformed requests, ambiguous scopes and oversized inputs are refused",asy
   for (const data of [null,42,[],{action:"signIn",nested:{}},{action:"search",q:"a".repeat(1601)}])
     expect((await post("google","bad",data)).status).toBe(400)
   expect((await post("google","bad",{action:"search",q:"a".repeat(17000)})).status).toBe(413)
+  expect((await post("google","bad",{action:"search",q:"solar",btnG:""})).status).toBe(400)
+  for (const [site,body] of [["google","operation=search&btnG=surprise"],["google","operation=search&btnG=&btnI=Lucky"],
+    ["google","operation=search&btnG=&btnG="],["google","operation=signIn&btnG="],["wikipedia","operation=search&btnG="]]) {
+    const response = await fetch(server.origin + "/sites/" + site + "/?run=bad",{
+      method:"POST",body:new URLSearchParams(body),redirect:"manual",headers:{origin:server.origin}
+    })
+    expect(response.status).toBe(400)
+  }
   expect((await read("google","bad")).phase).toBe("guest")
 })
 

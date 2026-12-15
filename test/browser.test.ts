@@ -2051,8 +2051,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("body > div.plsC5e.RqyYHe > #sI1XGe")).toBeTruthy()
       expect(await page.$(".Q6KTif > dialog#voice + form[role=search] > div > .A8SBwf > .RNNXgb + #Alh6id.UUbT9.EyBRub[role=listbox] + .FPdoLc.T14B5e")).toBeTruthy()
       const initial = await state()
-      const draft = () => page.$eval('textarea#ti6dpd[role=combobox][aria-label=Search]',el =>
-        [(el as HTMLTextAreaElement).value,document.activeElement === el,el.getAttribute("aria-expanded")])
+      const draft = (selector = 'textarea#ti6dpd[role=combobox][aria-label=Search]') => page.$eval(selector,el =>
+        [(el as HTMLTextAreaElement | HTMLInputElement).value,document.activeElement === el,el.getAttribute("aria-expanded")])
       const clear = 'form[role=search] ::-p-aria([role="button"][name="Clear"])'
       const notice = () => page.$eval('#suggestion-status[role=status]',el => el.textContent)
       expect(await notice()).toBe("No suggestions. Press Enter to search.")
@@ -2064,6 +2064,13 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.down("Shift")
       await page.keyboard.press("Enter")
       await page.keyboard.up("Shift")
+      expect(await draft()).toEqual(["/\n",true,"false"])
+      const wideViewport = page.viewport()
+      await page.setViewport({width:390,height:844})
+      await page.waitForSelector("input#mib:focus")
+      expect(await draft('input#mib[role=combobox][aria-label="Google Search"]')).toEqual(["/ ",true,"false"])
+      await page.setViewport(wideViewport)
+      await page.waitForSelector("textarea#ti6dpd:focus")
       expect(await draft()).toEqual(["/\n",true,"false"])
       await page.focus('#ZnpjSd a[href="#results"]')
       await page.keyboard.press("Enter")
@@ -2191,17 +2198,35 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       })
       const menu = '::-p-aria([role="button"][name="Main menu"])'
       const all = '::-p-aria([role="link"][name="All"])'
-      const images = '#gb a[aria-label="Search for Images "][aria-controls=lens]'
-      const field = 'form[role=search] ::-p-aria([role="combobox"][name="Search"])'
-      const find = 'form[role=search] ::-p-aria([role="button"][name="Search"])'
-      for (const width of [320,768,970,1152,1440,390]) {
+      const images = '.google-mobile ::-p-aria([role="link"][name="Images"])'
+      const field = 'form[role=search] ::-p-aria([role="combobox"][name="Google Search"])'
+      const find = 'form[role=search] .RNNXgb ::-p-aria([role="button"][name="Google Search"])'
+      const mobilePath = "html > body > div > div > div > div > "
+      const mobileForm = mobilePath + "form.search[role=search] > div > "
+      const wideField = ".Q6KTif > form[role=search] > div > .A8SBwf > .RNNXgb > .SDkEP > .a4bIc > textarea#ti6dpd.gLFyf[name=q][role=combobox][aria-label=Search]"
+      const narrowField = mobileForm + 'div > div > input#mib.FjeS4b[name=q][type=text][autocomplete=off][maxlength="2048"][aria-controls=Alh6id][aria-label="Google Search"]'
+      const resize = async (width:number,results=false) => {
         await page.setViewport({width,height:844,hasTouch:true})
+        const narrow = results ? narrowField.replace("body > ","body > main > ") : narrowField
+        await page.waitForSelector(width <= 580 ? narrow : wideField,{visible:true})
+        expect(await page.$$("[name=q]:not([type=hidden])")).toHaveLength(1)
+      }
+      for (const width of [320,768,970,1152,1440,390]) {
+        await resize(width)
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-        expect(await page.$$eval('form[role=search] :is(.gLFyf,button[data-action=search],.ywK6Rd [role=button],.FPdoLc input[type=submit])',controls =>
+        expect(await page.$$eval('form[role=search] :is(.gLFyf,.FjeS4b,button[data-action=search],.ywK6Rd [role=button],.FPdoLc input[type=submit])',controls =>
           controls.map(control => {
             const {x,y,width,height} = control.getBoundingClientRect()
             return control.contains(document.elementFromPoint(x + width/2,y + height/2))
           }))).toEqual([true,true,true,true,true,true])
+        expect(await page.$$(".CoM3Df a[aria-controls=lens]")).toHaveLength(1)
+        expect(await page.$$eval(".CoM3Df :is(.w5hRs,.gb_da,a[aria-controls=lens])",links => links.map(link => link.textContent)))
+          .toEqual(["About","Store","Gmail","Images"])
+        if (width > 580) {
+          expect(await page.$('#gb > .gb_R > .gb_ea > a.gb_da[aria-label="Search for Images "][aria-controls=lens]')).toBeTruthy()
+          expect(await page.$('.SDkEP > .iblpc > .hvhmMe > button[aria-label=Search][data-action=search]')).toBeTruthy()
+          expect(await page.$('.google-landing > .acUsEb > .Ij8KCd > .xQQEXb > .rWLVme > a[data-local-dialog=privacy] + a[data-local-dialog=terms]')).toBeTruthy()
+        }
       }
       expect(await page.$eval(".bar strong",el => el.innerText)).toBe("Local simulation")
       expect(await box(".bar")).toEqual([0,0,390,40])
@@ -2211,9 +2236,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await box(images)).toEqual([100,40,50,50])
       const privacy = '.Ij8KCd ::-p-aria([role="link"][name="Privacy"])'
       const terms = '.Ij8KCd ::-p-aria([role="link"][name="Terms"])'
+      const footerLink = "html > body > div > div > div > span > a"
+      for (const [control,path] of [
+        [menu,mobilePath + 'a#xRRFWe[aria-controls=google-menu][aria-label="Main menu"][tabindex="0"]'],
+        [all,mobilePath + 'a.gbcps.gbcp[href="#results"][aria-current=page]'],
+        [images,mobilePath + 'a.gbcp[aria-controls=lens][data-local-dialog=lens]'],
+        [field,narrowField],
+        [find,mobileForm + 'button#tsbb[name=btnG][type=submit][aria-label="Google Search"]'],
+        [privacy,footerLink + '[data-local-dialog=privacy]'],
+        [terms,footerLink + '[data-local-dialog=terms]']
+      ]) {
+        expect(await page.$eval(control,(el,selector) => el.matches(selector),path),path).toBe(true)
+      }
+      const font = (selector:string) => page.$eval(selector,el => {
+        const {fontSize,fontWeight,lineHeight} = getComputedStyle(el)
+        return [fontSize,fontWeight,lineHeight]
+      })
+      expect(await font(menu)).toEqual(["17.3333px","400","normal"])
+      expect(await font(field)).toEqual(["18px","400","25px"])
+      expect(await font(find)).toEqual(["13.3333px","400","normal"])
       const [privacyBox,termsBox,adsBox] = await Promise.all([privacy,terms,'.Ij8KCd ::-p-aria([role="link"][name="Advertising"])'].map(box))
-      expect([privacyBox[1] === termsBox[1],privacyBox[1] < adsBox[1],privacyBox[3],termsBox[3]]).toEqual([true,true,28,28])
+      expect([privacyBox[1] === termsBox[1],privacyBox[1] < adsBox[1],privacyBox[3],termsBox[3]]).toEqual([true,true,15,15])
+      expect(await page.$$eval(".rWLVme > span:has(> a)",nodes => nodes.map(node => node.getBoundingClientRect().height))).toEqual([28,28])
+      expect(Math.abs(privacyBox[1] - 40 - 837)).toBeLessThanOrEqual(1)
+      expect([privacyBox[0],privacyBox[2],termsBox[0],termsBox[2]]).toEqual([138,43,216,35])
       expect(await page.$eval(privacy,el => [getComputedStyle(el).fontSize,getComputedStyle(el).lineHeight])).toEqual(["13px","28px"])
+      expect(await font(terms)).toEqual(["13px","400","28px"])
       const menuButton = await page.$(menu)
       await menuButton!.press("Enter")
       expect(await focusedText()).toBe("About")
@@ -2226,15 +2274,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("#lens[open]")).toBeTruthy()
       await page.keyboard.press("Escape")
       await page.focus(terms)
+      expect(await page.$$eval(".rWLVme > span > a",links => links.map(link => {
+        const {x,y,width,height} = link.getBoundingClientRect()
+        return [-13,0,13].every(offset => document.elementFromPoint(x + width/2,y + height/2 + offset) === link)
+      }))).toEqual([true,true])
       await page.keyboard.press("Enter")
       expect(await page.$("#terms[open]")).toBeTruthy()
       await page.keyboard.press("Escape")
       await page.tap(privacy)
       expect(await page.$("#privacy[open]")).toBeTruthy()
       await page.keyboard.press("Escape")
+      await page.evaluate(() => scrollTo(0,0))
       expect(await box("#sI1XGe .ESTs9d")).toEqual([104,121,182,59])
       expect(await page.$$("[name=q]:not([type=hidden])")).toHaveLength(1)
-      expect(await page.$eval(field,el => el.matches("textarea#ti6dpd[name=q]"))).toBe(true)
+      expect(await page.$eval(field,el => {
+        const input = el as HTMLInputElement
+        const owner = input.form!
+        const submit = owner.querySelector<HTMLButtonElement>("#tsbb")!
+        return [input.tabIndex,owner.method,owner.elements.namedItem("q") === input,submit.form === owner,new FormData(owner).getAll("q")]
+      })).toEqual([0,"post",true,true,[""]])
       expect(await page.$eval(find,el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
         .toEqual(["BUTTON",bindings.get("search"),"search","search"])
       expect(await box(field)).toEqual([17,210,302,35])
@@ -2247,9 +2305,38 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.tap(images)
       expect(await page.$("#lens[open]")).toBeTruthy()
       await page.keyboard.press("Escape")
+      await page.focus('#ZnpjSd a[href="#mib"]')
+      await page.keyboard.press("Enter")
+      expect(await draft(field)).toEqual(["",true,"false"])
+      await page.tap(images)
+      await page.tap('#lens[open] [data-example="Community garden"]')
+      expect(await draft(field)).toEqual(["Community garden",true,"true"])
+      await page.keyboard.press("Home")
+      await page.keyboard.down("Shift")
+      await page.keyboard.press("ArrowRight")
+      await page.keyboard.up("Shift")
+      await page.keyboard.press("ArrowDown")
+      const currentOption = () => page.$eval('form[role=search] [name=q]:focus',el => {
+        const input = el as HTMLInputElement | HTMLTextAreaElement
+        const option = document.getElementById(input.getAttribute("aria-activedescendant")!)
+        return [input.value,input.selectionStart,input.selectionEnd,input.getAttribute("aria-expanded"),option?.getAttribute("aria-selected"),option?.textContent]
+      })
+      const highlighted = ["Community garden",0,1,"true","true","Lantern community garden"]
+      expect(await currentOption()).toEqual(highlighted)
+      await resize(768)
+      expect(await draft()).toEqual(["Community garden",true,"true"])
+      expect(await currentOption()).toEqual(highlighted)
+      await resize(390)
+      expect(await currentOption()).toEqual(highlighted)
+      await page.keyboard.press("Enter")
+      expect(await draft(field)).toEqual(["Lantern community garden",true,"false"])
+      expect((await state()).query).toBe("")
+      await page.tap(clear)
+      expect(await draft(field)).toEqual(["",true,"false"])
+      await page.evaluate(() => scrollTo(0,0))
       await page.tap(field)
       await page.keyboard.type("solar")
-      expect(await draft()).toEqual(["solar",true,"true"])
+      expect(await draft(field)).toEqual(["solar",true,"true"])
       expect(await box(field)).toEqual([17,210,302,35])
       expect(await box(find)).toEqual([344,209,38,37])
       const [searched] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(find)])
@@ -2258,6 +2345,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(mobile).toMatchObject({query:"solar",history:active.history})
       expect(mobile.results[0].id).toBe("solar")
       expect(await body()).toContain("Solar System")
+      expect(await draft(field)).toEqual(["solar",false,"false"])
+      await resize(970)
+      expect(await draft()).toEqual(["solar",false,"false"])
+      await resize(390,true)
+      expect(await draft(field)).toEqual(["solar",false,"false"])
+      expect(await state()).toEqual(mobile)
       await home()
       await page.tap(all)
       expect(await page.$("#results:focus")).toBeTruthy()
@@ -5045,6 +5138,12 @@ test("Google Search and I'm Feeling Lucky submit without JavaScript", async () =
     await page.type("textarea.gLFyf","lantern")
     await click("Google Search")
     expect(await state()).toMatchObject({ query: "lantern", view: "home" })
+    await page.setViewport({width:320,height:844})
+    await click("Home")
+    expect(await page.$$("[name=q]:not([type=hidden])")).toHaveLength(1)
+    await page.type('form[role=search] textarea#ti6dpd.gLFyf[name=q][aria-label=Search]',"garden")
+    await click("Google Search")
+    expect(await state()).toMatchObject({ query: "garden", view: "home" })
   } finally {
     await context.close()
   }
