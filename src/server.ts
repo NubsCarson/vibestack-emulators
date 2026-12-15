@@ -12,7 +12,7 @@ import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
 import { directory, documentPage, page } from "./page.ts"
-import { gmailProduct } from "./productivity.ts"
+import { calendarProduct, gmailProduct } from "./productivity.ts"
 import { dnsOverview, docsAsset } from "./cloudflare.ts"
 import { cityPath } from "./classifieds.ts"
 import { listingCities, servesHost } from "../gen/index.ts"
@@ -151,6 +151,8 @@ export async function startTwins({ port = 4319, tls, frame }: { port?: number, t
         if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
         if (path === "/sites/gmail/products/gmail/")
           return send(res,200,documentPage("Gmail · Google Workspace",run,gmailProduct(run),"gmail-product"),"text/html")
+        if (path === "/sites/gcal/products/calendar/")
+          return send(res,200,documentPage("Google Calendar · Google Workspace",run,calendarProduct(run),"gmail-product"),"text/html")
         if (path === "/sites/cloudflare/dns/") {
           if (runs.read("cloudflare:"+run).state.phase !== "Active") {
             res.writeHead(303,{location:"/sites/cloudflare/?run="+run})

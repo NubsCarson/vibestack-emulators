@@ -44,6 +44,9 @@
         "emulators/productivity/LICENSE.web-arena-x",
         "emulators/productivity/NOTICE",
         "emulators/productivity/OFL.txt",
+        "emulators/productivity/calendar-hero.webp",
+        "emulators/productivity/calendar-mobile.webp",
+        "emulators/productivity/calendar-title.webp",
         "emulators/productivity/gmail-assist.webp",
         "emulators/productivity/gmail-hero.webp",
         "emulators/productivity/gmail-lockup.webp",
@@ -232,7 +235,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "99e45cabeefc6114104e3876eede9259dcc56721809dcea65109762aff4622b5"
+      "contractHash": "751ba71f4af6d4548b596576d48555d9b8634b5363c46cdc7fd02ba394b69d7d"
     },
     {
       "service": "google",

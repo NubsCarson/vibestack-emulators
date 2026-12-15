@@ -16,8 +16,9 @@ simulators. Native form elements expose these IDs. The layout, fictional
 utility bills and messages are local. The amount is fixed by the fixture. No
 bank interface or financial data is used.
 
-The public product view uses the Gmail and Workspace marks and product
-illustrations visible at https://workspace.google.com/products/gmail/.
+The public product pages use the Gmail, Calendar and Workspace marks
+and illustrations visible at https://workspace.google.com/products/gmail/
+and https://workspace.google.com/products/calendar/.
 Google retains rights to its marks and artwork. The public.json record
 lists the sources, dimensions, browser, timestamps and SHA-256 digests.
 Google Sans is distributed under the SIL Open Font License in OFL.txt.

@@ -3392,6 +3392,107 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
   }
 })
 
+test.for([390,1440])("Google Calendar overview, navigation and local search at %i px", {timeout:60000}, async width => {
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,server.origin)
+    const mobile = width === 390
+    const run = "browser-calendar-overview-"+String(width)
+    const root = server.origin+"/sites/gcal/?run="+run
+    const overview = server.origin+"/sites/gcal/products/calendar/?run="+run
+    const state = async (): Promise<State> => {
+      const response = await fetch(server.origin+"/api/gcal/state?run="+run)
+      expect(response.status).toBe(200)
+      return response.json() as Promise<State>
+    }
+    const product = `.calendar-product[data-story='spec/index.md, "Story: Find and select"'][data-quint="search"]`
+    const named = (name:string,role="button") => `::-p-aria([role="${role}"][name="${name}"])`
+    const follow = async (selector:string,url:string) => {
+      const [response] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(selector)])
+      expect(response?.status()).toBe(200)
+      expect(page.url()).toBe(url)
+    }
+    await page.setViewport({width,height:mobile ? 844 : 900,hasTouch:mobile})
+    await page.goto(overview)
+    const hero = "main"+product+" .Template5050Hero_body"
+    await follow(hero+" "+named("Sign in to use Google Calendar","link"),root)
+    expect(await state()).toMatchObject({phase:"guest",history:[]})
+    for (const [name,action] of [["Sign in","signIn"],["Approve","verify"]]) {
+      expect(await page.$eval(named(name),el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get(action),action])
+      await follow(named(name),root)
+    }
+    const before = await state()
+    const about = named("About Google Calendar","link")
+    expect(await page.$eval(about,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+    await follow(about,overview)
+    await page.evaluate(async () => { await document.fonts.ready })
+    const box = (selector:string) => page.$eval(selector,el => {
+      const {x,y,width,height} = el.getBoundingClientRect()
+      return [x,y,width,height].map(Math.round)
+    })
+    expect(await page.$eval(".bar strong",el => el.innerText)).toBe("Local simulation")
+    expect(await box(".bar")).toEqual([0,0,width,40])
+    expect(await box("gws-header"+product+" header")).toEqual([0,40,width,mobile ? 56 : 64])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    expect(await page.$(product+" :is(input[type=password],input[type=email],form[method=post])")).toBeNull()
+    expect(await box(".Template5050Hero_eyebrowImage")).toEqual(mobile ? [56,150,278,36] : [142,221,278,36])
+    expect(await page.$eval("main h1",el => [el.textContent,getComputedStyle(el).fontSize,getComputedStyle(el).fontWeight]))
+      .toEqual(["Shareable online calendar",mobile ? "36px" : "54px","700"])
+    expect(await box("main h1")).toEqual(mobile ? [16,202,358,88] : [142,273,566,128])
+    expect(await page.$eval(hero+" p",el => el.textContent)).toContain("Spend less time planning")
+    expect(await page.$$eval(hero+" a",links => links.map(el => [(el as HTMLAnchorElement).innerText,(el as HTMLAnchorElement).href])))
+      .toEqual([["Sign in",root],["Try Calendar for work",root]])
+    expect(await page.$$eval("#m2 img",images => images.map(el => {
+      const img = el as HTMLImageElement
+      return [new URL(img.currentSrc).pathname,img.complete && img.naturalWidth > 0]
+    }))).toEqual([["/marks/product/calendar-title.webp",true],[mobile ? "/marks/product/calendar-mobile.webp" : "/marks/product/calendar-hero.webp",true]])
+    expect(await box(".Template5050Hero_featureImage img")).toEqual(mobile ? [16,470,358,249] : [732,128,566,504])
+    const header = "gws-header"+product+" "
+    const actions = header+(mobile ? "gws-action-bar " : ".TemplateHeader_headerAside ")
+    expect(await page.$$eval(actions+"a.button",links => links.map(el => el.textContent)))
+      .toEqual(mobile ? ["Sign in","Try Calendar for work"] : ["Try Calendar for work","Sign in"])
+    if (mobile) await page.click(header+named("Open menu"))
+    await page.click(header+'#gws-nav ::-p-aria([name="Products"])')
+    expect(await page.$eval(header+"details[open] "+named("Open the Calendar page","link"),el => (el as HTMLAnchorElement).href)).toBe(root)
+    if (mobile) await page.click(header+named("Close menu"))
+    else await page.keyboard.press("Escape")
+    expect(await page.$("#gws-nav details[open]")).toBeNull()
+    if (mobile) {
+      await page.click(header+named("Open menu"))
+      await page.click(header+'#gws-nav ::-p-aria([name="Solutions"])')
+      await page.click(header+named("Open the Appointment booking page","link"))
+      expect(await page.$("#gws-nav.open")).toBeNull()
+    } else {
+      await page.focus("main"+product+" "+named("Jump to the Schedule section","option"))
+      await page.keyboard.press("ArrowRight")
+      await page.keyboard.press("Enter")
+    }
+    await page.waitForSelector("#appointment:target")
+    expect(await page.$eval("#appointment h2",el => el.textContent)).toBe("Appointment booking")
+    await page.click(header+named("Open search"))
+    const search = "gws-search-header-trigger >>> gws-ai-search-input >>> "
+    const field = search+'input[role=combobox][aria-label="Search"]'
+    await page.locator(field).fill("unlisted-topic")
+    expect(await page.$eval(search+"[role=status]",el => el.textContent)).toContain("No help topics")
+    await page.locator(field).fill("respond")
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Enter")
+    await page.waitForSelector("#faqs details[open]")
+    expect(await page.$eval("#faqs details[open] summary",el => [el.textContent,el === document.activeElement]))
+      .toEqual(["How do I respond to an invitation?",true])
+    expect(await page.$eval("#faqs details[open] p",el => el.textContent)).toContain("Yes, No or Maybe")
+    const work = named("Learn more about Google Calendar for work and businesses ","link")
+    if (mobile) expect(await box("gws-action-bar")).toEqual([0,782,390,62])
+    await follow(actions+work,root)
+    expect(await page.$('#calendar-widget [role="grid"]')).toBeTruthy()
+    expect(await state()).toEqual(before)
+    expect(problems).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
 test.for([390,320])("Cloudflare DNS phone navigation, theme and search at %i px", {timeout:60000}, async width => {
   const context = await browser.createBrowserContext()
   try {
