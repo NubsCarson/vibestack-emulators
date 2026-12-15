@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { researchResult } from "./practice-actions.mjs";
 import { discoverWebsiteTwins, websiteCommand } from "./consumer.mjs";
 
 async function request(url, payload) {
@@ -16,10 +17,30 @@ async function request(url, payload) {
 async function check(site, run, phase, query = "") {
   const state = await request(site.stateUrl);
   assert.deepEqual([state.site, state.run, state.phase, state.query], [site.id, run, phase, query]);
+  assert.equal(state.readOnly ?? false, site.readOnly ?? false);
+  assert.deepEqual(state.actions, site.actions);
+  return state;
 }
 
-export async function rehearseWebsiteTwins({ baseUrl, sites, exercise, readOnlySites }) {
+export const resultActionVersion = 1;
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+async function inspectResult(exerciseResult, task, site, run, active, previous) {
+  const { query, result } = researchResult(site, active);
+  const observed = await exerciseResult({ ...task, query, result });
+  assert.equal(observed, query, "The browser must read back the matching search.");
+  const selected = await check(site, run, "active", query);
+  const thread = result.operation === "readMessage";
+  assert.notEqual(selected.version, previous.version);
+  assert.deepEqual([selected.view, selected.selected, selected.receipts], [thread ? "thread" : "item", result.item, []], "Open the matching result before returning.");
+  assert.deepEqual(selected.history, thread ? [{ kind:"readMessage",target:result.item,text:"",detail:"" }] : []);
+  assert.deepEqual(researchResult(site, selected), { query, result });
+}
+
+export async function rehearseWebsiteTwins({ baseUrl, sites, exercise, exerciseResult, readOnlySites }) {
   if (typeof exercise !== "function") throw new TypeError("A browser exercise is required.");
+  if (exerciseResult !== undefined && typeof exerciseResult !== "function") throw new TypeError("Expected a result exercise.");
   const run = "agent-" + randomUUID();
   const catalog = await discoverWebsiteTwins({ baseUrl, sites, run, readOnlySites });
   const verified = [];
@@ -32,11 +53,14 @@ export async function rehearseWebsiteTwins({ baseUrl, sites, exercise, readOnlyS
       await request(site.actionsUrl, { action: "signIn" });
       await check(site, run, "challenge");
       await request(site.actionsUrl, { action: "verify", approved: true });
-      await check(site, run, "active");
+      const active = await check(site, run, "active");
       // spec/index.md, "Story: Find and select"
-      const observed = await exercise({ id, title, url, query, searchLabel:site.search.label, searchName:site.search.field });
+      const task = { id, title, url, query, searchLabel:site.search.label, searchName:site.search.field };
+      const observed = await exercise({ ...task });
       assert.equal(observed, query, "The browser must observe the exact query on the resulting page.");
-      await check(site, run, "active", query);
+      const previous = await check(site, run, "active", query);
+      assert.deepEqual([previous.selected,previous.history,previous.receipts],["",[],[]]);
+      if (exerciseResult) await inspectResult(exerciseResult,task,site,run,active,previous);
       verified.push(id);
     } catch (cause) {
       throw new Error(id + " agent check failed. " + cause.message, { cause });

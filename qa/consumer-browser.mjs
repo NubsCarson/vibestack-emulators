@@ -1,6 +1,6 @@
 import { closeBrowser } from "./close-browser.ts";
 import assert from "node:assert/strict";
-import { researchSteps, validControl } from "./practice-actions.mjs";
+import { researchResult, researchSteps, validControl } from "./practice-actions.mjs";
 import puppeteer from "puppeteer-core";
 
 async function checkState(site, run, phase, query = "") {
@@ -71,20 +71,16 @@ export async function exerciseWebsite(page, site, run) {
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
 export async function openWebsiteResult(page, site, run) {
-  const [[,query],[,title,action]] = researchSteps(site.id);
-  const thread = site.id === "gmail";
-  assert.equal(action,thread ? "readMessage" : "selectItem");
+  const [[,query]] = researchSteps(site.id);
   const state = await checkState(site,run,"active",query);
-  const hits = state.results.filter(row => row.title === title);
-  assert.equal(hits.length,1,site.id + " matching result");
-  const item = hits[0].id;
-  const role = site.id === "craigslist" ? "link" : "button";
+  const {result:{title,operation:action,item,role,story}} = researchResult(site,state);
+  const thread = action === "readMessage";
   const name = '::-p-aria([name="' + title + '"][role="' + role + '"])';
   const matches = await page.$$(name);
   assert.equal(matches.length,1,site.id + " accessible result");
   assert.equal(page.url(),site.url);
   assert.ok(await matches[0].evaluate(validControl,{
-    id:action, story:thread ? "Exchange messages" : "Find and select", version:state.version, item,
+    id:action, story, version:state.version, item,
   }),site.id + " scoped result form");
   const [response] = await Promise.all([page.waitForNavigation({waitUntil:"domcontentloaded"}),matches[0].click()]);
   assert.equal(response?.status(),200,site.id + " open result");

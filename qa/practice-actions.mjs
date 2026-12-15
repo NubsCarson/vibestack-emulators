@@ -34,6 +34,19 @@ export function researchSteps(id) {
   return id === "craigslist" ? open("bicycle","City bicycle, 54 cm") : journeys[id].slice(0,2);
 }
 
+export function researchResult(site, state) {
+  const [[,query],[,title,operation]] = researchSteps(site.id);
+  const thread = site.id === "gmail";
+  const rows = state.results.filter(row => row.title === title);
+  if (rows.length !== 1 || typeof rows[0].id !== "string" || !rows[0].id) throw new Error(site.id + " needs one matching result");
+  if (operation !== (thread ? "readMessage" : "selectItem") || !site.actions.includes(operation)) throw new Error(site.id + " does not support opening this result");
+  return {
+    query,
+    result: Object.freeze({ title, operation, item: rows[0].id, role: site.id === "craigslist" ? "link" : "button",
+      story: thread ? "Exchange messages" : "Find and select" }),
+  };
+}
+
 export function validControl(node, action) {
   const form = node.form ?? node.ownerDocument.getElementById(node.dataset.submit);
   if (!form || form.method !== "post" || form.action !== node.ownerDocument.location.href ||
