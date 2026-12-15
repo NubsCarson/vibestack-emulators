@@ -540,6 +540,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Enter")
       expect(await opened()).toEqual([true,true,false])
       expect(await page.$eval(sampleInbox,el=>el.checkVisibility())).toBe(true)
+      expect(await page.$eval('::-p-aria([role="link"][name="Open the sample inbox"])',el => el.getAttribute("href"))).toBe("/sites/gmail/?run="+run)
       await page.keyboard.press("Space")
       expect(await opened()).toEqual([true,false,false])
       await page.click(features+":nth-child(3) >>> summary.accordion-item__summary")
@@ -2332,6 +2333,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const initial = await state()
         const slider = '.ytp-progress-bar[role=slider][aria-label="Seek slider"]'
         await page.click("ytd-watch-flexy #panels details summary")
+        for (const [name,seconds] of [["0:00 Start","0"],["0:05 Middle","5"],["0:10 Final five seconds","10"]])
+          expect(await page.$eval(`ytd-watch-flexy #panels ::-p-aria([role="button"][name="${name}"])`,el => el.getAttribute("data-seek"))).toBe(seconds)
         const chapter = await page.$('ytd-watch-flexy #panels ::-p-aria([role="button"][name="0:10 Final five seconds"])')
         expect(await chapter?.evaluate(el=>el.getAttribute("aria-controls"))).toBe("seek-slider")
         await chapter!.press("Enter")
@@ -2532,6 +2535,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval(picture,link => link === document.activeElement)).toBe(true)
       }
       await page.click(".vector-page-tools-landmark summary")
+      for (const [title,href] of [["Page source","#source"],["Revision history","#history"],["Cite this page","#cite-page"],["Image information","/portal/NOTICE"]])
+        expect(await page.$eval(`.vector-page-tools-landmark ::-p-aria([role="link"][name="${title}"])`,el => el.getAttribute("href"))).toBe(href)
       await page.click('.vector-page-tools-landmark a[href="#cite-page"]')
       expect(await page.$("#cite-page:target")).toBeTruthy()
       expect(await state()).toEqual(beforeMenu)

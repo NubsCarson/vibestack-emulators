@@ -119,7 +119,7 @@ const geminiFeatures = [
 // spec/index.md, "Story: Find and select"
 function geminiAccordion(inbox:string) {
   const items = geminiFeatures.map(([title,body],i) => `<gws-accordion-item><div slot="heading"><h3 class="Text_container Text_subheading Text_weight AccordionItem_heading">${esc(title)}</h3></div>
-    <div slot="body"><div class="Text_container Text_body Text_lg AccordionItem_body"><p>${esc(body)}${i === 1 ? ` <span class="gws-button"><a class="button button--inline" href="${inbox}"><span class="button__content">Open the sample inbox</span></a></span>` : ""}</p></div></div>
+    <div slot="body"><div class="Text_container Text_body Text_lg AccordionItem_body"><p>${esc(body)}${i === 1 ? ` <span class="gws-button"><a class="button button--inline" href="${inbox}" aria-label="Open the sample inbox"><span class="button__content">Open the sample inbox</span></a></span>` : ""}</p></div></div>
     <template shadowrootmode="open"><link rel="stylesheet" href="/styles.css"><details class="accordion-item"${i ? "" : " open"}><summary class=" item item-header accordion-item__summary "><slot name="heading"></slot></summary>
       <div class="accordion-item__tab"><div class="item body"><slot name="body"></slot></div></div></details></template></gws-accordion-item>`)
   return `<section id="m7"><gws-accordion-5050-container><div class="Grid_grid Template5050Accordion_container">

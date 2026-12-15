@@ -35,10 +35,10 @@ const appearance = `<div class="vector-column-end no-font-mode-scale"><div class
     <div class="vector-pinned-container" id="vector-page-tools-pinned-container">
       <details class="vector-menu"><summary>Tools</summary>
         <ul class="vector-menu-content-list">
-          <li><a href="#source">Page source</a></li>
-          <li><a href="#history">Revision history</a></li>
-          <li><a href="#cite-page">Cite this page</a></li>
-          <li><a href="/portal/NOTICE">Image information</a></li>
+          <li><a href="#source" aria-label="Page source">Page source</a></li>
+          <li><a href="#history" aria-label="Revision history">Revision history</a></li>
+          <li><a href="#cite-page" aria-label="Cite this page">Cite this page</a></li>
+          <li><a href="/portal/NOTICE" aria-label="Image information">Image information</a></li>
         </ul>
       </details>
     </div>

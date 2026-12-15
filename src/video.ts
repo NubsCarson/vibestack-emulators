@@ -305,7 +305,10 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       </div>
     </div>`
     const chapters = [[0,"Start"],[5,"Middle"],[10,"Final five seconds"]]
-      .map(([seconds,title]) => `<button type="button" data-seek="${seconds}" aria-controls="seek-slider">0:${String(seconds).padStart(2,"0")} ${title}</button>`).join("")
+      .map(([seconds,title]) => {
+        const label = `0:${String(seconds).padStart(2,"0")} ${title}`
+        return `<button type="button" data-seek="${seconds}" aria-label="${label}" aria-controls="seek-slider">${label}</button>`
+      }).join("")
     const later = all.filter(r=>active(r,"save"))
     const playback = `<div class="html5-video-container" role="region" aria-label="Media player" aria-describedby="microformat player-keys">${stream || '<span class="sr-only">Paused</span>'}</div>
       <div class="ytp-gradient-top" aria-hidden="true"></div>
