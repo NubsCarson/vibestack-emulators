@@ -4229,6 +4229,26 @@ test("Cloudflare public home keeps its menus, search and routes local at every w
     await page.evaluate(async () => { await document.fonts.ready })
     expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
     expect(await page.$eval(home+" h1",el => el.textContent)).toBe("Everything we learned from powering 20% of the Internet—yours by default")
+    const row = "body > div.cf-home > header > div"
+    const actions = row+" > div:nth-child(3) > div#nav-action-buttons"
+    const buttons = actions+" > astro-island + astro-island"
+    const intro = 'body > main#main-content[tabindex="-1"] > div > section#home-hero > div > div > div > div > div'
+    const mobileTarget = async (selector:string,path:string,x:number,y:number,width:number,height:number) => {
+      const target = await box(selector)
+      expect([target.x,target.y-40,target.width,target.height].map(Math.round),selector).toEqual([x,y,width,height].map(Math.round))
+      expect(await page.$eval(selector,(el,path,x,y) => [
+        el.matches(path),el.contains(document.elementFromPoint(x,y))
+      ],path,x+width/2,40+y+height/2),path).toEqual([true,true])
+    }
+    expect(await page.$(row+' > div:first-child > a#nav-logo-button > img#nav-logo-icon + div#nav-logo-text')).toBeTruthy()
+    expect(await page.$(row+' > div:nth-child(2) > astro-island > div#nav-container > div > nav[aria-label="Main navigation"] > div > div#header-navigation > ul')).toBeTruthy()
+    await mobileTarget(named("Language: English"),actions+" > astro-island:first-child > details.cf-home-locale > summary[role=button]",181,5,44,44)
+    await mobileTarget(named("Login","link"),buttons+" > div:first-child > a#nav-login-button",229,7.5,61,39)
+    await mobileTarget(named("Search Cloudflare"),buttons+" > div + div > button#cf-home-search-button[type=button]",294,7,42,40)
+    await mobileTarget(named("Open menu"),buttons+" > div + div + button[aria-controls=cf-home-menu]",340,7,42,40)
+    await mobileTarget(home+" h1.home-hero-title",intro+" > h1.home-hero-title",28,150,334,198)
+    expect(await page.$(intro+" > h1 + div > p")).toBeTruthy()
+    await mobileTarget(named("Start building for free","link"),intro+" > h1 + div + a.cf-home-start:has(> span)",28,543,334,66)
     for (const width of [320,390,768,970,1152,1440]) {
       await page.setViewport({width,height:900,hasTouch:true})
       await page.evaluate(() => scrollTo(0,0))
@@ -4260,6 +4280,11 @@ test("Cloudflare public home keeps its menus, search and routes local at every w
     }
     expect(await page.$eval(home+" #nav-logo-icon",el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
     await page.setViewport({width:390,height:844,hasTouch:true})
+    await page.tap(named("Language: English"))
+    await page.waitForSelector(home+' .cf-home-locale[open] > summary[aria-expanded="true"]')
+    expect((await box(home+' .cf-home-locale > section[aria-label="Language"]')).hit).toBe(true)
+    await page.keyboard.press("Escape")
+    expect(await focused(named("Language: English"))).toBe(true)
     const menu = home+" #cf-home-menu"
     await page.tap(named("Open menu"))
     expect(await expanded(named("Close menu"))).toBe("true")
@@ -4328,6 +4353,11 @@ test("Cloudflare public home keeps its menus, search and routes local at every w
     await page.waitForSelector(home+" .cf-home-sales:not([open])")
     expect(await page.$eval(named("Login","link"),el => (el as HTMLAnchorElement).href)).toBe(root)
     await go(page.click(named("Start building for free","link")))
+    expect(page.url()).toBe(root)
+    await page.setViewport({width:390,height:844,hasTouch:true})
+    await page.goto(about)
+    await page.evaluate(async () => { await document.fonts.ready })
+    await go(page.tap(named("Start building for free","link")))
     expect(page.url()).toBe(root)
     expect(problems, problems.join(", ")).toEqual([])
   } finally {
