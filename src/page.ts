@@ -274,8 +274,22 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   }),site.id,task)
   function card(row: Item) {
     const thumb = thumbnail(row)
-    const price = site.id === "instacart" ? iconize(button("addToCart","Add " + row.title,row.id),"Add " + row.title,"plus",{caption:"Add"}) : ""
-    return `<article>${thumb}${stamp(row)}<h3>${button("selectItem",row.title,row.id)}</h3><p>${blurb(row)}</p>${price}</article>`
+    const add = site.id === "instacart" ? iconize(button("addToCart","Add " + row.title,row.id),"Add " + row.title,"plus",{caption:"Add"}) : ""
+    const select = button("selectItem",row.title,row.id)
+    if (site.id === "instacart" && s.view === "home" && s.query) {
+      const ref = "ic-item-" + esc(row.id)
+      const title = esc(row.title)
+      const description = blurb(row)
+      const department = esc(row.author)
+      const amount = money(row.cents)
+      const [dollars,cents] = amount.slice(1).split(".")
+      const price = `<strong class="ic-price"><sup>$</sup>${dollars}<sup><span class="sr-only">.</span>${cents}</sup></strong>`
+      const product = select.replace("<form ",() => `<form id="${ref}" `)
+        .replace('<button type="submit"',() => `<a role="button" href="#${ref}" data-submit="${ref}" aria-label="${title}" aria-description="${amount} · ${description} · ${department}"`)
+        .replace(">" + title + "</button>",() => `>${thumb}${price}<h3>${title}</h3><p>${description}</p><span class="byline">${department}</span></a>`)
+      return `<article role="group" aria-label="${title}">${product}${add}</article>`
+    }
+    return `<article>${thumb}${stamp(row)}<h3>${select}</h3><p>${blurb(row)}</p>${add}</article>`
   }
   // spec/index.md, "Story: Review and confirm"
   function blurb(row: Item) {
@@ -516,10 +530,20 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       ? form("post","Post",input("Title","detail","text","",false) + textArea("New post"),"stack panel").replace("<form ",'<form aria-label="Compose post" ')
       : site.id === "craigslist" ? ""
       : form("post","Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
+    const store = site.id === "instacart" ? stores.find(row => row.name === s.query) : undefined
+    const heading = store ? esc(store.name) : site.id === "craigslist" ? esc(here.name) : site.heading
+    const basketView = site.id === "instacart" && s.cart.length ? cart() : ""
+    if (site.id === "instacart" && s.view === "home" && s.query && matches.length) {
+      const mark = store ? `<img src="/art/store-${esc(store.logo)}" alt="">` : `<span aria-hidden="true">${esc(site.heading.split(" ").map(word => word[0]).join(""))}</span>`
+      return `<div class="ic-shelf" data-testid="CrossRetailerResultRowWrapper">
+        <div class="ic-retailer">${mark}<div><h2 id="ic-store-name">${heading}</h2>${query}</div></div>
+        <section class="feed" id="results" aria-labelledby="ic-store-name">${matches.map(card).join("")}</section>
+      </div>${composer}${basketView}`
+    }
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? chat.mailbox(matches,empty)
       : `<section class="feed" id="results">${matches.map(card).join("") || empty}</section>`
-    return `<h2>${site.id === "instacart" && stores.some(row => row.name === s.query) ? esc(s.query) : site.id === "craigslist" ? esc(here.name) : site.heading}</h2>
-      ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${composer}${site.id === "instacart" && s.cart.length ? cart() : ""}`
+    return `<h2>${heading}</h2>
+      ${site.id === "taskrabbit" && landing ? "" : shortcuts()}${query}${body}${composer}${basketView}`
   }
   function area() {
     const selected = pick(s.selected)

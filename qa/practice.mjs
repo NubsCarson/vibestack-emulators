@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { closeBrowser } from "./close-browser.ts";
-import { performWithWalkthrough } from "./practice-walkthrough.mjs";
+import { localResultLink, performWithWalkthrough } from "./practice-walkthrough.mjs";
 import { startTwins } from "../src/server.ts";
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs";
 import { approvals, journeys, researchSteps } from "./practice-actions.mjs";
@@ -155,7 +155,7 @@ async function runSite({ page, policy, catalog, site, task, approve, client, age
       assert.ok(await control.evaluate((node, expected) => node === expected, element), "Driver target changed for " + step);
       await agent.perform(kind, selector, text);
       native.push(step);
-    } else if (walkthrough && !["signIn", "verify"].includes(step)) {
+    } else if (walkthrough && !["signIn", "verify"].includes(step) && !await localResultLink(element, step)) {
       if (await performWithWalkthrough({ walkthrough, page, element, kind, text, origin: catalog.origin, step })) anchored.push(step);
       native.push(step);
     } else if (kind === "click") await element.click();
