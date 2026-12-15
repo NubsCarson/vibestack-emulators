@@ -58,13 +58,15 @@ export async function exerciseWebsite(page, site, run) {
   if (external) assert.ok(await page.$eval(input, field => field.form?.method === "post" &&
     field.form.action === location.href && field.form.elements.namedItem(field.name) === field &&
     field.closest("[role=search]").querySelector("button[data-action=search]")?.form === field.form));
-  assert.equal(await page.$eval(input, el => el.getAttribute("aria-label")),site.search.label);
+  const compactGoogle = site.id === "google" && await page.$eval(input, field => field.matches("input#mib.FjeS4b[type=text]"));
+  assert.equal(await page.$eval(input, el => el.getAttribute("aria-label")),compactGoogle ? "Google Search" : site.search.label);
   if (collapsedSearch[site.id] && !await page.$eval(input,el => el.checkVisibility({visibilityProperty:true}))) {
     await page.click(collapsedSearch[site.id]);
     assert.ok(await page.$eval(input,el => document.activeElement === el), "Collapsed search did not focus the query");
   }
   await page.locator(input).fill(query);
-  await submit(page, "Search", "search", "Find and select", site.id === "cloudflare" ? "form[role=search] " : "");
+  await submit(page, compactGoogle ? "Google Search" : "Search", "search", "Find and select",
+    site.id === "cloudflare" || compactGoogle ? "form[role=search] " : "");
   await checkState(site, run, "active", query);
   return query;
 }
