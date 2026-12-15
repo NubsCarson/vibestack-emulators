@@ -1,0 +1,132 @@
+import type { ServerResponse } from "node:http";
+import { asRecord, sendJson, type ParsedRequest } from "vibestack/emulate";
+
+export type Mask = Map<string, Mask | true>;
+export type Shape = { readonly [field: string]: Shape | 0 | 1 };
+type Fields = Record<string, Shape | 0 | 1>;
+
+function merge(mask: Mask, [key, child]: readonly [string, Mask | true]): void {
+  const existing = mask.get(key);
+  if (existing === undefined) mask.set(key, child);
+  else if (existing !== true && child !== true) for (const entry of child) merge(existing, entry);
+  else mask.set(key, true);
+}
+
+export function parseMask(raw: string): Mask | undefined {
+  const text = raw.replace(/\s+/g, "");
+  let at = 0;
+  const item = (): readonly [string, Mask | true] | undefined => {
+    const name = /^[\w*]+/.exec(text.slice(at))?.[0];
+    if (!name) return undefined;
+    at += name.length;
+    if (text[at] === "/") {
+      at += 1;
+      const inner = item();
+      return inner ? [name, new Map([inner])] : undefined;
+    }
+    if (text[at] !== "(") return [name, true];
+    at += 1;
+    const inner = group(true);
+    if (!inner || text[at] !== ")") return undefined;
+    at += 1;
+    return [name, inner];
+  };
+  const group = (nested: boolean): Mask | undefined => {
+    const mask: Mask = new Map();
+    for (;;) {
+      const entry = item();
+      if (!entry) return undefined;
+      merge(mask, entry);
+      if (text[at] !== ",") return (nested ? text[at] === ")" : at === text.length) ? mask : undefined;
+      at += 1;
+    }
+  };
+  return text === "" ? new Map() : group(false);
+}
+
+export function project(value: unknown, mask: Mask | true): unknown {
+  if (mask === true || mask.has("*")) return value;
+  if (Array.isArray(value)) return value.map((item) => project(item, mask));
+  const record = asRecord(value);
+  if (!record) return value;
+  return Object.fromEntries([...mask].filter(([key]) => record[key] !== undefined).map(([key, sub]) => [key, project(record[key], sub)]));
+}
+
+function maskProblem(mask: Mask, shape: Shape): string | undefined {
+  for (const [key, sub] of mask) {
+    if (key === "*") continue;
+    const node = Object.hasOwn(shape, key) ? shape[key] : undefined;
+    if (node === undefined || (sub !== true && node === 0)) return key;
+    const inner = sub !== true && typeof node === "object" ? maskProblem(sub, node) : undefined;
+    if (inner) return `${key}/${inner}`;
+  }
+  return undefined;
+}
+
+const fields = (scalars: string, nested: Fields = {}): Fields => ({ ...Object.fromEntries(scalars.split(" ").filter(Boolean).map((key) => [key, 0])), ...nested });
+
+const part = fields("partId mimeType filename", { headers: fields("name value"), body: fields("attachmentId size data") });
+part.parts = part;
+const message = fields("id threadId labelIds snippet historyId internalDate sizeEstimate raw suspicion", { payload: part });
+const draft = fields("id", { message });
+const label = fields("id name type messageListVisibility labelListVisibility messagesTotal messagesUnread threadsTotal threadsUnread", { color: fields("textColor backgroundColor") });
+const change = fields("labelIds", { message });
+
+const person = fields("id email displayName self");
+const time = fields("date dateTime timeZone");
+const reminder = fields("method minutes");
+const event = fields(
+  "kind etag id status htmlLink created updated summary description location colorId endTimeUnspecified recurrence recurringEventId transparency visibility iCalUID sequence " +
+  "attendeesOmitted hangoutLink anyoneCanAddSelf guestsCanInviteOthers guestsCanModify guestsCanSeeOtherGuests privateCopy locked eventType",
+  {
+    creator: person, organizer: person, start: time, end: time, originalStartTime: time,
+    attendees: fields("id email displayName organizer self resource optional responseStatus comment additionalGuests"),
+    reminders: fields("useDefault", { overrides: reminder }), source: fields("url title"),
+    extendedProperties: 1, conferenceData: 1, gadget: 1, attachments: 1, workingLocationProperties: 1, outOfOfficeProperties: 1, focusTimeProperties: 1, birthdayProperties: 1,
+  },
+);
+const entry = fields("kind etag id summary description location timeZone summaryOverride colorId backgroundColor foregroundColor hidden selected accessRole primary deleted",
+  { defaultReminders: reminder, notificationSettings: 1, conferenceProperties: 1 });
+
+const gmailShapes: readonly (readonly [RegExp, Shape])[] = [
+  [/^GET \/profile$/, fields("emailAddress messagesTotal threadsTotal historyId")],
+  [/^GET \/history$/, fields("nextPageToken historyId", { history: fields("id", { messages: message, messagesAdded: change, messagesDeleted: change, labelsAdded: change, labelsRemoved: change }) })],
+  [/^GET \/labels$/, fields("", { labels: label })],
+  [/^GET \/labels\/[^/]+$/, label],
+  [/^GET \/threads\/[^/]+$/, fields("id snippet historyId", { messages: message })],
+  [/^GET \/messages$/, fields("nextPageToken resultSizeEstimate", { messages: message })],
+  [/^GET \/drafts$/, fields("nextPageToken resultSizeEstimate", { drafts: draft })],
+  [/^(?:GET|POST|PUT) \/drafts(?:\/[^/]+)?$/, draft],
+  [/^GET \/messages\/[^/]+\/attachments\/[^/]+$/, fields("attachmentId size data")],
+  [/^(?:GET|POST) \/messages(?:\/send|\/[^/]+(?:\/(?:modify|trash|untrash))?)?$/, message],
+];
+
+const calendarShapes: readonly (readonly [RegExp, Shape])[] = [
+  [/^GET \/users\/me\/calendarList$/, fields("kind etag nextPageToken nextSyncToken", { items: entry })],
+  [/^\w+ \/users\/me\/calendarList(?:\/[^/]+)?$/, entry],
+  [/^GET \/calendars\/[^/]+\/events$/, fields("kind etag summary description updated timeZone accessRole nextPageToken nextSyncToken", { defaultReminders: reminder, items: event })],
+  [/^\w+ \/calendars\/[^/]+\/events(?:\/[^/]+)?$/, event],
+  [/^\w+ \/calendars(?:\/[^/]+)?$/, fields("kind etag id summary description location timeZone", { conferenceProperties: 1 })],
+];
+
+const masks = new WeakMap<ServerResponse, Mask>();
+
+export function selectFields(req: ParsedRequest, res: ServerResponse, api: "gmail" | "calendar", route: string): boolean {
+  const raw = req.query.fields;
+  const shape = (api === "gmail" ? gmailShapes : calendarShapes).find(([pattern]) => pattern.test(`${req.method} ${route}`))?.[1];
+  if (raw === undefined || !shape) return true;
+  const mask = parseMask(raw);
+  const wrong = mask ? maskProblem(mask, shape) : raw;
+  if (!mask || wrong !== undefined) {
+    const text = `Invalid field selection ${wrong ?? raw}`;
+    sendJson(res, 400, { error: { code: 400, message: text, errors: [{ message: text, domain: "global", reason: "invalidParameter", location: "fields", locationType: "parameter" }], status: "INVALID_ARGUMENT" } });
+    return false;
+  }
+  masks.set(res, mask);
+  return true;
+}
+
+export function sendSelected(res: ServerResponse, body: unknown, headers?: Readonly<Record<string, string>>): void {
+  const mask = masks.get(res);
+  sendJson(res, 200, mask ? project(body, mask) : body, headers);
+}

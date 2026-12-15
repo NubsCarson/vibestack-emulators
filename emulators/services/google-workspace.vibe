@@ -11,6 +11,7 @@ import {
   type ParsedRequest,
 } from "vibestack/emulate";
 import { bytesOf, concatBytes, hash, hexToDecimal } from "./google-workspace.host.ts";
+import { parseMask, project, type Mask } from "./google-fields.vibe";
 
 export interface DrivePermission {
   readonly id: string;
@@ -182,48 +183,6 @@ function allowed(req: ParsedRequest, res: ServerResponse, bearer: Bearer, alias:
     ...(rpc ? {} : { errors: [{ message: "Insufficient Permission", domain: "global", reason: "insufficientPermissions" }] }),
     details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT", domain: "googleapis.com" }] } });
   return false;
-}
-
-type Mask = Map<string, Mask | true>;
-
-function parseMask(raw: string): Mask | undefined {
-  const text = raw.replace(/\s+/g, "");
-  let at = 0;
-  const group = (depth: number): Mask | undefined => {
-    const mask: Mask = new Map();
-    while (at < text.length) {
-      const name = /^[\w*]+/.exec(text.slice(at))?.[0];
-      if (!name) return undefined;
-      at += name.length;
-      let child: Mask | true = true;
-      if (text[at] === "(") {
-        at += 1;
-        const inner = group(depth + 1);
-        if (!inner || text[at] !== ")") return undefined;
-        at += 1;
-        child = inner;
-      } else if (text[at] === "/") {
-        at += 1;
-        const inner = group(depth + 1);
-        if (!inner) return undefined;
-        child = inner;
-      }
-      mask.set(name, child);
-      if (text[at] === ",") at += 1;
-      else if (text[at] === ")" && depth > 0) return mask;
-      else if (at < text.length) return undefined;
-    }
-    return mask;
-  };
-  return group(0);
-}
-
-function project(value: unknown, mask: Mask | true): unknown {
-  if (mask === true || mask.has("*")) return value;
-  if (Array.isArray(value)) return value.map((item) => project(item, mask));
-  const record = asRecord(value);
-  if (!record) return value;
-  return Object.fromEntries([...mask].filter(([key]) => record[key] !== undefined).map(([key, sub]) => [key, project(record[key], sub)]));
 }
 
 function maskProblem(mask: Mask, list: boolean): string | undefined {

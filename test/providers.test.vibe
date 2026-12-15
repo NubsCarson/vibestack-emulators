@@ -42,7 +42,7 @@ it.live.each(["google","grocery","rides","cartesia","google-places","openai","ce
         const cal = "/calendar/v3/calendars/"
         const list = "/calendar/v3/users/me/calendarList"
         const entry = {kind:"calendar#calendarListEntry",id:email,summary:email,timeZone:"UTC",accessRole:"owner",primary:true,selected:true}
-        try assert(try json(list + "?minAccessRole=owner&maxResults=1"), (actual) => expect(actual).toEqual({kind:"calendar#calendarList",etag:expect.any(String),items:[expect.objectContaining(entry)]}))
+        try assert(try json(list + "?minAccessRole=owner&maxResults=1"), (actual) => expect(actual).toEqual({kind:"calendar#calendarList",etag:expect.any(String),nextSyncToken:expect.any(String),items:[expect.objectContaining(entry)]}))
         try assert(try json(list + "/primary"), (actual) => expect(actual).toMatchObject(entry))
         try assert(try json(list + "/" + encodeURIComponent(email)), (actual) => expect(actual).toMatchObject(entry))
         try fail(list + "?minAccessRole=admin",400,"invalid")
@@ -172,7 +172,7 @@ it.live("Google sign-in issues verifiable ID tokens, honours consent and scopes 
     const form = (path:string, data:Record<string,string>) => call(path,{method:"POST",body:new URLSearchParams(data),
       headers:{"content-type":"application/x-www-form-urlencoded"}})
     const discovery = try readJson(try call("/.well-known/openid-configuration"))
-    try Effect.try(() => expect(discovery).toMatchObject({issuer:google.origin,jwks_uri:google.origin+"/oauth2/v3/certs",
+    try Effect.try(() => expect(discovery).toMatchObject({issuer:"https://accounts.google.com",jwks_uri:google.origin+"/oauth2/v3/certs",token_endpoint:google.origin+"/token",
       id_token_signing_alg_values_supported:["RS256"]}))
     const { keys:[jwk] } = try readJson(try call("/oauth2/v3/certs"))
     try Effect.try(() => expect(jwk).toMatchObject({kty:"RSA",alg:"RS256",use:"sig",e:"AQAB",kid:expect.stringMatching(/^[0-9a-f]{40}$/)}))
@@ -200,7 +200,7 @@ it.live("Google sign-in issues verifiable ID tokens, honours consent and scopes 
       client_id:request.client_id,redirect_uri:request.redirect_uri}))
     try Effect.try(() => expect(issued).toMatchObject({token_type:"Bearer",scope:request.scope,refresh_token:expect.any(String)}))
     const now = Date.now() / 1000
-    try assert(try claimsOf(issued.id_token), (actual) => expect(actual).toMatchObject({iss:google.origin,aud:request.client_id,email:"avery@example.test",
+    try assert(try claimsOf(issued.id_token), (actual) => expect(actual).toMatchObject({iss:"https://accounts.google.com",aud:request.client_id,email:"avery@example.test",
       email_verified:true,name:"Avery Stone",nonce:"n-1",sub:expect.stringMatching(/^\d{21}$/),picture:expect.stringMatching(/^http:\/\/.+\/a\/\d{21}=s96-c$/),
       iat:expect.toSatisfy((t:number) => Math.abs(t - now) < 60),exp:expect.toSatisfy((t:number) => t > now)}))
     const userinfo = try call("/oauth2/v2/userinfo",{headers:{authorization:"Bearer " + issued.access_token}})
@@ -239,7 +239,7 @@ it.live("Google sign-in issues verifiable ID tokens, honours consent and scopes 
     try Effect.try(() => expect(Object.fromEntries(denied.searchParams)).toEqual({error:"access_denied",state:"st-1"}))
     const approval = try decide("allow")
     const allowed = try Effect.try(() => new URL(approval.headers.get("location") ?? ""))
-    const riley = try readJson(try form("/token",{code:allowed.searchParams.get("code") ?? "",client_id:request.client_id}))
+    const riley = try readJson(try form("/token",{grant_type:"authorization_code",code:allowed.searchParams.get("code") ?? "",client_id:request.client_id,redirect_uri:request.redirect_uri}))
     try assert(try claimsOf(riley.id_token), (actual) => expect(actual).toMatchObject({email:"riley@example.test",nonce:"n-1"}))
   }, orDie(effect { try tryPromise(() => google.stop()) }))
 },30000)

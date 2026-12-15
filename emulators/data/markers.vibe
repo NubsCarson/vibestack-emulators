@@ -80,6 +80,8 @@ export const markers: readonly Marker[] = [
   { service: "apns", route: /^POST \/3\/device\/[^/]+$/, name: "iss", values: ["SIMTEAM001"] },
   ...[["client_id", "sim-fcm-client-id.apps.googleusercontent.com"], ["client_secret", "sim-fcm-client-secret"], ["refresh_token", "sim-fcm-refresh-token"]]
     .map(([name, value]) => ({ service: "fcm", route: /^POST \/token$/, name: name ?? "", values: [value ?? ""] })),
+  ...[["client_id", "sim-google-client-id.apps.googleusercontent.com"], ["client_secret", "sim-google-client-secret"], ["refresh_token", "1//sim-google-refresh-token"]]
+    .map(([name, value]) => ({ service: "google", route: /^POST \/token$/, name: name ?? "", values: [value ?? ""] })),
   { service: "livekit", route: /^POST \/twirp\//, name: "api_key", values: ["APIsimLiveKitKey"] },
   { service: "livekit", route: /^POST \/twirp\//, name: "api_secret", values: ["sim-livekit-api-secret"] },
   bearer("daily", /^(?:GET|POST|DELETE) \/v1\//, "sim-daily-api-key"),
