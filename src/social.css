@@ -706,12 +706,21 @@ body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); backgr
 }
 @media(max-width:640px) {
  .fb-id,.fb-intro>[role=separator],.fb-sections { width:calc(100% - 32px); }
- .fb-id { text-align:center; flex-direction:column; gap:12px; padding:0 0 16px; }
- .fb-id [data-photo] { width:168px; height:168px; margin:max(-80px,-18vw) 0 0; }
- .fb-id p { line-height:20px; margin:4px 0 16px; }
- .facebook .fb-id .profile-actions { justify-content:center; gap:6px; }
- .fb-id .profile-actions button { min-height:40px; padding-inline:clamp(6px,10vw - 26px,12px); }
+ .fb-intro [data-photo],.fb-sections [role=tablist],.fb-sections .profile-menu>[aria-controls] { font-size:12px; font-weight:400; line-height:1.34; }
+ .fb-cover>[data-photo] img { border-radius:0; }
+ .fb-id { --overlap:min(80px,18vw); text-align:center; flex-direction:column; gap:max(2px,var(--overlap) - 68px); padding:0 0 16px; }
+ .fb-id [data-photo] { display:inline-block; vertical-align:top; width:168px; height:168px; margin:calc(-1 * var(--overlap)) 0 0; }
+ .fb-id img { display:block; }
+ .fb-id>div:last-child { width:100%; }
+ .fb-id h1 { margin-inline:16px; font-weight:700; letter-spacing:normal; }
+ .fb-id p { font-size:15px; font-weight:600; line-height:1.3333; margin:4px 0 15px; }
+ .facebook .fb-id .profile-actions { display:grid; gap:8px; }
+ .fb-id .profile-actions form { width:100%; }
+ .fb-id .profile-actions :is(button,.requested) { width:100%; min-height:40px; justify-content:center; }
+ .fb-sections [role=tablist] { display:block; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
+ .fb-sections a[role=tab] { display:flex; flex:none; font-weight:400; line-height:0; border-radius:0; outline-offset:-3px; }
  .fb-sections a[role=tab]>.html-div { padding-inline:clamp(10px,10vw - 22px,16px); }
+ .fb-sections .profile-menu>[aria-controls] { display:flex; }
  .instagram .social.viewing-profile { padding-bottom:49px; }
  .instagram ._acum { height:60px; }
  .instagram ._acun { display:flex; height:60px; min-height:0; padding:0 16px 0 20px; flex-wrap:nowrap; gap:16px; }

@@ -3216,17 +3216,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const desktop = page.viewport()
           const cover = '::-p-aria([role="link"][name="View profile cover photo"])'
           const portrait = `.fb-id ::-p-aria([role="link"][name="${row.author}"])`
+          const heading = `.fb-id ::-p-aria([role="heading"][name="${row.author}"])`
           const tab = (name:string) => `::-p-aria([role="tab"][name="${name}"])`
           const settings = `::-p-aria([role="button"][name="${menu}"])`
           const field = 'header form[role=search] input[aria-label="Search"][name=q]'
+          const typography = (selector:string) => page.$eval(selector,el => {
+            const {fontSize,fontWeight,lineHeight} = getComputedStyle(el)
+            return [fontSize,fontWeight,lineHeight]
+          })
           const box = (selector:string) => page.$eval(selector,(el,name) => {
             const {x,y,width,height} = el.getBoundingClientRect()
             if (!el.contains(document.elementFromPoint(x + width/2,y + height/2))) throw new Error("Obscured " + name)
             return [x,y,width,height].map(Math.round)
           },selector)
           try {
+            await page.goto("about:blank")
             for (const [width,coverHeight,portraitTop] of [[320,119,157],[390,144,170]]) {
-              await page.setViewport({width,height:844})
+              await page.setViewport({width,height:844,hasTouch:true})
+              await page.goto(root)
               await page.evaluate(() => scrollTo(0,0))
               expect(await page.$eval(".bar strong",el => el.innerText)).toBe("Local simulation")
               expect(await box(".bar")).toEqual([0,0,width,40])
@@ -3240,8 +3247,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
               }
               expect(await box(cover)).toEqual([0,96,width,coverHeight])
               expect(await box(portrait)).toEqual([(width-168)/2,portraitTop,168,168])
+              expect(await box(heading)).toEqual([32,portraitTop+170,width-64,38])
+              expect(await typography(heading)).toEqual(["32px","700","38px"])
+              for (const selector of [cover,portrait,settings]) expect(await typography(selector)).toEqual(["12px","400","16.08px"])
               const [,actionsTop,,actionsHeight] = await box("#profile-actions")
+              for (const [index,[name,action,quint]] of [["Add friend","friend","participate"],["Message","compose","compose"],["Follow","follow","participate"]].entries()) {
+                const button = `#profile-actions ::-p-aria([role="button"][name="${name}"])`
+                expect(await box(button)).toEqual([16,actionsTop+index*48,width-32,40])
+                expect(await page.$eval(button,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+                  .toEqual([bindings.get(quint),quint,action])
+              }
               const [posts,about,photos] = await Promise.all(["Posts","About","Photos"].map(name => box(tab(name))))
+              if (width === 390) expect(await box('::-p-aria([role="tablist"][name="Profile"])')).toEqual([16,570,310,60])
               expect(posts.slice(0,2)).toEqual([16,actionsTop+actionsHeight+17])
               expect([posts[3],about[3],photos[3]]).toEqual([60,60,60])
               expect([about[1],photos[1]]).toEqual([posts[1],posts[1]])
@@ -3252,6 +3269,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
               expect(await page.$$eval('.fb-sections [role=tab] span',labels => labels.map(label =>
                 label.getBoundingClientRect().left - label.closest('[role=tab]')!.getBoundingClientRect().left
               ))).toEqual(Array(3).fill(width === 390 ? 16 : 10))
+              for (const [link,alt] of [[cover,"Cover photo"],[portrait,row.author]]) {
+                await page.tap(link)
+                expect(await page.$eval('dialog[open] img',el => el.getAttribute("alt"))).toBe(alt)
+                await page.tap('dialog[open] ::-p-aria([role="button"][name="Close"])')
+                expect(await page.$("dialog[open]")).toBeNull()
+              }
+              for (const [name,panel] of [["About","panel-1"],["Photos","panel-2"],["Posts","panel-0"]]) {
+                expect(await typography(tab(name))).toEqual(["12px","400","0px"])
+                await page.tap(tab(name))
+                expect(await page.$eval(tab(name),el => [el.getAttribute("aria-selected"),el.getAttribute("aria-controls")])).toEqual(["true",panel])
+                expect(await page.$eval('.fb-profile [role=tabpanel]:not([hidden])',el => el.id)).toBe(panel)
+              }
+              expect(await state()).toEqual(original)
             }
             for (const [link,alt] of [[cover,"Cover photo"],[portrait,row.author]]) {
               await page.click(link)
@@ -3276,7 +3306,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             expect((await search(term)).results[0].id).toBe(row.id)
             await open(row)
             expect(await step(row.author,"profile")).toMatchObject({view:"profile",selected:row.id,history:original.history})
-          } finally { await page.setViewport(desktop) }
+            await page.tap(settings)
+            expect(await page.$eval(settings,el => el.getAttribute("aria-expanded"))).toBe("true")
+            const latest = '#profile-options ::-p-aria([role="button"][name="Open latest post"])'
+            expect(await page.$eval(latest,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual([bindings.get("selectItem"),"selectItem","selectItem"])
+            const [opened] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(latest)])
+            expect(opened?.status()).toBe(200)
+            expect(await body()).toContain(row.title)
+            expect(await state()).toMatchObject({view:"item",selected:row.id,history:original.history})
+            expect(await step(row.author,"profile")).toMatchObject({view:"profile",selected:row.id,history:original.history})
+          } finally {
+            await page.goto("about:blank")
+            await page.setViewport(desktop)
+            await page.goto(root)
+          }
         }
       }
       if (id === "instagram") {
