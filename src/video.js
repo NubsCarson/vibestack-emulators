@@ -219,3 +219,120 @@ function enableVideoPage(app) {
   })
 }
 for (const root of document.querySelectorAll("ytd-app,.short-app")) enableVideoPage(root)
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Participate on a site"
+function enableShorts(app) {
+  const collapse = app.querySelector("[data-tt-collapse]")
+  const key = "shorts:" + location.pathname + location.search
+  function size(compact) {
+    app.classList.toggle("tt-compact",compact)
+    collapse.setAttribute("aria-expanded",String(compact))
+    collapse.setAttribute("aria-label",compact ? "Expand sidebar" : "Collapse sidebar")
+  }
+  try {
+    size(sessionStorage.getItem(key + ":compact") === "true")
+    const filter = sessionStorage.getItem(key + ":filter")
+    sessionStorage.removeItem(key + ":filter")
+    if (filter === "follow") app.querySelector('[data-filter="follow"]')?.click()
+  } catch { size(false) }
+  collapse.addEventListener("click",() => {
+    const compact = !app.classList.contains("tt-compact")
+    size(compact)
+    try { sessionStorage.setItem(key + ":compact",String(compact)) } catch { return }
+  })
+  collapse.addEventListener("keydown",event => {
+    if (event.repeat || !["Enter"," "].includes(event.key)) return
+    event.preventDefault()
+    collapse.click()
+  })
+  for (const tab of app.querySelectorAll("[data-tt-filter]")) {
+    tab.addEventListener("click",() => {
+      try { sessionStorage.setItem(key + ":filter",tab.dataset.ttFilter) } catch { return }
+    })
+  }
+  for (const control of app.querySelectorAll("[popovertarget]")) {
+    const popup = control.popoverTargetElement
+    popup?.addEventListener("toggle",() => control.setAttribute("aria-expanded",String(popup.matches(":popover-open"))))
+  }
+  const link = app.querySelector("[data-tt-link]")
+  if (link) {
+    const address = new URL(location.pathname,location.origin)
+    const run = new URLSearchParams(location.search).get("run")
+    if (run) address.searchParams.set("run",run)
+    link.value = address.href
+    app.querySelector("[data-tt-select-link]").addEventListener("click",() => {
+      link.focus()
+      link.select()
+    })
+  }
+  const grid = app.querySelector("#explore-item-list")
+  const sorts = [...app.querySelectorAll("#user-post-sort-control button")]
+  for (const button of sorts) {
+    button.addEventListener("click",() => {
+      const order = button.getAttribute("aria-label")
+      const cards = [...grid.children]
+      cards.sort((a,b) => {
+        const age = a.dataset.ttIndex - b.dataset.ttIndex
+        if (order === "Popular") return b.dataset.ttPlays - a.dataset.ttPlays || age
+        return order === "Oldest" ? -age : age
+      })
+      grid.append(...cards)
+      for (const other of sorts) other.setAttribute("aria-pressed",String(other === button))
+    })
+    button.addEventListener("keydown",event => {
+      if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return
+      event.preventDefault()
+      const delta = event.key === "ArrowRight" ? 1 : -1
+      const next = event.key === "Home" ? 0 : event.key === "End" ? sorts.length-1 :
+        (sorts.indexOf(button) + delta + sorts.length) % sorts.length
+      sorts[next].focus()
+      sorts[next].click()
+    })
+  }
+  for (const tile of app.querySelectorAll("[data-e2e=explore-item]")) {
+    const video = tile.querySelector("[data-tt-preview]")
+    function preview(event) {
+      if (event.propertyName !== "opacity" || document.hidden || !tile.matches(":hover,:focus")) return
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+      if (!video.hasAttribute("src")) {
+        video.preload = "auto"
+        video.src = video.dataset.ttPreview
+      }
+      video.play().catch(() => video.classList.remove("tt-playing"))
+    }
+    function stop() {
+      video.pause()
+      video.classList.remove("tt-playing")
+    }
+    video.addEventListener("playing",() => {
+      if (!video.paused) video.classList.add("tt-playing")
+    })
+    video.addEventListener("transitionend",preview)
+    tile.addEventListener("pointerleave",stop)
+    tile.addEventListener("blur",stop)
+    tile.addEventListener("keydown",event => {
+      if (!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(event.key)) return
+      const clips = [...grid.querySelectorAll('[data-tt-index]:not([hidden]) [data-e2e=explore-item]')]
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length
+      const delta = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" ? -columns : columns
+      const index = event.key === "Home" ? 0 : event.key === "End" ? clips.length-1 : clips.indexOf(tile) + delta
+      event.preventDefault()
+      clips[index]?.focus()
+    })
+  }
+  const viewer = app.querySelector("[data-e2e=browse-video]")
+  document.addEventListener("keydown",event => {
+    if (event.target !== document.body || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.defaultPrevented) return
+    if (event.key === "/") {
+      event.preventDefault()
+      app.querySelector("[data-e2e=nav-search]").click()
+      return
+    }
+    if (!viewer || !["ArrowUp","ArrowDown"].includes(event.key)) return
+    event.preventDefault()
+    const label = event.key === "ArrowUp" ? "Previous video" : "Next video"
+    viewer.querySelector('button[aria-label="' + label + '"]')?.click()
+  })
+}
+for (const app of document.querySelectorAll(".short-app")) enableShorts(app)

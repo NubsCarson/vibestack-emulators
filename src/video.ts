@@ -43,11 +43,27 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const id = "clip-" + esc(row.id)
     const title = esc(row.title)
     const select = button("selectItem",row.title,row.id).replace("<form ",`<form id="${id}" `)
+    const image = thumbnail(row)
+    const source = row.author === "You" ? "solar" : esc(row.id)
+    const clip = `<a class="css-1undbtb-7937d88b--AVideoContainer e4o3exi4" tabindex="-1" href="#${id}">
+      <div class="css-q9lvej-7937d88b--DivPlayerContainer e4o3exi5">
+        <div data-e2e="explore-waterfall-static-cover" class="css-1r254a0-7937d88b--DivCover e4o3exi3"><div class="e4o3exi18 css-x1w1no-7937d88b--Box-7937d88b--StyledStaticVideoCover etuqjjj0">
+          ${image ? `<span><picture>${image}</picture></span>` : poster(row)}
+        </div></div>
+        <video aria-hidden="true" muted loop playsinline preload="none" data-tt-preview="/media/${source}.webm"></video>
+      </div></a>`
     const overlay = localControl("selectItem","Watch in full screen")
       .replace('<button type="submit"',() => `<div role="button" data-e2e="explore-item" tabindex="0" aria-label="Watch in full screen" class="css-199xmpd-7937d88b--DivContainer-7937d88b--StyledDivContainerV2 e1g2vm160" data-submit="${id}"`)
-      .replace("Watch in full screen</button>",() => `<div><div class="css-8ibw6c-7937d88b--DivWrapper e1wv0r561"><div data-e2e="explore-waterfall-static-cover">${poster(row)}</div></div></div></div>`)
-    return `<div id="grid-item-container-${i}" class="css-h05c1w-7937d88b--DivItemContainerV2 e4o3exi7" ${attributes(row)}>
-      ${overlay}<h3 title="${title}">${select}</h3>${creator(row)}<p>${esc(row.body)}</p></div>`
+      .replace("Watch in full screen</button>",() => `<div><div class="css-8ibw6c-7937d88b--DivWrapper e1wv0r561">${clip}</div></div></div>`)
+    const label = active(row,"like") ? "Unlike" : "Like"
+    const heart = toggle(row,"like","Like","Unlike")
+      .replace('<button type="submit"',() => `<button type="submit" aria-label="${label} ${title}" aria-pressed="${active(row,"like")}"`)
+      .replace(">" + label + "</button>",() => `>${icon("heart")}</button>`)
+    const plays = s.history.filter(event => event.target === row.id && event.kind === "play").length
+    return `<div ${attributes(row)} data-tt-index="${i}" data-tt-plays="${plays}">
+      <div id="grid-item-container-${i}" class="css-h05c1w-7937d88b--DivItemContainerV2 e4o3exi7">
+        ${overlay}<div class="tt-quick-like">${heart}</div>
+        <h3 title="${title}">${select}</h3>${creator(row)}<p>${esc(row.body)}</p></div></div>`
   }
   function gallery(rows: Item[]) {
     return `<div class="css-s3j1bi-7937d88b--DivThreeColumnContainer e1ruc2q31">
@@ -155,8 +171,17 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const byline = `<div class="video-actions">${creator(row)}${subscribe(row)}</div>`
     const title = `<h2>${esc(row.title)}</h2>`
     const description = `<p class="description">${esc(row.body)}</p>`
-    if (short) return `<section class="video-modal" data-e2e="browse-video">${stage}
-      <div class="browse-comments">${byline}${title}${description}${toolbar}${comments(row)}</div></section>`
+    if (short) {
+      const index = all.indexOf(row)
+      const move = (delta: number,label: string,key: IconName) => {
+        const adjacent = all[index + delta]
+        if (!adjacent) return ""
+        return iconize(button("selectItem",label,adjacent.id),label,key)
+      }
+      return `<section class="video-modal" data-e2e="browse-video">
+        <div class="tt-viewer">${stage}<div class="tt-adjacent">${move(-1,"Previous video","previous")}${move(1,"Next video","next")}</div></div>
+        <div class="browse-comments">${byline}${title}${description}${toolbar}${comments(row)}</div></section>`
+    }
     const owner = `<div id="owner" class="item style-scope ytd-watch-metadata">
       <ytd-video-owner-renderer class="style-scope ytd-watch-metadata">
         <yt-img-shadow id="avatar" class="style-scope ytd-video-owner-renderer no-transition">${avatar(row)}</yt-img-shadow>
@@ -246,20 +271,69 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const composer = `<div class="video-reply">${me}${reply}</div>`
     return `<section class="video-comments"><h3>${total}</h3>${short ? list + composer : composer + list}</section>`
   }
+  function shortProfile(row: Item,videos: Item[]) {
+    const name = esc(row.author)
+    const container = (control: string) => `<div class="tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0" data-testid="tux-web-button-container">${control}</div>`
+    const action = (markup: string,chat = false) => {
+      const match = /(<button [^>]+>)([^<]*)<\/button>/.exec(markup)
+      if (!match) return {control:"",form:""}
+      const [buttonMarkup,start,label] = match
+      const id = chat ? "tt-message" : "tt-follow"
+      const text = `<div class="tux-button__content__naVKgq_v1_8_0"><div class="tux-button__content-box__vweMKF_v1_8_0"><div class="tux-button__text-container__oMVxoQ_v1_8_0 item__ZxfZxl_v1_8_0"><div class="tux-web-canary Headline-Semibold text--truncate__Q49nU9_v1_8_0" data-testid="tux-web-text">${label}</div></div></div></div>`
+      const content = container(start.replace('data-submit=""',`data-submit="${id}"`) + text + "</button>")
+      return {control:chat ? `<a class="link-a11y-focus">${content}</a>` : content,
+        form:markup.replace(buttonMarkup,"").replace("<form ",`<form hidden id="${id}" `)}
+    }
+    const follow = action(subscribe(row))
+    const chat = action(form("compose","Message"),true)
+    const popover = (id: string,label: string,key: IconName,content: string) => {
+      const trigger = `<button class="tux-button__element__ZBq38f_v1_8_0" type="button" role="button" tabindex="0" data-testid="tux-web-button" data-e2e="${id}" aria-label="${label}" aria-expanded="false" popovertarget="tt-${id}">
+        <div class="tux-button__content__naVKgq_v1_8_0"><div class="tux-button__content-box__vweMKF_v1_8_0"><div class="tux-button__icon-container__fmBczR_v1_8_0 item__ZxfZxl_v1_8_0">${icon(key)}</div></div></div>
+      </button>`
+      return {control:container(trigger),panel:`<div class="tt-popover" id="tt-${id}" popover>${content}</div>`}
+    }
+    const suggestions = [...new Map(all.filter(item => item.author !== row.author && item.author !== "You").map(item => [item.author,item])).values()]
+    const suggested = popover("show-suggested-accounts","Suggested accounts","users",
+      `<strong>Suggested accounts</strong>${suggestions.map(creator).join("")}`)
+    const share = popover("share-btn","Share","send",`<strong>Share this local run</strong>
+      <label>Local run address<input type="text" readonly data-tt-link></label><button type="button" data-tt-select-link>Select address</button>`)
+    const latest = videos[0]
+    const more = popover("user-more","Actions","more",button("selectItem","Watch latest video",latest.id) + toggle(latest,"save","Save latest video","Unsave latest video"))
+    const sort = ["Latest","Popular","Oldest"].map((label,i) =>
+      `<button type="button" class="TUXUnstyledButton TUXSegmentedControl-item" aria-label="${label}" aria-pressed="${i === 0}">
+        <div class="TUXSegmentedControl-itemTitleContainer"><div class="TUXSegmentedControl-itemTitle">${label}</div></div></button>`).join("")
+    return `<div id="main-content-others_homepage" data-e2e="user-page">
+      <div class="css-5imlox-7937d88b--DivShareLayoutContentV2 e1m8gkva1"><div class="tt-profile-header">
+      <div class="tt-profile"><div class="eukmlj10 css-wpn6ld-7937d88b--DivContainer-7937d88b--StyledLiveAvatar etip37s1" data-e2e="user-avatar">
+        <div class="css-qjlg6x-7937d88b--DivAvatarWrapper etip37s2"><span class="etip37s3 css-x9a7kl-7937d88b--SpanAvatarContainer-7937d88b--StyledAvatar e1iqrkv70" data-e2e="user-avatar-surface">${avatar(row)}</span></div>
+      </div><div>
+        <div class="css-1litizp-7937d88b--DivPreviewUIWrapper eukmlj117"><div class="css-1yaopuk-7937d88b--DivUserIdentifierWrapper ek09fe81"><div class="css-hq86b9-7937d88b--DivUserTextWrapper ek09fe80">
+          <div class="css-hq86b9-7937d88b--DivUserTextWrapper ek09fe80"><h1 class="css-18md4rm-7937d88b--H1ShareTitle eukmlj19" data-e2e="user-title">${name}</h1></div>
+          <div class="css-1jij1oe-7937d88b--DivVerifiedSubtitleDivider ek09fe82"></div><h2 class="css-1ieolzs-7937d88b--H2ShareSubTitle eywe5va7" data-e2e="user-subtitle">${handle(name)}</h2>
+        </div></div>
+        <h3 class="css-xbk53b-7937d88b--H3CountInfos eukmlj11">
+          <div class="css-1roadr0-7937d88b--DivNumber eukmlj12"><strong title="Following" data-e2e="following-count">0</strong><span class="css-165ycy1-7937d88b--SpanUnit eukmlj13" data-e2e="following">Following</span></div>
+          <div class="css-1roadr0-7937d88b--DivNumber eukmlj12"><strong title="Followers" data-e2e="followers-count">${Number(active(row,"follow"))}</strong><span class="css-165ycy1-7937d88b--SpanUnit eukmlj13" data-e2e="followers">Followers</span></div>
+          <div class="css-nprbun-7937d88b--DivNumber eukmlj12"><strong title="Likes" data-e2e="likes-count">${videos.filter(r => active(r,"like")).length}</strong><span class="css-165ycy1-7937d88b--SpanUnit eukmlj13" data-e2e="likes">Likes</span></div>
+        </h3></div>
+        <div class="css-jz0mca-7937d88b--DivButtonPanelWrapper ent2xlt0">
+          ${follow.control}${chat.control}${suggested.control}${share.control}${more.control}
+        </div>
+        <div class="css-12jjds3-7937d88b--CreatorPageHeaderTextContainer eukmlj118"><h2 data-e2e="user-bio" class="css-1h2xjbu-7937d88b--H2ShareDesc eukmlj14">${esc(row.body)}</h2></div>
+      </div></div></div>
+      <div class="css-b9ch98-7937d88b--DivShareLayoutMain e13pz9ha4"><div class="css-1km2p6n-7937d88b--DivFeedTabWrapper e10obkj28">
+        <div class="css-1upq187-7937d88b--DivVideoFeedTab e10obkj20" role="tablist" aria-label="Channel">
+          <p data-e2e="videos-tab" class="css-1dcvgi9-7937d88b--PPost e10obkj21" tabindex="0" role="tab" aria-selected="true" data-filter="all">${icon("grid")}<span>Videos</span></p>
+          <p data-e2e="liked-tab" class="css-jncncf-7937d88b--PLike e10obkj25" tabindex="0" role="tab" aria-selected="false" data-filter="like">${icon("heart")}<span>Liked</span></p>
+        </div>
+        <div><div id="user-post-sort-control" class="TUXSegmentedControl" role="group" aria-label="Sort videos">${sort}</div></div>
+      </div><div role="tabpanel">${gallery(videos)}</div></div></div>
+      ${follow.form}${chat.form}${suggested.panel}${share.panel}${more.panel}</div>`
+  }
   function profile(row: Item) {
     const name = esc(row.author)
     const videos = all.filter(r => r.author === row.author)
-    if (short) return `<div id="main-content-others_homepage" data-e2e="user-page">
-      <div class="tt-profile"><div class="eukmlj10 css-wpn6ld-7937d88b--DivContainer-7937d88b--StyledLiveAvatar etip37s1" data-e2e="user-avatar">${avatar(row)}</div>
-      <div><div class="tt-titles"><h1 class="css-18md4rm-7937d88b--H1ShareTitle eukmlj19" data-e2e="user-title">${name}</h1>
-        <h2 class="css-1ieolzs-7937d88b--H2ShareSubTitle eywe5va7" data-e2e="user-subtitle">${handle(name)}</h2></div>
-        <div class="tt-totals"><span><strong title="Followers" data-e2e="followers-count">${Number(active(row,"follow"))}</strong> Followers</span>
-        <span><strong title="Likes" data-e2e="likes-count">${videos.filter(r => active(r,"like")).length}</strong> Likes</span></div>
-        <div class="tt-buttons">${subscribe(row)}${form("compose","Message")}</div>
-        <h2 data-e2e="user-bio" class="css-1h2xjbu-7937d88b--H2ShareDesc eukmlj14">${esc(row.body)}</h2></div></div>
-        <div class="tt-tabs" role="tablist"><p data-e2e="videos-tab" class="css-1dcvgi9-7937d88b--PPost e10obkj21" tabindex="0" role="tab" aria-selected="true" data-filter="all">Videos</p>
-        <p data-e2e="liked-tab" tabindex="-1" role="tab" aria-selected="false" data-filter="like">Liked</p></div>
-        <div role="tabpanel">${gallery(videos)}</div></div>`
+    if (short) return shortProfile(row,videos)
     return `<ytd-browse class="video-channel"><div id="header" class="style-scope ytd-browse">
       <ytd-tabbed-page-header class="style-scope ytd-browse grid grid-6-columns">
         <tp-yt-app-header-layout class="style-scope ytd-tabbed-page-header"><div id="wrapper" class="style-scope tp-yt-app-header-layout"><tp-yt-app-header id="header" class="style-scope ytd-tabbed-page-header"><div id="contentContainer" class="style-scope tp-yt-app-header"><div id="page-header-container" class="style-scope ytd-tabbed-page-header"><div id="page-header-banner" class="style-scope ytd-tabbed-page-header">
@@ -298,7 +372,13 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     if (s.view === "profile" && selected) return profile(selected) + empty
     if (s.view === "item" && selected) return watch(selected)
     if (s.view !== "home") return `<div class="video-mail">${c.area()}</div>`
-    if (short) return `${c.shortcuts()}${c.query}${gallery(matches)}${empty}${composer}`
+    if (short) {
+      const topics = c.shortcuts().replace(/<div data-testid="tux-web-interaction-container">(<button [^>]+>)/g,(_match,control: string) => {
+        const selected = control.includes('aria-pressed="true"') ? " tux-chip--selected__AuYpMJ_v1_8_0" : ""
+        return `<div class="tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-chip__vCXLGx_v1_8_0${selected} tux-chip--quiet__ruZWac_v1_8_0" data-testid="tux-web-interaction-container">${control}`
+      })
+      return `<div class="css-o7ky9f-7937d88b--DivCategoryList e2e1ltm0">${topics}</div>${c.query}${gallery(matches)}${empty}${composer}`
+    }
     const filters = [["all","All"],["follow","Subscriptions"],["unwatched","Unwatched"],["save","Watch later"],["like","Liked videos"]].map(([key,label],i) =>
       `<yt-chip-cloud-chip-renderer class="style-scope yt-chip-cloud-renderer${i ? "" : " iron-selected"}">
         <div id="chip-shape-container" class="style-scope yt-chip-cloud-chip-renderer"><chip-shape class="ytChipShapeHost" role="presentation">
@@ -326,20 +406,48 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       </ytd-search-header-renderer></div>
       ${films(matches)}${empty}${composer}</div></ytd-search>`
   }
+  const note = "M13 1h4a7 7 0 0 0 7 7v4a11 11 0 0 1-7-2.5V18a8 8 0 1 1-8-8v4a4 4 0 1 0 4 4Z"
+  const mark = `<svg aria-hidden="true" width="105" height="28" viewBox="0 0 105 28">
+    <path fill="#25f4ee" d="${note}"/><path fill="#fe2c55" transform="translate(2 2)" d="${note}"/>
+    <path fill="white" transform="translate(1 1)" d="${note}"/>
+    <text x="28" y="24" fill="white" font-size="25" font-weight="900" font-family="Arial Black,Arial,sans-serif" textLength="76" lengthAdjust="spacingAndGlyphs">TikTok</text>
+  </svg>`
   const destination = anchor("search","video-home",short ? 'class="css-1g8z8e3-7937d88b--StyledLinkLogo e1m2fri00 link-a11y-focus" data-e2e="tiktok-logo" aria-label="Go to TikTok For You feed"' :
     'id="logo" class="yt-simple-endpoint style-scope ytd-topbar-logo-renderer" title="YouTube Home" aria-label="YouTube Home"', "Home",
-  short ? '<span aria-hidden="true">▶</span>TikTok' : `<ytd-logo class="style-scope ytd-topbar-logo-renderer"><yt-icon id="logo-icon" class="style-scope ytd-logo">${graphic("youtube")}</yt-icon></ytd-logo>`)
+  short ? mark : `<ytd-logo class="style-scope ytd-topbar-logo-renderer"><yt-icon id="logo-icon" class="style-scope ytd-logo">${graphic("youtube")}</yt-icon></ytd-logo>`)
   const back = form("search","Home",hidden("q","")).replace("<form ",'<form id="video-home" hidden ')
   const create = s.view === "home" && composer ? `<a href="#video-post" data-post>${icon(short ? "upload" : "plus")}${short ? "Upload" : "Create"}</a>` : ""
   if (short) {
-    const tab = (filter: string,key: IconName,label: string) =>
-      `<button type="button" data-filter="${filter}" aria-pressed="${filter === "all"}">${icon(key)}${label}</button>`
-    const tabs = s.view === "home" ? tab("all","explore","Explore") + tab("follow","users","Following") + tab("save","bookmark","Saved") : ""
-    const rail = nav.replace('<button type="button" role="searchbox"', '<button class="TUXButton TUXButton--capsule TUXButton--medium TUXButton--secondary css-1p0b3zq-7937d88b--StyledTUXSearchButton eymxom411" type="button" role="searchbox"')
-      .replace('data-focus="search">Search',() => `data-focus="search">${icon("search")}Search`)
-      .replace("</form>",() => "</form>" + tabs + create)
-    return `<div class="short-app"><div class="tt-main">${search}${panel()}</div>
-      <div class="tt-rail">${destination}${back}${rail}</div></div>`
+    const tab = (filter: string,key: IconName,label: string,route: string) => {
+      const start = `<button type="button" class="TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40" role="listitem" aria-label="${label}"`
+      const content = `<div class="TUXButton-content"><div class="TUXButton-iconContainer">${icon(key)}</div><span>${label}</span></div>`
+      const control = s.view === "home"
+        ? `${start} data-filter="${filter}" aria-pressed="${filter === "all"}">${content}</button>`
+        : localControl("search",label).replace('<button type="submit"',() => start + ' data-submit="video-home" data-tt-filter="' + filter + '"')
+          .replace(">" + label + "</button>",() => ">" + content + "</button>")
+      return `<div class="TUXTooltip-reference css-1r5snri-7937d88b--StyledTUXTooltip eymxom41"><a class="link-a11y-focus" data-e2e="nav-${route}" tabindex="-1">${control}</a></div>`
+    }
+    const tabs = tab("all","explore","Explore","explore") + tab("follow","users","Following","following")
+    const saved = s.view === "home" ? `<button type="button" data-filter="save" aria-label="Saved" aria-pressed="false">${icon("bookmark")}<span>Saved</span></button>` : ""
+    const collapse = `<div class="css-1fisppo-7937d88b--DivToggleTrigger e1hzmt9p0" role="button" tabindex="0" aria-label="Collapse sidebar" aria-expanded="false" data-tt-collapse>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="15" height="15" rx="2.5"/><path d="M8 3v14"/></svg>
+    </div>`
+    const opener = nav.slice(nav.indexOf("<button "),nav.indexOf("</button>") + 9)
+    const trigger = opener.replace('<button type="button" role="searchbox"', '<button class="TUXButton TUXButton--capsule TUXButton--medium TUXButton--secondary css-1p0b3zq-7937d88b--StyledTUXSearchButton eymxom411" type="button" role="searchbox"')
+      .replace('data-focus="search">Search',() => `data-focus="search"><div class="TUXButton-content"><div class="TUXButton-iconContainer"><div class="css-1sdpnyl-7937d88b--DivSearchIconContainer eymxom46" data-e2e="nav-search-icon">${icon("search")}</div></div><div class="TUXButton-label">Search</div></div>`)
+    const rail = nav.replace(opener,"")
+      .replace("</form>",() => "</form>" + tabs + saved + create.replace("data-post",'data-post data-e2e="nav-upload" aria-label="Upload"'))
+    return `<div class="short-app css-2kk9ks-7937d88b--BaseBodyContainer e1cqelin0">
+      <div class="tt-rail css-1l0harv-7937d88b--DivSideNavPlaceholderContainer e1jzny4a0">
+        <div class="css-dznzmc-7937d88b--DivSideNavContainer edu2wnl0">
+          <div class="css-cclvt5-7937d88b--DivFixedContentContainer e1jzny4a1">
+            <div class="css-1pggvx9-7937d88b--DivLogoWrapper e1jzny4a2">${destination}${collapse}</div>
+            <div class="css-pfg1ov-7937d88b--DivSearchWrapper edu2wnl1">${trigger}</div>
+          </div>
+          <div class="css-1mh7elh-7937d88b--DivScrollingContentContainer edu2wnl3">${rail}</div>${back}
+        </div>
+      </div>
+      <div class="tt-main">${search}${panel()}</div></div>`
   }
   const logo = `<div id="start"><yt-icon-button id="guide-button" class="style-scope ytd-masthead"><button id="button" class="style-scope yt-icon-button"${tip("Guide")} type="button" aria-expanded="false" data-video-guide>${icon("menu")}</button></yt-icon-button>
     <ytd-topbar-logo-renderer id="logo" class="style-scope ytd-masthead">${destination}</ytd-topbar-logo-renderer>${back}</div>`
