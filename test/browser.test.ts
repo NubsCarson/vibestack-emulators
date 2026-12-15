@@ -755,7 +755,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('header ::-p-aria([role="link"][name="Services"])')
       await page.waitForSelector("#tr-services:target")
       const directory = '[data-testid="categories-icon-container"]'
-      const group = '#tr-services section[id^=task-services]:not([hidden])'
+      const taskPage = "body > div#__next > div.mui-14r34si"
+      expect(await page.$(taskPage+" > header.mui-1qazpq6")).toBeTruthy()
+      expect(await page.$(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b #tr-hero-b-search-slot .MuiFormControl-root > button[data-testid=searchButton] > div.mui-1dysunn > svg")).toBeTruthy()
+      const group = '#tr-services > div[role=region][data-testid="category-button-row"][id^=task-services]:not([hidden])'
+      const poster = 'div.mui-z0wxjd > div.mui-1k0avvz:not([hidden]) > div[data-testid=category-copy-and-photo-container]'
       const titles = ["Assembly","Mounting","Moving","Cleaning","Outdoor Help","Home Repairs","Painting","Trending"]
       const sizes = [6,7,8,6,7,10,6,12]
       const labels = new Set<string>()
@@ -766,9 +770,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         if (i % 2) await button!.press("Enter")
         else await button!.click()
         expect(await button!.evaluate(el => el.getAttribute("aria-pressed"))).toBe("true")
-        expect(await page.$$eval(group+" h6",nodes=>nodes.map(n=>n.textContent))).toEqual([name])
-        expect(await page.$eval(group+" img",el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-        const choices = await page.$$eval(group+' [data-testid="category-button-row"] a',links=>links.map(el=>({
+        expect(await page.$$eval(group,els => els.map(el => el.getAttribute("aria-label")))).toEqual([name])
+        expect(await button!.evaluate(el=>el.getAttribute("aria-controls"))).toBe("task-services-"+i+" task-example-"+i)
+        expect(await page.$$eval(poster+" h6",nodes=>nodes.map(n=>n.textContent))).toEqual([name])
+        expect(await page.$eval(poster+" img",el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+        const choices = await page.$$eval(group+' a',links=>links.map(el=>({
           text:el.textContent!,query:el.getAttribute("data-query"),story:el.getAttribute("data-story"),quint:el.getAttribute("data-quint")
         })))
         expect(choices).toHaveLength(sizes[i])
@@ -790,7 +796,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await body()).toContain("$130.00")
       expect(await step("Cancel","selectItem")).toMatchObject({view:"item",pending:""})
       await home()
-      const projects = '[data-testid="popular-projects-section"]'
+      const projects = taskPage+' > main > div.mui-z0wxjd > div[data-testid="popular-projects-section"]'
       expect(await page.$$eval(projects+" a img",images=>images.filter(img=>(img as HTMLImageElement).naturalWidth>0).length)).toBe(8)
       const cleaning = await page.$(projects+' ::-p-aria([role="link"][name="Home & Apartment Cleaning From $39/hr"])')
       expect(await cleaning?.evaluate(el=>el.getAttribute("data-quint"))).toBe("search")

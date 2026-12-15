@@ -100,7 +100,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       ? productivitySearch(site.id === "gmail", fields, control) : style !== "search" ? fields + control : site.id === "spotify"
       ? '<div class="e-101111-form-input-icon__icon e-101111-form-input-icon__icon--leading">' + control + "</div>" + fields : site.id === "google"
       ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
-        ? submit + fields : fields + submit
+        ? submit + fields : site.id === "taskrabbit"
+          ? fields.replace("</div></div></div>",() => "</div>" + submit + "</div></div>") : fields + submit
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
       ${hidden("version",w.version)}${hidden("operation",action)}${content}</form>`
   }
@@ -171,7 +172,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
   const landing = !s.query && s.view === "home" && !place.posting
   const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
-    : site.id === "taskrabbit" ? taskMarket(nav,search,shortcuts(),landing)
+    : site.id === "taskrabbit" ? landing ? "" : taskMarket(nav,search,"")
     : site.id === "uber" ? rides(nav,search,landing,localControl)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
@@ -475,6 +476,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`
   const workspace = `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`
+  if (site.id === "taskrabbit" && landing)
+    return documentPage(site.title,run,controls + flash + taskMarket(nav,search,shortcuts(),workspace),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {
     const classes = site.id === "craigslist" ? "craigslist en desktop" : site.id
     return documentPage(site.title,run,`${controls}${flash}${mast}<main>${workspace}</main>`,classes,task)

@@ -26,7 +26,7 @@ type Control = (action: string,label: string) => string
 
 // spec/index.md, "Story: Find and select"
 export function searchIcon(button: string, name: string) {
-  const symbol = name === "youtube-find" ? `<span class="ytIconWrapperHost"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${graphic(name)}</div></span></span>` : graphic(name)
+  const symbol = name === "youtube-find" ? `<span class="ytIconWrapperHost"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${graphic(name)}</div></span></span>` : name === "taskrabbit-find" ? `<div class="mui-1dysunn">${graphic(name)}</div>` : graphic(name)
   return button.replace("Search</button>",() => `<span class="only-at">Search</span>${symbol}</button>`)
 }
 

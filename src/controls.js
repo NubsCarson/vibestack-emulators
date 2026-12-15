@@ -43,7 +43,7 @@ if (taskDirectory) {
         label.classList.toggle("mui-1u1vimm",active)
         label.classList.toggle("mui-19ig82x",!active)
         item.querySelector("hr").className = active ? "SmallLine mui-1gijoy8" : "SmallLine mui-pv9qux"
-        document.getElementById(item.getAttribute("aria-controls")).hidden = !active
+        for (const id of item.getAttribute("aria-controls").split(" ")) document.getElementById(id).hidden = !active
       }
     })
   }
