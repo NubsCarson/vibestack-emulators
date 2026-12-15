@@ -1,3 +1,7 @@
+import {
+  startApolloProbe, startContainerProbe, startFeedProbe, startInstagramCursorProbe, startInstagramReplyProbe,
+  startThreadsProbe, startUploadProbe, startXMetricsProbe, startXPostProbe, startYoutubeReplyProbe,
+} from "../emulators/gtm/fixtures/provider-http.ts";
 import { startMastodonReplay } from "../emulators/gtm/api/mastodon-replay.ts";
 import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
@@ -350,6 +354,122 @@ async function professional({ request, as }) {
   const versionless = await request("/rest/posts/" + encodeURIComponent(id) + "?viewContext=READER",
     { headers: { authorization: headers.authorization, "x-restli-protocol-version": "2.0.0" } }, 400);
   assert.equal((await versionless.json()).code, "VERSION_MISSING");
+}
+
+async function providerFixtures() {
+  const fixture = async (start, exercise) => {
+    const service = await start();
+    try {
+      const call = async (route, status, authorization, options = {}) => {
+        const headers = { ...(authorization ? { authorization: "Bearer rehearsal-" + authorization } : {}), ...options.headers };
+        const response = await fetch(service.origin + route, { ...options, headers, redirect: "manual" });
+        assert.equal(response.status, status, route);
+        return response;
+      };
+      await exercise(service, call);
+    } finally { await service.close(); }
+  };
+  await fixture(startFeedProbe, async (_, call) => {
+    for (const board of ["lever", "ashby", "greenhouse"]) {
+      const data = await (await call("/" + board, 200)).json();
+      const rows = data.jobs ?? data;
+      assert.equal(rows.length, board === "ashby" ? 2 : 1);
+      assert.equal(rows.filter(row => row.isListed !== false).length, 1);
+      if (board === "ashby") assert.equal(rows[1].title, "Unpublished role");
+    }
+    await (await call("/other", 404)).text();
+  });
+  await fixture(startApolloProbe, async (service, call) => {
+    const path = "/api/v1/people/match?id=000000000000000000000001";
+    const post = { method: "POST", headers: { "x-api-key": apolloApiKey } };
+    await (await call(path, 401, undefined, { method: "POST", headers: { "x-api-key": "not-a-fixture" } })).text();
+    assert.equal(service.attempts, 1);
+    assert.equal(service.requests.length, 0);
+    assert.equal((await (await call(path, 200, undefined, post)).json()).person.name, "Avery Rowan");
+    assert.equal(service.requests[0].size, 0);
+    service.select("oversize");
+    assert.ok((await (await call(path, 200, undefined, post)).text()).length > 2 * 1024 * 1024);
+    service.select("malformed");
+    assert.equal(await (await call(path, 200, undefined, post)).text(), "{private");
+    service.select("html");
+    assert.equal((await call(path, 200, undefined, post)).headers.get("content-type"), "text/html");
+  });
+  await fixture(startXPostProbe, async (service, call) => {
+    const post = { method: "POST" };
+    const path = "/2/tweets";
+    for (const headers of [{ origin: "http://127.0.0.1" }, { cookie: "fixture=1" }]) {
+      await (await call(path, 403, "x", { ...post, headers })).text();
+    }
+    await (await call(path, 401, "instagram", post)).text();
+    assert.equal(service.attempts, 3);
+    assert.equal(service.requests.length, 0);
+    assert.throws(() => service.select("toString"), /Unknown provider fixture/);
+    for (const [mode, status] of Object.entries({
+      redirect: 307, unauthorized: 401, forbidden: 403, limited: 429, timeout: 408, unavailable: 503,
+      invalid: 422, partial: 201, conflict: 201, malformedId: 201, oversize: 201,
+    })) {
+      service.select(mode);
+      const response = await call(path, status, "x", post);
+      const body = await response.text();
+      if (mode === "redirect") assert.equal(response.headers.get("location"), "/unapproved");
+      if (mode === "oversize") assert.ok(body.length > 262144);
+      if (mode === "partial") assert.equal(body, "partial");
+      assert.equal(service.attempts, 1);
+      assert.equal(service.requests.length, 1);
+    }
+    service.select("disconnect");
+    await assert.rejects(fetch(service.origin + path, { ...post, headers: { authorization: "Bearer rehearsal-x" } }));
+    assert.equal(service.requests.length, 1);
+  });
+  await fixture(startXMetricsProbe, async (service, call) => {
+    service.select("otherAuthor");
+    const post = await (await call("/2/tweets/123", 200, "x")).json();
+    assert.equal(post.data.author_id, "102");
+  });
+  await fixture(startThreadsProbe, async (service, call) => {
+    service.select("misdirected");
+    await (await call("/v1.0/105/threads", 421, "threads", { method: "POST" })).text();
+  });
+  await fixture(startInstagramCursorProbe, async (service, call) => {
+    service.select("repeated");
+    for (const suffix of ["", "?after=25.case_1-a"]) {
+      const page = await (await call("/v27.0/710/comments" + suffix, 200, "instagram")).json();
+      assert.equal(page.paging.cursors.after, "25.case_1-a");
+      assert.ok(page.paging.next.startsWith(service.origin + "/wrong?"));
+    }
+  });
+  await fixture(startContainerProbe, async (_, call) => {
+    assert.equal((await (await call("/v27.0/100", 200, "instagram")).json()).status_code, "IN_PROGRESS");
+  });
+  await fixture(startInstagramReplyProbe, async (service, call) => {
+    const send = () => call("/v27.0/711/replies", 200, "instagram", { method: "POST" });
+    assert.equal((await (await send()).json()).id, "715");
+    service.select("parent");
+    assert.equal((await (await send()).json()).id, "711");
+  });
+  await fixture(startYoutubeReplyProbe, async (service, call) => {
+    service.select("otherOwner");
+    const list = await (await call("/youtube/v3/videos", 200, "youtube")).json();
+    assert.notEqual(list.items[0].snippet.channelId, socialExamples.youtube.accountId);
+    service.select("wrongParent");
+    const reply = await (await call("/youtube/v3/comments", 200, "youtube", { method: "POST" })).json();
+    assert.equal(reply.snippet.parentId, "UgThread");
+  });
+  await fixture(startUploadProbe, async (service, call) => {
+    const path = "/upload/youtube/v3/videos";
+    const session = await call(path, 200, "youtube", { method: "POST" });
+    const target = new URL(session.headers.get("location"));
+    await session.text();
+    assert.equal(target.hostname, "127.0.0.1");
+    assert.notEqual(target.origin, service.origin);
+    service.select("redirect");
+    const upload = await call(path, 307, "youtube", { method: "PUT", body: "local" });
+    assert.equal(upload.headers.get("location"), target.origin + "/redirect");
+    await upload.text();
+    assert.equal(service.escaped, 0);
+    assert.equal((await fetch(target)).status, 403);
+    assert.equal(service.escaped, 1);
+  });
 }
 
 async function mastodonReplay() {
@@ -933,6 +1053,7 @@ export async function runGtmSmoke() {
   await campaignCopy();
   deliveryNotices();
   await clientHelpers();
+  await providerFixtures();
   await mastodonReplay();
   const passed = [];
   for (const name of gtmServiceNames) {
