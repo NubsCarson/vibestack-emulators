@@ -19,6 +19,51 @@ const problems = []
 const tokens = readFileSync(resolve(import.meta.dirname,"../src/styles.css"),"utf8").match(/:root \{[^}]*\}/)[0]
 const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
 
+function reachability() {
+  const action = 'button,a[href],summary,select,textarea,input:not([type=hidden]),[role=button],[role=tab],[role=menuitem],[role=link],[role=checkbox],[contenteditable=true]'
+  const scope = document.querySelector("dialog:modal") ?? document
+  let pointer = 0
+  let keyboard = 0
+  const blocked = []
+  const describe = el => el && {
+    tag:el.localName,id:el.id,action:el.getAttribute("data-action"),
+    label:el.getAttribute("aria-label") || el.title || el.innerText?.trim().slice(0,60)
+  }
+  function reachable(control) {
+    const accepts = el => control.contains(el) || el?.closest("label")?.control === control
+    let obstacle
+    for (const rect of control.getClientRects()) {
+      const x = rect.x + rect.width / 2
+      const y = rect.y + rect.height / 2
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue
+      obstacle = document.elementFromPoint(x,y)
+      if (accepts(obstacle)) return true
+    }
+    return obstacle
+  }
+  for (const el of scope.querySelectorAll(action)) {
+    if (el.matches(":disabled,[aria-disabled=true]") || el.closest("[inert],[hidden]") || !el.checkVisibility({visibilityProperty:true})) continue
+    const {width,height} = el.getBoundingClientRect()
+    if (!width || !height) continue
+    const skip = el.matches('a[href^="#"]') && /^Skip to |^Jump to /.test(el.textContent.trim())
+    const handle = el.matches("input[type=range]") && el.closest('[data-testid="LayoutResizer__resize-bar"]')
+    if (skip || handle) el.focus()
+    const pointerTarget = handle || el
+    let target = reachable(pointerTarget)
+    if (target !== true) {
+      pointerTarget.scrollIntoView({block:"center",inline:"center",behavior:"instant"})
+      target = reachable(pointerTarget)
+    }
+    if (target !== true || (skip || handle) && (document.activeElement !== el || el.tabIndex < 0) ||
+      skip && (!el.hash || !document.getElementById(el.hash.slice(1)))) {
+      blocked.push({control:describe(el),hit:target === true ? "unusable keyboard control" : describe(target)})
+    } else if (skip) keyboard++
+    else pointer++
+    if (skip || handle) el.blur()
+  }
+  return {pointer,keyboard,blocked}
+}
+
 async function capture(page,url,id,stage,title) {
   assert.ok(!records.some(row => row.id === id && row.stage === stage),id + " " + stage)
   const record = {id,stage,title,frames:[]}
@@ -71,7 +116,7 @@ async function capture(page,url,id,stage,title) {
         unnamed:empty.map(node=>[node.localName,node.className]),
         credentialFields:document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"],input[autocomplete^="cc-"]').length,
         simulation:visible ? badge.innerText : null,
-        hasContent:Boolean(document.querySelector("main")?.innerText.trim())
+        hasContent:Boolean(document.querySelector('main,body.youtube :is(ytd-search,ytd-watch-flexy,ytd-browse)[role="main"],body.facebook .fb-profile[role="main"],body.tiktok #app .tt-main[role="main"]')?.innerText.trim())
       }
     })
     const file = id+"-"+stage+"-"+width+".png"
@@ -79,7 +124,9 @@ async function capture(page,url,id,stage,title) {
       checks.credentialFields || checks.simulation !== "Local simulation" || !checks.hasContent)
       problems.push({file,checks})
     const image = await page.screenshot({type:"png",path:resolve(root,file)})
-    record.frames.push({name,width,height,file,sha256:createHash("sha256").update(image).digest("hex"),checks})
+    const reach = await page.evaluate(reachability)
+    if (!reach.pointer || reach.blocked.length) problems.push({file,reach})
+    record.frames.push({name,width,height,file,sha256:createHash("sha256").update(image).digest("hex"),checks:{...checks,reach}})
   }
   records.push(record)
 }
@@ -88,7 +135,7 @@ function render(sites,browser) {
   function block(row) {
     return `<div class="pair" id="${row.id}-${row.stage}"><h3><a href="#${row.id}-${row.stage}">${escape(row.title)}</a></h3>${row.frames.map(f => `<figure>
       <a href="${f.file}"><img width="${f.width}" height="${f.height}" alt="${escape(row.title)} · ${f.name}" loading="lazy" src="${f.file}"></a>
-      <figcaption>${f.name} · ${f.width} × ${f.height}</figcaption>
+      <figcaption>${f.name} · ${f.width} × ${f.height}<br>${f.checks.reach.pointer} pointer targets${f.checks.reach.keyboard ? " · " + f.checks.reach.keyboard + " skip link" : ""}</figcaption>
       ${f.checks.actions.length ? `<details><summary>Controls on this page</summary><code>${f.checks.actions.map(escape).join(" · ")}</code></details>` : ""}</figure>`).join("")}</div>`
   }
   const sections = [{id:"directory",title:"Websites"},...sites]
@@ -244,10 +291,13 @@ try {
     ["post-sfbay","city-seattle","post-seattle","city-portland","post-portland","city-austin","post-austin"])
   assert.equal(images.length,236)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
-  writeFileSync(resolve(root,"checks.json"),JSON.stringify({version:1,browser:version,synthetic:true,records,problems},null,2)+"\n")
+  const pointer = images.reduce((sum,frame) => sum + frame.checks.reach.pointer,0)
+  const keyboard = images.reduce((sum,frame) => sum + frame.checks.reach.keyboard,0)
+  writeFileSync(resolve(root,"checks.json"),JSON.stringify({version:1,browser:version,synthetic:true,pointer,keyboard,records,problems},null,2)+"\n")
   writeFileSync(resolve(root,"index.html"),render(sites,version))
   assert.deepEqual(problems,[])
-  process.stdout.write("Verified "+images.length+" simulation views in dist/gallery/index.html\n")
+  assert.ok(pointer >= images.length && keyboard >= 40)
+  process.stdout.write("Verified "+images.length+" simulation views, "+pointer+" pointer targets and "+keyboard+" skip links in dist/gallery/index.html\n")
 } finally {
   await browser?.close()
   await server.close()

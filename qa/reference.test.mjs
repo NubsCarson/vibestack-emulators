@@ -7,7 +7,7 @@ import puppeteer from "puppeteer-core"
 import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
-import { compareControls, coverage, examples, primary, selectorDigest, summarize } from "./observations.mjs"
+import { compareControls, compareProfileGraphics, coverage, examples, primary, selectorDigest, summarize } from "./observations.mjs"
 
 const profiles = JSON.parse(readFileSync(new URL("../research/profiles.json",import.meta.url),"utf8"))
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
@@ -149,6 +149,16 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
     expect(snapshot.publicHTML.match(/<template shadowrootmode="open">/g)).toHaveLength(2)
     expect(snapshot.publicHTML).toContain('aria-controls="search-listbox"')
     expect(snapshot.publicHTML).not.toMatch(/<script|never-export|Private field|unsaved-text|https:|onclick|not-exported|value=/i)
+    const {icons} = JSON.parse(readFileSync(new URL("../emulators/marks/instagram-profile.json",import.meta.url),"utf8"))
+    expect(Object.keys(icons)).toHaveLength(10)
+    expect(Object.values(icons).join("")).not.toMatch(/(?:script|style|href|[ ]on[a-z]+[ ]*=|foreignObject|data:|url\()/i)
+    await page.setContent('<section><div class="_acum">'+Object.values(icons).join("")+"</div></section>")
+    const verified = await page.evaluate(compareProfileGraphics,icons)
+    expect(verified.map(row => row.status)).toEqual(Array(10).fill("matched"))
+    await page.$eval('svg[aria-label=Instagram] path',el => el.setAttribute("d","M0 0"))
+    await page.$eval('svg[aria-label=Clip]',el => el.remove())
+    const drift = await page.evaluate(compareProfileGraphics,icons)
+    expect(drift.filter(row => row.status !== "matched")).toEqual([{label:"Instagram",status:"changed"},{label:"Clip",status:"missing"}])
     expect(requests).toEqual([])
   } finally { await browser.close() }
 },150000)

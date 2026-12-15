@@ -1,5 +1,6 @@
 import { headlines, type Item, type Site } from "./catalog.ts"
 import { icon, iconize, tip, withIcon, type IconName } from "./ui.ts"
+import { instagram } from "./marks.ts"
 import { authorHandle, handle, jobOf, jobs, marked, slug, type Workspace } from "./workspace.ts"
 import { shows } from "../gen/index.ts"
 import { jobList, jobsNav, jobsPage, logo } from "./jobs.ts"
@@ -157,6 +158,22 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const caption = `<div${x ? ' data-testid="tweetText" dir="auto"' : ""} class="caption${ig ? " ig-caption" : fb ? " fb-post-body" : ""}">${title}<p>${esc(row.body)}</p></div>`
     const attributes = x ? ' role="article" tabindex="0" data-testid="tweet"' : ""
     const controls = detail ? discussion(row) : toolbar(row)
+    if (fb && !detail && s.view === "profile") return `<div class="x1yztbdb x1n2onr6 xh8yej3 x1ja2u2z">
+      <div class="x1n2onr6 x1ja2u2z">
+      <div>
+      <div>
+      <div class="social-post fb-card x1a2a7pz" role="article" data-post-id="${esc(row.id)}" data-following="${followed(row)}"><div class="x78zum5 xdt5ytf">
+      <div class="x9f619 x1n2onr6 x1ja2u2z">
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x1n2onr6 xh8yej3">
+      <div class="x1n2onr6 x1ja2u2z x1jx94hy xw5cjc7 x1dmpuos x1vsv7so xau1kf4 x9f619 xh8yej3 x6ikm8r x10wlt62 xquyuld">
+      <div>
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl">
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl">
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl">${byline(row,detail)}${caption}${media}
+        <div>
+      <div class="xabvvm4 xeyy32k x1ia1hqs x1a2w583 x6ikm8r x10wlt62">
+      <div>
+      <div>${controls}</div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>`
     const card = ig ? " ig-post" : fb ? " fb-card" : ""
     const classes = x ? "css-g5y9jx r-18u37iz r-1udh08x r-1c4vpko r-1c7gwzm r-o7ynqc r-6416eg r-1ny4l3l r-1loqt21" : `social-post${card}${detail ? " detail" : ""}`
     return `<article${attributes} class="${classes}" data-post-id="${esc(row.id)}" data-following="${followed(row)}">
@@ -210,51 +227,98 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const followers = (row.author === "Maya Chen" ? 384 : row.author === "Sam Rivera" ? 182 : 276) + Number(followed(row))
     const links = contactRows.map(item => contact(item)).join("")
     const menuLabel = fb ? "Profile settings see more options" : linked ? "Open menu" : "Options"
-    const ellipsis = fb ? `<div role="none" class="x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x6s0dn4 xozqiw3 x1q0g3np x14ldlfn x1b1wa69 xws8118 x5fzff1 x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1qhmfi1 x1r1pt67 x7at6mh xkde5i4"><div class="html-div xdj266r xat24cr xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k x14ayic xwyz465 x1n2onr6 x1e0frkt x1vjfegm"><div role="none" class="x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x6s0dn4 x78zum5 x2lah0s xsqbvy7 xb9jzoj"><svg class="x14rh7hd x1lliihq x1tzjh5l x1k90msu x2h7rmj x1qfuztq" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.667"/><circle cx="8" cy="8" r="1.667"/><circle cx="13" cy="8" r="1.667"/></svg></div></div>${fbHover}</div>` : `<svg class="x1lliihq x1n2onr6 x5n08af" role="img" aria-label="Options" viewBox="0 0 32 32" fill="currentColor"><circle cx="8" cy="16" r="2"/><circle cx="16" cy="16" r="2"/><circle cx="24" cy="16" r="2"/></svg>`
+    const ellipsis = fb ? `<div role="none" class="x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x6s0dn4 xozqiw3 x1q0g3np x14ldlfn x1b1wa69 xws8118 x5fzff1 x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1qhmfi1 x1r1pt67 x7at6mh xkde5i4"><div class="html-div xdj266r xat24cr xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k x14ayic xwyz465 x1n2onr6 x1e0frkt x1vjfegm"><div role="none" class="x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x6s0dn4 x78zum5 x2lah0s xsqbvy7 xb9jzoj"><svg class="x14rh7hd x1lliihq x1tzjh5l x1k90msu x2h7rmj x1qfuztq" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.667"/><circle cx="8" cy="8" r="1.667"/><circle cx="13" cy="8" r="1.667"/></svg></div></div>${fbHover}</div>` : instagram.Options
     const more = `<div class="profile-menu"><${linked ? 'button type="button" class="ellipsis-menu__trigger collapsible-dropdown__button"' : 'div role="button"'} aria-label="${menuLabel}" aria-expanded="false" aria-controls="profile-options" tabindex="0">${ellipsis}</${linked ? "button" : "div"}>
       <div id="profile-options" hidden>${button("selectItem","Open latest post",row.id)}${form("messages","Go to inbox")}</div></div>`
-    const shell = (content: string) => `<div class="social viewing-profile"><header role="banner">${brand}${search}${nav}${create}</header>${content}</div>`
     const tabs = (labels: string[]) => labels.map((label,i) =>
-      `<a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="${i ? "-1" : "0"}" aria-controls="panel-${i}"><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"><span dir="auto" class="${fbText} ${i ? "xi81zsa" : "x1qq9wsj"}">${label}</span><div class="${i ? "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl xholzvs x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk" : "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk xl8spv7"}"></div></div>${i ? fbHover : ""}</a>`).join("")
+      `<a role="tab" id="tab-${i}" href="#panel-${i}" aria-selected="${!i}" tabindex="0" aria-controls="panel-${i}"><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"><span dir="auto" class="${fbText} ${i ? "xi81zsa" : "x1qq9wsj"}">${label}</span><div class="${i ? "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl xholzvs x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk" : "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk xl8spv7"}"></div></div>${i ? fbHover : ""}</a>`).join("")
     const panel = (i: number, html: string) => `<div id="panel-${i}" role="tabpanel" aria-labelledby="tab-${i}"${i ? " hidden" : ""}>${html}</div>`
     const dialog = `<dialog aria-label="Photo viewer"><button type="button" class="icon-btn"${tip("Close")}>${icon("close")}</button><img src="${portrait(row.author)}" alt="${name}"><p>${name}</p></dialog>`
     if (fb) {
       const cover = row.id === "club" ? "garden" : row.id === "movie" ? "moon" : "sunrise"
       const gallery = [cover,row.id,"sky"].map((id,i) => `<a href="#photo" data-photo role="link" tabindex="0"><img src="/previews/${id}.svg" alt="${["Cover photo",esc(row.title),"Night sky"][i]}"></a>`).join("")
-      return shell(`<div class="fb-profile">
-        <div class="fb-intro"><a href="#photo" role="link" tabindex="0" aria-label="View profile cover photo" data-photo><img src="/previews/${cover}.svg" alt="Cover photo"></a>
-          <div class="fb-id x1jx94hy x1c9tyrk xeusxvb x1pahc9y x1ertn4p x1iorvi4 x11lfxj5 xjkvuk6 x135b78x x1n2onr6"><a href="#photo" role="link" tabindex="0" aria-label="${name}" data-photo><img src="${portrait(row.author)}" alt="${name}"></a>
-          <div><h1 class="html-h1 xdj266r x14z9mp xat24cr x1lziwak">${name}</h1><p><strong>${followers}</strong> followers · <strong>78</strong> following</p>
-          <div class="profile-actions">${friend}${message}${follow}</div></div></div>
-          <div class="fb-sections"><div class="x1itg65n x6ikm8r x10wlt62 x1n2onr6 xh8yej3 x1ja2u2z x1a2a7pz" role="tablist" aria-label="Profile" data-visualcompletion="ignore-dynamic"><div class="x14ju556 x1n2onr6"><div class="x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"><div class="x1n2onr6 x16dsc37 x192njpj x1x4j4od xyhpeqk x2lwn1j x6ikm8r x10wlt62 x3nfvp2"></div>${tabs(["Posts","About","Photos"])}</div></div></div>${more}</div></div>
-        ${panel(0,`<div class="fb-feed"><div><section><h2 class="html-h2 xdj266r x14z9mp xat24cr x1lziwak">Intro</h2><p>Community events and favorite places around the bay.</p>
-          <ul><li><strong>Profile</strong> · ${role}</li><li>Lives in Harbor City</li></ul></section>
-          <section><h2>Photos</h2><div class="fb-album">${gallery}</div></section></div><div class="x1a2a7pz" role="article">${postList}</div></div>`)}
+      const banner = `<div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np x1ve1bff">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x78zum5 xdt5ytf">
+      <div class="x5yr21d x1n2onr6 xh8yej3">
+      <div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np">
+      <div class="x9f619 x1n2onr6 x1ja2u2z xeuugli x1r8uery x1iyjqo2 xs83m0k x6s0dn4 x78zum5 xdt5ytf xl56j7k x1uyial6">
+      <div class="fb-cover x6ikm8r x10wlt62 x1n2onr6 xh8yej3 xde0f50 x15x8krk x1qq2va3 x1qpcq7s"><a href="#photo" role="link" tabindex="0" aria-label="View profile cover photo" data-photo><img src="/previews/${cover}.svg" alt="Cover photo"></a></div></div></div></div></div></div>`
+      const identity = `<div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np x1l90r2v x1ve1bff">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf xeuugli x1r8uery x1iyjqo2 xs83m0k xf7dkkf xv54qhq xqdwrps">
+      <div>
+      <div class="fb-id x6s0dn4 x78zum5 xvrxa7q x9w375v xxfedj9 x1roke11 x1es02x0"><div class="x15sbx0n x1xy773u x390vds xmpot0u x13bxmoy x14xzxk9 xs6kywh x5wy4b0">
+      <div class="x1jx94hy x1c9tyrk xeusxvb x1pahc9y x1ertn4p x1iorvi4 x11lfxj5 xjkvuk6 x135b78x x1n2onr6"><a href="#photo" role="link" tabindex="0" aria-label="${name}" data-photo><img src="${portrait(row.author)}" alt="${name}"></a></div></div>
+        <div><h1 class="html-h1 xdj266r x14z9mp xat24cr x1lziwak">${name}</h1><p><strong>${followers}</strong> followers · <strong>78</strong> following</p>
+          <div class="profile-actions">${friend}${message}${follow}</div></div></div></div></div></div>`
+      const sections = `<div class="x9f619 x1ja2u2z x1xzczws x7wzq59">
+      <div class="x9f619 x1ja2u2z x78zum5 x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np x1ve1bff xvo6coq x2lah0s">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf xeuugli x1r8uery x1iyjqo2 xs83m0k xf7dkkf xv54qhq xqdwrps">
+      <div class="fb-sections x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 x1qughib x6s0dn4 xozqiw3 x1q0g3np"><div class="fb-rail x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k">
+      <div class="x9f619 x1ja2u2z x6ikm8r x10wlt62 x1n2onr6">
+      <div class="x9f619 x1n2onr6 x1ja2u2z xhb22t3 x11xpdln x1jrttnq">
+      <div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 x1qughib x1qjc9v5 xozqiw3 x1q0g3np x879a55 x1hc1fzr xnpuxes x2r5gy4 x1jl3cmp xu06nn8">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k">
+      <div>
+      <div class="x4k7w5x x1h91t0o x1beo9mf xaigb6o x12ejxvf x3igimt xarpa2k xedcshv x1lytzrv x1t2pt76 x7ja8zs x1n2onr6 x1qrby5j x1jfb8zj"><div class="x1itg65n x6ikm8r x10wlt62 x1n2onr6 xh8yej3 x1ja2u2z x1a2a7pz" role="tablist" aria-label="Profile" data-visualcompletion="ignore-dynamic"><div class="x14ju556 x1n2onr6"><div class="x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"><div class="x1n2onr6 x16dsc37 x192njpj x1x4j4od xyhpeqk x2lwn1j x6ikm8r x10wlt62 x3nfvp2"></div>${tabs(["Posts","About","Photos"])}</div></div></div></div></div></div></div></div></div></div>
+        <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli xamitd3">${more}</div></div></div></div></div>`
+      const summary = `<div class="x9f619 x1n2onr6 x1ja2u2z xeuugli x1iyjqo2 xs83m0k xjl7jj x1xmf6yo x1xegmmw x1e56ztr x13fj5qh xnp8db0 x65f84u x1xzczws">
+      <div class="x7wzq59">
+      <div class="x78zum5 xdt5ytf xgpatz3"><div class="fb-summary">
+      <div>
+      <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x1n2onr6 xh8yej3">
+      <div class="x1n2onr6 x1ja2u2z x1jx94hy xw5cjc7 x1dmpuos x1vsv7so xau1kf4 x9f619 xh8yej3 x6ikm8r x10wlt62 xquyuld">
+      <div class="x1n2onr6 x1ja2u2z x9f619 x78zum5 xdt5ytf x2lah0s x193iq5w xjkvuk6 x1cnzs8">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x1iyjqo2 x2lwn1j"><div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xf7dkkf xv54qhq">
+      <div class="x78zum5 xdt5ytf x4cne27 xifccgj">
+      <div class="xzueoph x1k70j0n">
+      <span class="x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x xudqn12 x41vudc x1603h9y x1u7k74 x1xlr1w8 xzsf02u">
+      <div class="x9f619 x1ja2u2z x78zum5 x2lah0s x1n2onr6 x1qughib x6s0dn4 xozqiw3 x1q0g3np xzt5al7">
+      <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k">
+      <h2 class="html-h2 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1vvkbs x1heor9g x1qlqyl8 x1pd3egz x1a2a7pz x193iq5w xeuugli">Intro</h2></div></div></span></div></div></div>
+        <p>Community events and favorite places around the bay.</p>
+          <ul><li><strong>Profile</strong> · ${role}</li><li>Lives in Harbor City</li></ul></div></div></div></div></div></div>
+        <section><h2>Photos</h2><div class="fb-album">${gallery}</div></section></div></div></div>`
+      const posts = `<div class="x9f619 x1n2onr6 x1ja2u2z xeuugli x1iyjqo2 xs83m0k xjl7jj x1xmf6yo x1xegmmw x1e56ztr x13fj5qh x19h7ccj x65f84u">
+      <div>
+      <div>
+      <div>${postList}</div></div></div></div>`
+      const stream = `<div class="x6s0dn4 x78zum5 xdt5ytf x193iq5w" id="panel-0" role="tabpanel" aria-labelledby="tab-0">
+      <div class="x6s0dn4 x78zum5 xdt5ytf x193iq5w">
+      <div class="x9f619 x193iq5w x1talbiv xf7dkkf xv54qhq xw7yly9">
+      <div class="fb-feed x9f619 x1ja2u2z x2lah0s x1n2onr6 x1qjc9v5 x78zum5 x1q0g3np x1a02dak xl56j7k x9otpla x1w5wx5t x1wsgfga x1qfufaz">${summary}${posts}</div></div></div></div>`
+      const page = `<div class="fb-intro x1lliihq"><div>${banner}${identity}</div>${sections}</div>${stream}
         ${panel(1,`<section><h2>About ${name}</h2><p>${role} at Lantern Labs · Harbor City</p><h3>Friends</h3>${links}</section>`)}
-        ${panel(2,`<section><h2>Photos</h2><div class="fb-album">${gallery}</div></section>`)}${dialog}</div>`)
+        ${panel(2,`<section><h2>Photos</h2><div class="fb-album">${gallery}</div></section>`)}${dialog}`
+      return `<div>
+      <div>
+      <div>
+      <div class="social viewing-profile x9f619 x1n2onr6 x1ja2u2z">
+        <header role="banner">${brand}${search}${nav}</header>
+        <div class="x9f619 x1ja2u2z x1pq812k x5yr21d x1o0tod xw2csxc x1odjw0f xixxii4 x1rohswg x13vifvy xh8yej3 xfk6m8 x1yqm8si xjx87ck">
+        <div class="x78zum5 xdt5ytf x1n2onr6 x1ja2u2z">
+        <div class="x78zum5 xdt5ytf x1n2onr6 xat3117 xxzkxad">
+        <div class="x78zum5 xdt5ytf x1t2pt76 x1n2onr6 x1ja2u2z x10cihs4">
+        <div class="x78zum5 xdt5ytf x1t2pt76">
+        <div class="x78zum5 xdt5ytf x1iyjqo2 x1t2pt76 xeuugli">
+        <div class="fb-profile x78zum5 xdt5ytf x1t2pt76 x1n2onr6" role="main">${page}</div></div></div></div></div></div></div></div></div></div></div>`
     }
     if (ig) {
       const username = esc(handle(row.author))
       const logo = `<a href="${site.path}search?q=&amp;run=${esc(c.run)}" role="link" tabindex="0" aria-label="Instagram" data-story='spec/index.md, "Story: Find and select"' data-quint="search">
-        <div><div class="x1qjc9v5 x9f619 x78zum5 xdt5ytf xln7xf2 xk390pu x1xmf6yo x1n2onr6 x1y2wqyl x11njtxf"><svg class="x1lliihq x1n2onr6 x5n08af" role="img" aria-label="Instagram" viewBox="0 0 103 26"><title>Instagram</title>
-        <text x="0" y="19" textLength="103" lengthAdjust="spacingAndGlyphs" fill="currentColor">Instagram</text></svg></div></div></a>`
+        <div><div class="x1qjc9v5 x9f619 x78zum5 xdt5ytf xln7xf2 xk390pu x1xmf6yo x1n2onr6 x1y2wqyl x11njtxf">${instagram.Instagram}</div></div></a>`
       const header = `<div class="_acum" role="banner"><div class="_acun"><div class="_acup"><div>${logo}</div></div>
         <div class="_acuq _acur"><div class="_acus">${search}${nav}${create}</div></div></div></div>`
-      const checked = `<svg class="x1lliihq x1n2onr6" role="img" aria-label="Verified" viewBox="0 0 18 18"><title>Verified</title>
-        <path fill="#0095f6" d="M9 0l1.9 1.65 2.47-.53.94 2.38 2.48.65-.3 2.51L18 9l-1.51 2.34.3 2.51-2.48.65-.94 2.38-2.47-.53L9 18l-1.9-1.65-2.47.53-.94-2.38-2.48-.65.3-2.51L0 9l1.51-2.34-.3-2.51 2.48-.65.94-2.38 2.47.53Z"/>
-        <path fill="none" stroke="#0d1014" stroke-width="1.6" d="M4.7 9l2.85 2.8 5.75-5.9"/></svg>`
+      const checked = instagram.Verified
       const heading = `<div><div class="x6s0dn4 x78zum5 x1q0g3np xs83m0k xeuugli x1n2onr6"><div><div class="x78zum5 x193iq5w x6ikm8r x10wlt62"><div class="x6s0dn4 x78zum5 x1q0g3np xs83m0k xeuugli x1n2onr6">
         <h2><span class="x1lliihq x193iq5w x6ikm8r x10wlt62 xlyipyv xuxw1ft">${username}</span></h2></div><div>${checked}</div></div></div>
         ${more.replace('class="profile-menu"','class="profile-menu x1q0g3np x2lah0s"').replace(ellipsis,'<div class="x6s0dn4 x78zum5 xdt5ytf xl56j7k">' + ellipsis + '</div>')}</div></div>`
       const stat = (id: string,count: number) => `<li class="xl565be x11gldyt x1pwwqoy x1j53mea"><div><a href="#${id}" role="link" tabindex="0" data-ig-open="${id}">
         <span class="x1lliihq x1plvlek xryxfnj x1n2onr6 xyejjpt x15dsfln x193iq5w xeuugli x1fj9vlw x13faqbe x1vvkbs x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x1i0vuye xl565be xo1l8bm x1roi4f4 x2b8uid"><span class="x5n08af x1s688f"><span class="html-span xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1hl2dhg x16tdsg8 x1vvkbs">${count}</span></span> ${id}</span></a></div></li>`
-      const badge = `<a role="link" tabindex="0" href="#threads" data-ig-open="threads"><div><svg class="x1lliihq x1n2onr6 x5n08af" role="img" aria-label="Threads" viewBox="0 0 16 16">
-        <title>Threads</title><path stroke="currentColor" stroke-width="1.4" fill="none" d="M14 6C12-1 2-1 2 8s12 9 12 3c0-4-9-5-9-1 0 3 6 3 5-3 0-3-4-3-5-1"/></svg></div>
+      const badge = `<a role="link" tabindex="0" href="#threads" data-ig-open="threads"><div>${instagram.Threads}</div>
         <span><span>${username}</span></span></a>`
       const bio = `<div class="x7a106z x972fbf x10w94by x1qhh985 x14e42zd x9f619 x78zum5 xdt5ytf x2lah0s xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1n2onr6 x11njtxf x1fkh5qu x1ddbhtg x1dlrdel"><div><span class="x1lliihq x1plvlek xryxfnj x1n2onr6 xyejjpt x15dsfln x193iq5w xeuugli x1fj9vlw x13faqbe x1vvkbs x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x1i0vuye xvs91rp x1s688f x5n08af">${name}</span></div><div><div class="x1dc814f x1yrsyyn x10b6aqq">${badge}</div></div>
         <span class="_ap3a _aaco _aacu _aacx _aad7 _aade"><div role="button" tabindex="0" data-ig-open="about"><span>${esc(row.body)}</span></div></span>
-        <button class=" _aswp _aswq _asws _aswu _asx0 _asx2" type="button" data-ig-open="links"><div><span><svg class="x1lliihq x1n2onr6 x7l2uk3" aria-label="Link icon" role="img" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none">
-          <title>Link icon</title><path d="M5 3.7 7 1.8c2.8-2.7 6 1 3.3 3.4L8.5 7M7 8.3l-2 1.9c-2.8 2.7-6-1-3.3-3.4L3.5 5"/><line x1="4" y1="8" x2="8" y2="4"/></svg></span>
+        <button class=" _aswp _aswq _asws _aswu _asx0 _asx2" type="button" data-ig-open="links"><div><span>${instagram["Link icon"]}</span>
           <span><span>harbor.test/${username} and 2 more</span></span></div></button></div>`
       const highlights = [[row.id,"Recent"],["solar","Orbit"],["garden","Garden"],["prints","Prints"],["sky","Sky"],["picnic","Weekends"],["moon","Night"],["club","Flowers"],["movie","Films"]]
       const stories = highlights.map(([id,label]) => `<li class="x972fbf x10w94by x1qhh985 x14e42zd xln7xf2 xk390pu x5yr21d xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x10l6tqk x11njtxf" role="none"><div><div class="x9f619 xdj266r x172qv1o x14z9mp x1e667m1 xat24cr x1lhsz42 x1lziwak xi3bw9h x889kno xr0wu61 x1q3ajuy xb3f9ss x1a8lsjc x1k4gc0v x1gx403c x1hfk2xs x1m56yxe xxqkl0v">
@@ -262,20 +326,16 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
         <div role="button" tabindex="0"><div class="x1upo8f9 xpdipgo xamitd3 x1n2onr6 x87ps6o x1ypdohk" role="button" tabindex="0"><div class="xnz67gz x1c9tyrk xeusxvb x1pahc9y x1ertn4p x1lliihq x6ikm8r x10wlt62 x1n2onr6">
         <img class="xz74otr x15mokao x1ga7v0g x16uus16 xbiv7yw" src="/previews/${id}.svg" alt="${label}"></div></div>
         <div class="xqy66fx x1wq6e7o xh8yej3 x1ypdohk x2b8uid"><span class="x1lliihq x1plvlek xryxfnj x1n2onr6 xyejjpt x15dsfln x193iq5w xeuugli x1fj9vlw x13faqbe x1vvkbs x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x1i0vuye x1fhwpqd x1s688f x5n08af"><span class="x1lliihq x193iq5w x6ikm8r x10wlt62 xlyipyv xuxw1ft">${label}</span></span></div></div></a></div></div></li>`)
-      const highlightBar = `<section class="ig-highlights xc3tme8 xcrlgei x12vvn0u xvxrpd7"><div role="menu" aria-label="Story highlights"><div class="x129qt2x x1mzvp2d xx7atzb x69nqbv"><div class="x1qjc9v5 x9f619 x78zum5 xdt5ytf xln7xf2 xk390pu x5yr21d x1n2onr6 x11njtxf xh8yej3">
+      const highlightBar = `<section id="ig-highlights" class="xc3tme8 xcrlgei x12vvn0u xvxrpd7"><div role="menu" aria-label="Story highlights"><div class="x129qt2x x1mzvp2d xx7atzb x69nqbv"><div class="x1qjc9v5 x9f619 x78zum5 xdt5ytf xln7xf2 xk390pu x5yr21d x1n2onr6 x11njtxf xh8yej3">
         <div class="x1qjc9v5 x78zum5 x1q0g3np x5yr21d xw2csxc x10wlt62 x1n2onr6 x1rohswg xfk6m8" role="presentation"><div><ul class="x972fbf x10w94by x1qhh985 x14e42zd x78zum5 x1q0g3np xln7xf2 xk390pu xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x11njtxf">${stories.join("")}</ul></div></div>
         <button type="button" aria-label="Previous" tabindex="-1" hidden><div>‹</div></button><button class="_a9_u _afxw _al46 _aahj _al47" type="button" aria-label="Next" tabindex="-1"><div class=" _9zs2">›</div></button>
         </div></div></div></section>`
-      const postsIcon = [1,9,17].flatMap(y => [3,9.67,16.33].map(x => `<rect x="${x}" y="${y}" width="4.67" height="6" rx=".7" fill="currentColor"/>`)).join("")
-      const icons = [postsIcon,'<path d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM3 9h18M8 3l4 6m3-6 4 6M10 12l5 3-5 3Z"/>','<path d="M3 5h6l3-3 3 3h6v16H3zM6 21a6 5 0 0 1 12 0m-6-7a3 3 0 1 0-.1 0Z"/>']
-      const glyphs = ["Posts","Reels","Tagged"].map((label,i) => `<div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 x1r8uery x1iyjqo2 xs83m0k xl56j7k xg7l0n3"><a href="#panel-${i}" id="tab-${i}" role="link" tabindex="0" aria-controls="panel-${i}" aria-current="${!i}" aria-label="${label}">
-        <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k xfex06f"><svg class="x1lliihq x1n2onr6 ${i ? "x1cp0k07" : "xyb1xck"}" role="img" aria-label="${label}" viewBox="0 0 24 24" stroke="${i ? "currentColor" : "none"}" stroke-width="1.8" fill="none"><title>${label}</title>${icons[i]}</svg></div></a></div>`).join("")
-      const carousel = '<path d="M5 2h10q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V5q0-3 3-3M22 7v10q0 5-5 5H7v-2h10q3 0 3-3V7Z"/>'
-      const clip = '<path fill-rule="evenodd" d="M7 1h10q6 0 6 6v10q0 6-6 6H7q-6 0-6-6V7q0-6 6-6M10 7v10l7-5Z"/>'
+      const glyphs = (["Posts","Reels","Tagged"] as const).map((label,i) => `<div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 x1r8uery x1iyjqo2 xs83m0k xl56j7k xg7l0n3"><a href="#panel-${i}" id="tab-${i}" role="link" tabindex="0" aria-controls="panel-${i}" aria-current="${!i}" aria-label="${label}">
+        <div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k xfex06f">${instagram[label]}</div></a></div>`).join("")
       const media = [[row.id,esc(row.title)],["sky","Sky at night"],["solar","Solar System"],["moon","Moonrise"],["prints","New prints"],["club","Garden club"]]
       const gallery = media.map(([id,label],i) => {
         const kind = !i ? "Carousel" : i < 3 ? "Clip" : ""
-        const mark = kind ? `<div class="x78zum5 x5t5anx"><div><svg class="x1lliihq x1n2onr6 x9bdzbf" role="img" aria-label="${kind}" viewBox="0 0 24 24" fill="currentColor"><title>${kind}</title>${i ? clip : carousel}</svg></div></div>` : ""
+        const mark = kind ? `<div><div><div class="x78zum5 x5t5anx"><div>${instagram[kind]}</div></div></div></div>` : ""
         return `<div class="x1lliihq x1n2onr6 xh8yej3 x4gyw5p x14z9mp xhe4ym4 xaudc5v x1j53mea"><a role="link" tabindex="0" aria-label="${label}" href="#photo" data-photo="posts"${kind === "Clip" ? ' data-clip="/media/' + id + '.webm"' : ""}>
           <div class="_aagu"><div class="_aagv"><img class="x5yr21d xu96u03 x10l6tqk x13vifvy x87ps6o xh8yej3" src="/previews/${id}.svg" alt="${label}"></div><div class="x1ey2m1c xtijo5x x1o0tod x10l6tqk x13vifvy"></div></div>${mark}</a></div>`
       })
@@ -293,14 +353,25 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
           <button type="button" class="ig-skip" aria-label="Previous photo" data-skip="-1">‹</button><button type="button" class="ig-skip" aria-label="Next photo" data-skip="1">›</button>
         </div><div class="ig-caption"><div>${avatar(row.author)}<strong>${username}</strong></div><p aria-live="polite"></p>
           <div class="ig-primary"><p>${esc(row.body)}</p>${button("selectItem","View post",row.id)}${discussion(row)}</div></div></dialog>`
-      return `<div class="social viewing-profile">${header}<div class="ig-profile"><header class="xrvj5dj xl463y0 x1ec4g5p xdj266r xwy3nlu xh8yej3">
+      return `<div>
+        <div>
+        <div>
+        <div class="x9f619 x1ja2u2z x1pq812k x5yr21d x1o0tod xw2csxc x1odjw0f xixxii4 x1rohswg x13vifvy xh8yej3 xfk6m8 x1yqm8si xjx87ck" id="scrollview">
+        <div class="x78zum5 xdt5ytf x1n2onr6 x1ja2u2z">
+        <div class="x78zum5 xdt5ytf x1n2onr6 xat3117 xxzkxad">
+        <div class="x78zum5 xdt5ytf x1t2pt76 x1n2onr6 x1ja2u2z x10cihs4">
+        <div>
+        <div class="x10o80wk x14k21rp xh8yej3">
+        <section class="social viewing-profile x78zum5 xdt5ytf x1iyjqo2 xg6iff7">${header}<main class="xvbhtw8 x78zum5 xdt5ytf x1iyjqo2 xl56j7k" role="main">
+        <div class="x1iyjqo2 xdj266r x11t971q xat24cr xvc5jky x1ykew4q x38y82z x1xnnf8n x18d9i69 x106a9eq x19sv2k2 x1wfb79h xb3f9ss x1k4gc0v x1hfk2xs x10rn61k">
+        <div class="ig-profile"><header class="xrvj5dj xl463y0 x1ec4g5p xdj266r xwy3nlu xh8yej3">
         <section class="ig-portrait x6s0dn4 x78zum5 xcrlgei x15uuc9h xdx80a7 x1agbcgv xl56j7k xlo4toe x2wt2w"><div class="x6s0dn4 x78zum5 xdt5ytf x1iyjqo2 x2lah0s xl56j7k x1n2onr6"><div class="x6s0dn4 xamitd3 x1lliihq xl56j7k x1n2onr6"><a href="#photo" data-photo="portrait" role="link" tabindex="0"><img class="xpdipgo x972fbf x10w94by x1qhh985 x14e42zd xk390pu x5yr21d xdj266r x14z9mp xat24cr x1lziwak xl1xv1r xexx8yu xyri2b x18d9i69 x1c1uobl x11njtxf xh8yej3" src="${portrait(row.author)}" alt="${name}"></a></div></div></section>
         <section class="x1xdureb x1agbcgv xieb3on x1lhsz42 xr1yuqi x6ikm8r x10wlt62 x1jfgfrl">${heading}</section>
         <section class="xc3tme8 x1xdureb x18wylqe x13vxnyz x1kz27vl"><ul class="x78zum5 x1q0g3np xieb3on">${stat("followers",followers)}${stat("following",78)}</ul></section>
         <section class="ig-bio xc3tme8 x1xdureb x18wylqe x1vnunu7 x1iom2gc x172qv1o x1jfgfrl x69nqbv x2wt2w x6ikm8r x10wlt62">${bio}<div class="profile-actions">${follow}${message}</div></section>${highlightBar}
         </header><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl"><div class="html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x124el2t x1q0q8m5 x1co6499 x17zd0t2 xl56j7k" role="tablist" aria-label="Profile">${glyphs}</div></div>
-        ${panel(0,`<div class="ig-album"><div class="_ac7v x1ty9z65 xzboxd6">${gallery.slice(0,3).join("")}</div><div class="_ac7v x1ty9z65 xzboxd6">${gallery.slice(3).join("")}</div></div>`)}
-        ${panel(1,`<p class="empty">${icon("video")}No reels</p>`)}${panel(2,`<p class="empty">${icon("user")}No tags</p>`)}${viewer}${local}</div></div>`
+        ${panel(0,`<div class="ig-album x1n2onr6"><div><div><div><div class="_ac7v x1ty9z65 xzboxd6">${gallery.slice(0,3).join("")}</div><div class="_ac7v x1ty9z65 xzboxd6">${gallery.slice(3).join("")}</div></div></div></div></div>`)}
+        ${panel(1,`<p class="empty">${icon("video")}No reels</p>`)}${panel(2,`<p class="empty">${icon("user")}No tags</p>`)}${viewer}${local}</div></div></main></section></div></div></div></div></div></div></div></div></div>`
     }
     const openJobs = jobs(site)
     const companyJobs = openJobs.filter(opening => opening.author === "Lantern Labs")

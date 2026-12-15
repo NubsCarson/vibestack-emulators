@@ -534,3 +534,144 @@ test("a Reddit script app signs in, reads listings, posts, comments and trades p
     await reddit.stop()
   }
 }, 60000)
+
+test("a synthetic Signal bridge searches contacts, threads replies and replays only this run's events", async () => {
+  const {origin,stop} = await startProvider("signal")
+  const request = (path:string, body?:object, ns = "garden", extra:Record<string,string> = {}) =>
+    fetch(origin+path,{method:body ? "POST" : "GET",redirect:"error",body:JSON.stringify(body),
+      headers:{"x-vibestack-namespace":ns,"content-type":"application/json",...extra}})
+  const json = async (path:string, body?:object, status = 200, ns = "garden") => {
+    const response = await request(path,body,ns)
+    expect(response.status,path).toBe(status)
+    return response.json() as Promise<Json>
+  }
+  const events = async (ns:string, cursor?:string) => {
+    const response = await request("/events",undefined,ns,cursor ? {"last-event-id":cursor} : {})
+    expect(response.headers.get("content-type")).toContain("text/event-stream")
+    if (!response.body) throw new Error("Event stream not available")
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let pending = ""
+    return async () => {
+      for (;;) {
+        const end = pending.indexOf("\n\n")
+        if (end === -1) {
+          const {value,done} = await reader.read()
+          if (done) return null
+          pending += decoder.decode(value,{stream:true})
+          continue
+        }
+        const block = pending.slice(0,end)
+        pending = pending.slice(end+2)
+        if (block.startsWith(":")) continue
+        const [id,event,data] = block.split("\n")
+        return {id:id.slice(4),event:event.slice(7),data:JSON.parse(data.slice(6)) as Json}
+      }
+    }
+  }
+  try {
+    const start = await json("/status")
+    expect(start).toEqual({simulated:true,self:"me",cursor:0,unread:2})
+    expect((await json("/contacts")).contacts).toHaveLength(3)
+    const {contacts:[contact]} = await json("/search?q=RIVER")
+    expect(contact).toEqual(await json("/contacts/river"))
+    expect((await json("/contacts/garden")).members).toContain(contact.id)
+    const page = await json("/messages?limit=1")
+    expect(page).toMatchObject({next:"m1",messages:[{id:"m1",read:false,from:"river"}]})
+    expect(await json("/messages?limit=1&after="+String(page.next))).toMatchObject({next:null,messages:[{threadId:"garden"}]})
+    const incoming = await json("/messages/m1")
+    expect((await json("/search?q=greenhouse")).messages).toEqual([incoming])
+    const plan = await request("/attachments/a1")
+    expect(plan.headers.get("content-disposition")).toContain("planting-plan.txt")
+    expect(await plan.text()).toContain("South bed: squash")
+    const stream = await events("garden")
+    const other = await events("elsewhere")
+    const first = await json("/__control/message",{from:"jo",text:"Another run"},201,"elsewhere")
+    expect(await other()).toEqual({id:"1",event:"message",data:first})
+    const read = await json("/read",{messageId:incoming.id})
+    expect(read.read).toBe(true)
+    expect(await stream()).toEqual({id:"1",event:"read",data:read})
+    expect(await json("/read",{messageId:incoming.id})).toEqual(read)
+    const file = await json("/attachments",{name:"seeds.txt",text:"Peas 🌱"},201)
+    expect(file).toEqual({id:"a2",name:"seeds.txt",bytes:9})
+    expect(await (await request("/attachments/"+String(file.id))).text()).toBe("Peas 🌱")
+    await json("/attachments/a2",undefined,404,"elsewhere")
+    const draft = {to:contact.id,text:"I'll bring seeds.",replyTo:incoming.id,attachmentIds:[file.id],clientMessageId:"reply-1"}
+    const sent = await json("/send",draft,201)
+    expect(sent).toMatchObject({...draft,id:"m3",threadId:"river",from:"me",read:true})
+    expect(await stream()).toEqual({id:"2",event:"message",data:sent})
+    expect(await json("/send",draft)).toEqual(sent)
+    expect(await json("/send",{...draft,text:"Conflicting retry"},409)).toMatchObject({error:"client_message_id_reused"})
+    expect((await json("/messages?thread=river")).messages).toEqual([read,sent])
+    const replay = await events("garden","1")
+    expect(await replay()).toEqual({id:"2",event:"message",data:sent})
+    const group = await json("/__control/message",{from:"jo",group:"garden",text:"What should we plant?"},201)
+    expect(group).toMatchObject({id:"m4",threadId:"garden",from:"jo",read:false})
+    expect(await replay()).toEqual({id:"3",event:"message",data:group})
+    expect(await stream()).toEqual({id:"3",event:"message",data:group})
+    const reply = await json("/send",{to:"garden",text:"Peas!",replyTo:group.id},201)
+    expect(await replay()).toEqual({id:"4",event:"message",data:reply})
+    expect(await stream()).toEqual({id:"4",event:"message",data:reply})
+    expect((await json("/messages?thread=garden&after=m2")).messages).toEqual([group,reply])
+    expect(await json("/status")).toMatchObject({cursor:4,unread:2})
+    await json("/__control/reset",{})
+    expect(await stream()).toBeNull()
+    expect(await replay()).toBeNull()
+    expect(await json("/status")).toEqual(start)
+    expect(await json("/messages/m1")).toEqual(incoming)
+    await json("/messages/m3",undefined,404)
+    await json("/attachments/a2",undefined,404)
+    const elsewhere = await json("/read",{messageId:first.id},200,"elsewhere")
+    expect(await other()).toEqual({id:"2",event:"read",data:elsewhere})
+    await json("/__control/reset",{all:true})
+    expect(await other()).toBeNull()
+    expect(await json("/status",undefined,200,"elsewhere")).toEqual(start)
+  } finally { await stop() }
+})
+
+test("the Signal bridge rejects invalid recipients, foreign threads and external attachment references without changing state", async () => {
+  const {origin,stop} = await startProvider("signal")
+  const call = (path:string,body?:object,extra:Record<string,string>={}) =>
+    fetch(origin+path,{method:body ? "POST" : "GET",redirect:"error",body:JSON.stringify(body),
+      headers:{"content-type":"application/json","x-vibestack-namespace":"refusal",...extra}})
+  try {
+    const before = await (await call("/__control/state")).json()
+    const invalid: [string, object | undefined, number][] = [
+      ["/send",{text:"No recipient"},404],
+      ["/send",{to:"unlisted",text:"No delivery"},404],
+      ["/send",{to:"river",text:" "},400],
+      ["/send",{to:"river",text:"x".repeat(4001)},400],
+      ["/send",{to:"river",text:"Wrong thread",replyTo:"m2"},400],
+      ["/send",{to:"river",text:"Invalid attachment",attachmentIds:["a1","a1"]},400],
+      ["/send",{to:"river",text:"Unknown attachment",attachmentIds:["missing"]},400],
+      ["/send",{to:"river",text:"Wrong type",attachmentIds:[1]},400],
+      ["/send",{to:"river",text:"Unknown field",url:"https://outside.invalid"},400],
+      ["/send",{to:"river",text:"Invalid retry",clientMessageId:" "},400],
+      ["/read",{messageId:"m0"},404],
+      ["/attachments",{name:"../private.txt",text:"Rejected"},400],
+      ["/attachments",{name:"too-long.txt",text:"x".repeat(8193)},400],
+      ["/attachments",{name:"file.txt",url:"https://outside.invalid"},400],
+      ["/__control/message",{from:"sol",group:"garden",text:"Not a member"},403],
+      ["/__control/message",{from:"unlisted",text:"Unknown sender"},404],
+      ["/messages?thread=river&after=m2",undefined,400],
+      ["/messages?thread=unlisted",undefined,404],
+      ["/messages?limit=0",undefined,400],
+      ["/messages?limit=101",undefined,400],
+      ["/events?after=1",undefined,400],
+      ["/events?after=-1",undefined,400],
+      ["/search?q=%20",undefined,400]
+    ]
+    for (const [path,body,status] of invalid) {
+      const response = await call(path,body)
+      expect(response.status,path).toBe(status)
+      expect(await response.json()).toMatchObject({ok:false,error:expect.any(String)})
+    }
+    const blocked = await call("/send",{to:"river",text:"External write"},{origin:"https://outside.invalid"})
+    expect(blocked.status).toBe(403)
+    await blocked.body?.cancel()
+    expect(await (await call("/__control/state")).json()).toEqual(before)
+    const audit = await (await call("/__control/requests")).text()
+    expect(audit).not.toContain("Wrong thread")
+    expect(audit).not.toContain("outside.invalid")
+  } finally { await stop() }
+})

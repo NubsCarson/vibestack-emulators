@@ -48,11 +48,11 @@ export function directory(run: string, available = sites) {
     ${directoryMark(site.id)}<h2>${site.title}</h2><span class="tile-meta">${glyph(categories[site.category] ?? "globe",site.category)}${site.readOnly ? glyph("eye","Read-only") : ""}</span></a>`).join("")}</nav></main>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
-  const url = (place.sub ? site.path + place.sub : cityPath(site.path, here.id, place.posting)) + "?run=" + run
+  const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : cityPath(site.path, here.id, place.posting)) + "?run=" + run
   function localControl(action: string, label: string) {
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
@@ -64,7 +64,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     if (site.id === "gmail" && action === "reply") return observed('type="submit" data-testid="reply-btn"')
     if (action === "search" && label === "Search") {
       if (site.id === "craigslist") return observed('type="submit" aria-label="Search"')
-      if (site.id === "youtube") return observed('type="submit" class="ytSearchboxComponentSearchButton" title="Search" aria-label="Search"')
+      if (site.id === "youtube") return observed('type="submit" form="yt-search" class="ytSearchboxComponentSearchButton" title="Search" aria-label="Search"')
       if (site.id === "taskrabbit") return observed('type="' + (s.query.trim() ? "submit" : "button") + '" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButton-Root mui-zbcbvi" data-testid="searchButton"')
       if (site.id === "wikipedia") return observed('type="submit" class="cdx-button cdx-search-input__end-button"')
       if (site.id === "instacart") return observed('type="submit" class="e-1u55v2j" aria-label="Search"')
@@ -92,11 +92,12 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     if (!supports(action)) return ""
     const control = localControl(action,label)
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
-    const classes = [style,formAttrs?.class].filter(Boolean).join(" ")
-    const identity = formAttrs?.id ? `id="${esc(formAttrs.id)}"` : formAttrs?.["aria-label"] ? `aria-label="${esc(formAttrs["aria-label"])}"` : ""
-    const submit = style === "search" && ["youtube","instacart","taskrabbit"].includes(site.id)
+    const youtube = style === "search" && site.id === "youtube"
+    const classes = [youtube ? "" : style,formAttrs?.class].filter(Boolean).join(" ")
+    const identity = youtube ? 'id="yt-search"' : formAttrs?.id ? `id="${esc(formAttrs.id)}"` : formAttrs?.["aria-label"] ? `aria-label="${esc(formAttrs["aria-label"])}"` : ""
+    const submit = style === "search" && ["instacart","taskrabbit"].includes(site.id)
       ? searchIcon(control,site.id + "-find") : control
-    const content = style === "search" && ["gmail","gcal"].includes(site.id)
+    const content = youtube ? fields : style === "search" && ["gmail","gcal"].includes(site.id)
       ? productivitySearch(site.id === "gmail", fields, control) : style !== "search" ? fields + control : site.id === "spotify"
       ? '<div class="e-101111-form-input-icon__icon e-101111-form-input-icon__icon--leading">' + control + "</div>" + fields : site.id === "google"
       ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
@@ -159,10 +160,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     inputMarkup += `<div id="${esc(suggestions)}" data-suggestions="" role="listbox" aria-label="Suggestions" hidden>${options.join("")}</div>`
   }
   const searchForm = form("search","Search",inputMarkup,"search")
-  const search = site.id === "youtube"
-    ? `<ytd-masthead role="banner"><yt-searchbox role="search" class="ytSearchboxComponentHost ytSearchboxComponentDesktop ytd-masthead ytSearchboxComponentHostNoSuggestions"><div class="ytSearchboxComponentInputWrapper"><div class="ytSearchboxComponentInputContainer"><div class="ytSearchboxComponentInputBox">${searchForm}</div></div></div></yt-searchbox></ytd-masthead>`
-    : site.id === "cloudflare"
-      ? '<button type="button" class="search-button" aria-label="Search Cloudflare" data-focus="search" title="Search Cloudflare"><span class="search-placeholder">Search Cloudflare</span></button>' + searchForm : searchForm
+  const search = site.id === "cloudflare"
+    ? '<button type="button" class="search-button" aria-label="Search Cloudflare" data-focus="search" title="Search Cloudflare"><span class="search-placeholder">Search Cloudflare</span></button>' + searchForm : searchForm
   const home = form("search",site.id === "gmail" ? "Inbox" : "Home", hidden("q",""))
   const opener = site.id === "tiktok" ? '<button type="button" role="searchbox" aria-label="Search" data-e2e="nav-search" data-focus="search">Search</button>' : ""
   const mailbox = site.id === "gmail" ? "All mail" : "Messages"
@@ -436,15 +435,21 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       default: return feed()
     }
   }
-  if (site.id === "chase") return shell(billDesk(site,s,{esc,button,form,area,search,query,nav,matches}))
+  if (site.id === "chase") return documentPage(site.title,run,billDesk(site,s,{esc,button,form,area,search,flash,query,nav,matches}),site.id,task,"hp-root")
   if (site.id === "tiktok" || site.id === "youtube") {
-    return shell(videoLayout(site,s,{
+    const layout = videoLayout(site,s,{
       esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,all,matches,query,search,nav
-    }))
+    })
+    return site.id === "youtube" ? documentPage(site.title,run,controls + flash + layout,site.id,task) : shell(layout)
   }
-  if (socialSite(site.id)) return shell(social(site,s,{
-    esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden,run
-  }))
+  if (socialSite(site.id)) {
+    const body = social(site,s,{
+      esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden,run
+    })
+    if ((site.id === "facebook" || site.id === "instagram") && s.view === "profile" && site.items.some(row => row.id === s.selected))
+      return documentPage(site.title,run,controls+flash+body,site.id,task)
+    return shell(body)
+  }
   if (site.id === "gmail" || site.id === "gcal") {
     const draft = site.id === "gmail" && s.view === "compose"
     const planner = site.id === "gcal" && s.view === "home"

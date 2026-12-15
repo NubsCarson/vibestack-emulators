@@ -52,6 +52,55 @@ async function instrument(page: Page, origin: string) {
   return problems
 }
 
+// spec/index.md, "Story: Exchange messages"
+test("a browser reads a synthetic Signal thread, replays its receipt and receives a live reply", {timeout:60000}, async () => {
+  const { startProvider } = await import("../emulators/providers.ts")
+  const signal = await startProvider("signal")
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,signal.origin)
+    await page.goto(signal.origin+"/status")
+    const result = await page.evaluate(async () => {
+      const call = async (path: string, body?:object, expected = 200) => {
+        const response = await fetch(path,{method:body ? "POST" : "GET",redirect:"error",
+          headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+        if (response.status !== expected) throw new Error(path+" returned "+String(response.status))
+        return response.json()
+      }
+      const [contact] = (await call("/search?q=river")).contacts
+      const [message] = (await call("/messages?thread="+String(contact.id))).messages
+      await call("/read",{messageId:message.id})
+      const stream = new EventSource("/events?after=0")
+      const next = (kind: string) => new Promise<MessageEvent<string>>((resolve,reject) => {
+        stream.addEventListener(kind, event => resolve(event as MessageEvent<string>),{once:true})
+        stream.onerror = () => reject(new Error("Interrupted Signal stream"))
+      })
+      try {
+        const replay = await next("read")
+        const delivery = next("message")
+        const draft = {to:contact.id,text:"See you there",replyTo:message.id,clientMessageId:"browser"}
+        const post = await call("/send",draft,201)
+        const reply = await delivery
+        const retry = await call("/send",draft)
+        await call("/send",{...draft,to:"garden"},400)
+        const stored = await call("/messages/"+String(post.id))
+        const closed = new Promise<void>(resolve => { stream.onerror = () => { stream.close(); resolve() } })
+        await call("/__control/reset",{})
+        await closed
+        return {read:JSON.parse(replay.data).read,ids:[replay.lastEventId,reply.lastEventId],
+          delivered:JSON.parse(reply.data).id === post.id,once:retry.id === post.id,
+          text:stored.text,replyTo:stored.replyTo,cursor:(await call("/status")).cursor}
+      } finally { stream.close() }
+    })
+    expect(result).toEqual({read:true,ids:["1","2"],delivered:true,once:true,text:"See you there",replyTo:"m1",cursor:0})
+    expect(problems).toEqual([])
+  } finally {
+    await context.close()
+    await signal.stop()
+  }
+})
+
 test.for(scenarios)("exercise every advertised control on %s", {timeout:240000}, async ([id,term],{task:journey}) => {
   const context = await browser.createBrowserContext()
   try {
@@ -80,7 +129,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(response.status).toBe(200)
       return response.json()
     }
-    const body = () => page.$eval("main", el => el.innerText)
+    const body = () => page.$eval('main,body.facebook .fb-profile[role=main],body.youtube ytd-page-manager > [role=main]', el => (el as HTMLElement).innerText)
     const covered = new Set<string>()
     const steps: { action:string, control:string, tag:string, quint:string, story:string, status:number, phase:string, view:string }[] = []
     const fill = async (name: string, value: string) => {
@@ -113,6 +162,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     const home = () => step(id === "gmail" ? "Inbox" : "Home","search")
     // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
     let sharedAddress = ""
+    let resultsLink = ""
     const selectedLink = async (label:string,expected:string) => {
       const dialog = "dialog#social-link[open]"
       expect(await page.$eval(dialog + " h2",el => el.textContent)).toBe(label)
@@ -321,11 +371,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("/")
       expect(await page.$eval("[data-testid=SearchBox_Search_Input]",el => document.activeElement === el)).toBe(true)
       await page.click('::-p-aria([role="button"][name="Share search"])')
-      const resultsLink = await selectedLink("Share search",server.origin + "/sites/x/search?q=strawberries&run=" + run)
+      resultsLink = await selectedLink("Share search",server.origin + "/sites/x/search?q=strawberries&run=" + run)
       await page.setViewport(desktop)
       await home()
       expect((await page.goto(resultsLink))?.status()).toBe(200)
       expect(await state()).toMatchObject({query:"strawberries",view:"home",history:active.history})
+      const alias = server.origin + "/sites/x?src=typed_query&run=" + run
+      expect((await page.goto(alias))?.status()).toBe(200)
+      expect(await page.$eval("form#x-home",el => (el as HTMLFormElement).action)).toBe(alias)
+      expect((await home()).query).toBe("")
       expect((await page.goto(server.origin + "/sites/x/sam_rivera/status/launch?run=" + run))?.status()).toBe(404)
       await page.goto(root)
       await home()
@@ -666,6 +720,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (id === "cloudflare") {
       const original = await state()
       const trigger = 'cfdocs-search#search > button.search-button[type=button][aria-label=Search]'
+      const reference = "body > div.cf-reference > header > div"
+      expect(await page.$(reference + " > div > " + trigger)).toBeTruthy()
+      expect(await page.$eval(reference + ' > div > a[aria-label="Cloudflare Docs"] > img',img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      expect(await page.$(reference + ' > div > nav[aria-label="Sections"]')).toBeTruthy()
       const dialog = 'dialog#docs-search[open]'
       const field = dialog + ' input[aria-label="Search documentation"]'
       expect(await page.$eval(trigger,el => el.closest("form"))).toBeNull()
@@ -741,6 +799,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Escape")
       await page.click("[data-nb-theme-toggle]")
       expect(await page.$(".dns-guide[data-theme=light]")).not.toBeNull()
+      expect(await page.$("aside astro-island > #feedback-form-toc")).toBeTruthy()
       await page.click('#feedback-form-toc ::-p-aria([name="Yes"][role=button])')
       expect(await page.$eval("#feedback-form-toc p",node => node.textContent)).toBe("Feedback noted locally")
       await page.click('aside a[href="#features"]')
@@ -1029,8 +1088,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await state()).toEqual(beforeFilter)
     }
     if (id === "youtube") {
+      const app = "body.youtube > ytd-app > div#content"
+      const header = app + " > div#masthead-container > ytd-masthead#masthead[role=banner] > div#container"
+      const manager = app + " > ytd-page-manager#page-manager"
+      const searchBox = header + " > div#center > yt-searchbox > .ytSearchboxComponentInputWrapper > .ytSearchboxComponentInputContainer"
+      expect(await page.$(searchBox + " > .ytSearchboxComponentInputBox > form.ytSearchboxComponentSearchForm > input[role=combobox][name=search_query]")).toBeTruthy()
+      expect(await page.$(header + " > #start > ytd-topbar-logo-renderer > a#logo > div > ytd-logo > yt-icon#logo-icon")).toBeTruthy()
+      expect(await page.$$(manager + " > ytd-search[role=main] > #container > ytd-two-column-search-results-renderer > #primary > ytd-section-list-renderer > #contents > ytd-item-section-renderer > #contents > ytd-video-renderer")).toHaveLength(6)
       await page.click("[data-video-guide]")
       expect(await page.$eval("[data-video-guide]",el => el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await page.$("nav#guide button[data-action=search]:focus")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$('[data-video-guide][aria-expanded=false]:focus')).toBeTruthy()
+      await page.click("[data-video-guide]")
       await page.click("[data-video-guide]")
       const initial = await state()
       const clear = 'yt-searchbox .ytSearchboxComponentClearButton[aria-label="Clear search query"]'
@@ -1041,7 +1111,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("/")
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("search_query")
       await page.keyboard.type("solar")
+      expect(await page.$("yt-searchbox.yt-searchbox-filled-query")).toBeTruthy()
       await page.click(clear)
+      expect(await page.$("yt-searchbox.yt-searchbox-filled-query")).toBeNull()
       expect(await page.$eval('input[name=search_query]',el => [(el as HTMLInputElement).value,document.activeElement === el])).toEqual(["",true])
       expect(await state()).toEqual(initial)
       const desktop = page.viewport()
@@ -1076,6 +1148,33 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const channel = await state()
       expect(channel.view).toBe("profile")
       expect(await page.$eval("yt-page-header-view-model h1",el => el.textContent)).toBe("Maya Chen")
+      const channelGrid = manager + " > ytd-browse[role=main] > ytd-two-column-browse-results-renderer > #primary > ytd-rich-grid-renderer"
+      const visible = () => page.$$eval(channelGrid + " #contents > ytd-rich-item-renderer:not([hidden]) a.ytLockupMetadataViewModelTitle",els => els.map(el => el.getAttribute("href")))
+      const tabs = "#tabs > #tabsContainer > #tabsContent > yt-tab-group-shape > .tabGroupShapeTabs[role=tablist]"
+      await page.focus(tabs + " > yt-tab-shape[aria-selected=true]")
+      await page.keyboard.press("ArrowLeft")
+      expect(await page.$eval(tabs + " > yt-tab-shape[aria-selected=true]",el => el.textContent)).toBe("Home")
+      expect(await visible()).toEqual(["#film-solar"])
+      expect(await page.$("chip-bar-view-model[hidden]")).toBeTruthy()
+      await page.keyboard.press("ArrowRight")
+      expect(await visible()).toEqual(["#film-solar","#film-meteor"])
+      const lookup = tabs + " > yt-tab-shape > ytd-expandable-tab-renderer"
+      const trigger = lookup + " > yt-icon-button#icon-button > button#button[aria-label=Search]"
+      const field = lookup + " > form#form > tp-yt-paper-input > tp-yt-paper-input-container .input-content > tp-yt-iron-input > input[name=query]"
+      await page.setViewport({width:390,height:844})
+      await page.click(trigger)
+      expect(await page.$(field + ":focus")).toBeTruthy()
+      await page.keyboard.type("perseids")
+      await page.keyboard.press("Enter")
+      expect(await visible()).toEqual(["#film-meteor"])
+      await page.keyboard.type(" unmatched")
+      expect(await visible()).toEqual([])
+      expect(await page.$("[data-filter-empty]:not([hidden])")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$(trigger + "[aria-expanded=false]:focus")).toBeTruthy()
+      expect(await visible()).toEqual(["#film-solar","#film-meteor"])
+      expect(await state()).toEqual(channel)
+      await page.setViewport(desktop)
       const videos = () => page.$$eval("ytd-rich-grid-renderer .ytLockupMetadataViewModelTitle",els => els.map(el => el.getAttribute("href")))
       expect(await videos()).toEqual(["#film-solar","#film-meteor"])
       await page.click('chip-shape button[role=tab][aria-label=Oldest]')
@@ -1090,6 +1189,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         .toEqual([bindings.get("selectItem"),"selectItem"])
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),pick!.click()])
       expect((await state()).selected).toBe("meteor")
+      const watch = manager + " > ytd-watch-flexy[role=main] > #columns"
+      expect(await page.$(watch + " > #primary > #primary-inner > #below > .box > ytd-watch-metadata > #above-the-fold > #title-row > #title > h1")).toBeTruthy()
+      expect(await page.$(watch + " > #secondary > #secondary-inner > #related > ytd-watch-next-secondary-results-renderer > #items > ytd-item-section-renderer > #contents > yt-lockup-view-model")).toBeTruthy()
       await step("Play","play")
       await step("Pause (k)","pause")
       const next = await page.$('#secondary .ytLockupViewModelHorizontal a.ytLockupViewModelContentImage[href="#film-solar"]')
@@ -1218,6 +1320,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       if (["instagram","linkedin","facebook"].includes(id)) {
         const original = await state()
+        if (id === "facebook") {
+          const main = 'body.facebook > div > div > div > div.social.viewing-profile > div > div > div > div > div > div > div[role=main]'
+          expect(await page.$eval(main + ' .fb-feed span > div > div > h2.html-h2',el => el.textContent)).toBe("Intro")
+          expect(await page.$$eval(main + ' [role=tablist] a[role=tab]',tabs => tabs.map(tab => (tab as HTMLElement).tabIndex))).toEqual([0,0,0])
+          expect(await page.$(main + ' .fb-feed div[role=article] .fb-action-bar div[role=button]')).toBeTruthy()
+          const cover = await page.$('::-p-aria([role=link][name="View profile cover photo"])')
+          await cover!.press("Enter")
+          expect(await page.$eval('dialog[open] img',img => img.getAttribute("alt"))).toBe("Cover photo")
+          await page.keyboard.press("Escape")
+          expect(await page.$("dialog[open]")).toBeNull()
+          expect(await state()).toEqual(original)
+        }
         const menu = id === "instagram" ? "Options" : id === "linkedin" ? "Open menu" : "Profile settings see more options"
         const trigger = await page.$(`::-p-aria([role="button"][name="${menu}"])`)
         if (!trigger) throw new Error("Missing profile menu " + menu)
@@ -1295,11 +1409,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         }
         if (id === "instagram") {
           expect(await body()).toContain("No reels")
+          const instagram = 'body.instagram > div > div > div > div#scrollview > div > div > div > div > div > section'
+          expect(await page.$(instagram + ' > div._acum ._acup a[role=link] svg[aria-label=Instagram] > polygon')).toBeTruthy()
+          expect(await page.$$(instagram + ' > div._acum svg[aria-label=Instagram][viewBox="0 0 600 150"] > path')).toHaveLength(6)
+          const profile = instagram + ' > main[role=main] > div > div.ig-profile'
+          expect(await page.$(profile + ' > header > section.xc3tme8.xcrlgei.x12vvn0u.xvxrpd7 > div[role=menu]')).toBeTruthy()
+          expect(await page.$(profile + ' > div#panel-0 > div > div > div > div > div._ac7v > div > a > div > div > div > div > svg[aria-label=Carousel]')).toBeTruthy()
           await page.click('button[aria-label="Next"]')
-          expect(await page.$eval(".ig-highlights ul",el => el.scrollLeft)).toBeGreaterThan(0)
+          expect(await page.$eval("#ig-highlights ul",el => el.scrollLeft)).toBeGreaterThan(0)
           await page.waitForSelector('button[aria-label="Previous"]',{visible:true})
           await page.click('button[aria-label="Previous"]')
-          expect(await page.$eval(".ig-highlights ul",el => el.scrollLeft)).toBe(0)
+          expect(await page.$eval("#ig-highlights ul",el => el.scrollLeft)).toBe(0)
           expect(await page.$('._acup a[role=link] svg[aria-label=Instagram]')).toBeTruthy()
           expect(await page.$('header.xrvj5dj h2')).toBeTruthy()
           expect(await page.$('header.xrvj5dj svg[aria-label=Verified]')).toBeTruthy()
@@ -1328,7 +1448,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe(row.author)
           expect(await page.$("dialog[open] .ig-skip:not([hidden])")).toBeNull()
           await page.keyboard.press("Escape")
-          await page.click('.ig-highlights a[aria-label="View Recent highlight"]')
+          await page.click('#ig-highlights a[aria-label="View Recent highlight"]')
           await page.keyboard.press("ArrowRight")
           expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe("Orbit")
           await page.click('dialog[open] [aria-label="Previous photo"]')
@@ -1373,7 +1493,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Photos")
         }
         if (id !== "linkedin") {
-          const photo = id === "instagram" ? '.ig-highlights a[aria-label="View Recent highlight"]' : "#panel-2 .fb-album a"
+          const photo = id === "instagram" ? '#ig-highlights a[aria-label="View Recent highlight"]' : "#panel-2 .fb-album a"
           await page.click(photo)
           expect(await page.$eval("dialog[open] img",el => el.getAttribute("src"))).toBe(await page.$eval(photo + " img",el => el.getAttribute("src")))
           await page.keyboard.press("Escape")
@@ -1676,7 +1796,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$$eval("#history li",nodes => nodes.map(el => el.textContent))).toEqual([row.body,"An edited planetary system."])
     }
     if (id === "cloudflare") {
-      expect(await page.$("cfdocs-search#search .search-button[data-focus=search]")).toBeTruthy()
+      expect(await page.$('header > div > div > cfdocs-search#search + .zone-search > #nav-action-buttons > .search-button[data-focus=search][aria-label="Search Cloudflare"]')).toBeTruthy()
+      expect(await page.$('div.cf-doc-layout > aside#desktop-sidebar > div > nav > div.bg-background > div > input[aria-label="Filter navigation"]')).toBeTruthy()
+      expect(await page.$('div.cf-doc-layout > div > div > main#main-content')).toBeTruthy()
       expect(await page.$eval("#desktop-sidebar",el => getComputedStyle(el).backgroundColor)).toBe("rgb(20, 20, 20)")
       expect(await page.$eval("#main-content #_top h1",el => el.textContent)).toBe(row.title)
       expect(await page.$eval("article.docs-content #dns-records tbody td:nth-child(2)",el => el.textContent)).toBe("www")
@@ -1924,6 +2046,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       await page.goto(root)
       expect((await step("Reset run","reset")).phase).toBe("guest")
+      for (const address of id === "x" ? [sharedAddress,resultsLink] : [sharedAddress]) {
+        expect((await page.goto(address))?.status()).toBe(200)
+        expect(await state()).toMatchObject({phase:"guest",query:"",selected:"",history:[]})
+        expect((await step("Sign in","signIn",200,address)).phase).toBe("challenge")
+        expect(await step("Deny","verify",409,address)).toMatchObject({phase:"challenge",query:"",selected:"",history:[]})
+        const resumed = await step("Approve","verify",200,address)
+        expect(resumed).toMatchObject({phase:"active",run,history:[]})
+        if (address === resultsLink) {
+          expect(resumed).toMatchObject({view:"home",query:"strawberries"})
+          expect(await page.$$eval('article[data-testid="tweet"]',els => els.map(el => el.getAttribute("data-post-id")))).toEqual(["market"])
+        } else expect(resumed).toMatchObject(id === "x" ? {view:"item",selected:"launch"} : {view:"profile",selected:"lantern"})
+        expect(await page.$('[data-action="follow"], [data-action="like"], [data-action="compose"]')).toBeNull()
+        expect((await step("Reset run","reset")).phase).toBe("guest")
+      }
     }
     if (id === "craigslist") {
       await step("Sign in","signIn")

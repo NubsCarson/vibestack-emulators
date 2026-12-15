@@ -123,7 +123,14 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
     expect(registry).toContain("node emulators/providers.ts google-places --json")
     for (const name of Object.values(launch.baseUrlAliases).flat()) expect(registry).toContain("<code>"+name+"</code>")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(73)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(74)
+    expect(launch.services.find(row => row.service === "signal")).toMatchObject({
+      baseUrlEnv:"SIGNAL_BRIDGE_URL",startCommand:"node emulators/providers.ts signal",healthPath:"/__control/state"
+    })
+    expect(registry).toContain("node emulators/providers.ts signal --json")
+    expect(registry).toContain("GET /events streams message and read events")
+    expect(registry).toContain("GET /messages?thread=river")
+    expect(registry).toContain("POST /send {&quot;to&quot;:&quot;river&quot;")
     expect(launch.services.find(row => row.service === "slack")?.baseUrlEnv).toBe("SLACK_BASE_URL")
     expect(launch.baseUrlPaths.slack).toEqual({SLACK_API_URL:"/api/"})
     expect(launch.baseUrlPaths["cloudflare-ai"]).toEqual({CLOUDFLARE_API_BASE_URL:"/client/v4"})

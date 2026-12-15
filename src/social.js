@@ -195,7 +195,7 @@ function attachProfile(root) {
     for (const item of tabs) {
       const active = item === tab
       item.setAttribute(item.matches('[role=tab]') ? "aria-selected" : "aria-current",String(active))
-      if (item.matches('[role=tab]')) item.tabIndex = active ? 0 : -1
+      if (item.matches('[role=tab]')) item.tabIndex = active || root.closest(".facebook") ? 0 : -1
       document.getElementById(item.getAttribute("aria-controls")).hidden = !active
     }
     tab.focus()
@@ -217,7 +217,7 @@ function attachProfile(root) {
     event.preventDefault()
     select(tabs[1])
   })
-  const story = root.querySelector(".ig-highlights ul")
+  const story = root.querySelector("#ig-highlights ul")
   if (story) {
     const prev = root.querySelector('[aria-label=Previous]')
     const next = root.querySelector('[aria-label=Next]')
@@ -251,7 +251,8 @@ for (const root of document.querySelectorAll(".viewing-profile, .x-profile")) at
 
 function attachXMenus(root) {
   const route = new URL(location.href)
-  if (/^\/sites\/x\/(?:search|[a-z0-9_-]+\/status\/[a-z0-9_-]+)\/?$/.test(route.pathname)) {
+  const path = route.pathname.replace(/^\/sites\/x(?:\/|$)/,"/")
+  if (path === "/" || /^\/(?:search|[a-z0-9_-]+\/status\/[a-z0-9_-]+)\/?$/.test(path)) {
     const run = route.searchParams.get("run") ?? "default"
     const canonical = new URL("/sites/x/",route.origin)
     canonical.searchParams.set("run",run)

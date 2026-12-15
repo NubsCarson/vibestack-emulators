@@ -30,6 +30,7 @@ import { createCheckbookEmulator } from "./services/checkbook.ts"
 import { createTremendousEmulator } from "./services/tremendous.ts"
 import { createDiscordEmulator } from "./services/discord.ts"
 import { createTelegramEmulator } from "./services/telegram.ts"
+import { createSignalEmulator } from "./services/signal.ts"
 import { createRedditEmulator } from "./services/reddit.ts"
 import { createCloudflareEmulator } from "./services/cloudflare.ts"
 import { createTurnstileEmulator } from "./services/turnstile.ts"
@@ -85,6 +86,7 @@ export const providers = {
   tremendous: createTremendousEmulator,
   discord: createDiscordEmulator,
   telegram: createTelegramEmulator,
+  signal: createSignalEmulator,
   reddit: createRedditEmulator,
   cloudflare: createCloudflareEmulator,
   turnstile: createTurnstileEmulator,

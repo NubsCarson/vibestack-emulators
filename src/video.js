@@ -4,15 +4,22 @@ function enableVideoPage(app) {
   const player = app.querySelector(".html5-video-player")
   const video = player?.querySelector("video")
   const filters = Array.from(app.querySelectorAll("[data-filter]"))
+  const channel = app.querySelector("ytd-expandable-tab-renderer")
+  const channelSearch = channel?.querySelector("input[name=query]")
   function filter(current) {
     const mode = current.dataset.filter
+    const term = channelSearch?.value.trim().toLowerCase() ?? ""
+    if (channel) {
+      app.querySelector("[data-featured-heading]").hidden = mode !== "featured"
+      app.querySelector("chip-bar-view-model").hidden = mode === "featured"
+    }
     let shown = 0
     for (const tile of app.querySelectorAll("[data-follow][data-like][data-save]")) {
-      tile.hidden = mode !== "all" && tile.dataset[mode] !== "true"
+      tile.hidden = mode !== "all" && tile.dataset[mode] !== "true" || Boolean(term && !tile.dataset.videoText.toLowerCase().includes(term))
       if (!tile.hidden) shown++
     }
     const empty = app.querySelector("[data-filter-empty]")
-    if (empty) empty.hidden = shown > 0 || mode === "all"
+    if (empty) empty.hidden = shown > 0 || mode === "all" && !term
     for (const control of filters) {
       const tab = control.getAttribute("role") === "tab"
       control.setAttribute(tab ? "aria-selected" : "aria-pressed",String(control === current))
@@ -42,7 +49,39 @@ function enableVideoPage(app) {
       })
     }
   }
-  tabs(filters,filter)
+  if (channel) {
+    const trigger = channel.querySelector("button")
+    const all = app.querySelector("yt-tab-shape[data-filter=all]")
+    const close = () => {
+      channelSearch.form.hidden = true
+      channelSearch.value = ""
+      trigger.setAttribute("aria-expanded","false")
+    }
+    trigger.addEventListener("click",() => {
+      if (channelSearch.form.hidden) {
+        channelSearch.form.hidden = false
+        trigger.setAttribute("aria-expanded","true")
+        channelSearch.focus()
+      } else close()
+      filter(all)
+    })
+    channelSearch.form.addEventListener("submit",event => {
+      event.preventDefault()
+      filter(all)
+    })
+    channelSearch.addEventListener("input",() => filter(all))
+    channelSearch.addEventListener("keydown",event => {
+      if (event.key === "Escape") {
+        close()
+        filter(all)
+        trigger.focus()
+      }
+    })
+    tabs(filters,current => {
+      close()
+      filter(current)
+    })
+  } else tabs(filters,filter)
   const sorts = Array.from(app.querySelectorAll("[data-sort]"))
   tabs(sorts,current => {
     const grid = app.querySelector("ytd-rich-grid-renderer #contents, ytd-search ytd-item-section-renderer > #contents")
@@ -68,7 +107,10 @@ function enableVideoPage(app) {
   const query = app.querySelector("yt-searchbox input[name=search_query]")
   if (query) {
     const clear = app.querySelector(".ytSearchboxComponentClearButtonWrapper")
-    query.addEventListener("input",() => { clear.hidden = !query.value })
+    query.addEventListener("input",() => {
+      clear.hidden = !query.value
+      query.closest("yt-searchbox").classList.toggle("yt-searchbox-filled-query",!clear.hidden)
+    })
     clear.querySelector("button").addEventListener("click",() => {
       query.value = ""
       query.dispatchEvent(new Event("input",{bubbles:true}))
@@ -81,11 +123,26 @@ function enableVideoPage(app) {
     })
   }
   const guide = app.querySelector("[data-video-guide]")
-  guide?.addEventListener("click",() => {
-    const expanded = guide.getAttribute("aria-expanded") !== "true"
-    guide.setAttribute("aria-expanded",String(expanded))
-    app.classList.toggle("show-guide",expanded)
-  })
+  if (guide) {
+    const menu = app.querySelector("nav#guide")
+    function displayGuide(expanded) {
+      guide.setAttribute("aria-expanded",String(expanded))
+      app.classList.toggle("show-guide",expanded)
+    }
+    guide.addEventListener("click",() => {
+      const open = guide.getAttribute("aria-expanded") !== "true"
+      displayGuide(open)
+      if (open) menu.querySelector("button")?.focus()
+    })
+    document.addEventListener("keydown",event => {
+      if (event.key !== "Escape" || !app.classList.contains("show-guide")) return
+      displayGuide(false)
+      guide.focus()
+    })
+    document.addEventListener("click",event => {
+      if (app.classList.contains("show-guide") && !guide.contains(event.target) && !menu.contains(event.target)) displayGuide(false)
+    })
+  }
   app.querySelector("[data-post]")?.addEventListener("click",() => {
     requestAnimationFrame(() => app.querySelector("#video-post input[name=detail]")?.focus())
   })

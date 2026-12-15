@@ -19,7 +19,9 @@ if (dnsGuide) {
   const toc = [...dnsGuide.querySelectorAll("[data-nb-toc-link]")]
   const feedback = dnsGuide.querySelector("#feedback-form-content").cloneNode(true)
   feedback.id = "feedback-form-toc"
-  dnsGuide.querySelector("[data-nb-toc]").nextElementSibling.prepend(feedback)
+  const island = document.createElement("astro-island")
+  island.append(feedback)
+  dnsGuide.querySelector("[data-nb-toc]").nextElementSibling.prepend(island)
   for (const anchor of dnsGuide.querySelectorAll(".anchor-link")) {
     anchor.setAttribute("aria-label","Link to "+anchor.previousElementSibling.textContent)
   }

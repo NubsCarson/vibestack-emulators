@@ -122,6 +122,7 @@ async function community({ as }) {
   const continuation = single + "&pageToken=" + encodeURIComponent(beforeReply.nextPageToken);
   const nextThread = await youtube(continuation);
   assert.deepEqual(nextThread.items, items.slice(1));
+  assert.deepEqual(await youtube(continuation), nextThread);
   await youtube(continuation + "x", {}, 400);
   await youtube(continuation.replace("maxResults=1", "maxResults=2"), {}, 400);
   const [question, stop] = items.map(row => row.snippet.topLevelComment);
@@ -134,8 +135,11 @@ async function community({ as }) {
   assert.deepEqual((await youtube(path)).items.map(row => row.snippet.totalReplyCount), [1, 0]);
   const afterReply = await youtube(single);
   assert.notEqual(afterReply.etag, beforeReply.etag);
-  assert.equal(afterReply.nextPageToken, beforeReply.nextPageToken);
-  assert.deepEqual(await youtube(continuation), nextThread);
+  await youtube(continuation, {}, 400);
+  assert.ok(afterReply.nextPageToken);
+  assert.notEqual(afterReply.nextPageToken, beforeReply.nextPageToken);
+  const fresh = single + "&pageToken=" + encodeURIComponent(afterReply.nextPageToken);
+  assert.deepEqual(await youtube(fresh), nextThread);
   const instagram = as("instagram");
   const owner = socialExamples.instagram.accountId;
   assert.deepEqual(await instagram("/v22.0/me?fields=id,username"), { id: owner, username: "workshop" });

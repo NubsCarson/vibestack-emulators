@@ -16,7 +16,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 73 : 63)
+assert.equal(services.length,full ? 74 : 64)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
@@ -120,6 +120,24 @@ for (const id of Object.keys(providers)) {
     const headers = { "x-vibestack-namespace":"archive" }
     if (id === "slack") await verifySlack(provider.origin)
     if (id === "jev") await verifyDecisions(provider.origin)
+    if (id === "signal") {
+      const call = async (path,body,expected) => {
+        const reply = await fetch(provider.origin+path,{method:body ? "POST" : "GET",redirect:"error",
+          headers:{...headers,"content-type":"application/json"},body:JSON.stringify(body)})
+        assert.equal(reply.status,expected,path)
+        return reply.json()
+      }
+      const initial = await call("/status",undefined,200)
+      assert.equal(initial.simulated,true)
+      const {messages} = await call("/messages?thread=river",undefined,200)
+      const post = {to:"river",text:"I'll bring seeds.",replyTo:messages[0].id,clientMessageId:"bundle"}
+      await call("/send",{...post,to:"garden"},400)
+      const sent = await call("/send",post,201)
+      assert.deepEqual(await call("/send",post,200),sent)
+      assert.equal((await call("/status",undefined,200)).cursor,1)
+      await call("/__control/reset",{},200)
+      assert.deepEqual(await call("/status",undefined,200),initial)
+    }
     if (id === "google-places") {
       const url = provider.origin+"/v1/places/place-riverview-plumbing"
       const details = await fetch(url,{headers:{...headers,"x-goog-api-key":"demo-only","x-goog-fieldmask":"id,rating"},redirect:"error"})
