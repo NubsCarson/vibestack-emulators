@@ -11,7 +11,7 @@ import { closeBrowser } from "./close-browser.ts";
 import { localResultLink, performWithWalkthrough } from "./practice-walkthrough.mjs";
 import { startTwins } from "../src/server.ts";
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs";
-import { approvals, journeys, researchSteps } from "./practice-actions.mjs";
+import { approvals, journeys, researchResult, researchSteps } from "./practice-actions.mjs";
 
 const stories = new Map(readFileSync(new URL("../src/buttons.html", import.meta.url), "utf8").trim().split(/\r?\n/)
   .map(html => [/data-quint="([^"]+)"/.exec(html)[1], /data-story='([^']+)'/.exec(html)[1]]));
@@ -112,7 +112,7 @@ async function button(page, playwright, name, operation) {
   return matches[0];
 }
 
-async function inspect(el, site, operation, state, query) {
+export async function inspectPracticeForm(el, site, label, operation, state, query) {
   assert.ok(site.actions.includes(operation), "Operation is outside the selected site policy");
   const form = await el.evaluate(node => {
     const owner = node.form ?? (node.dataset.submit ? document.getElementById(node.dataset.submit) : node.closest("form"));
@@ -128,6 +128,11 @@ async function inspect(el, site, operation, state, query) {
   assert.equal(body.get("operation"), operation);
   assert.equal(body.get("version"), state.version);
   if (operation === "verify") assert.equal(body.get("approved"), "true");
+  if (operation === "selectItem" || operation === "readMessage") {
+    const { query: expected, result } = researchResult(site, state);
+    assert.deepEqual([state.query, label, operation, body.get("item")], [expected, result.title, result.operation, result.item],
+      "Expected the named practice result");
+  }
   if (query !== undefined) {
     assert.equal(operation, "search");
     assert.equal(body.size, 3);
@@ -173,7 +178,7 @@ async function runSite({ page, policy, catalog, site, task, approve, client, age
   assert.deepEqual([state.site, state.run, state.phase, state.readOnly ?? false], [id, catalog.run, "guest", site.readOnly ?? false]);
   async function submit(label, operation, nativeQuery) {
     const el = await button(page, playwright, label, operation);
-    const { url, body } = await inspect(el, site, operation, state, nativeQuery);
+    const { url, body } = await inspectPracticeForm(el, site, label, operation, state, nativeQuery);
     if (operation === consent) {
       const decision = await approve({ id, run: catalog.run, operation, instruction: task.instruction });
       if (decision !== true) {
@@ -196,6 +201,7 @@ async function runSite({ page, policy, catalog, site, task, approve, client, age
     const next = await json(site.stateUrl);
     assert.deepEqual([next.site, next.run, next.phase], [id, catalog.run, operation === "signIn" ? "challenge" : "active"]);
     assert.notEqual(next.version, state.version);
+    if (operation === "selectItem" || operation === "readMessage") assert.equal(next.selected, body.get("item"));
     state = next;
     applied.push(operation);
   }
