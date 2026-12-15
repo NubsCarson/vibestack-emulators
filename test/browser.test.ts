@@ -734,7 +734,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const narrowDesktop = page.viewport()
       const unchanged = await state()
       try {
-        for (const width of [320,390,768,850,970,1152]) {
+        for (const width of [320,390,768,850,970,1152,1440]) {
           await page.setViewport({width,height:844})
           const row = await unobstructed(widget + " .oQzrCd button:not([popover] *)")
           expect(row.length).toBeGreaterThanOrEqual(6)
@@ -765,6 +765,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(controls.map(box => [box.height,box.hit])).toEqual([[30,true],[30,true],[30,true],[28,true],[30,true],[30,true]])
           for (const [i,box] of controls.slice(1).entries()) expect(box.x).toBeGreaterThanOrEqual(controls[i].x + controls[i].width)
           expect(controls.at(-1)!.x + controls.at(-1)!.width).toBeLessThanOrEqual(width - 4)
+          const todaySpace = controls[0].width + 2
+          expect(controls.slice(1).map(box => box.x)).toEqual([5+todaySpace,37+todaySpace,68+todaySpace,width-67,width-35])
           expect(await page.$(named("button","Dec 2026"))).toBeTruthy()
           await page.click(named("button","Next month"))
           expect(await summary()).toBe("January 2027, 0 events")
@@ -795,9 +797,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             const {x,y,width,height} = el.getBoundingClientRect()
             return [el.getAttribute("data-story"),el.getAttribute("data-quint"),height,el.contains(document.elementFromPoint(x + width/2,y + height/2))]
           })).toEqual([bindings.get("selectItem"),"selectItem",22,true])
+          expect(shown).toBe(unchanged.results.length)
+          for (const event of unchanged.results) {
+            const control = named("button",event.title)
+            expect(await page.$eval(control,el => [el.getAttribute("data-eventid"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual([event.id,bindings.get("selectItem"),"selectItem","selectItem"])
+            expect(await unobstructed(control)).toMatchObject([{height:22,hit:true}])
+          }
           const footer = await unobstructed(widget + " footer.RWN8Nc :is(button,a)")
           expect(footer.map(box => box.hit)).toEqual([true,true])
           expect([footer[0].width,footer[0].height]).toEqual([18,18])
+          expect(footer[0].x).toBe(width-26)
           const editor = context.waitForTarget(target => target.url() === root + "#event-editor",{timeout:30000})
           await page.click(named("button","Add to Google Calendar (opens a new tab)"))
           const opened = await (await editor).page()
