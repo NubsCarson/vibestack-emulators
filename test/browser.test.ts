@@ -1021,6 +1021,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await box("#ride-date .css-Qbhli:has([aria-label=Date])")).toEqual([24,460,168,48])
       expect(await box("#ride-date .css-Qbhli:has([aria-label=Time])")).toEqual([198,460,168,48])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+      const changeCity = '.ride-planner .css-gjrQew ::-p-aria([role="button"][name="Change city"])'
+      const seePrices = '#ride-prices ::-p-aria([role="link"][name="See prices"])'
+      const reachable = (selector:string) => page.$eval(selector,el => {
+        el.scrollIntoView({block:"center"})
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.contains(document.elementFromPoint(x+width/2,y+height/2))]
+      })
+      for (const [selector,expected] of [[logo,[24,52,42,40]],[ride,[24,110,67,52]],[changeCity,[167,188,88,24]],[date,[26,462,150,44]],[seePrices,[24,707,127,48]]] as const)
+        expect(await box(selector)).toEqual(expected)
+      expect(await reachable(ride)).toEqual([null,null,true])
+      expect(await reachable(changeCity)).toEqual([null,null,true])
+      expect(await reachable(date)).toEqual([bindings.get("review"),"review",true])
+      expect(await reachable(seePrices)).toEqual([bindings.get("search"),"search",true])
+      expect(await page.$eval(changeCity,el => [el.tagName,el.textContent,el.getAttribute("data-local-dialog")])).toEqual(["BUTTON","Change city","ride-info-6"])
+      await page.click(changeCity)
+      expect(await page.$eval("dialog[open]",el => [el.id,el.querySelector("h2")?.textContent])).toEqual(["ride-info-6","Change city"])
+      await page.keyboard.press("Escape")
+      expect(await page.$("dialog[open]")).toBeNull()
+      await page.evaluate(() => scrollTo(0,0))
       await page.click(ride)
       await page.keyboard.press("ArrowDown")
       expect(await focused()).toBe("Request a ride")

@@ -475,7 +475,7 @@
  }
  .uber #root .ride-mast .css-zFBBL { background:#000; }
  .uber #root .ride-mast .css-bjVkCt { display:grid; grid-template-columns:1fr auto; grid-template-rows:64px; align-items:center; gap:0; padding:0 10px 0 24px; }
- .uber #root .css-bjVkCt .css-bLZDAV { display:flex; grid-area:1/1; align-items:center; justify-self:start; width:auto; height:40px; padding:0; margin:0; color:white; font-size:20px; font-weight:400; line-height:24px; letter-spacing:-.8px; }
+ .uber #root .css-bjVkCt .css-bLZDAV { display:flex; grid-area:1/1; align-items:center; justify-self:start; width:42.3125px; height:40px; padding:0; margin:0; color:white; font-size:20px; font-weight:400; line-height:24px; letter-spacing:-.8px; }
  .uber #root .css-bjVkCt .css-jaByka { display:flex; grid-area:1/2; padding:0; margin:0; }
  .uber #root .css-jaByka .css-jVXhVQ { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; margin:0; background:#111; color:#fcfcfc; border-radius:50%; }
  .uber #root .css-jVXhVQ svg { width:16px; height:16px; }
@@ -493,7 +493,7 @@
  .uber #root .css-cavnMF .css-dqHqAB { display:flex; height:64px; align-items:center; margin:0; padding:0; }
  .uber #root .css-cavnMF :is(.css-kYBTWw,.css-jryyGq,.css-hrQeEu) { display:flex; align-items:center; margin:0; padding:0; }
  .uber #root .css-cavnMF [data-ride-toggle] {
-   display:inline-flex; align-items:center; padding:0; margin:0; height:52px; color:#000; background:transparent;
+   display:inline-flex; align-items:center; justify-content:space-between; box-sizing:border-box; padding:0; margin:0; width:67.203125px; height:52px; color:#000; background:transparent;
    font:700 24px/32px UberMove,UberMoveText,system-ui,"Helvetica Neue",Helvetica,Arial,sans-serif;
  }
  .uber #root .css-cavnMF .css-hrQeEu { font:inherit; }
@@ -506,10 +506,11 @@
  }
  .uber #root .ride-planner .css-egGXdK { box-sizing:border-box; width:100%; margin:0; padding:20px 24px 0; grid-template-columns:minmax(0,1fr); gap:48px; }
  .uber #root .ride-planner .css-bYqxpw { margin:0 0 8px; padding:0; }
- .uber #root .ride-planner .css-gjrQew { display:flex; align-items:center; gap:6px; margin:0; padding:0; color:#000; }
+ .uber #root .ride-planner .css-gjrQew { display:grid; grid-template-columns:12px 123px 88.109375px; align-items:center; gap:0 4px; margin:0; padding:0; color:#000; }
  .uber #root .ride-planner .css-gjrQew svg { width:12px; height:12px; }
  .uber #root .css-gjrQew :is(.css-cSELXz,.css-fxraOV) { margin:0; padding:0; font:400 16px/24px UberMoveText,system-ui,"Helvetica Neue",Helvetica,Arial,sans-serif; }
- .uber #root .css-gjrQew .css-cSELXz { height:24px; color:#000; background:transparent; text-decoration:underline; }
+ .uber #root .css-gjrQew .css-fxraOV { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; letter-spacing:-.6px; }
+ .uber #root .css-gjrQew .css-cSELXz { box-sizing:border-box; width:88.109375px; height:24px; color:#000; background:transparent; text-decoration:underline; white-space:nowrap; }
  .uber #root .ride-planner :is(.css-cYTjpz,.css-etjCRc,.css-hPnljU) { width:100%; min-width:0; margin:0; padding:0; gap:0; }
  .uber #root .ride-planner #ride-title { display:block; width:100%; margin:0; padding:0; color:black; font:700 36px/44px UberMove,UberMoveText,system-ui,"Helvetica Neue",Helvetica,Arial,sans-serif; letter-spacing:-1px; }
  .uber #root .ride-planner .css-cdsowV { padding-top:32px; }
@@ -530,7 +531,7 @@
  .uber #root .ride-planner #ride-date { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:12px; }
  .uber #root #ride-date > .css-cYTjpz { display:block; width:100%; }
  .uber #root #ride-date :is(label,.css-eOKgir) { display:block; margin:0; padding:0; font-size:14px; line-height:20px; }
- .uber #root #ride-date .css-Qbhli { position:relative; width:100%; min-width:0; height:48px; margin-top:4px; }
+ .uber #root #ride-date .css-Qbhli { position:relative; width:100%; min-width:0; height:48px; margin-top:4px; padding:0; }
  .uber #root #ride-date :is(.css-einzdw,.css-fwPCyr) {
    display:flex; align-items:center; box-sizing:border-box; width:100%; min-width:0; height:48px; padding:0;
    border:2px solid transparent; background:#f3f3f3; border-radius:8px;
@@ -541,6 +542,7 @@
    box-sizing:border-box; width:100%; min-width:0; height:44px; padding:10px 4px 10px 46px;
    border:0; color:#111; background:transparent; font:400 16px/24px UberMoveText,system-ui,"Helvetica Neue",Helvetica,Arial,sans-serif;
  }
+ .uber #root #ride-date .css-htDago { width:calc(100% - 14px); }
  .uber #root #ride-date .css-bdIkIy { position:absolute; inset:0; transform:none; pointer-events:none; }
  .uber #root #ride-date .css-fCLXtX { position:absolute; inset:16px auto auto 16px; width:16px; height:16px; transform:none; pointer-events:none; }
  .uber #root #ride-date .css-fCLXtX svg { display:block; width:16px; height:16px; }
@@ -548,12 +550,12 @@
  .uber #root #ride-date .css-jYsWkC svg { display:block; width:20px; height:20px; }
  .uber #root #ride-date [role=listbox] { box-sizing:border-box; min-width:0; width:100%; }
 
- .uber #root .ride-planner .ride-places { margin:17px 0 32px; }
+ .uber #root .ride-planner .ride-places { margin:17.265625px 0 32.265625px; }
  .uber #root .ride-places .css-fWWTaa { margin:0; padding:0; }
  .uber #root .ride-places ul { gap:12px; margin-top:17px; }
  .uber #root .ride-places .css-dtsAvJ button { height:48px; }
  .uber #root #ride-prices { display:flex; justify-content:flex-start; padding:0; margin:0; }
- .uber #root #ride-prices .css-grlaxc { width:auto; height:48px; padding:0 24px; border-radius:8px; font-size:16px; line-height:20px; }
+ .uber #root #ride-prices .css-grlaxc { box-sizing:border-box; justify-content:center; width:127.109375px; height:48px; margin:0; padding:0; white-space:nowrap; border-radius:8px; font-size:16px; line-height:20px; }
  .uber #root .ride-planner .css-wZxNE { width:100%; }
  .uber #root .ride-products :is(.css-EqSYC,.css-iqeyze,.css-bkAlpp) { box-sizing:border-box; height:auto; width:100%; min-width:0; }
  .uber #root .ride-products .css-bkAlpp { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:4px; }
@@ -565,6 +567,7 @@
 @media(max-width:360px) {
  .uber #root #ride-date .css-fCLXtX { left:10px; }
  .uber #root #ride-date :is(input,.css-bdIkIy) { padding-left:32px; letter-spacing:-.5px; }
+ .uber #root #ride-date .css-htDago { width:100%; }
 }
 @media(max-width:730px) {
  .task-market .tr-hero-b { padding:min(40vw,184px) 16px 12px; text-align:left; }
