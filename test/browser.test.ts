@@ -3869,6 +3869,32 @@ test.for([390,1440])("Google Calendar overview, navigation and local search at %
     expect(await page.$eval(".bar strong",el => el.innerText)).toBe("Local simulation")
     expect(await box(".bar")).toEqual([0,0,width,40])
     expect(await box("gws-header"+product+" header")).toEqual([0,40,width,mobile ? 56 : 64])
+    const ancestors = (selector:string) => page.$eval(selector,el => {
+      const tags: string[] = []
+      for (let node = el.parentElement; node; node = node.parentElement) tags.push(node.localName)
+      return tags
+    })
+    const top = "gws-header"+product+" "
+    const signIn = named("Sign in to use Google Calendar","link")
+    const trial = named("Learn more about Google Calendar for work and businesses ","link")
+    const shell = ["gws-header","div","gws-dynamic-module-container","div","body","html"]
+    const headerPath = ["div","div","header",...shell]
+    const heroPath = ["span","div","div","div","div","div","section","div","gws-dynamic-module-container","section","main","div","body","html"]
+    expect(await ancestors(top+named("Open the Google Workspace page","link"))).toEqual(headerPath)
+    expect(await ancestors(top+named("Open search"))).toEqual(["gws-search-header-trigger",...headerPath])
+    expect(await ancestors(hero+" "+signIn)).toEqual(heroPath)
+    expect(await ancestors(hero+" "+trial)).toEqual(heroPath)
+    if (mobile) {
+      expect(await ancestors(top+named("Open menu"))).toEqual(headerPath)
+      for (const link of [signIn,trial]) expect(await ancestors(top+"gws-action-bar "+link)).toEqual(["span","gws-action-bar",...shell])
+      expect(await box(top+named("Open menu"))).toEqual([0,44,48,48])
+      expect(await box(top+named("Open the Google Workspace page","link"))).toEqual([48,56,151,24])
+      expect(await box(top+named("Open search"))).toEqual([342,50,36,36])
+      expect(await box(top+"gws-action-bar "+signIn)).toEqual([75,795,72,36])
+      expect(await box(top+"gws-action-bar "+trial)).toEqual([157,795,158,36])
+      expect((await box(hero+" "+signIn)).filter((_,i) => i !== 1)).toEqual([39,94,46])
+      expect((await box(hero+" "+trial)).filter((_,i) => i !== 1)).toEqual([157,195,46])
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     expect(await page.$(product+" :is(input[type=password],input[type=email],form[method=post])")).toBeNull()
     expect(await box(".Template5050Hero_eyebrowImage")).toEqual(mobile ? [56,150,278,36] : [142,221,278,36])

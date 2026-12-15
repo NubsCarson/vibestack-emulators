@@ -137,7 +137,7 @@ function workspaceHeader(run:string,actions:string,calendar?:{ bar:string, topic
   const menu = (title:string,items:string[][]) => `<details class="TemplateHeader_headerNavGroup" name="products">
     <summary class="TemplateHeader_headerNavGroupButton${title === "Products" ? " --active" : ""}">${title}</summary>
     <div>${items.map(([label,path])=>`<a class="TemplateHeader_navItem" href="${path}" aria-label="Open the ${label} page">${label}</a>`).join("")}</div></details>`
-  return `<gws-header${calendar ? ` class="calendar-product" ${calendarBinding}` : ""}><header class="TemplateHeader_header">
+  const header = `<gws-header${calendar ? ` class="calendar-product" ${calendarBinding}` : ""}><header class="TemplateHeader_header">
     <div class="TemplateHeader_headerContent TemplateHeader_headerDesktopNav">
       <div class="TemplateHeader_hamburgerWrapper">
         <button type="button" class="TemplateHeader_hamburgerButton TemplateHeader_hamburgerOpen" aria-label="Open menu" aria-expanded="false" aria-controls="gws-nav">${icon("menu")}</button>
@@ -160,6 +160,7 @@ function workspaceHeader(run:string,actions:string,calendar?:{ bar:string, topic
       </div>
     </div>
   </header>${calendar?.bar ?? ""}</gws-header>`
+  return calendar ? `<gws-dynamic-module-container><div class="TemplateHeader_dynamicFallbackModule">${header}</div></gws-dynamic-module-container>` : header
 }
 
 function workspaceHero(product:"gmail"|"calendar",heading:string,intro:string,actions:string) {
@@ -169,7 +170,7 @@ function workspaceHero(product:"gmail"|"calendar",heading:string,intro:string,ac
   const hero = calendar ? "/marks/product/calendar-hero.webp" : "/marks/product/gmail-hero.webp"
   const alt = calendar ? "Google Calendar interface showing a weekly schedule and meeting details." : "Gemini in Gmail suggests a reply to an email."
   const jump = calendar ? "" : `<gws-jump-action-button><a href="#gemini-in-gmail" aria-label="Navigate to the Gemini in Gmail section of the page">${icon("arrow")}</a></gws-jump-action-button>`
-  return `<section id="m2"><div><div class="Grid_grid Template5050Hero_wrapper">
+  const content = `<div><div class="Grid_grid Template5050Hero_wrapper">
       <div class="Grid_column Template5050Hero_content${calendar ? "" : " Template5050Hero_fixedRightPadding"}">
         <picture><img class="Template5050Hero_eyebrowImage Template5050Hero_productLockupEyebrow" src="${logo}" alt="${calendar ? "Google Calendar logo" : "Gmail product logo lockup"}"></picture>
         <div class="Template5050Hero_heading"><h1 class="Heading_heading heading Heading_size:h1">${heading}</h1></div>
@@ -181,7 +182,8 @@ function workspaceHero(product:"gmail"|"calendar",heading:string,intro:string,ac
       </div>
       <div class="Grid_column Template5050Hero_featureImage"><picture><source media="(max-width:740px)" srcset="${mobile}" width="358" height="249">
         <source type="image/webp" srcset="${hero}"><img src="${hero}" width="566" height="${calendar ? 504 : 487}" alt="${alt}"></picture></div>
-    </div>${jump}</div></section>`
+    </div>${jump}</div>`
+  return `<section id="m2">${calendar ? `<gws-dynamic-module-container><div class="TemplateDynamicModuleContainer_fallbackModule"><section id="m2-2">${content}</section></div></gws-dynamic-module-container>` : content}</section>`
 }
 
 function workspaceJumps(id:string,links:string[][]) {
