@@ -488,9 +488,10 @@ function enableShorts(app) {
   const status = notifications.querySelector("output")
   const key = "shorts:" + location.pathname + location.search
   const home = app.querySelector(".tt-rail [data-e2e=nav-foryou] > button")
-  if (home && app.querySelector("#main-content-explore_page")) {
+  const explore = app.querySelector("#main-content-explore_page")
+  if (home && (explore || app.querySelector("#tt-profile"))) {
     const nav = home.closest("[role=navigation]")
-    const items = nav.querySelectorAll(":scope > .TUXTooltip-reference")
+    const items = explore ? nav.querySelectorAll(":scope > .TUXTooltip-reference") : []
     const upload = nav.querySelector("[data-e2e=nav-upload] > button")
     const narrow = matchMedia("(max-width:900px)")
     function highlight() {
@@ -520,7 +521,7 @@ function enableShorts(app) {
       highlight()
       if (nav.contains(focused) && focused !== document.activeElement) focused.focus({preventScroll:true})
     }
-    nav.addEventListener("click",highlight)
+    if (explore) nav.addEventListener("click",highlight)
     narrow.addEventListener("change",layout)
     if (narrow.matches) layout()
   }

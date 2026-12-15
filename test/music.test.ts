@@ -324,7 +324,11 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
       expect((await submit("Home","search")).query).toBe("")
       await compact()
       await (await toolbarControl("button","Browse")).tap()
-      const trigger = await find("What do you want to play?")
+      const searchButtons = () => page.$$eval('::-p-aria([role="button"][name="Search"])',els => els.map(el =>
+        [el.closest("#sp-browse")?.id ?? "",el.getAttribute("data-testid"),el.getAttribute("aria-label") ?? el.getAttribute("title"),(el as HTMLElement).innerText.trim()]))
+      const browseSearch = ["sp-browse","search","Search","What do you want to play?"]
+      expect(await searchButtons()).toEqual([browseSearch])
+      const trigger = await find("Search")
       const music = await find("Music")
       const episodes = await find("Podcasts")
       const column = (width-48)/2
@@ -342,15 +346,17 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
       expect(await focused(query)).toBe(true)
       expect(await place(query)).toEqual([16,93,width-32,44])
       expect(await place(music)).toEqual([16,211,column,92])
+      expect(await searchButtons()).toEqual([["","search-icon","Search",""]])
       await page.keyboard.press("Escape")
       expect(await focused(trigger)).toBe(true)
       expect(await hits(trigger)).toBe(true)
+      expect(await searchButtons()).toEqual([browseSearch])
       expect((await submit("Music","search","A")).query).toBe("")
       await compact()
     }
     await page.setViewport({width:390,height:844,hasTouch:true})
     await (await find("Browse")).tap()
-    await (await find("What do you want to play?")).tap()
+    await (await find("Search")).tap()
     await page.keyboard.type("Summer")
     expect((await submit("Search","search")).query).toBe("Summer")
     expect(await page.$$eval('[role=grid][aria-label="Search results"] [role=row]',rows => rows.map(row => row.getAttribute("data-song")))).toEqual(["summer"])
@@ -358,7 +364,7 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     await page.waitForSelector('audio[src="/media/summer.ogg"]')
     expect((await submit("Pause Summer Drive","pause")).history.at(-1)).toMatchObject({kind:"pause",target:"summer"})
     await (await find("Browse")).tap()
-    await (await find("What do you want to play?")).tap()
+    await (await find("Search")).tap()
     expect(await page.$eval(search,node => {
       const input = node as HTMLInputElement
       return [input.value,input.selectionStart,input.selectionEnd]

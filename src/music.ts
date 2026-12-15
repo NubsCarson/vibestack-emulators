@@ -135,7 +135,7 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
   const tile = (markup: string, row: Item) => markup.replace(/(<button [^>]*>)([^<]*)<\/button>/,
     (_,tag,name) => named(tag,name)+'<span data-testid="browse-card-'+name+'">'+name+'</span>'+cover(row)+'</button>')
   const category = (name: string, row: Item, q = name) => tile(form("search",name,hidden("q",q),"sp-category"),row)
-  const browse = '<h1>Search</h1><button type="button" class="e-101111-text encore-text-body-medium DTzluNcfd4lvxWTg9pFL" data-testid="search">'+svg("search")+'What do you want to play?</button>'+
+  const browse = '<h1>Search</h1><button type="button" class="e-101111-text encore-text-body-medium DTzluNcfd4lvxWTg9pFL" aria-label="Search" data-testid="search">'+svg("search")+'What do you want to play?</button>'+
     '<h2 data-testid="browse-cards-section-title-0">Browse all</h2><div class="sp-browse" data-testid="browse-cards-section-container-0">'+
     category("Music",tracks[0],"")+
     tile('<button type="button" data-view="podcasts">Podcasts</button>',tracks[1] ?? current)+

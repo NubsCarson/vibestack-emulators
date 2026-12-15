@@ -80,6 +80,8 @@ test("the 17 primary pages only compare controls recorded at their own entry and
   expect(search.url).toBe("https://en.wikipedia.org/w/index.php?fulltext=1&search=solar+system&title=Special%3ASearch")
   expect(search.selectors.filter(row => row.selector.includes(".mw-search-result-heading"))).toHaveLength(20)
   expect(search.selectors.some(row => row.attrs?.id === "ooui-php-1")).toBe(true)
+  expect(search.selectors.filter(row => row.selector.includes("#mw-interwiki-results"))).toHaveLength(15)
+  expect(search.selectors.filter(row => row.attrs?.name === "limit")).toHaveLength(2)
   const shelf = examples.find(p => p.id === "ic-apples")
   const apple = examples.find(p => p.id === "ic-product")
   expect(shelf.url).toBe("https://www.instacart.com/store/s?k=apples")

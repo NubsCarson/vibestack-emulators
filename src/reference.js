@@ -191,6 +191,7 @@ if (searchOpener) {
   const nav = start.querySelector("nav")
   const dropdown = nav.querySelector(".vector-main-menu-dropdown")
   const menu = dropdown.querySelector("input")
+  const menuIcon = menu.nextElementSibling.textContent
   const logo = start.querySelector(".mw-logo")
   const personal = end.querySelector("nav")
   const userMenu = personal.querySelector("#vector-user-links-dropdown")
@@ -212,15 +213,18 @@ if (searchOpener) {
   brand.className = "branding-box"
   header.append(row)
 
+  const vectorAttributes = new Map()
   function layout({matches: mobile}) {
     if (mobile === header.isConnected) return
     const focused = document.activeElement
     const searching = searchBox.contains(focused) || searchForm.contains(focused)
-    function minerva(node,classes,attributes = {}) {
+    function minerva(node,classes,attributes) {
       for (const name of classes) node.classList.toggle(name,mobile)
-      for (const [name,value] of Object.entries(attributes)) {
-        if (mobile) node.setAttribute(name,value)
-        else node.removeAttribute(name)
+      if (!attributes) return
+      if (mobile) vectorAttributes.set(node,Object.fromEntries(Object.keys(attributes).map(name => [name,node.getAttribute(name)])))
+      for (const [name,value] of Object.entries(mobile ? attributes : vectorAttributes.get(node))) {
+        if (value === null) node.removeAttribute(name)
+        else node.setAttribute(name,value)
       }
     }
     if (mobile) dropdown.replaceWith(...dropdown.children)
@@ -233,15 +237,19 @@ if (searchOpener) {
     minerva(logo,[],{"aria-label":"Wikipedia"})
     minerva(personal,["minerva-user-navigation"])
     minerva(userMenu,["minerva-user-menu","toggle-list"])
-    minerva(searchOpener,["cdx-button--size-large","skin-minerva-search-trigger"],{id:"searchIcon"})
+    minerva(searchOpener,[],{id:"searchIcon",title:"Search",
+      class:"cdx-button cdx-button--size-large cdx-button--icon-only cdx-button--weight-quiet skin-minerva-search-trigger"})
+    searchOpener.querySelector(".sr-only").textContent = searchOpener.title
     minerva(searchOpener.querySelector(".cdx-button__icon"),["minerva-icon","minerva-icon--search"])
     minerva(searchField,["skin-minerva-search-trigger"])
     minerva(panel,["search-box","search-box--typeahead"])
-    minerva(menu,["toggle-list__checkbox"],{role:"button","aria-haspopup":"true","aria-controls":"vector-main-menu"})
-    minerva(user,["toggle-list__checkbox"],{"aria-controls":"p-personal"})
+    minerva(menu,[],{id:"main-menu-input",class:"toggle-list__checkbox",role:"button","aria-haspopup":"true",
+      "aria-label":dropdown.title,"aria-controls":"vector-main-menu"})
+    menu.nextElementSibling.textContent = mobile ? "" : menuIcon
+    minerva(user,[],{id:"minerva-user-menu-checkbox",class:"toggle-list__checkbox","aria-controls":"p-personal"})
     for (const input of [menu,user]) {
-      minerva(input.nextElementSibling,["toggle-list__toggle","cdx-button--size-large","cdx-button--weight-quiet"],
-        {id:input === menu ? "mw-mf-main-menu-button" : "minerva-user-menu-toggle"})
+      minerva(input.nextElementSibling,[],{id:input === menu ? "mw-mf-main-menu-button" : "minerva-user-menu-toggle",for:input.id,
+        class:"cdx-button cdx-button--size-large cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--icon-only cdx-button--weight-quiet toggle-list__toggle"})
       input.checked = false
       input.setAttribute("aria-expanded","false")
     }
@@ -292,7 +300,7 @@ if (searchOpener) {
   if (narrow.matches) layout(narrow)
 }
 
-for (const input of document.querySelectorAll("#vector-main-menu-dropdown-checkbox,#vector-page-titlebar-toc-checkbox,#vector-user-links-dropdown-checkbox")) {
+for (const input of document.querySelectorAll(":is(#vector-main-menu-dropdown,#vector-page-titlebar-toc,#vector-user-links-dropdown) > input[type=checkbox]")) {
   const dropdown = input.closest(".page-Main_Page .vector-main-menu-landmark") ?? input.closest(".vector-dropdown")
   const container = dropdown.querySelector(".vector-dropdown-content")
   const menu = container.querySelector("#vector-main-menu")
@@ -418,10 +426,30 @@ if (wikiFind) {
   const articles = [...document.querySelectorAll(".mw-search-results > li")]
   const results = document.querySelector(".mw-search-results-container")
   const exists = document.querySelector(".mw-search-exists")
-  const pager = document.querySelector(".mw-search-pager-top")
-  const size = pager.querySelector("select")
-  const jumps = pager.querySelectorAll("a[data-page]")
+  const sizes = document.querySelectorAll(".cdx-table-pager select")
+  const jumps = document.querySelectorAll(".cdx-table-pager a[data-page]")
+  for (const size of sizes) {
+    size.form.addEventListener("submit",event=>event.preventDefault())
+    size.addEventListener("input",()=>{
+      for (const other of sizes) other.value = size.value
+      page = 0
+      refresh()
+    })
+  }
+  for (const opener of document.querySelectorAll("#mw-interwiki-results a")) {
+    opener.addEventListener("click",event=>{
+      event.preventDefault()
+      document.getElementById(opener.hash.slice(1)).showModal()
+    })
+  }
+  wikiFind.querySelector(".mw-jump-link").addEventListener("click",event=>{
+    event.preventDefault()
+    results.focus()
+  })
   const titleOnly = wikiFind.querySelector("#wp-titles")
+  const profile = wikiFind.querySelector(".mw-search-profile-tabs")
+  const reset = profile.querySelector("button")
+  const none = document.querySelector(".searchresults .wiki-no-match")
   let page = 0
   function refresh() {
     const terms = id => wikiFind.querySelector(id).value.toLowerCase().split(/\s+/).filter(Boolean)
@@ -433,7 +461,7 @@ if (wikiFind) {
       return (!titleOnly.checked || query.every(word => heading.includes(word))) &&
         wanted.every(word => text.includes(word)) && !excluded.some(word => text.includes(word))
     })
-    const limit = Number(size.value)
+    const limit = Number(sizes[0].value)
     page = Math.max(0,Math.min(page,Math.ceil(matching.length / limit)-1))
     const start = page * limit
     const visible = matching.slice(start,start+limit)
@@ -446,10 +474,11 @@ if (wikiFind) {
     }
     const prefix = matching.length ? (start+1) + " – " + (start+visible.length) + " of " : ""
     wikiFind.querySelector(".results-info b").textContent = prefix + matching.length
-    results.querySelector(".wiki-no-match").hidden = !articles.length || matching.length > 0
+    profile.hidden = !titleOnly.checked && !wanted.length && !excluded.length
+    none.hidden = !articles.length || matching.length > 0
     if (exists) exists.hidden = !visible.some(item=>item.querySelector(".mw-search-result-heading").textContent === exists.querySelector("button").textContent)
   }
-  for (const anchor of document.querySelectorAll(".mw-advancedSearch-container a[role=button], .mw-search-pager-top a[role=button]")) {
+  for (const anchor of document.querySelectorAll(".mw-advancedSearch-container a[role=button], .cdx-table-pager a[role=button]")) {
     anchor.addEventListener("keydown",event=>{
       if (event.key === " ") {
         event.preventDefault()
@@ -470,7 +499,14 @@ if (wikiFind) {
       }
     })
   }
-  for (const field of [size,...wikiFind.querySelectorAll(".mw-advancedSearch-container input")])
+  reset.addEventListener("click",()=>{
+    titleOnly.checked = false
+    for (const field of wikiFind.querySelectorAll('.mw-advancedSearch-container input[type="text"]')) field.value = ""
+    page = 0
+    refresh()
+    wikiFind.querySelector('[aria-controls="mw-advancedSearch-expandable-options"]').focus()
+  })
+  for (const field of wikiFind.querySelectorAll(".mw-advancedSearch-container input:not([type=hidden])"))
     field.addEventListener("input",() => {
       page = 0
       refresh()

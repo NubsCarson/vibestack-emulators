@@ -11,7 +11,7 @@ import { closeBrowser } from "./close-browser.ts";
 import { localResultLink, performWithWalkthrough } from "./practice-walkthrough.mjs";
 import { startTwins } from "../src/server.ts";
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs";
-import { approvals, journeys, researchResult, researchSteps } from "./practice-actions.mjs";
+import { approvals, compactGoogleSubmit, journeys, researchResult, researchSteps, revealSearch, searchField } from "./practice-actions.mjs";
 
 const stories = new Map(readFileSync(new URL("../src/buttons.html", import.meta.url), "utf8").trim().split(/\r?\n/)
   .map(html => [/data-quint="([^"]+)"/.exec(html)[1], /data-story='([^']+)'/.exec(html)[1]]));
@@ -100,13 +100,14 @@ async function openPage(context, catalog, site, playwright, agent) {
   return { page, policy };
 }
 
-async function button(page, playwright, name, operation) {
+async function button(page, playwright, name, operation, compact) {
   const buttons = playwright
     ? await page.getByRole("button", { name, exact: true }).elementHandles()
     : await page.$$('::-p-aria([role="button"][name="' + name + '"])');
   const matches = [];
   for (const el of buttons) {
-    if (await el.evaluate((n, op) => n.dataset.action === op, operation)) matches.push(el);
+    if (await el.evaluate((n, {op, selector}) => n.dataset.action === op && (!selector || n.matches(selector)),
+      {op:operation, selector:compact && compactGoogleSubmit})) matches.push(el);
   }
   assert.equal(matches.length, 1, "Expected one " + name + " control for " + operation);
   return matches[0];
@@ -135,7 +136,9 @@ export async function inspectPracticeForm(el, site, label, operation, state, que
   }
   if (query !== undefined) {
     assert.equal(operation, "search");
-    assert.equal(body.size, 3);
+    const compact = site.id === "google" && label === "Google Search";
+    assert.equal(body.size, compact ? 4 : 3);
+    if (compact) assert.equal(body.get("btnG"), "");
     assert.ok(body.has(site.search.field));
     body.set(site.search.field, query);
   }
@@ -177,7 +180,8 @@ async function runSite({ page, policy, catalog, site, task, approve, client, age
   let state = await json(site.stateUrl);
   assert.deepEqual([state.site, state.run, state.phase, state.readOnly ?? false], [id, catalog.run, "guest", site.readOnly ?? false]);
   async function submit(label, operation, nativeQuery) {
-    const el = await button(page, playwright, label, operation);
+    const compact = id === "google" && operation === "search" && label === "Google Search";
+    const el = await button(page, playwright, label, operation, compact);
     const { url, body } = await inspectPracticeForm(el, site, label, operation, state, nativeQuery);
     if (operation === consent) {
       const decision = await approve({ id, run: catalog.run, operation, instruction: task.instruction });
@@ -188,11 +192,11 @@ async function runSite({ page, policy, catalog, site, task, approve, client, age
       }
     }
     policy.arm(url, body);
-    const selector = (operation === "search" ? '[role="search"] >> ' : "") + "role=button[name=" + JSON.stringify(label) + "s]";
+    const selector = compact ? "[role=search] " + compactGoogleSubmit : (operation === "search" ? '[role="search"] >> ' : "") + "role=button[name=" + JSON.stringify(label) + "s]";
     const [response, observed] = await Promise.all([
       page.waitForNavigation({ waitUntil: "domcontentloaded" }),
       nativeQuery === undefined ? perform(el, "click", operation, undefined, selector) : client.search(page, {
-        id, title: site.title, url: site.url, query: nativeQuery, searchLabel: site.search.label, searchName: site.search.field,
+        id, title: site.title, url: site.url, query: nativeQuery, searchLabel: compact ? label : site.search.label, searchName: site.search.field,
       }),
     ]);
     policy.check();
@@ -209,12 +213,15 @@ async function runSite({ page, policy, catalog, site, task, approve, client, age
   await submit("Approve", "verify");
   for (const [kind, target, value] of steps) {
     if (kind === "search") {
-      if (client?.search) await submit("Search", "search", target);
+      const field = searchField(site.search.field);
+      const { compact, opened } = await revealSearch(page, id, field);
+      const label = compact ? "Google Search" : "Search";
+      assert.equal(await page.$eval(field, node => node.getAttribute("aria-label")), compact ? label : site.search.label);
+      if (client?.search) await submit(label, "search", target);
       else {
-        const field = '[role="search"] :is(input,textarea)[name="' + site.search.field + '"]:not([type="hidden"])';
-        assert.equal(await page.$eval(field, node => node.getAttribute("aria-label")), site.search.label);
         await input(field, "fill", target);
-        await submit("Search", "search");
+        if (opened && id === "tiktok") await revealSearch(page, id, field);
+        await submit(label, "search");
       }
       assert.equal(state.query, target);
       if (site.readOnly) assert.ok(state.results.length > 0, "Expected a nonempty research result for " + id);

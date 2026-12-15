@@ -17,7 +17,7 @@ import { discoverWebsiteTwins } from "../qa/consumer.mjs";
 import { exerciseWebsite, openWebsiteResult } from "../qa/consumer-browser.mjs";
 import { startDeviceTwins } from "../qa/device.mjs";
 import { practiceAgentCommand, rehearseWebsiteTwins, resultActionVersion, websiteAgentCommand } from "../qa/agent.mjs";
-import { validControl } from "../qa/practice-actions.mjs";
+import { compactGoogleSubmit, revealSearch, searchField, validControl } from "../qa/practice-actions.mjs";
 import { localResultLink } from "../qa/practice-walkthrough.mjs";
 import { inspectPracticeForm, practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
@@ -120,9 +120,15 @@ test("an embedded browser can use just its named local run, with other apps and 
     expect((await state(run)).query).toBe("observatory");
     expect(await website.$('::-p-aria([role="button"][name="Observatory open night"])')).toBeTruthy();
     expect((await state("other")).phase).toBe("guest");
-    const {sites:[listing,google]} = await discoverWebsiteTwins({baseUrl:origin,run,sites:["craigslist","google"]});
-    for (const [site,query,selected] of [[listing,"bicycle","bike"],[google,"visitor","lantern"]]) {
-      for (const width of [390,580,581]) {
+    const {sites:[listing,google,tiktok,youtube,spotify]} = await discoverWebsiteTwins({
+      baseUrl:origin,run,sites:["craigslist","google","tiktok","youtube","spotify"],
+    });
+    const breakpoint = [390,580,581];
+    for (const [site,query,selected,widths] of [
+      [listing,"bicycle","bike",breakpoint],[google,"visitor","lantern",breakpoint],
+      [tiktok,"sky","sky",[412]],[youtube,"solar","solar",[412]],[spotify,"moonlit","moon",[412]],
+    ]) {
+      for (const width of widths) {
         const mobile = await frame(parent,site.url);
         await page.$eval("iframe",(slot,width) => {
           slot.width = String(width);
@@ -132,7 +138,26 @@ test("an embedded browser can use just its named local run, with other apps and 
         expect(await exerciseWebsite(mobile,site,run)).toBe(query);
         await mobile.goto(site.url,{waitUntil:"load"});
         const field = site.id === "google" ? width <= 580 ? "input#mib.FjeS4b" : "textarea" : "input";
-        expect(await mobile.$eval("[role=search] "+field+"[name=q]",el=>el.value)).toBe(query);
+        expect(await mobile.$eval("[role=search] "+field+"[name="+site.search.field+"]",el=>el.value)).toBe(query);
+        if (site === tiktok) {
+          const before = await (await fetch(site.stateUrl)).json();
+          const selector = searchField(site.search.field);
+          await mobile.focus("header.bar > a");
+          expect((await revealSearch(mobile,site.id,selector)).opened).toBe(true);
+          expect(await mobile.$eval(selector,el=>[el.value,document.activeElement === el])).toEqual([query,true]);
+          expect(await (await fetch(site.stateUrl)).json()).toEqual(before);
+        }
+        if (site === google && width <= 580) {
+          const current = await (await fetch(site.stateUrl)).json();
+          const control = await mobile.$(compactGoogleSubmit);
+          const form = await inspectPracticeForm(control,site,"Google Search","search",current,query);
+          expect(form.url).toBe(site.url);
+          expect(form.body.get("btnG")).toBe("");
+          expect(form.body.get("q")).toBe(query);
+          const sibling = await mobile.$('input[type=submit][name=btnK]');
+          expect(sibling).toBeTruthy();
+          await expect(inspectPracticeForm(sibling,site,"Google Search","search",current,query)).rejects.toThrow();
+        }
         await openWebsiteResult(mobile,site,run);
         expect(await (await fetch(site.stateUrl)).json()).toMatchObject({selected,query,view:"item",history:[]});
         expect(page.url()).toBe(parent+"/");

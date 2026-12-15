@@ -4545,6 +4545,322 @@
         "attrs": {
           "title": "Solar power"
         }
+      },
+      {
+        "stage": "results",
+        "slot": "related project 1",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(1) .iw-result__header > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2172,
+        "tag": "a",
+        "size": [
+          241.375,
+          20
+        ],
+        "label": "Word definitions from Wiktionary"
+      },
+      {
+        "stage": "results",
+        "slot": "related article 1",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(1) .iw-result__title > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2174,
+        "tag": "a",
+        "size": [
+          92.46875,
+          17
+        ],
+        "label": "solar system",
+        "attrs": {
+          "title": "wikt:solar system",
+          "class": "extiw"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "more in Wiktionary",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(1) .iw-result__footer > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2187,
+        "tag": "a",
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "stage": "results",
+        "slot": "related project 2",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(2) .iw-result__header > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2191,
+        "tag": "a",
+        "size": [
+          164.203125,
+          20
+        ],
+        "label": "Texts from Wikisource"
+      },
+      {
+        "stage": "results",
+        "slot": "related article 2",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(2) .iw-result__title > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2193,
+        "tag": "a",
+        "size": [
+          126.09375,
+          17
+        ],
+        "label": "The Solar System",
+        "attrs": {
+          "title": "s:The Solar System",
+          "class": "extiw"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "more in Wikisource",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(2) .iw-result__footer > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2203,
+        "tag": "a",
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "stage": "results",
+        "slot": "related project 3",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(3) .iw-result__header > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2207,
+        "tag": "a",
+        "size": [
+          170.765625,
+          20
+        ],
+        "label": "Quotes from Wikiquote"
+      },
+      {
+        "stage": "results",
+        "slot": "related article 3",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(3) .iw-result__title > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2209,
+        "tag": "a",
+        "size": [
+          95.828125,
+          17
+        ],
+        "label": "Solar System",
+        "attrs": {
+          "title": "q:Solar System",
+          "class": "extiw"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "more in Wikiquote",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(3) .iw-result__footer > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2216,
+        "tag": "a",
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "stage": "results",
+        "slot": "related project 4",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(4) .iw-result__header > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2220,
+        "tag": "a",
+        "size": [
+          228.9375,
+          20
+        ],
+        "label": "Travel guides from Wikivoyage"
+      },
+      {
+        "stage": "results",
+        "slot": "related article 4",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(4) .iw-result__title > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2222,
+        "tag": "a",
+        "size": [
+          154.671875,
+          17
+        ],
+        "label": "Sweden Solar System",
+        "attrs": {
+          "title": "voy:Sweden Solar System",
+          "class": "extiw"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "more in Wikivoyage",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(4) .iw-result__footer > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2231,
+        "tag": "a",
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "stage": "results",
+        "slot": "related project 5",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(5) .iw-result__header > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2235,
+        "tag": "a",
+        "size": [
+          195.015625,
+          20
+        ],
+        "label": "Textbooks from Wikibooks"
+      },
+      {
+        "stage": "results",
+        "slot": "related article 5",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(5) .iw-result__title > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2237,
+        "tag": "a",
+        "size": [
+          95.828125,
+          17
+        ],
+        "label": "Solar System",
+        "attrs": {
+          "title": "b:Solar System",
+          "class": "extiw"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "more in Wikibooks",
+        "selector": "#mw-interwiki-results .iw-resultset:nth-child(5) .iw-result__footer > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2248,
+        "tag": "a",
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "stage": "results",
+        "slot": "page size form top",
+        "selector": ".mw-search-pager-top form.cdx-table-pager__limit-form",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1821,
+        "tag": "form",
+        "size": [
+          128,
+          32
+        ],
+        "attrs": {
+          "class": "cdx-table-pager__limit-form"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "page size top",
+        "selector": ".mw-search-pager-top select.cdx-select",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1822,
+        "tag": "select",
+        "size": [
+          128,
+          32
+        ],
+        "attrs": {
+          "class": "cdx-select",
+          "name": "limit"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "page size form bottom",
+        "selector": ".mw-search-pager-bottom form.cdx-table-pager__limit-form",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2253,
+        "tag": "form",
+        "size": [
+          128,
+          32
+        ],
+        "attrs": {
+          "class": "cdx-table-pager__limit-form"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "page size bottom",
+        "selector": ".mw-search-pager-bottom select.cdx-select",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2254,
+        "tag": "select",
+        "size": [
+          128,
+          32
+        ],
+        "attrs": {
+          "class": "cdx-select",
+          "name": "limit"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "more results",
+        "selector": ".mw-search-pager-bottom a[title=\"Next page\"]",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2270,
+        "tag": "a",
+        "size": [
+          32,
+          32
+        ],
+        "label": "Next page",
+        "attrs": {
+          "role": "button",
+          "title": "Next page",
+          "aria-label": "Next page",
+          "class": "cdx-button cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--weight-quiet cdx-button--icon-only"
+        }
       }
     ],
     "craigslist": [
