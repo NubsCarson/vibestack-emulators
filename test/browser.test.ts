@@ -2555,6 +2555,71 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$$eval("#people li:not([hidden])",els => els.length)).toBe(3)
           await page.click("dialog[open] button[aria-label=Dismiss]")
           expect(await page.$("dialog[open]")).toBeNull()
+          const bound = (action:string) => [bindings.get(bindings.has(action) ? action : "participate"),bindings.has(action) ? action : "participate",action]
+          const cta = async () => {
+            const follow = await page.$('::-p-aria([role="button"][name="Follow"])') ?? await page.$('::-p-aria([role="button"][name="Unfollow"])')
+            const named = await Promise.all([["See jobs","link"],["Connect","button"],["Message","button"],["Open menu","button"],["View all 3 employees","link"],["Overview","link"]]
+              .map(([name,role]) => page.$(`::-p-aria([role="${role}"][name="${name}"])`)))
+            return [named[0],follow,...named.slice(1)].map(handle => { if (!handle) throw new Error("Missing LinkedIn profile action"); return handle })
+          }
+          const placed = (handle:Awaited<ReturnType<typeof cta>>[number]) => handle.evaluate(el => {
+            el.scrollIntoView({block:"nearest",inline:"nearest"})
+            const top = document.querySelector(".bar")!.getBoundingClientRect().bottom
+            const {x,y,width,height} = el.getBoundingClientRect()
+            return {box:[x,y + scrollY - top,width,height].map(Math.round),hit:el.contains(document.elementFromPoint(x + width / 2,y + height / 2)) && x >= 0 && x + width <= innerWidth}
+          })
+          const strip = 'body.linkedin > header.base-detail-page__header > nav[aria-label=Primary]'
+          const header = () => page.$$eval(strip + ' :is(a[href],button)',nodes => nodes.filter(el => el.checkVisibility()).map(el => {
+            el.scrollIntoView({block:"nearest",inline:"nearest"})
+            const {x,y,width,height} = el.getBoundingClientRect()
+            return [el.getAttribute("aria-label") || el.textContent!.trim(),el.contains(document.elementFromPoint(x + width / 2,y + height / 2)) && x >= 0 && x + width <= innerWidth]
+          }))
+          for (const width of [320,390,768,970,1152,1440]) {
+            await page.setViewport({width,height:844})
+            await page.evaluate(() => scrollTo(0,0))
+            expect(await page.evaluate(() => document.documentElement.scrollWidth),"linkedin profile at " + width).toBe(width)
+            const reached = await header()
+            expect(reached.map(([name]) => name),"linkedin header at " + width).toEqual(expect.arrayContaining(["LinkedIn","Top Content","People","Learning","Jobs","Search","Home","Messages","Compose","Sign out","Reset run"]))
+            expect(reached.filter(([,hit]) => !hit),"linkedin header at " + width).toEqual([])
+            const boxes = await Promise.all((await cta()).map(placed))
+            expect(boxes.map(({hit}) => hit),"linkedin actions at " + width).toEqual(Array(7).fill(true))
+          }
+          await page.setViewport({width:390,height:844})
+          await page.evaluate(() => scrollTo(0,0))
+          const [jobs,follow,connect,message,more,pileLink] = await cta()
+          expect(await Promise.all([follow,connect,message].map(handle => handle.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))))
+            .toEqual([bound(await follow.evaluate(el => el.getAttribute("data-action") ?? "")),bound("friend"),bound("compose")])
+          expect(await page.$eval(strip + " > .nav__logo-link",el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+          const at = (selector:string) => page.$eval(selector,el => {
+            const top = document.querySelector(".bar")!.getBoundingClientRect().bottom
+            const {x,y,width,height} = el.getBoundingClientRect()
+            return [x,y - top,width,height].map(Math.round)
+          })
+          expect(await at(strip + " > .nav__logo-link")).toEqual([16,12,26,52])
+          expect((await at("body.linkedin > main.ln-profile .top-card-layout"))[1]).toBe(76)
+          expect(await at(".top-card-layout__entity-image-container > img")).toEqual([17,110,96,96])
+          expect((await placed(more)).box).toEqual([339,164,42,40])
+          const [seeJobs,following] = [(await placed(jobs)).box,(await placed(follow)).box]
+          expect([seeJobs[0],seeJobs[2],seeJobs[3],following[0],following[1] - seeJobs[1],following[2],following[3]]).toEqual([17,180,48,209,0,164,48])
+          const [connected,messaged,pile] = [(await placed(connect)).box,(await placed(message)).box,(await placed(pileLink)).box]
+          expect([connected[0],connected[1] - seeJobs[1],messaged[0],messaged[1] - seeJobs[1],pile[1] >= connected[1] + connected[3]]).toEqual([17,60,209,60,true])
+          await more.click()
+          expect(await more.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
+          expect(await page.$$eval("#profile-options [role=menuitem]",items => items.map(el => {
+            const {x,y,width,height} = el.getBoundingClientRect()
+            return [el.textContent!.trim(),el.contains(document.elementFromPoint(x + width / 2,y + height / 2)) && x >= 0 && x + width <= innerWidth]
+          }))).toEqual([["Share profile",true],["Open latest post",true],["Go to inbox",true]])
+          await page.keyboard.press("Escape")
+          expect(await more.evaluate(el => el.getAttribute("aria-expanded"))).toBe("false")
+          await jobs.click()
+          expect(await page.$eval("nav[data-test-id=nav-tabs] [aria-current=true]",el => el.textContent)).toBe("Jobs")
+          expect(await page.$eval("#panel-1",el => el.hasAttribute("hidden"))).toBe(false)
+          await page.click("#tab-0")
+          await pileLink.click()
+          expect(await page.$eval("dialog#people[open] input",el => document.activeElement === el)).toBe(true)
+          await page.keyboard.press("Escape")
+          await page.waitForSelector("dialog#people:not([open])")
+          expect(await pileLink.evaluate(el => document.activeElement === el)).toBe(true)
           await page.setViewport({width:1280,height:850})
           expect(await logos()).toEqual([["0 0 27 27",0,0],["0 0 84 21",102,25.5]])
           expect(await page.$$('.nav__logo-link > icon[data-test-id=nav-logo] > svg > g.linkedin-text > polygon')).toHaveLength(2)

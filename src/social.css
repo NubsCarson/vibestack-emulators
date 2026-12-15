@@ -762,6 +762,26 @@ body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); backgr
  .ig-profile [role=tablist] { gap:0; }
  .ig-profile [role=tablist]>div { flex:1; width:auto; }
 }
+@media(max-width:640px) {
+ body.linkedin.ln-public nav[aria-label=Primary] { flex-wrap:nowrap; height:76px; gap:8px; padding:12px 0; overflow:auto hidden; overscroll-behavior-x:contain; scroll-padding-inline:34px 0; scrollbar-width:none; }
+ body.linkedin.ln-public nav[aria-label=Primary]>.nav__logo-link { position:sticky; left:0; z-index:1; background:white; box-shadow:8px 0 white; }
+ body.linkedin.ln-public nav[aria-label=Primary]>.search { flex:0 0 200px; min-width:0; }
+ body.linkedin.ln-public nav[aria-label=Primary]>ul { order:0; flex:none; width:auto; gap:4px; }
+ body.linkedin.ln-public nav[aria-label=Primary]>.ln-workspace { flex:none; width:auto; padding-left:8px; border-left:1px solid var(--line); }
+ .ln-public .ln-profile .top-card-layout { border-radius:0; }
+ .ln-public .ln-profile .cover-img__image { height:max(87px,calc((100vw - 2px) * 134 / 782)); }
+ .ln-public .ln-profile .top-card-layout__card { padding:16px; }
+ .ln-public .ln-profile .ellipsis-menu { top:0; right:8px; }
+ .ln-public .ln-profile .top-card-layout__entity-image-container { height:40px; }
+ .ln-public .ln-profile .top-card-layout__entity-image-container img { top:-70px; width:96px; height:96px; padding:4px; }
+ .ln-public .ln-profile .top-card-layout__entity-info-container { gap:16px; }
+ .ln-public .ln-profile h1 { font-size:20px; line-height:30px; font-weight:600; letter-spacing:0; }
+ .ln-public .ln-profile .top-card-layout__entity-info .ln-employer { font-size:20px; line-height:30px; }
+ .ln-public .ln-profile .top-card-layout__cta-container.profile-actions { display:grid; grid-template-columns:45fr 41fr; gap:12px; width:100%; margin-top:20px; }
+ .ln-public .ln-profile .top-card-layout__cta-container.profile-actions>form { display:flex; min-width:0; }
+ .ln-public .ln-profile .top-card-layout__cta-container.profile-actions :is(a,button) { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-width:0; min-height:48px; padding:0 12px; font-size:16px; line-height:24px; white-space:nowrap; }
+ .ln-public .ln-profile .top-card-layout__cta-container.profile-actions>.requested { justify-content:center; min-height:48px; }
+}
 
 .ln-jobs { --width:1128px; }
 .ln-jobs .company-logo { display:grid; place-items:center; flex:none; width:56px; height:56px; border-radius:4px; color:white; font:700 26px/1 Arial,sans-serif; background:#0a66c2; }
