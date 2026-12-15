@@ -23,6 +23,8 @@ for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compati
   assert.ok(scripts["test:browser"].split(" ").includes(path),path)
   assert.ok(existsSync(file(path)),path)
 }
+assert.equal(scripts.fidelity,"node qa/fidelity.mjs")
+for (const path of ["qa/fidelity.mjs","qa/fidelity-report.mjs","qa/report-ui.mjs"]) assert.ok(existsSync(file(path)),path)
 assert.equal(Boolean(scripts["gtm:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
 assert.equal(existsSync(file("emulators/effect")),full)
