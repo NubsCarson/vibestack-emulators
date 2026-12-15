@@ -18,7 +18,7 @@ let browser: Browser
 let server: Awaited<ReturnType<typeof startTwins>>
 type State = {
   site: string, run: string, phase: string, query: string, history: { kind: string, target: string, text: string, detail: string }[],
-  selected: string, results: { id: string, author: string, title: string, body: string }[], cart: string[], totalCents?: number,
+  selected: string, results: { id: string, author: string, title: string, body: string, links?: { item:string, profile?:string } }[], cart: string[], totalCents?: number,
   messages: { id: string, title: string }[], actions: string[], view: string, pending: string,
   receipts: { title: string, description: string, total: number }[]
   address?: string, jobs?: { id: string, title: string, applied: boolean, path: string }[], people?: { handle: string, name: string, path: string }[]
@@ -2882,6 +2882,31 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$('[data-action="follow"], [data-action="like"], [data-action="compose"]')).toBeNull()
         expect((await step("Reset run","reset")).phase).toBe("guest")
       }
+    }
+    if (["instagram","facebook","tiktok","youtube","spotify","wikipedia"].includes(id)) {
+      // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+      const first = active.results[0]
+      const item = new URL(first.links!.item,server.origin)
+      expect(item.origin).toBe(server.origin)
+      expect(item.searchParams.get("run")).toBe(run)
+      expect((await page.goto(item.href))?.status()).toBe(200)
+      expect(await state()).toMatchObject({phase:"guest",history:[]})
+      expect((await step("Sign in","signIn",200,item.href)).phase).toBe("challenge")
+      expect((await step("Deny","verify",409,item.href)).phase).toBe("challenge")
+      const resumed = await step("Approve","verify",200,item.href)
+      expect(resumed).toMatchObject({phase:"active",view:"item",selected:first.id,history:[]})
+      expect(await page.$eval(".bar strong",el => el.textContent)).toBe("Local simulation")
+      expect((await page.reload({waitUntil:"load"}))?.status()).toBe(200)
+      expect(await state()).toEqual(resumed)
+      if (id !== "wikipedia") {
+        const creator = new URL(first.links!.profile!,server.origin)
+        expect(creator.origin).toBe(server.origin)
+        expect(creator.searchParams.get("run")).toBe(run)
+        expect((await page.goto(creator.href))?.status()).toBe(200)
+        expect(await state()).toMatchObject({phase:"active",view:"profile",selected:first.id,history:[]})
+        expect(await body()).toContain(first.author)
+      } else expect(await body()).toContain("Solar System")
+      expect((await step("Reset run","reset")).phase).toBe("guest")
     }
     if (id === "craigslist") {
       await step("Sign in","signIn")

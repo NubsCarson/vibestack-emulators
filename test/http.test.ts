@@ -627,6 +627,50 @@ test("search and post addresses search or open a post as the form would, only af
   }
   for (const path of ["/Maya_Chen/status/launch","/sam_rivera/status/launch","/maya_chen/status/missing","/maya_chen/status/launch/extra"])
     expect((await visit("x.com",path + "?run=" + run)).status).toBe(404)
+  expect((await visit("x.com","/maya_chen?run=" + run)).status).toBe(200)
+  expect(await read("x",run)).toMatchObject({view:"profile",selected:"launch",history:searched.history})
   expect((await post("x",run,{},"reset")).status).toBe(200)
   expect((await post("google",run,{},"reset")).status).toBe(200)
 })
+
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+test("search and post addresses preserve the creator and the active run across service hostnames",async () => {
+  const run = "service-urls"
+  for (const [service,host,path,profile,item] of [
+    ["instagram","www.instagram.com","/p/sunrise/","/maya_chen/","sunrise"],
+    ["facebook","www.facebook.com","/maya_chen/posts/picnic","/maya_chen","picnic"],
+    ["tiktok","www.tiktok.com","/@maya_chen/video/sky","/@maya_chen","sky"],
+    ["spotify","open.spotify.com","/track/moon","/artist/maya_chen","moon"],
+    ["youtube","www.youtube.com","/watch?v=solar","/@maya_chen","solar"],
+    ["wikipedia","en.wikipedia.org","/wiki/Solar_System","","solar"]
+  ]) {
+    const location = path + (path.includes("?") ? "&" : "?") + "run=" + run
+    const href = "/sites/" + service + location
+    const start = await visit(host,location + "&discard=yes")
+    expect(start.status,service).toBe(200)
+    expect(start.text).toContain('action="' + href.replaceAll("&","&amp;") + '"')
+    expect(start.text).not.toContain("discard=yes")
+    expect(await read(service,run)).toMatchObject({phase:"guest",view:"home",history:[]})
+    await login(service,run)
+    expect((await visit(host,location)).status).toBe(200)
+    const shown = await read(service,run)
+    expect(shown).toMatchObject({phase:"active",selected:item,view:"item",history:[]})
+    expect((await fetch(server.origin + href)).status).toBe(200)
+    expect(await read(service,run)).toEqual(shown)
+    if (profile) {
+      expect((await visit(host,profile + "?run=" + run)).status).toBe(200)
+      const opened = await read(service,run)
+      expect(opened).toMatchObject({view:"profile",selected:item,history:[]})
+      expect((await visit(host,profile + "?run=" + run)).status).toBe(200)
+      expect(await read(service,run)).toEqual(opened)
+    }
+    expect((await read(service,"elsewhere")).phase).toBe("guest")
+    expect((await visit(host,location.replace(service === "wikipedia" ? "Solar_System" : item,"missing"))).status).toBe(404)
+  }
+  expect((await visit("www.youtube.com","/results?search_query=north+star&run=" + run)).status).toBe(200)
+  expect(await read("youtube",run)).toMatchObject({view:"home",query:"north star",selected:"",history:[]})
+  expect((await visit("www.youtube.com","/watch?v=solar&v=eclipse&run=" + run)).status).toBe(400)
+  expect((await visit("www.youtube.com","/watch?v=https://example.invalid&run=" + run)).status).toBe(404)
+  expect((await visit("www.tiktok.com","/@sam_rivera/video/sky?run=" + run)).status).toBe(404)
+  expect((await visit("www.instagram.com","/p/sunrise/extra?run=" + run)).status).toBe(404)
+},30000)
