@@ -1659,6 +1659,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval("#panel-0",el => el.hasAttribute("hidden"))).toBe(true)
         if (id === "linkedin") {
           expect(await body()).toContain("Hiring a product designer")
+          expect(await page.$("body.linkedin > header.base-detail-page__header > nav.nav > ul:nth-child(2)")).toBeTruthy()
+          expect(await page.$("body.linkedin > main.main > section.core-rail > div.details > section#employees-at[hidden]")).toBeTruthy()
+          expect(await page.$$eval(".ln-sections > section",nodes=>nodes.map(el=>el.hasAttribute("hidden")))).toEqual([true,true,true,true])
           expect(await page.$eval(".ln-sections .tab-selected",el => el.textContent)).toBe("Jobs")
           await page.click("a[href='#learning']")
           expect(await page.$eval(".ln-sections .tab-selected",el => el.textContent)).toBe("Life")
@@ -1666,6 +1669,16 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.click("a[href='#updates']")
           expect(await page.$eval(".ln-sections .tab-selected",el => el.textContent)).toBe("Overview")
           expect(await page.evaluate(() => document.activeElement?.id)).toBe("updates")
+          expect(await page.$$eval(".ln-sections > section",nodes=>nodes.map(el=>el.hasAttribute("hidden")))).toEqual([false,false,false,false])
+          const employees = '#employees-at ul > li > a[data-quint="profile"]'
+          expect(await page.$$eval(employees,links=>links.map(link=>link.getAttribute("data-story")))).toEqual(
+            Array(3).fill('spec/index.md, "Story: Find and select"'))
+          const seeAll = await page.$('::-p-aria([role="link"][name="See all employees"])')
+          await seeAll!.press("Enter")
+          expect(await page.$eval("dialog#people[open] input",el=>document.activeElement===el)).toBe(true)
+          await page.keyboard.press("Escape")
+          await page.waitForSelector("dialog#people:not([open])")
+          expect(await seeAll!.evaluate(el=>document.activeElement===el)).toBe(true)
           expect(await page.$("figure.cover-img > div.cover-img__image-frame img.cover-img__image")).toBeTruthy()
           expect(await page.$$eval("[data-test-id=about-us] dl dt",nodes => nodes.map(el => el.textContent)))
             .toEqual(["Website","Industry","Company size","Headquarters","Type","Specialties"])

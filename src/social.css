@@ -1,9 +1,9 @@
-body:has(.social) {
+body:has(.social),body.ln-public {
   --surface:#fff; --ink:#17191d; --muted:#626971; --line:#dadde1; --canvas:#f0f2f5; --accent:#0866ff;
   background:var(--canvas); color:var(--ink); font:15px/1.4 Arial,sans-serif;
 }
 body.facebook:has(.social) { --canvas:#f2f4f7; --ink:#080809; --muted:#65686c; font-family:system-ui,-apple-system,".SFNSText-Regular",sans-serif; }
-body.linkedin:has(.social) { --canvas:#f4f2ee; --ink:#191919; --line:#dfdeda; --accent:#0a66c2; --muted:#666; }
+body.linkedin:has(.social),body.linkedin.ln-public { --canvas:#f4f2ee; --ink:#191919; --line:#dfdeda; --accent:#0a66c2; --muted:#666; }
 body.x:has(.social) { --canvas:#000; --surface:#000; --ink:#e7e9ea; --line:#2f3336; --accent:#1d9bf0; --muted:#89939c; }
 body.instagram:has(.social) { --canvas:#fff; --ink:#000; --muted:#707070; --accent:#0064e0; }
 main:has(.social) { margin:0; max-width:none; padding:0; }
@@ -15,7 +15,7 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .social :is(button,[role=button]):hover { filter:none; opacity:.82; }
 .social :is(input,textarea,select) { color:var(--ink); background:var(--surface); border-color:var(--line); min-width:0; }
 .social :is(nav,.post-byline,.reactions,.caption,aside,.stories,.social-left) button,
-.social>header>a,.social>header>form button { display:flex; align-items:center; gap:8px; text-align:left; padding:0; background:none; color:inherit; text-decoration:none; }
+.social>header:not(.bar)>a,.social>header>form button { display:flex; align-items:center; gap:8px; text-align:left; padding:0; background:none; color:inherit; text-decoration:none; }
 .social :is(.caption,.post-byline,aside) button:hover { text-decoration:underline; }
 .social :is(.post-byline,.account,.identity) { gap:10px; }
 .social .post-byline .inline { display:inline-flex; }
@@ -42,7 +42,7 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .social aside .circle { display:flex; }
 .social aside .portrait { width:38px; height:38px; }
 .social-left>section { margin-top:20px; padding-top:14px; border-top:1px solid var(--line); }
-.social>header { background:var(--surface); padding:6px max(16px,calc((100% - var(--width)) / 2)); gap:12px; border-bottom:1px solid var(--line); }
+.social>header:not(.bar) { background:var(--surface); padding:6px max(16px,calc((100% - var(--width)) / 2)); gap:12px; border-bottom:1px solid var(--line); }
 .social>header nav { gap:22px; margin-left:auto; }
 .social nav button { padding:4px; color:var(--muted); flex-direction:column; gap:3px; font-weight:400; font-size:12px; }
 .social nav .icon-btn { width:auto; height:auto; min-width:var(--hit); border-radius:var(--radius); }
@@ -358,7 +358,7 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 }
 
 
-body:has(.viewing-profile) { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+body:has(.viewing-profile),body.viewing-profile { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
 .social.viewing-profile [hidden] { display:none!important; }
 .social.viewing-profile :is(ul,h4) { padding:0; list-style:none; margin:0; }
 .social.viewing-profile a { text-decoration:none; color:inherit; }
@@ -529,7 +529,18 @@ body.instagram:has(.ig-profile) { --canvas:#0d1014; --surface:#212328; --ink:#f5
 }
 
 
-body.linkedin:has(.viewing-profile) { background:white; }
+body.linkedin.ln-public { background:white; }
+body.ln-public > .bar .icon { width:16px; height:16px; }
+.ln-public .nav__logo-link,.ln-public .nav > .search { order:-1; }
+.ln-public .ln-profile { padding:0; }
+.ln-profile .ln-employer { display:block; }
+.ln-profile .ln-sections #panel-0 { padding-top:32px; }
+.ln-profile #employees-at li a { display:flex; align-items:center; gap:8px; padding:12px 0; }
+.ln-profile #employees-at img { display:block; width:48px; height:48px; border-radius:50%; }
+.ln-profile #employees-at h3 { font-size:16px; }
+.ln-profile #employees-at a[href="#people"] { display:inline-flex; align-items:center; padding:0 24px; min-height:48px; margin-top:32px; color:var(--accent); box-shadow:inset 0 0 0 1px; border-radius:24px; font-weight:600; }
+.ln-profile #employees-at a[href="#people"]:is(:hover,:focus-visible) { background:#f0f7ff; box-shadow:inset 0 0 0 2px; }
+.ln-profile #employees-at li a:is(:hover,:focus-visible) h3 { color:var(--accent); text-decoration:underline; }
 .ln-profile { display:grid; max-width:1128px; grid-template-columns:minmax(0,784px) 320px; margin:24px auto; gap:24px; font-size:16px; color:#191919; }
 .ln-profile .top-card-layout { overflow:hidden; border:1px solid #0002; border-radius:8px; }
 .ln-profile .cover-img__image { width:100%; height:134px; object-fit:cover; display:block; }
@@ -564,9 +575,9 @@ body.linkedin:has(.viewing-profile) { background:white; }
 .ln-profile .show-more-less__list button { padding:0; background:none; color:inherit; border-radius:0; font-size:16px; }
 .ln-profile .show-more-less__list p { font-size:14px; line-height:21px; }
 .ln-profile .show-more-less__list .base-aside-card__second-subtitle { color:#666; }
-.linkedin .social.ln-public>header { padding:0; border:0; background:white; }
-.linkedin .ln-public nav[aria-label=Primary] { display:flex; flex-flow:row nowrap; align-items:center; justify-content:space-between; max-width:1128px; margin:0 auto; width:100%; height:80px; gap:18px; border:0; padding:12px 0 16px; }
-.linkedin .ln-public .nav__logo-link { display:flex; align-items:center; width:102px; height:52px; color:#0a66c2; font:700 25px/26px Arial,sans-serif; letter-spacing:-1.4px; }
+body.linkedin.social.ln-public>header.header { padding:0; border:0; background:white; }
+body.linkedin.ln-public nav[aria-label=Primary] { display:flex; flex-flow:row nowrap; align-items:center; justify-content:space-between; max-width:1128px; margin:0 auto; width:100%; height:80px; gap:18px; border:0; padding:12px 0 16px; }
+body.linkedin.ln-public .nav__logo-link { display:flex; align-items:center; width:102px; height:52px; color:#0a66c2; font:700 25px/26px Arial,sans-serif; letter-spacing:-1.4px; }
 .ln-public .nav__logo-link span span { background:#0a66c2; color:white; padding:0 2px; margin-left:2px; border-radius:3px; }
 .ln-public .nav>ul { display:flex; gap:16px; align-items:center; margin-left:auto; }
 .ln-public .nav>ul a { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:64px; font-size:12px; line-height:18px; height:52px; color:#666; white-space:nowrap; }
@@ -575,12 +586,12 @@ body.linkedin:has(.viewing-profile) { background:white; }
 .ln-public .nav>ul a>icon { display:block; height:24px; width:24px; }
 .ln-public .nav>ul .icon { width:24px; height:24px; }
 .ln-public .nav>ul li:last-child a { color:#191919; box-shadow:inset 0 -2px; }
-.linkedin .ln-public .nav .search button { display:grid; place-items:center; padding:0; width:40px; height:40px; }
+body.linkedin.ln-public .nav .search button { display:grid; place-items:center; padding:0; width:40px; height:40px; }
 .ln-public .ln-workspace { padding-left:18px; border-left:1px solid var(--line); }
-.linkedin .ln-public .ln-workspace nav { display:flex; flex-flow:row nowrap; margin:0; gap:4px; }
-.linkedin .ln-public .ln-workspace button.icon-btn { display:grid; place-items:center; min-width:30px; width:30px; height:34px; background:none; color:var(--muted); padding:0; }
-.linkedin .ln-public .ln-workspace .icon-btn::after,.linkedin .ln-public .nav .search .icon-btn::after { content:none; }
-.linkedin .ln-public .ln-workspace button:hover { color:var(--accent); background:#eef3f8; }
+body.linkedin.ln-public .ln-workspace nav { display:flex; flex-flow:row nowrap; margin:0; gap:4px; }
+body.linkedin.ln-public .ln-workspace button.icon-btn { display:grid; place-items:center; min-width:30px; width:30px; height:34px; background:none; color:var(--muted); padding:0; }
+body.linkedin.ln-public .ln-workspace .icon-btn::after,body.linkedin.ln-public .nav .search .icon-btn::after { content:none; }
+body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); background:#eef3f8; }
 .ln-public .ln-profile { margin:16px auto; }
 .ln-profile figure.cover-img { margin:0; }
 .ln-profile .top-card-layout__entity-info-container { display:grid; align-items:start; grid-template-columns:minmax(0,1fr) 288px; gap:24px; }
@@ -637,21 +648,21 @@ body.linkedin:has(.viewing-profile) { background:white; }
 .ln-public .ln-people .base-card p { padding:0; font-size:14px; }
 .ln-public .ln-people .base-aside-card__second-subtitle { color:var(--muted); }
 @media(max-width:1160px) {
- .linkedin .social.ln-public>header { padding-inline:16px; }
+ body.linkedin.social.ln-public>header.header { padding-inline:16px; }
  .ln-public .ln-profile { margin-inline:16px; }
  .ln-profile .top-card-layout__entity-info-container { grid-template-columns:minmax(0,1fr); gap:20px; }
  .ln-profile .top-card-layout__cta-container { width:100%; }
  .ln-public .nav .search { flex:1; }
 }
 @media(max-width:945px) {
- .linkedin .ln-public nav[aria-label=Primary] { flex-wrap:wrap; height:auto; gap:6px; padding:8px 0; }
- .linkedin .ln-public nav[aria-label=Primary] .search { flex:1 1 160px; max-width:none; }
+ body.linkedin.ln-public nav[aria-label=Primary] { flex-wrap:wrap; height:auto; gap:6px; padding:8px 0; }
+ body.linkedin.ln-public nav[aria-label=Primary] .search { flex:1 1 160px; max-width:none; }
  .ln-public .nav>ul { order:2; width:100%; justify-content:center; gap:4px; }
  .ln-public .ln-profile { margin:0 0 16px; }
 }
 @media(max-width:640px) {
  .ln-public .ln-workspace { width:100%; padding:0; border:0; }
- .linkedin .ln-public .ln-workspace nav { justify-content:space-between; }
+ body.linkedin.ln-public .ln-workspace nav { justify-content:space-between; }
  .ln-profile .top-card-layout__entity-info .ln-employer { font-size:21px; line-height:30px; }
  .ln-profile .ln-sections dl>div { grid-template-columns:1fr; gap:2px; }
  .ln-profile #locations-list li { width:100%; }

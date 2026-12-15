@@ -478,6 +478,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     })
     if (site.id === "x" && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,`<div id="react-root"><div><div>${controls}<a class="x-skip" href="#profile-column">Skip to content</a>${flash}${body}</div></div></div>`,site.id,task)
+    if (site.id === "linkedin" && s.view === "profile" && site.items.some(row => row.id === s.selected))
+      return documentPage(site.title,run,controls+flash+body,"linkedin social viewing-profile ln-public",task)
     if ((site.id === "facebook" || site.id === "instagram") && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,controls+flash+body,site.id,task)
     return shell(body)
