@@ -783,6 +783,40 @@ async function youtubeUploads(as, origin, request) {
   assert.equal(inserted.status.privacyStatus, "unlisted");
   const listed = await youtube("/youtube/v3/videos?part=snippet,status,statistics&id=" + inserted.id);
   assert.equal(listed.items[0].rehearsal_video_sha256, createHash("sha256").update(video).digest("hex"));
+  assert.equal(listed.items[0].snippet.title, title);
+  assert.equal(listed.items[0].snippet.description, "");
+  assert.equal(Object.hasOwn(listed.items[0].status, "selfDeclaredMadeForKids"), false);
+  assert.equal(Object.hasOwn(listed.items[0].status, "containsSyntheticMedia"), false);
+  const description = "A private rehearsal caption";
+  const metadata = { snippet: { title, description },
+    status: { privacyStatus: "unlisted", selfDeclaredMadeForKids: false, containsSyntheticMedia: true } };
+  const rehearsal = await startSocialEmulator(0, 100000, undefined, undefined, undefined, "processed-published");
+  try {
+    const owner = client(rehearsal.origin).as("youtube");
+    const posted = await owner("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status", {
+      method: "POST", body: related(metadata), headers: { "content-type": "multipart/related; boundary=part" },
+    });
+    const path = "/youtube/v3/videos?part=snippet,status,statistics&id=" + posted.id;
+    const current = (await owner(path)).items[0];
+    assert.equal(current.snippet.title, title);
+    assert.equal(current.snippet.description, description);
+    assert.deepEqual(current.status, { ...metadata.status, uploadStatus: "processed" });
+    assert.equal(Object.hasOwn(current, "rehearsal_redacted_snippet_sha256"), false);
+    const checkpoint = rehearsal.snapshot();
+    assert.equal(JSON.stringify(checkpoint).includes(title), false);
+    assert.equal(JSON.stringify(checkpoint).includes(description), false);
+    const restored = await startSocialEmulator(0, 100000, checkpoint);
+    try {
+      const after = (await client(restored.origin).as("youtube")(path)).items[0];
+      assert.equal(after.rehearsal_request_sha256, current.rehearsal_request_sha256);
+      assert.equal(after.rehearsal_video_sha256, current.rehearsal_video_sha256);
+      assert.equal(after.rehearsal_redacted_snippet_sha256, createHash("sha256").update(JSON.stringify({ description, title })).digest("hex"));
+      assert.deepEqual(after.status, current.status);
+      assert.equal(Object.hasOwn(after.snippet, "title"), false);
+      assert.equal(Object.hasOwn(after.snippet, "description"), false);
+      assert.equal(after.snippet.publishedAt, current.snippet.publishedAt);
+    } finally { await restored.close(); }
+  } finally { await rehearsal.close(); }
   const pending = await startSocialEmulator();
   try {
     const review = client(pending.origin).as("youtube");

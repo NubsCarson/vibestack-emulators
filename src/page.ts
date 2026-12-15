@@ -442,6 +442,20 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       <div class="decide">${undo}${withIcon(form("search","Done",hidden("q","")),"Done","check")}</div></article>`
   }
   function detail(row: Item) {
+    if (site.id === "instacart") {
+      const art = thumbnail(row)
+      const view = esc("ic-zoom-" + row.id)
+      const unit = row.body.split(" · ").find(part => /\b(?:pound|gallon|dozen|bunch|\d[\d.]* ?(?:fl oz|oz|lb|in|sheets))\b/i.test(part))
+      const crumb = (name: string, query: string) => `<li><a href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}">${esc(name)}</a></li>`
+      const zoom = art ? `<button type="button" class="ic-zoom" popovertarget="${view}" aria-haspopup="dialog"${tip("Enlarge image of " + row.title)}>${icon("search")}</button>
+        <div popover id="${view}" class="ic-zoom-view" role="dialog" aria-label="${esc(row.title)} image">
+          <button type="button" popovertarget="${view}" popovertargetaction="hide" autofocus${tip("Close image")}>${icon("close")}</button>${art.replace(/alt="[^"]*"/,() => `alt="${esc(row.title)}"`)}</div>` : ""
+      return `<article class="detail ic-pdp"><nav class="ic-crumbs" aria-label="Breadcrumb"><ol>${crumb("Home","")}${row.author ? crumb(row.author,row.author) : ""}<li><span aria-current="page">${esc(row.title)}</span></li></ol></nav>
+        <div class="ic-art">${art}${zoom}</div>
+        <div class="ic-info"><h1>${esc(row.title)}</h1><p>${blurb(row)}</p></div>
+        <div class="ic-buy"><section class="ic-store" aria-label="${esc(site.heading)}"><h2>${esc(site.heading)}</h2>
+          <p class="ic-price"><strong>${money(row.cents)}</strong><span class="ic-unit">${unit ? "/ " + esc(unit.toLowerCase()) : "each"}</span></p></section>${booking(row)}</div></article>`
+    }
     return `<article class="detail">${playing(s) === row.id ? "" : thumbnail(row)}${stamp(row)}<h2>${esc(row.title)}</h2>${media(row)}<p>${blurb(row)}</p>
       ${booking(row)}${socialTools(row)}</article>`
   }
@@ -607,5 +621,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const layout = `${flash}${mast}<main>${workspace}</main>`
     return documentPage(site.title,run,site.id === "craigslist" ? siteFirst(layout) : controls+layout,classes,task)
   }
+  if (site.id === "instacart" && s.view === "home")
+    return shell(mast + workspace.replace('<div class="workspace">','<div class="workspace ic-results">'))
   return shell(mast + workspace)
 }

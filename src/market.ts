@@ -305,11 +305,16 @@ export function groceries(nav:string,search:string,landing:boolean,cart:string[]
   })
   const actions = form("search","Browse",'<input type="hidden" name="q" value="">')
     .replace(/<button[\s\S]*?<\/button>/,"").replace("<form ",'<form hidden id="ic-browse" ')
+  const clear = `<div class="e-ugwvw9"><button type="button" class="e-pp9ca7" aria-label="Clear search bar"${query ? "" : " hidden"}>${icon("close")}</button></div>`
   const box = landing ? '<button type="button" class="ic-refocus" data-focus="search">Search products and stores</button>' : search.replace("e-1jachf5","e-k62h46").replace("e-l2608g","e-1x3aygd").replace("e-1xp4qxo","e-emhu3g")
-  return `<div class="js-app mast ic-market" id="js-app"><div class="e-ervea7">
-    <header class="e-xdho1a" id="commonHeader"><div class="e-1cut352"><div class="e-1ozi6nc ic-top">
+    .replace(/<input [^>]*id="search-bar-input"[^>]*>/,field => field + clear)
+  const notice = landing ? "" : `<dialog open class="e-1hyl8g0 ic-notice" aria-label="Delivery notice"><p>${icon("clock")}Sample delivery windows from local stores. Nothing leaves this run.</p>
+    <form method="dialog"><button type="submit" class="e-38w375" aria-label="Dismiss offer banner">${icon("close")}</button></form></dialog>`
+  const workspace = linkHome(nav,"ic")
+  return `<div class="js-app mast ic-market${landing ? "" : " ic-search"}" id="js-app"><div class="e-ervea7">
+    <header class="e-xdho1a" id="commonHeader">${notice}<div class="e-1cut352"><div class="e-1ozi6nc ic-top">
       <span class="e-1e04bod"><button type="button" tabindex="0" class="e-1p81wkw" data-testid="hamburger-coachmark-button" aria-label="Main Menu" aria-controls="ic-navigation" aria-expanded="true">${icon("menu")}</button></span>
-      ${logo}<div class="e-127oq34"><div class="e-pbxmm7">${box}</div></div>${tray}${linkHome(nav,"ic")}
+      ${logo}<div class="e-127oq34"><div class="e-pbxmm7">${box}</div></div>${landing ? tray + workspace : workspace + tray}
     </div></div></header>
     ${actions}<div class="e-ngzgf3">
       <div class="e-1jc7t6s" id="ic-navigation"><nav class="e-15hicbc" aria-label="Shop"><ul class="e-17mrx6g">${links.join("")}</ul></nav></div>

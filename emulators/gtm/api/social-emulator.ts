@@ -10,9 +10,12 @@ import { xApi, xUnauthorized, type RetainXText, type XHooks } from "./x-api.ts";
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
 const uploadProof = S.Struct({
   id:S.NonEmptyString.check(S.isMaxLength(128)), requestHash:S.optionalKey(digest), assetHash:S.optionalKey(digest),
+  snippetHash:S.optionalKey(digest),
+  selfDeclaredMadeForKids:S.optionalKey(S.Boolean), containsSyntheticMedia:S.optionalKey(S.Boolean),
   publishedAt:S.optionalKey(S.Int.check(S.isBetween({minimum:1,maximum:8_640_000_000_000_000}))),
 });
 const uploadScenario = S.Literals(["pending","processed-pending","uploaded-published","processed-published",
+  "wrong-title","wrong-description","wrong-audience","wrong-synthetic","missing-title","missing-description","missing-audience","missing-synthetic",
   "wrong-owner","wrong-video","wrong-visibility","wrong-request","wrong-bytes","stale","missing-time","future-time","changed-time","later-ambiguous","read-auth","ambiguous","missing-address"]);
 type Proof = typeof uploadProof.Type;
 type State = StoredState & {
@@ -36,6 +39,7 @@ function restore(sequence:number, seed:unknown, reels:unknown, x:unknown, scenar
   for (const upload of state.uploads.values()) {
     const proof = proofs.get(upload.id);
     if (!proof || (upload.channel === "youtube") !== !!proof.requestHash || upload.received !== !!proof.assetHash ||
+      (upload.channel !== "youtube" && (proof.snippetHash || proof.selfDeclaredMadeForKids !== undefined || proof.containsSyntheticMedia !== undefined)) ||
       state.posts.has(upload.id) !== !!proof.publishedAt) throw new Error("Invalid social rehearsal state");
   }
   const api = xApi({impression_count:counts.views,like_count:counts.likes,reply_count:counts.comments,retweet_count:counts.shares,
@@ -163,13 +167,21 @@ function query(state: State, channel: SocialChannel, url: URL, res: ServerRespon
     const published = state.posts.get(upload.id) === channel;
     const privacy = published && upload.privacy !== "unlisted" ? "public" : upload.privacy;
     const at = scenario === "stale" ? 1 : proof.publishedAt;
+    const restored = upload.title === undefined && upload.description === undefined;
+    const audience = proof.selfDeclaredMadeForKids;
+    const synthetic = proof.containsSyntheticMedia;
     return json(res, { items: [{
       id:scenario === "wrong-video" ? "wrong_00001" : id,
       snippet: { channelId:scenario === "wrong-owner" ? "UC"+"x".repeat(22) : owner,
+        title:scenario === "missing-title" ? undefined : scenario === "wrong-title" ? upload.title+"!" : upload.title,
+        description:scenario === "missing-description" ? undefined : scenario === "wrong-description" ? upload.description+"!" : upload.description,
         ...(at ? {publishedAt:new Date(at).toISOString()} : {}) },
+      ...(restored ? { rehearsal_redacted_snippet_sha256: proof.snippetHash } : {}),
       rehearsal_request_sha256:scenario === "wrong-request" ? "0".repeat(64) : proof.requestHash,
       rehearsal_video_sha256:scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash,
       status: { privacyStatus:scenario === "wrong-visibility" ? (privacy === "public" ? "unlisted" : "public") : privacy,
+        selfDeclaredMadeForKids:scenario === "missing-audience" ? undefined : scenario === "wrong-audience" ? !audience : audience,
+        containsSyntheticMedia:scenario === "missing-synthetic" ? undefined : scenario === "wrong-synthetic" ? !synthetic : synthetic,
         uploadStatus:published ? "processed" : "uploaded" },
       statistics: { viewCount: String(views), likeCount: String(likes), commentCount: String(comments) },
     }] });
@@ -387,7 +399,10 @@ function beginYouTube(state: State, url: URL, input: unknown, req: IncomingMessa
   const id = nextSocialId(state).padStart(11, "y");
   const upload: Upload = { id, size, key, privacy, channel: "youtube", received: false, receipt: "upload:" + id, offset: 0, title, description };
   state.uploads.set(key, upload);
-  state.proofs.set(id,{id,requestHash:fingerprint(metadata)});
+  const { selfDeclaredMadeForKids, containsSyntheticMedia } = metadata.status ?? {};
+  state.proofs.set(id,{id,requestHash:fingerprint(metadata),snippetHash:fingerprint({ title, description }),
+    ...(selfDeclaredMadeForKids === undefined ? {} : { selfDeclaredMadeForKids }),
+    ...(containsSyntheticMedia === undefined ? {} : { containsSyntheticMedia })});
   return upload;
 }
 
