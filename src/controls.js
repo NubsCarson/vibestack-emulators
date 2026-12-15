@@ -47,6 +47,34 @@ if (taskDirectory) {
       }
     })
   }
+  taskDirectory.addEventListener("keydown",event=>{
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+    const index = families.indexOf(event.target)
+    if (index < 0) {
+      if (event.key === "Escape" && event.target.closest("[data-testid=category-button-row]")) {
+        event.preventDefault()
+        taskDirectory.querySelector('button[aria-pressed="true"]').focus()
+      }
+      return
+    }
+    const columns = getComputedStyle(event.target.parentElement).gridTemplateColumns.split(" ").length
+    if (event.key === "ArrowDown" && index+columns >= families.length) {
+      event.preventDefault()
+      event.target.click()
+      taskDirectory.querySelector('[data-testid=category-button-row]:not([hidden]) a').focus()
+      return
+    }
+    const next = {Home:0,End:families.length-1,ArrowRight:index+1,ArrowLeft:index-1,ArrowDown:index+columns,ArrowUp:index-columns}[event.key]
+    if (typeof next !== "number") return
+    event.preventDefault()
+    const family = families[(next+families.length) % families.length]
+    family.focus()
+    family.click()
+  })
+  const help = document.getElementById("task-help")
+  help.addEventListener("click",event=>{
+    if (event.target.closest("a")) help.close()
+  })
   const info = document.getElementById("task-info")
   const trigger = document.querySelector(".header__menu-toggle")
   const menu = document.getElementById("task-menu")
@@ -55,12 +83,28 @@ if (taskDirectory) {
     menu.hidden = !open
   }
   trigger.addEventListener("click",()=>toggle(menu.hidden))
-  menu.addEventListener("click",()=>toggle(false))
+  const entries = [...menu.querySelectorAll("a")]
+  menu.addEventListener("click",()=>{
+    toggle(false)
+    trigger.focus()
+  })
+  matchMedia("(max-width:1030px)").addEventListener("change",()=>toggle(false))
+  for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
+    if (!menu.hidden && !menu.contains(event.target) && !trigger.contains(event.target)) toggle(false)
+  })
   document.addEventListener("keydown",event=>{
     if (event.key === "Escape" && !menu.hidden) {
       toggle(false)
       trigger.focus()
+      return
     }
+    const index = entries.indexOf(event.target)
+    if (index < 0 && event.target !== trigger || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const next = {Home:0,End:entries.length-1,ArrowDown:index+1,ArrowUp:Math.max(index,0)-1}[event.key]
+    if (typeof next !== "number") return
+    event.preventDefault()
+    toggle(true)
+    entries[(next+entries.length) % entries.length].focus()
   })
   for (const link of document.querySelectorAll("[data-task-info]")) link.addEventListener("click",event=>{
     event.preventDefault()

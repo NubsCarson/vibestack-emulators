@@ -44,7 +44,7 @@
 .task-market .SmallLine { border:0; margin:0; width:40px; height:2px; position:absolute; bottom:0; }
 .task-market .selected .SmallLine { background:currentColor; }
 .task-market .MuiDivider-root { border:none; border-bottom:1px solid #d8d9d8; margin:0 0 24px; }
-.task-market .mui-lcxevf { display:flex; gap:24px; flex-wrap:wrap; }
+.task-market :is(.mui-lcxevf,.mui-3ikm2v) { display:flex; gap:24px; flex-wrap:wrap; }
 .task-market .TRButtonChoice-Root { display:inline-flex; min-height:43px; align-items:center; justify-content:center; padding:8px 24px; background:white; border:1px solid #595c5b; border-radius:1000px; font:600 16px "CF Inter",Inter,sans-serif; color:#1a1e1d; text-decoration:none; }
 .task-market :is(.TRButtonChoice-Root,.mui-1e4lft6):hover { color:#0d7a5f; border-color:#0d7a5f; background:#e6f8ed; }
 .task-market .mui-oqs8pe { display:flex; position:relative; align-items:center; margin:32px 21px 0; border-radius:16px; background:#dbf3ff; padding:40px 40px 40px 120px; }
@@ -55,18 +55,32 @@
 .task-market .mui-1galalz { width:100%; }
 .task-market .mui-1galalz img { display:block; width:100%; height:auto; aspect-ratio:950/491; object-fit:cover; border-radius:8px; }
 .task-market .mui-1xhhtv6 { margin-top:64px; }
-.task-market .mui-18ka8ct { font:700 32px/42px "CF Inter",Inter,sans-serif; margin:0 0 30px; color:#1a1e1d; }
+.task-market :is(.mui-18ka8ct,.mui-1m4brjn) { font:700 32px/42px "CF Inter",Inter,sans-serif; margin:0 0 30px; color:#1a1e1d; }
 .task-market .mui-1p5618s { margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:56px; }
-.task-market .mui-owqlqu { display:flex; justify-content:end; }
+.task-market .mui-gw3aq2 { display:flex; justify-content:end; }
 .task-market .mui-1e4lft6 { display:block; width:min(248px,96%); background:white; text-decoration:none; border-radius:10px; box-shadow:0 0 18px #00000012; overflow:hidden; color:#1a1e1d; }
 .task-market .mui-my12qz img { display:block; width:min(240px,100%); height:163px; object-fit:cover; }
 .task-market .mui-kbpdf9 { padding:16px 14px; min-height:85.75px; }
 .task-market .mui-1gyudcn { margin:0; font-size:15px; font-weight:600; line-height:22px; }
 .task-market .mui-om7dj4 { margin:5px 0 0; font-size:14px; line-height:21px; color:#595c5b; }
+.task-market .mui-1m4brjn { margin-bottom:48px; }
+.task-market .mui-1llakhy { margin-top:48px; }
+.task-market .mui-v8f8s6 { display:inline-flex; align-items:center; gap:8px; color:#0a725a; font:600 16px/1.6 "CF Inter",Inter,sans-serif; text-decoration:none; }
+.task-market .mui-v8f8s6:hover { text-decoration:underline; }
+.task-market .mui-j873eh { position:fixed; left:16px; bottom:16px; z-index:3; }
+.task-market .mui-xaxodt { display:flex; align-items:center; justify-content:center; gap:8px; height:43px; width:111.09375px; padding:0; border:0; border-radius:1000px; color:white; background:#0d7961; font:600 16px "CF Inter",Inter,sans-serif; }
+.task-market .mui-xaxodt:hover { background:#074e3f; }
+.task-market #task-help { color:#1a1e1d; width:min(92vw,440px); padding:24px; border:0; border-radius:16px; }
+.task-market #task-help::backdrop { background:#032e2666; }
+.task-market #task-help h2 { font-size:24px; margin:0 0 16px; }
+.task-market #task-help details { padding-block:14px; border-top:1px solid #d8d9d8; }
+.task-market #task-help summary { cursor:pointer; font-weight:600; }
+.task-market #task-help a { color:#075b49; margin-right:8px; }
+.task-market #task-help button { background:#0d7961; border-radius:1000px; color:white; margin-top:12px; }
 .task-market :focus-visible { outline:2px solid #0075ad; outline-offset:3px; }
 @media (max-width:1180px) {
   .task-market .task-actions { left:38%; }
-  .task-market .mui-owqlqu { justify-content:center; }
+  .task-market .mui-gw3aq2 { justify-content:center; }
   .task-market .header__navigation-container { gap:20px; }
 }
 @media (max-width:1030px) {
@@ -80,14 +94,17 @@
 }
 @media (max-width:730px) {
   .task-market .mui-2ct2ru :is(svg,a) { width:154px; }
+  .task-market .mui-j873eh { position:static; width:92%; margin:auto; }
+  .task-market .mui-1m4brjn { margin-bottom:16px; }
+  .task-market .mui-1llakhy { margin-top:24px; }
   .task-market .mui-1p5618s { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .task-market .mui-oqs8pe { padding:16px; flex-direction:column-reverse; }
   .task-market .mui-1xougxi { padding:20px 10px 6px; width:100%; position:static; background:none; }
-  .task-market .mui-lcxevf { gap:10px; }
+  .task-market :is(.mui-lcxevf,.mui-3ikm2v) { gap:10px; }
   .task-market .TRButtonChoice-Root { font-size:14px; padding:8px 12px; }
   .task-market .mui-13cj24 { height:104px; }
   .task-market .mui-13cj24 label { font-size:13px; margin-top:8px; }
-  .task-market .mui-18ka8ct { font-size:24px; }
+  .task-market :is(.mui-18ka8ct,.mui-1m4brjn) { font-size:24px; }
   .task-market .task-actions { height:39px; top:58px; justify-content:center; left:0; right:0; }
   .task-market .mui-1qazpq6 { height:98px; padding:0 0 38px; }
 }
@@ -500,7 +517,8 @@
  .task-market .tr-hero-b .tr-hero-b__title { max-width:490px; font-size:40px; margin-bottom:38px; }
  .task-market .tr-hero-b__tasks { margin:48px auto 0; }
  .task-market .tr-hero-b__pills { gap:8px; }
- .task-market .tr-hero-b__pills li a { height:36px; font-size:14px; padding:0 12px; }
+ .task-market .tr-hero-b__pills li a { display:inline-flex; align-items:center; min-height:40px; font-size:14px; padding:0 12px; }
+ .task-market #home-search-bar { text-overflow:ellipsis; }
  .task-market .search button { flex-basis:60px; }
 }
 @media(max-width:520px) {

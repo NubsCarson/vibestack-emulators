@@ -1119,18 +1119,66 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const menu = '::-p-aria([role="button"][name="Menu"])'
       await page.click(menu)
       expect(await page.$eval(menu,el => el.getAttribute("aria-expanded"))).toBe("true")
+      await page.keyboard.press("ArrowDown")
+      expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Services")
+      await page.keyboard.press("End")
+      expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Become a Tasker")
       await page.keyboard.press("Escape")
       expect(await page.$eval("#task-menu",el=>el.hasAttribute("hidden"))).toBe(true)
+      expect(await page.$eval(menu,el => document.activeElement === el)).toBe(true)
       await page.click(menu)
       await page.click('#task-menu ::-p-aria([role="link"][name="Become a Tasker"])')
       expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Become a Tasker")
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
+      const familyRow = '[data-testid="categories-icon-container"]'
+      const pressed = () => page.$$eval(familyRow + ' button[aria-pressed=true]',nodes=>nodes.map(el=>[el.textContent!.trim(),el===document.activeElement]))
+      const startingState = await state()
+      await page.setViewport({width:320,height:760})
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+      await page.$eval(familyRow,el => el.scrollIntoView({block:"center"}))
+      expect(await page.$$eval(familyRow + ' button',nodes => nodes.map(el=>{
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width/2,rect.y + rect.height/2))
+      }))).toEqual(Array(8).fill(true))
+      await page.click(familyRow+' ::-p-aria([role="button"][name="Mounting"])')
+      await page.keyboard.press("ArrowDown")
+      expect(await pressed()).toEqual([["Home Repairs",true]])
+      await page.keyboard.press("ArrowDown")
+      expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Door, Cabinet, & Furniture Repair")
+      await page.keyboard.press("Escape")
+      expect(await pressed()).toEqual([["Home Repairs",true]])
+      await page.keyboard.press("ArrowRight")
+      expect(await pressed()).toEqual([["Painting",true]])
+      await page.keyboard.press("End")
+      expect(await pressed()).toEqual([["Trending",true]])
+      await page.keyboard.press("Home")
+      expect(await pressed()).toEqual([["Assembly",true]])
+      const help = 'main > div.mui-j873eh ::-p-aria([role="button"][name="Help"])'
+      await page.click(help)
+      expect(await page.$eval("dialog#task-help[open] h2",el=>el.textContent)).toBe("Help")
+      await page.click('#task-help summary')
+      await page.click('#task-help ::-p-aria([role="link"][name="Search tasks"])')
+      expect(await page.$("dialog[open]")).toBeNull()
+      expect(await page.$eval("#home-search-bar",el=>document.activeElement === el)).toBe(true)
+      await page.keyboard.press("Escape")
+      expect(await state()).toEqual(startingState)
       await page.setViewport({width:1440,height:900})
+      const widget = await page.$(help)
+      expect(await widget?.evaluate(el=>{
+        const rect=el.getBoundingClientRect()
+        return [rect.left,innerHeight-rect.bottom,rect.width,rect.height,el.getAttribute("aria-controls")]
+      })).toEqual([16,16,111.09375,43,"task-help"])
+      await widget!.press("Enter")
+      await page.keyboard.press("Escape")
+      expect(await widget!.evaluate(el=>document.activeElement===el)).toBe(true)
       await page.click('header ::-p-aria([role="link"][name="Services"])')
       await page.waitForSelector("#tr-services:target")
-      const directory = '[data-testid="categories-icon-container"]'
+      const directory = familyRow
       const taskPage = "body > div#__next > div.mui-14r34si"
       expect(await page.$(taskPage+" > header.mui-1qazpq6")).toBeTruthy()
+      const taskForm = taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b > div#tr-hero-b-search-slot > div.mui-12r0gna > div.MuiFormControl-root"
+      expect(await page.$(taskForm + ' > div.TRSearchBar-Root > input#home-search-bar[name=search][form=tr-search]')).toBeTruthy()
+      expect(await page.$(taskForm + ' > button.TRButton-Root[form=tr-search] > div > svg')).toBeTruthy()
       expect(await page.$(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b #tr-hero-b-search-slot .MuiFormControl-root > button[data-testid=searchButton] > div.mui-1dysunn > svg")).toBeTruthy()
       const group = '#tr-services > div[role=region][data-testid="category-button-row"][id^=task-services]:not([hidden])'
       const poster = 'div.mui-z0wxjd > div.mui-1k0avvz:not([hidden]) > div[data-testid=category-copy-and-photo-container]'
@@ -1177,6 +1225,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),cleaning!.click()])
       expect((await state()).results.map(row=>row.id)).toEqual(["clean"])
       await home()
+      const today = taskPage+' > main > div.mui-z0wxjd > div[data-testid="get-help-today-container"]'
+      expect(await page.$eval(today+" > h2",el=>el.textContent)).toBe("Get help Today")
+      const quick = today + " > div.MuiGrid-container > div.MuiGrid-root > div"
+      const expectedServices = [
+        ["General Mounting","General Mounting"],["TV Mounting","TV Mounting"],["Furniture Assembly","Furniture assembly"],
+        ["IKEA Furniture Assembly","IKEA Assembly"],["Help Moving","Help moving","Help Moving"],["House Cleaning","Home cleaning"],
+        ["Yardwork","Yard Work"],["Furniture Removal","Trash & Furniture Removal"],["Lawn Care","Lawn Care"],
+        ["Hang Pictures","Hang Art, Mirror & Decor"],["In Home Furniture Movers","Rearrange Furniture"],
+        ["Shelf Mounting","Install Shelves, Rods & Hooks"],["Light Installation","Outdoor Light Installation"],["Plumbing","Plumbing Help"]
+      ]
+      expect(await page.$$(quick + ' > a.TRButtonChoice-Root[data-submit=tr-home]')).toHaveLength(expectedServices.length)
+      for (const [label,title,query = title] of expectedServices) {
+        const choice = await page.$(quick + ' ::-p-aria([role="link"][name="'+label+'"])')
+        expect(await choice?.evaluate(el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+          .toEqual(["A",bindings.get("search"),"search","search"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),choice!.press("Enter")])
+        const selectedService = await state()
+        expect(selectedService.query).toBe(query)
+        expect(selectedService.results.map(row=>row.title)).toEqual([title])
+        await home()
+      }
+      await page.click(today + ' ::-p-aria([role="link"][name="See All Services"])')
+      expect(await page.$eval("#tr-services:target",el=>el===document.activeElement)).toBe(true)
       await page.setViewport({width:800,height:600})
       const services = ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"]
       expect(await page.$$eval("ul.tr-hero-b__pills a",links => links.map(el => el.textContent))).toEqual(services)

@@ -50,7 +50,15 @@ function serviceDirectory() {
       </div></div>`
     return {buttons,example}
   })
-  const popular = taskProjects.map(([label,query,rate],index) => `<li class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-owqlqu">
+  const quick = [
+    ["General Mounting"],["TV Mounting"],["Furniture Assembly","Furniture assembly"],["IKEA Furniture Assembly","IKEA Assembly"],
+    ["Help Moving"],["House Cleaning","Home cleaning"],["Yardwork","Yard Work"],
+    ["Furniture Removal","Trash & Furniture Removal"],["Lawn Care"],["Hang Pictures","Hang Art, Mirror & Decor"],
+    ["In Home Furniture Movers","Rearrange Furniture"],["Shelf Mounting","Install Shelves, Rods & Hooks"],
+    ["Light Installation","Outdoor Light Installation"],["Plumbing","Plumbing Help"]
+  ].map(([label,query = label]) => `<div class="MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"><div>
+    <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-ywnqps" tabindex="0" ${search(query)}>${esc(label)}</a></div></div>`)
+  const popular = taskProjects.map(([label,query,rate],index) => `<li class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-gw3aq2">
     <a class="mui-1e4lft6" ${search(query)}><div class="mui-1mf8085"><div class="mui-my12qz"><img alt="" src="/art/taskrabbit-${20+index}.jpg"></div>
     <div class="mui-kbpdf9"><p class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-1gyudcn">${esc(label)}</p>
       <p class="MuiTypography-root MuiTypography-body3 TRTypography-Root mui-om7dj4">From $${rate}/hr</p></div></div></a></li>`)
@@ -60,7 +68,31 @@ function serviceDirectory() {
     ${lists.map(list => list.example).join("")}
     <div class="MuiContainer-root MuiContainer-maxWidthLg mui-1xhhtv6" data-testid="popular-projects-section">
       <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-18ka8ct">Popular Projects</h2>
-      <ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1p5618s">${popular.join("")}</ul></div>`
+      <ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1p5618s">${popular.join("")}</ul></div>
+    <div class="MuiContainer-root MuiContainer-maxWidthLg mui-1xhhtv6" data-testid="get-help-today-container">
+      <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-1m4brjn">Get help Today</h2>
+      <div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row MuiGrid-spacing-xs-3 mui-3ikm2v">${quick.join("")}</div>
+      <div class="MuiBox-root mui-1llakhy"><a href="#tr-services" class="mui-v8f8s6">See All Services
+        <svg class="mui-1isemmb TRIconBase-Root" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></g></svg>
+      </a></div>
+    </div>`
+}
+
+function taskHelp() {
+  return `<div class="mui-j873eh">
+    <button type="button" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-xaxodt"
+      aria-haspopup="dialog" aria-controls="task-help" data-local-dialog="task-help">
+      <svg class="mui-1vdo5pe TRIconBase-Root" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+        <g><g><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2M12 16v2" stroke-width="2" fill="none" stroke="currentColor"/></g></g>
+      </svg>Help</button>
+    <dialog id="task-help" aria-labelledby="task-help-title">
+      <h2 id="task-help-title">Help</h2>
+      <details><summary>How do I find a Tasker?</summary><p>Search for a job, or browse services to compare available tasks and hourly rates.</p>
+        <a href="#home-search-bar">Search tasks</a> <a href="#tr-services">Browse services</a></details>
+      <details><summary>How do I review a booking?</summary><p>Choose a task, a time and the number of hours. Review booking shows the total before you confirm.</p></details>
+      <details><summary>What happens when I confirm?</summary><p>A booking appears in your local activity. No Tasker is contacted and no payment is taken.</p></details>
+      <button type="button" data-close-dialog="">Close</button>
+    </dialog></div>`
 }
 
 function serviceHeader(brand:string,nav:string) {
@@ -87,7 +119,7 @@ export function taskMarket(nav:string,search:string,shortcuts:string,workspace =
       <h1 class="tr-hero-b__title" id="tr-hero-b-title">Bring the holiday magic with a little help at home.</h1>
       ${search}
       <div class="tr-hero-b__tasks"><p class="tr-hero-b__label" id="tr-hero-b-label">Popular holiday tasks</p>${shortcuts}</div>
-    </section>${serviceDirectory()}</div>${workspace}</main></div></div>`
+    </section>${serviceDirectory()}</div>${taskHelp()}${workspace}</main></div></div>`
 }
 
 const browse = (query:string) => `href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}"`
