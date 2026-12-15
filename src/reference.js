@@ -156,7 +156,30 @@ if (appearancePanel) {
   }
 }
 
-for (const input of document.querySelectorAll("#vector-main-menu-dropdown-checkbox,#vector-page-titlebar-toc-checkbox")) {
+const searchOpener = document.querySelector("#p-search > button.search-toggle[aria-controls]")
+if (searchOpener) {
+  const searchBox = searchOpener.parentElement
+  const searchField = document.getElementById("searchInput")
+  const searchOpen = () => searchOpener.getAttribute("aria-expanded") === "true"
+  function showSearch(open, focus = true) {
+    searchOpener.setAttribute("aria-expanded",String(open))
+    if (focus) (open ? searchField : searchOpener).focus()
+  }
+  searchOpener.addEventListener("click",() => showSearch(!searchOpen()))
+  searchBox.addEventListener("keydown",event => {
+    if (event.key !== "Escape" || event.isComposing || !searchOpen()) return
+    event.preventDefault()
+    showSearch(false)
+  })
+  document.addEventListener("click",event => {
+    if (event.target.closest('a[href="#searchInput"]') && searchOpener.getClientRects().length) {
+      event.preventDefault()
+      showSearch(true)
+    } else if (searchOpen() && !searchBox.contains(event.target)) showSearch(false,false)
+  })
+}
+
+for (const input of document.querySelectorAll("#vector-main-menu-dropdown-checkbox,#vector-page-titlebar-toc-checkbox,#vector-user-links-dropdown-checkbox")) {
   const dropdown = input.closest(".vector-dropdown")
   const container = dropdown.querySelector(".vector-dropdown-content")
   const menu = container.querySelector("#vector-main-menu")
