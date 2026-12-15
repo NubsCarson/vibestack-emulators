@@ -117,7 +117,8 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   function lockup(row: Item, grid: boolean) {
     const id = "film-" + esc(row.id)
     const title = esc(row.title)
-    const card = grid ? "ytLockupViewModelVertical ytLockupViewModelRichGridLegacyMargin" : "ytLockupViewModelHorizontal ytLockupViewModelCompact ytLockupViewModelUpdatedCompactPadding"
+    const card = grid ? `ytLockupViewModelVertical content-id-${esc(row.id)} ytLockupViewModelRichGridLegacyMargin`
+      : `ytLockupViewModelHorizontal content-id-${esc(row.id)} ytLockupViewModelCompact ytLockupViewModelUpdatedCompactPadding`
     const image = anchor("selectItem",id,'class="ytLockupViewModelContentImage" tabindex="-1"',row.title,
       `<yt-thumbnail-view-model class="ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModel${grid ? "Large" : "Medium"}">
         <div class="ytThumbnailViewModelImage">${poster(row)}</div>
@@ -144,19 +145,21 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <chip-shape class="ytChipShapeHost" role="presentation"><button type="button" class="ytChipShapeButtonReset" role="tab" aria-label="${label}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" data-sort="${label}">
           <div class="ytChipShapeChip${i ? "" : " ytChipShapeActive"} ytChipShapeOnlyTextPadding"><div class="ytChipShapeText">${label}</div></div>
         </button></chip-shape></chip-view-model></div>`).join("")
-    const cards = videos.map((row,i) => `<ytd-rich-item-renderer class="style-scope ytd-rich-grid-renderer" ${attributes(row)} data-index="${i}" data-views="${viewCount(row)}">
+    const cards = videos.map((row,i) => `<ytd-rich-item-renderer class="style-scope ytd-rich-grid-renderer" data-featured="${i === 0}" data-video-text="${esc(row.title + " " + row.body)}" ${attributes(row)} data-index="${i}" data-views="${viewCount(row)}">
       <div id="content" class="style-scope ytd-rich-item-renderer">${lockup(row,true)}</div></ytd-rich-item-renderer>`).join("")
     return `<ytd-rich-grid-renderer class="style-scope ytd-two-column-browse-results-renderer">
       <div id="header" class="style-scope ytd-rich-grid-renderer"><chip-bar-view-model class="ytChipBarViewModelHost ytd-rich-grid-renderer chip-bar">
         <div class="ytChipBarViewModelChipBarScrollContainer" role="tablist" aria-label="Sort videos">${choices}</div>
       </chip-bar-view-model></div>
-      <div id="contents" class="style-scope ytd-rich-grid-renderer">${cards}</div></ytd-rich-grid-renderer>`
+      <div id="contents" class="style-scope ytd-rich-grid-renderer" aria-live="polite">${cards}</div></ytd-rich-grid-renderer>`
   }
   function films(rows: Item[]) {
-    return `<ytd-two-column-search-results-renderer class="style-scope ytd-search"><ytd-section-list-renderer id="primary" class="style-scope ytd-two-column-search-results-renderer">
+    return `<ytd-two-column-search-results-renderer class="style-scope ytd-search">
+      <div id="primary" class="style-scope ytd-two-column-search-results-renderer">
+      <ytd-section-list-renderer class="style-scope ytd-two-column-search-results-renderer">
       <div id="contents" class="style-scope ytd-section-list-renderer"><ytd-item-section-renderer class="style-scope ytd-section-list-renderer">
-        <div id="contents" class="style-scope ytd-item-section-renderer">${rows.map(film).join("") || fallback}</div>
-      </ytd-item-section-renderer></div></ytd-section-list-renderer></ytd-two-column-search-results-renderer>`
+        <div id="contents" class=" style-scope ytd-item-section-renderer style-scope ytd-item-section-renderer">${rows.map(film).join("") || fallback}</div>
+      </ytd-item-section-renderer></div></ytd-section-list-renderer></div></ytd-two-column-search-results-renderer>`
   }
   function watch(row: Item) {
     const now = playing(s) === row.id
@@ -254,7 +257,8 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     return `<ytd-watch-flexy class="style-scope ytd-page-manager watch-root-element hide-skeleton" role="main">
       <div id="columns" class="style-scope ytd-watch-flexy"><div id="primary" class="style-scope ytd-watch-flexy">
         <div id="primary-inner" class="style-scope ytd-watch-flexy">${cinema}
-          <div id="below" class="style-scope ytd-watch-flexy"><ytd-watch-metadata class="watch-active-metadata style-scope ytd-watch-flexy style-scope ytd-watch-flexy">
+          <div id="below" class="style-scope ytd-watch-flexy"><div class="box style-scope ytd-watch-flexy">
+            <ytd-watch-metadata class="watch-active-metadata style-scope ytd-watch-flexy style-scope ytd-watch-flexy">
             <div id="above-the-fold" class="style-scope ytd-watch-metadata">
               <div id="title-row" class="style-scope ytd-watch-metadata"><div id="title" class="style-scope ytd-watch-metadata">
                 <h1 class="style-scope ytd-watch-metadata"><yt-formatted-string class="style-scope ytd-watch-metadata">${esc(row.title)}</yt-formatted-string></h1>
@@ -262,12 +266,18 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
               <div id="top-row" class="style-scope ytd-watch-metadata">${owner}
                 <div id="actions" class="item style-scope ytd-watch-metadata">${toolbar}</div>
               </div>${description}
-            </div></ytd-watch-metadata>
+            </div></ytd-watch-metadata></div>
             <ytd-comments id="comments">${comments(row)}</ytd-comments>
           </div></div></div>
-        <div id="secondary" class="style-scope ytd-watch-flexy" aria-label="Up next"><ytd-item-section-renderer class="style-scope ytd-watch-next-secondary-results-renderer"><div id="contents" class="style-scope ytd-item-section-renderer">
-          ${all.filter(r => r.id !== row.id).map(r => lockup(r,false)).join("")}
-        </div></ytd-item-section-renderer></div>
+        <div id="secondary" class="style-scope ytd-watch-flexy" role="complementary" aria-label="Up next">
+          <div id="secondary-inner" class="box style-scope ytd-watch-flexy"><div id="related" class="style-scope ytd-watch-flexy">
+            <ytd-watch-next-secondary-results-renderer class="style-scope ytd-watch-flexy"><div id="items" class="style-scope ytd-watch-next-secondary-results-renderer">
+              <ytd-item-section-renderer class="style-scope ytd-watch-next-secondary-results-renderer"><div id="contents" class=" style-scope ytd-item-section-renderer style-scope ytd-item-section-renderer">
+                ${all.filter(r => r.id !== row.id).map(r => lockup(r,false)).join("")}
+              </div></ytd-item-section-renderer>
+            </div></ytd-watch-next-secondary-results-renderer>
+          </div></div>
+        </div>
       </div></ytd-watch-flexy>`
   }
   function comments(row: Item) {
@@ -344,7 +354,24 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const name = esc(row.author)
     const videos = all.filter(r => r.author === row.author)
     if (short) return shortProfile(row,videos)
-    return `<ytd-browse class="video-channel"><div id="header" class="style-scope ytd-browse">
+    const channelSearch = `<yt-tab-shape class="ytTabShapeHost ytTabShapeLastTab"><ytd-expandable-tab-renderer>
+      <yt-icon-button id="icon-button" class="style-scope ytd-expandable-tab-renderer">
+        <button type="button" id="button" class="style-scope yt-icon-button" aria-label="Search" title="Search this channel" aria-expanded="false" aria-controls="form">
+          <yt-icon class="style-scope ytd-expandable-tab-renderer"><span class="yt-icon-shape style-scope yt-icon ytSpecIconShapeHost"><div>${icon("search")}</div></span></yt-icon>
+        </button>
+      </yt-icon-button>
+      <form hidden id="form" class="style-scope ytd-expandable-tab-renderer" role="search" aria-label="Search this channel">
+        <tp-yt-paper-input id="input" class="style-scope ytd-expandable-tab-renderer" name="query">
+          <tp-yt-paper-input-container id="container" class="style-scope tp-yt-paper-input">
+            <div class="input-wrapper style-scope tp-yt-paper-input-container"><div id="labelAndInputContainer" class="input-content style-scope tp-yt-paper-input-container style-scope tp-yt-paper-input-container">
+              <label id="paper-input-label-1" class="sr-only" for="channel-query">Search this channel</label>
+              <tp-yt-iron-input id="input-1" class="input-element style-scope tp-yt-paper-input"><input id="channel-query" class="style-scope tp-yt-paper-input" name="query" placeholder="Search" autocomplete="off"></tp-yt-iron-input>
+            </div></div>
+          </tp-yt-paper-input-container>
+        </tp-yt-paper-input>
+      </form>
+    </ytd-expandable-tab-renderer></yt-tab-shape>`
+    return `<ytd-browse class="style-scope ytd-page-manager" role="main"><div id="header" class="style-scope ytd-browse">
       <ytd-tabbed-page-header class="style-scope ytd-browse grid grid-6-columns">
         <tp-yt-app-header-layout class="style-scope ytd-tabbed-page-header"><div id="wrapper" class="style-scope tp-yt-app-header-layout"><tp-yt-app-header id="header" class="style-scope ytd-tabbed-page-header"><div id="contentContainer" class="style-scope tp-yt-app-header"><div id="page-header-container" class="style-scope ytd-tabbed-page-header"><div id="page-header-banner" class="style-scope ytd-tabbed-page-header">
         <div id="page-header-banner-sizer" class="style-scope ytd-tabbed-page-header"><yt-image-banner-view-model class="ytImageBannerViewModelHost ytImageBannerViewModelInset ytImageBannerViewModelPositionAbsolute">${poster(row)}</yt-image-banner-view-model></div></div><div id="page-header" class="style-scope ytd-tabbed-page-header">
@@ -366,22 +393,29 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           </div></div></div>
         </yt-page-header-view-model></yt-page-header-renderer></div></div><tp-yt-app-toolbar class="style-scope ytd-tabbed-page-header"><div id="tabs-container" class="style-scope ytd-tabbed-page-header"><div id="tabs-inner-container" class="style-scope ytd-tabbed-page-header">
         <tp-yt-paper-tabs role="tablist" id="tabs" class="style-scope ytd-tabbed-page-header" tabindex="0">
-          <div id="tabsContainer" class="style-scope tp-yt-paper-tabs"><div id="tabsContent" class="tabs-content scrollable style-scope tp-yt-paper-tabs">
-            <yt-tab-group-shape class="tabGroupShapeHost tabGroupShapeOverflowHidden"><div class="tabGroupShapeTabs">
+          <div id="tabsContainer" class="style-scope tp-yt-paper-tabs"><div id="tabsContent" class="tabs-content scrollable style-scope tp-yt-paper-tabs style-scope tp-yt-paper-tabs">
+            <yt-tab-group-shape class="tabGroupShapeHost tabGroupShapeOverflowHidden"><div class="tabGroupShapeTabs" role="tablist">
+              <yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable" role="tab" tabindex="-1" aria-selected="false" data-filter="featured"><div class="ytTabShapeTab">Home</div><div class="ytTabShapeTabBar"></div></yt-tab-shape>
               <yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable" role="tab" tabindex="0" aria-selected="true" data-filter="all"><div class="ytTabShapeTab">Videos</div><div class="ytTabShapeTabBar"></div></yt-tab-shape>
               <yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable" role="tab" tabindex="-1" aria-selected="false" data-filter="like"><div class="ytTabShapeTab">Liked</div><div class="ytTabShapeTabBar"></div></yt-tab-shape>
+              ${channelSearch}
             </div></yt-tab-group-shape>
           </div></div>
         </tp-yt-paper-tabs>
-      </div></div></tp-yt-app-toolbar></div></tp-yt-app-header></div></tp-yt-app-header-layout></ytd-tabbed-page-header></div>${uploads(videos)}</ytd-browse>`
+      </div></div></tp-yt-app-toolbar></div></tp-yt-app-header></div></tp-yt-app-header-layout></ytd-tabbed-page-header></div>
+      <ytd-two-column-browse-results-renderer class="style-scope ytd-browse grid grid-6-columns">
+        <div id="primary" class="style-scope ytd-two-column-browse-results-renderer">
+          <h2 hidden data-featured-heading>Featured video</h2>${uploads(videos)}${empty}
+        </div>
+      </ytd-two-column-browse-results-renderer></ytd-browse>`
   }
   const post = form("post","Post",`<input name="detail" type="text" required maxlength="160" aria-label="Title" placeholder="Title"><textarea name="text" required maxlength="1500" rows="4" aria-label="Description" placeholder="Description"></textarea>`,"stack panel")
   const composer = post ? `<section id="video-post" aria-label="Create a post">${post.replace("</form>",() => iconLink("#","Close","close") + "</form>")}</section>` : ""
   const empty = `<p hidden data-filter-empty class="empty">${icon("video")}No videos</p>`
   function panel() {
-    if (s.view === "profile" && selected) return profile(selected) + empty
+    if (s.view === "profile" && selected) return profile(selected) + (short ? empty : "")
     if (s.view === "item" && selected) return watch(selected)
-    if (s.view !== "home") return `<div class="video-mail">${c.area()}</div>`
+    if (s.view !== "home") return `<div class="video-mail"${short ? "" : ' role="main"'}>${c.area()}</div>`
     if (short) {
       const topics = c.shortcuts().replace(/<div data-testid="tux-web-interaction-container">(<button [^>]+>)/g,(_match,control: string) => {
         const selected = control.includes('aria-pressed="true"') ? " tux-chip--selected__AuYpMJ_v1_8_0" : ""
@@ -406,7 +440,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
         <button type="button" data-sort="Relevance" aria-pressed="true">Relevance</button>
         <button type="button" data-sort="View count" aria-pressed="false">View count</button>
       </div></div>`
-    return `<ytd-search><div id="container" class="style-scope ytd-search">
+    return `<ytd-search class="style-scope ytd-page-manager" role="main"><div id="container" class="style-scope ytd-search">
       <div id="header" class="style-scope ytd-search"><ytd-search-header-renderer class="style-scope ytd-search">
         <div id="chip-bar" class="style-scope ytd-search-header-renderer"><yt-chip-cloud-renderer class="style-scope ytd-search-header-renderer">
           <div id="container" class="style-scope yt-chip-cloud-renderer"><div id="scroll-container" class="style-scope yt-chip-cloud-renderer">
@@ -424,7 +458,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   </svg>`
   const destination = anchor("search","video-home",short ? 'class="css-1g8z8e3-7937d88b--StyledLinkLogo e1m2fri00 link-a11y-focus" data-e2e="tiktok-logo" aria-label="Go to TikTok For You feed"' :
     'id="logo" class="yt-simple-endpoint style-scope ytd-topbar-logo-renderer" title="YouTube Home" aria-label="YouTube Home"', "Home",
-  short ? mark : `<ytd-logo class="style-scope ytd-topbar-logo-renderer"><yt-icon id="logo-icon" class="style-scope ytd-logo">${graphic("youtube")}</yt-icon></ytd-logo>`)
+  short ? mark : `<div class="style-scope ytd-topbar-logo-renderer"><ytd-logo class="style-scope ytd-topbar-logo-renderer"><yt-icon id="logo-icon" class="style-scope ytd-logo">${graphic("youtube")}</yt-icon></ytd-logo></div>`)
   const back = form("search","Home",hidden("q","")).replace("<form ",'<form id="video-home" hidden ')
   const create = s.view === "home" && composer ? `<a href="#video-post" data-post>${icon(short ? "upload" : "plus")}${short ? "Upload" : "Create"}</a>` : ""
   if (short) {
@@ -459,17 +493,26 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       </div>
       <div class="tt-main">${search}${panel()}</div></div>`
   }
-  const logo = `<div id="start"><yt-icon-button id="guide-button" class="style-scope ytd-masthead"><button id="button" class="style-scope yt-icon-button"${tip("Guide")} type="button" aria-expanded="false" data-video-guide>${icon("menu")}</button></yt-icon-button>
+  const logo = `<div id="start" class="style-scope ytd-masthead"><yt-icon-button id="guide-button" class="style-scope ytd-masthead"><button id="button" class="style-scope yt-icon-button"${tip("Guide")} type="button" aria-expanded="false" aria-controls="guide" data-video-guide>${icon("menu")}</button></yt-icon-button>
     <ytd-topbar-logo-renderer id="logo" class="style-scope ytd-masthead">${destination}</ytd-topbar-logo-renderer>${back}</div>`
   const clear = `<div class="ytSearchboxComponentClearButtonWrapper"${s.query ? "" : " hidden"}>
     <button type="button" class="ytSearchboxComponentClearButton" aria-label="Clear search query">
       <span class="ytIconWrapperHost ytSearchboxComponentClearButtonIcon"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${icon("close")}</div></span></span>
     </button></div>`
-  const find = searchIcon(localControl("search","Search"),"youtube-find")
-  const submit = find.replace('<button type="submit"','<button type="submit" form="yt-search"')
-  const bar = search.replace(find,"").replace("<form ",'<form id="yt-search" ')
-    .replace("</form></div>",() => `</form>${clear}</div>${submit}`)
-    .replace('<ytd-masthead role="banner">',() => `<ytd-masthead role="banner"><div id="container" class="style-scope ytd-masthead">${logo}`)
-    .replace("</ytd-masthead>",() => `<div id="end">${create}${nav}</div></div></ytd-masthead>`)
-  return `<ytd-app>${bar}${panel()}</ytd-app>`
+  const submit = searchIcon(localControl("search","Search"),"youtube-find")
+  const bar = `<ytd-masthead id="masthead" class="masthead-finish" role="banner">
+    <div id="container" class="style-scope ytd-masthead">${logo}
+      <div id="center" class="style-scope ytd-masthead">
+        <yt-searchbox role="search" class="ytSearchboxComponentHost ytSearchboxComponentDesktop${s.query ? " yt-searchbox-filled-query" : ""} ytd-masthead ytSearchboxComponentHostNoSuggestions">
+          <div class="ytSearchboxComponentInputWrapper"><div class="ytSearchboxComponentInputContainer">
+            <div class="ytSearchboxComponentInputBox">${search}${clear}</div>${submit}
+          </div></div>
+        </yt-searchbox>
+      </div>
+      <div id="end" class="style-scope ytd-masthead">${create}${nav.replace("<nav ",'<nav id="guide" ')}</div>
+    </div></ytd-masthead>`
+  return `<ytd-app><div id="content" class="style-scope ytd-app">
+    <div id="masthead-container" class="style-scope ytd-app">${bar}</div>
+    <ytd-page-manager id="page-manager" class="style-scope ytd-app">${panel()}</ytd-page-manager>
+  </div></ytd-app>`
 }

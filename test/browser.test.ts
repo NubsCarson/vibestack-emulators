@@ -80,7 +80,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(response.status).toBe(200)
       return response.json()
     }
-    const body = () => page.$eval('main,body.facebook .fb-profile[role=main]', el => (el as HTMLElement).innerText)
+    const body = () => page.$eval('main,body.facebook .fb-profile[role=main],body.youtube ytd-page-manager > [role=main]', el => (el as HTMLElement).innerText)
     const covered = new Set<string>()
     const steps: { action:string, control:string, tag:string, quint:string, story:string, status:number, phase:string, view:string }[] = []
     const fill = async (name: string, value: string) => {
@@ -1039,8 +1039,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await state()).toEqual(beforeFilter)
     }
     if (id === "youtube") {
+      const app = "body.youtube > ytd-app > div#content"
+      const header = app + " > div#masthead-container > ytd-masthead#masthead[role=banner] > div#container"
+      const manager = app + " > ytd-page-manager#page-manager"
+      const searchBox = header + " > div#center > yt-searchbox > .ytSearchboxComponentInputWrapper > .ytSearchboxComponentInputContainer"
+      expect(await page.$(searchBox + " > .ytSearchboxComponentInputBox > form.ytSearchboxComponentSearchForm > input[role=combobox][name=search_query]")).toBeTruthy()
+      expect(await page.$(header + " > #start > ytd-topbar-logo-renderer > a#logo > div > ytd-logo > yt-icon#logo-icon")).toBeTruthy()
+      expect(await page.$$(manager + " > ytd-search[role=main] > #container > ytd-two-column-search-results-renderer > #primary > ytd-section-list-renderer > #contents > ytd-item-section-renderer > #contents > ytd-video-renderer")).toHaveLength(6)
       await page.click("[data-video-guide]")
       expect(await page.$eval("[data-video-guide]",el => el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await page.$("nav#guide button[data-action=search]:focus")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$('[data-video-guide][aria-expanded=false]:focus')).toBeTruthy()
+      await page.click("[data-video-guide]")
       await page.click("[data-video-guide]")
       const initial = await state()
       const clear = 'yt-searchbox .ytSearchboxComponentClearButton[aria-label="Clear search query"]'
@@ -1051,7 +1062,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("/")
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("search_query")
       await page.keyboard.type("solar")
+      expect(await page.$("yt-searchbox.yt-searchbox-filled-query")).toBeTruthy()
       await page.click(clear)
+      expect(await page.$("yt-searchbox.yt-searchbox-filled-query")).toBeNull()
       expect(await page.$eval('input[name=search_query]',el => [(el as HTMLInputElement).value,document.activeElement === el])).toEqual(["",true])
       expect(await state()).toEqual(initial)
       const desktop = page.viewport()
@@ -1086,6 +1099,33 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const channel = await state()
       expect(channel.view).toBe("profile")
       expect(await page.$eval("yt-page-header-view-model h1",el => el.textContent)).toBe("Maya Chen")
+      const channelGrid = manager + " > ytd-browse[role=main] > ytd-two-column-browse-results-renderer > #primary > ytd-rich-grid-renderer"
+      const visible = () => page.$$eval(channelGrid + " #contents > ytd-rich-item-renderer:not([hidden]) a.ytLockupMetadataViewModelTitle",els => els.map(el => el.getAttribute("href")))
+      const tabs = "#tabs > #tabsContainer > #tabsContent > yt-tab-group-shape > .tabGroupShapeTabs[role=tablist]"
+      await page.focus(tabs + " > yt-tab-shape[aria-selected=true]")
+      await page.keyboard.press("ArrowLeft")
+      expect(await page.$eval(tabs + " > yt-tab-shape[aria-selected=true]",el => el.textContent)).toBe("Home")
+      expect(await visible()).toEqual(["#film-solar"])
+      expect(await page.$("chip-bar-view-model[hidden]")).toBeTruthy()
+      await page.keyboard.press("ArrowRight")
+      expect(await visible()).toEqual(["#film-solar","#film-meteor"])
+      const lookup = tabs + " > yt-tab-shape > ytd-expandable-tab-renderer"
+      const trigger = lookup + " > yt-icon-button#icon-button > button#button[aria-label=Search]"
+      const field = lookup + " > form#form > tp-yt-paper-input > tp-yt-paper-input-container .input-content > tp-yt-iron-input > input[name=query]"
+      await page.setViewport({width:390,height:844})
+      await page.click(trigger)
+      expect(await page.$(field + ":focus")).toBeTruthy()
+      await page.keyboard.type("perseids")
+      await page.keyboard.press("Enter")
+      expect(await visible()).toEqual(["#film-meteor"])
+      await page.keyboard.type(" unmatched")
+      expect(await visible()).toEqual([])
+      expect(await page.$("[data-filter-empty]:not([hidden])")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$(trigger + "[aria-expanded=false]:focus")).toBeTruthy()
+      expect(await visible()).toEqual(["#film-solar","#film-meteor"])
+      expect(await state()).toEqual(channel)
+      await page.setViewport(desktop)
       const videos = () => page.$$eval("ytd-rich-grid-renderer .ytLockupMetadataViewModelTitle",els => els.map(el => el.getAttribute("href")))
       expect(await videos()).toEqual(["#film-solar","#film-meteor"])
       await page.click('chip-shape button[role=tab][aria-label=Oldest]')
@@ -1100,6 +1140,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         .toEqual([bindings.get("selectItem"),"selectItem"])
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),pick!.click()])
       expect((await state()).selected).toBe("meteor")
+      const watch = manager + " > ytd-watch-flexy[role=main] > #columns"
+      expect(await page.$(watch + " > #primary > #primary-inner > #below > .box > ytd-watch-metadata > #above-the-fold > #title-row > #title > h1")).toBeTruthy()
+      expect(await page.$(watch + " > #secondary > #secondary-inner > #related > ytd-watch-next-secondary-results-renderer > #items > ytd-item-section-renderer > #contents > yt-lockup-view-model")).toBeTruthy()
       await step("Play","play")
       await step("Pause (k)","pause")
       const next = await page.$('#secondary .ytLockupViewModelHorizontal a.ytLockupViewModelContentImage[href="#film-solar"]')
