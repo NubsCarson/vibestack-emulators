@@ -259,8 +259,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const owner = field.form!
         const submit = field.closest("[role=search]")!.querySelector<HTMLButtonElement>("button[data-action=search]")!
         return [owner.id,owner.method,owner.action,owner.elements.namedItem(field.name) === field,
-          field.closest("form"),submit.closest("form"),submit.form === owner,new FormData(owner).get("operation")]
-      })).toEqual([id === "uber" ? "ride-search" : "tr-search","post",root,true,null,null,true,"search"])
+          field.closest("form"),submit.closest("form"),submit.form === owner,new FormData(owner).get("operation"),
+          submit.id === owner.id+"-submit",document.querySelectorAll("#"+CSS.escape(submit.id)).length]
+      })).toEqual([id === "uber" ? "ride-search" : "tr-search","post",root,true,null,null,true,"search",true,1])
     }
     expect(await nativeSearch?.evaluate(el => el.getAttribute("aria-label"))).toBe(queryLabel)
     const observed = observations.sites.find(site => site.id === id)

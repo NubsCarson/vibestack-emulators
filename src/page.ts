@@ -109,7 +109,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     if (style === "search" && searchOwner) {
       const region = site.id === "uber" ? 'class="css-ldbowJ search"' : 'id="tr-hero-b-search-slot" class="tr-hero-b__search search"'
       const owner = `<form id="${searchOwner}" method="post" action="${url}" hidden>${state}</form>`
-      return `<div ${region} role="search">${content.replace("<button ",`<button form="${searchOwner}" `)}${owner}</div>`
+      return `<div ${region} role="search">${content.replace("<button ",`<button id="${searchOwner}-submit" form="${searchOwner}" `)}${owner}</div>`
     }
     const searchFirst = style === "search" && site.id === "x" && s.view === "profile"
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
