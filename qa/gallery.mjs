@@ -68,14 +68,28 @@ function reachability() {
 async function capture(page,url,id,stage,title) {
   assert.ok(!records.some(row => row.id === id && row.stage === stage),id + " " + stage)
   const record = {id,stage,title,frames:[]}
+  const month = id === "gcal" && stage === "month"
+  const expanded = stage === "embed" || month
   for (const {name,width,height} of screens) {
     await page.setViewport({width,height,deviceScaleFactor:1})
-    const target = url+run+(stage === "embed" ? "#calendar-widget" : "")
-    if (stage === "embed" || new URL(page.url()).hash) await page.goto("about:blank")
+    const target = url+run+(expanded ? "#calendar-widget" : "")
+    if (expanded || new URL(page.url()).hash) await page.goto("about:blank")
     const response = await page.goto(target,{waitUntil:"load"})
     assert.equal(response?.status(),200,id+" "+stage)
     assert.equal(page.url(),target)
-    if (stage === "embed") assert.ok(await page.$("#calendar-widget:target"))
+    if (expanded) assert.ok(await page.$("#calendar-widget:target"))
+    if (month) {
+      const view = name === "Mobile" ? "Schedule" : "Month"
+      await page.click(`#calendar-widget:target ::-p-aria([role="button"][name="${view}"])`)
+      await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Month"])')
+      const grid = '#calendar-widget:target .Kr9IMe:not([hidden]) [role="grid"][aria-label="December 2026"]'
+      await page.waitForSelector(grid,{visible:true})
+      assert.ok(await page.$("#calendar-widget:target #results[hidden]"))
+      assert.equal((await page.$$(grid+' [role="gridcell"]')).length,35)
+      const planning = await page.$eval(grid+' ::-p-aria([role="button"][name="Planning meeting"])',el =>
+        [el.dataset.eventid,el.dataset.story,el.dataset.quint,el.dataset.action])
+      assert.deepEqual(planning,["planning",'spec/index.md, "Story: Find and select"',"selectItem","selectItem"])
+    }
     if (id === "craigslist" && (stage.startsWith("city-") || stage.startsWith("post-"))) {
       const label = areas[stage.split("-")[1]]
       assert.equal(await page.$eval(".cl-goto-location-picker .label",el => el.textContent),label)
@@ -124,10 +138,11 @@ async function capture(page,url,id,stage,title) {
     if (checks.width !== width || checks.overflow > 1 || checks.brokenImages || checks.unnamed.length || checks.unbound.length ||
       checks.credentialFields || checks.simulation !== "Local simulation" || !checks.hasContent)
       problems.push({file,checks})
-    const image = await page.screenshot({type:"png",path:resolve(root,file)})
+    const frameHeight = month ? await page.evaluate(() => document.documentElement.scrollHeight) : height
+    const image = await page.screenshot({type:"png",path:resolve(root,file),fullPage:month})
     const reach = await page.evaluate(reachability)
     if (!reach.pointer || reach.blocked.length) problems.push({file,reach})
-    record.frames.push({name,width,height,file,sha256:createHash("sha256").update(image).digest("hex"),checks:{...checks,reach}})
+    record.frames.push({name,width,height:frameHeight,file,sha256:createHash("sha256").update(image).digest("hex"),checks:{...checks,reach}})
   }
   records.push(record)
 }
@@ -216,7 +231,10 @@ try {
     if (id === "wikipedia") await capture(page,url+"wiki/Main_Page",id,"main-page",title+" · English main page")
     if (id === "gmail") await capture(page,url+"products/gmail/",id,"product",title+" · Product page")
     if (id === "gcal") await capture(page,url+"products/calendar/",id,"product",title+" · Product page")
-    if (id === "gcal") await capture(page,url,id,"embed",title+" · Expanded calendar")
+    if (id === "gcal") {
+      await capture(page,url,id,"embed",title+" · Expanded calendar")
+      await capture(page,url,id,"month",title+" · Month")
+    }
     if (id === "cloudflare") await capture(page,url+"about/",id,"about",title+" · Public home")
     if (id === "cloudflare") await capture(page,url+"dns/",id,"docs",title+" · DNS documentation")
     const item = state.results[0]
@@ -289,15 +307,15 @@ try {
   const version = await browser.version()
   const images = records.flatMap(record=>record.frames)
   assert.equal(records.filter(row => ["directory","signin","verify","home","detail"].includes(row.stage)).flatMap(row=>row.frames).length,74)
-  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","docs","product","about","jobs","job"].map(stage =>
+  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","month","docs","product","about","jobs","job"].map(stage =>
     [stage,records.filter(row => row.stage === stage).length]))
-  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:5,confirmation:5,inbox:11,thread:11,compose:11,embed:1,docs:1,product:2,about:1,jobs:1,job:1})
+  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:5,confirmation:5,inbox:11,thread:11,compose:11,embed:1,month:1,docs:1,product:2,about:1,jobs:1,job:1})
   assert.deepEqual(records.filter(row => row.stage.startsWith("city-") || row.stage.startsWith("post-")).map(row => row.stage),
     ["post-sfbay","city-seattle","post-seattle","city-portland","post-portland","city-austin","post-austin"])
   assert.deepEqual(records.filter(row => row.stage === "main-page").map(row => row.id),["wikipedia"])
   assert.deepEqual(records.filter(row => row.stage === "product").map(row => row.id),["gmail","gcal"])
   assert.deepEqual(records.filter(row => row.stage === "about").map(row => row.id),["cloudflare"])
-  assert.equal(images.length,244)
+  assert.equal(images.length,246)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
   const pointer = images.reduce((sum,frame) => sum + frame.checks.reach.pointer,0)
   const keyboard = images.reduce((sum,frame) => sum + frame.checks.reach.keyboard,0)

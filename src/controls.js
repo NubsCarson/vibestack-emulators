@@ -224,9 +224,16 @@ if (taskDirectory) {
     toggle(false)
     trigger.focus()
   })
-  matchMedia("(max-width:1030px)").addEventListener("change",()=>toggle(false))
+  const actions = document.querySelector(".task-market .task-actions")
+  const phone = matchMedia("(max-width:730px)")
+  const inside = target => menu.contains(target) || trigger.contains(target) || phone.matches && actions.contains(target)
+  for (const width of ["(max-width:1030px)","(max-width:730px)"]) matchMedia(width).addEventListener("change",()=>toggle(false))
   for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
-    if (!menu.hidden && !menu.contains(event.target) && !trigger.contains(event.target)) toggle(false)
+    if (!menu.hidden && !inside(event.target)) toggle(false)
+  })
+  const query = document.getElementById("home-search-bar")
+  query.closest('[data-testid="search-bar"]').addEventListener("click",event=>{
+    if (event.target !== query) query.focus()
   })
   document.addEventListener("keydown",event=>{
     if (event.key === "Escape" && !menu.hidden) {
@@ -304,7 +311,9 @@ if (retailerList) {
   next.addEventListener("click",() => shift(1))
   strip.addEventListener("scroll",scrollState)
   new ResizeObserver(scrollState).observe(strip)
+  const compact = matchMedia("(max-width:520px)")
   const filters = [...retailerList.querySelectorAll("[data-testid^=list-filter-button-]")]
+  const list = document.getElementById("ic-store-list")
   const stores = [...retailerList.querySelectorAll("li[data-filters]")]
   const show = retailerList.querySelector(".e-hvcrjm")
   const status = retailerList.querySelector("[role=status]")
@@ -317,21 +326,24 @@ if (retailerList) {
       else choice.removeAttribute("aria-current")
     }
     const filter = selected.dataset.testid.slice("list-filter-button-".length)
+    const limit = compact.matches && filter === "allStores" && region.textContent === "NYC" ? 0 : 12
     let count = 0
     for (const store of stores) {
       const nearby = region.textContent === "NYC" || region.textContent === store.dataset.area
       const match = nearby && (filter === "allStores" || store.dataset.filters.split(" ").includes(filter))
-      store.hidden = !match || (!expanded && count >= 12)
+      store.hidden = !match || (!expanded && count >= limit)
       if (match) count++
     }
-    show.hidden = count <= 12
+    const shown = expanded ? count : Math.min(count,limit)
+    list.hidden = shown === 0
+    show.hidden = count <= limit
     show.setAttribute("aria-expanded",String(expanded))
     show.textContent = expanded ? "Show less" : "Show all"
     status.classList.toggle("sr-only",count > 0)
-    status.textContent = count ? (expanded ? count : Math.min(count,12)) + " of " + count + " stores shown" : "No stores match this filter. Select All to see nearby stores."
+    status.textContent = shown ? shown + " of " + count + " stores shown" : count ? count + " stores available. Select Show all to browse." : "No stores match this filter. Select All to see nearby stores."
   }
   const current = () => filters.find(choice => choice.hasAttribute("aria-current"))
-  filters.forEach(choice => choice.addEventListener("click",() => updateStores(choice)))
+  filters.forEach(choice => choice.addEventListener("click",() => updateStores(choice,compact.matches && choice === filters[0])))
   show.addEventListener("click",() => updateStores(current(),show.getAttribute("aria-expanded") !== "true"))
   region.addEventListener("click",() => {
     area.returnValue = ""
@@ -354,7 +366,13 @@ if (retailerList) {
     offers.focus()
     retailerList.scrollIntoView({block:"start"})
   })
-  updateStores(current())
+  function layoutStores() {
+    if (compact.matches) list.before(show)
+    else list.after(show)
+    updateStores(current(),show.getAttribute("aria-expanded") === "true")
+  }
+  compact.addEventListener("change",layoutStores)
+  layoutStores()
 }
 
 const recipient = document.querySelector("#composeTo")

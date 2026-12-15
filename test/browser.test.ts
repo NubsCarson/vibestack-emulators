@@ -734,7 +734,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const narrowDesktop = page.viewport()
       const unchanged = await state()
       try {
-        for (const width of [320,390,768,850,970,1152]) {
+        for (const width of [320,390,768,850,970,1152,1440]) {
           await page.setViewport({width,height:844})
           const row = await unobstructed(widget + " .oQzrCd button:not([popover] *)")
           expect(row.length).toBeGreaterThanOrEqual(6)
@@ -765,6 +765,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(controls.map(box => [box.height,box.hit])).toEqual([[30,true],[30,true],[30,true],[28,true],[30,true],[30,true]])
           for (const [i,box] of controls.slice(1).entries()) expect(box.x).toBeGreaterThanOrEqual(controls[i].x + controls[i].width)
           expect(controls.at(-1)!.x + controls.at(-1)!.width).toBeLessThanOrEqual(width - 4)
+          const todaySpace = controls[0].width + 2
+          expect(controls.slice(1).map(box => box.x)).toEqual([5+todaySpace,37+todaySpace,68+todaySpace,width-67,width-35])
           expect(await page.$(named("button","Dec 2026"))).toBeTruthy()
           await page.click(named("button","Next month"))
           expect(await summary()).toBe("January 2027, 0 events")
@@ -795,9 +797,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             const {x,y,width,height} = el.getBoundingClientRect()
             return [el.getAttribute("data-story"),el.getAttribute("data-quint"),height,el.contains(document.elementFromPoint(x + width/2,y + height/2))]
           })).toEqual([bindings.get("selectItem"),"selectItem",22,true])
+          expect(shown).toBe(unchanged.results.length)
+          for (const event of unchanged.results) {
+            const control = named("button",event.title)
+            expect(await page.$eval(control,el => [el.getAttribute("data-eventid"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual([event.id,bindings.get("selectItem"),"selectItem","selectItem"])
+            expect(await unobstructed(control)).toMatchObject([{height:22,hit:true}])
+          }
           const footer = await unobstructed(widget + " footer.RWN8Nc :is(button,a)")
           expect(footer.map(box => box.hit)).toEqual([true,true])
           expect([footer[0].width,footer[0].height]).toEqual([18,18])
+          expect(footer[0].x).toBe(width-26)
           const editor = context.waitForTarget(target => target.url() === root + "#event-editor",{timeout:30000})
           await page.click(named("button","Add to Google Calendar (opens a new tab)"))
           const opened = await (await editor).page()
@@ -1021,6 +1031,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await box("#ride-date .css-Qbhli:has([aria-label=Date])")).toEqual([24,460,168,48])
       expect(await box("#ride-date .css-Qbhli:has([aria-label=Time])")).toEqual([198,460,168,48])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+      const changeCity = '.ride-planner .css-gjrQew ::-p-aria([role="button"][name="Change city"])'
+      const seePrices = '#ride-prices ::-p-aria([role="link"][name="See prices"])'
+      const reachable = (selector:string) => page.$eval(selector,el => {
+        el.scrollIntoView({block:"center"})
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.contains(document.elementFromPoint(x+width/2,y+height/2))]
+      })
+      for (const [selector,expected] of [[logo,[24,52,42,40]],[ride,[24,110,67,52]],[changeCity,[167,188,88,24]],[date,[26,462,150,44]],[seePrices,[24,707,127,48]]] as const)
+        expect(await box(selector)).toEqual(expected)
+      expect(await reachable(ride)).toEqual([null,null,true])
+      expect(await reachable(changeCity)).toEqual([null,null,true])
+      expect(await reachable(date)).toEqual([bindings.get("review"),"review",true])
+      expect(await reachable(seePrices)).toEqual([bindings.get("search"),"search",true])
+      expect(await page.$eval(changeCity,el => [el.tagName,el.textContent,el.getAttribute("data-local-dialog")])).toEqual(["BUTTON","Change city","ride-info-6"])
+      await page.click(changeCity)
+      expect(await page.$eval("dialog[open]",el => [el.id,el.querySelector("h2")?.textContent])).toEqual(["ride-info-6","Change city"])
+      await page.keyboard.press("Escape")
+      expect(await page.$("dialog[open]")).toBeNull()
+      await page.evaluate(() => scrollTo(0,0))
       await page.click(ride)
       await page.keyboard.press("ArrowDown")
       expect(await focused()).toBe("Request a ride")
@@ -1232,6 +1261,34 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval("#ic-retailers",nearby => nearby.getBoundingClientRect().top < document.querySelector(".e-idhp7a")!.getBoundingClientRect().top)).toBe(true)
       const chips = 'section[aria-label="Retailer filters"] ul'
       expect(await page.$eval(chips,list => [list.scrollWidth > list.clientWidth,list.scrollLeft])).toEqual([true,0])
+      const box = (selector:string) => page.$eval(selector,node => {
+        const {x,y,width,height} = node.getBoundingClientRect()
+        return [x,y + scrollY,width,height].map(Math.round)
+      })
+      const showAll = '#ic-retailers ::-p-aria([role="button"][name="Show all"])'
+      expect(await box(".bar")).toEqual([0,0,390,40])
+      expect(await box('#ic-retailers ::-p-aria([role="button"][name="NYC"])')).toEqual([129,338,42,18])
+      expect(await page.$eval(chips + " button[aria-current=true]",button=>button.textContent)).toBe("All")
+      for (const [label,x,width] of [["All",20,58],["EBT",86,58],["Fastest",152,78],["Offers",238,72],["Low prices",318,99]] as const)
+        expect(await box(chips + ` ::-p-aria([role="button"][name="${label}"])`)).toEqual([x,378,width,32])
+      expect(await visibleStores()).toEqual([])
+      expect(await box(showAll)).toEqual([140,454,109,40])
+      const cards = '[aria-label="Retailer list carousel"] a[data-action=search][data-quint=search]'
+      for (const [label,x] of [["Costco By 12:45pm",16],["Food Bazaar No markups",112],["Target By 9:30am",207],["Brooklyn Fare No markups",303]] as const) {
+        const card = cards + `[aria-label="${label}"]`
+        expect(await page.$eval(card,el=>el.getAttribute("data-story"))).toBe(bindings.get("search"))
+        expect(await box(card)).toEqual([x,608,64,107])
+      }
+      await page.click(showAll)
+      expect(await visibleStores()).toHaveLength(16)
+      await page.click('#ic-retailers ::-p-aria([role="button"][name="Show less"])')
+      expect(await visibleStores()).toEqual([])
+      const shortcut = await page.$('#ic-retailers ::-p-aria([role="link"][name="Groceries from Lincoln Market"])')
+      expect(await shortcut?.evaluate(el=>[el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual([bindings.get("search"),"search","search"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),shortcut!.click()])
+      expect((await state()).query).toBe("Lincoln Market")
+      await home()
       const retail = 'section[aria-label="Retailer filters"] button[data-testid=list-filter-button-retail]'
       await page.focus(retail)
       expect(await page.$eval(chips,list => list.scrollLeft)).toBeGreaterThan(0)
@@ -1703,8 +1760,46 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$(searchScope + ' button[form=tr-search][data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
       await page.setViewport({width:390,height:844})
       const menu = '::-p-aria([role="button"][name="Menu"])'
+      const placed = (selector:string) => page.$eval(selector,el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [x,y+scrollY,width,height].map(Math.round)
+      })
+      const workspaceActions = () => page.$$eval("header.mui-1qazpq6 .task-actions nav[aria-label=Workspace] button",nodes => nodes.map(el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return {name:el.getAttribute("aria-label"),action:el.getAttribute("data-action"),quint:el.getAttribute("data-quint")!,story:el.getAttribute("data-story"),
+          size:[width,height],hit:el.checkVisibility() && el.contains(document.elementFromPoint(x+width/2,y+height/2))}
+      }))
+      const workspaceNames = ["Home","Messages","Compose","Sign out","Reset run"]
+      await page.evaluate(() => scrollTo(0,0))
+      expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
+      const logo = 'header.mui-1qazpq6 ::-p-aria([role="link"][name="Taskrabbit Home"])'
+      expect(await page.$eval(logo,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+      expect(await placed(logo)).toEqual([16,59,226,30])
+      const query = searchScope + ' [data-testid="search-bar"] > input#home-search-bar[name=search][form=tr-search]'
+      expect(await placed(query)).toEqual([33,444,248,23])
+      expect(await placed(searchScope + ' button[form=tr-search][data-testid=searchButton]')).toEqual([294,428,72,56])
+      expect(await page.$eval(menu,el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [Math.round(x),width,height,el.contains(document.elementFromPoint(x+width/2,y+height/2))]
+      })).toEqual([350,24,24,true])
+      expect((await workspaceActions()).map(({name,hit}) => [name,hit])).toEqual(workspaceNames.map(name => [name,false]))
+      const field = await page.$(searchScope + ' [data-testid="search-bar"]')
+      const fieldBox = (await field!.boundingBox())!
+      await page.mouse.click(fieldBox.x + 20,fieldBox.y + 6)
+      expect(await page.$eval(query,el => document.activeElement === el)).toBe(true)
+      await page.keyboard.press("Escape")
+      await page.$eval(query,el => (el as HTMLInputElement).blur())
       await page.click(menu)
       expect(await page.$eval(menu,el => el.getAttribute("aria-expanded"))).toBe("true")
+      const opened = await workspaceActions()
+      expect(opened.map(({name,action,size,hit}) => [name,action,size,hit])).toEqual(
+        workspaceNames.map((name,index) => [name,["search","messages","compose","signOut","reset"][index],[44,44],true]))
+      for (const control of opened) expect(control.story).toBe(bindings.get(control.quint))
+      expect(await page.$eval(menu,el => el.getAttribute("aria-expanded"))).toBe("true")
+      await page.focus('header.mui-1qazpq6 .task-actions ::-p-aria([role="button"][name="Reset run"])')
+      expect(await page.$eval("#task-menu",el => el.hasAttribute("hidden"))).toBe(false)
+      await page.focus(menu)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
       await page.keyboard.press("ArrowDown")
       expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Services")
       await page.keyboard.press("End")
@@ -2532,6 +2627,47 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$$('.ig-album a svg[aria-label=Clip]')).toHaveLength(2)
           await page.setViewport({width:390,height:844})
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+          await page.evaluate(() => window.scrollTo(0,0))
+          const top = await page.evaluate(() => document.body.getBoundingClientRect().top + parseFloat(getComputedStyle(document.body).paddingTop))
+          expect(await page.$eval("header.bar",el => [el.getBoundingClientRect().top,el.textContent?.includes("Local simulation")])).toEqual([0,true])
+          const place = async (selector: string) => {
+            const control = await page.$(selector)
+            if (!control) throw new Error("Missing Instagram mobile control " + selector)
+            return control.evaluate((el,offset) => {
+              const {x,y,width,height} = el.getBoundingClientRect()
+              const hit = el.contains(document.elementFromPoint(x + width / 2,y + height / 2))
+              return [...[x,y - offset,width,height].map(value => Math.round(value * 4) / 4),hit]
+            },top)
+          }
+          expect(await place('::-p-aria([role="link"][name="Instagram"])')).toEqual([20,13,103,34,true])
+          expect(await place('.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])')).toEqual([15.5,76,77,77,true])
+          const verified = await place("header.xrvj5dj svg[aria-label=Verified]")
+          const [menuX,...menu] = await place('::-p-aria([role="button"][name="Options"])')
+          expect(menu).toEqual([76,48,48,true])
+          expect(Number(menuX)).toBeCloseTo(Number(verified[0]) + Number(verified[2]) + 4,0)
+          expect((await place('[data-ig-open="threads"]')).filter((_,i) => i !== 2)).toEqual([16,201,26,true])
+          expect(await place('button[data-ig-open="links"]')).toEqual([16,251,358,22,true])
+          for (const [count,center] of [["384 followers",97.5],["78 following",292.5]] as const) {
+            const [x,y,width,height,hit] = await place(`::-p-aria([role="link"][name="${count}"])`)
+            expect([y,height,hit]).toEqual([416,40,true])
+            expect(Number(x) + Number(width) / 2).toBeCloseTo(center,0)
+          }
+          expect(await place('::-p-aria([role="link"][name="View Recent highlight"])')).toEqual([3.75,299,65,80,true])
+          const films = '::-p-aria([role="link"][name="View Films highlight"])'
+          await page.$eval(films,el => el.scrollIntoView({block:"nearest",inline:"end"}))
+          expect((await place(films)).at(-1)).toBe(true)
+          await page.click(films)
+          expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe("Films")
+          await page.keyboard.press("Escape")
+          for (const name of ["Follow","Message"]) {
+            const [,y,,height,hit] = await place(`.ig-profile .profile-actions ::-p-aria([role="button"][name="${name}"])`)
+            expect([y,height,hit]).toEqual([124,28,true])
+          }
+          const options = await page.$('::-p-aria([role="button"][name="Options"])')
+          await options!.click()
+          expect(await options!.evaluate(el => [el.getAttribute("aria-expanded"),document.getElementById("profile-options")!.hidden])).toEqual(["true",false])
+          await page.keyboard.press("Escape")
+          expect(await options!.evaluate(el => [el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
           await page.click(".ig-album a")
           const viewer = "dialog.ig-viewer[open]"
           expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.title)
@@ -2575,6 +2711,72 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await page.click("#tab-0")
         expect(await page.$eval("#panel-0",el => el.hasAttribute("hidden"))).toBe(false)
         expect(await state()).toEqual(original)
+        if (id === "facebook") {
+          const desktop = page.viewport()
+          const cover = '::-p-aria([role="link"][name="View profile cover photo"])'
+          const portrait = `.fb-id ::-p-aria([role="link"][name="${row.author}"])`
+          const tab = (name:string) => `::-p-aria([role="tab"][name="${name}"])`
+          const settings = `::-p-aria([role="button"][name="${menu}"])`
+          const field = 'header form[role=search] input[aria-label="Search"][name=q]'
+          const box = (selector:string) => page.$eval(selector,(el,name) => {
+            const {x,y,width,height} = el.getBoundingClientRect()
+            if (!el.contains(document.elementFromPoint(x + width/2,y + height/2))) throw new Error("Obscured " + name)
+            return [x,y,width,height].map(Math.round)
+          },selector)
+          try {
+            for (const [width,coverHeight,portraitTop] of [[320,119,157],[390,144,170]]) {
+              await page.setViewport({width,height:844})
+              await page.evaluate(() => scrollTo(0,0))
+              expect(await page.$eval(".bar strong",el => el.innerText)).toBe("Local simulation")
+              expect(await box(".bar")).toEqual([0,0,width,40])
+              expect(await box(".viewing-profile > header")).toEqual([0,40,width,56])
+              expect((await box(field))[2]).toBeGreaterThanOrEqual(100)
+              for (const [label,action] of [["Home","search"],["Messages","messages"]]) {
+                const button = `nav[aria-label="Workspace"] ::-p-aria([role="button"][name="${label}"])`
+                await box(button)
+                expect(await page.$eval(button,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+                  .toEqual([bindings.get(action),action,action])
+              }
+              expect(await box(cover)).toEqual([0,96,width,coverHeight])
+              expect(await box(portrait)).toEqual([(width-168)/2,portraitTop,168,168])
+              const [,actionsTop,,actionsHeight] = await box("#profile-actions")
+              const [posts,about,photos] = await Promise.all(["Posts","About","Photos"].map(name => box(tab(name))))
+              expect(posts.slice(0,2)).toEqual([16,actionsTop+actionsHeight+17])
+              expect([posts[3],about[3],photos[3]]).toEqual([60,60,60])
+              expect([about[1],photos[1]]).toEqual([posts[1],posts[1]])
+              expect(Math.abs(about[0]-posts[0]-posts[2])).toBeLessThanOrEqual(1)
+              expect(Math.abs(photos[0]-about[0]-about[2])).toBeLessThanOrEqual(1)
+              expect(photos[0]+photos[2]).toBeLessThanOrEqual(width-64)
+              expect(await box(settings)).toEqual([width-64,posts[1]+12,48,36])
+              expect(await page.$$eval('.fb-sections [role=tab] span',labels => labels.map(label =>
+                label.getBoundingClientRect().left - label.closest('[role=tab]')!.getBoundingClientRect().left
+              ))).toEqual(Array(3).fill(width === 390 ? 16 : 10))
+            }
+            for (const [link,alt] of [[cover,"Cover photo"],[portrait,row.author]]) {
+              await page.click(link)
+              expect(await page.$eval('dialog[open] img',el => el.getAttribute("alt"))).toBe(alt)
+              await page.keyboard.press("Escape")
+            }
+            await page.click(tab("About"))
+            expect(await page.$eval("#panel-1:not([hidden]) h2",el => el.innerText)).toBe("About " + row.author)
+            await page.click(tab("Photos"))
+            expect(await page.$$("#panel-2:not([hidden]) .fb-album a")).toHaveLength(3)
+            await page.click(tab("Posts"))
+            expect(await page.$("#panel-0:not([hidden]) #fb-posts [role=article]")).toBeTruthy()
+            expect(await state()).toEqual(original)
+            await page.click(settings)
+            expect(await step("Open latest post","selectItem")).toMatchObject({view:"item",selected:row.id})
+            await step(row.author,"profile")
+            expect(await home()).toMatchObject({view:"home",query:""})
+            await open(row)
+            await step(row.author,"profile")
+            await page.click(field)
+            expect(await page.$eval(field,el => document.activeElement === el)).toBe(true)
+            expect((await search(term)).results[0].id).toBe(row.id)
+            await open(row)
+            expect(await step(row.author,"profile")).toMatchObject({view:"profile",selected:row.id,history:original.history})
+          } finally { await page.setViewport(desktop) }
+        }
       }
       if (id === "instagram") {
         // spec/index.md, "Story: Participate on a site"
@@ -2598,6 +2800,16 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await Promise.all([page.waitForNavigation({waitUntil:"load"}),homeLink!.click()])
         expect((await state()).view).toBe("home")
         await page.goto(root)
+        await open(row)
+        await step(row.author,"profile")
+        await page.setViewport({width:390,height:844})
+        const tabs = await page.$$eval('._acum nav[aria-label=Workspace] button,._acum form:not(.search) button',controls => controls.map(el => {
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return [el.getAttribute("aria-label"),Math.round(y + height / 2),el.contains(document.elementFromPoint(x + width / 2,y + height / 2))]
+        }))
+        expect(tabs).toEqual(["Home","Messages","Compose","Sign out","Reset run","Create"].map(name => [name,820,true]))
+        expect((await home()).view).toBe("home")
+        await page.setViewport({width:1280,height:850})
         await open(row)
         await step(row.author,"profile")
       }

@@ -199,6 +199,7 @@ function retailerCarousel() {
 }
 
 function nearbyRetailers() {
+  const [first] = retailerList
   const choices = storeFilters.map(([filter,label],i) => `<li aria-label="filter ${i+1} of ${storeFilters.length}"><span class="e-l5xv05"><button class="${i ? "e-b37gpi" : "e-3233ta"}" type="button"${i ? "" : ' aria-current="true"'} data-testid="list-filter-button-${filter}" tabindex="0"><span class="e-1ap2cpu">${label}</span></button></span></li>`)
   const rows = retailerList.map(({name,area,tags,logo,miles,delivery,pickup},i) => {
     const tile = name === "Wegmans" ? "e-12d9h3v" : name === "Target" ? "e-1jp8nqr" : "e-awcqdm"
@@ -215,8 +216,12 @@ function nearbyRetailers() {
   return `<div class="e-1bxjgk2" id="ic-retailers"><div class="e-1jqfhxt">
     <h2 class="e-1l4zrf6">All stores in <span class="e-1fazlne" role="button" aria-haspopup="dialog" tabindex="0" aria-controls="ic-area">NYC</span></h2>
     <div class="e-1gtreah"><section class="e-1jke4yk" aria-label="Retailer filters"><span class="sr-only">Filter stores</span><ul class="e-ulr121">${choices.join("")}</ul></section></div>
-    <div class="e-nrnnfn"><ul class="e-2p72iv">${rows.join("")}</ul>
-      <button class="e-hvcrjm" type="button" tabindex="0" aria-expanded="false">Show all</button>
+    <div class="e-nrnnfn"><ul class="e-2p72iv" id="ic-store-list">${rows.join("")}</ul>
+      <button class="e-hvcrjm" type="button" tabindex="0" aria-expanded="false" aria-controls="ic-store-list">Show all</button>
+      <a class="ic-nearby-store" ${browse(first.name)} aria-labelledby="ic-nearby-name" aria-describedby="ic-nearby-delivery">
+        <div><h2 id="ic-nearby-name">Groceries from ${esc(first.name)}</h2><span id="ic-nearby-delivery">Delivery by ${first.delivery} · ${first.miles} mi</span></div>
+        <img src="/art/grocery-1.png" width="100" height="100" alt="">
+      </a>
     </div><p role="status" class="sr-only"></p>
     <dialog closedby="any" id="ic-area" aria-labelledby="ic-area-heading"><div><button type="button" aria-label="Close location" value="cancel">${icon("close")}</button>
       <h2 id="ic-area-heading">Choose your location</h2>${["NYC","Brooklyn","Manhattan"].map(area => `<button type="button" value="${area}">${area}</button>`).join("")}
