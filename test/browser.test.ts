@@ -1130,6 +1130,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$(viewer + " .ig-primary[hidden]")).toBeTruthy()
           await page.keyboard.press("Escape")
           expect(await page.$(".ig-viewer video[src]")).toBeNull()
+          expect(await page.$eval(".ig-album a[data-clip]",link => {
+            const clip = link as HTMLAnchorElement
+            clip.click()
+            const viewer = document.querySelector<HTMLDialogElement>("dialog.ig-viewer[open]")!
+            viewer.querySelector<HTMLButtonElement>(".ig-close")!.click()
+            const cleared = !viewer.open && !viewer.querySelector("video[src]")
+            clip.click()
+            return cleared && viewer.open
+          })).toBe(true)
+          expect(await page.$eval(viewer + " video[src]",v => (v as HTMLVideoElement).src)).toBe(server.origin + "/media/sky.webm")
+          await page.click(viewer + " .ig-close")
+          expect(await page.$(".ig-viewer video[src]")).toBeNull()
           await page.setViewport({width:1280,height:850})
         }
         if (id === "facebook") {

@@ -54,12 +54,16 @@ function attachProfileMenu(root) {
 // spec/index.md, "Story: Participate on a site"
 function attachInstagramMedia(root) {
   for (const dialog of root.querySelectorAll(".ig-profile dialog")) {
-    dialog.querySelector(".ig-close").addEventListener("click",() => dialog.close())
+    const dismiss = () => {
+      if (dialog === viewer) stop()
+      dialog.close()
+    }
+    dialog.querySelector(".ig-close").addEventListener("click",dismiss)
     dialog.addEventListener("click",event => {
       if (event.target !== dialog) return
       const bounds = dialog.getBoundingClientRect()
       if (event.clientX < bounds.left || event.clientX > bounds.right ||
-          event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close()
+          event.clientY < bounds.top || event.clientY > bounds.bottom) dismiss()
     })
     const find = dialog.querySelector("input[type=search]")
     if (!find) continue
@@ -143,7 +147,10 @@ function attachInstagramMedia(root) {
   for (const link of posts) activate(link,() => show(link))
   previous.addEventListener("click",() => move(-1))
   next.addEventListener("click",() => move(1))
-  viewer.addEventListener("close",stop)
+  viewer.addEventListener("cancel",stop)
+  viewer.addEventListener("close",() => {
+    if (!viewer.open) stop()
+  })
   viewer.addEventListener("keydown",event => {
     if (event.target.matches("video,input,textarea") || event.altKey || event.metaKey) return
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
