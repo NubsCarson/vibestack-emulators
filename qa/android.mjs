@@ -97,32 +97,60 @@ function readApk(sdk, apk, app, session) {
 }
 
 async function until(read, signal, label) {
-  while (!signal.aborted) {
-    const found = await read();
-    if (found) return found;
-    await once(AbortSignal.timeout(300),"abort",{signal});
+  try {
+    while (!signal.aborted) {
+      const found = await read();
+      if (found) return found;
+      await once(AbortSignal.timeout(300),"abort",{signal});
+    }
+  } catch (error) {
+    if (!signal.aborted) throw error;
   }
-  throw new Error("Timed out waiting for " + label, {cause: signal.reason});
+  const task = typeof label === "function" ? label() : label;
+  throw new Error("Timed out waiting for " + task, {cause: signal.reason});
+}
+
+function visibleTarget(target) {
+  if (!target.description?.startsWith("{")) return true;
+  const view = JSON.parse(target.description);
+  return view.visible === true && view.attached === true && view.width > 0 && view.height > 0;
+}
+
+async function webView(port, expected, signal, previous) {
+  const endpoint = "127.0.0.1:" + port;
+  let observed = "";
+  return await until(async () => {
+    const response = await fetch("http://" + endpoint + "/json", {signal,redirect:"error"});
+    const pages = (await response.json()).filter(t => t.type === "page");
+    const matchingOrigin = pages.filter(t => URL.parse(t.url)?.origin === new URL(expected).origin);
+    const matches = pages.filter(t => t.url === expected && visibleTarget(t));
+    observed = " (" + pages.length + " pages, " + matchingOrigin.length + " on the expected origin, " +
+      matches.length + " visible destinations)";
+    if (previous) {
+      const current = pages.find(t => t.id === previous.id);
+      observed += " original present=" + !!current + " changed=" + (!!current && current.url !== previous.url);
+    }
+    assert.ok(matches.length <= 1, "Ambiguous WebView");
+    return matches[0];
+  },signal,() => (previous ? "navigation to the local link" : "the expected WebView") + observed);
 }
 
 async function page(port, expected, signal) {
   const endpoint = "127.0.0.1:" + port;
-  const target = await until(async () => {
-    const response = await fetch("http://" + endpoint + "/json", {signal,redirect:"error"});
-    const matches = (await response.json()).filter(t => t.type === "page" && t.url === expected);
-    assert.ok(matches.length <= 1, "Ambiguous WebView");
-    return matches[0];
-  },signal,"the expected WebView");
+  const target = await webView(port,expected,signal);
   const socket = new URL(target.webSocketDebuggerUrl);
   assert.ok(socket.protocol === "ws:" && socket.host === endpoint &&
     /^\/devtools\/page\/[\w.-]+$/.test(socket.pathname) && !socket.username && !socket.password && !socket.search && !socket.hash);
   const ws = new WebSocket(socket);
-  await once(ws,"open",{signal});
+  const lost = new AbortController();
+  ws.addEventListener("close",() => lost.abort(),{once:true});
+  const active = AbortSignal.any([signal,lost.signal]);
+  await once(ws,"open",{signal:active});
   let id = 0;
   const send = async (method,params = {}) => {
     ws.send(JSON.stringify({id:++id,method,params}));
     while (ws.readyState === WebSocket.OPEN) {
-      const [message] = await once(ws,"message",{signal});
+      const [message] = await once(ws,"message",{signal:active});
       const response = JSON.parse(message.data);
       if (response.id !== id) continue;
       assert.equal(response.error,undefined);
@@ -131,33 +159,73 @@ async function page(port, expected, signal) {
     throw new Error("WebView disconnected");
   };
   const evaluate = async expression => {
-    const { result, exceptionDetails } = await send("Runtime.evaluate",{expression,returnByValue:true});
+    const { result, exceptionDetails } = await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
     assert.equal(exceptionDetails,undefined);
     return result.value;
   };
-  const tap = async (selector, name = "") => {
-    const at = await until(() => evaluate("(() => {" +
-      "const list = Array.from(document.querySelectorAll(" + JSON.stringify(selector) + "));" +
-      "const matches = list.filter(e => !"+ JSON.stringify(name) +" || (e.getAttribute('aria-label') || e.innerText.trim()) === " + JSON.stringify(name) + ");" +
-      "if(matches.length !== 1)return;const e = matches[0];" +
-      "e.scrollIntoView({block:'center',behavior:'instant'});const b=e.getBoundingClientRect();" +
-      "const x=b.left+b.width/2,y=b.top+b.height/2;return e.contains(document.elementFromPoint(x,y))&&{x,y}})()"),signal,selector);
+  const tap = async (selector, name = "", destination) => {
+    let count = 0;
+    const at = await until(async () => {
+      const point = await evaluate("(() => {" +
+        "const list = Array.from(document.querySelectorAll(" + JSON.stringify(selector) + "));" +
+        "const matches = list.filter(e => !"+ JSON.stringify(name) +" || (e.getAttribute('aria-label') || e.innerText.trim()) === " + JSON.stringify(name) + ");" +
+        "if(matches.length !== 1)return matches.length;const e = matches[0];" +
+        "const center = () => {const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;" +
+        "return e.isConnected && e.contains(document.elementFromPoint(x,y)) ? {x,y} : null};" +
+        "if(!center()) e.scrollIntoView({block:'center',behavior:'instant'});" +
+        "return new Promise(done => requestAnimationFrame(() => done(center() || 1)))})()");
+      if (Number.isSafeInteger(point)) { count = point; return; }
+      return point;
+    },signal,() => "the " + (name || selector) + " touch target (" + count + " matching controls)");
     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[at]});
-    await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    try {
+      await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    } catch (error) {
+      if (!destination || !lost.signal.aborted || signal.aborted) throw error;
+    }
+    if (destination) {
+      const opened = await webView(port,destination,signal,target);
+      process.stderr.write("Local navigation confirmed. Replaced target=" + (opened.id !== target.id) + "\n");
+    }
   };
   return { evaluate,tap,send,close:() => ws.close() };
 }
 
 async function graceInternet(port, entry, signal) {
+  process.stderr.write("Locating the Grace WebView.\n");
   const shell = await page(port,"https://localhost/",signal);
   try {
+    let status = "";
+    await until(async () => {
+      const state = await shell.evaluate(`(() => {
+        const buttons = Array.from(document.querySelectorAll("button[aria-current=true]:enabled"));
+        return {
+          ready: document.readyState === "complete",
+          visible: document.visibilityState === "visible",
+          mounted: !!document.getElementById("root")?.childElementCount,
+          home: buttons.some(b => b.textContent.trim() === "Home"),
+          internet: document.querySelectorAll('button[aria-label="Internet"]').length,
+          enabled: document.querySelectorAll('button[aria-label="Internet"]:enabled').length,
+          chrome: Number(/Chrome[/](\\d{1,4})/.exec(navigator.userAgent)?.[1] || 0)
+        };
+      })()`);
+      status = JSON.stringify(state);
+      return state.ready && state.home && state.enabled === 1;
+    },signal,() => "Grace Home " + status);
+    process.stderr.write("Opening Internet from Grace Home " + status + "\n");
     await shell.tap('button[aria-label="Internet"]:enabled');
     await shell.tap('input[aria-label="Address"]');
     await until(() => shell.evaluate('document.activeElement.matches(\'input[aria-label="Address"]\')'),signal,"the focused address bar");
+    process.stderr.write("Entering the local directory in the Grace address bar.\n");
     await shell.send("Input.insertText",{text:entry});
     await until(async () => await shell.evaluate('document.querySelector(\'input[aria-label="Address"]\').value') === entry,signal,"the local address");
+    process.stderr.write("Opening the local directory with Go.\n");
     await shell.tap("button:enabled","Go");
-  } finally { shell.close(); }
+    return shell;
+  } catch (error) {
+    shell.close();
+    throw error;
+  }
 }
 
 async function tour(port, entry, sites, signal) {
@@ -165,7 +233,16 @@ async function tour(port, entry, sites, signal) {
     const pageReady = AbortSignal.any([signal,AbortSignal.timeout(180000)]);
     const tab = await page(port,url,pageReady);
     try {
-      await until(() => tab.evaluate('document.readyState === "complete" && !!document.querySelector("header.bar")'),pageReady,"simulator");
+      let readiness = "";
+      await until(async () => {
+        const state = await tab.evaluate(`({
+          ready: document.readyState === "complete", visible: document.visibilityState === "visible",
+          focused: document.hasFocus(), nonempty: innerWidth > 0 && innerHeight > 0,
+          header: !!document.querySelector("header.bar"), links: document.querySelectorAll("#sites a.tile").length
+        })`);
+        readiness = JSON.stringify(state);
+        return state.ready && state.visible && state.nonempty && state.header;
+      },pageReady,() => "the visible simulator " + readiness);
       assert.equal(await tab.evaluate("location.href"),url);
       return await read(tab);
     } finally { tab.close(); }
@@ -178,12 +255,12 @@ async function tour(port, entry, sites, signal) {
     process.stderr.write("Opening " + site.id + "\n");
     await visit(entry, async tab => {
       await directory(tab);
-      await tab.tap("#sites a.tile." + site.id);
+      await tab.tap("#sites a.tile." + site.id,"",site.url);
     });
     await visit(site.url, async tab => {
       const button = await tab.evaluate("(() => { const e=document.querySelector('button[data-action=signIn]');return e&&[e.innerText.trim(),e.dataset.story,e.dataset.quint,!e.disabled] })()");
       assert.deepEqual(button,["Sign in",'spec/index.md, "Story: Enter a simulation"',"signIn",true]);
-      await tab.tap("header.bar > a");
+      await tab.tap("header.bar > a","",entry);
     });
   }
   await visit(entry,directory);
@@ -282,9 +359,11 @@ async function device(sdk, apk, name, session, run, sites, hold) {
     const forward = exec("forward","tcp:0","localabstract:" + socket);
     assert.match(forward,/^\d+$/);
     const browsing = AbortSignal.any([controller.signal,AbortSignal.timeout(1200000)]);
-    if (name === "grace") await graceInternet(forward,entry,AbortSignal.any([browsing,AbortSignal.timeout(180000)]));
-    process.stderr.write("Checking all local website entries in the app WebView.\n");
-    await tour(forward,entry,sites,browsing);
+    const shell = name === "grace" ? await graceInternet(forward,entry,AbortSignal.any([browsing,AbortSignal.timeout(180000)])) : undefined;
+    try {
+      process.stderr.write("Checking all local website entries in the app WebView.\n");
+      await tour(forward,entry,sites,browsing);
+    } finally { shell?.close(); }
     if (hold) {
       process.stderr.write("Practice directory open. Press Enter to discard the temporary device.\n");
       try { await once(process.stdin,"data",{signal:controller.signal}); }
