@@ -50,6 +50,114 @@ function attachProfileMenu(root) {
   })
 }
 
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Participate on a site"
+function attachInstagramMedia(root) {
+  for (const dialog of root.querySelectorAll(".ig-profile dialog")) {
+    dialog.querySelector(".ig-close").addEventListener("click",() => dialog.close())
+    dialog.addEventListener("click",event => {
+      if (event.target !== dialog) return
+      const bounds = dialog.getBoundingClientRect()
+      if (event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close()
+    })
+    const find = dialog.querySelector("input[type=search]")
+    if (!find) continue
+    const people = [...dialog.querySelectorAll("li")]
+    const filter = () => {
+      const term = find.value.trim().toLowerCase()
+      for (const person of people) person.hidden = !person.textContent.toLowerCase().includes(term)
+      dialog.querySelector("[role=status]").hidden = people.some(person => !person.hidden)
+    }
+    find.addEventListener("input",filter)
+    find.addEventListener("keydown",event => {
+      if (event.key !== "Escape" || event.isComposing) return
+      event.preventDefault()
+      dialog.close()
+    })
+    dialog.addEventListener("close",() => {
+      find.value = ""
+      filter()
+    })
+  }
+  function activate(trigger,open) {
+    trigger.addEventListener("click",event => {
+      event.preventDefault()
+      open()
+    })
+    trigger.addEventListener("keydown",event => {
+      if (event.key !== "Enter" && event.key !== " ") return
+      event.preventDefault()
+      if (!event.repeat) open()
+    })
+  }
+  for (const link of root.querySelectorAll("[data-ig-open]")) {
+    const dialog = document.getElementById(link.dataset.igOpen)
+    activate(link,() => {
+      link.focus({preventScroll:true})
+      dialog.showModal()
+      dialog.querySelector("input[type=search]")?.focus()
+    })
+  }
+  const viewer = root.querySelector(".ig-viewer")
+  const image = viewer.querySelector(".ig-stage img")
+  const video = viewer.querySelector("video")
+  const posts = [...root.querySelectorAll("[data-photo]")]
+  const main = root.querySelector(".ig-album [data-photo]")
+  const primary = viewer.querySelector(".ig-primary")
+  const previous = viewer.querySelector('[data-skip="-1"]')
+  const next = viewer.querySelector('[data-skip="1"]')
+  let group = []
+  let index = 0
+  const stop = () => {
+    if (!video.hasAttribute("src")) return
+    video.pause()
+    video.removeAttribute("src")
+    video.load()
+  }
+  function show(link) {
+    stop()
+    group = posts.filter(post => post.dataset.photo === link.dataset.photo)
+    index = group.indexOf(link)
+    previous.hidden = index === 0
+    next.hidden = index === group.length-1
+    const source = link.querySelector("img")
+    image.src = source.getAttribute("src")
+    image.alt = source.alt
+    image.hidden = Boolean(link.dataset.clip)
+    video.hidden = !link.dataset.clip
+    if (link.dataset.clip) {
+      video.src = link.dataset.clip
+      video.poster = image.src
+      video.setAttribute("aria-label",image.alt)
+    }
+    viewer.querySelector("[aria-live]").textContent = image.alt
+    primary.hidden = link !== main
+    if (!viewer.open) viewer.showModal()
+    if (document.activeElement?.hidden) viewer.querySelector(".ig-close").focus()
+  }
+  function move(step) {
+    const target = group[index+step]
+    if (target) show(target)
+  }
+  for (const link of posts) activate(link,() => show(link))
+  previous.addEventListener("click",() => move(-1))
+  next.addEventListener("click",() => move(1))
+  viewer.addEventListener("close",stop)
+  viewer.addEventListener("keydown",event => {
+    if (event.target.matches("video,input,textarea") || event.altKey || event.metaKey) return
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+    event.preventDefault()
+    move(event.key === "ArrowLeft" ? -1 : 1)
+  })
+  const key = "ig-viewer:" + location.search
+  primary.addEventListener("submit",event => {
+    if (event.target.elements.namedItem("operation").value !== "selectItem") sessionStorage.setItem(key,image.src)
+  })
+  if (sessionStorage.getItem(key) === main.querySelector("img").src) show(main)
+  sessionStorage.removeItem(key)
+}
+
 function attachProfile(root) {
   if (root.querySelector("#profile-options")) attachProfileMenu(root)
   const tabs = [...root.querySelectorAll('a[aria-controls^="panel-"]')]
@@ -92,6 +200,7 @@ function attachProfile(root) {
     prev.addEventListener("click",() => story.scrollBy(-story.clientWidth,0))
     next.addEventListener("click",() => story.scrollBy(story.clientWidth,0))
     update()
+    return attachInstagramMedia(root)
   }
   const dialog = root.querySelector("dialog")
   if (!dialog) return

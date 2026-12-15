@@ -432,7 +432,7 @@
       {
         "stage": "profile",
         "slot": "followers summary",
-        "selector": "header.xrvj5dj ul.x78zum5.x1q0g3np",
+        "selector": "header.xrvj5dj ul.x78zum5.x1q0g3np.xieb3on",
         "source": "Public Instagram profile",
         "capture": "ig-public",
         "node": 72,
@@ -672,6 +672,274 @@
         "size": [
           310.65625,
           414.203125
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile home",
+        "selector": "div._acum ._acup a[role=link]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 22,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "label": "Instagram",
+        "size": [
+          103,
+          34
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile wordmark",
+        "selector": "div._acum ._acup a[role=link] svg[aria-label=Instagram]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 25,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x5n08af",
+          "role": "img",
+          "aria-label": "Instagram"
+        },
+        "label": "Instagram",
+        "size": [
+          103,
+          26
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile header",
+        "selector": "header.xrvj5dj.xl463y0",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 45,
+        "tag": "header",
+        "attrs": {
+          "class": "xrvj5dj xl463y0 x1ec4g5p xdj266r xwy3nlu xh8yej3"
+        },
+        "size": [
+          935,
+          462.671875
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "verified badge",
+        "selector": "header.xrvj5dj svg[aria-label=Verified]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 60,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6",
+          "role": "img",
+          "aria-label": "Verified"
+        },
+        "label": "Verified",
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "followers link",
+        "selector": "header.xrvj5dj ul.x1q0g3np li:nth-child(1) > div > a[role=link]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 75,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "size": [
+          111.46875,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "following link",
+        "selector": "header.xrvj5dj ul.x1q0g3np li:nth-child(2) > div > a[role=link]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 81,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "size": [
+          89.078125,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "threads icon",
+        "selector": "header.xrvj5dj a[role=link] svg[aria-label=Threads]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 93,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x5n08af",
+          "role": "img",
+          "aria-label": "Threads"
+        },
+        "label": "Threads",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile links",
+        "selector": "header.xrvj5dj button._aswp._aswq",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 102,
+        "tag": "button",
+        "attrs": {
+          "class": " _aswp _aswq _asws _aswu _asx0 _asx2"
+        },
+        "size": [
+          623.34375,
+          22
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile link icon",
+        "selector": "header.xrvj5dj button._aswp svg[aria-label=\"Link icon\"]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 105,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x7l2uk3",
+          "role": "img",
+          "aria-label": "Link icon"
+        },
+        "label": "Link icon",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "highlights section",
+        "selector": "header.xrvj5dj section.xc3tme8.xcrlgei:has(div[role=menu])",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 113,
+        "tag": "section",
+        "size": [
+          935,
+          174
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "story button",
+        "selector": "div[role=menu] a[role=link] > div[role=button]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 126,
+        "tag": "div",
+        "attrs": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          85,
+          108
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "story thumbnail button",
+        "selector": "div[role=menu] a[role=link] > div[role=button] > div.x1upo8f9[role=button]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 127,
+        "tag": "div",
+        "attrs": {
+          "class": "x1upo8f9 xpdipgo xamitd3 x1n2onr6 x87ps6o x1ypdohk",
+          "role": "button",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          77,
+          77
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "carousel icon",
+        "selector": "._ac7v a[role=link] svg[aria-label=Carousel]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 255,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x9bdzbf",
+          "role": "img",
+          "aria-label": "Carousel"
+        },
+        "many": true,
+        "label": "Carousel",
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "clip preview link",
+        "selector": "._ac7v a[role=link]:has(svg[aria-label=Clip])",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 259,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          310.671875,
+          414.21875
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "clip icon",
+        "selector": "._ac7v a[role=link] svg[aria-label=Clip]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 268,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x9bdzbf",
+          "role": "img",
+          "aria-label": "Clip"
+        },
+        "many": true,
+        "label": "Clip",
+        "size": [
+          20,
+          20
         ]
       }
     ],

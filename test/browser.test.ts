@@ -971,6 +971,56 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.waitForSelector('button[aria-label="Previous"]',{visible:true})
           await page.click('button[aria-label="Previous"]')
           expect(await page.$eval(".ig-highlights ul",el => el.scrollLeft)).toBe(0)
+          expect(await page.$('._acup a[role=link] svg[aria-label=Instagram]')).toBeTruthy()
+          expect(await page.$('header.xrvj5dj h2')).toBeTruthy()
+          expect(await page.$('header.xrvj5dj svg[aria-label=Verified]')).toBeTruthy()
+          for (const region of ["followers","following"]) {
+            const count = region === "followers" ? "384 followers" : "78 following"
+            const link = await page.$(`::-p-aria([role="link"][name="${count}"])`)
+            expect(link).toBeTruthy()
+            await link!.press("Enter")
+            const scope = "dialog#" + region + "[open]"
+            expect(await page.$(scope)).toBeTruthy()
+            const field = page.locator(scope + " input[type=search]")
+            await field.fill("not-a-demo-account")
+            expect(await page.$(scope + " [role=status]:not([hidden])")).toBeTruthy()
+            await field.fill("alex_morgan")
+            expect(await page.$$eval(scope + " li:not([hidden]) button",els => els.map(el => el.textContent))).toEqual(["Alex Morgan"])
+            await page.keyboard.press("Escape")
+            expect(await link!.evaluate(el => document.activeElement === el)).toBe(true)
+          }
+          for (const region of ["threads","about","links"]) {
+            await page.focus('[data-ig-open="' + region + '"]')
+            await page.keyboard.press("Enter")
+            expect(await page.$("dialog#" + region + "[open]")).toBeTruthy()
+            await page.click("dialog[open] .ig-close")
+          }
+          await page.click(".ig-portrait a")
+          expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe(row.author)
+          expect(await page.$("dialog[open] .ig-skip:not([hidden])")).toBeNull()
+          await page.keyboard.press("Escape")
+          await page.click('.ig-highlights a[aria-label="View Recent highlight"]')
+          await page.keyboard.press("ArrowRight")
+          expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe("Orbit")
+          await page.click('dialog[open] [aria-label="Previous photo"]')
+          expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe("Recent")
+          await page.keyboard.press("Escape")
+          await page.click("#tab-0")
+          expect(await page.$('.ig-album a svg[aria-label=Carousel]')).toBeTruthy()
+          expect(await page.$$('.ig-album a svg[aria-label=Clip]')).toHaveLength(2)
+          await page.setViewport({width:390,height:844})
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+          await page.click(".ig-album a")
+          const viewer = "dialog.ig-viewer[open]"
+          expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.title)
+          await page.click(viewer + ' [aria-label="Next photo"]')
+          await page.$eval("dialog[open] video",el => (el as HTMLVideoElement).play())
+          await page.waitForFunction(() => (document.querySelector("dialog[open] video") as HTMLVideoElement).currentTime > 0)
+          expect(await page.$eval("dialog[open] video",el => (el as HTMLVideoElement).currentSrc)).toBe(server.origin + "/media/sky.webm")
+          expect(await page.$(viewer + " .ig-primary[hidden]")).toBeTruthy()
+          await page.keyboard.press("Escape")
+          expect(await page.$(".ig-viewer video[src]")).toBeNull()
+          await page.setViewport({width:1280,height:850})
         }
         if (id === "facebook") {
           expect(await body()).toContain("About " + row.author)
@@ -989,6 +1039,31 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await page.click("#tab-0")
         expect(await page.$eval("#panel-0",el => el.hasAttribute("hidden"))).toBe(false)
         expect(await state()).toEqual(original)
+      }
+      if (id === "instagram") {
+        // spec/index.md, "Story: Participate on a site"
+        await page.click(".ig-album a")
+        expect((await step("Like","like")).history.at(-1)?.target).toBe(row.id)
+        expect(await page.$('dialog[open] [aria-label=Unlike][aria-pressed=true]')).toBeTruthy()
+        await step("Unlike","unlike")
+        await page.locator('dialog[open] textarea[aria-label="Add a comment"]').fill("Lovely sunrise!")
+        expect((await step("Comment","comment")).history.at(-1)?.text).toBe("Lovely sunrise!")
+        expect(await page.$eval("dialog[open] .comment",el => el.textContent)).toContain("Lovely sunrise!")
+        expect((await step("View post","selectItem")).selected).toBe(row.id)
+        expect(await body()).toContain("Lovely sunrise!")
+        // spec/index.md, "Story: Find and select"
+        await step(row.author,"profile")
+        await page.click('[data-ig-open="followers"]')
+        await step("Alex Morgan","profile")
+        expect(await page.$eval(".ig-profile h2",el => el.textContent)).toBe("alex_morgan")
+        const homeLink = await page.$('::-p-aria([role="link"][name="Instagram"])')
+        expect(await homeLink!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+          .toEqual(['spec/index.md, "Story: Find and select"',"search"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),homeLink!.click()])
+        expect((await state()).view).toBe("home")
+        await page.goto(root)
+        await open(row)
+        await step(row.author,"profile")
       }
       if (id === "x" || id === "instagram" || id === "tiktok") {
         if (id === "x") expect(await page.$('button[role=button][data-testid=sendDMFromProfile]')).toBeTruthy()

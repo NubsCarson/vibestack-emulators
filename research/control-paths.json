@@ -7453,6 +7453,95 @@
         "visible": true
       },
       {
+        "node": 18,
+        "par": 17,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "_acum"
+        },
+        "visible": true
+      },
+      {
+        "node": 19,
+        "par": 18,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "_acun"
+        },
+        "visible": true
+      },
+      {
+        "node": 20,
+        "par": 19,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "_acup"
+        },
+        "visible": true
+      },
+      {
+        "node": 21,
+        "par": 20,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 22,
+        "par": 21,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          103,
+          34
+        ],
+        "label": "Instagram"
+      },
+      {
+        "node": 23,
+        "par": 22,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 24,
+        "par": 23,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1qjc9v5 x9f619 x78zum5 xdt5ytf xln7xf2 xk390pu x1xmf6yo x1n2onr6 x1y2wqyl x11njtxf"
+        },
+        "visible": true
+      },
+      {
+        "node": 25,
+        "par": 24,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x5n08af",
+          "role": "img",
+          "aria-label": "Instagram"
+        },
+        "visible": true,
+        "size": [
+          103,
+          26
+        ],
+        "label": "Instagram"
+      },
+      {
         "node": 42,
         "par": 17,
         "ordinal": 1,
@@ -7489,7 +7578,11 @@
         "attributes": {
           "class": "xrvj5dj xl463y0 x1ec4g5p xdj266r xwy3nlu xh8yej3"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          935,
+          462.671875
+        ]
       },
       {
         "node": 46,
@@ -7583,6 +7676,49 @@
         "visible": true
       },
       {
+        "node": 54,
+        "par": 53,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 55,
+        "par": 54,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x78zum5 x193iq5w x6ikm8r x10wlt62"
+        },
+        "visible": true
+      },
+      {
+        "node": 59,
+        "par": 55,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 60,
+        "par": 59,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6",
+          "role": "img",
+          "aria-label": "Verified"
+        },
+        "visible": true,
+        "size": [
+          18,
+          18
+        ],
+        "label": "Verified"
+      },
+      {
         "node": 63,
         "par": 53,
         "ordinal": 1,
@@ -7659,6 +7795,200 @@
         ]
       },
       {
+        "node": 73,
+        "par": 72,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "xl565be x11gldyt x1pwwqoy x1j53mea"
+        },
+        "visible": true
+      },
+      {
+        "node": 74,
+        "par": 73,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 75,
+        "par": 74,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          111.46875,
+          20
+        ]
+      },
+      {
+        "node": 79,
+        "par": 72,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "xl565be x11gldyt x1pwwqoy x1j53mea"
+        },
+        "visible": true
+      },
+      {
+        "node": 80,
+        "par": 79,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 81,
+        "par": 80,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          89.078125,
+          20
+        ]
+      },
+      {
+        "node": 85,
+        "par": 45,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "class": "xc3tme8 x1xdureb x18wylqe x1vnunu7 x1iom2gc x172qv1o x1jfgfrl x69nqbv x2wt2w x6ikm8r x10wlt62"
+        },
+        "visible": true
+      },
+      {
+        "node": 86,
+        "par": 85,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x7a106z x972fbf x10w94by x1qhh985 x14e42zd x9f619 x78zum5 xdt5ytf x2lah0s xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1n2onr6 x11njtxf x1fkh5qu x1ddbhtg x1dlrdel"
+        },
+        "visible": true
+      },
+      {
+        "node": 89,
+        "par": 86,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 90,
+        "par": 89,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1dc814f x1yrsyyn x10b6aqq"
+        },
+        "visible": true
+      },
+      {
+        "node": 91,
+        "par": 90,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true
+      },
+      {
+        "node": 92,
+        "par": 91,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "xlup9mm x1im30kd x1kky2od"
+        },
+        "visible": true
+      },
+      {
+        "node": 93,
+        "par": 92,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x5n08af",
+          "role": "img",
+          "aria-label": "Threads"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ],
+        "label": "Threads"
+      },
+      {
+        "node": 102,
+        "par": 86,
+        "ordinal": 3,
+        "tag": "button",
+        "attributes": {
+          "class": " _aswp _aswq _asws _aswu _asx0 _asx2",
+          "type": "button"
+        },
+        "visible": true,
+        "size": [
+          623.34375,
+          22
+        ]
+      },
+      {
+        "node": 103,
+        "par": 102,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x3nfvp2 x193iq5w"
+        },
+        "visible": true
+      },
+      {
+        "node": 104,
+        "par": 103,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "xcknrev xyqdw3p"
+        },
+        "visible": true
+      },
+      {
+        "node": 105,
+        "par": 104,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x7l2uk3",
+          "role": "img",
+          "aria-label": "Link icon"
+        },
+        "visible": true,
+        "size": [
+          12,
+          12
+        ],
+        "label": "Link icon"
+      },
+      {
         "node": 113,
         "par": 45,
         "ordinal": 6,
@@ -7666,7 +7996,11 @@
         "attributes": {
           "class": "xc3tme8 xcrlgei x12vvn0u xvxrpd7"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          935,
+          174
+        ]
       },
       {
         "node": 114,
@@ -7787,7 +8121,11 @@
           "role": "button",
           "tabindex": "0"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          85,
+          108
+        ]
       },
       {
         "node": 127,
@@ -7799,7 +8137,11 @@
           "role": "button",
           "tabindex": "0"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          77,
+          77
+        ]
       },
       {
         "node": 129,
@@ -8134,6 +8476,133 @@
           310.65625,
           414.203125
         ]
+      },
+      {
+        "node": 251,
+        "par": 246,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 252,
+        "par": 251,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 253,
+        "par": 252,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x78zum5 x5t5anx"
+        },
+        "visible": true
+      },
+      {
+        "node": 254,
+        "par": 253,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 255,
+        "par": 254,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x9bdzbf",
+          "role": "img",
+          "aria-label": "Carousel"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ],
+        "label": "Carousel"
+      },
+      {
+        "node": 258,
+        "par": 244,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 xh8yej3 x4gyw5p x14z9mp xhe4ym4 xaudc5v x1j53mea"
+        },
+        "visible": true
+      },
+      {
+        "node": 259,
+        "par": 258,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          310.671875,
+          414.21875
+        ]
+      },
+      {
+        "node": 264,
+        "par": 259,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 265,
+        "par": 264,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 266,
+        "par": 265,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x78zum5 x5t5anx"
+        },
+        "visible": true
+      },
+      {
+        "node": 267,
+        "par": 266,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 268,
+        "par": 267,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x9bdzbf",
+          "role": "img",
+          "aria-label": "Clip"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ],
+        "label": "Clip"
       }
     ],
     "observed": [
@@ -8163,8 +8632,7 @@
         66
       ],
       [
-        72,
-        119
+        72
       ],
       [
         114
@@ -8238,6 +8706,71 @@
         351,
         358,
         371
+      ],
+      [
+        22
+      ],
+      [
+        25
+      ],
+      [
+        45
+      ],
+      [
+        60
+      ],
+      [
+        75
+      ],
+      [
+        81
+      ],
+      [
+        93
+      ],
+      [
+        102
+      ],
+      [
+        105
+      ],
+      [
+        113
+      ],
+      [
+        126,
+        138,
+        150,
+        162,
+        174,
+        186,
+        198
+      ],
+      [
+        127,
+        139,
+        151,
+        163,
+        175,
+        187,
+        199
+      ],
+      [
+        255,
+        302,
+        364
+      ],
+      [
+        259,
+        272,
+        314,
+        334
+      ],
+      [
+        268,
+        281,
+        323,
+        343
       ]
     ]
   },
