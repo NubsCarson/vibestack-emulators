@@ -281,6 +281,8 @@ for (const root of document.querySelectorAll("ytd-app,.short-app")) enableVideoP
 // spec/index.md, "Story: Participate on a site"
 function enableShorts(app) {
   const collapse = app.querySelector("[data-tt-collapse]")
+  const notifications = app.closest("#app").querySelector('section[aria-keyshortcuts="Alt+T"]')
+  const status = notifications.querySelector("output")
   const key = "shorts:" + location.pathname + location.search
   function size(compact) {
     app.classList.toggle("tt-compact",compact)
@@ -296,6 +298,7 @@ function enableShorts(app) {
   collapse.addEventListener("click",() => {
     const compact = !app.classList.contains("tt-compact")
     size(compact)
+    status.value = compact ? "Sidebar collapsed" : "Sidebar expanded"
     try { sessionStorage.setItem(key + ":compact",String(compact)) } catch { return }
   })
   collapse.addEventListener("keydown",event => {
@@ -336,17 +339,24 @@ function enableShorts(app) {
       })
       grid.append(...cards)
       for (const other of sorts) other.setAttribute("aria-pressed",String(other === button))
-    })
-    button.addEventListener("keydown",event => {
-      if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return
-      event.preventDefault()
-      const delta = event.key === "ArrowRight" ? 1 : -1
-      const next = event.key === "Home" ? 0 : event.key === "End" ? sorts.length-1 :
-        (sorts.indexOf(button) + delta + sorts.length) % sorts.length
-      sorts[next].focus()
-      sorts[next].click()
+      status.value = "Videos sorted by " + order
     })
   }
+  function arrowKeys(buttons,activate) {
+    for (const button of buttons) {
+      button.addEventListener("keydown",event => {
+        if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return
+        event.preventDefault()
+        const delta = event.key === "ArrowRight" ? 1 : -1
+        const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length-1 :
+          (buttons.indexOf(button) + delta + buttons.length) % buttons.length
+        buttons[next].focus()
+        if (activate) buttons[next].click()
+      })
+    }
+  }
+  arrowKeys(sorts,true)
+  arrowKeys([...app.querySelectorAll("#category-list-container button")],false)
   for (const tile of app.querySelectorAll("[data-e2e=explore-item]")) {
     const video = tile.querySelector("[data-tt-preview]")
     function preview(event) {
@@ -379,8 +389,15 @@ function enableShorts(app) {
     })
   }
   const viewer = app.querySelector("[data-e2e=browse-video]")
+  const main = app.querySelector('[role="main"]')
   document.addEventListener("keydown",event => {
-    if (event.target !== document.body || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.defaultPrevented) return
+    if (event.altKey && event.code === "KeyT" && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      event.preventDefault()
+      notifications.focus()
+      return
+    }
+    if (event.target === notifications && event.key === "Escape") main.focus()
+    if ((event.target !== document.body && event.target !== main) || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.defaultPrevented) return
     if (event.key === "/") {
       event.preventDefault()
       app.querySelector("[data-e2e=nav-search]").click()

@@ -291,6 +291,33 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const composer = `<div class="video-reply">${me}${reply}</div>`
     return `<section class="video-comments"><h3>${total}</h3>${short ? list + composer : composer + list}</section>`
   }
+  function playlists(videos: Item[]) {
+    const groups = new Map<string,Item[]>()
+    for (const video of videos) {
+      const topic = video.body.match(/#[a-z]+/gi)?.at(-1)?.slice(1)
+      if (topic) groups.set(topic,[...(groups.get(topic) ?? []),video])
+    }
+    if (!groups.size) return ""
+    const cards = [...groups].map(([topic,posts],i) => {
+      const title = topic[0].toUpperCase() + topic.slice(1)
+      const count = posts.length === 1 ? "1 post" : posts.length + " posts"
+      const label = title + " playlist, " + count
+      const cover = thumbnail(posts[0]).replace('class="art"','class="css-3vcpkk-7937d88b--ImgCover e3lvid512"')
+      return anchor("selectItem","clip-" + esc(posts[0].id),`class="${i ? "css-1uf4x3f" : "css-bgwn39"} link-a11y-focus" aria-label="${label}"`,label,
+        `<div class="css-j7wj4d-7937d88b--DivPlaylistCardContainer e3lvid510">
+          <div class="css-1avi8lw-7937d88b--DivPlaylistCardCover e3lvid511">${cover}</div>
+          <div class="css-sei38u-7937d88b--DivPlaylistInfoContainer e3lvid513">
+            <p class="css-6wauqm-7937d88b--PPlaylistName e3lvid514">${title}</p><p class="css-22o3mb-7937d88b--PDesc e3lvid515">${count}</p>
+          </div></div>`)
+    })
+    return `<div class="css-1cfhfk3-7937d88b--DivPlaylistContainer e3lvid50">
+      <p class="css-sqxdq" role="heading" aria-level="2">Playlists</p>
+      <div class="css-7pzi60-7937d88b--DivPlaylistUxCards e3lvid516"><div class="css-1hi5jjh-7937d88b--DivListContainer e3lvid53">
+        <div class="css-1ayscf2-7937d88b--DivListInnerContainer e3lvid54">${cards.join("")}</div>
+      </div></div>
+      <p class="css-sqxdq" role="heading" aria-level="2">Videos</p>
+    </div>`
+  }
   function shortProfile(row: Item,videos: Item[]) {
     const name = esc(row.author)
     const container = (control: string) => `<div class="tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0" data-testid="tux-web-button-container">${control}</div>`
@@ -347,7 +374,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           <p data-e2e="liked-tab" class="css-jncncf-7937d88b--PLike e10obkj25" tabindex="0" role="tab" aria-selected="false" data-filter="like">${icon("heart")}<span>Liked</span></p>
         </div>
         <div><div id="user-post-sort-control" class="TUXSegmentedControl" role="group" aria-label="Sort videos">${sort}</div></div>
-      </div><div role="tabpanel">${gallery(videos)}</div></div></div>
+      </div>${playlists(videos)}<div role="tabpanel">${gallery(videos)}</div></div></div>
       ${follow.form}${chat.form}${suggested.panel}${share.panel}${more.panel}</div>`
   }
   function profile(row: Item) {
@@ -416,13 +443,8 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     if (s.view === "profile" && selected) return profile(selected) + (short ? empty : "")
     if (s.view === "item" && selected) return watch(selected)
     if (s.view !== "home") return `<div class="video-mail"${short ? "" : ' role="main"'}>${c.area()}</div>`
-    if (short) {
-      const topics = c.shortcuts().replace(/<div data-testid="tux-web-interaction-container">(<button [^>]+>)/g,(_match,control: string) => {
-        const selected = control.includes('aria-pressed="true"') ? " tux-chip--selected__AuYpMJ_v1_8_0" : ""
-        return `<div class="tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-chip__vCXLGx_v1_8_0${selected} tux-chip--quiet__ruZWac_v1_8_0" data-testid="tux-web-interaction-container">${control}`
-      })
-      return `<div class="css-o7ky9f-7937d88b--DivCategoryList e2e1ltm0">${topics}</div>${c.query}${gallery(matches)}${empty}${composer}`
-    }
+    if (short) return `<div class="css-5imlox-7937d88b--DivShareLayoutContentV2 e1m8gkva1">
+      ${c.shortcuts()}${c.query}${gallery(matches)}${empty}${composer}</div>`
     const filters = [["all","All"],["follow","Subscriptions"],["unwatched","Unwatched"],["save","Watch later"],["like","Liked videos"]].map(([key,label],i) =>
       `<yt-chip-cloud-chip-renderer class="style-scope yt-chip-cloud-renderer${i ? "" : " iron-selected"}">
         <div id="chip-shape-container" class="style-scope yt-chip-cloud-chip-renderer"><chip-shape class="ytChipShapeHost" role="presentation">
@@ -480,10 +502,23 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const trigger = opener.replace('<button type="button" role="searchbox"', '<button class="TUXButton TUXButton--capsule TUXButton--medium TUXButton--secondary css-1p0b3zq-7937d88b--StyledTUXSearchButton eymxom411" type="button" role="searchbox"')
       .replace('data-focus="search">Search',() => `data-focus="search"><div class="TUXButton-content"><div class="TUXButton-iconContainer"><div class="css-1sdpnyl-7937d88b--DivSearchIconContainer eymxom46" data-e2e="nav-search-icon">${icon("search")}</div></div><div class="TUXButton-label">Search</div></div>`)
     const rail = nav.replace(opener,"")
+      .replace("<nav ",'<div role="navigation" class="css-tfue59-7937d88b--DivMainNavContainer eymxom48" ').replace("</nav>","</div>")
       .replace("</form>",() => "</form>" + tabs + saved + create.replace("data-post",'data-post data-e2e="nav-upload" aria-label="Upload"'))
-    return `<div class="short-app css-2kk9ks-7937d88b--BaseBodyContainer e1cqelin0">
+    const target = s.view === "home" ? "main-content-explore_page" : "tt-" + s.view
+    const workspace = s.view === "profile" ? "tt-main css-1nbjein-7937d88b--UserContainer e4ufjqt0" : "tt-main"
+    const finder = search.replace("<form ",'<form data-e2e="search-box" ')
+      .replace('<button type="submit"',`<span class="css-u05oy2-7937d88b--SpanSpliter e1edf5rd15"></span>
+        <button type="submit" data-e2e="search-box-button" class="css-9c18kh-7937d88b--ButtonSearch e1edf5rd16" aria-label="Search"`)
+      .replace(">Search</button>",() => `><div class="css-1gpcv1y-7937d88b--DivSearchIconContainer e1edf5rd17">${icon("search")}</div></button>
+        <div class="css-1mifzv3-7937d88b--DivInputBorder e1edf5rd1"></div>`)
+    return `<div id="app-header" class="css-evhza9-7937d88b--DivHeaderContainer ekqgal30">
+      <div><div class="css-d4voy2-7937d88b--DivHeaderCenterContainer ehs3vh70">
+        <div class="css-6v2cgm-7937d88b--DivSearchFormContainer e17qpoe50">${finder}</div>
+      </div></div></div>
+    <div class="short-app css-2kk9ks-7937d88b--BaseBodyContainer e1cqelin0">
       <div class="tt-rail css-1l0harv-7937d88b--DivSideNavPlaceholderContainer e1jzny4a0">
         <div class="css-dznzmc-7937d88b--DivSideNavContainer edu2wnl0">
+          <a class="tt-skip" href="#${target}">Skip to main content</a>
           <div class="css-cclvt5-7937d88b--DivFixedContentContainer e1jzny4a1">
             <div class="css-1pggvx9-7937d88b--DivLogoWrapper e1jzny4a2">${destination}${collapse}</div>
             <div class="css-pfg1ov-7937d88b--DivSearchWrapper edu2wnl1">${trigger}</div>
@@ -491,7 +526,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           <div class="css-1mh7elh-7937d88b--DivScrollingContentContainer edu2wnl3">${rail}</div>${back}
         </div>
       </div>
-      <div class="tt-main">${search}${panel()}</div></div>`
+      <div id="${target}" class="${workspace}" role="main" tabindex="-1">${panel()}</div></div>`
   }
   const logo = `<div id="start" class="style-scope ytd-masthead"><yt-icon-button id="guide-button" class="style-scope ytd-masthead"><button id="button" class="style-scope yt-icon-button"${tip("Guide")} type="button" aria-expanded="false" aria-controls="guide" data-video-guide>${icon("menu")}</button></yt-icon-button>
     <ytd-topbar-logo-renderer id="logo" class="style-scope ytd-masthead">${destination}</ytd-topbar-logo-renderer>${back}</div>`

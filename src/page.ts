@@ -391,15 +391,25 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   }
   function shortcuts() {
     if (site.id === "tiktok") {
-      return `<section class="chips" aria-label="Explore categories">${["All","Education","Daily Life","Nature","Science"].map(name => {
+      const topics = ["All","Education","Daily Life","Nature","Science"].map((name,index) => {
+        const id = "tt-topic-" + index
         const value = name === "All" ? "" : name
+        const selected = value === s.query ? " tux-chip--selected__AuYpMJ_v1_8_0" : ""
         const text = `<div class="tux-web-canary tux-chip__text-container__btJBnF_v1_8_0 P1-Semibold" data-testid="tux-web-text">${name}</div>`
         const chip = localControl("search",name)
-          .replace('<button type="submit"',`<button type="button" class="tux-chip__element__O_AW1u_v1_8_0" data-submit="" aria-pressed="${value === s.query}"`)
+          .replace('<button type="submit"',`<button type="button" class="tux-chip__element__O_AW1u_v1_8_0" form="${id}" data-submit="${id}" aria-pressed="${value === s.query}"`)
           .replace(">" + name + "</button>",() => ">" + text + "</button>")
-        return `<form method="post" action="${url}">${hidden("version",w.version)}${hidden("operation","search")}${hidden("q",value)}
-          <div data-e2e="explore-category-chip"><div data-testid="tux-web-interaction-container">${chip}</div></div></form>`
-      }).join("")}</section>`
+        const classes = "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-chip__vCXLGx_v1_8_0" + selected + " tux-chip--quiet__ruZWac_v1_8_0"
+        return {
+          item:`<div data-e2e="explore-category-chip"><div class="${classes}" data-testid="tux-web-interaction-container">${chip}</div></div>`,
+          target:`<form id="${id}" hidden method="post" action="${url}">${hidden("version",w.version)}${hidden("operation","search")}${hidden("q",value)}</form>`
+        }
+      })
+      return `<div class="css-1lx7195-7937d88b--DivCategoryListWrapper e2e1ltm1">
+        <div id="category-list-container" class="css-1b9hxai-7937d88b--DivCategoryListContainer e2e1ltm2">
+          <div class="chips css-o7ky9f-7937d88b--DivCategoryList e2e1ltm0" role="group" aria-label="Explore categories">${topics.map(t => t.item).join("")}</div>
+          ${topics.map(t => t.target).join("")}
+        </div></div>`
     }
     if (site.id === "taskrabbit") {
       const links = landing ? ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"] : ["Furniture Assembly","Moving","Cleaning"]
@@ -440,7 +450,11 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const layout = videoLayout(site,s,{
       esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,all,matches,query,search,nav
     })
-    return site.id === "youtube" ? documentPage(site.title,run,controls + flash + layout,site.id,task) : shell(layout)
+    if (site.id === "youtube") return documentPage(site.title,run,controls + flash + layout,site.id,task)
+    const notifications = `<section tabindex="-1" aria-label="Notifications alt+T" aria-keyshortcuts="Alt+T">
+      ${flash}<output aria-live="polite">No new notifications</output>
+    </section>`
+    return documentPage(site.title,run,`<div id="app">${notifications}${layout}</div>${controls}`,site.id,task)
   }
   if (socialSite(site.id)) {
     const body = social(site,s,{
