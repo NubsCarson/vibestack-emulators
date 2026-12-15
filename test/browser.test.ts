@@ -1168,6 +1168,60 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(row.length).toBeGreaterThanOrEqual(6)
           expect(row.every(box => box.hit && box.x >= 0 && box.x + box.width <= width)).toBe(true)
         }
+        await page.setViewport({width:1440,height:900})
+        await page.click(named("button","Schedule"))
+        await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Month"])')
+        await page.waitForSelector(widget + ":not(:target) .Kr9IMe:not([hidden])",{visible:true})
+        expect(await page.$eval(monthButton,(el,path) => el.matches(path),pillView + "[aria-expanded=false]")).toBe(true)
+        await page.evaluate(() => window.scrollTo(0,0))
+        const desktopLayout = () => page.evaluate(() => {
+          const box = (selector:string) => document.querySelector(selector)!.getBoundingClientRect()
+          const [mast,header,body,grid,weekdays,footer] = [".productivity .mast","#calendar-widget header.XO0AXd","#calendar-widget main#YPCqFe",
+            "#calendar-widget .RAaXne[role=grid]","#calendar-widget .RAaXne > .wuX2hf[role=row]","#calendar-widget footer.RWN8Nc"].map(box)
+          const sidebar = document.querySelector("#sidebar")!
+          const rail = sidebar.checkVisibility() ? sidebar.getBoundingClientRect() : null
+          const all = (selector:string) => [...document.querySelectorAll(selector)].map(el => el.getBoundingClientRect())
+          const round = (rects:DOMRect[]) => rects.map(rect => [Math.round(rect.width),Math.round(rect.height)])
+          return {sizes:[header,body,grid,weekdays,footer].map(rect => [rect.x,rect.width,rect.height]),
+            stacked:header.top >= mast.bottom && body.top >= header.bottom && footer.top >= body.bottom && (!rail || rail.top >= footer.bottom),
+            rail:rail && [rail.x,rail.width],columns:round(all("#calendar-widget .wuX2hf > [role=columnheader]")),
+            rows:round(all("#calendar-widget .kbf0gd > .FLFkR[role=row]")),cells:round(all("#calendar-widget .kbf0gd .qLWd9c[role=gridcell]")).slice(0,7)}
+        })
+        const fullWidth = {sizes:[[12,1416,56],[12,1416,768],[12,1416,768],[12,1416,28],[12,1416,76]],stacked:true,
+          columns:[...Array(6).fill([202,28]),[201,28]],rows:Array(5).fill([1416,150]),cells:[...Array(6).fill([202,24]),[201,24]]}
+        expect(await desktopLayout()).toEqual({...fullWidth,rail:[0,1440]})
+        expect(await page.$eval(named("grid","December 2026"),grid => grid.querySelectorAll("[role=gridcell]").length)).toBe(35)
+        expect(await page.$$eval(widget + " .kbf0gd .vEJ0bc > div.KF4T6b[role=button][data-eventid][data-quint=selectItem]",nodes => nodes.map(el => {
+          const style = getComputedStyle(el)
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return [Math.round(width),height,style.display,style.borderRadius,style.fontSize,
+            el.hasAttribute("data-going") || style.backgroundColor === "rgb(121, 134, 203)" && style.color === "rgb(255, 255, 255)",
+            el.contains(document.elementFromPoint(x + width/2,y + height/2))]
+        }))).toEqual(Array(unchanged.results.length).fill([194,22,"flex","6px","12px",true,true]))
+        const rail = await unobstructed("#sidebar :is(a,button)")
+        expect(rail.length).toBeGreaterThanOrEqual(4)
+        expect(rail.every(box => box.hit && box.x >= 0 && box.x + box.width <= 1440)).toBe(true)
+        expect(await page.$eval('#sidebar a.create-event[href="#event-editor"]',el => el.checkVisibility())).toBe(true)
+        await page.click('::-p-aria([role="button"][name="Main menu"])')
+        expect(await page.$('#sidebar[hidden]')).toBeTruthy()
+        await page.evaluate(() => window.scrollTo(0,0))
+        expect(await desktopLayout()).toEqual({...fullWidth,rail:null})
+        await page.click('::-p-aria([role="button"][name="Main menu"])')
+        expect(await page.$('#menuToggle[aria-expanded=true]')).toBeTruthy()
+        expect(await page.$('#sidebar:not([hidden])')).toBeTruthy()
+        await page.click(named("button","Next month"))
+        expect(await summary()).toBe("January 2027, 0 events")
+        await page.click(named("button","Previous month"))
+        expect(await summary()).toBe(announcement)
+        for (const expected of [0,unchanged.results.length]) {
+          await page.click(named("button","Select calendar"))
+          await page.click('#calendar-list ::-p-aria([role="option"][name="Riley Park"])')
+          expect(await chips()).toBe(expected)
+        }
+        await page.click(named("button","Month"))
+        await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Schedule"])')
+        expect(await page.$("#results:not([hidden])")).toBeTruthy()
+        expect(await state()).toEqual(unchanged)
         for (const width of [390,320]) {
           await page.setViewport({width,height:844})
           await page.click('::-p-aria([role="link"][name="Expand calendar"])')
