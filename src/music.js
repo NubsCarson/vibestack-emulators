@@ -24,6 +24,54 @@ function musicViews(root) {
     openSearch()
   })
   const compact = matchMedia("(max-width:479px)")
+  const tiles = [...root.querySelectorAll(".sp-browse button")].map(button => {
+    const link = document.createElement("a")
+    link.setAttribute("role","button")
+    link.setAttribute("aria-label",button.getAttribute("aria-label"))
+    link.title = button.title
+    Object.assign(link.dataset,button.dataset)
+    const form = button.form
+    if (form) {
+      const address = new URL(form.action)
+      address.pathname = address.pathname.startsWith("/sites/spotify/") ? "/sites/spotify/search" : "/search"
+      address.searchParams.set("q",form.elements.namedItem("q")?.value ?? button.title)
+      link.href = address.href
+      link.addEventListener("click",event => {
+        event.preventDefault()
+        form.requestSubmit()
+      })
+    } else {
+      link.href = "#sp-"+button.dataset.view
+      buttons.push(link)
+    }
+    link.addEventListener("keydown",event => {
+      if (event.key !== " ") return
+      event.preventDefault()
+      if (!event.repeat) link.click()
+    })
+    const box = document.createElement("div")
+    box.className = "e-101111-legacy-box e-101111-legacy-box--tinted"
+    const label = button.querySelector("span")
+    const text = document.createElement("p")
+    text.className = "e-101111-text encore-text-body-medium-bold"
+    text.dataset.testid = label.dataset.testid
+    text.textContent = label.textContent
+    box.append(text)
+    link.append(box)
+    const art = button.querySelector(".sp-art")
+    return () => {
+      const [from,to] = compact.matches ? [button,link] : [link,button]
+      const focused = from === document.activeElement
+      art.classList.toggle("e-101111-legacy-image",compact.matches)
+      const container = compact.matches ? box : button
+      container.append(art)
+      from.replaceWith(to)
+      if (focused) to.focus({preventScroll:true})
+    }
+  })
+  const layoutTiles = () => tiles.forEach(layout => layout())
+  if (compact.matches) layoutTiles()
+  compact.addEventListener("change",layoutTiles)
   function empty() {
     field.value = ""
     field.dispatchEvent(new Event("input",{bubbles:true}))
@@ -57,23 +105,28 @@ function musicViews(root) {
     expand.click()
     expand.focus()
   })
+  function show(button) {
+    const name = button.getAttribute("aria-pressed") === "true" ? "discover" : button.dataset.view
+    for (const target of buttons) {
+      const attr = target.matches("a:not([role=button])") ? "aria-current" : "aria-pressed"
+      target.setAttribute(attr,String(target.dataset.view === name))
+    }
+    for (const panel of panels) panel.hidden = panel.dataset.panel !== name
+    const shown = panels.find(panel => !panel.hidden)
+    if (!shown) return
+    if (button.closest(".sp-browse,.sp-queued") || button.tagName === "A" || name === "browse") shown.focus({preventScroll:true})
+    const top = shown.getBoundingClientRect().top
+    if (name === "browse" && compact.matches) window.scrollTo(0,0)
+    else if (top < 0 || top > innerHeight - 180) shown.scrollIntoView({block:"start"})
+  }
   for (const button of buttons) {
     button.addEventListener("click",event => {
       if (button.tagName === "A") event.preventDefault()
-      const name = button.getAttribute("aria-pressed") === "true" ? "discover" : button.dataset.view
-      for (const target of buttons) {
-        const attr = target.tagName === "A" ? "aria-current" : "aria-pressed"
-        target.setAttribute(attr,String(target.dataset.view === name))
-      }
-      for (const panel of panels) panel.hidden = panel.dataset.panel !== name
-      const shown = panels.find(panel => !panel.hidden)
-      if (!shown) return
-      if (button.closest(".sp-browse,.sp-queued") || button.tagName === "A" || name === "browse") shown.focus({preventScroll:true})
-      const top = shown.getBoundingClientRect().top
-      if (name === "browse" && compact.matches) window.scrollTo(0,0)
-      else if (top < 0 || top > innerHeight - 180) shown.scrollIntoView({block:"start"})
+      show(button)
     })
   }
+  const linked = buttons.find(button => button.closest(".sp-browse") && location.hash === "#sp-"+button.dataset.view)
+  if (linked) show(linked)
   root.addEventListener("keydown",event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof Element)) return
     const grid = event.target.closest('[role="grid"]')

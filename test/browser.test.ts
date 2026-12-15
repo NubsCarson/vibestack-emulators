@@ -590,6 +590,81 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$$eval('aside[aria-label="Now playing bar"] [data-testid=general-controls] button',buttons =>
         buttons.map(b => [b.parentElement?.tagName,b.getAttribute("aria-label"),b.form?.id ?? ""])))
         .toEqual([["DIV","Enable shuffle",""],["DIV","Previous","sp-previous"],["DIV","Play","sp-playback"],["DIV","Next","sp-next"],["DIV","Disable repeat",""]])
+      const desktop = page.viewport()
+      const browse = '#global-nav-bar ::-p-aria([role="button"][name="Browse"])'
+      const grid = "#sp-browse .sp-browse"
+      const tile = (name:string) => grid + ` ::-p-aria([role="button"][name="${name}"])`
+      const panels = [["Podcasts","podcasts","Podcasts"],["Saved songs","liked","Liked Songs"],["Play queue","queue","Queue"]]
+      const albums = active.results.map(row => row.body.split(" · ")[0])
+      const artists = active.results.map(row => row.author)
+      const names = ["Music",...panels.map(([name]) => name),...albums,...artists]
+      await page.goto("about:blank")
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      await page.goto(root)
+      await page.tap(browse)
+      expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
+      expect(await page.$$(grid+" :is(a,button)")).toHaveLength(10)
+      expect(await page.$$eval(grid+" a[role=button][href]",links => links.map(link => {
+        const label = link.querySelector(":scope > div.e-101111-legacy-box--tinted > p.encore-text-body-medium-bold")!
+        const {display,fontSize,fontWeight,lineHeight} = getComputedStyle(link)
+        const {x,y,width,height} = link.getBoundingClientRect()
+        return [link.getAttribute("aria-label"),label.textContent,label.getAttribute("data-testid"),label.nextElementSibling?.tagName,
+          display,fontSize,fontWeight,lineHeight,getComputedStyle(label).fontWeight,[x,y+scrollY-40,width,height].map(Math.round)]
+      }))).toEqual(names.map((name,i) => [name,name,"browse-card-"+name,"IMG","block","16px","400","normal","700",
+        [16+(i%2)*187,211+Math.floor(i/2)*108,171,92]]))
+      await page.focus('#sp-browse [data-testid="search"]')
+      for (const name of names) {
+        await page.keyboard.press("Tab")
+        expect(await page.$eval(tile(name),el => document.activeElement === el)).toBe(true)
+      }
+      for (const width of [768,970,1152,1440,320]) {
+        await page.setViewport({width,height:844,hasTouch:true})
+        await page.waitForSelector(grid+(width === 320 ? " a" : " button"))
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect(await page.$$eval(grid+" :is(a,button)",els => els.filter(el => el.checkVisibility()).map(el => [el.tagName,el.getAttribute("aria-label")])))
+          .toEqual(width === 320 ? names.map(name => ["A",name]) : panels.map(([name]) => ["BUTTON",name]))
+      }
+      for (const [name,view,title] of panels) {
+        const control = await page.$(tile(name))
+        expect(await control!.evaluate(el => [el.getAttribute("href"),el.getAttribute("data-view")])).toEqual(["#sp-"+view,view])
+        if (view === "podcasts") await control!.tap()
+        else if (view === "liked") await control!.press("Space")
+        else await control!.press("Enter")
+        expect(await page.$eval("#sp-"+view+":focus > h2",el => el.textContent)).toBe(title)
+        await page.click(browse)
+      }
+      expect(await state()).toEqual(active)
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      for (const name of [...albums,...artists,"Music"]) {
+        const artist = active.results.find(row => row.author === name)
+        const action = artist ? "profile" : "search"
+        const control = await page.$(tile(name))
+        expect(await control!.evaluate(el => {
+          const address = new URL((el as HTMLAnchorElement).href)
+          return [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),
+            el.closest("form")?.method,address.origin,address.pathname,address.searchParams.get("run"),address.searchParams.get("q")]
+        })).toEqual(["A",bindings.get(action),action,action,"post",server.origin,"/sites/spotify/search",run,name === "Music" ? "" : name])
+        await control!.evaluate(el => el.scrollIntoView({block:"center"}))
+        const activate = () => {
+          if (name === "Music" || name === artists.at(-1)) return control!.tap()
+          if (name === albums[0]) return control!.click()
+          return control!.press(artist ? "Space" : "Enter")
+        }
+        const [response,request] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.waitForRequest(req => req.isNavigationRequest()),activate()])
+        expect([response?.status(),request.method()]).toEqual([200,"POST"])
+        const current = await state()
+        expect(current.history).toEqual(active.history)
+        if (artist) {
+          expect(current).toMatchObject({view:"profile",selected:artist.id})
+          expect(await page.$eval("#sp-discover .sp-detail h1",el => el.textContent)).toBe(name)
+        } else {
+          expect(current).toMatchObject({view:"home",selected:"",query:name === "Music" ? "" : name})
+          expect(await page.$eval("#sp-discover > h2",el => el.textContent)).toBe(name === "Music" ? "Made for you" : "Songs")
+        }
+        if (name !== "Music") await page.click(browse)
+      }
+      await page.goto(root)
+      await page.setViewport(desktop)
     }
     if (id === "x") {
       expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
