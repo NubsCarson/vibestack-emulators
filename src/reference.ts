@@ -1,4 +1,4 @@
-import { docsBrand } from "./cloudflare.ts"
+import { docsBrand, docsSections } from "./cloudflare.ts"
 import { illustration, languages, lead, solarContents, solarSections, summaries, viewer } from "./solar.ts"
 import type { Item } from "./catalog.ts"
 import { glyph, icon, iconize, tip } from "./ui.ts"
@@ -188,9 +188,10 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
       <thead><tr><th>Website</th><th>Status</th><th>www</th></tr></thead>
       <tbody>${zones.map(zone => `<tr><td>${button("selectItem",zone.title,zone.id)}</td><td><span class="zone-state">${esc(zone.author)}</span></td><td><code>${esc(zone.body.split(" · ").at(-1) ?? "")}</code></td></tr>`).join("")}</tbody>
     </table></div>` : `<p class="empty">${icon("search")}No matches</p>`}`
-  return `<div class="cf-reference flex min-h-screen flex-col">
-    <a class="skip-dns" href="#main-content">Skip to content</a>
+  return `<a class="skip-dns" href="#main-content">Skip to content</a>
+  <div class="cf-reference flex min-h-screen flex-col">
     <header class="border-border sticky top-0 z-30 border-b">
+      <div aria-hidden="true" class="bg-card/80 pointer-events-none absolute inset-0 backdrop-blur-lg"></div>
       <div class="relative mx-auto flex h-14 items-center justify-between px-4 lg:px-6">
         <div class="flex items-center gap-3">${docsBrand.replace("__RUN__",run)}
           <nav class="border-border ml-4 hidden h-6 items-center gap-1 border-l pl-4 md:flex" aria-label="Sections">
@@ -214,13 +215,14 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
     <div class="mx-auto flex w-full flex-1 flex-col">
     <div class="cf-doc-layout flex flex-1 lg:grid lg:grid-cols-[var(--nb-sidebar-width)_minmax(0,1fr)]">
       <div class="flex min-w-0 flex-1 flex-col lg:col-start-2 lg:row-start-1"><div class="flex min-w-0 flex-1">
-      <main class="min-w-0 flex-1" id="main-content"><div class="mx-auto px-4 pt-6 pb-12 lg:px-6 max-w-(--nb-content-max)">
+      <main class="min-w-0 flex-1" id="main-content" tabindex="-1"><div class="mx-auto px-4 pt-6 pb-12 lg:px-6 max-w-(--nb-content-max)">
         <nav class="min-w-0 text-xs font-medium pb-2" aria-label="Breadcrumb">${home}<span>/</span><a href="#_top">DNS</a></nav>
         <div id="_top">${flash}
           <div class="mt-6 flex flex-wrap items-center gap-3"><h1 class="text-foreground mb-0 leading-tight">${title}</h1>${readOnly ? glyph("eye","Read-only") : ""}</div>
           <nav class="not-prose -ml-2 flex flex-wrap items-center gap-y-1 text-[0.8125rem] mt-3" aria-label="Page actions">
             <a href="#dns-records">${row ? "Manage DNS" : "View websites"}</a><a href="#reference">API</a>
           </nav>
+          ${docsSections(sections)}
           <article class="docs-content max-w-none"><section id="dns-records">${body}</section>
             <section id="reference"><h2>Reference</h2>
               <p>An A record maps a host name to an IPv4 address.</p>

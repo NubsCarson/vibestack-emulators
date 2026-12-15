@@ -432,6 +432,7 @@ try {
   assert.ok(controls.filter(c => c.capture).length >= 741)
   assert.equal(structure.matchingParent,structure.recorded)
   assert.equal(structure.matchingTagPath,structure.recorded)
+  assert.equal(controls.filter(c => c.capture === "cf-public" && c.archived.sameOrdinals).length,107)
   assert.equal(controls.filter(c => c.capture === "ln-public" && c.archived.sameOrdinals).length,33)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
   const html = renderComparisons(source,profiles,paths)

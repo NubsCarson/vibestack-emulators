@@ -509,7 +509,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide" + (selected.id === "solar" ? " page-Solar_System rootpage-Solar_System" : ""),task)
     }
     const body = dnsDocs({...shared,run,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
-    return documentPage(site.title,run,controls + body,site.id,task)
+    return documentPage(site.title,run,body + controls,site.id,task)
   }
   const saved = all.filter(r => has("save",r.id))
   if (site.id === "wikipedia" && !portal) {

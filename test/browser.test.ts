@@ -890,6 +890,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const original = await state()
       const trigger = 'cfdocs-search#search > button.search-button[type=button][aria-label=Search]'
       const reference = "body > div.cf-reference > header > div"
+      expect(await page.$(".cf-reference > header:first-child > div.absolute + div.relative")).toBeTruthy()
+      expect(await page.$("div#_top > article:nth-child(5)")).toBeTruthy()
+      await page.focus("body > a.skip-dns")
+      await page.keyboard.press("Enter")
+      await page.waitForSelector("#main-content:target")
+      expect(await page.evaluate(()=>document.activeElement?.id)).toBe("main-content")
+      const initialWidth = page.viewport()!
+      try {
+        await page.setViewport({width:390,height:844})
+        const select = '.cf-reference select[aria-label="Jump to section"]'
+        await page.select(select,"reference")
+        await page.waitForSelector("#reference:target")
+        expect(await page.evaluate(()=>document.activeElement?.id)).toBe("reference")
+        expect(await page.$eval('.cf-toc a[aria-current="true"]',el=>el.getAttribute("href"))).toBe("#reference")
+        await page.goBack()
+        await page.waitForSelector("#main-content:target")
+        await page.waitForFunction(()=>document.querySelector<HTMLSelectElement>(".cf-reference select")?.value==="_top")
+        await page.goto(root)
+      } finally { await page.setViewport(initialWidth) }
       expect(await page.$(reference + " > div > " + trigger)).toBeTruthy()
       expect(await page.$eval(reference + ' > div > a[aria-label="Cloudflare Docs"] > img',img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
       expect(await page.$(reference + ' > div > nav[aria-label="Sections"]')).toBeTruthy()

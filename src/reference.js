@@ -1,6 +1,21 @@
 // spec/index.md, "Story: Find and select"
 const dnsMenu = document.querySelector(".cf-reference #desktop-sidebar nav")
 if (dnsMenu) {
+  const jump = document.querySelector(".cf-reference [data-nb-mobile-toc-select]")
+  const sections = [...dnsMenu.querySelectorAll('a[href^="#"]'),...document.querySelectorAll(".cf-toc nav a")]
+  const current = () => {
+    const target = sections.find(link => link.hash === location.hash)?.hash ?? "#_top"
+    jump.value = target.slice(1)
+    for (const link of sections) link.setAttribute("aria-current",String(target===link.hash))
+  }
+  jump.addEventListener("change",()=>{
+    location.hash = jump.value
+    const part = document.getElementById(jump.value)
+    part.tabIndex = -1
+    part.focus()
+  })
+  window.addEventListener("hashchange",current)
+  current()
   const filter = dnsMenu.querySelector("input")
   const links = [...dnsMenu.querySelectorAll("li")]
   filter.addEventListener("input", () => {
