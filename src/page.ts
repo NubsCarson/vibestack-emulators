@@ -98,17 +98,21 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const control = localControl(action,label)
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
     const youtube = style === "search" && site.id === "youtube"
-    const classes = [youtube ? "" : style,formAttrs?.class].filter(Boolean).join(" ")
+    const grocerySearch = style === "search" && site.id === "instacart" && landing
+    const classes = [youtube || grocerySearch ? "" : style,formAttrs?.class].filter(Boolean).join(" ")
     const identity = youtube ? 'id="yt-search"' : formAttrs?.id ? `id="${esc(formAttrs.id)}"` : formAttrs?.["aria-label"] ? `aria-label="${esc(formAttrs["aria-label"])}"` : ""
     const submit = style === "search" && ["instacart","taskrabbit"].includes(site.id)
       ? searchIcon(control,site.id + "-find") : control
+    const state = hidden("version",w.version) + hidden("operation",action)
+    if (grocerySearch) return `<form method="post" action="${url}" class="${classes}" ${identity} role="search">${submit}
+      <p id="search-term-accessibility-navigation" role="presentation">Use the up and down arrow keys to review suggestions, then press Enter to choose one.</p>
+      <p role="presentation">${state}</p>${fields}</form>`
     const content = youtube ? fields : style === "search" && ["gmail","gcal"].includes(site.id)
       ? productivitySearch(site.id === "gmail", fields, control) : style !== "search" ? fields + control : site.id === "spotify"
       ? '<div class="e-101111-form-input-icon__icon e-101111-form-input-icon__icon--leading">' + control + "</div>" + fields : site.id === "google"
       ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
         ? submit + fields : site.id === "taskrabbit"
           ? fields.replace("</div></div></div>",() => "</div>" + submit + "</div></div>") : fields + submit
-    const state = hidden("version",w.version) + hidden("operation",action)
     if (style === "search" && searchOwner) {
       const region = site.id === "uber" ? 'class="css-ldbowJ search"' : 'id="tr-hero-b-search-slot" class="tr-hero-b__search search"'
       const owner = `<form id="${searchOwner}" method="post" action="${url}" hidden>${state}</form>`
@@ -146,6 +150,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     ...(suggestions ? {"aria-controls":suggestions,"aria-expanded":"false"} : {}),
     ...(surface?.tag === "textarea" ? {} : {type:["gmail","gcal"].includes(site.id) ? "search" : "text"}),
     ...(surface ? surface.attrs : {placeholder:site.prompt}),
+    ...(site.id === "instacart" && landing ? {"aria-describedby":"search-term-accessibility-navigation"} : {}),
     ...(searchOwner ? {form:searchOwner} : {}),
     name:site.search.field,"aria-label":site.search.label
   }
@@ -526,11 +531,11 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`
   const workspace = `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`
   if (site.id === "instacart" && landing)
-    return documentPage(site.title,run,controls + groceryDirectory(search,flash,mast + workspace),site.id,task)
+    return documentPage(site.title,run,siteFirst(groceryDirectory(search,flash,mast + workspace)),site.id,task)
   if (site.id === "uber" && landing)
-    return documentPage(site.title,run,controls + flash + rides(nav,search,localControl,site.items,workspace),site.id,task)
+    return documentPage(site.title,run,siteFirst(flash + rides(nav,search,localControl,site.items,workspace)),site.id,task)
   if (site.id === "taskrabbit" && landing)
-    return documentPage(site.title,run,controls + flash + taskMarket(nav,search,shortcuts(),workspace),site.id,task)
+    return documentPage(site.title,run,siteFirst(flash + taskMarket(nav,search,shortcuts(),workspace)),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {
     const classes = site.id === "craigslist" ? "craigslist en desktop" : site.id
     const layout = `${flash}${mast}<main>${workspace}</main>`

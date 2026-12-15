@@ -692,6 +692,14 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('::-p-aria([role="link"][name="explore ride options"])')
       expect(await page.$eval("dialog[open]",el=>el.textContent)).toContain("UberXL")
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
+      await page.click('main#main > div a[data-testid="banner-strip.container"]')
+      expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Explore ride options")
+      await page.keyboard.press("Escape")
+      await page.click('[data-testid=product-suggestions-carousel] ::-p-aria([role="link"][name="Hotels"])')
+      expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Hotels")
+      await page.keyboard.press("Escape")
+      expect(await page.$("dialog[open]")).toBeNull()
+      expect((await state()).query).toBe("")
       await page.click('::-p-aria([role="link"][name="reserve a ride"])')
       expect(await page.$eval(date,el=>el.getAttribute("aria-expanded"))).toBe("true")
       await page.keyboard.press("ArrowDown")
@@ -769,7 +777,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (id === "instacart") {
       await page.setViewport({width:1440,height:900})
       // spec/index.md, "Story: Find and select"
-      expect(await page.$("body.store-brand-instacart > #react-root > header.e-nwkped + main.e-i67yg1")).toBeTruthy()
+      expect(await page.$("body.store-brand-instacart > #react-root > header.e-nwkped + main.e-i67yg1 + footer")).toBeTruthy()
+      expect(await page.$eval("#react-root > header form.e-1jachf5[role=search]",form => [
+        form.firstElementChild?.matches("button.e-1u55v2j[type=submit][aria-label=Search]"),
+        form.querySelector("#search-bar-input")?.getAttribute("aria-describedby"),new FormData(form as HTMLFormElement).get("operation")
+      ])).toEqual([true,"search-term-accessibility-navigation","search"])
+      const department = await page.$('#react-root > footer ::-p-aria([role="link"][name="Pantry"])')
+      expect(await department?.evaluate(el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual(["A",bindings.get("search"),"search","search"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),department!.press("Enter")])
+      expect((await state()).query).toBe("Pantry")
+      await home()
       expect(await page.$eval("#homepage-hero-image > img",img=>[(img as HTMLImageElement).naturalWidth,(img as HTMLImageElement).naturalHeight])).toEqual([640,182])
       const drawer = 'button[data-testid=hamburger-button][aria-label="Open main menu"]'
       await page.click(drawer)
@@ -1263,7 +1281,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.waitForSelector("#tr-services:target")
       const directory = familyRow
       const taskPage = "body > div#__next > div.mui-14r34si"
-      expect(await page.$(taskPage+" > header.mui-1qazpq6")).toBeTruthy()
+      expect(await page.$(taskPage+" > header.mui-1qazpq6 + div.mui-10mfc8x > #task-menu")).toBeTruthy()
+      expect(await page.$eval(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b + div.mui-1tgksyl + #tr-services",el=>el.previousElementSibling!.textContent!.replace(/\s+/g," ").trim()))
+        .toBe("Book trusted help for 55 home services")
       const taskForm = taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b > div#tr-hero-b-search-slot > div.mui-12r0gna > div.MuiFormControl-root"
       expect(await page.$(taskForm + ' > div.TRSearchBar-Root > input#home-search-bar[name=search][form=tr-search]')).toBeTruthy()
       expect(await page.$(taskForm + ' > button.TRButton-Root[form=tr-search] > div > svg')).toBeTruthy()
