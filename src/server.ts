@@ -84,7 +84,7 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
     res.setHeader("X-Content-Type-Options", "nosniff")
     res.setHeader("Referrer-Policy", "same-origin")
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
-    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     try {
       // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
       const host = (req.headers.host ?? "").toLowerCase()

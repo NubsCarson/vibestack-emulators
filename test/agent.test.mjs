@@ -137,6 +137,42 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       expect(page.url()).toBe(server.origin+"/?run=my-team");
       expect(await page.$eval("a.tile.craigslist",link => link.href)).toBe(server.origin+"/sites/craigslist/?run=my-team");
       expect(await page.$eval("#task-craigslist textarea",field => field.value)).toContain(listing.instruction);
+      const registry = await page.goto(server.origin + "/registry?run=registry");
+      expect(registry.headers()["content-security-policy"].split("; ")).toEqual(expect.arrayContaining([
+        "default-src 'none'", "connect-src 'self'", "form-action 'self'", "frame-ancestors 'none'",
+      ]));
+      const examples = await page.evaluate(async () => {
+        const run = location.search;
+        const { sites } = await (await fetch("/api/catalog" + run)).json();
+        const { routes } = await (await fetch("/api/providers" + run)).json();
+        const rows = document.querySelectorAll("#routes tbody tr");
+        return Promise.all(routes.map(async ({id,example,scope}, index) => {
+          const site = sites.find(site => site.id === id);
+          const link = rows[index].querySelector("td:last-child a");
+          const expected = new URL(example,location.origin);
+          expected.searchParams.set("run",new URLSearchParams(run).get("run"));
+          if (!site || link.origin !== location.origin || link.textContent !== scope || link.pathname !== expected.pathname ||
+              new URL(link.href).searchParams.toString() !== expected.searchParams.toString())
+            throw new Error("Invalid provider link for " + id);
+          const send = async data => {
+            const response = await fetch(site.apiPath + "/actions" + run,{
+              method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data),
+            });
+            return (await response.json()).phase;
+          };
+          const guest = await fetch(link.href);
+          const challenge = await send({action:"signIn"});
+          const active = await send({action:"verify",approved:true});
+          const result = await fetch(link.href);
+          const content = await result.json();
+          return {id, before:guest.status, challenge, active, after:result.status, fields:Object.keys(content).length};
+        }));
+      });
+      expect(examples.map(row => row.id).sort()).toEqual(tasks.map(row => row.id).sort());
+      for (const row of examples) {
+        expect(row).toMatchObject({before:403,challenge:"challenge",active:"active",after:200});
+        expect(row.fields).toBeGreaterThan(0);
+      }
       expect(failures).toEqual([]);
     } finally {
       await closeBrowser(browser);
