@@ -171,9 +171,60 @@ async function agentLinks({ baseUrl, run, sites, readOnlySites }) {
   return { ok: true, data, lines: [...lines, ...readOnly.map((item) => "[read-only] " + item.prompt)] };
 }
 
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Review and confirm"
+export async function practiceAgentCommand({ baseUrl, run, sites, driver, readOnlySites = [] }) {
+  const mode = process.env.VIBESTACK_TWINS_PRACTICE;
+  if (mode !== "read-only" && mode !== "approve-local") {
+    throw new Error("Set VIBESTACK_TWINS_PRACTICE to read-only or approve-local for one command.");
+  }
+  const catalog = await discoverWebsiteTwins({ baseUrl, run, sites });
+  const { sites: fixtures } = await import("../src/catalog.ts");
+  const { taskFor } = await import("../src/tasks.ts");
+  const { initial } = await import("../gen/index.ts");
+  const { approvals } = await import("./practice-actions.mjs");
+  const { practiceWebsiteTasks } = await import("./practice.mjs");
+  assert.ok(Array.isArray(readOnlySites), "Expected read-only site IDs");
+  const restricted = new Set(readOnlySites);
+  const pending = new Map();
+  for (const site of catalog.sites) {
+    const fixture = fixtures.find(row => row.id === site.id);
+    assert.ok(fixture && ["signIn","verify","search"].every(action => site.actions.includes(action)), "Unsupported practice site");
+    if (mode === "read-only" || site.readOnly || !fixture.actions.every(action => site.actions.includes(action))) restricted.add(site.id);
+    if (!restricted.has(site.id) && Object.hasOwn(approvals, site.id)) pending.set(site.id, fixture);
+  }
+  let session;
+  function approve({ id, operation, instruction, run }) {
+    const fixture = pending.get(id);
+    if (!fixture || operation !== approvals[id] || !/^practice-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(run) ||
+        run === catalog.run || (session && session !== run)) return false;
+    const task = taskFor(fixture, run, initial);
+    if (!task.requiresConfirmation || instruction !== task.instruction) return false;
+    session = run;
+    return pending.delete(id);
+  }
+  const practice = await practiceWebsiteTasks({
+    sites: catalog.sites.map(site => site.id), readOnlySites: [...restricted], driver,
+    approve: mode === "approve-local" ? approve : undefined,
+  });
+  assert.equal(pending.size, 0);
+  if (session) assert.equal(session, practice.run);
+  const lines = practice.results.map(({ id, approved, readOnly }) =>
+    id + " · " + (readOnly ? "read-only search" : approved ? "approved local " + approved : "task completed"));
+  return {
+    ok: true, data: { practice: { mode, ...practice } },
+    lines: ["Practice ran on a fresh local simulator and reset its data. The attached run was unchanged.", ...lines],
+  };
+}
+
 export const runPolicyVersion = 1;
 
 export async function websiteAgentCommand({ baseUrl, run, sites, driver, readOnlySites = [] }) {
+  if (process.env.VIBESTACK_TWINS_PRACTICE !== undefined) {
+    if (typeof driver !== "function") throw new Error("Practice requires the app's browser driver. Enable --browse.");
+    return practiceAgentCommand({ baseUrl, run, sites, driver, readOnlySites });
+  }
   const result = await agentLinks({ baseUrl, run, sites, readOnlySites });
   if (!driver) return result;
   const client = await driver();

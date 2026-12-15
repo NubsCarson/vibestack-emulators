@@ -1,5 +1,6 @@
 // spec/index.md, "Story: Enter a simulation"; spec/index.md, "Story: Find and select"
 import { spawn } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +9,7 @@ import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { closeBrowser } from "../qa/close-browser.ts";
-import { rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
+import { practiceAgentCommand, rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
 import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
 
@@ -81,6 +82,10 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       page.on("request",r => { if (!r.url().startsWith(server.origin + "/") && !r.url().startsWith("data:")) failures.push(r.url()); });
       await page.setViewport({width:390,height:844});
       await page.goto(server.origin + "/?run=training");
+      const guide = await (await fetch(server.origin + "/guide")).text();
+      expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=read-only");
+      expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=approve-local");
+      expect(guide).toContain("Restricted sites stay read-only.");
       const catalog = await websiteAgentCommand({ baseUrl:server.origin, run:"training" });
       const tasks = [...catalog.data.tasks, ...catalog.data.readOnly];
       expect(tasks).toHaveLength(17);
@@ -246,4 +251,57 @@ test("practice gates local writes and isolates each run from read-only and exist
     { id: "gmail", completed: true, readOnly: false, approved: "reply", applied: ["signIn", "verify", "search", "readMessage", "reply"] },
     { id: "craigslist", completed: true, readOnly: true, approved: null, applied: ["signIn", "verify", "search"] },
   ]);
+}, 180_000);
+
+// spec/index.md, "Story: Exchange messages"; spec/index.md, "Story: Participate on a site"
+test("app practice only reads the attached catalog and confines approvals to fresh local tasks", async () => {
+  const server = await startTwins({ port: 0 });
+  const options = { baseUrl: server.origin, run: "pending", sites: ["gmail", "x", "craigslist"] };
+  const previous = process.env.VIBESTACK_TWINS_PRACTICE;
+  const requests = [];
+  const replies = channel("http.server.response.finish");
+  function observe({ request }) {
+    if (request.headers.host === new URL(server.origin).host) requests.push([request.method, request.url]);
+  }
+  try {
+    delete process.env.VIBESTACK_TWINS_PRACTICE;
+    await expect(practiceAgentCommand(options)).rejects.toThrow(/read-only or approve-local/);
+    const initial = await websiteAgentCommand({ ...options, readOnlySites: ["x"] });
+    const [gmail] = initial.data.sites;
+    const enter = await fetch(gmail.actionsUrl, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "signIn" }),
+    });
+    expect(enter.status).toBe(200);
+    const pending = await (await fetch(gmail.stateUrl)).json();
+    expect(pending.phase).toBe("challenge");
+    replies.subscribe(observe);
+    process.env.VIBESTACK_TWINS_PRACTICE = "true";
+    await expect(practiceAgentCommand(options)).rejects.toThrow(/read-only or approve-local/);
+    process.env.VIBESTACK_TWINS_PRACTICE = "approve-local";
+    await expect(websiteAgentCommand(options)).rejects.toThrow(/--browse/);
+    await expect(practiceAgentCommand({ ...options, baseUrl: "https://example.invalid" })).rejects.toThrow(/loopback/);
+    await expect(practiceAgentCommand({ ...options, sites: ["../gmail"] })).rejects.toThrow(/Invalid website ID/);
+    const approved = await practiceAgentCommand({ ...options, readOnlySites: ["craigslist"] });
+    expect(approved.lines[0]).toContain("The attached run was unchanged.");
+    expect(approved.data.practice.results).toMatchObject([
+      { id: "gmail", completed: true, approved: "reply", readOnly: false },
+      { id: "x", completed: true, approved: null, readOnly: true, applied: ["signIn", "verify", "search"] },
+      { id: "craigslist", completed: true, approved: null, readOnly: true, applied: ["signIn", "verify", "search"] },
+    ]);
+    process.env.VIBESTACK_TWINS_PRACTICE = "read-only";
+    const research = await practiceAgentCommand({ ...options, sites: ["gmail"] });
+    expect(research.data.practice.results).toMatchObject([
+      { id: "gmail", completed: true, approved: null, readOnly: true, applied: ["signIn", "verify", "search"] },
+    ]);
+    expect(new Set([options.run, research.data.practice.run, approved.data.practice.run]).size).toBe(3);
+    expect(requests).toEqual([["GET", "/api/catalog"], ["GET", "/api/catalog"]]);
+    expect(await (await fetch(gmail.stateUrl)).json()).toEqual(pending);
+    delete process.env.VIBESTACK_TWINS_PRACTICE;
+    expect(await websiteAgentCommand(options)).toEqual(initial);
+  } finally {
+    replies.unsubscribe(observe);
+    if (previous === undefined) delete process.env.VIBESTACK_TWINS_PRACTICE;
+    else process.env.VIBESTACK_TWINS_PRACTICE = previous;
+    await server.close();
+  }
 }, 180_000);
