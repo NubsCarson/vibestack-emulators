@@ -7,6 +7,7 @@
     "studio": "spec studio",
     "postinstall": "vibestack link && spec gen",
     "start": "node src/cli.ts",
+    "start:device": "node qa/device.mjs",
     "test": "vitest run",
     "lint": "tsc --noEmit && eslint src test qa emulators/*.mjs emulators/*.ts emulators/gtm emulators/platform emulators/data --max-warnings 0",
     "reference": "node qa/reference.mjs",

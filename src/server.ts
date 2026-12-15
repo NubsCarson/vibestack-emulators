@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { createServer as secureServer } from "node:https"
 import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog, scopedSite, type Site } from "./catalog.ts"
@@ -76,10 +77,11 @@ function send(res: ServerResponse, status: number, data: unknown, type = "applic
 }
 
 // spec/index.md, "Story: Enter a simulation"
-export async function startTwins({ port = 4319 }: { port?: number } = {}) {
+export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {cert:Buffer, key:Buffer} } = {}) {
   const runs = new Workspaces()
   const restrictions = new Map<string, Set<string>>()
-  const server = createServer(async (req, res) => {
+  const protocol = tls ? "https:" : "http:"
+  const serve = async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Cache-Control", "no-store")
     res.setHeader("X-Content-Type-Options", "nosniff")
     res.setHeader("Referrer-Policy", "same-origin")
@@ -89,10 +91,10 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
       const host = (req.headers.host ?? "").toLowerCase()
       const [, name = "", port = ""] = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host) ?? []
-      const mapped = sites.find(site => site.hosts.includes(name))
+      const mapped = tls ? undefined : sites.find(site => site.hosts.includes(name))
       if (!servesHost(name, port, String(req.socket.localPort), !!mapped, loopback.has(req.socket.remoteAddress ?? "")))
         throw new Refusal("Loopback host required.", 403)
-      const base = "http://" + host
+      const base = protocol + "//" + host
       const url = new URL(req.url ?? "/", base)
       if (url.origin !== base || (req.headers.origin && req.headers.origin !== base) ||
           (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
@@ -222,13 +224,14 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       if (error instanceof Refusal) return send(res, error.status, { error: error.message })
       send(res, 500, { error: "Internal error." })
     }
-  })
+  }
+  const server = tls ? secureServer(tls, serve) : createServer(serve)
   server.listen(port, "127.0.0.1")
   await once(server, "listening")
   const bound = server.address()
   if (!bound || typeof bound === "string") throw new Error("Expected a loopback port.")
   return {
-    origin: "http://127.0.0.1:" + bound.port,
+    origin: protocol + "//127.0.0.1:" + bound.port,
     close: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve())
       server.closeAllConnections()

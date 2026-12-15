@@ -147,6 +147,8 @@ const steps = (rows: [IconName,string][]) => `<ol class="flow">${rows.map(([name
 // spec/index.md, "Story: Enter a simulation"
 // spec/index.md, "Story: Find and select"
 export function guide(run: string, origin: string, sites: Site[], current: (id: string) => Workspace) {
+  const device = origin.startsWith("https:")
+  const shellOrigin = device ? "http://127.0.0.1:4319" : origin
   const most = Math.max(...sites.map(site => site.actions.length))
   const matrix = sites.map(site => {
     const task = taskFor(site,run,current(site.id).state)
@@ -169,9 +171,10 @@ export function guide(run: string, origin: string, sites: Site[], current: (id: 
       ${glyph("shield","Synthetic data only")}</p>
     <div class="grid">
       ${card("code","Checkout","Node 26 and pnpm",code("pnpm install --frozen-lockfile\npnpm start"))}
+      ${card("phone","Android test browser","Start the HTTPS server with OpenSSL 3 or later. Check the temporary caFile against caFileSha256 for PEM or caSha256 for DER. Trust it only in a disposable debug build. In another terminal, forward the port to your test device and open the reported loopback URL. After the test, remove the mapping and stop the server.",code("pnpm start:device")+code("adb reverse --no-rebind tcp:4320 tcp:4320")+code("adb reverse --remove tcp:4320"))}
       ${card("braces","Vibestack 0.5.0","Run these commands in this checkout to manage the website server. From another project, use the discovery command while the server is running.",code("pnpm exec vibestack emulate start websites\npnpm exec vibestack emulate twins --run " + run + " --json\npnpm exec vibestack emulate stop websites"))}
       ${card("archive","Archive","vibestack-websites.tar.gz omits the ten go-to-market providers · Both need only Node",code("shasum -a 256 -c vibestack-emulators.tar.gz.sha256\nmkdir websites && tar -xzf vibestack-emulators.tar.gz -C websites\ncd websites && node qa/portable.mjs && node src/cli.ts"))}
-      ${card("play","Browser journeys","Use Chrome with the checkout or either archive. Open dist/browser.html to filter the recorded steps by site, control, story or response. The JSON includes the controls, bindings and observed states.",code("pnpm install\npnpm test:browser"))}
+      ${card("play","Browser journeys","Use Chrome and OpenSSL 3 or later with the checkout or either archive. Open dist/browser.html to filter the recorded steps by site, control, story or response. The JSON includes the controls, bindings and observed states.",code("pnpm install\npnpm test:browser"))}
       ${card("target","Compare public controls","Use Chrome to check the saved public selectors, then inspect their local tags, attributes, dimensions and parent elements in dist/fidelity.html. Coverage is specific to each page and control.",code("pnpm evidence\npnpm fidelity"))}
       ${card("check","Smoke test","Needs Chrome and Puppeteer",code("node qa/consumer.mjs gmail --run " + run + " --tasks --json\npnpm twins --browse --run " + run + " --json"))}
     </div></section>
@@ -180,8 +183,9 @@ export function guide(run: string, origin: string, sites: Site[], current: (id: 
       ["check","Completed tasks",sites.filter(site => taskFor(site,run,current(site.id).state).completed).length]])}
     ${matrix.join("")}</section>
     <section id="apps" class="panel">${heading("target","Connect a browser agent",[["/api/tasks?run=" + run,"Task list","list"]])}
+    ${device ? "<p>This HTTPS session is for your test browser. Start <code>pnpm start</code> on the host for the CLI examples below. The HTTP server has separate runs.</p>" : ""}
     <div class="grid">
-      ${card("settings","Environment","The app may run code from this directory · Use a trusted checkout on the browser’s host",code("export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators\nexport VIBESTACK_TWINS_URL=" + origin),"lock")}
+      ${card("settings","Environment","The app may run code from this directory · Use a trusted checkout on the browser’s host",code("export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators\nexport VIBESTACK_TWINS_URL=" + shellOrigin),"lock")}
       ${integrations.map(([name,iconName,command,note]) => card(iconName,name,note,code(command))).join("")}
     </div></section>
     <section id="http" class="panel">${heading("braces","Use the same data over HTTP")}
@@ -194,7 +198,7 @@ export function guide(run: string, origin: string, sites: Site[], current: (id: 
       <tr><th scope="row">${glyph("lock","Concurrent edits")}</th><td><code>"version"</code> ${icon("arrow")} <code>409</code>${glyph("info","Send the latest state’s version · On 409 reload the state before retrying · A cart change clears the review")}</td></tr>
       <tr><th scope="row">${glyph("eye","Read-only")}</th><td><code>POST /api/policy?run=research {"readOnlySites":["craigslist"]}</code>${glyph("info","Restrictions last for the life of the server and survive resets")}</td></tr>
     </tbody></table>
-    ${code(`base=${origin}/api/gmail
+    ${code(`base=${shellOrigin}/api/gmail
 run=mail-example-$$
 for data in '{"action":"signIn"}' '{"action":"verify","approved":true}' '{"action":"search","q":"observatory"}' '{"action":"readMessage","item":"m1"}' '{"action":"reply","text":"Friday works for me."}'
 do

@@ -2,16 +2,65 @@
 import { spawn } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash, X509Certificate } from "node:crypto";
+import { request } from "node:https";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { closeBrowser } from "../qa/close-browser.ts";
+import { startDeviceTwins } from "../qa/device.mjs";
 import { practiceAgentCommand, rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
 import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+test("HTTPS device sessions use one transient loopback issuer and reject provider hosts",async () => {
+  await expect(startDeviceTwins(443)).rejects.toThrow("port");
+  const service = await startDeviceTwins(0);
+  const {caFile,caSha256,origin} = service;
+  const ca = readFileSync(caFile);
+  const local = (path, options = {}) => new Promise((resolve,reject) => {
+    const req = request(origin+path,{ca,...options},response => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data",chunk => { body += chunk; });
+      response.on("end",() => resolve({status:response.statusCode,body}));
+    });
+    req.on("error",reject);
+    req.end(options.data);
+  });
+  try {
+    expect(new URL(origin).hostname).toBe("127.0.0.1");
+    expect(new URL(origin).protocol).toBe("https:");
+    expect(readdirSync(dirname(caFile))).toEqual(["ca.pem"]);
+    expect(createHash("sha256").update(ca).digest("hex")).toBe(service.caFileSha256);
+    expect(createHash("sha256").update(new X509Certificate(ca).raw).digest("hex")).toBe(caSha256);
+    await expect(local("/health",{ca:undefined})).rejects.toThrow();
+    const guide = (await local("/guide")).body;
+    expect(guide).toContain("This HTTPS session is for your test browser.");
+    expect(guide).toContain("export VIBESTACK_TWINS_URL=http://127.0.0.1:4319");
+    expect(guide).toContain("caFileSha256");
+    const response = await local("/api/catalog");
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body).sites).toHaveLength(17);
+    const host = "www.google.com:" + new URL(origin).port;
+    expect((await local("/",{headers:{host},servername:"localhost"})).status).toBe(403);
+    expect((await local("/",{servername:"localhost",headers:{host:"localhost:" + new URL(origin).port}})).status).toBe(200);
+    const perform = (data,from=origin) => local("/api/gmail/actions?run=handheld",{
+      method:"POST",headers:{"content-type":"application/json",origin:from},data:JSON.stringify(data),
+    });
+    expect((await perform({action:"signIn"},origin.replace("https:","http:"))).status).toBe(403);
+    expect(JSON.parse((await perform({action:"signIn"})).body).phase).toBe("challenge");
+    expect(JSON.parse((await perform({action:"verify",approved:true})).body).phase).toBe("active");
+    expect((await local("/sites/gmail/?run=handheld")).body).toContain("Compose");
+    expect(JSON.parse((await local("/api/gmail/state?run=elsewhere")).body).phase).toBe("guest");
+  } finally { await service.close(); }
+  expect(existsSync(caFile)).toBe(false);
+  await expect(local("/health")).rejects.toThrow();
+},60_000);
 
 test("a live diagnostics writer does not hold the runner open after browser exit", async () => {
   const child = spawn(process.execPath, ["-e", [
@@ -88,6 +137,8 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       expect(guide).toContain("Restricted sites stay read-only.");
       expect(guide).toContain("pnpm reference:pages --mobile");
       expect(guide).toContain("results[].links.item");
+      expect(guide).toContain("export VIBESTACK_TWINS_URL=" + server.origin);
+      expect(guide).not.toContain("This HTTPS session is for your test browser.");
       const catalog = await websiteAgentCommand({ baseUrl:server.origin, run:"training" });
       const tasks = [...catalog.data.tasks, ...catalog.data.readOnly];
       expect(tasks).toHaveLength(17);
