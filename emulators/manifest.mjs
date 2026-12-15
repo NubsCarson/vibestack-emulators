@@ -98,7 +98,7 @@ const platformFiles = files("platform")
 const providerFiles = ["emulators/providers.ts","emulators/environment.ts"]
 const dataFiles = [...providerFiles,...files("data")]
 const entries = [{
-  service:"websites", kind:"http", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
+  service:"websites", kind:"website", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
   files:["emulators/environment.ts","spec/index.md","src/cli.ts","src/catalog.ts","src/surfaces.json","src/server.ts","src/bridge.ts","src/illustrations.ts","src/marks.ts","src/ui.ts",...files("marks"),
     ...["LICENSE.web-arena-x","NOTICE"].map(f => "emulators/productivity/" + f),

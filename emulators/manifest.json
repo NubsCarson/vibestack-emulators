@@ -3,7 +3,7 @@
   "entries": [
     {
       "service": "websites",
-      "kind": "http",
+      "kind": "website",
       "baseUrlEnv": "VIBESTACK_TWINS_URL",
       "startCommand": "node src/cli.ts",
       "port": 4319,
@@ -213,7 +213,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "db65bf1963c704ad35bec07ceb183e4a934ee6b4de0fde23db627636f61e7d0d"
+      "contractHash": "0272e1e62481a12fe8633193030571be2cf2b78897d8f971fe0b91bfc69bd857"
     },
     {
       "service": "google",

@@ -3,16 +3,20 @@
 // spec/index.md, "Story: Exchange messages"
 // spec/index.md, "Story: Participate on a site"
 import assert from "node:assert/strict"
-import { readFileSync, mkdirSync, writeFileSync } from "node:fs"
+import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import puppeteer from "puppeteer-core"
 import { startTwins } from "../src/server.ts"
+import { annotate, renderComparisons, structuralCounts, verifyComparisonPage } from "./fidelity-report.mjs"
 
 const read = name => JSON.parse(readFileSync(new URL("../research/" + name + ".json",import.meta.url),"utf8"))
 const observations = read("observations")
 const profiles = read("profiles")
 const sources = read("public-surfaces").sites
 const root = resolve(import.meta.dirname,"../dist")
+const paths = read("control-paths")
+const instant = new Date().toISOString()
+rmSync(resolve(root,"fidelity.html"),{force:true})
 const original = new Map(observations.map(row => [row.id,row]))
 const report = []
 const issues = []
@@ -45,6 +49,11 @@ async function measure(page,selector,levels,keyboardOnly = false) {
     const ancestors = []
     let next = el.parentElement
     for (let n=0;n<levels && next;n++,next=next.parentElement) ancestors.push(element(next))
+    const path = []
+    for (let node=el;node;node=node.parentElement) {
+      const ordinal = node.parentElement ? Array.prototype.indexOf.call(node.parentElement.children,node) : 0
+      path.push({tag:node.localName,ordinal,...node.id && {id:node.id},...node.hasAttribute("role") && {role:node.getAttribute("role")}})
+    }
     const box = el.getBoundingClientRect()
     const css = getComputedStyle(el)
     const targets = nodes.filter(node => node.matches('button,input,select,textarea,a[href],[role=button],[role=link],[role=tab],[role=menuitem]'))
@@ -71,7 +80,7 @@ async function measure(page,selector,levels,keyboardOnly = false) {
       if (!node.contains(target)) failed.push({index,reason:"covered",hit:target?.localName,id:target?.id})
     }
     for (const [parent,[left,top]] of positions) parent.scrollTo({behavior:"instant",left,top})
-    return {count:nodes.length,...element(el),ancestors,interaction:{method:keyboardOnly ? "keyboard" : "pointer",tested:targets.length,failed},controlText:el.localName === "button" ? el.innerText.trim() : undefined,
+    return {count:nodes.length,...element(el),ancestors,path,interaction:{method:keyboardOnly ? "keyboard" : "pointer",tested:targets.length,failed},controlText:el.localName === "button" ? el.innerText.trim() : undefined,
       label:el.getAttribute("aria-label") || el.innerText?.trim() || el.getAttribute("placeholder"),
       size:[box.width,box.height],fontSize:css.fontSize,lineHeight:css.lineHeight}
   },{selector,levels,keyboardOnly})
@@ -100,9 +109,10 @@ function compare(row,slot,actual,reference) {
     }
   }
   const extras = Object.keys(actual.attrs ?? {}).filter(key => !Object.hasOwn(reference.attrs ?? {},key))
-  const evidence = reference.capture
-    ? {capture:reference.capture,node:reference.node,stage:reference.stage,selector:reference.selector} : {}
-  row.controls.push({slot,source:reference.source,...evidence,failures,differences,extraAttributes:extras,actual})
+  const {capture,node,stage,selector,tag,attrs,label,size,fontSize,lineHeight} = reference
+  const expected = {tag,attrs,label,size,fontSize,lineHeight}
+  const archived = capture && actual.count ? annotate(paths[capture],node,actual) : undefined
+  row.controls.push({slot,source:reference.source,capture,node,stage,selector,expected,archived,failures,differences,extraAttributes:extras,actual})
   if (failures.length) issues.push({site:row.id,slot,failures})
 }
 
@@ -262,7 +272,7 @@ async function inspect(page,site,origin) {
     }
     const selector = 'form[role="search"] ' + measured.tag + ':not([type="hidden"]):not([type="submit"])'
     const actual = await measure(page,selector,measured.ancestors.length)
-    compare(row,"search field",actual,measured)
+    compare(row,"search field",actual,{...measured,selector,stage:"search"})
     await checks("search")
   }
   if (profiles.controls[id]?.some(c => c.stage === "results")) {
@@ -333,7 +343,10 @@ try {
     keyboardTargets:controls.reduce((n,c) => n + (c.actual.interaction?.method === "keyboard" ? c.actual.interaction.tested : 0),0),
     documentedAdaptations:controls.filter(c => c.adaptation).length,unexpectedMismatches:issues.length,geometryOrTypeDifferences:controls.filter(c => c.differences.length).length}
   mkdirSync(root,{recursive:true})
-  writeFileSync(resolve(root,"fidelity.json"),JSON.stringify({version:1,browser:await browser.version(),counts,captures:profiles.captures,report,errors},null,2)+"\n")
+  const structure = structuralCounts(controls)
+  const results = {version:1,instant,browser:await browser.version(),counts,structure,captures:profiles.captures,report,errors}
+  const source = Buffer.from(JSON.stringify(results,null,2)+"\n")
+  writeFileSync(resolve(root,"fidelity.json"),source)
   process.stdout.write(JSON.stringify(counts)+"\n")
   assert.deepEqual(errors,[])
   assert.deepEqual(issues,[])
@@ -341,12 +354,12 @@ try {
   assert.equal(controls.filter(c => c.capture === "cf-public").length,107)
   assert.equal(counts.documentationChecks,12)
   assert.equal(controls.filter(c => c.capture === "wiki-solar").length,99)
-  assert.equal(controls.filter(c => c.capture === "fb-public").length,8)
-  assert.equal(controls.filter(c => c.capture === "ig-public").length,19)
+  assert.equal(controls.filter(c => c.capture === "fb-public").length,39)
+  assert.equal(controls.filter(c => c.capture === "ig-public").length,34)
   assert.equal(controls.filter(c => c.capture === "ln-public").length,15)
   assert.equal(controls.filter(c => c.capture === "calendar-widget").length,30)
   assert.equal(counts.expandedCalendarChecks,30)
-  for (const [capture,count] of [["yt-search",11],["yt-watch",12],["yt-idle",2],["yt-public",5],["tt-public",11],["sp-search",9],["home-spotify",19]])
+  for (const [capture,count] of [["yt-search",29],["yt-watch",18],["yt-idle",6],["yt-public",19],["tt-public",11],["sp-search",9],["home-spotify",19]])
     assert.equal(controls.filter(c => c.capture === capture).length,count)
   assert.equal(controls.filter(c => c.source === "Public X profile controls observed in Chrome").length,21)
   assert.equal(controls.filter(c => c.source === "Public store controls observed in Chrome").length,14)
@@ -355,10 +368,15 @@ try {
   assert.equal(controls.filter(c => c.capture === "home-craigslist").length,45)
   assert.equal(controls.filter(c => c.capture === "home-uber").length,35)
   assert.equal(controls.filter(c => c.capture === "home-taskrabbit").length,61)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 563)
+  assert.equal(controls.filter(c => c.capture === "home-google").length,17)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 663)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 508)
+  assert.ok(controls.filter(c => c.capture).length >= 608)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
+  const html = renderComparisons(source,profiles,paths)
+  await verifyComparisonPage(browser,html,counts)
+  writeFileSync(resolve(root,"fidelity.html"),html+"\n")
+  process.stdout.write(JSON.stringify(structure)+"\nDOM comparison · dist/fidelity.html\n")
 } finally {
   await browser?.close()
   await server.close()

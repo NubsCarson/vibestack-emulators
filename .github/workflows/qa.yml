@@ -39,7 +39,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: website-control-evidence
-          path: dist/fidelity.json
+          path: |
+            dist/fidelity.html
+            dist/fidelity.json
           if-no-files-found: error
       - run: pnpm gallery
       - uses: actions/upload-artifact@v6

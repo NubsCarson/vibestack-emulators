@@ -153,3 +153,66 @@ document.addEventListener("keydown",event => {
   event.preventDefault()
   editor.closest("form")?.requestSubmit()
 })
+
+// spec/index.md, "Story: Find and select"
+if (document.querySelector(".google .mast")) {
+  const themeKey = "google-theme:" + new URL(location.href).searchParams.get("run")
+  const themes = document.querySelectorAll("[data-google-theme]")
+  const displayTheme = dark => {
+    document.body.dataset.theme = dark ? "dark" : "light"
+    for (const control of themes) control.textContent = "Dark theme: " + (dark ? "On" : "Off")
+  }
+  displayTheme(sessionStorage.getItem(themeKey) === "dark")
+  for (const theme of themes) theme.addEventListener("click",() => {
+    const dark = document.body.dataset.theme !== "dark"
+    if (dark) sessionStorage.setItem(themeKey,"dark")
+    else sessionStorage.removeItem(themeKey)
+    displayTheme(dark)
+  })
+  for (const trigger of document.querySelectorAll("[data-google-popup]")) {
+    const panel = document.getElementById(trigger.getAttribute("aria-controls"))
+    const items = Array.from(panel.querySelectorAll('a[href],[role="menuitem"]'))
+    const toggle = (open, index = 0) => {
+      panel.hidden = !open
+      trigger.setAttribute("aria-expanded",String(open))
+      if (open) items.at(index).focus()
+    }
+    const dismiss = event => {
+      if (!panel.hidden && !panel.contains(event.target) && !trigger.contains(event.target)) toggle(false)
+    }
+    document.addEventListener("focusin",dismiss)
+    document.addEventListener("click",dismiss)
+    trigger.addEventListener("click",() => toggle(panel.hidden))
+    trigger.addEventListener("keydown",event => {
+      if (!["Enter"," ","ArrowDown","ArrowUp"].includes(event.key) || event.repeat) return
+      event.preventDefault()
+      toggle(true,event.key === "ArrowUp" ? -1 : 0)
+    })
+    panel.addEventListener("click",() => {
+      toggle(false)
+      trigger.focus()
+    })
+    panel.addEventListener("keydown",event => {
+      const current = items.indexOf(event.target)
+      if (current < 0) return
+      const keys = {ArrowUp:current-1,ArrowDown:(current+1)%items.length,Home:0,End:-1}
+      if (Object.hasOwn(keys,event.key)) {
+        event.preventDefault()
+        items.at(keys[event.key]).focus()
+      } else if (event.key === "Escape") {
+        event.preventDefault()
+        toggle(false)
+        trigger.focus()
+      } else if (event.key === " " || event.key === "Enter") {
+        event.preventDefault()
+        if (!event.repeat) event.target.click()
+      }
+    })
+  }
+  document.querySelector("#advanced form")?.addEventListener("submit",event => {
+    const words = document.getElementById("as_q").value.trim()
+    const domain = document.getElementById("as_sitesearch").value.trim()
+    event.currentTarget.elements.namedItem("q").value = [words,domain].filter(Boolean).join(" ")
+  })
+  document.querySelector("#feedback")?.addEventListener("close",event => { event.target.querySelector("textarea").value = "" })
+}

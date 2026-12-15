@@ -15,6 +15,7 @@ const { name, scripts, devDependencies } = JSON.parse(readFileSync(file("package
 const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
+assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
 assert.equal(services.length,full ? 73 : 63)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
@@ -22,6 +23,8 @@ for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compati
   assert.ok(scripts["test:browser"].split(" ").includes(path),path)
   assert.ok(existsSync(file(path)),path)
 }
+assert.equal(scripts.fidelity,"node qa/fidelity.mjs")
+for (const path of ["qa/fidelity.mjs","qa/fidelity-report.mjs","qa/report-ui.mjs"]) assert.ok(existsSync(file(path)),path)
 assert.equal(Boolean(scripts["gtm:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
 assert.equal(existsSync(file("emulators/effect")),full)

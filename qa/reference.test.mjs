@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
+import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
 import { compareControls, coverage, examples, primary, selectorDigest, summarize } from "./observations.mjs"
@@ -63,6 +64,21 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
     const rows = await page.evaluate(compareControls,landing.selectors)
     const button = rows.find(r => r.slot === landing.selectors[0].slot)
     expect(button).toMatchObject({capture:"home-wikipedia",visible:1,matches:1,changed:[]})
+    const observed = JSON.parse(readFileSync(new URL("../research/control-paths.json",import.meta.url),"utf8"))["home-wikipedia"]
+    const actual = await page.$eval("#searchform button",el => ({
+      attrs:Object.fromEntries([...el.attributes].map(a=>[a.name,a.value])),tag:el.localName,
+      path:[el,el.parentElement,document.body,document.documentElement].map(node => ({
+        tag:node.localName,ordinal:[...node.parentNode.children].indexOf(node)
+      }))
+    }))
+    const node = landing.selectors[0].node ?? profiles.controls.wikipedia.find(c=>c.capture==="home-wikipedia").node
+    const archived = annotate(observed,node,actual)
+    expect(archived.sameTags).toBe(false)
+    expect(archived.sameOrdinals).toBe(false)
+    expect(archived.parentDepth).toBeGreaterThanOrEqual(1)
+    expect(archived.path[0].tag).toBe("button")
+    expect(structuralCounts([{archived},{}])).toMatchObject({recorded:1,matchingParent:1,matchingTagPath:0,matchingSiblingPath:0})
+    expect(() => annotate(observed,-2,actual)).toThrow("Missing or cyclic")
     const markup = await page.$eval("#searchform",form => form.outerHTML)
     const screenshot = await page.screenshot({type:"png"})
     const frame = JSON.stringify(await page.evaluate(() => ({

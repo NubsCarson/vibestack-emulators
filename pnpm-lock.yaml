@@ -31,8 +31,8 @@ importers:
         specifier: ^8.75.0
         version: 8.75.0(eslint@10.17.0)(typescript@6.0.3)
       vibestack:
-        specifier: https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz
-        version: https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz(effect@4.1.1)(vite@8.3.5(@types/node@26.6.12))(vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.3.5(@types/node@26.6.12)))(zod@4.6.7)
+        specifier: https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz
+        version: https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz(effect@4.1.1)(vite@8.3.5(@types/node@26.6.12))(vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.3.5(@types/node@26.6.12)))(zod@4.6.7)
       vitest:
         specifier: 5.1.0
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.3.5(@types/node@26.6.12))
@@ -1504,19 +1504,19 @@ packages:
   uri-js@4.4.1:
     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
 
-  vibestack@https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz:
-    resolution: {tarball: https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz}
-    version: 0.4.8
+  vibestack@https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz:
+    resolution: {tarball: https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz}
+    version: 0.5.0
     engines: {node: '>=26'}
     hasBin: true
     peerDependencies:
       '@antithesishq/bombadil': 0.7.10
-      '@effect/vitest': 4.1.1
+      '@effect/vitest': 4.1.6
       '@vitest/browser-playwright': 5.1.0
-      effect: 4.1.1
+      effect: 4.1.6
       playwright: 1.65.0
-      vibelang: 0.0.13
-      vibelang-vite: 0.0.13
+      vibelang: 0.0.16
+      vibelang-vite: 0.0.16
       vite: 8.3.5
       vitest: 5.1.0
     peerDependenciesMeta:
@@ -3374,7 +3374,7 @@ snapshots:
     dependencies:
       punycode: 2.3.1
 
-  vibestack@https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz(effect@4.1.1)(vite@8.3.5(@types/node@26.6.12))(vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.3.5(@types/node@26.6.12)))(zod@4.6.7):
+  vibestack@https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz(effect@4.1.1)(vite@8.3.5(@types/node@26.6.12))(vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.3.5(@types/node@26.6.12)))(zod@4.6.7):
     dependencies:
       '@informalsystems/quint': 0.33.1
       lemmascript: 0.6.18(zod@4.6.7)

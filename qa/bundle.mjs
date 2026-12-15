@@ -70,7 +70,7 @@ try {
     ...journeys,
     "qa/request-log.mjs","qa/decisions.mjs","qa/slack.mjs",
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs",
-    "qa/browser-report.mjs","qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/gallery.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/platform.mjs","qa/portable.mjs","qa/data.mjs","qa/discovery.mjs",...(full ? ["qa/gtm.mjs"] : [])
+    "qa/browser-report.mjs","qa/report-ui.mjs","qa/fidelity-report.mjs","qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/gallery.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/platform.mjs","qa/portable.mjs","qa/data.mjs","qa/discovery.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])
   for (const path of files) copy(path)
   const lib = import.meta.resolve("vibestack/emulate")
