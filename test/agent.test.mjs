@@ -242,14 +242,25 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       await page.goto(server.origin + "/guide?run=training#practice");
       const instructions = await page.$eval("#practice", section => section.innerText);
       expect(instructions).toContain("68940d2");
+      expect(instructions).toContain("a10781f");
       expect(instructions).toContain("The attached run stays unchanged.");
       expect(instructions).toContain("data.practice.results");
+      expect(instructions).toContain("practice.results in Eliza, AutoGTM, The Network and Billworld");
       expect(instructions).toContain("Craigslist stays read-only.");
+      expect(instructions).toContain("Billworld defaults to Chase, Gmail, Google and Spotify.");
+      expect(instructions).toContain("run --tasks separately with the practice variable unset");
+      expect(await page.$$eval("#practice article h3", headings => headings.map(el => el.textContent))).toEqual([
+        "Alpha, Grace and SlopDotCash", "Eliza", "AutoGTM", "The Network", "Slop.tech", "Billworld",
+      ]);
       expect(await page.$$eval("#practice pre code", blocks => blocks.map(el => el.textContent))).toEqual([
         "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli emulate twins gmail --run app-demo --browse --json",
         "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s --filter @elizaos/os qa:twins gmail --run app-demo --browse --json",
         'VIBESTACK_TWINS_PRACTICE=read-only pnpm -s gtm twins \'{"sites":["gmail"],"run":"app-demo","browse":true}\'',
+        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s run test:browser-agents --websites --browse --run app-demo gmail",
+        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli twin websites gmail --run app-demo --browse --json",
+        "VIBESTACK_TWINS_PRACTICE=read-only npm run --silent twins -- gmail --run app-demo --browse --json",
       ]);
+      expect(await page.$eval("#practice", panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
       await page.goto(server.origin + "/?run=training");
       const guide = await (await fetch(server.origin + "/guide")).text();
       expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=read-only");
