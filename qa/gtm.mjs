@@ -116,6 +116,14 @@ async function community({ as }) {
   assert.equal((await youtube("/__control/seed", send(post))).seeded, false);
   const path = "/youtube/v3/commentThreads?videoId=" + post.receipt + "&part=snippet&order=time&textFormat=plainText&maxResults=10";
   const { items } = await youtube(path);
+  const single = path.replace("maxResults=10", "maxResults=1");
+  const beforeReply = await youtube(single);
+  assert.ok(beforeReply.nextPageToken);
+  const continuation = single + "&pageToken=" + encodeURIComponent(beforeReply.nextPageToken);
+  const nextThread = await youtube(continuation);
+  assert.deepEqual(nextThread.items, items.slice(1));
+  await youtube(continuation + "x", {}, 400);
+  await youtube(continuation.replace("maxResults=1", "maxResults=2"), {}, 400);
   const [question, stop] = items.map(row => row.snippet.topLevelComment);
   assert.equal(stop.snippet.textDisplay, "STOP");
   const reply = (parentId, code) => youtube("/youtube/v3/comments?part=snippet",
@@ -124,6 +132,10 @@ async function community({ as }) {
   await reply(question.id, 200);
   await reply(question.id, 400);
   assert.deepEqual((await youtube(path)).items.map(row => row.snippet.totalReplyCount), [1, 0]);
+  const afterReply = await youtube(single);
+  assert.notEqual(afterReply.etag, beforeReply.etag);
+  assert.equal(afterReply.nextPageToken, beforeReply.nextPageToken);
+  assert.deepEqual(await youtube(continuation), nextThread);
   const instagram = as("instagram");
   const owner = socialExamples.instagram.accountId;
   assert.deepEqual(await instagram("/v22.0/me?fields=id,username"), { id: owner, username: "workshop" });
@@ -169,6 +181,12 @@ async function community({ as }) {
   assert.deepEqual(inbox.data[0].messages.data.map(row => [row.id === sent.message_id, row.message, row.from.id]),
     [[true, text.text, owner], [false, "Is the workshop still open?", sender]]);
   assert.equal((await instagram("/v22.0/me/conversations?platform=messenger", {}, 400)).error.code, 100);
+  const publicReply = await instagram("/v22.0/" + comments[0].id + "/replies", send({ message: "The demo starts at noon." }));
+  await instagram(first + "&after=" + encodeURIComponent(after), {}, 400);
+  const updated = await instagram(first);
+  assert.deepEqual(updated.data[0].replies.data, [{ id: publicReply.id }]);
+  assert.notEqual(updated.paging.cursors.after, after);
+  assert.deepEqual(await instagram(first + "&after=" + encodeURIComponent(updated.paging.cursors.after)), second);
 }
 
 async function mail({ as }) {

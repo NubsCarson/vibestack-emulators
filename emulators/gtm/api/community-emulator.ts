@@ -128,7 +128,7 @@ function page(state: State, channel: Channel, receipt: string, limit: string | n
   const owner = socialExamples[channel].accountId;
   const size = Number(limit);
   const cursor = (offset: number) => String(offset) + "." + tag([channel, version, owner, receipt, size, offset, rows,
-    state.replies.filter(row => row.channel === channel && row.receipt === receipt)]);
+    channel === "instagram" ? state.replies.filter(row => row.channel === channel && row.receipt === receipt) : []]);
   const start = token === null ? 0 : Number(token.split(".", 1)[0]);
   if (token !== null) requireRequest(Number.isSafeInteger(start) && start > 0 &&
     start < rows.length && start % size === 0 && token === cursor(start));
