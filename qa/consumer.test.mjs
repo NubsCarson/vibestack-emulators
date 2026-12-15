@@ -109,6 +109,8 @@ test("portable practice requires explicit browsing and only reads the attached c
     expect(ordinary.data).toMatchObject({ ...catalog, verified: options.sites });
     expect(ordinary.data.tasks.map(task => task.id)).toEqual(options.sites);
     expect(ordinary.data).not.toHaveProperty("practice");
+    const narrow = await websiteCommand({ ...options, sites: ["tiktok"], browse: true });
+    expect(narrow.data.verified).toEqual(["tiktok"]);
   } finally {
     replies.unsubscribe(observe);
     if (previous === undefined) delete process.env.VIBESTACK_TWINS_PRACTICE;
