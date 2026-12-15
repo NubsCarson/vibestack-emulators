@@ -107,8 +107,9 @@ async function capture(page,url,id,stage,title) {
       await page.waitForSelector('#sp-browse:not([hidden]) [data-view="podcasts"]',{visible:true})
       assert.equal(await page.$eval(browse,el => el.getAttribute("aria-pressed")),"true")
       if (name === "Mobile") {
-        const field = '#sp-browse ::-p-aria([role="button"][name="What do you want to play?"])'
-        assert.ok(await page.$(field))
+        const field = '#sp-browse ::-p-aria([role="button"][name="Search"])'
+        assert.equal(await page.$eval(field,el=>el.innerText.trim()),"What do you want to play?")
+        assert.equal(await page.$eval(field,el=>el.getAttribute("data-testid")),"search")
         const music = await page.$eval('#sp-browse ::-p-aria([role="button"][name="Music"])',el =>
           [el.dataset.story,el.dataset.quint,el.dataset.action])
         assert.deepEqual(music,['spec/index.md, "Story: Find and select"',"search","search"])

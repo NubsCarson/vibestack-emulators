@@ -820,8 +820,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           display,fontSize,fontWeight,lineHeight,getComputedStyle(label).fontWeight,[x,y+scrollY-40,width,height].map(Math.round)]
       }))).toEqual(names.map((name,i) => [name,name,"browse-card-"+name,"IMG","block","16px","400","normal","700",
         [16+(i%2)*187,211+Math.floor(i/2)*108,171,92]]))
-      expect(await page.$eval('#sp-browse ::-p-aria([role="button"][name="What do you want to play?"])',el => [el.getAttribute("data-testid"),el.getAttribute("class")]))
-        .toEqual(["search","e-101111-text encore-text-body-medium DTzluNcfd4lvxWTg9pFL"])
+      expect(await page.$eval('#sp-browse ::-p-aria([role="button"][name="Search"])',el => [el.getAttribute("data-testid"),el.getAttribute("class"),
+        el.getAttribute("aria-label"),(el as HTMLElement).innerText.trim(),el.querySelector(":scope > svg.e-101111-icon[role=img]") !== null]))
+        .toEqual(["search","e-101111-text encore-text-body-medium DTzluNcfd4lvxWTg9pFL","Search","What do you want to play?",true])
+      expect(await page.$$eval('::-p-aria([role="button"][name="Search"])',els => els.map(el => el.closest("#sp-browse")?.id ?? el.getAttribute("data-testid"))))
+        .toEqual(["sp-browse"])
       expect(await page.$$eval('#sp-browse [data-testid="search"],'+grid+" > a[role=button]",els => els.map(el => {
         const tags: string[] = []
         for (let node = el.parentElement; node; node = node.parentElement) tags.push(node.localName)
@@ -845,6 +848,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         expect(await page.$$eval(grid+" :is(a,button)",els => els.filter(el => el.checkVisibility()).map(el => [el.tagName,el.getAttribute("aria-label")])))
           .toEqual(width === 320 ? names.map(name => ["A",name]) : panels.map(([name]) => ["BUTTON",name]))
+        expect(await page.$$eval('::-p-aria([role="button"][name="Search"])',els => els.map(el => el.closest("#sp-browse")?.id ?? el.getAttribute("data-testid"))))
+          .toEqual([width === 320 ? "sp-browse" : "search-icon"])
         expect(await page.$eval("#sp-browse",el => [el.localName,el.parentElement?.classList.contains("main-view-container__scroll-node"),Boolean(el.closest("main")),
           el.querySelectorAll(":scope > .sp-browse > form.sp-category[method=post] > button").length]))
           .toEqual(width === 320 ? ["div",true,false,0] : ["div",false,true,names.length-panels.length])
