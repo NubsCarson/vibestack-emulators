@@ -768,6 +768,13 @@ async function xMedia(x) {
   assert.deepEqual(videos.data.map(item => item.id), [spaced.data.id, clip.data.id]);
 }
 
+function responseShape(value) {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "[" + value.map(responseShape).join(",") + "]";
+  if (typeof value !== "object") return typeof value;
+  return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + responseShape(value[key])).join(",") + "}";
+}
+
 async function youtubeUploads(as, origin, request) {
   const youtube = as("youtube");
   const video = Buffer.from(socialExamples.youtube.videoBase64, "base64");
@@ -836,6 +843,26 @@ async function youtubeUploads(as, origin, request) {
     assert.ok(Number.isFinite(Date.parse(verified.snippet.publishedAt)));
     await review(path, body, 400);
     assert.deepEqual(await lookup(), verified);
+    const sample = socialExamples.youtube;
+    const clip = await review("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status", {
+      method: "POST", headers: { "content-type": "multipart/related; boundary=part" },
+      body: related({ snippet: { title, description: sample.text },
+        status: { privacyStatus: "public", selfDeclaredMadeForKids: sample.madeForKids, containsSyntheticMedia: sample.containsSyntheticMedia } }),
+    });
+    const read = () => review("/youtube/v3/videos?id=" + clip.id + "&part=snippet,status,statistics");
+    const first = await read();
+    assert.equal(first.items[0].snippet.publishedAt, undefined);
+    assert.deepEqual(await review(path, send({ receipt: "upload:" + clip.id })), { id: clip.id });
+    const metrics = await read();
+    assert.ok(Number.isFinite(Date.parse(metrics.items[0].snippet.publishedAt)));
+    const traffic = JSON.parse(readFileSync(new URL("../emulators/gtm/fixtures/traffic.json", import.meta.url), "utf8"));
+    const reads = traffic.records.filter(row => row.service === "social" && row.method === "GET" &&
+      row.path === "/youtube/v3/videos?id=<value>&part=snippet,status,statistics");
+    assert.deepEqual(reads.map(row => [row.scenario, row.status, row.response]), [
+      ["youtube", 200, responseShape(first)],
+      ["youtube/metrics", 200, responseShape(metrics)],
+      ["youtube/wrong-bytes", 200, responseShape(await read())],
+    ]);
   } finally { await pending.close(); }
   const invalid = await insert("/upload/youtube/v3/videos?uploadType=multipart&part=snippet", { snippet: { title: "<b>Tour</b>" } }, 400);
   assert.equal(invalid.error.errors[0].reason, "invalidTitle");
