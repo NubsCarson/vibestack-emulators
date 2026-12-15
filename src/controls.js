@@ -507,3 +507,29 @@ if (document.querySelector(".google .mast")) {
   })
   document.querySelector("#feedback")?.addEventListener("close",event => { event.target.querySelector("textarea").value = "" })
 }
+
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+if (document.body.classList.contains("gmail")) {
+  const openMailAddress = () => {
+    const fragment = location.hash.slice(1)
+    const item = /^(inbox|all|starred)(?:\/(m[1-9][0-9]*))?$/.exec(fragment)
+    const search = /^search\/(.+)$/.exec(fragment)
+    if (!item && !search) return
+    const bar = document.querySelector("header.bar > a")
+    const url = new URL(bar.href)
+    const route = "/sites/gmail/mail/u/0/"
+    if (item?.[2]) url.pathname = route + "inbox/" + item[2]
+    else if (search || fragment === "starred") {
+      let query
+      try { query = search ? decodeURIComponent(search[1].replaceAll("+"," ")) : "is:starred" }
+      catch { return }
+      if (!query.trim() || query.length > 1600 || query.includes("\u0000")) return
+      url.pathname = "/sites/gmail/search"
+      url.searchParams.set("q",query)
+    } else url.pathname = route + fragment
+    location.replace(url)
+  }
+  window.addEventListener("hashchange",openMailAddress)
+  openMailAddress()
+}

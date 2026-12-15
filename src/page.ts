@@ -172,7 +172,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const task = `<details class="mission${mission.completed ? " done" : ""}"><summary title="${esc(mission.instruction)}">${icon(mission.completed ? "check" : "target")}<span class="sr-only">${progress}</span></summary>
     <p>${mission.requiresConfirmation ? glyph("lock","Ask for confirmation before committing the action.") : ""}<span>${esc(mission.instruction)}</span></p></details>`
   const flash = error ? `<p role="alert">${icon("alert")}${esc(error)}</p>` : ""
-  const controls = s.phase === "Active" && ["facebook","craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber","wikipedia"].includes(site.id)
+  const controls = site.id === "gmail" || s.phase === "Active" && ["facebook","craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gcal","youtube","spotify","instacart","uber","wikipedia"].includes(site.id)
     ? '<script src="/controls.js" defer></script>' : ""
   const siteFirst = (body: string) => (bar: string) => body + controls + bar
   const shell = (body: string, alert = flash) => documentPage(site.title, run, `${controls}<main>${alert}${body}</main>`, site.id, task)

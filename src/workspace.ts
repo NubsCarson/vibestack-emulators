@@ -73,6 +73,22 @@ function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
   }
 }
 
+// spec/index.md, "Story: Exchange messages"
+function messagePath(site: Site, id = "") {
+  switch (site.id) {
+    case "linkedin": return id ? `messaging/thread/${id}/` : "messaging/"
+    case "instagram": return id ? `direct/t/${id}/` : "direct/inbox/"
+    case "facebook": return id ? `messages/t/${id}` : "messages/"
+    case "gmail": return id ? `mail/u/0/inbox/${id}` : "mail/u/0/all"
+    default: return id ? `messages/${id}` : "messages"
+  }
+}
+
+function linkedMessage(site: Site, row: Item, run: string) {
+  const url = (id?: string) => site.path + messagePath(site,id) + "?run=" + run
+  return {...row,links:{list:url(),thread:url(row.id)}}
+}
+
 function linkedResult(site: Site, row: Item, run: string) {
   const {item,profile} = rowPaths(site,row)
   const url = (path:string) => site.path + path + (path.includes("?") ? "&" : "?") + "run=" + run
@@ -84,6 +100,21 @@ export function address(site: Site, s: Session, sub: string, query = ""): { sub:
   if (!parts.length) return { sub: "" }
   const canonical = parts.join("/") + "/"
   const active = s.phase === "Active"
+  // spec/index.md, "Story: Exchange messages"
+  if (site.messages.length) {
+    const same = (path: string) => (path.endsWith("/") ? path : path + "/") === canonical
+    if (same(messagePath(site)) || (site.id === "x" && same("i/chat"))) {
+      return {sub:"", ...(active && s.view !== "messages" ? {event:{type:"messages"}} : {})}
+    }
+    const message = site.messages.find(row => same(messagePath(site,row.id)) ||
+      (site.id === "x" && same("i/chat/" + row.id)))
+    if (message) {
+      return {sub:"", ...(active && !shows(s,message.id,"thread") ? {event:{type:"readMessage",refId:message.id}} : {})}
+    }
+    if (site.id === "gmail" && same("mail/u/0/inbox"))
+      return {sub:"", ...(active && !showsSearch(s,"") ? {event:{type:"search",q:""}} : {})}
+    if (site.id === "gmail" && same("mail/u/0")) return {sub:""}
+  }
   if (site.id === "wikipedia" && canonical === "wiki/Main_Page/")
     return {sub:active ? "wiki/Main_Page" : "", ...(active && !showsSearch(s,"") ? {event:{type:"search",q:""}} : {})}
   if (canonical === "search/" || site.id === "youtube" && canonical === "results/") {
@@ -371,7 +402,7 @@ export function snapshot(site: Site, run: string, w: Workspace, place = "sfbay")
   const s = w.state.phase === "Active" ? w.state : { ...w.state, history:[] }
   return { site: site.id, run, version: w.version, ...s, phase: s.phase.toLowerCase(),
     results: s.phase === "Active" ? results(site, s, place).map(row => linkedResult(site,row,run)) : [],
-    messages: s.phase === "Active" ? site.messages : [],
+    messages: s.phase === "Active" ? site.messages.map(row => linkedMessage(site,row,run)) : [],
     actions: site.actions, readOnly: site.readOnly, receipts: receipts(s).map(quote),
     ...(site.id === "instacart" ? { totalCents: cartTotal(site, s) } : {}),
     ...(site.id === "chase" ? { balanceCents: balance(s) } : {}),

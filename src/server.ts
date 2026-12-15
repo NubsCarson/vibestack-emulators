@@ -194,7 +194,7 @@ export async function startTwins({ port = 4319, tls, frame }: { port?: number, t
       const target = sites.find(s => s.id === (match?.[1] || match?.[3]))
       if (!match || !target) throw new Refusal("Unknown site.", 404)
       const operation = match[4]
-      const classified = target.id === "craigslist"
+      const classified = target.id === "craigslist" && !/^messages(?:\/|$)/.test(match[2] ?? "")
       const area = classified ? /^(?:([a-z]+)(\/post)?\/?)?$/.exec(match[2] ?? "") : null
       // spec/index.md, "Story: Participate on a site"
       const city = area?.[1] ?? (classified && !html ? url.searchParams.get("city") : null) ?? "sfbay"
@@ -216,9 +216,12 @@ export async function startTwins({ port = 4319, tls, frame }: { port?: number, t
       const {sub,event} = html && !classified ? address(site, before, part, q) : {sub:""}
       const resume = !classified && part && !sub && before.phase !== "Active"
         ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
-      const place = { city, posting, sub, resume }
+      const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
+        [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field)
+      const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume }
       if (req.method === "GET" && html) {
-        if (event) runs.dispatch(key, event)
+        if (event?.type === "readMessage") runs.submit(key,site,{action:event.type,item:event.refId})
+        else if (event) runs.dispatch(key, event)
         return send(res, 200, page(site, run, current(), "", place), "text/html")
       }
       if (req.method === "GET" && operation === "state") return send(res, 200, snapshot(site, run, current(), city))

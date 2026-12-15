@@ -19,7 +19,7 @@ let server: Awaited<ReturnType<typeof startTwins>>
 type State = {
   site: string, run: string, version: string, phase: string, query: string, history: { kind: string, target: string, text: string, detail: string }[],
   selected: string, results: { id: string, author: string, title: string, body: string, links?: { item:string, profile?:string } }[], cart: string[], totalCents?: number,
-  messages: { id: string, title: string }[], actions: string[], view: string, pending: string,
+  messages: { id: string, title: string, links:{list:string,thread:string} }[], actions: string[], view: string, pending: string,
   receipts: { title: string, description: string, total: number }[]
   address?: string, jobs?: { id: string, title: string, applied: boolean, path: string }[], people?: { handle: string, name: string, path: string }[]
 }
@@ -3160,6 +3160,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const social = ["x","instagram","linkedin","facebook"].includes(id)
       const inbox = await step(id === "gmail" ? "All mail" : "Messages","messages")
       const message = inbox.messages[0]
+      expect(message.links.list).toContain("/sites/" + id + "/")
+      expect(message.links.thread).toContain("?run=" + run)
+      expect((await page.goto(server.origin + message.links.list))?.status()).toBe(200)
+      expect(await state()).toEqual(inbox)
       if (id === "linkedin" || id === "x") {
         const picker = `.chat-direct select[name=toHandle][aria-label="${id === "linkedin" ? "Recipient handle" : "To handle"}"]`
         await page.focus(picker)
@@ -3180,7 +3184,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await fill("text","Friday works for me.")
       const sent = await step("Reply","reply")
       expect(sent.history.at(-1)).toMatchObject({target:message.id,text:"Friday works for me."})
+      expect((await page.goto(server.origin + message.links.thread))?.status()).toBe(200)
+      expect(await state()).toEqual(sent)
       await page.reload({waitUntil:"load"})
+      expect(await state()).toEqual(sent)
+      expect(await page.evaluate(() => [...document.forms].every(form=>form.action === location.href || form.method !== "post"))).toBe(true)
       expect(await body()).toContain("Friday works for me.")
       if (social) {
         await step("Messages","messages")
@@ -3565,3 +3573,63 @@ test("switch classified cities and post a listing with a category and compensati
     await context.close()
   }
 }, 120000)
+
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+test("Gmail fragments resume a local message after approval and preserve search and read state", {timeout:90000}, async () => {
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,server.origin)
+    const root = server.origin + "/sites/gmail/"
+    const run = "shared-mail"
+    const start = root + "mail/u/0/?run=" + run
+    const read = async () => (await fetch(server.origin + "/api/gmail/state?run=" + run)).json() as Promise<State>
+    const target = root + "mail/u/0/inbox/m2?run=" + run
+    const enter = async (name:string, action:string) => {
+      const button = await page.waitForSelector(`::-p-aria([role="button"][name="${name}"])`)
+      expect(await button!.evaluate(el=>[el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual([bindings.get(action),action])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),button!.click()])
+    }
+    const route = async (hash:string, path:string) => {
+      const opened = page.waitForNavigation({waitUntil:"load"})
+      await page.evaluate(hash => { location.hash=hash },hash)
+      await opened
+      await page.waitForFunction(url => location.href === url,{},path)
+      await page.waitForSelector("body.gmail .productivity")
+    }
+    await page.goto(start + "#inbox/m2",{waitUntil:"domcontentloaded"})
+    await page.waitForFunction(url => location.href === url,{},target)
+    expect(await read()).toMatchObject({phase:"guest",messages:[],history:[]})
+    await enter("Sign in","signIn")
+    expect(page.url()).toBe(target)
+    expect(await read()).toMatchObject({phase:"challenge",messages:[],history:[]})
+    await enter("Approve","verify")
+    expect(page.url()).toBe(target)
+    const open = await read()
+    expect(open).toMatchObject({selected:"m2",view:"thread",history:[{kind:"readMessage",target:"m2"}]})
+    expect(await page.$eval(".email-detail-subject",row=>row.textContent)).toBe("Revised itinerary")
+    await page.reload({waitUntil:"load"})
+    expect(await read()).toEqual(open)
+    await route("all",start.replace("/?run","/all?run"))
+    expect(await read()).toMatchObject({view:"messages",history:open.history})
+    await route("search/Revised+itinerary",root+"search?run="+run+"&q=Revised+itinerary")
+    expect(await read()).toMatchObject({view:"home",query:"Revised itinerary",results:[{id:"m2"}]})
+    await route("starred",root+"search?run="+run+"&q=is%3Astarred")
+    expect(await read()).toMatchObject({query:"is:starred",results:[]})
+    await route("inbox",start.replace("/?run","/inbox?run"))
+    const inbox = await read()
+    expect(inbox).toMatchObject({view:"home",query:"",history:open.history})
+    expect(inbox.results).toHaveLength(5)
+    for (const hash of ["#search/%FF","#inbox/../other","#all/m2?run=other","#https://example.invalid/"]) {
+      await page.goto(start + hash)
+      expect(page.url()).toBe(start + hash)
+      expect(await read()).toEqual(inbox)
+    }
+    expect(problems).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
