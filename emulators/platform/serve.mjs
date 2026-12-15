@@ -1,9 +1,9 @@
 import { createServer } from "node:http"
 import { once } from "node:events"
 import { parseArgs } from "node:util"
-import { seedGithubWorld, registerProviderReply } from "./controls.ts"
-import { githubFake } from "./github.ts"
-import { providerFake } from "./providers.ts"
+import { seedGithubWorld, registerProviderReply } from "./controls.vibe"
+import { githubFake } from "./github.vibe"
+import { providerFake } from "./providers.vibe"
 
 export const platformServices = Object.freeze({
   github: "GITHUB_API_BASE_URL",

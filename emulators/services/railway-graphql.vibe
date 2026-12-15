@@ -1,0 +1,101 @@
+// spec/index.md, "Story: Enter a simulation"
+import { asRecord } from "vibestack/emulate"
+import { evaluateValue, parse, type Selection, type Value } from "../platform/graphql-language.vibe"
+
+export type Input = Record<string, unknown>
+export error GraphError { message: string }
+type Resolver<T> = (value:T, args:Input) => unknown!GraphError
+type Fields = Record<string, readonly [target:string, args:string, read:Resolver<unknown>]>
+export type Schema = Record<string, Fields>
+
+export const refuse = (message: string) => new GraphError({ message })
+export const record = (value: unknown) => asRecord(value)
+
+export function fields<T>(columns: (keyof T & string)[], computed: Record<string, readonly [target:string, args:string, read:Resolver<T>]> = {}): Fields {
+  const result:Fields = Object.create(null)
+  for (const name of columns) result[name] = ["","",item => succeed((item as T)[name])]
+  for (const [name,[target,args,read]] of Object.entries(computed)) result[name] = [target,args,(item,params) => read(item as T,params)]
+  return result
+}
+
+type Project = (value:unknown) => unknown!GraphError
+
+export effect function run(schema:Schema, request:Input) {
+  const {query,operationName,variables} = request
+  if (typeof query !== "string" || query.length > 16_384) throw refuse("Expected a GraphQL document of at most 16384 characters")
+  const document = try parse(query)
+  const candidates = document.operations.filter(op => operationName == null || op.name === operationName)
+  if (candidates.length !== 1) throw refuse("Select one operation by name")
+  const [operation] = candidates
+  const mutation = operation.type === "mutation"
+  if (!mutation && operation.type !== "query") throw refuse("Expected query or mutation")
+  const given = record(variables ?? {})
+  if (!given) throw refuse("Expected a variables object")
+  const values:Input = Object.create(null)
+  for (const {name,fallback} of operation.variables) {
+    if (Object.hasOwn(values,name)) throw refuse("Duplicate variable")
+    values[name] = Object.hasOwn(given,name) ? given[name] : fallback ? evaluateValue(fallback,{}) : null
+  }
+  const params = effect (entries: readonly (readonly [string,Value])[], allowed:string) => {
+    const args:Input = Object.create(null)
+    for (const [name,value] of entries) {
+      if (!allowed.split(" ").includes(name) || Object.hasOwn(args,name)) throw refuse("Invalid argument " + name)
+      if (value.kind === "variable" && !Object.hasOwn(values,value.name)) throw refuse("Undeclared variable")
+      args[name] = evaluateValue(value,values)
+    }
+    return args
+  }
+  let remaining = 512
+  let budget = 25_000
+  effect function compile(type:string, selections:readonly Selection[], depth = 0): Project!GraphError {
+    const plan = new Map<string,Project>()
+    effect function collect(items:readonly Selection[], level:number) {
+      if (!items.length || level > 18) throw refuse("Empty or excessively nested selection")
+      for (const item of items) {
+        if (--remaining < 0) throw refuse("Query too complex")
+        let included = true
+        for (const directive of item.directives) {
+          const condition = (try params(directive.args,"if")).if
+          if (typeof condition !== "boolean" || !["include","skip"].includes(directive.name)) throw refuse("Unsupported directive")
+          if (!(directive.name === "include" ? condition : !condition)) {
+            included = false
+            break
+          }
+        }
+        if (!included) continue
+        if (item.kind !== "field") {
+          const fragment = item.kind === "spread" ? document.fragments.get(item.name) : item
+          if (!fragment || (fragment.on && fragment.on !== type)) throw refuse("Invalid fragment for " + type)
+          try collect(fragment.selections,level+1)
+          continue
+        }
+        const key = item.alias ?? item.name
+        if (plan.has(key)) throw refuse("Duplicate response key " + key)
+        const field = item.name === "__typename" ? ["","",() => succeed(type)] as const : schema[type][item.name]
+        if (!field) throw refuse("Unknown " + type + " field " + item.name)
+        const [target,allowed,read] = field
+        const args = try params(item.args,allowed)
+        if (Boolean(target) !== Boolean(item.selections)) throw refuse("Invalid selection for " + item.name)
+        const project = item.selections ? try compile(target,item.selections,level+1) : undefined
+        plan.set(key,effect (source:unknown) => {
+          if (--budget < 0) throw refuse("Result too large")
+          const result = try read(source,args)
+          return !project || result == null ? result ?? null : Array.isArray(result) ? try forEach(result,project) : try project(result)
+        })
+      }
+    }
+    try collect(selections,depth)
+    const projectAll:Project = effect (source:unknown) => {
+      const entries:[string,unknown][] = []
+      for (const [key,resolve] of plan) entries.push([key,try resolve(source)])
+      return Object.fromEntries(entries)
+    }
+    return projectAll
+  }
+  const project = try compile(mutation ? "Mutation" : "Query",operation.selections)
+  return {mutation,data:try project(null)}
+}
+
+export function execute(schema:Schema, request:Input) {
+  return runSync(run(schema,request))
+}

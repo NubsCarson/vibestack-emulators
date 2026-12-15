@@ -1,0 +1,111 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, readJson, readText } from "./journeys.vibe"
+import { baseUrlPaths } from "../emulators/environment.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+it.live("Railway project, environment, service and deployment lifecycles stay in the local namespace", () => effect {
+  const provider = try tryPromise(() => startProvider("railway"))
+  const path = baseUrlPaths.railway.RAILWAY_GRAPHQL_URL
+  const send = effect (data:object,ns = "studio",extra = {},status = 200,route = path) => {
+    const response = try http(provider.origin+route,{
+      method:"POST",redirect:"error",
+      headers:{"content-type":"application/json",authorization:"Bearer sim-railway-api-token","x-vibestack-namespace":ns,...extra},
+      body:JSON.stringify(data)
+    })
+    try Effect.try(() => expect(response.status,route).toBe(status))
+    return try readJson(response)
+  }
+  const graph = effect (query:string,variables = {},operationName?:string,ns = "studio") => {
+    const reply = try send({query,variables,operationName},ns)
+    try Effect.try(() => expect(reply.errors,query).toBeUndefined())
+    return reply.data
+  }
+  const refuses = effect (query:string,variables = {},ns = "studio") => {
+    const reply = try send({query,variables},ns)
+    try Effect.try(() => {
+      expect(reply.errors,query).toMatchObject([{message:expect.any(String)}])
+      expect(reply).not.toHaveProperty("data")
+    })
+  }
+  try ensuring(effect {
+    try Effect.try(() => expect(path).toBe("/graphql/v2"))
+    const list = "{projects{totalCount edges{node{name}}}}"
+    const empty = {projects:{totalCount:0,edges:[]}}
+    try assert(try graph(list), (actual) => expect(actual).toEqual(empty))
+    const create = "mutation Add($input:ProjectCreateInput!){ p:projectCreate(input:$input){ ...ProjectInfo } } fragment ProjectInfo on Project { id name workspaceId environments{edges{node{id name}}} }"
+    const input = {name:"Workshop",workspaceId:"local"}
+    try send({query:create,variables:{input}},"studio",{authorization:"Bearer invalid"},401)
+    try send({query:create,variables:{input}},"studio",{origin:"https://outside.invalid"},403)
+    try send({query:create,variables:{input}},"studio",{},404,"/graphql")
+    try assert(try graph(list), (actual) => expect(actual).toEqual(empty))
+    try refuses(create,{input:{name:"Bad selection",variables:{password:"never-retained"}}})
+    try refuses(create.replace("id name workspaceId","unsupported"),{input})
+    try refuses("mutation { projectCreate(input:{name:\"Invalid\"}){id} serviceDelete(id:\"missing\") }")
+    try refuses("query { me { ...Loop }} fragment Loop on User { ...Loop }")
+    try refuses("mutation { projectCreate(input:{name:\"Invalid\"}){id} ")
+    try refuses("query { projectCreate(input:{name:\"Invalid\"}) { id } }")
+    try refuses("query One { me { id } } query Two { me { id } }")
+    try refuses("{projects { edges { node { unsupported } } } }")
+    try assert(try graph(list), (actual) => expect(actual).toEqual(empty))
+    const {p} = try graph(create,{input})
+    const projectId = p.id
+    const {id:environmentId,name} = p.environments.edges[0].node
+    try Effect.try(() => {
+      expect(name).toBe("production")
+      expect(p.workspaceId).toBe("local")
+    })
+    try assert(try graph(list,{},undefined,"other"), (actual) => expect(actual).toEqual(empty))
+    try refuses("query Read($id:String!){project(id:$id){id}}",{id:projectId},"other")
+    const {e} = try graph("mutation($input: EnvironmentCreateInput!) {e: environmentCreate(input:$input) {id name}}",{input:{projectId,name:"staging"}})
+    const source = {image:"example.test/catalog:v1"}
+    const {serviceCreate} = try graph("mutation($input:ServiceCreateInput!){serviceCreate(input:$input){id name projectId}}",{
+      input:{projectId,environmentId,name:"Catalog",source}
+    })
+    const serviceId = serviceCreate.id
+    try Effect.try(() => expect(serviceCreate).toEqual({id:serviceId,name:"Catalog",projectId}))
+    const params = {serviceId,environmentId}
+    const scope = "($serviceId:String!,$environmentId:String!)"
+    const args = "serviceId:$serviceId,environmentId:$environmentId"
+    const read = "query Info"+scope+"{ serviceInstance("+args+"){serviceName source{image} sleepApplication numReplicas latestDeployment{id status}}}"
+    const before = {serviceName:"Catalog",source,sleepApplication:false,numReplicas:1,latestDeployment:null}
+    try assert(try graph(read,params), (actual) => expect(actual.serviceInstance).toEqual(before))
+    const update = "mutation Configure($serviceId:String!,$environmentId:String!,$input:ServiceInstanceUpdateInput!){serviceInstanceUpdate("+args+",input:$input)}"
+    try refuses(update,{...params,input:{sleepApplication:true,numReplicas:0}})
+    try refuses(update,{...params,input:{sleepApplication:"false"}})
+    try assert(try graph(read,params), (actual) => expect(actual.serviceInstance).toEqual(before))
+    try assert(try graph(update,{...params,input:{sleepApplication:true,numReplicas:2}}), (actual) => expect(actual).toEqual({serviceInstanceUpdate:true}))
+    try assert(try graph(read,params), (actual) => expect(actual.serviceInstance).toEqual({...before,sleepApplication:true,numReplicas:2}))
+    try assert(try graph(read,{serviceId,environmentId:e.id}), (actual) => expect(actual.serviceInstance).toEqual({...before,source:null}))
+    const {deployment} = try graph("mutation Launch"+scope+"{deployment:serviceInstanceDeployV2("+args+")}",params)
+    const expected = {id:deployment,status:"SUCCESS"}
+    try assert(try graph(read,params), (actual) => expect(actual.serviceInstance.latestDeployment).toEqual(expected))
+    const history = "query List($input:DeploymentListInput!, $n:Int=1){deployments(input:$input,first:$n){edges{node{id status}}}}"
+    try assert(try graph(history,{input:params}), (actual) => expect(actual).toEqual({deployments:{edges:[{node:expected}]}}))
+    try graph("mutation($id:String!){deploymentRemove(id:$id)}",{id:deployment})
+    try assert(try graph("query($id:String!){deployment(id:$id){status}}",{id:deployment}), (actual) => expect(actual).toEqual({deployment:{status:"REMOVED"}}))
+    const select = "query Lookup($id:String!,$details:Boolean=true){project(id:$id){name services @include(if:$details){edges{node{name}}} environments(first:1){pageInfo{endCursor hasNextPage} edges{node{name}}}}} query Me {me{name}}"
+    const {project} = try graph(select,{id:projectId},"Lookup")
+    try Effect.try(() => {
+      expect(project.services.edges).toEqual([{node:{name:"Catalog"}}])
+      expect(project.environments.pageInfo.hasNextPage).toBe(true)
+    })
+    const second = try graph("query More($id:String!,$after:String!){environments(projectId:$id,first:1,after:$after){edges{node{name}} pageInfo{hasNextPage}}}",{id:projectId,after:project.environments.pageInfo.endCursor})
+    try Effect.try(() => expect(second.environments).toEqual({edges:[{node:{name:"staging"}}],pageInfo:{hasNextPage:false}}))
+    try assert(try graph(select,{id:projectId,details:false},"Lookup"), (actual) => expect(actual.project).not.toHaveProperty("services"))
+    try assert(try graph(select,{},"Me"), (actual) => expect(actual).toEqual({me:{name:"Local Operator"}}))
+    try graph("mutation($id:String!){environmentDelete(id:$id)}",{id:e.id})
+    try refuses(read,{serviceId,environmentId:e.id})
+    try graph("mutation($id:String!){projectDelete(id:$id)}",{id:projectId})
+    try assert(try graph(list), (actual) => expect(actual).toEqual(empty))
+    try refuses(read,params)
+    try refuses("query($id:String!){deployment(id:$id){id}}",{id:deployment})
+    try graph(create,{input})
+    try graph(create,{input:{name:"Library"}},undefined,"other")
+    const requests = try http(provider.origin+"/__control/requests",{redirect:"error",headers:{"x-vibestack-namespace":"studio"}})
+    try assert(try readText(requests), (actual) => expect(actual).not.toMatch(/sim-railway-api-token|never-retained|Workshop/))
+    try send({},"studio",{},200,"/__control/reset")
+    try assert(try graph(list), (actual) => expect(actual).toEqual(empty))
+    try assert(try graph(list,{},undefined,"other"), (actual) => expect(actual).toEqual({projects:{totalCount:1,edges:[{node:{name:"Library"}}]}}))
+  }, orDie(effect { try tryPromise(() => provider.stop()) }))
+})

@@ -1,0 +1,469 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, listen, parse, raw as request, readText } from "./journeys.vibe"
+import { digest, hmac, toText } from "./journeys.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Provider = Awaited<ReturnType<typeof startProvider>>
+
+const sha = (text: string) => digest("sha256",text)
+const today = () => new Date().toISOString().slice(0,10)
+
+effect function receiver() {
+  const hooks = try listen(() => ({status:200,body:"ok"}))
+  return {url:hooks.url("/hooks"),hits:hooks.hits}
+}
+
+function client(origin: string, base: Record<string,string>) {
+  return effect (method: string, path: string, data?: unknown, headers: Record<string,string> = {}, ns = "desk") => {
+    const form = data instanceof URLSearchParams
+    const response = try http(origin + path,{method,redirect:"manual",
+      headers:{"x-vibestack-namespace":ns,...(data === undefined ? {} : {"content-type":form ? "application/x-www-form-urlencoded" : "application/json"}),...base,...headers},
+      ...(data === undefined ? {} : {body:form ? data.toString() : JSON.stringify(data)})})
+    const text = try readText(response)
+    const json = text && /json/.test(response.headers.get("content-type") ?? "") ? try parse(text) : text
+    return {status:response.status,body:json,headers:response.headers}
+  }
+}
+
+effect function foreign(origin: string, method: string, path: string, headers: Record<string,string>) {
+  const url = new URL(origin)
+  return (try request(origin,{host:url.hostname,port:url.port,method,path,headers})).status
+}
+
+effect function foreignHost(origin: string) {
+  const host = {host:"api.example.com"}
+  const page = {origin:"https://attacker.example.net"}
+  return [
+    try foreign(origin,"GET","/v1/anything",host), try foreign(origin,"GET","/__control/state?all=true",host),
+    try foreign(origin,"POST","/__control/reset",host), try foreign(origin,"GET","/__control/requests",host),
+    try foreign(origin,"GET","/__control/state",page), try foreign(origin,"POST","/__control/reset",page),
+    try foreign(origin,"GET","/__control/state",{origin:"http://localhost:5173"}),
+  ]
+}
+
+effect function isolation(provider: Provider, call: ReturnType<typeof client>, path: string, read: (body: unknown) => number) {
+  try assert(try foreignHost(provider.origin), (actual) => expect(actual).toEqual([403,403,403,403,403,403,200]))
+  const own = try call("GET",path)
+  try Effect.try(() => expect(read(own.body)).toBeGreaterThan(0))
+  try assert(try call("GET",path,undefined,{},"other"), (actual) => expect(read(actual.body)).toBe(0))
+  try assert(try call("POST","/__control/reset",{}), (actual) => expect(actual.status).toBe(200))
+  try assert(try call("GET",path), (actual) => expect(read(actual.body)).toBe(0))
+}
+
+effect function run<E>(id: string, journey: (provider: Provider) => void!E!Scope) {
+  try scoped(effect {
+    const provider = try acquireRelease(tryPromise(() => startProvider(id)),(provider) => promise(() => provider.stop()))
+    try journey(provider)
+  })
+}
+
+it.live("Dub shortens links, redirects with click tracking, tracks leads and sales, and signs webhooks", () => run("dub", effect (provider) => {
+  const call = client(provider.origin,{authorization:"Bearer dub_sim_workspace_key"})
+  const hooks = try receiver()
+  try assert(try call("GET","/links",undefined,{authorization:""}), (actual) => expect(actual.body).toMatchObject({error:{code:"unauthorized"}}))
+  const wrong = try call("GET","/links",undefined,{authorization:"Bearer dub_live_other"})
+  try Effect.try(() => {
+    expect(wrong.status).toBe(401)
+    expect(wrong.body).toEqual({error:{code:"unauthorized",message:"Unauthorized: Invalid API key.",doc_url:"https://dub.co/docs/api-reference/errors#unauthorized"}})
+  })
+  try assert(try call("POST","/__control/webhooks",{url:"https://hooks.example.com/dub"}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("POST","/__control/webhooks",{url:hooks.url,events:["link.clicked","lead.created","sale.created"]}), (actual) => expect(actual.status).toBe(200))
+  const created = try call("POST","/links",{url:"https://shop.example.com/spring",key:"spring",trackConversion:true,externalId:"promo-1",utm_source:"newsletter"})
+  try Effect.try(() => {
+    expect(created.status).toBe(200)
+    expect(created.body).toMatchObject({id:expect.stringMatching(/^link_/),domain:"dub.sh",key:"spring",trackConversion:true,externalId:"promo-1",
+      shortLink:provider.origin + "/dub.sh/spring",clicks:0,workspaceId:expect.stringMatching(/^ws_/),utm_source:"newsletter"})
+    expect(created.body).not.toHaveProperty("createdAtMs")
+  })
+  try assert(try call("POST","/links",{url:"https://shop.example.com/other",key:"spring"}), (actual) => expect(actual.body).toMatchObject({error:{code:"conflict"}}))
+  try assert(try call("POST","/links",{key:"nourl"}), (actual) => expect(actual.status).toBe(422))
+  try assert(try call("POST","/links",{url:"not a url"}), (actual) => expect(actual.body).toMatchObject({error:{code:"bad_request"}}))
+  try assert(try call("POST","/links",{url:"javascript:alert(1)"}), (actual) => expect(actual.body).toMatchObject({error:{code:"bad_request",message:"Invalid destination URL"}}))
+  for (const [field,value,path] of [["ios","javascript:alert(1)","ios"],["android","data:text/html,hi","android"],["expiredUrl","not a url","expiredUrl"],["geo",{US:"not a url"},"geo.US"]] as const) {
+    const refused = try call("POST","/links",{url:"https://shop.example.com/geo",[field]:value})
+    try Effect.try(() => {
+      expect(refused.status).toBe(422)
+      expect(refused.body).toMatchObject({error:{code:"unprocessable_entity",message:'Validation error: Invalid URL at "' + path + '"'}})
+    })
+  }
+  try assert(try call("POST","/links",{url:"https://shop.example.com/x",domain:"short.example.org"}), (actual) => expect(actual.status).toBe(403))
+  try assert(try call("GET","/links/info?domain=dub.sh&key=spring"), (actual) => expect(actual.body.id).toBe(created.body.id))
+  try assert(try call("GET","/links/info?externalId=promo-1"), (actual) => expect(actual.body.id).toBe(created.body.id))
+  try assert(try call("GET","/links/info?linkId=link_missing"), (actual) => expect(actual.status).toBe(404))
+  try assert(try call("GET","/links/info"), (actual) => expect(actual.status).toBe(400))
+  const redirect = try http(created.body.shortLink,{redirect:"manual",headers:{"x-vibestack-namespace":"desk",
+    "user-agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",referer:"https://news.example.net/post"}})
+  try Effect.try(() => expect(redirect.status).toBe(302))
+  const location = new URL(redirect.headers.get("location") ?? "")
+  try Effect.try(() => expect(location.origin + location.pathname).toBe("https://shop.example.com/spring"))
+  const clickId = location.searchParams.get("dub_id") ?? ""
+  try Effect.try(() => expect(clickId).toMatch(/^\w{16}$/))
+  try assert(try http(provider.origin + "/dub.sh/missing",{redirect:"manual",headers:{"x-vibestack-namespace":"desk"}}), (actual) => expect(actual.status).toBe(404))
+  const clicked = hooks.hits.at(-1)
+  try Effect.try(() => {
+    expect(clicked?.headers["dub-signature"]).toBe(hmac("sha256","whsec_sim_dub_signing_secret",clicked?.body ?? ""))
+    expect(JSON.parse(clicked?.body ?? "{}")).toMatchObject({event:"link.clicked",data:{click:{id:clickId,device:"Mobile",os:"iOS",referer:"news.example.net"},link:{key:"spring",clicks:1}}})
+  })
+  try assert(try call("POST","/track/lead",{clickId:"nope",eventName:"Sign up",customerExternalId:"cust-1"}), (actual) => expect(actual.status).toBe(404))
+  try assert(try call("POST","/track/lead",{clickId,eventName:"Sign up"}), (actual) => expect(actual.status).toBe(422))
+  const lead = try call("POST","/track/lead",{clickId,eventName:"Sign up",customerExternalId:"cust-1",customerName:"Avery Example",customerEmail:"avery@example.com"})
+  try Effect.try(() => {
+    expect(lead.body).toEqual({click:{id:clickId},customer:{name:"Avery Example",email:"avery@example.com",avatar:null,externalId:"cust-1"}})
+    expect(JSON.parse(hooks.hits.at(-1)?.body ?? "{}")).toMatchObject({event:"lead.created",data:{eventName:"Sign up",customer:{externalId:"cust-1"},click:{id:clickId}}})
+  })
+  const sale = {customerExternalId:"cust-1",amount:4900,paymentProcessor:"stripe",invoiceId:"inv_1001"}
+  try assert(try call("POST","/track/sale",sale), (actual) => expect(actual.body).toMatchObject({eventName:"Purchase",customer:{externalId:"cust-1"},sale:{amount:4900,currency:"usd"}}))
+  const delivered = hooks.hits.length
+  try assert(try call("POST","/track/sale",sale), (actual) => expect(actual.status).toBe(200))
+  try Effect.try(() => expect(hooks.hits.length).toBe(delivered))
+  try assert(try call("POST","/track/sale",{customerExternalId:"nobody",amount:100}), (actual) => expect(actual.body).toEqual({eventName:"Purchase",customer:null,sale:null}))
+  try assert(try call("POST","/track/sale",{customerExternalId:"cust-1",amount:-1}), (actual) => expect(actual.status).toBe(422))
+  try Effect.try(() => expect(JSON.parse(hooks.hits.at(-1)?.body ?? "{}")).toMatchObject({event:"sale.created",data:{sale:{amount:4900,invoiceId:"inv_1001"}}}))
+  try assert(try call("GET","/analytics?event=composite&groupBy=count&interval=24h"), (actual) => expect(actual.body).toEqual({clicks:1,leads:1,sales:1,saleAmount:4900}))
+  try assert(try call("GET","/analytics?groupBy=devices&linkId=" + created.body.id), (actual) => expect(actual.body).toEqual([{device:"Mobile",clicks:1}]))
+  const series = (try call("GET","/analytics?groupBy=timeseries&interval=7d")).body
+  try Effect.try(() => {
+    expect(series.length).toBeGreaterThanOrEqual(7)
+    expect(series.reduce((n: number,row: {clicks:number}) => n + row.clicks,0)).toBe(1)
+  })
+  try assert(try call("GET","/analytics?event=sales&groupBy=top_links"), (actual) => expect(actual.body).toMatchObject([{link:created.body.id,sales:1,saleAmount:4900}]))
+  try assert(try call("GET","/analytics?groupBy=everything"), (actual) => expect(actual.body).toMatchObject({error:{code:"unprocessable_entity"}}))
+  try assert(try call("GET","/analytics?interval=forever"), (actual) => expect(actual.status).toBe(422))
+  const upserted = try call("PUT","/links/upsert",{url:"https://shop.example.com/fall"})
+  try assert(try call("PUT","/links/upsert",{url:"https://shop.example.com/fall",title:"Fall"}), (actual) => expect(actual.body).toMatchObject({id:upserted.body.id,title:"Fall"}))
+  const bulk = try call("POST","/links/bulk",[{url:"https://shop.example.com/a"},{url:"https://shop.example.com/b",domain:"short.example.org"}])
+  try Effect.try(() => expect(bulk.body).toMatchObject([{url:"https://shop.example.com/a"},{error:"Domain does not belong to workspace.",code:"forbidden"}]))
+  try assert(try call("GET","/links?sortBy=clicks&sortOrder=desc&pageSize=1"), (actual) => expect(actual.body).toMatchObject([{key:"spring"}]))
+  try assert(try call("GET","/links/count"), (actual) => expect(actual.body).toBe(3))
+  try assert(try call("PATCH","/links/ext_promo-1",{key:upserted.body.key}), (actual) => expect(actual.status).toBe(409))
+  try assert(try call("PATCH","/links/ext_promo-1",{title:"Spring"}), (actual) => expect(actual.body).toMatchObject({id:created.body.id,title:"Spring"}))
+  try assert(try call("PATCH","/links/ext_promo-1",{geo:{US:"not a url"}}), (actual) => expect(actual.status).toBe(422))
+  try assert(try call("PATCH","/links/ext_promo-1",{url:"javascript:alert(1)"}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("PUT","/links/upsert",{url:"https://shop.example.com/fall",ios:"javascript:alert(1)"}), (actual) => expect(actual.status).toBe(422))
+  try assert(try call("POST","/links/bulk",[{url:"https://shop.example.com/c",android:"javascript:alert(1)"}]), (actual) => expect(actual.body).toMatchObject([{code:"unprocessable_entity"}]))
+  try assert(try call("GET","/links/info?externalId=promo-1"), (actual) => expect(actual.body).toMatchObject({url:"https://shop.example.com/spring",geo:null,ios:null}))
+  try assert(try call("GET","/links/count"), (actual) => expect(actual.body).toBe(3))
+  try assert(try call("DELETE","/links/" + created.body.id), (actual) => expect(actual.body).toEqual({id:created.body.id}))
+  try assert(try call("DELETE","/links/" + created.body.id), (actual) => expect(actual.status).toBe(404))
+  const state = (try call("GET","/__control/state")).body.state
+  try Effect.try(() => {
+    expect(state.deliveries.every((d: {status:number}) => d.status === 200)).toBe(true)
+    expect(JSON.stringify(state)).not.toContain("dub_sim_workspace_key")
+  })
+  try isolation(provider,call,"/links/count",body => Number(body))
+}),60000)
+
+it.live("Printful lists store products, quotes shipping, confirms and ships orders with webhooks", () => run("printful", effect (provider) => {
+  const call = client(provider.origin,{authorization:"Bearer sim-printful-token"})
+  const hooks = try receiver()
+  try assert(try call("GET","/store/products",undefined,{authorization:""}), (actual) => expect(actual.body).toMatchObject({code:401,error:{reason:"Unauthorized"}}))
+  try assert(try call("GET","/store/products",undefined,{authorization:"Bearer other"}), (actual) => expect(actual.status).toBe(401))
+  try assert(try call("GET","/store/products"), (actual) => expect(actual.body).toMatchObject({code:200,result:[{external_id:"trail-tee",variants:3},{external_id:"harbor-poster"}],paging:{total:2,offset:0,limit:20}}))
+  try assert(try call("GET","/store/products?limit=500"), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("GET","/store/products/@trail-tee"), (actual) => expect(actual.body.result.sync_variants).toHaveLength(3))
+  try assert(try call("GET","/store/products/999"), (actual) => expect(actual.body).toMatchObject({code:404,error:{reason:"NotFound"}}))
+  const recipient = {name:"Avery Example",address1:"100 Example Street",city:"Springfield",state_code:"CA",country_code:"US",zip:"90001"}
+  const rates = try call("POST","/shipping/rates",{recipient,items:[{external_variant_id:"trail-tee-m",quantity:2}]})
+  try Effect.try(() => expect(rates.body.result).toMatchObject([{id:"STANDARD",currency:"USD"},{id:"STANDARD_EXPRESS"}]))
+  try assert(try call("POST","/shipping/rates",{recipient,items:[]}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("POST","/webhooks",{url:"https://hooks.example.com/pf",types:["order_created"]}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("POST","/webhooks",{url:hooks.url,types:["order_teleported"]}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("POST","/webhooks",{url:hooks.url,types:["order_created","order_updated","package_shipped"]}), (actual) => expect(actual.body.result).toMatchObject({url:hooks.url}))
+  try assert(try call("POST","/orders",{recipient:{...recipient,address1:undefined},items:[{sync_variant_id:401002,quantity:1}]}), (actual) => expect(actual.body.result).toBe("Recipient: Address is missing"))
+  try assert(try call("POST","/orders",{recipient,items:[{variant_id:1}]}), (actual) => expect(actual.body.result).toBe("Item 0: Variant not found"))
+  const order = try call("POST","/orders",{external_id:"order-1001",recipient,items:[{sync_variant_id:401002,quantity:2},{external_variant_id:"harbor-poster-18x24"}]})
+  try Effect.try(() => {
+    expect(order.body.result).toMatchObject({external_id:"order-1001",status:"draft",costs:{subtotal:"35.15",currency:"USD"},shipments:[]})
+    expect(JSON.parse(hooks.hits.at(-1)?.body ?? "{}")).toMatchObject({type:"order_created",retries:0,data:{order:{id:order.body.result.id}}})
+  })
+  try assert(try call("POST","/orders",{external_id:"order-1001",recipient,items:[{sync_variant_id:401002}]}), (actual) => expect(actual.status).toBe(400))
+  const id = String(order.body.result.id)
+  try assert(try call("POST","/__control/orders/" + id + "/ship"), (actual) => expect(actual.status).toBe(409))
+  try assert(try call("POST","/orders/@order-1001/confirm"), (actual) => expect(actual.body.result.status).toBe("pending"))
+  try assert(try call("POST","/orders/" + id + "/confirm"), (actual) => expect(actual.body.result).toBe("Only draft orders can be confirmed"))
+  try assert(try call("POST","/__control/orders/" + id + "/ship"), (actual) => expect(actual.body.order).toMatchObject({status:"fulfilled",shipments:[{carrier:"USPS"}]}))
+  try Effect.try(() => expect(hooks.hits.map(h => JSON.parse(h.body).type)).toEqual(["order_created","order_updated","package_shipped","order_updated"]))
+  try assert(try call("DELETE","/orders/" + id), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("GET","/orders/@order-1001"), (actual) => expect(actual.body.result.status).toBe("fulfilled"))
+  try assert(try call("GET","/orders/12345"), (actual) => expect(actual.status).toBe(404))
+  try isolation(provider,call,"/orders",body => (body as {result:unknown[]}).result.length)
+}),60000)
+
+it.live("Lob verifies test addresses, creates idempotent mail pieces and signs tracking events", () => run("lob", effect (provider) => {
+  const basic = (key: string) => "Basic " + toText(key + ":","base64")
+  const call = client(provider.origin,{authorization:basic("test_sim_lob_api_key")})
+  const hooks = try receiver()
+  try assert(try call("GET","/v1/postcards",undefined,{authorization:""}), (actual) => expect(actual.body).toMatchObject({error:{status_code:401,code:"unauthorized"}}))
+  try assert(try call("GET","/v1/postcards",undefined,{authorization:basic("live_other")}), (actual) => expect(actual.status).toBe(401))
+  const verify = effect (primary_line: string) => (try call("POST","/v1/us_verifications",{primary_line,zip_code:"11111"})).body
+  try assert(try verify("missing unit"), (actual) => expect(actual).toMatchObject({deliverability:"deliverable_missing_unit",object:"us_verification",deliverability_analysis:{dpv_confirmation:"D"}}))
+  try assert(try verify("undeliverable no match"), (actual) => expect(actual).toMatchObject({deliverability:"undeliverable"}))
+  try assert(try verify("residential house"), (actual) => expect(actual).toMatchObject({deliverability:"deliverable",components:{record_type:"street"}}))
+  try assert(try call("POST","/v1/us_verifications",{city:"Springfield"}), (actual) => expect(actual.body).toMatchObject({error:{status_code:422,code:"invalid"}}))
+  try assert(try call("POST","/__control/webhooks",{url:hooks.url,events:["postcard.created","postcard.mailed","letter.deleted"]}), (actual) => expect(actual.status).toBe(200))
+  const to = {name:"Avery Example",address_line1:"100 Example Street",address_city:"Springfield",address_state:"CA",address_zip:"90001"}
+  try assert(try call("POST","/v1/postcards",{to,front:"<html>Front</html>",back:"<html>Back</html>"}), (actual) => expect(actual.body.error).toEqual({message:"use_type is required",status_code:422,code:"invalid"}))
+  try assert(try call("POST","/v1/postcards",{to:{name:"No Street"},front:"f",back:"b",use_type:"marketing"}), (actual) => expect(actual.status).toBe(422))
+  const postcard = {to,front:"<html>Front</html>",back:"<html>Back</html>",use_type:"marketing",size:"6x9",metadata:{campaign:"spring"}}
+  const first = try call("POST","/v1/postcards",postcard,{"idempotency-key":"psc-spring-1"})
+  try Effect.try(() => expect(first.body).toMatchObject({id:expect.stringMatching(/^psc_\w{32}$/),object:"postcard",size:"6x9",use_type:"marketing",to:{id:expect.stringMatching(/^adr_/),address_line1:"100 Example Street"},tracking_events:[]}))
+  try assert(try call("POST","/v1/postcards",postcard,{"idempotency-key":"psc-spring-1"}), (actual) => expect(actual.body.id).toBe(first.body.id))
+  try Effect.try(() => expect(hooks.hits).toHaveLength(1))
+  const [created] = hooks.hits
+  const stamp = String(created?.headers["lob-signature-timestamp"])
+  try Effect.try(() => {
+    expect(created?.headers["lob-signature"]).toBe(hmac("sha256","sim-lob-webhook-secret",stamp + "." + (created?.body ?? "")))
+    expect(JSON.parse(created?.body ?? "{}")).toMatchObject({object:"event",reference_id:first.body.id,event_type:{id:"postcard.created",resource:"postcards"}})
+  })
+  try assert(try call("POST","/v1/letters",{to,file:"<html>Hi</html>",color:false,use_type:"operational"}), (actual) => expect(actual.body.error.message).toBe("from is required"))
+  const letter = try call("POST","/v1/letters",{to,from:to,file:"<html>Hi</html>",color:false,use_type:"operational"})
+  try Effect.try(() => expect(letter.body).toMatchObject({id:expect.stringMatching(/^ltr_/),object:"letter",color:false,double_sided:true}))
+  try assert(try call("GET","/v1/postcards/" + first.body.id), (actual) => expect(actual.body.id).toBe(first.body.id))
+  try assert(try call("GET","/v1/postcards/psc_missing"), (actual) => expect(actual.body).toMatchObject({error:{status_code:404,code:"not_found"}}))
+  try assert(try call("POST","/__control/" + first.body.id + "/advance"), (actual) => expect(actual.body.postcard.tracking_events).toMatchObject([{name:"Mailed",object:"tracking_event"}]))
+  try Effect.try(() => expect(JSON.parse(hooks.hits.at(-1)?.body ?? "{}")).toMatchObject({event_type:{id:"postcard.mailed"}}))
+  try assert(try call("DELETE","/v1/postcards/" + first.body.id), (actual) => expect(actual.body).toMatchObject({error:{code:"not_deletable"}}))
+  try assert(try call("DELETE","/v1/letters/" + letter.body.id), (actual) => expect(actual.body).toEqual({id:letter.body.id,deleted:true}))
+  try assert(try call("DELETE","/v1/letters/" + letter.body.id), (actual) => expect(actual.status).toBe(404))
+  try assert(try call("POST","/__control/" + letter.body.id + "/advance"), (actual) => expect(actual.status).toBe(409))
+  try assert(try call("GET","/v1/postcards?limit=1"), (actual) => expect(actual.body).toMatchObject({object:"list",count:1,total_count:1,next_url:null}))
+  try isolation(provider,call,"/v1/postcards",body => (body as {total_count:number}).total_count)
+}),60000)
+
+it.live("4over serves its catalog and accepts signed orders", () => run("4over", effect (provider) => {
+  const sign = (method: string) => hmac("sha256",sha("sim-4over-private-key"),method)
+  const raw = client(provider.origin,{})
+  const get = (path: string, ns = "desk") => raw("GET",path + (path.includes("?") ? "&" : "?") + "apikey=sim-4over-public-key&signature=" + sign("GET"),undefined,{},ns)
+  const post = (path: string, data: unknown, signature = sign("POST")) => raw("POST",path,data,{authorization:"API sim-4over-public-key:" + signature})
+  try assert(try raw("GET","/printproducts/categories"), (actual) => expect(actual.status).toBe(401))
+  try assert(try raw("GET","/printproducts/categories?apikey=sim-4over-public-key&signature=" + sign("POST")), (actual) => expect(actual.status).toBe(401))
+  const categories = try get("/printproducts/categories")
+  try Effect.try(() => expect(categories.body).toMatchObject({entities:[{name:"Business Cards"},{name:"Postcards"}],totalResults:2}))
+  const products = try get("/printproducts/categories/" + categories.body.entities[0].id + "/products?max=1")
+  try Effect.try(() => expect(products.body).toMatchObject({entities:[{product_code:"14PT-BC-MATTE"}],totalResults:2,maximumPages:2}))
+  const product = (try get("/printproducts/products/" + products.body.entities[0].product_uuid)).body
+  const [runsizes,colors,turns] = product.product_option_groups
+  try Effect.try(() => expect(runsizes.product_option_group_name).toBe("Runsize"))
+  try assert(try get("/printproducts/products/" + product.product_uuid + "/baseprices"), (actual) => expect(actual.body.entities).toHaveLength(6))
+  try assert(try get("/printproducts/products/00000000-0000-4000-a000-000000000000"), (actual) => expect(actual.status).toBe(404))
+  const turn = try Effect.try(() => turns.options.find((o: {runsize:string,colorspec:string}) => o.runsize === "500" && o.colorspec === "4/4"))
+  const job = {product_uuid:product.product_uuid,runsize_uuid:turn.runsize_uuid,colorspec_uuid:turn.colorspec_uuid,turnaroundtime_uuid:turn.option_uuid,
+    option_uuids:[],dropship:true,sets:1,files:{set_001:{job_name:"cards",files:{fr:"file-front",bk:"file-back"}}},
+    ship_to:{firstname:"Avery",lastname:"Example",address:"100 Example Street",city:"Springfield",state:"CA",zipcode:"90001",country:"US"},
+    shipper:{shipping_method:"UPS Ground",shipping_code:"03"}}
+  try Effect.try(() => expect(colors.options).toHaveLength(2))
+  try assert(try post("/orders",{order_id:"po-1",jobs:[job]},sign("GET")), (actual) => expect(actual.status).toBe(401))
+  try assert(try post("/orders",{order_id:"po-1",jobs:[job]}), (actual) => expect(actual.body).toMatchObject({order_status:"Fail",errors:[{message:{code:"409",description:"You must post a payment at the time of order."}}]}))
+  const payment = {requested_currency:{currency_code:"USD"},profile_token:"sandbox-profile"}
+  const partial = try post("/orders",{order_id:"po-2",is_test_order:true,jobs:[job,{...job,runsize_uuid:"bad"}],payment})
+  try Effect.try(() => expect(partial.body).toMatchObject({order_status:"Warning",errors:[{job_status:"Failed",message:{description:"Invalid runsize_uuid for product"}}]}))
+  const order = try post("/orders",{order_id:"po-3",is_test_order:true,jobs:[job],payment})
+  try Effect.try(() => expect(order.body).toMatchObject({order_status:"Success",customer_order_id:"po-3",payment_response:{payment_provider:"Sandbox"}}))
+  const [jobId] = Object.keys(order.body.job_ids)
+  try Effect.try(() => expect(jobId).toMatch(/^X\d+-001$/))
+  try assert(try post("/orders",{order_id:"po-3",jobs:[job],payment}), (actual) => expect(actual.body.errors[0].message.code).toBe("409"))
+  try assert(try get("/orders/" + jobId + "/status"), (actual) => expect(actual.body.entities).toMatchObject([{status:"Order Received"}]))
+  try assert(try raw("POST","/__control/jobs/" + jobId + "/advance"), (actual) => expect(actual.body.status).toBe("Files Approved"))
+  try assert(try get("/orders/" + jobId + "/status"), (actual) => expect(actual.body.entities[0].status).toBe("Files Approved"))
+  try assert(try get("/orders/" + jobId + "/status","other"), (actual) => expect(actual.status).toBe(404))
+  try assert(try foreignHost(provider.origin), (actual) => expect(actual).toEqual([403,403,403,403,403,403,200]))
+  try assert(try raw("POST","/__control/reset",{}), (actual) => expect(actual.status).toBe(200))
+  try assert(try get("/orders/" + jobId + "/status"), (actual) => expect(actual.status).toBe(404))
+}),60000)
+
+it.live("Meta Marketing API manages campaigns, reports deterministic insights and deduplicates conversions", () => run("meta-ads", effect (provider) => {
+  const call = client(provider.origin,{authorization:"Bearer sim-meta-access-token"})
+  const act = "/v21.0/act_100000000000001"
+  try assert(try call("GET",act + "/campaigns",undefined,{authorization:""}), (actual) => expect(actual.body.error).toMatchObject({code:2500,type:"OAuthException"}))
+  try assert(try call("GET",act + "/campaigns?access_token=other",undefined,{authorization:""}), (actual) => expect(actual.body.error.code).toBe(190))
+  const form = (fields: Record<string,string>) => new URLSearchParams(fields)
+  try assert(try call("POST",act + "/campaigns",form({name:"Spring",objective:"OUTCOME_TRAFFIC"})), (actual) => expect(actual.body.error).toMatchObject({code:100,error_subcode:1885419}))
+  try assert(try call("POST",act + "/campaigns",form({name:"Spring",objective:"CLICKS",special_ad_categories:"[]"})), (actual) => expect(actual.body.error.code).toBe(100))
+  const campaign = (try call("POST",act + "/campaigns",form({name:"Fictional Spring",objective:"OUTCOME_TRAFFIC",special_ad_categories:"[]",status:"ACTIVE",daily_budget:"5000"}))).body
+  try Effect.try(() => expect(campaign.id).toMatch(/^\d{18}$/))
+  const adset = (try call("POST",act + "/adsets",{name:"US adults",campaign_id:campaign.id,billing_event:"IMPRESSIONS",optimization_goal:"LINK_CLICKS",
+    targeting:{geo_locations:{countries:["US"]}},status:"ACTIVE"})).body
+  try assert(try call("POST",act + "/ads",{name:"Ad",adset_id:adset.id,creative:{creative_id:"404"}}), (actual) => expect(actual.body.error.code).toBe(100))
+  const creative = (try call("POST",act + "/adcreatives",{name:"Creative",object_story_spec:{page_id:"300000000000001"}})).body
+  const ad = (try call("POST",act + "/ads",{name:"Ad",adset_id:adset.id,creative:{creative_id:creative.id},status:"ACTIVE"})).body
+  try assert(try call("GET","/v21.0/" + ad.id + "?fields=name,effective_status,campaign_id"), (actual) => expect(actual.body).toEqual({id:ad.id,name:"Ad",effective_status:"ACTIVE",campaign_id:campaign.id}))
+  try assert(try call("GET",act + "/campaigns?fields=name,status"), (actual) => expect(actual.body).toMatchObject({data:[{id:campaign.id,name:"Fictional Spring",status:"ACTIVE"}],paging:{cursors:{}}}))
+  const report = effect () => (try call("GET","/v21.0/" + campaign.id + "/insights?fields=campaign_name,impressions,clicks,spend&date_preset=today")).body
+  const first = try report()
+  try Effect.try(() => expect(first.data).toMatchObject([{campaign_name:"Fictional Spring",impressions:expect.stringMatching(/^\d+$/),date_start:today(),date_stop:today()}]))
+  try assert(try report(), (actual) => expect(actual).toEqual(first))
+  try assert(try call("GET",act + "/insights?fields=impressions&level=ad&date_preset=today"), (actual) => expect(actual.body.data).toMatchObject([{impressions:first.data[0].impressions}]))
+  try assert(try call("GET",act + "/insights?fields=bogus"), (actual) => expect(actual.body.error.code).toBe(100))
+  try assert(try call("POST","/v21.0/" + campaign.id,form({status:"PAUSED"})), (actual) => expect(actual.body).toEqual({success:true}))
+  try assert(try report(), (actual) => expect(actual.data).toEqual([]))
+  try assert(try call("GET","/v21.0/" + ad.id + "?fields=effective_status"), (actual) => expect(actual.body.effective_status).toBe("CAMPAIGN_PAUSED"))
+  try assert(try call("GET","/v21.0/999"), (actual) => expect(actual.body.error).toMatchObject({code:100,error_subcode:33}))
+  const event = {event_name:"Purchase",event_time:Math.floor(Date.now() / 1000),event_id:"order-1001",action_source:"website",
+    user_data:{em:[sha("avery@example.com")],client_user_agent:"Mozilla/5.0"},custom_data:{currency:"USD",value:49}}
+  const pixel = "/v21.0/200000000000001/events"
+  try assert(try call("POST",pixel,{data:[event]}), (actual) => expect(actual.body).toMatchObject({events_received:1,messages:[]}))
+  try assert(try call("POST",pixel,{data:[event]}), (actual) => expect(actual.body.events_received).toBe(1))
+  try assert(try call("POST",pixel,{data:[{...event,event_time:1600000000}]}), (actual) => expect(actual.body.error).toMatchObject({code:100,error_subcode:2804003}))
+  try assert(try call("POST",pixel,{data:[{...event,user_data:{em:["avery@example.com"],client_user_agent:"x"}}]}), (actual) => expect(actual.body.error.error_subcode).toBe(2804024))
+  try assert(try call("POST","/v21.0/123/events",{data:[event]}), (actual) => expect(actual.body.error.error_subcode).toBe(33))
+  try assert(try call("GET","/__control/state"), (actual) => expect(actual.body.state.pixels["200000000000001"]).toMatchObject({received:2,deduplicated:1}))
+  try isolation(provider,call,act + "/campaigns",body => (body as {data:unknown[]}).data.length)
+}),60000)
+
+it.live("Google Ads answers GAQL, mutates campaigns and uploads click conversions", () => run("google-ads", effect (provider) => {
+  const call = client(provider.origin,{authorization:"Bearer ya29.sim-google-ads-token","developer-token":"sim-google-ads-developer-token"})
+  const base = "/v21/customers/1234567890"
+  try assert(try call("POST",base + "/googleAds:searchStream",{query:"SELECT customer.id FROM customer"},{authorization:""}), (actual) => expect(actual.body.error).toMatchObject({code:401,status:"UNAUTHENTICATED"}))
+  try assert(try call("POST",base + "/googleAds:searchStream",{query:"SELECT customer.id FROM customer"},{"developer-token":""}), (actual) => expect(actual.status).toBe(401))
+  try assert(try call("POST",base + "/googleAds:searchStream",{query:"SELECT customer.id FROM customer"},{"developer-token":"other"}), (actual) => expect(actual.body.error.details[0].errors[0].errorCode)
+    .toEqual({authorizationError:"DEVELOPER_TOKEN_NOT_APPROVED"}))
+  try assert(try call("GET","/v21/customers:listAccessibleCustomers"), (actual) => expect(actual.body).toEqual({resourceNames:["customers/1234567890","customers/9876543210"]}))
+  try assert(try call("POST","/v21/customers/5550001111/googleAds:search",{query:"SELECT customer.id FROM customer"}), (actual) => expect(actual.status).toBe(403))
+  const stream = effect (query: string) => (try call("POST",base + "/googleAds:searchStream",{query})).body
+  try assert(try stream("SELECT campaign.id, campaign.name, campaign.status FROM campaign ORDER BY campaign.id"), (actual) => expect(actual).toMatchObject([{
+    results:[{campaign:{resourceName:base.slice(5) + "/campaigns/20000000001",id:"20000000001",name:"Fictional Spring Sale",status:"ENABLED"}},{campaign:{id:"20000000002",status:"PAUSED"}}],
+    fieldMask:"campaign.id,campaign.name,campaign.status"}]))
+  const daily = try stream("SELECT campaign.id, segments.date, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.status = 'ENABLED' AND segments.date DURING LAST_7_DAYS")
+  try Effect.try(() => {
+    expect(daily[0].results).toHaveLength(7)
+    expect(daily[0].results[0]).toMatchObject({campaign:{id:"20000000001"},segments:{date:expect.any(String)},metrics:{clicks:expect.stringMatching(/^\d+$/)}})
+  })
+  try assert(try stream("SELECT campaign.id, segments.date, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.status = 'ENABLED' AND segments.date DURING LAST_7_DAYS"), (actual) => expect(actual[0].results).toEqual(daily[0].results))
+  const failure = effect (query: string) => (try call("POST",base + "/googleAds:searchStream",{query})).body.error.details[0].errors[0].errorCode.queryError
+  try assert(try failure("SELECT campaign_budget.id FROM campaign"), (actual) => expect(actual).toBe("PROHIBITED_RESOURCE_TYPE_IN_SELECT_CLAUSE"))
+  try assert(try failure("SELECT campaign.colour FROM campaign"), (actual) => expect(actual).toBe("UNRECOGNIZED_FIELD"))
+  try assert(try failure("SELECT campaign.id FROM nowhere"), (actual) => expect(actual).toBe("INVALID_RESOURCE_NAME"))
+  try assert(try failure("SELECT campaign.id, segments.date FROM campaign"), (actual) => expect(actual).toBe("MISSING_DATE_FILTER"))
+  try assert(try failure("SELECT campaign.id FROM campaign LIMIT 0"), (actual) => expect(actual).toBe("LIMIT_VALUE_MUST_BE_POSITIVE"))
+  const budget = (try call("POST",base + "/campaignBudgets:mutate",{operations:[{create:{name:"Fictional fall budget",amountMicros:"25000000",deliveryMethod:"STANDARD"}}]})).body
+  const budgetName = budget.results[0].resourceName
+  try Effect.try(() => expect(budgetName).toMatch(/^customers\/1234567890\/campaignBudgets\/\d+$/))
+  const create = {name:"Fictional Fall",advertisingChannelType:"SEARCH",status:"PAUSED",campaignBudget:budgetName,manualCpc:{}}
+  try assert(try call("POST",base + "/campaigns:mutate",{operations:[{create},{create:{...create,name:"Fictional Spring Sale"}}]}), (actual) => expect(actual.body.error.details[0].errors[0])
+    .toMatchObject({errorCode:{campaignError:"DUPLICATE_CAMPAIGN_NAME"},location:{fieldPathElements:[{fieldName:"operations",index:1}]}}))
+  try assert(try call("POST",base + "/campaigns:mutate",{operations:[{create}],validateOnly:true}), (actual) => expect(actual.body).toEqual({}))
+  const partial = (try call("POST",base + "/campaigns:mutate",{partialFailure:true,operations:[{create:{...create,campaignBudget:"customers/1234567890/campaignBudgets/1"}},{create}]})).body
+  try Effect.try(() => {
+    expect(partial.results[0]).toEqual({})
+    expect(partial.results[1].resourceName).toMatch(/campaigns\/\d+$/)
+    expect(partial.partialFailureError.details[0].errors[0].errorCode).toEqual({campaignError:"CAMPAIGN_BUDGET_NOT_FOUND"})
+  })
+  const fall = partial.results[1].resourceName
+  try assert(try call("POST",base + "/campaigns:mutate",{operations:[{update:{resourceName:fall,status:"ENABLED"}}]}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("POST",base + "/campaigns:mutate",{operations:[{update:{resourceName:fall,status:"ENABLED"},updateMask:"status"}],responseContentType:"MUTABLE_RESOURCE"}), (actual) => expect(actual.body.results[0])
+    .toMatchObject({resourceName:fall,campaign:{status:"ENABLED",name:"Fictional Fall"}}))
+  try assert(try stream("SELECT campaign.name FROM campaign WHERE campaign.name LIKE 'Fictional Fall%'"), (actual) => expect(actual[0].results).toHaveLength(1))
+  const conversion = {gclid:"Cj0KCQiAfictional123",conversionAction:"customers/1234567890/conversionActions/987654321",conversionDateTime:new Date(Date.now() - 86_400_000).toISOString().slice(0,10) + " 10:00:00+00:00",conversionValue:49,currencyCode:"USD"}
+  try assert(try call("POST",base + ":uploadClickConversions",{conversions:[conversion]}), (actual) => expect(actual.status).toBe(400))
+  const upload = (try call("POST",base + ":uploadClickConversions",{partialFailure:true,conversions:[conversion,{...conversion,conversionAction:"customers/1234567890/conversionActions/1"}]})).body
+  try Effect.try(() => {
+    expect(upload.results[0]).toEqual({gclid:conversion.gclid,conversionAction:conversion.conversionAction,conversionDateTime:conversion.conversionDateTime})
+    expect(upload.partialFailureError.details[0].errors[0]).toMatchObject({errorCode:{conversionUploadError:"NO_CONVERSION_ACTION_FOUND"},location:{fieldPathElements:[{fieldName:"conversions",index:1}]}})
+  })
+  try assert(try call("POST",base + ":uploadClickConversions",{partialFailure:true,conversions:[conversion]}), (actual) => expect(actual.body.partialFailureError.details[0].errors[0].errorCode)
+    .toEqual({conversionUploadError:"CLICK_CONVERSION_ALREADY_EXISTS"}))
+  try isolation(provider,call,"/__control/state",body => (body as {state:{conversions:unknown[]}}).state.conversions.length)
+}),60000)
+
+it.live("TikTok Marketing API creates campaigns, reports by day and deduplicates events", () => run("tiktok-ads", effect (provider) => {
+  const call = client(provider.origin,{"access-token":"sim-tiktok-access-token"})
+  const api = "/open_api/v1.3"
+  const advertiser_id = "7000000000000000001"
+  try assert(try call("GET",api + "/campaign/get/?advertiser_id=" + advertiser_id,undefined,{"access-token":""}), (actual) => expect(actual.body).toMatchObject({code:40104}))
+  const revoked = try call("GET",api + "/campaign/get/?advertiser_id=" + advertiser_id,undefined,{"access-token":"other"})
+  try Effect.try(() => expect([revoked.status,revoked.body.code]).toEqual([200,40105]))
+  try assert(try call("POST",api + "/campaign/create/",{advertiser_id:"1",campaign_name:"x",objective_type:"TRAFFIC"}), (actual) => expect(actual.body.code).toBe(40001))
+  try assert(try call("POST",api + "/campaign/create/",{advertiser_id,campaign_name:"Fictional Fall",objective_type:"TRAFFIC",budget_mode:"BUDGET_MODE_DAY",budget:10}), (actual) => expect(actual.body.code).toBe(40002))
+  const created = (try call("POST",api + "/campaign/create/",{advertiser_id,campaign_name:"Fictional Fall",objective_type:"TRAFFIC",budget_mode:"BUDGET_MODE_DAY",budget:80})).body
+  try Effect.try(() => expect(created).toMatchObject({code:0,message:"OK",request_id:expect.any(String),data:{campaign_id:expect.stringMatching(/^\d{19}$/),operation_status:"ENABLE"}}))
+  try assert(try call("POST",api + "/campaign/create/",{advertiser_id,campaign_name:"Fictional Fall",objective_type:"TRAFFIC"}), (actual) => expect(actual.body.code).toBe(40002))
+  const filtering = encodeURIComponent(JSON.stringify({campaign_ids:[created.data.campaign_id]}))
+  try assert(try call("GET",api + "/campaign/get/?advertiser_id=" + advertiser_id + "&filtering=" + filtering), (actual) => expect(actual.body.data).toMatchObject({list:[{campaign_name:"Fictional Fall"}],page_info:{total_number:1}}))
+  const report = effect (extra = "") => (try call("GET",api + "/report/integrated/get/?advertiser_id=" + advertiser_id + "&report_type=BASIC&data_level=AUCTION_CAMPAIGN" +
+    "&dimensions=" + encodeURIComponent('["campaign_id","stat_time_day"]') + "&metrics=" + encodeURIComponent('["spend","impressions","clicks"]') + extra)).body
+  const rows = try report("&start_date=" + today() + "&end_date=" + today())
+  try Effect.try(() => {
+    expect(rows.data.list).toHaveLength(2)
+    expect(rows.data.list[0]).toMatchObject({dimensions:{stat_time_day:today() + " 00:00:00"},metrics:{impressions:expect.stringMatching(/^\d+$/)}})
+  })
+  try assert(try report("&start_date=2026-01-01&end_date=2026-03-01"), (actual) => expect(actual.code).toBe(40002))
+  try assert(try report(), (actual) => expect(actual.code).toBe(40002))
+  try assert(try call("POST",api + "/campaign/status/update/",{advertiser_id,campaign_ids:[created.data.campaign_id],operation_status:"DISABLE"}), (actual) => expect(actual.body.code).toBe(0))
+  try assert(try report("&start_date=" + today() + "&end_date=" + today()), (actual) => expect(actual.data.list).toHaveLength(1))
+  const event = {event:"CompletePayment",event_time:Math.floor(Date.now() / 1000),event_id:"order-1001",user:{email:sha("avery@example.com")},properties:{currency:"USD",value:49}}
+  const track = (data: unknown[], source = "CSIMPIXEL00000000001") => call("POST",api + "/event/track/",{event_source:"web",event_source_id:source,data})
+  try assert(try track([event]), (actual) => expect(actual.body.code).toBe(0))
+  try assert(try track([event]), (actual) => expect(actual.body.code).toBe(0))
+  try assert(try track([event],"CUNKNOWN"), (actual) => expect(actual.body.code).toBe(40002))
+  try assert(try track([{...event,user:{email:"avery@example.com"}}]), (actual) => expect(actual.body.code).toBe(40002))
+  try assert(try call("GET","/__control/state"), (actual) => expect(actual.body.state).toMatchObject({received:2,deduplicated:1}))
+  try isolation(provider,call,api + "/campaign/get/?advertiser_id=" + advertiser_id + "&filtering=" + filtering,body => (body as {data:{list:unknown[]}}).data.list.length)
+}),60000)
+
+it.live("Reddit Ads API manages campaigns and deduplicates conversion events", () => run("reddit-ads", effect (provider) => {
+  const call = client(provider.origin,{authorization:"Bearer sim-reddit-ads-token"})
+  const account = "/api/v3/ad_accounts/a2_fictional01/campaigns"
+  try assert(try call("GET",account,undefined,{authorization:""}), (actual) => expect(actual.body).toMatchObject({error:{code:"UNAUTHORIZED"}}))
+  try assert(try call("GET",account,undefined,{authorization:"Bearer other"}), (actual) => expect(actual.status).toBe(401))
+  try assert(try call("POST",account,{data:{name:"Fictional Fall"}}), (actual) => expect(actual.body.error).toMatchObject({code:"VALIDATION_ERROR",fields:[{field:"objective"}]}))
+  const created = (try call("POST",account,{data:{name:"Fictional Fall",objective:"CLICKS",configured_status:"ACTIVE"}})).body.data
+  try Effect.try(() => expect(created).toMatchObject({id:expect.stringMatching(/^\d+$/),ad_account_id:"a2_fictional01",configured_status:"ACTIVE"}))
+  try assert(try call("GET",account + "?page.size=1"), (actual) => expect(actual.body).toMatchObject({data:[{id:created.id}],pagination:{next_url:null}}))
+  try assert(try call("PATCH","/api/v3/campaigns/" + created.id,{data:{configured_status:"PAUSED"}}), (actual) => expect(actual.body.data.effective_status).toBe("PAUSED"))
+  try assert(try call("PATCH","/api/v3/campaigns/" + created.id,{data:{configured_status:"OFF"}}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("GET","/api/v3/campaigns/1"), (actual) => expect(actual.status).toBe(404))
+  try assert(try call("GET","/api/v3/ad_accounts/a2_other/campaigns"), (actual) => expect(actual.status).toBe(404))
+  const event = {event_at:new Date().toISOString(),action_source:"WEBSITE",type:{tracking_type:"PURCHASE"},click_id:"rdt-click-1",
+    metadata:{conversion_id:"order-1001",currency:"USD",value:49},user:{email:sha("avery@example.com")}}
+  const pixel = "/api/v3/pixels/a2_fictionalpx1/conversion_events"
+  try assert(try call("POST",pixel,{data:{events:[event]}}), (actual) => expect(actual.body.data.message).toBe("Successfully processed 1 conversion events."))
+  try assert(try call("POST",pixel,{data:{events:[event]}}), (actual) => expect(actual.status).toBe(200))
+  try assert(try call("POST",pixel,{data:{events:[{...event,type:{tracking_type:"CUSTOM"}}]}}), (actual) => expect(actual.body.error.fields[0].field).toBe("data.events[0].type.custom_event_name"))
+  try assert(try call("POST",pixel,{data:{events:[{...event,event_at:"2020-01-01T00:00:00Z"}]}}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("POST","/api/v3/pixels/a2_other/conversion_events",{data:{events:[event]}}), (actual) => expect(actual.status).toBe(404))
+  try assert(try call("GET","/__control/state"), (actual) => expect(actual.body.state).toMatchObject({received:2,deduplicated:1}))
+  try isolation(provider,call,account,body => (body as {data:unknown[]}).data.length)
+}),60000)
+
+it.live("X Ads API checks OAuth 1.0a signatures, manages campaigns and line items, and deduplicates conversions", () => run("x-ads", effect (provider) => {
+  const percent = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g,c => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+  let nonce = 0
+  const signed = (method: string, path: string, secret = "sim-x-ads-consumer-secret") => {
+    const url = new URL(provider.origin + path)
+    const oauth: Record<string,string> = {oauth_consumer_key:"sim-x-ads-consumer-key",oauth_token:"sim-x-ads-access-token",oauth_nonce:"n" + String(++nonce),
+      oauth_timestamp:String(Math.floor(Date.now() / 1000)),oauth_signature_method:"HMAC-SHA1",oauth_version:"1.0"}
+    const params = [...Object.entries(oauth),...url.searchParams].map(([k,v]) => [percent(k),percent(v)]).sort(([a = "",x = ""],[b = "",y = ""]) => a.localeCompare(b) || x.localeCompare(y))
+      .map(([k,v]) => k + "=" + v).join("&")
+    const signature = hmac("sha1",percent(secret) + "&" + percent("sim-x-ads-token-secret"),[method,percent(url.origin + url.pathname),percent(params)].join("&"),"base64")
+    return "OAuth " + Object.entries({...oauth,oauth_signature:signature}).map(([k,v]) => k + '="' + percent(v) + '"').join(", ")
+  }
+  const raw = client(provider.origin,{})
+  const call = (method: string, path: string, data?: unknown, ns = "desk") => raw(method,path,data,{authorization:signed(method,path)},ns)
+  try assert(try raw("GET","/12/accounts"), (actual) => expect(actual.body).toMatchObject({errors:[{code:"UNAUTHORIZED_ACCESS"}],request:{params:{}}}))
+  try assert(try raw("GET","/12/accounts",undefined,{authorization:signed("GET","/12/accounts","wrong-secret")}), (actual) => expect(actual.status).toBe(401))
+  try assert(try raw("GET","/12/accounts?count=5",undefined,{authorization:signed("GET","/12/accounts")}), (actual) => expect(actual.status).toBe(401))
+  try assert(try call("GET","/12/accounts"), (actual) => expect(actual.body.data).toMatchObject([{id:"18ce55fict",name:"Fictional Outfitters"}]))
+  const account = "/12/accounts/18ce55fict"
+  try assert(try call("POST",account + "/campaigns?name=" + percent("Fictional Fall")), (actual) => expect(actual.body.errors.map((e: {parameter:string}) => e.parameter)).toEqual(["funding_instrument_id","daily_budget_amount_local_micro"]))
+  try assert(try call("POST",account + "/campaigns?name=Fall&funding_instrument_id=other&daily_budget_amount_local_micro=50000000"), (actual) => expect(actual.body.errors[0].code).toBe("INVALID_PARAMETER"))
+  const campaign = (try call("POST",account + "/campaigns?name=" + percent("Fictional Fall") + "&funding_instrument_id=fisim1&daily_budget_amount_local_micro=50000000&entity_status=PAUSED")).body
+  try Effect.try(() => expect(campaign).toMatchObject({request:{params:{account_id:"18ce55fict",name:"Fictional Fall"}},data:{name:"Fictional Fall",entity_status:"PAUSED",daily_budget_amount_local_micro:50000000,servable:false}}))
+  const id = campaign.data.id
+  try assert(try call("POST",account + "/line_items?campaign_id=" + id + "&objective=WEBSITE_CLICKS&product_type=PROMOTED_TWEETS&placements=EVERYWHERE"), (actual) => expect(actual.body.errors[0].parameter).toBe("placements"))
+  const line = (try call("POST",account + "/line_items?campaign_id=" + id + "&objective=WEBSITE_CLICKS&product_type=PROMOTED_TWEETS&placements=ALL_ON_TWITTER&bid_amount_local_micro=1500000")).body.data
+  try Effect.try(() => expect(line).toMatchObject({campaign_id:id,placements:["ALL_ON_TWITTER"],bid_amount_local_micro:1500000,bid_strategy:"MAX"}))
+  try assert(try call("GET",account + "/line_items?campaign_ids=" + id), (actual) => expect(actual.body.data).toHaveLength(1))
+  try assert(try call("PUT",account + "/campaigns/" + id + "?entity_status=ACTIVE"), (actual) => expect(actual.body.data.entity_status).toBe("ACTIVE"))
+  try assert(try call("DELETE",account + "/campaigns/" + id), (actual) => expect(actual.body.data.deleted).toBe(true))
+  try assert(try call("GET",account + "/campaigns/" + id), (actual) => expect(actual.status).toBe(404))
+  try assert(try call("GET","/12/accounts/other/campaigns"), (actual) => expect(actual.status).toBe(404))
+  const conversion = {conversion_time:new Date().toISOString(),event_id:"tw-simpx1-simev1",identifiers:[{twclid:"twclid-fictional-1"}],conversion_id:"order-1001",number_items:1,price_currency:"USD",value:"49.00"}
+  const measure = "/12/measurement/conversions/simpx1"
+  try assert(try call("POST",measure,{conversions:[conversion]}), (actual) => expect(actual.body).toMatchObject({data:{conversions_processed:1},request:{params:{pixel_id:"simpx1"}}}))
+  try assert(try call("POST",measure,{conversions:[conversion]}), (actual) => expect(actual.status).toBe(200))
+  try assert(try call("POST",measure,{conversions:[{...conversion,event_id:"tw-other-1"}]}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("POST","/12/measurement/conversions/other",{conversions:[conversion]}), (actual) => expect(actual.status).toBe(404))
+  try assert(try call("GET","/__control/state"), (actual) => expect(actual.body.state).toMatchObject({received:2,deduplicated:1}))
+  try isolation(provider,(method,path,data,_headers,ns) => call(method,path,data,ns),account + "/line_items?with_deleted=true",body => (body as {data:unknown[]}).data.length)
+}),60000)

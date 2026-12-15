@@ -1,0 +1,491 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, command, discard, http, parse, readText } from "./journeys.vibe"
+import { env, hmac, toText } from "./journeys.host.ts"
+import { foreignHost, receiver, type Parsed } from "./payments.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import type { StripeEmulatorState } from "../emulators/services/stripe.vibe"
+import type { TremendousEmulatorState } from "../emulators/services/tremendous.vibe"
+
+effect function send(url: string, init: RequestInit) {
+  const response = try http(url, { redirect: "manual", ...init })
+  const text = try readText(response)
+  return { status: response.status, headers: response.headers, body: text.startsWith("{") ? try parse(text) : text }
+}
+
+effect function reset(origin: string, ns: string) {
+  const response = try http(origin + "/__control/reset", { method: "POST", headers: { "x-vibestack-namespace": ns } })
+  try Effect.try(() => expect(response.status).toBe(200))
+  try discard(response)
+}
+
+it.live("Stripe: catalog, hosted Checkout, subscriptions, payments, Connect and signed webhooks", () => effect {
+  const stripe = try tryPromise(() => startProvider("stripe"))
+  const hooks = try tryPromise(() => receiver())
+  try ensuring(effect {
+    const api = (method: string, path: string, params?: Record<string, string>, headers: Record<string, string> = {}, ns = "shop") => {
+      const form = params ? new URLSearchParams(params).toString() : ""
+      return send(stripe.origin + path + (method === "GET" && form ? "?" + form : ""), {
+        method, body: method === "GET" || !params ? undefined : form,
+        headers: { authorization: "Bearer sk_test_sim_emulator_key", "stripe-version": "2025-09-30.clover", "x-vibestack-namespace": ns,
+          "content-type": "application/x-www-form-urlencoded", ...headers }
+      })
+    }
+    const ok = effect (method: string, path: string, params?: Record<string, string>, headers?: Record<string, string>) => {
+      const reply = try api(method, path, params, headers)
+      try Effect.try(() => expect(reply.status, JSON.stringify(reply.body)).toBe(200))
+      return reply.body
+    }
+    const refused = effect (status: number, method: string, path: string, params?: Record<string, string>) => {
+      const reply = try api(method, path, params)
+      try Effect.try(() => {
+        expect(reply.status, JSON.stringify(reply.body)).toBe(status)
+        expect(reply.body.error.request_log_url).toMatch(/^https:\/\/dashboard\.stripe\.com\/test\/logs\/req_/)
+      })
+      return reply.body.error
+    }
+
+    const anonymous = try send(stripe.origin + "/v1/customers", {})
+    try Effect.try(() => {
+      expect(anonymous.status).toBe(401)
+      expect(anonymous.body.error.message).toContain("You did not provide an API key")
+    })
+    const live = try api("GET", "/v1/customers", undefined, { authorization: "Bearer sk_live_real_key" })
+    try Effect.try(() => {
+      expect([live.status, live.body.error.message]).toEqual([401, "Invalid API Key provided."])
+      expect(JSON.stringify(live.body)).not.toContain("sk_live_real_key")
+    })
+    try assert(try api("GET", "/v1/customers", undefined, { "stripe-version": "yesterday" }), (actual) => expect(actual.status).toBe(400))
+    const basic = try api("GET", "/v1/customers", undefined, { authorization: "Basic " + toText("sk_test_sim_emulator_key:", "base64") })
+    try Effect.try(() => {
+      expect(basic.body).toEqual({ object: "list", data: [], has_more: false, url: "/v1/customers" })
+      expect(basic.headers.get("request-id")).toMatch(/^req_/)
+    })
+    try assert(try tryPromise(() => foreignHost(stripe.origin, "/v1/customers")), (actual) => expect(actual).toBe(403))
+    try assert(try refused(404, "GET", "/v1/unknown"), (actual) => expect(actual.message).toContain("Unrecognized request URL (GET: /v1/unknown)"))
+
+    try assert(try refused(400, "POST", "/v1/webhook_endpoints", { url: "https://hooks.example.com/stripe", "enabled_events[0]": "*" }), (actual) => expect(actual).toMatchObject({ param: "url", code: "url_invalid" }))
+    try assert(try refused(400, "POST", "/v1/webhook_endpoints", { url: hooks.url }), (actual) => expect(actual).toMatchObject({ code: "parameter_missing", param: "enabled_events" }))
+    const endpoint = try ok("POST", "/v1/webhook_endpoints", { url: hooks.url, "enabled_events[0]": "*" })
+    try Effect.try(() => expect(endpoint).toMatchObject({ object: "webhook_endpoint", status: "enabled", url: hooks.url, secret: expect.stringMatching(/^whsec_\w{32}$/) }))
+    try assert(try ok("GET", "/v1/webhook_endpoints/" + endpoint.id), (actual) => expect(actual).not.toHaveProperty("secret"))
+    const signed = effect (match: (event: Parsed) => boolean) => {
+      const hook = try tryPromise(() => hooks.until(match))
+      const parts = Object.fromEntries(String(hook.headers["stripe-signature"]).split(",").map(part => part.split("=")))
+      try Effect.try(() => {
+        expect(hmac("sha256", endpoint.secret, parts.t + "." + hook.body)).toBe(parts.v1)
+        expect(hook.headers["user-agent"]).toContain("Stripe/1.0")
+      })
+      return try parse(hook.body)
+    }
+
+    const customers: Parsed[] = []
+    for (const name of ["Ada Example", "Ben Example", "Cy Example"]) {
+      customers.push(try ok("POST", "/v1/customers", { name, email: name.split(" ")[0].toLowerCase() + "@example.test", "metadata[tier]": "gold" }))
+    }
+    try Effect.try(() => expect(customers[0]).toMatchObject({ object: "customer", id: expect.stringMatching(/^cus_\w{14}$/), livemode: false, metadata: { tier: "gold" } }))
+    const first = try ok("GET", "/v1/customers", { limit: "2" })
+    try Effect.try(() => expect([first.data.map((c: Parsed) => c.name), first.has_more]).toEqual([["Cy Example", "Ben Example"], true]))
+    const rest = try ok("GET", "/v1/customers", { limit: "2", starting_after: first.data[1].id })
+    try Effect.try(() => expect([rest.data.map((c: Parsed) => c.name), rest.has_more]).toEqual([["Ada Example"], false]))
+    try assert(try ok("GET", "/v1/customers", { email: "ben@example.test" }), (actual) => expect(actual.data).toHaveLength(1))
+    try assert(try refused(400, "GET", "/v1/customers", { starting_after: "cus_missing" }), (actual) => expect(actual).toMatchObject({ code: "resource_missing", param: "starting_after" }))
+    try assert(try refused(400, "POST", "/v1/customers", { nickname: "Ace" }), (actual) => expect(actual).toMatchObject({ code: "parameter_unknown", param: "nickname" }))
+    try assert(try refused(404, "GET", "/v1/customers/cus_missing"), (actual) => expect(actual).toMatchObject({ code: "resource_missing", message: "No such customer: 'cus_missing'" }))
+    try assert(try ok("POST", "/v1/customers/" + customers[0].id, { "metadata[tier]": "", phone: "+15550100" }), (actual) => expect(actual).toMatchObject({ metadata: {}, phone: "+15550100" }))
+    try assert(try signed(e => e.type === "customer.updated"), (actual) => expect(actual.data.previous_attributes).toEqual({ metadata: { tier: "gold" }, phone: null }))
+    const shipped = try ok("POST", "/v1/customers", { email: "fay@example.test", "address[line1]": "1 Example Way", "address[country]": "US", "shipping[name]": "Fay Example",
+      "shipping[address][city]": "Springfield", "preferred_locales[0]": "en", tax_exempt: "none", "tax_id_data[0][type]": "us_ein", "tax_id_data[0][value]": "00-0000000" })
+    try Effect.try(() => expect(shipped).toMatchObject({ address: { line1: "1 Example Way", country: "US", city: null }, shipping: { name: "Fay Example", address: { city: "Springfield" } }, preferred_locales: ["en"] }))
+    try assert(try refused(400, "POST", "/v1/customers", { "shipping[name]": "Fay Example" }), (actual) => expect(actual).toMatchObject({ code: "parameter_missing", param: "shipping[address]" }))
+    try assert(try ok("POST", "/v1/customers/" + shipped.id, { address: "" }), (actual) => expect(actual).toMatchObject({ address: null }))
+    try assert(try ok("GET", "/v1/customers/" + shipped.id, { "expand[0]": "invoice_settings.default_payment_method" }), (actual) => expect(actual).toMatchObject({ invoice_settings: { default_payment_method: null } }))
+    try ok("DELETE", "/v1/customers/" + shipped.id)
+    try assert(try ok("DELETE", "/v1/customers/" + customers[2].id), (actual) => expect(actual).toEqual({ id: customers[2].id, object: "customer", deleted: true }))
+    try assert(try ok("GET", "/v1/customers/" + customers[2].id), (actual) => expect(actual).toEqual({ id: customers[2].id, object: "customer", deleted: true }))
+    try assert(try refused(404, "POST", "/v1/customers/" + customers[2].id, { name: "Gone" }), (actual) => expect(actual).toMatchObject({ code: "resource_missing" }))
+
+    const pro = try api("POST", "/v1/products", { name: "Pro plan" }, { "idempotency-key": "product-1" })
+    const again = try api("POST", "/v1/products", { name: "Pro plan" }, { "idempotency-key": "product-1" })
+    try Effect.try(() => expect([again.status, again.body.id, again.headers.get("idempotent-replayed")]).toEqual([200, pro.body.id, "true"]))
+    const clash = try api("POST", "/v1/products", { name: "Team plan" }, { "idempotency-key": "product-1" })
+    try Effect.try(() => expect([clash.status, clash.body.error.type]).toEqual([400, "idempotency_error"]))
+    try assert(try ok("GET", "/v1/products"), (actual) => expect(actual.data).toHaveLength(1))
+    const monthly = try ok("POST", "/v1/prices", { product: pro.body.id, currency: "USD", unit_amount: "1500", "recurring[interval]": "month", lookup_key: "pro_monthly" })
+    try Effect.try(() => expect(monthly).toMatchObject({ object: "price", currency: "usd", type: "recurring", recurring: { interval: "month", interval_count: 1 }, unit_amount: 1500 }))
+    try assert(try refused(400, "POST", "/v1/prices", { product: pro.body.id, currency: "usd", unit_amount: "1500", lookup_key: "pro_monthly" }), (actual) => expect(actual).toMatchObject({ param: "lookup_key" }))
+    try assert(try refused(400, "POST", "/v1/prices", { product: pro.body.id, currency: "usd", unit_amount: "ten" }), (actual) => expect(actual).toMatchObject({ message: "Invalid integer: ten", param: "unit_amount" }))
+    try assert(try ok("GET", "/v1/prices", { "lookup_keys[0]": "pro_monthly" }), (actual) => expect(actual.data.map((p: Parsed) => p.id)).toEqual([monthly.id]))
+    const poster = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "2500", "product_data[name]": "Poster" })
+    try assert(try ok("GET", "/v1/prices/" + poster.id, { "expand[0]": "product" }), (actual) => expect(actual.product).toMatchObject({ object: "product", name: "Poster" }))
+    try assert(try refused(400, "GET", "/v1/prices/" + poster.id, { "expand[0]": "nickname" }), (actual) => expect(actual).toMatchObject({ param: "expand" }))
+
+    const success = "http://127.0.0.1:9/done?session={CHECKOUT_SESSION_ID}"
+    try assert(try refused(400, "POST", "/v1/checkout/sessions", { mode: "payment", success_url: success }), (actual) => expect(actual).toMatchObject({ param: "line_items", code: "parameter_missing" }))
+    try assert(try refused(400, "POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, "line_items[0][price]": monthly.id, "line_items[0][quantity]": "1" }), (actual) => expect(actual)
+      .toMatchObject({ message: expect.stringContaining("passed a recurring price") }))
+    try assert(try refused(400, "POST", "/v1/checkout/sessions", { mode: "payment", success_url: "https://shop.example.com/done", "line_items[0][price]": poster.id, "line_items[0][quantity]": "1" }), (actual) => expect(actual)
+      .toMatchObject({ param: "success_url" }))
+    const session = try ok("POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, cancel_url: "http://127.0.0.1:9/cart", customer_email: "dee@example.test",
+      client_reference_id: "cart-7", "line_items[0][price]": poster.id, "line_items[0][quantity]": "2", "metadata[order]": "7" })
+    try Effect.try(() => expect(session).toMatchObject({ object: "checkout.session", status: "open", payment_status: "unpaid", amount_total: 5000, currency: "usd", mode: "payment",
+      id: expect.stringMatching(/^cs_test_\w{58}$/), url: expect.stringMatching(/\/c\/pay\/cs_test_\w+\?run=shop$/) }))
+    const view = try send(session.url, {})
+    try Effect.try(() => {
+      expect(view.status).toBe(200)
+      expect(view.body).toContain("Poster × 2")
+      expect(view.body).toContain("$50.00")
+    })
+    const pay = (payment_method: string) => send(session.url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ email: "dee@example.test", payment_method }) })
+    const declined = try pay("pm_card_chargeDeclined")
+    try Effect.try(() => expect([declined.status, declined.body.includes("Your card was declined.")]).toEqual([402, true]))
+    try assert(try ok("GET", "/v1/checkout/sessions/" + session.id), (actual) => expect(actual.status).toBe("open"))
+    const paid = try pay("pm_card_visa")
+    try Effect.try(() => expect([paid.status, paid.headers.get("location")]).toEqual([303, success.replace("{CHECKOUT_SESSION_ID}", session.id)]))
+    const complete = try ok("GET", "/v1/checkout/sessions/" + session.id, { "expand[0]": "payment_intent", "expand[1]": "line_items" })
+    try Effect.try(() => expect(complete).toMatchObject({ status: "complete", payment_status: "paid", url: null, customer_details: { email: "dee@example.test" },
+      payment_intent: { object: "payment_intent", status: "succeeded", amount: 5000 }, line_items: { data: [{ quantity: 2, price: { id: poster.id } }] } }))
+    try assert(try ok("GET", "/v1/checkout/sessions/" + session.id + "/line_items"), (actual) => expect(actual.data).toMatchObject([{ object: "item", amount_total: 5000, description: "Poster" }]))
+    try assert(try refused(400, "POST", "/v1/checkout/sessions/" + session.id + "/expire"), (actual) => expect(actual).toMatchObject({ message: expect.stringContaining("status of `complete`") }))
+    try assert(try signed(e => e.type === "checkout.session.completed"), (actual) => expect(actual.data.object).toMatchObject({ id: session.id, client_reference_id: "cart-7", metadata: { order: "7" } }))
+    try assert(try signed(e => e.type === "payment_intent.succeeded"), (actual) => expect(actual.data.object.id).toBe(complete.payment_intent.id))
+    const abandoned = try ok("POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, "line_items[0][price]": poster.id, "line_items[0][quantity]": "1" })
+    try assert(try ok("POST", "/v1/checkout/sessions/" + abandoned.id + "/expire"), (actual) => expect(actual).toMatchObject({ status: "expired", url: null }))
+    try assert(try signed(e => e.type === "checkout.session.expired"), (actual) => expect(actual).toMatchObject({ data: { object: { id: abandoned.id } } }))
+    try assert(try send(abandoned.url, {}), (actual) => expect(actual.body).toContain("no longer available"))
+    const taxed = try ok("POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, "line_items[0][price]": poster.id, "line_items[0][quantity]": "1",
+      "automatic_tax[enabled]": "true", "shipping_address_collection[allowed_countries][0]": "US", "phone_number_collection[enabled]": "true", "customer_update[address]": "auto",
+      "custom_fields[0][key]": "gift", "custom_fields[0][type]": "text", "custom_fields[0][label][type]": "custom", "custom_fields[0][label][custom]": "Gift note" })
+    try Effect.try(() => expect(taxed.automatic_tax).toEqual({ enabled: true, liability: null, status: null }))
+    try assert(try refused(400, "POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, "line_items[0][price]": poster.id, "line_items[0][quantity]": "1", gift_wrap: "true" }), (actual) => expect(actual)
+      .toMatchObject({ code: "parameter_unknown", param: "gift_wrap" }))
+    try assert(try refused(400, "POST", "/v1/checkout/sessions", { mode: "payment", success_url: success, "line_items[0][price]": poster.id, "line_items[0][quantity]": "1", "automatic_tax[enabled]": "yes" }), (actual) => expect(actual)
+      .toMatchObject({ param: "automatic_tax[enabled]" }))
+    try assert(try send(stripe.origin + "/c/pay/cs_test_missing", {}), (actual) => expect(actual.status).toBe(404))
+
+    try assert(try refused(400, "POST", "/v1/payment_intents", { amount: "20", currency: "usd" }), (actual) => expect(actual).toMatchObject({ code: "amount_too_small", param: "amount" }))
+    const rejected = try api("POST", "/v1/payment_intents", { amount: "2000", currency: "usd", payment_method: "pm_card_chargeDeclinedInsufficientFunds", confirm: "true" })
+    try Effect.try(() => {
+      expect(rejected.status).toBe(402)
+      expect(rejected.body.error).toMatchObject({ type: "card_error", code: "card_declined", decline_code: "insufficient_funds", payment_intent: { status: "requires_payment_method" } })
+    })
+    try assert(try signed(e => e.type === "payment_intent.payment_failed" && e.data.object.amount === 2000), (actual) => expect(actual.data.object.last_payment_error.decline_code).toBe("insufficient_funds"))
+    try assert(try refused(400, "POST", "/v1/payment_intents", { amount: "2000", currency: "usd", payment_method: "pm_unknown" }), (actual) => expect(actual).toMatchObject({ code: "resource_missing", param: "payment_method" }))
+    const intent = try ok("POST", "/v1/payment_intents", { amount: "3000", currency: "usd", "automatic_payment_methods[enabled]": "true" })
+    try Effect.try(() => expect(intent).toMatchObject({ status: "requires_payment_method", client_secret: expect.stringMatching(new RegExp("^" + intent.id + "_secret_")) }))
+    try assert(try refused(400, "POST", "/v1/payment_intents/" + intent.id + "/confirm"), (actual) => expect(actual).toMatchObject({ code: "payment_intent_unexpected_state" }))
+    try assert(try ok("POST", "/v1/payment_intents/" + intent.id + "/confirm", { payment_method: "pm_card_visa" }), (actual) => expect(actual).toMatchObject({ status: "succeeded", amount_received: 3000 }))
+    try assert(try refused(400, "POST", "/v1/payment_intents/" + intent.id + "/confirm", { payment_method: "pm_card_visa" }), (actual) => expect(actual).toMatchObject({ code: "payment_intent_unexpected_state" }))
+    try assert(try refused(400, "POST", "/v1/payment_intents/" + intent.id + "/cancel"), (actual) => expect(actual).toMatchObject({ code: "payment_intent_unexpected_state" }))
+    try assert(try ok("POST", "/v1/refunds", { payment_intent: intent.id, amount: "1000", reason: "requested_by_customer" }), (actual) => expect(actual).toMatchObject({ object: "refund", status: "succeeded", amount: 1000 }))
+    try assert(try refused(400, "POST", "/v1/refunds", { payment_intent: intent.id, amount: "5000" }), (actual) => expect(actual).toMatchObject({ code: "amount_too_large" }))
+    try assert(try refused(400, "POST", "/v1/refunds", { payment_intent: rejected.body.error.payment_intent.id }), (actual) => expect(actual).toMatchObject({ param: "payment_intent" }))
+    try assert(try signed(e => e.type === "charge.refunded"), (actual) => expect(actual.data.object).toMatchObject({ amount_refunded: 1000, refunded: false }))
+    try assert(try ok("GET", "/v1/balance"), (actual) => expect(actual.available).toEqual([{ amount: 7000, currency: "usd", source_types: { card: 7000 } }]))
+    try assert(try ok("GET", "/v1/payment_methods/pm_card_amex"), (actual) => expect(actual).toMatchObject({ type: "card", card: { brand: "amex", last4: "8431" } }))
+
+    try assert(try refused(400, "POST", "/v1/subscriptions", { customer: customers[0].id, "items[0][price]": monthly.id }), (actual) => expect(actual).toMatchObject({ code: "resource_missing" }))
+    try assert(try refused(400, "POST", "/v1/subscriptions", { customer: customers[0].id, "items[0][price]": poster.id, payment_behavior: "default_incomplete" }), (actual) => expect(actual)
+      .toMatchObject({ param: "items[0][price]" }))
+    const pending = try ok("POST", "/v1/subscriptions", { customer: customers[0].id, "items[0][price]": monthly.id, payment_behavior: "default_incomplete", "expand[0]": "latest_invoice.payment_intent" })
+    try Effect.try(() => expect(pending).toMatchObject({ status: "incomplete", latest_invoice: { status: "open", amount_due: 1500, payment_intent: { client_secret: expect.any(String) } } }))
+    try assert(try ok("POST", "/v1/invoices/" + pending.latest_invoice.id + "/pay", { payment_method: "pm_card_visa" }), (actual) => expect(actual).toMatchObject({ status: "paid", amount_paid: 1500 }))
+    try assert(try ok("GET", "/v1/subscriptions/" + pending.id), (actual) => expect(actual.status).toBe("active"))
+    try assert(try refused(400, "POST", "/v1/invoices/" + pending.latest_invoice.id + "/pay"), (actual) => expect(actual).toMatchObject({ code: "invoice_not_open" }))
+    const guided = try ok("POST", "/v1/subscriptions", { customer: customers[1].id, "items[0][price]": monthly.id, payment_behavior: "default_incomplete",
+      "payment_settings[save_default_payment_method]": "on_subscription", "automatic_tax[enabled]": "true", "expand[0]": "latest_invoice.confirmation_secret" })
+    try Effect.try(() => expect(guided).toMatchObject({ status: "incomplete", automatic_tax: { enabled: true }, payment_settings: { save_default_payment_method: "on_subscription" },
+      latest_invoice: { confirmation_secret: { type: "payment_intent", client_secret: expect.stringMatching(/^pi_\w+_secret_/) } } }))
+    try assert(try refused(400, "POST", "/v1/subscriptions", { customer: customers[1].id, "items[0][price]": monthly.id, payment_behavior: "default_incomplete", seats: "3" }), (actual) => expect(actual)
+      .toMatchObject({ code: "parameter_unknown", param: "seats" }))
+    try assert(try refused(400, "POST", "/v1/subscriptions", { customer: customers[1].id, "items[0][price]": monthly.id, payment_behavior: "default_incomplete",
+      "payment_settings[save_default_payment_method]": "always" }), (actual) => expect(actual).toMatchObject({ param: "payment_settings[save_default_payment_method]" }))
+    const cutoff = guided.current_period_start + 86400
+    try assert(try ok("POST", "/v1/subscriptions/" + guided.id, { cancel_at: String(cutoff), "pause_collection[behavior]": "void" }), (actual) => expect(actual)
+      .toMatchObject({ cancel_at: cutoff, cancel_at_period_end: false, pause_collection: { behavior: "void", resumes_at: null } }))
+    try assert(try refused(400, "POST", "/v1/subscriptions/" + guided.id, { cancel_at: "1" }), (actual) => expect(actual).toMatchObject({ param: "cancel_at" }))
+    try assert(try ok("POST", "/v1/subscriptions/" + guided.id, { pause_collection: "" }), (actual) => expect(actual).toMatchObject({ pause_collection: null }))
+    const payer = try ok("POST", "/v1/customers", { email: "eve@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const plan = try ok("POST", "/v1/subscriptions", { customer: payer.id, "items[0][price]": monthly.id, "metadata[seat]": "1", "expand[0]": "latest_invoice" })
+    try Effect.try(() => {
+      expect(plan).toMatchObject({ status: "active", items: { data: [{ price: { id: monthly.id }, quantity: 1 }] }, latest_invoice: { status: "paid", amount_paid: 1500 } })
+      expect(plan.current_period_end).toBeGreaterThan(plan.current_period_start + 27 * 86400)
+    })
+    try assert(try signed(e => e.type === "invoice.paid" && e.data.object.subscription === plan.id), (actual) => expect(actual.data.object.parent.subscription_details.subscription).toBe(plan.id))
+    try assert(try signed(e => e.type === "customer.subscription.created" && e.data.object.id === plan.id), (actual) => expect(actual.data.object.status).toBe("active"))
+    try assert(try ok("POST", "/v1/subscriptions/" + plan.id, { cancel_at_period_end: "true" }), (actual) => expect(actual).toMatchObject({ cancel_at_period_end: true, cancel_at: plan.current_period_end }))
+    try assert(try signed(e => e.type === "customer.subscription.updated" && e.data.object.id === plan.id), (actual) => expect(actual.data.previous_attributes).toMatchObject({ cancel_at_period_end: false }))
+    const advanced = try send(stripe.origin + "/__control/advance", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "shop" }, body: JSON.stringify({ subscription: plan.id }) })
+    try Effect.try(() => expect(advanced.body).toMatchObject({ ok: true, subscription: { status: "canceled", ended_at: plan.current_period_end } }))
+    try assert(try signed(e => e.type === "customer.subscription.deleted"), (actual) => expect(actual.data.object.id).toBe(plan.id))
+    try assert(try refused(400, "POST", "/v1/subscriptions/" + plan.id, { cancel_at_period_end: "false" }), (actual) => expect(actual).toMatchObject({ message: expect.stringContaining("canceled subscription") }))
+    try assert(try ok("GET", "/v1/subscriptions", { customer: payer.id }), (actual) => expect(actual.data).toEqual([]))
+    try assert(try ok("GET", "/v1/subscriptions", { customer: payer.id, status: "all" }), (actual) => expect(actual.data.map((s: Parsed) => s.id)).toEqual([plan.id]))
+    const dated = try ok("POST", "/v1/subscriptions", { customer: payer.id, "items[0][price]": monthly.id, cancel_at: String(plan.current_period_start + 86400) })
+    try Effect.try(() => expect(dated).toMatchObject({ status: "active", cancel_at: plan.current_period_start + 86400, cancel_at_period_end: false }))
+    const ended = try send(stripe.origin + "/__control/advance", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "shop" }, body: JSON.stringify({ subscription: dated.id }) })
+    try Effect.try(() => expect(ended.body).toMatchObject({ ok: true, subscription: { status: "canceled", ended_at: dated.cancel_at } }))
+
+    const trial = try ok("POST", "/v1/subscriptions", { customer: payer.id, "items[0][price]": monthly.id, trial_period_days: "7" })
+    try Effect.try(() => expect(trial).toMatchObject({ status: "trialing", trial_end: trial.current_period_end }))
+    try assert(try ok("POST", "/v1/subscriptions/" + trial.id, { trial_end: "now" }), (actual) => expect(actual).toMatchObject({ status: "active" }))
+    try assert(try ok("GET", "/v1/invoices", { subscription: trial.id }), (actual) => expect(actual.data.map((i: Parsed) => [i.billing_reason, i.amount_paid])).toEqual([["subscription_cycle", 1500], ["subscription_create", 0]]))
+    try assert(try refused(400, "POST", "/v1/subscriptions/" + trial.id, { trial_end: "now" }), (actual) => expect(actual).toMatchObject({ param: "trial_end" }))
+
+    const portal = try ok("POST", "/v1/billing_portal/sessions", { customer: payer.id, return_url: "http://127.0.0.1:9/account" })
+    try Effect.try(() => expect(portal).toMatchObject({ object: "billing_portal.session", url: expect.stringMatching(/\/p\/session\/bps_\w+\?run=shop$/) }))
+    try assert(try refused(400, "POST", "/v1/billing_portal/sessions", { customer: "cus_missing" }), (actual) => expect(actual).toMatchObject({ param: "customer" }))
+    const billing = try send(portal.url, {})
+    try Effect.try(() => {
+      expect(billing.body).toContain("Cancel plan")
+      expect(billing.body).toContain("http://127.0.0.1:9/account")
+    })
+    const portalPost = (fields: Record<string, string>) => send(portal.url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) })
+    try assert(try portalPost({ action: "card", payment_method: "pm_card_chargeDeclined" }), (actual) => expect(actual.status).toBe(303))
+    const renewal = try send(stripe.origin + "/__control/advance", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "shop" }, body: JSON.stringify({ subscription: trial.id }) })
+    try Effect.try(() => expect(renewal.body.subscription).toMatchObject({ status: "past_due" }))
+    try assert(try signed(e => e.type === "invoice.payment_failed"), (actual) => expect(actual.data.object).toMatchObject({ subscription: trial.id, status: "open", attempt_count: 1 }))
+    try assert(try portalPost({ action: "cancel", subscription: trial.id }), (actual) => expect(actual.status).toBe(303))
+    try assert(try ok("GET", "/v1/subscriptions/" + trial.id), (actual) => expect(actual.cancel_at_period_end).toBe(true))
+    try assert(try send(portal.url, {}), (actual) => expect(actual.body).toContain("Renew plan"))
+    try assert(try ok("DELETE", "/v1/subscriptions/" + trial.id), (actual) => expect(actual).toMatchObject({ status: "canceled", cancellation_details: { reason: "cancellation_requested" } }))
+    try assert(try refused(404, "DELETE", "/v1/subscriptions/" + trial.id), (actual) => expect(actual).toMatchObject({ code: "resource_missing" }))
+
+    const account = try ok("POST", "/v1/accounts", { type: "express", email: "studio@example.test", "capabilities[transfers][requested]": "true" })
+    try Effect.try(() => expect(account).toMatchObject({ object: "account", id: expect.stringMatching(/^acct_/), charges_enabled: false, capabilities: { transfers: "inactive" } }))
+    try assert(try refused(400, "POST", "/v1/transfers", { amount: "2000", currency: "usd", destination: account.id }), (actual) => expect(actual).toMatchObject({ code: "insufficient_capabilities_for_transfer" }))
+    try assert(try refused(400, "POST", "/v1/account_links", { account: account.id, refresh_url: "https://shop.example.com/r", return_url: "http://127.0.0.1:9/r", type: "account_onboarding" }), (actual) => expect(actual).toMatchObject({ param: "refresh_url" }))
+    const link = try ok("POST", "/v1/account_links", { account: account.id, refresh_url: "http://127.0.0.1:9/refresh", return_url: "http://127.0.0.1:9/return", type: "account_onboarding" })
+    try assert(try send(link.url, {}), (actual) => expect(actual.body).toContain("Agree and submit"))
+    try assert(try send(link.url, { method: "POST" }), (actual) => expect(actual.headers.get("location")).toBe("http://127.0.0.1:9/return"))
+    try assert(try send(link.url, {}), (actual) => expect(actual.headers.get("location")).toBe("http://127.0.0.1:9/refresh"))
+    try assert(try ok("GET", "/v1/accounts/" + account.id), (actual) => expect(actual).toMatchObject({ charges_enabled: true, payouts_enabled: true, details_submitted: true, capabilities: { transfers: "active" } }))
+    try assert(try signed(e => e.type === "account.updated"), (actual) => expect(actual.data.previous_attributes).toMatchObject({ charges_enabled: false }))
+    try assert(try ok("POST", "/v1/transfers", { amount: "2000", currency: "usd", destination: account.id, transfer_group: "order-7" }), (actual) => expect(actual).toMatchObject({ object: "transfer", amount: 2000, destination: account.id }))
+    try assert(try refused(400, "POST", "/v1/transfers", { amount: "999999", currency: "usd", destination: account.id }), (actual) => expect(actual).toMatchObject({ code: "balance_insufficient" }))
+    try assert(try ok("GET", "/v1/transfers", { destination: account.id }), (actual) => expect(actual.data).toHaveLength(1))
+
+    const checkoutEvents = try ok("GET", "/v1/events", { type: "checkout.session.*", limit: "100" })
+    try Effect.try(() => {
+      expect(checkoutEvents.data.map((e: Parsed) => e.type).sort()).toEqual(["checkout.session.completed", "checkout.session.expired"])
+      expect(checkoutEvents.data[0]).toMatchObject({ object: "event", api_version: "2025-09-30.clover", livemode: false })
+    })
+    try assert(try ok("GET", "/v1/events/" + checkoutEvents.data[0].id), (actual) => expect(actual).toMatchObject({ id: checkoutEvents.data[0].id }))
+
+    try assert(try api("GET", "/v1/customers", undefined, {}, "elsewhere"), (actual) => expect(actual.body.data).toEqual([]))
+    try assert(try api("GET", "/v1/customers/" + customers[0].id, undefined, {}, "elsewhere"), (actual) => expect(actual.status).toBe(404))
+    try assert(try send(try Effect.try(() => session.url.replace("run=shop", "run=elsewhere")), {}), (actual) => expect(actual.status).toBe(404))
+    const { deliveries } = stripe.getState("shop") as StripeEmulatorState
+    try Effect.try(() => {
+      expect(deliveries.length).toBeGreaterThan(10)
+      expect(deliveries.every(d => d.status === 200)).toBe(true)
+    })
+    const log = try send(stripe.origin + "/__control/requests?namespace=*", {})
+    try Effect.try(() => expect(JSON.stringify(log.body)).not.toContain("sk_test_sim_emulator_key"))
+    try reset(stripe.origin, "shop")
+    try Effect.try(() => expect(stripe.getState("shop")).toEqual({ seq: 0, requests: 0, objects: {}, checkout: {}, links: {}, idempotency: {}, deliveries: [] }))
+    try assert(try ok("GET", "/v1/customers"), (actual) => expect(actual.data).toEqual([]))
+  }, orDie(effect {
+    try tryPromise(() => hooks.close())
+    try tryPromise(() => stripe.stop())
+  }))
+}, 60000)
+
+it.live("Plaid: link, exchange, accounts, auth, identity and transactions sync with Plaid errors", () => effect {
+  const plaid = try tryPromise(() => startProvider("plaid"))
+  try ensuring(effect {
+    const keys = { client_id: "sim-plaid-client-id", secret: "sim-plaid-sandbox-secret" }
+    const post = (path: string, body: object, ns = "bank", headers: Record<string, string> = {}) => send(plaid.origin + path, {
+      method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": ns, ...headers }, body: JSON.stringify(body) })
+    const ok = effect (path: string, body: object, ns = "bank") => {
+      const reply = try post(path, { ...keys, ...body }, ns)
+      try Effect.try(() => {
+        expect(reply.status, JSON.stringify(reply.body)).toBe(200)
+        expect(reply.body.request_id).toMatch(/^\w{15}$/)
+      })
+      return reply.body
+    }
+    const refused = effect (path: string, body: object, type: string, code: string, ns = "bank") => {
+      const reply = try post(path, body, ns)
+      try Effect.try(() => {
+        expect(reply.status).toBe(400)
+        expect(reply.body).toMatchObject({ error_type: type, error_code: code, display_message: null, request_id: expect.any(String), documentation_url: expect.stringContaining("plaid.com/docs/errors") })
+      })
+      return reply.body.error_message
+    }
+    try assert(try refused("/accounts/get", { access_token: "access-sandbox-x" }, "INVALID_REQUEST", "MISSING_FIELDS"), (actual) => expect(actual).toBe("the following required fields are missing: client_id, secret"))
+    try assert(try refused("/accounts/get", { ...keys, secret: "wrong" }, "INVALID_INPUT", "INVALID_API_KEYS"), (actual) => expect(actual).toBe("invalid client_id or secret provided"))
+    try assert(try post("/accounts/get", { ...keys, secret: "wrong" }), (actual) => expect(actual.body.error_message).not.toContain("wrong"))
+    try assert(try refused("/link/token/create", { ...keys, client_name: "Budget Example", language: "en", country_codes: ["US"], products: ["transactions"] }, "INVALID_REQUEST", "MISSING_FIELDS"), (actual) => expect(actual)
+      .toContain("user.client_user_id"))
+    const link = try ok("/link/token/create", { client_name: "Budget Example", language: "en", country_codes: ["US"], products: ["transactions", "auth"], user: { client_user_id: "user-1" } })
+    try Effect.try(() => expect(link.link_token).toMatch(/^link-sandbox-[0-9a-f-]{36}$/))
+    try assert(try refused("/sandbox/public_token/create", { ...keys, institution_id: "ins_404", initial_products: ["auth"] }, "INVALID_INPUT", "INVALID_INSTITUTION"), (actual) => expect(actual).toBe("invalid institution_id provided"))
+    const { public_token } = try ok("/sandbox/public_token/create", { institution_id: "ins_109508", initial_products: ["auth", "transactions", "identity"] })
+    try Effect.try(() => expect(public_token).toMatch(/^public-sandbox-/))
+    const { access_token, item_id } = try ok("/item/public_token/exchange", { public_token })
+    try Effect.try(() => expect(access_token).toMatch(/^access-sandbox-[0-9a-f-]{36}$/))
+    try assert(try refused("/item/public_token/exchange", { ...keys, public_token }, "INVALID_INPUT", "INVALID_PUBLIC_TOKEN"), (actual) => expect(actual).toContain("expired"))
+
+    const headers = { "plaid-client-id": keys.client_id, "plaid-secret": keys.secret }
+    const accounts = try post("/accounts/get", { access_token }, "bank", headers)
+    try Effect.try(() => {
+      expect(accounts.status).toBe(200)
+      expect(accounts.body.item).toMatchObject({ item_id, institution_id: "ins_109508", institution_name: "First Platypus Bank", products: ["auth", "transactions", "identity"] })
+      expect(accounts.body.accounts.map((a: Parsed) => [a.name, a.mask, a.subtype])).toEqual([["Plaid Checking", "0000", "checking"], ["Plaid Saving", "1111", "savings"], ["Plaid Credit Card", "3333", "credit card"]])
+    })
+    const checking = accounts.body.accounts[0].account_id
+    try assert(try ok("/accounts/get", { access_token, options: { account_ids: [checking] } }), (actual) => expect(actual.accounts).toHaveLength(1))
+    const auth = try ok("/auth/get", { access_token })
+    try Effect.try(() => expect(auth.numbers.ach).toEqual([
+      { account: "111122223330000", account_id: checking, routing: "011401533", wire_routing: "021000021" },
+      { account: "111122223331111", account_id: auth.accounts[1].account_id, routing: "011401533", wire_routing: "021000021" }]))
+    try assert(try ok("/identity/get", { access_token }), (actual) => expect(actual.accounts[0].owners[0]).toMatchObject({ names: ["Jordan Rivera"], emails: [{ data: "jordan.rivera@example.test" }] }))
+
+    const seen: Parsed[] = []
+    let cursor = ""
+    for (let more = true; more;) {
+      const page = try ok("/transactions/sync", { access_token, cursor, count: 5 })
+      try Effect.try(() => expect(page).toMatchObject({ modified: [], removed: [], transactions_update_status: "HISTORICAL_UPDATE_COMPLETE" }))
+      seen.push(...page.added)
+      cursor = page.next_cursor
+      more = page.has_more
+    }
+    try Effect.try(() => {
+      expect(seen).toHaveLength(12)
+      expect(new Set(seen.map(t => t.transaction_id)).size).toBe(12)
+      expect(seen[0]).toMatchObject({ amount: -2500, merchant_name: "Example Payroll Co", personal_finance_category: { primary: "INCOME" }, pending: false })
+    })
+    try assert(try ok("/transactions/sync", { access_token, cursor }), (actual) => expect(actual.added).toEqual([]))
+    try ok("/sandbox/transactions/create", { access_token, transactions: [{ amount: 42.5, date_posted: "2026-12-01", date_transacted: "2026-12-01", description: "Example Hardware" }] })
+    try assert(try ok("/transactions/sync", { access_token, cursor }), (actual) => expect(actual.added).toMatchObject([{ name: "Example Hardware", amount: 42.5, account_id: checking }]))
+    try assert(try refused("/transactions/sync", { ...keys, access_token, cursor: "bogus" }, "INVALID_REQUEST", "INVALID_FIELD"), (actual) => expect(actual).toContain("cursor"))
+    try assert(try refused("/transactions/sync", { ...keys, access_token, count: 900 }, "INVALID_REQUEST", "INVALID_FIELD"), (actual) => expect(actual).toContain("count"))
+    try assert(try refused("/accounts/get", { ...keys, access_token: "not-a-token" }, "INVALID_INPUT", "INVALID_ACCESS_TOKEN"), (actual) => expect(actual).toContain("invalid format"))
+    try assert(try refused("/accounts/get", { ...keys, access_token }, "ITEM_ERROR", "ITEM_NOT_FOUND", "elsewhere"), (actual) => expect(actual).toContain("cannot be found"))
+    try assert(try post("/unknown", keys), (actual) => expect(actual.status).toBe(404))
+    try assert(try tryPromise(() => foreignHost(plaid.origin, "/accounts/get")), (actual) => expect(actual).toBe(400))
+    try ok("/item/remove", { access_token })
+    try refused("/accounts/get", { ...keys, access_token }, "ITEM_ERROR", "ITEM_NOT_FOUND")
+    try reset(plaid.origin, "bank")
+    try Effect.try(() => expect(plaid.getState("bank")).toEqual({ seq: 0, linkTokens: [], publicTokens: {}, items: {} }))
+  }, orDie(effect {
+    try tryPromise(() => plaid.stop())
+  }))
+}, 30000)
+
+it.live("Checkbook: digital checks are created, listed, read, moved on and voided", () => effect {
+  const checkbook = try tryPromise(() => startProvider("checkbook"))
+  try ensuring(effect {
+    const call = (method: string, path: string, body?: object, ns = "payouts", authorization = "sim-checkbook-key:sim-checkbook-secret") => send(checkbook.origin + path, {
+      method, headers: { "content-type": "application/json", "x-vibestack-namespace": ns, ...(authorization ? { authorization } : {}) }, body: body && JSON.stringify(body) })
+    try assert(try call("GET", "/v3/check", undefined, "payouts", ""), (actual) => expect(actual.status).toBe(401))
+    const wrong = try call("GET", "/v3/check", undefined, "payouts", "sim-checkbook-key:wrong")
+    try Effect.try(() => expect([wrong.status, wrong.body]).toEqual([401, { error: "Invalid credentials" }]))
+    try assert(try call("POST", "/v3/check/digital", { recipient: "sam@example.test", name: "Sam Example" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "Missing parameter: amount" } }))
+    try assert(try call("POST", "/v3/check/digital", { recipient: "not-an-email", name: "Sam Example", amount: 5 }), (actual) => expect(actual.body.error).toContain("recipient"))
+    try assert(try call("POST", "/v3/check/digital", { recipient: "sam@example.test", name: "Sam Example", amount: 5.555 }), (actual) => expect(actual.body.error).toContain("amount"))
+    const first = try call("POST", "/v3/check/digital", { recipient: "sam@example.test", name: "Sam Example", amount: 125.5, description: "Invoice 12" })
+    try Effect.try(() => expect(first).toMatchObject({ status: 201, body: { id: expect.stringMatching(/^[0-9a-f]{32}$/), amount: 125.5, status: "UNPAID", number: 1000, recipient: "sam@example.test" } }))
+    const second = (try call("POST", "/v3/check/digital", { recipient: "kim@example.test", name: "Kim Example", amount: 40, number: 2001 })).body
+    try assert(try call("GET", "/v3/check?per_page=1"), (actual) => expect(actual).toMatchObject({ status: 200, body: { checks: [{ id: second.id }], page: 1, pages: 2, total: 2 } }))
+    try assert(try call("GET", "/v3/check/" + first.body.id), (actual) => expect(actual.body).toEqual(first.body))
+    try assert(try call("GET", "/v3/check/" + "0".repeat(32)), (actual) => expect(actual.status).toBe(404))
+    const move = (id: string, status: string) => send(checkbook.origin + "/__control/checks/" + id, { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "payouts" }, body: JSON.stringify({ status }) })
+    try assert(try move(first.body.id, "IN_PROCESS"), (actual) => expect(actual.body).toMatchObject({ ok: true, check: { status: "IN_PROCESS" } }))
+    try assert(try move(first.body.id, "PAID"), (actual) => expect(actual.body.check.status).toBe("PAID"))
+    try assert(try call("DELETE", "/v3/check/" + first.body.id), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: expect.stringContaining("PAID") } }))
+    try assert(try call("DELETE", "/v3/check/" + second.id), (actual) => expect(actual.status).toBe(200))
+    try assert(try move(second.id, "PAID"), (actual) => expect(actual.status).toBe(409))
+    try assert(try call("GET", "/v3/check?status=void"), (actual) => expect(actual.body).toMatchObject({ checks: [{ id: second.id, status: "VOID" }], total: 1 }))
+    try assert(try call("GET", "/v3/check?status=LOST"), (actual) => expect(actual.status).toBe(400))
+    try assert(try call("GET", "/v3/check", undefined, "elsewhere"), (actual) => expect(actual.body.total).toBe(0))
+    for (const amount of [19.99, 0.29, 4.35, 1.1, 0.01]) try assert(try call("POST", "/v3/check/digital", { recipient: "lee@example.test", name: "Lee Example", amount }, "cents"), (actual) => expect(actual.body).toMatchObject({ amount, status: "UNPAID" }))
+    try assert(try call("POST", "/v3/check/digital", { recipient: "lee@example.test", name: "Lee Example", amount: 19.999 }, "cents"), (actual) => expect(actual.status).toBe(400))
+    try assert(try tryPromise(() => foreignHost(checkbook.origin, "/v3/check")), (actual) => expect(actual).toBe(403))
+    const log = try send(checkbook.origin + "/__control/requests?namespace=*", {})
+    try Effect.try(() => expect(JSON.stringify(log.body)).not.toContain("sim-checkbook-secret"))
+    try reset(checkbook.origin, "payouts")
+    try Effect.try(() => expect(checkbook.getState("payouts")).toEqual({ seq: 0, checks: [] }))
+  }, orDie(effect {
+    try tryPromise(() => checkbook.stop())
+  }))
+}, 30000)
+
+it.live("Tremendous: products, funding, orders, rewards and signed webhooks", () => effect {
+  const tremendous = try tryPromise(() => startProvider("tremendous"))
+  const hooks = try tryPromise(() => receiver())
+  try ensuring(effect {
+    const call = (method: string, path: string, body?: object, ns = "rewards", authorization = "Bearer TEST_sim-tremendous-api-key") => send(tremendous.origin + path, {
+      method, headers: { "content-type": "application/json", "x-vibestack-namespace": ns, authorization }, body: body && JSON.stringify(body) })
+    try assert(try call("GET", "/api/v2/products", undefined, "rewards", "Bearer PROD_key"), (actual) => expect(actual).toMatchObject({ status: 401, body: { errors: { message: "Authentication failed", payload: {} } } }))
+    const { products } = (try call("GET", "/api/v2/products?country=US")).body
+    try Effect.try(() => expect(products.map((p: Parsed) => p.category)).toEqual(["merchant_card", "visa_card", "ach", "charity"]))
+    try assert(try call("GET", "/api/v2/products/" + products[0].id), (actual) => expect(actual.body.product.name).toBe("Example Books gift card"))
+    try assert(try call("GET", "/api/v2/funding_sources"), (actual) => expect(actual.body.funding_sources[0]).toMatchObject({ method: "balance", meta: { available_cents: 1_000_000 } }))
+    try assert(try call("POST", "/api/v2/webhooks", { url: "https://hooks.example.com/t" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { errors: { payload: { url: [expect.any(String)] } } } }))
+    const { webhook } = (try call("POST", "/api/v2/webhooks", { url: hooks.url })).body
+    try Effect.try(() => expect(webhook).toMatchObject({ url: hooks.url, private_key: expect.stringMatching(/^[0-9a-f]{40}$/) }))
+    try assert(try call("POST", "/api/v2/webhooks", { url: hooks.url }), (actual) => expect(actual.status).toBe(400))
+    const signed = effect (event: string) => {
+      const hook = try tryPromise(() => hooks.until(e => e.event === event))
+      try Effect.try(() => expect(hook.headers["tremendous-webhook-signature"]).toBe("sha256=" + hmac("sha256", webhook.private_key, hook.body)))
+      return try parse(hook.body)
+    }
+
+    const invalid = try call("POST", "/api/v2/orders", { payment: {}, reward: { value: { denomination: 9000, currency_code: "USD" }, products: [products[0].id], recipient: { name: "Pat Example", email: "nope" }, delivery: { method: "EMAIL" } } })
+    try Effect.try(() => {
+      expect(invalid.status).toBe(400)
+      expect(Object.keys(invalid.body.errors.payload).sort()).toEqual(["payment.funding_source_id", "reward.recipient.email", "reward.value.denomination"])
+    })
+    const reward = { value: { denomination: 50, currency_code: "USD" }, products: [products[0].id, products[1].id], recipient: { name: "Pat Example", email: "pat@example.test" }, delivery: { method: "EMAIL" } }
+    const created = try call("POST", "/api/v2/orders", { external_id: "survey-1", payment: { funding_source_id: "balance" }, reward })
+    try Effect.try(() => expect(created).toMatchObject({ status: 200, body: { order: { status: "EXECUTED", external_id: "survey-1", payment: { subtotal: 50, total: 50, fees: 0 },
+      rewards: [{ value: { denomination: 50 }, delivery: { method: "EMAIL", status: "SUCCEEDED" }, recipient: { email: "pat@example.test" } }] } } }))
+    const order = created.body.order
+    try assert(try signed("ORDERS.CREATED"), (actual) => expect(actual).toMatchObject({ payload: { resource: { id: order.id, type: "orders" } }, uuid: expect.stringMatching(/^[0-9a-f-]{36}$/) }))
+    try assert(try signed("REWARDS.DELIVERY.SUCCEEDED"), (actual) => expect(actual.payload.resource).toEqual({ id: order.rewards[0].id, type: "rewards" }))
+    try assert(try call("POST", "/api/v2/orders", { external_id: "survey-1", payment: { funding_source_id: "balance" }, reward }), (actual) => expect(actual).toMatchObject({ status: 201, body: { order: { id: order.id } } }))
+    const linked = (try call("POST", "/api/v2/orders", { payment: { funding_source_id: "CARDEXAMPLE1" }, rewards: [{ ...reward, recipient: { name: "Lee Example" }, delivery: { method: "LINK" } }] })).body.order
+    const redeem = try send(linked.rewards[0].delivery.link, {})
+    try Effect.try(() => expect([redeem.status, redeem.body.includes("Example Books gift card")]).toEqual([200, true]))
+    try assert(try call("GET", "/api/v2/orders/" + order.id), (actual) => expect(actual.body.order.id).toBe(order.id))
+    try assert(try call("GET", "/api/v2/orders/MISSINGORDER"), (actual) => expect(actual.body).toEqual({ errors: { message: "Record not found", payload: {} } }))
+    try assert(try call("GET", "/api/v2/rewards/" + order.rewards[0].id), (actual) => expect(actual.body.reward.order_id).toBe(order.id))
+    try assert(try call("GET", "/api/v2/orders?external_id=survey-1"), (actual) => expect(actual.body).toMatchObject({ orders: [{ id: order.id }], total_count: 1 }))
+    try assert(try call("GET", "/api/v2/funding_sources/BALANCEEXMPL"), (actual) => expect(actual.body.funding_source.meta.available_cents).toBe(995_000))
+    const transfer = { payment: { funding_source_id: "BALANCEEXMPL" }, reward: { ...reward, products: ["ET0ZVETV5ILN"], value: { denomination: 2500, currency_code: "USD" } } }
+    for (const remaining of [745_000, 495_000, 245_000]) {
+      try assert(try call("POST", "/api/v2/orders", transfer), (actual) => expect(actual.status).toBe(200))
+      try assert(try call("GET", "/api/v2/funding_sources/BALANCEEXMPL"), (actual) => expect(actual.body.funding_source.meta.available_cents).toBe(remaining))
+    }
+    try assert(try call("POST", "/api/v2/orders", transfer), (actual) => expect(actual).toMatchObject({ status: 400, body: { errors: { message: "Insufficient funds in balance" } } }))
+    try assert(try call("POST", "/api/v2/webhooks/" + webhook.id + "/simulate", { event: "NOPE" }), (actual) => expect(actual.status).toBe(400))
+    try assert(try call("POST", "/api/v2/webhooks/" + webhook.id + "/simulate", { event: "TEST" }), (actual) => expect(actual.status).toBe(200))
+    try assert(try signed("TEST"), (actual) => expect(actual.payload.resource.type).toBe("orders"))
+    try assert(try call("GET", "/api/v2/webhooks/" + webhook.id + "/events"), (actual) => expect(actual.body.events).toContain("REWARDS.DELIVERY.SUCCEEDED"))
+    try assert(try call("GET", "/api/v2/orders", undefined, "elsewhere"), (actual) => expect(actual.body.total_count).toBe(0))
+    try assert(try tryPromise(() => foreignHost(tremendous.origin, "/api/v2/products")), (actual) => expect(actual).toBe(403))
+    try Effect.try(() => expect((tremendous.getState("rewards") as TremendousEmulatorState).deliveries.every(d => d.status === 200)).toBe(true))
+    try reset(tremendous.origin, "rewards")
+    try Effect.try(() => expect(tremendous.getState("rewards")).toEqual({ seq: 0, balanceCents: 1_000_000, orders: [], webhook: null, deliveries: [] }))
+  }, orDie(effect {
+    try tryPromise(() => hooks.close())
+    try tryPromise(() => tremendous.stop())
+  }))
+}, 30000)
+
+it.live("payment launches print the base URLs their clients read", () => effect {
+  const expected: Record<string, Record<string, string>> = {
+    stripe: { STRIPE_BASE_URL: "", STRIPE_API_BASE: "" }, plaid: { PLAID_BASE_URL: "" },
+    checkbook: { CHECKBOOK_BASE_URL: "", CHECKBOOK_API_URL: "/v3" }, tremendous: { TREMENDOUS_BASE_URL: "", TREMENDOUS_API_URL: "/api/v2" }
+  }
+  for (const [service, paths] of Object.entries(expected)) {
+    try scoped(effect {
+      const { origin, environment } = try command(["--import", "vibelang/register", "emulators/providers.vibe", service, "--json"], { SystemRoot: env("SystemRoot"), PORT: "0" }, 45000, 30000)
+      try Effect.try(() => expect(environment).toEqual(Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, origin + path]))))
+      try assert(try http(origin + "/__control/state"), (actual) => expect(actual.status).toBe(200))
+    })
+  }
+}, 60000)

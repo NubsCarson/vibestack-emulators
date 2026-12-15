@@ -1,0 +1,46 @@
+import { Schema as S } from "effect";
+import { sha256 } from "./shared.host.ts";
+
+export { ApiError, sha256 } from "./shared.host.ts";
+
+export function requireThat(value: unknown, why: string): asserts value {
+  if (!value) runSync(fail(new Error(why)));
+}
+
+export function fingerprint(value: unknown): string {
+  const ordered = JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+      : item);
+  return sha256(ordered);
+}
+
+export function parse<T>(schema: S.Decoder<T>, input: unknown): T {
+  return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(input);
+}
+
+export effect function decode<T>(schema: S.Decoder<T>, input: unknown) {
+  return try S.decodeUnknownEffect(schema, { onExcessProperty: "error" })(input);
+}
+
+export async function readBody(chunks: AsyncIterable<unknown>, length: number) {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of chunks) {
+    if (!(part instanceof Uint8Array) || size + part.length > length) throw new Error("Invalid request body");
+    size += part.length;
+    parts.push(part);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return bytes;
+}
+
+export effect function parseJson(bytes: Uint8Array) {
+  const value: unknown = try Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+  return value;
+}

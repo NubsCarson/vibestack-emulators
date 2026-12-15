@@ -274,8 +274,8 @@ export async function practiceAgentCommand({ baseUrl, run, sites, driver, readOn
     throw new Error("Set VIBESTACK_TWINS_PRACTICE to read-only or approve-local for one command.");
   }
   const catalog = await discoverWebsiteTwins({ baseUrl, run, sites });
-  const { sites: fixtures } = await import("../src/catalog.ts");
-  const { taskFor } = await import("../src/tasks.ts");
+  const { sites: fixtures } = await import("../src/catalog.vibe");
+  const { taskFor } = await import("../src/tasks.vibe");
   const { initial } = await import("../gen/index.ts");
   const { approvals } = await import("./practice-actions.mjs");
   const { practiceWebsiteTasks } = await import("./practice.mjs");

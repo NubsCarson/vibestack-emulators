@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
 import { createHash } from "node:crypto"
-import { sites } from "../src/catalog.ts"
+import { sites } from "../src/catalog.vibe"
 import { hash, mark, openReport, style } from "./report-ui.mjs"
-import { esc } from "../src/ui.ts"
+import { esc } from "../src/ui.vibe"
 
 const controls = new Map(readFileSync(new URL("../src/buttons.html",import.meta.url),"utf8").trim().split(/\r?\n/)
   .map(markup => [/data-quint="([^"]+)"/.exec(markup)[1], /data-story='([^']+)'/.exec(markup)[1]]))

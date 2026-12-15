@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, test } from "vitest";
-import { startTwins } from "../src/server.ts";
+import { startTwins } from "../src/server.vibe";
 import { discoverWebsiteTwins, websiteCommand } from "./consumer.mjs";
 
 // spec/index.md, "Story: Enter a simulation"
@@ -17,7 +17,7 @@ test("a consumer can hand the same scoped website and API to a browser agent", a
     const options = { baseUrl: origin, run: "agent_1", sites: ["gmail", "x", "gmail"] };
     const { entries } = JSON.parse(readFileSync(new URL("../emulators/manifest.json",import.meta.url),"utf8"));
     expect(entries.filter(entry => entry.kind === "website")).toMatchObject([{
-      service:"websites", baseUrlEnv:"VIBESTACK_TWINS_URL", port:4319, healthPath:"/health", startCommand:"node src/cli.ts"
+      service:"websites", baseUrlEnv:"VIBESTACK_TWINS_URL", port:4319, healthPath:"/health", startCommand:"node --import vibelang/register src/cli.vibe"
     }]);
     const discover = site => discoverFromVibestack({baseUrl:origin,run:options.run,site});
     const native = await discover();
@@ -91,7 +91,7 @@ test("portable practice requires explicit browsing and only reads the attached c
     process.env.VIBESTACK_TWINS_PRACTICE = "approve-local";
     const script = fileURLToPath(new URL("./consumer.mjs", import.meta.url));
     const { stdout } = await promisify(execFile)(process.execPath, [
-      script, ...options.sites, "--url", server.origin, "--run", options.run, "--browse", "--json",
+      "--import", "vibelang/register", script, ...options.sites, "--url", server.origin, "--run", options.run, "--browse", "--json",
     ]);
     const { practice } = JSON.parse(stdout);
     const research = { completed: true, readOnly: true, approved: null, applied: ["signIn", "verify", "search"] };

@@ -4,7 +4,7 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import puppeteer from "puppeteer-core"
-import { startTwins } from "../src/server.ts"
+import { startTwins } from "../src/server.vibe"
 import { closeBrowser } from "./close-browser.ts"
 
 export async function checkLibrary(folder,catalog) {

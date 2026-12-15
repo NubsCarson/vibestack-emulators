@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
-import { startTwins } from "../src/server.ts"
-import { providers, startProvider } from "../emulators/providers.ts"
+import { startTwins } from "../src/server.vibe"
+import { providers, startProvider } from "../emulators/providers.vibe"
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs"
-import { dataServices } from "../emulators/data/index.ts"
+import { dataServices } from "../emulators/data/index.vibe"
 import { verifySlack } from "./slack.mjs"
 import { verifyDecisions } from "./decisions.mjs"
 import { exampleServices, verifyExample } from "./examples.mjs"
@@ -28,7 +28,7 @@ assert.equal(scripts.fidelity,"node qa/fidelity.mjs")
 for (const path of ["qa/fidelity.mjs","qa/fidelity-report.mjs","qa/report-ui.mjs","qa/touch.mjs","qa/touch-report.mjs","research/touch.json"]) assert.ok(existsSync(file(path)),path)
 assert.equal(Boolean(scripts["gtm:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
-assert.equal(existsSync(file("emulators/effect")),full)
+assert.ok(existsSync(file("emulators/effect")))
 for (const entry of entries) for (const path of entry.files) assert.ok(existsSync(file(path)),path)
 if (process.permission) {
   assert.ok(!existsSync(file("node_modules")))

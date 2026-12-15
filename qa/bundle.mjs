@@ -1,90 +1,94 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
-import { isBuiltin } from "node:module"
 import { tmpdir } from "node:os"
 import { join, posix, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
 import { writeBundle } from "./archive.mjs"
 import { parseArgs } from "node:util"
 import { computeContractHash } from "vibestack/emulate"
+import { bareImports, closure, compileVibe, href, resolveImport, rewrite, vendor, vendorFile } from "./compile.mjs"
 
 const { values:{ full } } = parseArgs({options:{full:{type:"boolean",default:false}}})
 const name = full ? "vibestack-emulators" : "vibestack-websites"
 const root = resolve(import.meta.dirname, "..")
 const out = join(root,"dist")
 const manifest = JSON.parse(readFileSync(join(root,"emulators/manifest.json"),"utf8"))
-const isGtm = entry => entry.startCommand.startsWith("node emulators/gtm/")
+const plain = command => command.replaceAll("node --import vibelang/register ","node ").replace(/(\S+)\.vibe\b/g,"$1.ts")
+const publicPath = path => path.replace(/\.vibe$/,".ts")
+const isGtm = entry => plain(entry.startCommand).startsWith("node emulators/gtm/")
 const entries = manifest.entries.filter(entry => full || !isGtm(entry))
 const scratch = mkdtempSync(join(realpathSync(tmpdir()),name+"-"))
 const stage = join(scratch,"source")
 const extracted = join(scratch,"archive")
-const generated = ["gen/_machine.ts","gen/index.ts","gen/index.store.ts"]
+const generated = ["gen/_machine.ts","gen/index.ts","gen/index.effect.vibe"]
 const runtime = ["server.js","fixtures.js","index.mjs","LICENSE"].map(f => "emulators/vibestack/"+f)
-const effect = ["schema.mjs","index.mjs","LICENSE","NOTICE","LICENSE.rolldown","NOTICE.rolldown"].map(f => "emulators/effect/"+f)
 const json = (file,value) => writeFileSync(join(stage,file),JSON.stringify(value,null,2)+"\n")
 
-async function bundleSchema() {
-  const { rolldown } = await import("rolldown")
-  const input = fileURLToPath(import.meta.resolve("effect/Schema"))
-  const bundle = await rolldown({input,platform:"node",onwarn(warning){ throw new Error(warning.message) }})
+async function launch(cwd,entry) {
+  const [command,...args] = entry.startCommand.split(" ")
+  assert.equal(command,"node",entry.startCommand)
+  const child = spawn(process.execPath,args,{cwd,env:{PORT:"0",SystemRoot:process.env.SystemRoot},stdio:["ignore","pipe","inherit"]})
   try {
-    const { output } = await bundle.generate({format:"esm",minify:true})
-    assert.equal(output.length,1)
-    const [chunk] = output
-    assert.equal(chunk.type,"chunk")
-    assert.deepEqual(chunk.dynamicImports,[])
-    for (const id of chunk.imports) assert.ok(isBuiltin(id),"Unbundled import "+id)
-    const dir = join(stage,"emulators/effect")
-    mkdirSync(dir,{recursive:true})
-    writeFileSync(join(dir,"schema.mjs"),chunk.code)
-    writeFileSync(join(dir,"index.mjs"),'export * as Schema from "./schema.mjs"\n')
-    const licenses = [
-      ["effect","LICENSE","LICENSE"],["effect","THIRD_PARTY_NOTICES.md","NOTICE"],
-      ["rolldown","LICENSE","LICENSE.rolldown"],["rolldown","THIRD-PARTY-LICENSE","NOTICE.rolldown"]
-    ]
-    for (const [pkg,source,dest] of licenses)
-      cpSync(new URL(source,import.meta.resolve(pkg+"/package.json")),join(dir,dest))
-  } finally { await bundle.close() }
+    const origin = await new Promise((done,fail) => {
+      let text = ""
+      child.stdout.on("data",chunk => {
+        text += chunk
+        const match = /http:\/\/127\.0\.0\.1:\d+/.exec(text)
+        if (match) done(match[0])
+      })
+      child.once("exit",code => fail(new Error(entry.startCommand + " exited " + code + "\n" + text)))
+    })
+    const response = await fetch(origin + entry.healthPath,{redirect:"error"})
+    assert.ok(response.ok,entry.startCommand + " " + response.status)
+    await response.arrayBuffer()
+  } finally { child.kill() }
 }
 
-function copy(path) {
+function check(path) {
   assert.match(path,/^(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+$/)
   assert.ok(!path.includes(".."))
-  const source = join(root,path)
-  assert.ok(lstatSync(source).isFile(),path)
-  const target = join(stage,path)
-  cpSync(source,target)
-  if (/^emulators\/(?:services|gtm|data)\/.*\.ts$/.test(path)) {
-    const local = pkg => '"'+posix.relative(posix.dirname(path),"emulators/"+pkg+"/index.mjs")+'"'
-    writeFileSync(target,readFileSync(target,"utf8")
-      .replaceAll('"vibestack/emulate"',local("vibestack"))
-      .replaceAll('from "effect"',"from "+local("effect")))
-  }
+  assert.ok(lstatSync(join(root,path)).isFile(),path)
 }
 
 try {
   const {devDependencies,scripts} = JSON.parse(readFileSync(join(root,"package.json"),"utf8"))
-  const journeys = scripts["test:browser"].split(" ").filter(path => path.startsWith("test/"))
+  const journeys = closure(root,scripts["test:browser"].split(" ").filter(path => path.startsWith("test/")))
   const files = new Set([
     ...journeys,
     "qa/close-browser.ts","qa/device.mjs","qa/android.mjs","qa/frame.mjs","qa/grace.mjs","qa/request-log.mjs","qa/examples.mjs","qa/decisions.mjs","qa/slack.mjs",
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs",
     "qa/browser-report.mjs","qa/touch.mjs","qa/touch-report.mjs","research/touch.json","qa/report-ui.mjs","qa/fidelity-report.mjs","qa/profile-dom.mjs","research/x-profile-dom.json","qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/gallery.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/practice.mjs","qa/practice-actions.mjs","qa/practice-walkthrough.mjs","qa/platform.mjs","qa/portable.mjs","qa/data.mjs","qa/discovery.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])
-  for (const path of files) copy(path)
+  for (const path of files) check(path)
+  const compiled = compileVibe(root,[...files].filter(path => path.endsWith(".vibe")))
+  for (const source of compiled.keys()) assert.ok(files.has(source) || !source.endsWith(".vibe"),"Unbundled import " + source)
+  const code = new Map([...compiled].map(([path,{code}]) => [publicPath(path),{ from:path, text:code }]))
+  for (const path of files) if (/\.(?:ts|mjs)$/.test(path)) code.set(path,{ from:path, text:readFileSync(join(root,path),"utf8") })
+  for (const path of files) if (!/\.(?:vibe|ts|mjs)$/.test(path)) cpSync(join(root,path),join(stage,path))
+  const vendored = [...new Set([...code.values()].flatMap(({text}) => bareImports(text)))].filter(id => /^(?:effect|vibelang-runtime|@effect\/vitest)(?:\/|$)/.test(id)).sort()
+  const effect = (await vendor(vendored,join(stage,"emulators/effect"),{external:["vitest"]})).map(f => "emulators/effect/"+f)
+  for (const path of effect) if (path.endsWith(".mjs")) assert.deepEqual(bareImports(readFileSync(join(stage,path),"utf8")).filter(id => id !== "vitest"),[],path)
+  const local = (path,from,id) => vendored.includes(id) ? href(path,"emulators/effect/"+vendorFile(id)+".mjs")
+    : id === "vibestack/emulate" ? href(path,"emulators/vibestack/index.mjs")
+    : id.startsWith(".") ? href(path,publicPath(resolveImport(root,from,id))) : id
+  for (const [path,{from,text}] of code) {
+    mkdirSync(join(stage,posix.dirname(path)),{recursive:true})
+    writeFileSync(join(stage,path),rewrite(text,id => local(path,from,id)))
+  }
   const lib = import.meta.resolve("vibestack/emulate")
   const dir = join(stage,"emulators/vibestack")
   mkdirSync(dir)
   for (const js of ["server.js","fixtures.js"]) cpSync(new URL(js,lib),join(dir,js))
   cpSync(new URL("../../LICENSE",lib),join(dir,"LICENSE"))
   writeFileSync(join(dir,"index.mjs"),'export * from "./server.js"\nexport * from "./fixtures.js"\n')
-  if (full) await bundleSchema()
+  const virtual = [...compiled.keys()].filter(path => !path.endsWith(".vibe"))
   for (const entry of entries) {
-    if (isGtm(entry)) entry.files.push(...effect,...runtime)
-    else if (entry.service === "websites") entry.files.push(...generated)
-    else if (entry.files.includes("emulators/providers.ts")) entry.files.push(...runtime)
+    const own = entry.service === "websites" ? [...entry.files,...generated] : entry.files
+    const shipped = [...own.map(publicPath),...virtual.filter(path => own.some(file => path.startsWith(file + ".")))]
+    const imports = shipped.filter(path => code.has(path)).flatMap(path => bareImports(code.get(path).text))
+    entry.files = [...new Set([...shipped,...imports.some(id => vendored.includes(id)) ? effect : [],...imports.includes("vibestack/emulate") ? runtime : []])]
+    entry.startCommand = plain(entry.startCommand)
     entry.contractHash = computeContractHash(stage,entry.files)
   }
   json("emulators/manifest.json",{...manifest,entries})
@@ -92,8 +96,8 @@ try {
     name,private:true,type:"module",engines:{node:">=26"},
     devDependencies:{"puppeteer-core":devDependencies["puppeteer-core"],vitest:devDependencies.vitest},
     scripts:{
-      "test:browser":scripts["test:browser"],"test:practice":scripts["test:practice"],"test:grace":scripts["test:grace"],"test:android":scripts["test:android"],
-      start:"node src/cli.ts","start:device":scripts["start:device"],"start:frame":scripts["start:frame"],test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
+      ...Object.fromEntries(["test:browser","test:practice","test:grace","test:android","start","start:device","start:frame"].map(name => [name,plain(scripts[name])])),
+      test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
       twins:"node qa/consumer.mjs",evidence:"node qa/evidence.mjs",fidelity:"node qa/fidelity.mjs",gallery:"node qa/gallery.mjs",upstream:"node emulators/catalog.mjs",
       "platform:provider":"node emulators/platform/serve.mjs --service","platform:test":"node qa/platform.mjs",
       ...(full ? {"gtm:provider":"node emulators/gtm/service.ts","gtm:test":"node qa/gtm.mjs"} : {})
@@ -106,6 +110,8 @@ try {
   execFileSync("tar",["-xzf",packed,"-C",extracted])
   execFileSync(process.execPath,["--permission","--allow-net","--allow-fs-read="+extracted,"qa/portable.mjs"],
     {cwd:extracted,env:{SystemRoot:process.env.SystemRoot},stdio:"inherit"})
+  const launched = JSON.parse(readFileSync(join(extracted,"emulators/manifest.json"),"utf8")).entries
+  for (let at = 0; at < launched.length; at += 8) await Promise.all(launched.slice(at,at + 8).map(entry => launch(extracted,entry)))
   const digest = createHash("sha256").update(readFileSync(packed)).digest("hex")
   mkdirSync(out,{recursive:true})
   cpSync(packed,join(out,archive))

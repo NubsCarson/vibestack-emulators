@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { directoryMark, publicMark } from "../src/marks.ts"
+import { directoryMark, publicMark } from "../src/marks.vibe"
 
 export function mark(id) {
   return directoryMark(id).replace(/src="(\/marks\/[^"]+)"/,(_,path)=>{

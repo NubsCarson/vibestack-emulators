@@ -1,0 +1,142 @@
+import { Schema as S } from "effect";
+import { sha256 as xDigest } from "./shared.vibe";
+import { xId } from "./social-ids.vibe";
+import { decodeBase64, encodeBase64 } from "./shared.host.ts";
+import { sha256Stream, type Digest } from "./social-emulator.host.ts";
+
+const scenario = S.Literals([
+  "success","immediate","pending","ready-later","failed","expired","switched","protected",
+  "lost-append","lost-finalize","lost-post","delayed","wrong-key","wrong-type","wrong-account","wrong-caption",
+  "wrong-size","wrong-id","extra-media","stale","missing-metrics","wrong-suffix","unknown-status",
+]);
+const size = S.Int.check(S.isBetween({minimum:24,maximum:16_777_216}));
+const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
+const count = S.Int.check(S.isBetween({minimum:0, maximum:Number.MAX_SAFE_INTEGER}));
+const encoded = S.NonEmptyString;
+schema init { media_category:"tweet_video"; media_type:"video/mp4"; total_bytes:size }
+schema chunk { media:encoded; segment_index:count }
+schema publish { text:string; media:{ media_ids:readonly [xId] } }
+const job = S.Struct({
+  id:xId, total:size, received:count, segments:count, statusReads:count, lookups:count,
+  assetHash:S.optionalKey(digest), postId:S.optionalKey(xId), textHash:S.optionalKey(digest),
+  created:S.optionalKey(count),
+});
+type Job = { -readonly [K in keyof typeof job.Type]:typeof job.Type[K] };
+export const xVideoState = S.Struct({mode:scenario, jobs:S.Array(job)});
+const strict = {onExcessProperty:"error"} as const;
+const limit = 1024 * 1024;
+
+error XVideoRefused { message: string }
+const invalid = () => new XVideoRefused({message:"Invalid X video rehearsal request"});
+
+export effect function xVideoEmulator(owner:string, sample:string, input:unknown, seed?:typeof xVideoState.Type) {
+  const mode = try S.decodeUnknownEffect(scenario)(seed?.mode ?? input);
+  const jobs = new Map<string,Job>();
+  const posts = new Map<string,Job>();
+  const streams = new Map<string,Digest>();
+  function state(item:Job) {
+    if (mode === "failed") return "failed";
+    if (mode === "pending" || (mode === "ready-later" && item.statusReads < 4)) return "in_progress";
+    if (mode !== "immediate" && !item.statusReads) return "pending";
+    return "succeeded";
+  }
+  for (const saved of seed?.jobs ?? []) {
+    const item = {...saved};
+    if (jobs.has(item.id) || item.received > item.total || item.segments !== Math.ceil(item.received/limit)) throw invalid();
+    if (item.received !== item.total && item.received % limit !== 0) throw invalid();
+    if (item.assetHash ? item.received !== item.total : item.statusReads) throw invalid();
+    jobs.set(item.id,item);
+    if (item.postId) {
+      if (!(item.assetHash && item.textHash && item.created && item.created <= Date.now()+60_000 &&
+        state(item) === "succeeded" && !posts.has(item.postId))) throw invalid();
+      posts.set(item.postId,item);
+    } else if (item.textHash || item.created || item.lookups) throw invalid();
+  }
+  const account = () => ({
+    data:{id:mode === "switched" && jobs.size ? "909" : owner, protected:mode === "protected"},
+  });
+  const initialize = effect (id:string, value:unknown) => {
+    const {total_bytes} = try S.decodeUnknownEffect(init,strict)(value);
+    if (jobs.has(id)) throw invalid();
+    jobs.set(id,{id,total:total_bytes,received:0,segments:0,statusReads:0,lookups:0});
+    streams.set(id,sha256Stream());
+    return {data:{id,media_key:"13_"+id,expires_after_secs:86400}};
+  };
+  const append = effect (id:string, value:unknown) => {
+    const {media,segment_index} = try S.decodeUnknownEffect(chunk,strict)(value);
+    const item = jobs.get(id);
+    const stream = streams.get(id);
+    if (!item || !stream || item.assetHash || item.segments !== segment_index || item.received >= item.total) throw invalid();
+    const bytes = decodeBase64(media,"base64");
+    if (encodeBase64(bytes,"base64") !== media || bytes.length !== Math.min(limit,item.total-item.received)) throw invalid();
+    if (!item.segments && String.fromCharCode(...bytes.subarray(4,8)) !== "ftyp") throw invalid();
+    stream.update(bytes);
+    item.received += bytes.length;
+    item.segments++;
+    if (mode === "lost-append") return {};
+    return {data:{expires_at:Math.floor(Date.now()/1000)+86400}};
+  };
+  function progress(item:Job) {
+    const key = "13_"+item.id;
+    const processing_info = {state:mode === "unknown-status" ? "waiting" : state(item),check_after_secs:0};
+    return {data:{
+      id:mode === "wrong-id" ? item.id+"0" : item.id,media_key:key,expires_after_secs:mode === "expired" ? 0 : 86400,
+      size:item.total + (mode === "wrong-size" ? 1 : 0),...(mode === "immediate" && !item.statusReads ? {} : {processing_info}),
+    }};
+  }
+  const finalize = effect (id:string) => {
+    const item = jobs.get(id);
+    const stream = streams.get(id);
+    if (!item || !stream || item.assetHash || item.received !== item.total) throw invalid();
+    item.assetHash = stream.digest("hex");
+    streams.delete(id);
+    if (mode === "lost-finalize") return {};
+    return progress(item);
+  };
+  const status = effect (id:string) => {
+    const item = jobs.get(id);
+    if (!item?.assetHash) throw invalid();
+    item.statusReads++;
+    return progress(item);
+  };
+  const create = effect (postId:string,value:unknown) => {
+    const {text,media} = try S.decodeUnknownEffect(publish,strict)(value);
+    const item = jobs.get(media.media_ids[0]);
+    if (!item?.assetHash || item.postId || state(item) !== "succeeded" || posts.has(postId)) throw invalid();
+    item.postId = postId;
+    item.created = Date.now();
+    item.textHash = xDigest(text);
+    posts.set(postId,item);
+    if (mode === "lost-post") return {};
+    return {data:{id:postId, edit_history_tweet_ids:[postId], ...(text === sample ? {text} : {})}};
+  };
+  const lookup = effect (postId:string) => {
+    const item = posts.get(postId);
+    if (!item?.created || !item.textHash || !item.assetHash) throw invalid();
+    item.lookups++;
+    if (mode === "delayed" && item.lookups === 1) return {};
+    const key = "13_"+item.id;
+    const other = "13_"+postId;
+    const link = "https://t.co/demoVideo";
+    const typed = item.textHash === xDigest(sample);
+    const caption = mode === "wrong-caption" ? {text:"Different copy"} : typed ?
+      {text:sample + " " + link,entities:{urls:[{url:link,media_key:mode === "wrong-suffix" ? other : key}]}} :
+      {rehearsal_text_sha256:item.textHash};
+    return {
+      data:{
+        id:postId,edit_history_tweet_ids:[postId],author_id:mode === "wrong-account" ? "909" : owner,...caption,
+        created_at:new Date(item.created - (mode === "stale" ? 86_400_000 : 0)).toISOString(),
+        attachments:{media_keys:mode === "extra-media" ? [key,other] : [key]},
+        public_metrics:mode === "missing-metrics" ? {impression_count:999} :
+          {like_count:8,reply_count:0,retweet_count:3,quote_count:4,impression_count:999},
+      },
+      includes:{media:[{
+        media_key:mode === "wrong-key" ? other : key,type:mode === "wrong-type" ? "photo" : "video",
+        rehearsal_video_sha256:item.assetHash,...(mode === "missing-metrics" ? {} : {public_metrics:{view_count:67}}),
+      }]},
+    };
+  };
+  const history = () => [...jobs.values()].map(item => ({...item}));
+  return {account,initialize,append,finalize,status,create,lookup,history,has:(id:string)=>posts.has(id),
+    snapshot:()=>({mode,jobs:history()})};
+}

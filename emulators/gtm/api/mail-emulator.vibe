@@ -1,0 +1,225 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Duplex } from "node:stream";
+import { Schema as S } from "effect";
+import { decode, fingerprint, parseJson, readBody } from "./shared.vibe";
+import { closeServer, decodeBase64, encodeBase64, httpServer } from "./shared.host.ts";
+import { connection, listening, pairConnections } from "./mail-emulator.host.ts";
+import { mailbox, messageId } from "./mail-address.vibe";
+
+type Message = {
+  id: string;
+  threadId: string;
+  labelIds: string[];
+  payload: {
+    headers: { name: string; value: string }[];
+    mimeType: string;
+    body?: { data?: string };
+    parts?: unknown[];
+  };
+};
+type MailEmulator = {
+  origin: string;
+  close: () => Promise<void>;
+  calls: string[];
+  drafts: { id: string; message: { id: string; threadId: string; raw: string } }[];
+  messages: Message[];
+  readbackFault?: 401 | 403;
+  fault?: "refused" | "auth" | "redirect" | "lost" | "malformed" | "rewrite" | "changed" | "stripped" | "duplicate";
+};
+
+const base = "/gmail/v1/users/me/";
+export const demoSender = "studio@field-notes.example";
+
+export function emulatorConnection(transport: object): (() => Duplex) | undefined {
+  return connection(transport);
+}
+
+const draft = S.Struct({
+  message: S.Struct({ raw: S.NonEmptyString, threadId: S.optionalKey(S.NonEmptyString) }),
+});
+
+type Reply = { code: number; data: object } | { location: string } | "lost";
+const reply = (data: object, code = 200): Reply => ({ code, data });
+error InvalidMail
+
+function json(res: ServerResponse, data: object, code = 200) {
+  res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
+  res.end(JSON.stringify(data));
+}
+
+function respond(res: ServerResponse, answer: Reply) {
+  if (answer === "lost") return res.destroy();
+  if ("location" in answer) {
+    res.writeHead(307, { location: answer.location });
+    res.end();
+    return;
+  }
+  json(res, answer.data, answer.code);
+}
+
+effect function readMime(req: IncomingMessage) {
+  const length = Number(req.headers["content-length"]);
+  if (!Number.isSafeInteger(length) || length < 1 || length > 256 * 1024 ||
+    req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    throw new InvalidMail();
+  }
+  const bytes = try tryPromise({ try: () => readBody(req, length), catch: () => new InvalidMail() });
+  if (bytes.length !== length) throw new InvalidMail();
+  return try parseJson(bytes);
+}
+
+effect function readDraft(req: IncomingMessage) {
+  const { message } = try decode(draft, try readMime(req));
+  const bytes = decodeBase64(message.raw, "base64url");
+  const mime = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+  const end = mime.indexOf("\r\n\r\n");
+  const headers = mime.slice(0, end);
+  if (encodeBase64(bytes, "base64url") !== message.raw || end < 1 || !mime.slice(end + 4).trim() ||
+    !/^To:[ \t]*\S/im.test(headers) || !/^Subject:[ \t]*\S/im.test(headers)) {
+    throw new InvalidMail();
+  }
+  return message;
+}
+
+effect function createDraft(state: MailEmulator, req: IncomingMessage) {
+  const { raw, threadId } = try readDraft(req);
+  if (state.drafts.length >= 100) return reply({}, 429);
+  const { fault } = state;
+  delete state.fault;
+  if (fault === "refused") return reply({}, 400);
+  if (fault === "auth") return reply({}, 403);
+  if (fault === "redirect") return { location: state.origin + "/redirect" };
+  const sequence = 100001 + state.drafts.length;
+  const id = "r-" + sequence;
+  const messageId = sequence.toString(16).padStart(16, "0");
+  const message = { id: messageId, threadId: threadId ?? messageId };
+  state.drafts.push({ id, message: { ...message, raw } });
+  if (fault === "lost") return "lost";
+  return reply(fault === "malformed" ? {} : { id, message: { ...message, labelIds: ["DRAFT"] } });
+}
+
+effect function submitMessage(state: MailEmulator, sender: string, req: IncomingMessage) {
+  const { raw } = try decode(S.Struct({ raw: S.NonEmptyString }), try readMime(req));
+  const bytes = decodeBase64(raw, "base64url");
+  const text = try Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  const [head, body, extra] = text.split("\r\n\r\n");
+  const headers = head.replaceAll(/\r\n[ \t]+/gu, " ").split("\r\n").map(line => {
+    const separator = line.indexOf(": ");
+    return { name: line.slice(0, separator), value: line.slice(separator + 2) };
+  });
+  const values = new Map(headers.map(item => [item.name.toLowerCase(), item.value] as const));
+  const content = body?.replaceAll("\r\n", "");
+  const recipient = values.get("to");
+  const list = values.get("list-unsubscribe");
+  const submit = values.get("list-unsubscribe-post");
+  const listSize = list === undefined && submit === undefined ? 0 : 2;
+  if (listSize && (!list || list.length > 998 || !/^<https:\/\/[a-z0-9.-]+(?::\d+)?\/[^<>\s#]+>$/iu.test(list) ||
+    submit !== "List-Unsubscribe=One-Click")) return reply({}, 400);
+  if (encodeBase64(bytes, "base64url") !== raw || !content || extra !== undefined || headers.length !== 8 + listSize || values.size !== headers.length ||
+    !values.get("date") || !values.get("subject") || values.get("from") !== sender || !recipient || !mailbox(recipient) ||
+    !S.is(messageId)(values.get("message-id")) || values.get("mime-version") !== "1.0" ||
+    values.get("content-type") !== "text/plain; charset=UTF-8" || values.get("content-transfer-encoding") !== "base64" ||
+    encodeBase64(decodeBase64(content, "base64"), "base64") !== content) return reply({}, 400);
+  if (state.messages.length >= 100) return reply({}, 429);
+  const { fault } = state;
+  delete state.fault;
+  if (fault === "refused") return reply({}, 400);
+  if (fault === "auth") return reply({}, 403);
+  if (fault === "redirect") return { location: state.origin + "/redirect" };
+  const id = fingerprint(raw).slice(0, 16);
+  const response = { id, threadId: id, labelIds: ["SENT"] };
+  const mid = headers.find(item => item.name.toLowerCase() === "message-id");
+  if (mid && fault === "rewrite") mid.value = "<provider-" + id + "@" + sender.split("@")[1] + ">";
+  const data = encodeBase64(fault === "changed" ? "changed" : decodeBase64(content, "base64"), "base64url");
+  const sent = fault === "stripped" ? headers.filter(item => !item.name.toLowerCase().startsWith("list-")) : headers;
+  const message = { ...response, payload: { mimeType: "text/plain", headers: sent, body: { data } } };
+  state.messages.push(message);
+  if (fault === "duplicate") state.messages.push({ ...message, id: id + "x" });
+  if (fault === "lost") return "lost";
+  return reply(fault === "malformed" ? {} : response);
+}
+
+type ProfileClock = { revision: number; previous: string };
+
+function readProfile(state: MailEmulator, sender: string, clock: ProfileClock, query: URLSearchParams) {
+  const messages = [...state.messages, ...state.drafts.map(draft => ({
+    id: draft.message.id, threadId: draft.message.threadId, labelIds: ["DRAFT"],
+  }))];
+  const current = fingerprint(messages.map(row => [row.id, row.threadId, row.labelIds]));
+  if (clock.previous !== current) {
+    clock.previous = current;
+    clock.revision++;
+  }
+  const profile = {
+    emailAddress: sender, historyId: String(clock.revision),
+    messagesTotal: new Set(messages.map(row => row.id)).size,
+    threadsTotal: new Set(messages.map(row => row.threadId)).size,
+  };
+  if (!query.size) return reply(profile);
+  const fields = query.get("fields")?.split(",");
+  if (!fields || query.size !== 1 || !fields.every(key => Object.hasOwn(profile, key))) return reply({}, 400);
+  return reply(Object.fromEntries(Object.entries(profile).filter(([key]) => fields.includes(key))));
+}
+
+effect function handle(state: MailEmulator, sender: string, clock: ProfileClock, req: IncomingMessage) {
+  if (req.headersDistinct.host?.length !== 1 || "http://" + req.headers.host !== state.origin ||
+    "origin" in req.headers || req.headers.cookie || req.headers["transfer-encoding"] || !req.url?.startsWith("/")) {
+    return reply({}, 400);
+  }
+  const target = req.url;
+  const url = try Effect.try(() => new URL(target, state.origin));
+  if (url.origin !== state.origin || req.url !== url.pathname + url.search) return reply({}, 400);
+  if (req.method === "GET" && req.url === "/health") return reply({ service: "mail" });
+  const { pathname, searchParams } = url;
+  const send = req.method === "POST" && req.url === base + "messages/send";
+  if (send && req.headers.authorization === "Bearer rehearsal-gmail") return reply({}, 404);
+  const authorization = send ? "Bearer rehearsal-gmail-send" : "Bearer rehearsal-gmail";
+  if (req.headersDistinct.authorization?.length !== 1 || req.headers.authorization !== authorization) return reply({}, 401);
+  if (state.calls.length >= 1024) state.calls.shift();
+  state.calls.push(req.method + " " + pathname);
+  if (req.method === "POST" && req.url === base + "drafts") return try createDraft(state, req);
+  if (send) return try submitMessage(state, sender, req);
+  if (req.method !== "GET") return reply({}, 404);
+  if (pathname === base + "profile") return readProfile(state, sender, clock, searchParams);
+  const id = pathname.split("/").at(-1);
+  const format = searchParams.get("format");
+  if (id && pathname === base + "threads/" + id && format === "metadata") {
+    const messages = state.messages.filter(item => item.threadId === id)
+      .map(({ id, threadId, labelIds, payload }) => ({ id, threadId, labelIds, payload: { headers: payload.headers } }));
+    if (messages.length) return reply({ id, messages });
+  }
+  if (id && pathname === base + "messages/" + id && (format === "full" || format === "metadata")) {
+    const message = state.messages.find(item => item.id === id);
+    if (message?.labelIds.includes("SENT") && format === "full" && state.readbackFault) {
+      const code = state.readbackFault;
+      delete state.readbackFault;
+      return reply({}, code);
+    }
+    if (message) return reply(format === "full" ? message : { id, threadId: message.threadId, labelIds: message.labelIds,
+      payload: { headers: message.payload.headers } });
+  }
+  return reply({}, 404);
+}
+
+export async function startMailEmulator(sender = demoSender, port = 0): Promise<MailEmulator> {
+  if (port !== 0 && (!Number.isSafeInteger(port) || port < 1024 || port > 65535)) throw new Error("Invalid mail emulator port");
+  const clock = { revision: 0, previous: "" };
+  const server = httpServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
+    void runPromise(handle(state, sender, clock, req)).then(answer => respond(res, answer)).catch(() => json(res, {}, 400));
+  });
+  const close = () => closeServer(server);
+  const state: MailEmulator = { origin: "", close, calls: [], drafts: [], messages: [] };
+  try {
+    await listening(server, port);
+  } catch (error) {
+    if (port !== 0 || !(error instanceof Error && "code" in error && error.code === "EPERM")) throw error;
+    state.origin = "http://127.0.0.1:0";
+    const release = pairConnections(server, state);
+    state.close = async () => release();
+    return state;
+  }
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing rehearsal address");
+  state.origin = "http://127.0.0.1:" + address.port;
+  return state;
+}

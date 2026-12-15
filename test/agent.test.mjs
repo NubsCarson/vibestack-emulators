@@ -20,7 +20,7 @@ import { practiceAgentCommand, rehearseWebsiteTwins, resultActionVersion, websit
 import { compactGoogleSubmit, revealSearch, searchField, validControl } from "../qa/practice-actions.mjs";
 import { localResultLink } from "../qa/practice-walkthrough.mjs";
 import { inspectPracticeForm, practiceWebsiteTasks } from "../qa/practice.mjs";
-import { startTwins } from "../src/server.ts";
+import { startTwins } from "../src/server.vibe";
 
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
 // spec/index.md, "Story: Enter a simulation / Only a guest can start sign-in and only a successful challenge opens a session"

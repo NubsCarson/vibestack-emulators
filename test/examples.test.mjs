@@ -1,5 +1,5 @@
 import { test } from "vitest"
-import { startProvider } from "../emulators/providers.ts"
+import { startProvider } from "../emulators/providers.vibe"
 import { verifyExample } from "../qa/examples.mjs"
 
 async function exercise(id) {

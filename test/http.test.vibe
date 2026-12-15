@@ -1,0 +1,973 @@
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Participate on a site"
+// spec/index.md, "Story: Review and confirm"
+import { beforeAll, expect, it } from "@effect/vitest"
+import { assert, http, parse, raw, readBuffer, readJson, readText } from "./journeys.vibe"
+import { digest, toText } from "./journeys.host.ts"
+import { startTwins } from "../src/server.vibe"
+
+let server: Awaited<ReturnType<typeof startTwins>>
+beforeAll(effect () => { server = try acquireRelease(tryPromise(() => startTwins({port:0})),(server) => promise(() => server.close())) })
+const post = (site:string, run:string, data:unknown, operation="actions", origin?:string) =>
+  http(server.origin + "/api/" + site + "/" + operation + "?run=" + run,{
+    method:"POST", body: JSON.stringify(data), redirect:"error",
+    headers: { "content-type":"application/json", ...(origin ? {origin} : {}) }
+  })
+effect function read(site:string, run:string) {
+  return (try readJson(try http(server.origin + "/api/" + site + "/state?run=" + run))) as {
+    phase:string, version:string, history:unknown[], query:string, receipts:unknown[], view:string, pending:string, results:{id:string}[]
+  }
+}
+effect function login(id:string, run:string) {
+  try assert(try post(id,run,{action:"signIn"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try post(id,run,{action:"verify",approved:true}), (actual) => expect(actual.status).toBe(200))
+}
+
+it.live("all 17 services hold sign-in, approval, history and reset in their own run", () => effect {
+  const {sites} = (try readJson(try http(server.origin + "/api/catalog"))) as {
+    sites: { id:string, path:string, apiPath:string, actions:string[] }[]
+  }
+  try Effect.try(() => {
+    expect(sites).toHaveLength(17)
+    expect(new Set(sites.map(s => s.id)).size).toBe(17)
+  })
+  for (const {id,path,apiPath,actions} of sites) {
+    try Effect.try(() => {
+      expect(path).toBe("/sites/" + id + "/")
+      expect(apiPath).toBe("/api/" + id)
+      expect(new Set(actions).size).toBe(actions.length)
+    })
+    const initial = try read(id,"a")
+    try Effect.try(() => expect(initial.phase).toBe("guest"))
+    try assert(try post(id,"a",{action:"verify",approved:true}), (actual) => expect(actual.status).toBe(409))
+    try assert(try post(id,"a",{action:"search",q:"not signed in"}), (actual) => expect(actual.status).toBe(403))
+    try assert(try post(id,"a",{action:"signIn",password:"test-canary"}), (actual) => expect(actual.status).toBe(400))
+    try assert(try post(id,"a",{action:"signIn"},"actions","https://example.invalid"), (actual) => expect(actual.status).toBe(403))
+    try assert(try read(id,"a"), (actual) => expect(actual).toEqual(initial))
+    try login(id,"a")
+    try assert(try post(id,"a",{action:"search",q:"<script>alert(1)</script>"}), (actual) => expect(actual.status).toBe(200))
+    const html = try readText(try http(server.origin + path + "?run=a"))
+    try Effect.try(() => {
+      expect(html).toContain("&lt;script&gt;")
+      expect(html).not.toContain("<script>")
+    })
+    try assert(try read(id,"b"), (actual) => expect(actual).toEqual({...initial,run:"b"}))
+    try assert(try post(id,"a",{action:"unknown"}), (actual) => expect(actual.status).toBe(422))
+    try assert(try post(id,"a",{},"reset"), (actual) => expect(actual.status).toBe(200))
+    try assert(try post(id,"a",{},"reset"), (actual) => expect(actual.status).toBe(200))
+    try assert(try read(id,"a"), (actual) => expect(actual).toEqual(initial))
+  }
+}, 90000)
+
+it.live("text posts on social profiles never reference a missing preview", () => effect {
+  for (const site of ["facebook","instagram","linkedin"]) {
+    const run = "local-author"
+    try login(site,run)
+    const created = try post(site,run,{action:"post",detail:"Local note",text:"My <draft> text"})
+    try Effect.try(() => expect(created.status).toBe(200))
+    const {results} = (try readJson(created)) as {results:{id:string,author:string}[]}
+    const item = results.find(row => row.author === "You")?.id
+    try Effect.try(() => expect(item).toBeDefined())
+    try assert(try post(site,run,{action:"profile",item}), (actual) => expect(actual.status).toBe(200))
+    const response = try http(server.origin + "/sites/" + site + "/?run=" + run)
+    try Effect.try(() => expect(response.status).toBe(200))
+    const html = try readText(response)
+    try Effect.try(() => {
+      expect(html).toContain("My &lt;draft&gt; text")
+      expect(html).not.toContain("/previews/" + item + ".svg")
+    })
+    try assert(try post(site,run,{},"reset"), (actual) => expect(actual.status).toBe(200))
+  }
+},30000)
+
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+// spec/index.md, "Story: Review and confirm / A bill or a job application is committed once"
+it.live("LinkedIn people and jobs have their own addresses and a job application is reviewed, confirmed and kept once", () => effect {
+  const run = "jobs"
+  const origin = server.origin + "/sites/linkedin/"
+  const page = (path: string) => http(origin + path + "?run=" + run,{redirect:"manual"})
+  const submit = effect (path: string, fields: Record<string,string>) => {
+    const {version} = try read("linkedin",run)
+    return try http(origin + path + "?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({version,...fields})})
+  }
+  const where = (response: Response) => response.headers.get("location")
+  const state = effect () => (try readJson(try http(server.origin + "/api/linkedin/state?run=" + run))) as {
+    view:string, selected:string, query:string, pending:string, address:string, receipts:unknown[],
+    jobs:{id:string,applied:boolean,path:string}[], people:{handle:string,name:string,headline:string,path:string}[]
+  }
+  try assert(try page("in/maya-chen/"), (actual) => expect(actual.status).toBe(200))
+  try assert(try state(), (actual) => expect(actual.view).toBe("home"))
+  try assert(try submit("in/maya-chen/",{operation:"signIn"}), (actual) => expect(where(actual)).toBe("/sites/linkedin/in/maya-chen/?run=" + run))
+  try assert(try submit("in/maya-chen/",{operation:"verify",approved:"true"}), (actual) => expect(where(actual)).toBe("/sites/linkedin/in/maya-chen/?run=" + run))
+  const profile = try page("in/maya-chen/")
+  try Effect.try(() => expect(profile.status).toBe(200))
+  try assert(try readText(profile), (actual) => expect(actual).toContain(`action="/sites/linkedin/in/maya-chen/?run=${run}"`))
+  const opened = try state()
+  try Effect.try(() => {
+    expect(opened).toMatchObject({view:"profile",selected:"lantern",address:"/sites/linkedin/in/maya-chen/"})
+    expect(opened.people.map(person => [person.handle,person.path])).toEqual([["maya-chen","/sites/linkedin/in/maya-chen/"],
+      ["sam-rivera","/sites/linkedin/in/sam-rivera/"],["alex-morgan","/sites/linkedin/in/alex-morgan/"]])
+  })
+  const {version} = try read("linkedin",run)
+  try page("in/maya_chen")
+  try assert(try read("linkedin",run), (actual) => expect(actual.version).toBe(version))
+  try assert(try submit("in/maya-chen/",{operation:"follow",item:"lantern"}), (actual) => expect(where(actual)).toBe("/sites/linkedin/in/maya-chen/?run=" + run))
+  try assert(try submit("in/maya-chen/",{operation:"search",q:""}), (actual) => expect(where(actual)).toBe("/sites/linkedin/?run=" + run))
+  for (const path of ["in/nobody/","jobs/view/missing/","jobs/search/","in/"]) try assert(try page(path), (actual) => expect(actual.status).toBe(404))
+  try assert(try http(server.origin + "/sites/x/jobs/?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try submit("",{operation:"search",keywords:"hybrid"}), (actual) => expect(where(actual)).toBe("/sites/linkedin/jobs/?run=" + run))
+  try assert(try state(), (actual) => expect(actual.jobs.map(job => job.id)).toEqual(["researcher","engineer"]))
+  try assert(try readText(try page("jobs/")), (actual) => expect(actual).toContain("Frontend engineer"))
+  try assert(try submit("jobs/",{operation:"selectItem",item:"engineer"}), (actual) => expect(where(actual)).toBe("/sites/linkedin/jobs/view/engineer/?run=" + run))
+  try assert(try submit("jobs/view/engineer/",{operation:"review",email:"riley@example.test",phone:"555 0101",resume:"Riley_Park_Resume.pdf"}), (actual) => expect(where(actual))
+    .toBe("/sites/linkedin/jobs/view/engineer/?run=" + run))
+  try assert(try state(), (actual) => expect(actual.pending).toContain("Harbor Analytics"))
+  try assert(try page("jobs/view/engineer/"), (actual) => expect(actual.status).toBe(200))
+  try assert(try state(), (actual) => expect(actual.view).toBe("review"))
+  try assert(try submit("jobs/view/engineer/",{operation:"checkout"}), (actual) => expect(where(actual)).toBe("/sites/linkedin/jobs/view/engineer/?run=" + run))
+  const applied = try state()
+  try Effect.try(() => {
+    expect(applied.receipts).toEqual([{title:"Frontend engineer",description:"Harbor Analytics · riley@example.test · 555 0101 · Riley_Park_Resume.pdf",total:0}])
+    expect(applied.jobs.find(job => job.id === "engineer")).toMatchObject({applied:true,path:"/sites/linkedin/jobs/view/engineer/"})
+  })
+  const again = {action:"review",email:"riley@example.test",phone:"555 0101",resume:"Riley_Park_Resume.pdf"}
+  try assert(try post("linkedin",run,{action:"selectItem",item:"engineer"}), (actual) => expect(actual.status).toBe(200))
+  const twice = try post("linkedin",run,again)
+  try assert(try readJson(twice), (actual) => expect([twice.status,actual]).toEqual([409,{error:"Already applied."}]))
+  try assert(try post("linkedin",run,{action:"selectItem",item:"designer"}), (actual) => expect(actual.status).toBe(200))
+  for (const fields of [{email:"other@example.test"},{phone:"call me"},{resume:"Other.pdf"}])
+    try assert(try post("linkedin",run,{...again,...fields}), (actual) => expect(actual.status).toBe(400))
+  try assert(try post("linkedin",run,{action:"profile",item:"designer"}), (actual) => expect(actual.status).toBe(404))
+  try assert(try state(), (actual) => expect(actual.receipts).toHaveLength(1))
+  try post("linkedin",run,{},"reset")
+  try assert(try state(), (actual) => expect(actual.jobs).toEqual([]))
+}, 30000)
+
+it.live("read-only runs keep browsing and reject writes from forms, JSON and provider APIs, even after reset", () => effect {
+  const run = "restricted"
+  const request = (path: string, data?: object | "DELETE") => http(server.origin + path,{
+    method:data === "DELETE" ? "DELETE" : data ? "POST" : "GET",
+    headers:{"content-type":"application/json","x-vibestack-namespace":run},
+    ...(typeof data === "object" ? {body:JSON.stringify(data)} : {})
+  })
+  const policy = (readOnlySites: string[]) => request("/api/policy",{readOnlySites})
+  for (const sites of [[],["x","missing"]]) try assert(try policy(sites), (actual) => expect(actual.status).toBe(400))
+  try login("craigslist",run)
+  const version = (try read("craigslist",run)).version
+  try assert(try policy(["craigslist","x"]), (actual) => expect(actual.status).toBe(200))
+  const extra = try policy(["gmail","gcal","cloudflare"])
+  try assert(try readJson(extra), (actual) => expect(actual).toEqual({version:1,run,readOnlySites:["craigslist","x","gmail","gcal","cloudflare"]}))
+  const html = effect (id:string) => try readText(try request("/sites/" + id + "/"))
+  try assert(try html("craigslist"), (actual) => expect(actual).not.toMatch(/Post listing|Publish a listing|Compose/))
+  const form = try http(server.origin + "/sites/craigslist/?run=" + run,{
+    method:"POST",body:new URLSearchParams({version,operation:"post",text:"Listing"})
+  })
+  try Effect.try(() => expect(form.status).toBe(403))
+  try assert(try readText(form), (actual) => expect(actual).toContain("read-only"))
+  try assert(try post("craigslist",run,{action:"search",q:"bicycle"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try html("craigslist"), (actual) => expect(actual).toContain("City bicycle"))
+  try post("craigslist",run,{action:"selectItem",item:"bike"})
+  try assert(try html("craigslist"), (actual) => expect(actual).not.toMatch(/Reply to listing|Save<\/button>/))
+  try post("craigslist",run,{action:"readMessage",item:"m1"})
+  try assert(try html("craigslist"), (actual) => expect(actual).not.toContain("Your reply"))
+  const before = try read("craigslist",run)
+  for (const action of ["post","compose","writeMessage","reply","save"]) {
+    try assert(try post("craigslist",run,{action,text:"Hi"}), (actual) => expect(actual.status).toBe(403))
+  }
+  try assert(try read("craigslist",run), (actual) => expect(actual).toEqual(before))
+  const partial = (try readJson(try request("/api/providers"))) as {routes:{id:string,methods:string[]}[]}
+  try Effect.try(() => expect(partial.routes.filter(route => route.methods.some(method => !method.startsWith("GET"))).map(route => route.id)).toEqual(["linkedin"]))
+  for (const id of ["gmail","x","gcal","cloudflare"]) try login(id,run)
+  const raw = toText("To: maya.chen@example.test\r\nSubject: Test\r\n\r\nHello","base64url")
+  try assert(try request("/gmail/v1/users/me/messages/send",{raw}), (actual) => expect(actual.status).toBe(403))
+  try assert(try request("/2/tweets",{text:"News"}), (actual) => expect(actual.status).toBe(403))
+  try assert(try request("/calendar/v3/calendars/primary/events/planning","DELETE"), (actual) => expect(actual.status).toBe(403))
+  try assert(try request("/client/v4/zones/lantern/dns_records",{type:"A",name:"app",content:"192.0.2.4"}), (actual) => expect(actual.status).toBe(403))
+  try assert(try request("/2/tweets/search/recent?query=lantern"), (actual) => expect(actual.status).toBe(200))
+  for (const id of ["gmail","x","gcal","cloudflare"]) try assert(try read(id,run), (actual) => expect(actual.history).toEqual([]))
+  try post("craigslist",run,{},"reset")
+  try login("craigslist",run)
+  try assert(try post("craigslist",run,{action:"post",text:"Listing"}), (actual) => expect(actual.status).toBe(403))
+  for (const [site,scope] of [["craigslist","unrestricted"],["linkedin",run]]) {
+    try login(site,scope)
+    try assert(try post(site,scope,{action:"post",detail:"Listing",text:"Listing",category:"for sale",compensation:5}), (actual) => expect(actual.status).toBe(200))
+    try assert(try read(site,scope), (actual) => expect(actual.history).toHaveLength(1))
+  }
+  try assert(try policy(["linkedin"]), (actual) => expect(actual.status).toBe(200))
+  const providers = (try readJson(try request("/api/providers"))) as {routes:{methods:string[]}[]}
+  try Effect.try(() => expect(providers.routes.flatMap(route => route.methods).every(method => method.startsWith("GET"))).toBe(true))
+  const member = try read("linkedin",run)
+  const blocked = try request("/rest/posts",{author:"urn:li:person:riley",commentary:"Blocked",visibility:"PUBLIC",lifecycleState:"PUBLISHED"})
+  try Effect.try(() => expect(blocked.status).toBe(403))
+  try assert(try read("linkedin",run), (actual) => expect(actual).toEqual(member))
+  try login("instacart",run)
+  try assert(try post("instacart",run,{action:"search",q:"apples"}), (actual) => expect(actual.status).toBe(200))
+  const shopping = try html("instacart")
+  try Effect.try(() => {
+    expect(shopping).toContain('form="ic-add-apples"')
+    expect(shopping).toContain('id="ic-add-apples"')
+  })
+  try assert(try policy(["instacart"]), (actual) => expect(actual.status).toBe(200))
+  const browsing = try html("instacart")
+  try Effect.try(() => {
+    expect(browsing).toContain('id="ic-item-apples"')
+    expect(browsing).not.toMatch(/addToCart|ic-add-apples/)
+  })
+  const locked = try read("instacart",run)
+  try assert(try post("instacart",run,{action:"addToCart",item:"apples"}), (actual) => expect(actual.status).toBe(403))
+  try assert(try read("instacart",run), (actual) => expect(actual).toEqual(locked))
+  try assert(try post("instacart",run,{action:"selectItem",item:"apples"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try html("instacart"), (actual) => expect(actual).not.toMatch(/addToCart|ic-add-apples/))
+},30000)
+
+// spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
+it.live("classified cities serve their own listings and posts carry a validated category and compensation", () => effect {
+  const run = "cities"
+  const page = (path:string) => http(server.origin + "/sites/craigslist/" + path + "?run=" + run)
+  for (const path of ["seattle/","portland","austin/post","sfbay/post",""]) try assert(try page(path), (actual) => expect(actual.status).toBe(200))
+  for (const path of ["atlantis/","post","seattle/post/more","seattle/posts"]) try assert(try page(path), (actual) => expect(actual.status).toBe(404))
+  try assert(try http(server.origin + "/sites/gmail/seattle/?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try http(server.origin + "/api/craigslist/state?city=atlantis&run=" + run), (actual) => expect(actual.status).toBe(404))
+  try login("craigslist",run)
+  type Listing = {
+    city:string, results:{id:string,title:string,city:string,category:string,cents:number,body:string}[]
+  }
+  const listed = effect (city:string) => ((try readJson(try http(server.origin + "/api/craigslist/state?city=" + city + "&run=" + run))) as Listing)
+  try assert(try listed("seattle"), (actual) => expect(actual.results.map(row => row.id)).toEqual(["kayak","roaster"]))
+  try assert(try listed("sfbay"), (actual) => expect(actual.results.every(row => row.city === "sfbay")).toBe(true))
+  const listing = {action:"post",detail:"Bike rack",text:"Fits two bikes.",category:"for sale",compensation:40}
+  const before = try read("craigslist",run)
+  for (const change of [{category:"free stuff"},{category:""},{compensation:-1},{compensation:"1.5"},{compensation:1000000},{compensation:"forty"},{compensation:""},{detail:""}])
+    try assert(try post("craigslist",run + "&city=portland",{...listing,...change}), (actual) => expect(actual.status).toBe(400))
+  try assert(try post("craigslist",run,{...listing,city:"portland"}), (actual) => expect(actual.status).toBe(400))
+  try assert(try post("craigslist",run + "&city=atlantis",listing), (actual) => expect(actual.status).toBe(404))
+  try assert(try read("craigslist",run), (actual) => expect(actual).toEqual(before))
+  const created = try post("craigslist",run + "&city=portland",listing)
+  try Effect.try(() => expect(created.status).toBe(200))
+  const portland = (try readJson(created)) as Listing & {history:unknown[]}
+  try Effect.try(() => {
+    expect(portland.city).toBe("portland")
+    expect(portland.results[0]).toMatchObject({title:"Bike rack",city:"portland",category:"for sale",cents:4000,body:"portland · Fits two bikes. · for sale"})
+    expect(portland.history.at(-1)).toEqual({kind:"post",target:"portland",text:"Fits two bikes.",detail:"Bike rack · for sale · 40"})
+  })
+  try assert(try listed("sfbay"), (actual) => expect(actual.results.map(row => row.title)).not.toContain("Bike rack"))
+  const form = try http(server.origin + "/sites/craigslist/austin/post?run=" + run,{method:"POST",redirect:"manual",
+    body:new URLSearchParams({operation:"post",detail:"Weekend gig",text:"Load a van.",category:"gigs",compensation:"60"})})
+  try Effect.try(() => expect([form.status,form.headers.get("location")]).toEqual([303,"/sites/craigslist/austin/?run=" + run]))
+  const austin = try readText(try page("austin/"))
+  try Effect.try(() => expect(austin).toMatch(/<div class="title">Weekend gig<\/div><div class="details"><div class="price">\$60\.00<\/div><div class="location">austin<\/div><div class="category">gigs<\/div>/))
+  const refused = try http(server.origin + "/sites/craigslist/austin/post?run=" + run,{method:"POST",
+    body:new URLSearchParams({operation:"post",detail:"Weekend gig",text:"Load a van.",category:"gigs",compensation:"sixty"})})
+  try Effect.try(() => expect(refused.status).toBe(400))
+  try assert(try readText(refused), (actual) => expect(actual).toContain('name="compensation"'))
+  const searched = try http(server.origin + "/sites/craigslist/seattle/post?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({operation:"search",q:""})})
+  try Effect.try(() => expect(searched.headers.get("location")).toBe("/sites/craigslist/seattle/post?run=" + run))
+  try assert(try post("craigslist",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
+},30000)
+
+it.live("concurrent edits and stale pages cannot resurrect a reset session", () => effect {
+  try login("x","race")
+  const version = (try read("x","race")).version
+  const responses = try Effect.forEach(Array.from({length:10},(_,i) => i),(i) => post("x","race",{action:"post",text:"news " + i,version}), { concurrency: "unbounded" })
+  try Effect.try(() => {
+    expect(responses.filter(r => r.status === 200)).toHaveLength(1)
+    expect(responses.filter(r => r.status === 409)).toHaveLength(9)
+  })
+  try assert(try read("x","race"), (actual) => expect(actual.history).toHaveLength(1))
+  try assert(try read("facebook","race"), (actual) => expect(actual.phase).toBe("guest"))
+  try post("x","race",{},"reset")
+  try assert(try post("x","race",{action:"post",text:"late",version}), (actual) => expect(actual.status).toBe(409))
+  try assert(try read("x","race"), (actual) => expect(actual.history).toEqual([]))
+}, 30000)
+
+it.live("Taskrabbit category links each resolve to one bookable service and preserve a refused quote",() => effect {
+  const run = "services"
+  const submit = (data:unknown) => post("taskrabbit",run,data)
+  try login("taskrabbit",run)
+  const html = try readText(try http(server.origin+"/sites/taskrabbit/?run="+run))
+  const parts = html.split('data-testid="get-help-today-container"')
+  try Effect.try(() => expect(parts).toHaveLength(2))
+  const commands = (part:string) => Array.from(part.matchAll(/data-submit="tr-home" data-query="([^"]+)"/g),m => m[1].replaceAll("&amp;","&"))
+  const links = commands(parts[0])
+  try Effect.try(() => expect(links).toHaveLength(70))
+  const quick = commands(parts[1])
+  try Effect.try(() => {
+    expect(quick).toHaveLength(14)
+    expect(new Set(quick).size).toBe(14)
+  })
+  for (const q of quick) try Effect.try(() => expect(links).toContain(q))
+  const queries = new Set([...links,...quick])
+  const ids = new Set<string>()
+  for (const q of queries) {
+    const response = try submit({action:"search",q})
+    try Effect.try(() => expect(response.status).toBe(200))
+    const {results} = (try readJson(response)) as {results:{id:string,title:string,cents:number}[]}
+    try Effect.try(() => expect(results,q).toHaveLength(1))
+    const {id,title,cents} = results[0]
+    try Effect.try(() => {
+      expect(title.toLowerCase()).toBe(q.toLowerCase())
+      expect(cents).toBeGreaterThan(0)
+    })
+    ids.add(id)
+    try assert(try submit({action:"selectItem",item:id}), (actual) => expect(actual.status).toBe(200))
+    const review = {action:"review",hours:"1",date:"2026-12-18",time:"10:30"}
+    try assert(try submit(review), (actual) => expect(actual.status).toBe(200))
+    const reviewed = try read("taskrabbit",run)
+    try Effect.try(() => {
+      expect(JSON.parse(reviewed.pending)).toMatchObject({title,total:cents})
+      expect(reviewed.receipts).toEqual([])
+    })
+  }
+  try Effect.try(() => expect(ids.size).toBe(queries.size))
+  const pending = try read("taskrabbit",run)
+  try assert(try submit({action:"review",date:"2026-12-18",time:"11:00",hours:"5"}), (actual) => expect(actual.status).toBe(400))
+  try assert(try read("taskrabbit",run), (actual) => expect(actual).toEqual(pending))
+  try assert(try submit({action:"checkout"}), (actual) => expect(actual.status).toBe(200))
+  const receipt = try parse(pending.pending)
+  try assert(try read("taskrabbit",run), (actual) => expect(actual.receipts).toEqual([receipt]))
+  try assert(try submit({action:"checkout"}), (actual) => expect(actual.status).toBe(409))
+  try assert(try submit({action:"reset"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("taskrabbit",run), (actual) => expect(actual.history).toEqual([]))
+  const assembly = "/sites/taskrabbit/services/furniture-assembly?run=" + run
+  const serviceRows = [["Bed Assembly","6327"],["Bookshelf Assembly","6333"],["Chair Assembly","6335"],["Couch Assembly","6328"],["Desk Assembly","6330"],["Dresser Assembly","6329"],["Furniture Disassembly","2031"],["Wardrobe Assembly","6336"],["Table Assembly","6331"],["Patio Furniture Assembly","6801"]]
+  const art = (try readJson(try http(server.origin + "/art/index.json"))) as {service?:string,file:string,sha256:string,source:string}[]
+  const photos = art.filter(row=>row.service)
+  try Effect.try(() => expect(photos.map(image=>image.service)).toEqual(serviceRows.map(row=>row[0])))
+  const guest = try readText(try http(server.origin + assembly))
+  try Effect.try(() => {
+    expect(guest).toContain('data-quint="signIn"')
+    expect(guest).not.toContain('data-quint="selectItem"')
+  })
+  try login("taskrabbit",run)
+  const servicePage = try readText(try http(server.origin + assembly))
+  for (const [i,[name,number]] of serviceRows.entries()) {
+    const path = "/sites/taskrabbit/book/" + number + "/details?run=" + run
+    try Effect.try(() => expect(servicePage).toContain('href="' + path + '"'))
+    const image = photos[i]
+    try Effect.try(() => {
+      expect(image.source).toBe("https://www.taskrabbit.com/services/furniture-assembly")
+      expect(servicePage).toContain('src="/art/' + image.file + '"')
+    })
+    const file = try http(server.origin + "/art/" + image.file)
+    try Effect.try(() => expect(file.headers.get("Content-Type")).toBe("image/webp"))
+    try assert(try readBuffer(file), (actual) => expect(digest("sha256",new Uint8Array(actual))).toBe(image.sha256))
+    const result = (try readJson(try submit({action:"search",q:name}))) as {results:{title:string,links:{item:string}}[]}
+    try Effect.try(() => expect(result.results).toMatchObject([{title:name,links:{item:path}}]))
+    try assert(try http(server.origin + path), (actual) => expect(actual.status).toBe(200))
+    try assert(try submit({action:"review",hours:"2",date:"2026-12-18",time:"11:00"}), (actual) => expect(actual.status).toBe(200))
+    const quote = try read("taskrabbit",run)
+    try Effect.try(() => {
+      expect(JSON.parse(quote.pending)).toMatchObject({title:name,total:8400})
+      expect(quote.receipts).toEqual([])
+    })
+    try assert(try http(server.origin + path), (actual) => expect(actual.status).toBe(200))
+    try assert(try read("taskrabbit",run), (actual) => expect(actual).toEqual(quote))
+  }
+  const lastQuote = try read("taskrabbit",run)
+  try assert(try http(server.origin + "/sites/taskrabbit/book/0000/details?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try read("taskrabbit",run), (actual) => expect(actual).toEqual(lastQuote))
+  try assert(try submit({action:"reset"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try http(server.origin + assembly), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("taskrabbit",run), (actual) => expect(actual).toMatchObject({phase:"guest",query:"",history:[]}))
+},90000)
+
+it.live("no reply without an open thread, no payment without review, no repeat checkout", () => effect {
+  try login("gmail","mail")
+  try assert(try post("gmail","mail",{action:"reply",text:"Hi!"}), (actual) => expect(actual.status).toBe(409))
+  try assert(try post("gmail","mail",{action:"writeMessage",item:"stranger@example.test",text:"Hi!"}), (actual) => expect(actual.status).toBe(400))
+  try assert(try read("gmail","mail"), (actual) => expect(actual.history).toHaveLength(0))
+  try login("instacart","basket")
+  const call = (data:unknown) => post("instacart","basket",data)
+  try assert(try call({action:"checkout"}), (actual) => expect(actual.status).toBe(409))
+  try assert(try call({action:"addToCart",item:"missing"}), (actual) => expect(actual.status).toBe(404))
+  try assert(try call({action:"addToCart",item:"apples",price:0}), (actual) => expect(actual.status).toBe(400))
+  try assert(try call({action:"addToCart",item:"apples"}), (actual) => expect(actual.status).toBe(200))
+  const review = {action:"review",slot:"Today 4–6 pm"}
+  try assert(try call(review), (actual) => expect(actual.status).toBe(200))
+  try assert(try call({action:"addToCart",item:"milk"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try call({action:"checkout"}), (actual) => expect(actual.status).toBe(409))
+  try assert(try call(review), (actual) => expect(actual.status).toBe(200))
+  const pair = try all([call({action:"checkout"}),call({action:"checkout"})], { concurrency: "unbounded" })
+  try Effect.try(() => expect(pair.map(r => r.status).sort()).toEqual([200,409]))
+  try assert(try read("instacart","basket"), (actual) => expect(actual.receipts).toMatchObject([{total:778}]))
+}, 30000)
+
+// spec/index.md, "Story: Participate on a site / Only supported actions on valid local targets can be recorded"
+// spec/index.md, "Story: Review and confirm"
+it.live("other actions leave an open review intact", () => effect {
+  try login("uber","rides")
+  const call = (data:unknown) => post("uber","rides",data)
+  const ride = {action:"review",pickup:"Home",tier:"UberX"}
+  try assert(try call({action:"selectItem",item:"station"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try call(ride), (actual) => expect(actual.status).toBe(200))
+  try assert(try call({action:"checkout"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try call({action:"selectItem",item:"park"}), (actual) => expect(actual.status).toBe(200))
+  const before = try read("uber","rides")
+  for (const [date,time] of [["2026-12-13","10:30"],["2026-12-32","14:30"],["2026-12-19","25:01"],["","11:22"],["2026-12-15",""]]) {
+    try assert(try call({...ride,date,time}), (actual) => expect(actual.status).toBe(400))
+    try assert(try read("uber","rides"), (actual) => expect(actual).toEqual(before))
+  }
+  try assert(try call({...ride,date:"2026-12-19",time:"14:30"}), (actual) => expect(actual.status).toBe(200))
+  const quoted = try read("uber","rides")
+  try assert(try call({action:"cancelBooking"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("uber","rides"), (actual) => expect(actual).toMatchObject({view:"review",pending:quoted.pending}))
+  try assert(try read("uber","rides"), (actual) => expect(actual.history).toHaveLength(2))
+  try assert(try call({action:"checkout"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("uber","rides"), (actual) => expect(actual.history).toHaveLength(3))
+  try assert(try read("uber","rides"), (actual) => expect(actual.receipts).toEqual([
+    {title:"UberX ride",description:"Home → Penn Station",total:1625},
+    {title:"UberX ride",description:"Home → Central Park Zoo · 2026-12-19 14:30",total:2150}
+  ]))
+}, 30000)
+
+it.live("malformed requests, ambiguous scopes and oversized inputs are refused",() => effect {
+  for (const scope of ["bad/name","a&run=b","%00","x".repeat(65)])
+    try assert(try post("google",scope,{action:"signIn"}), (actual) => expect(actual.status).toBe(400))
+  const url = server.origin + "/api/google/actions"
+  try assert(try http(url,{method:"POST",body:"{}"}), (actual) => expect(actual.status).toBe(415))
+  for (const data of [null,42,[],{action:"signIn",nested:{}},{action:"search",q:"a".repeat(1601)}])
+    try assert(try post("google","bad",data), (actual) => expect(actual.status).toBe(400))
+  try assert(try post("google","bad",{action:"search",q:"a".repeat(17000)}), (actual) => expect(actual.status).toBe(413))
+  try assert(try post("google","bad",{action:"search",q:"solar",btnG:""}), (actual) => expect(actual.status).toBe(400))
+  for (const [site,body] of [["google","operation=search&btnG=surprise"],["google","operation=search&btnG=&btnI=Lucky"],
+    ["google","operation=search&btnG=&btnG="],["google","operation=signIn&btnG="],["wikipedia","operation=search&btnG="]]) {
+    const response = try http(server.origin + "/sites/" + site + "/?run=bad",{
+      method:"POST",body:new URLSearchParams(body),redirect:"manual",headers:{origin:server.origin}
+    })
+    try Effect.try(() => expect(response.status).toBe(400))
+  }
+  try assert(try read("google","bad"), (actual) => expect(actual.phase).toBe("guest"))
+})
+
+it.live("provider requests and browser forms operate on the same scoped data",() => effect {
+  const run = "bridge"
+  const send = effect (path: string, data?: object | "DELETE", expected = 200, ns = run) => {
+    const response = try http(server.origin + path,{
+      headers:{"content-type":"application/json","x-vibestack-namespace":ns},
+      method:data === "DELETE" ? "DELETE" : data ? "POST" : "GET",
+      ...(typeof data === "object" ? {body:JSON.stringify(data)} : {})
+    })
+    try Effect.try(() => expect(response.status,path).toBe(expected))
+    return response.status === 204 ? null : try readJson(response)
+  }
+  const html = effect (id: string) => try readText(try http(server.origin + "/sites/" + id + "/?run=" + run))
+  const { routes } = (try send("/api/providers")) as {routes:{id:string,base:string,example:string,source:string}[]}
+  const original = ["gmail","gcal","cloudflare","x","youtube","spotify","wikipedia"]
+  try Effect.try(() => {
+    expect(routes.filter(route => original.includes(route.id))).toHaveLength(7)
+    expect(routes).toHaveLength(17)
+    expect(routes.map(route => route.id)).toEqual([...original,"craigslist","linkedin","tiktok","instagram","facebook","chase","instacart","uber","taskrabbit","google"])
+  })
+  for (const {id,base} of routes) {
+    try send(base,undefined,403)
+    try login(id,run)
+    try send(base,undefined,403,"other")
+    try send(base + "?run=conflict",undefined,400)
+  }
+  const registry = try readText(try http(server.origin + "/registry?run=" + run))
+  try Effect.try(() => expect(new Set(routes.map(route => route.base)).size).toBe(routes.length))
+  for (const {id,base,example,source} of routes) {
+    try Effect.try(() => expect(source).toMatch(/^https:\/\//))
+    const docs = new URL(source)
+    try Effect.try(() => {
+      expect([docs.username,docs.password,docs.port,docs.search]).toEqual(["","","",""])
+      expect(docs.pathname).not.toBe("/")
+    })
+    const address = new URL(example,server.origin)
+    try Effect.try(() => {
+      expect(address.origin).toBe(server.origin)
+      expect(address.pathname === base || address.pathname.startsWith(base + "/")).toBe(true)
+    })
+    const href = example + (example.includes("?") ? "&" : "?") + "run=" + run
+    try Effect.try(() => {
+      expect(registry).toContain('href="' + href.replaceAll("&","&amp;") + '"')
+      expect(registry).toContain(source)
+    })
+    const before = try read(id,run)
+    try assert(try send(example), (actual) => expect(actual).toBeTruthy())
+    try assert(try read(id,run), (actual) => expect(actual).toEqual(before))
+  }
+  const zip = (code:string) => "/bulkpost/v1/posting/zip/" + code + "/area"
+  for (const [code,abbreviation] of [["94103","sfbay"],["78701","austin"],["97205","portland"],["98101","seattle"]])
+    try assert(try send(zip(code)), (actual) => expect(actual).toMatchObject({apiVersion:1,data:{abbreviation},errors:[]}))
+  try send(zip("00000"),undefined,404)
+  try send(zip("94"),undefined,400)
+  const google = "/customsearch/v1?q=lantern"
+  const first = (try send(google + "&num=1")) as {items:{link:string}[]}
+  try Effect.try(() => expect(first).toMatchObject({searchInformation:{totalResults:"2"},items:[{displayLink:"lantern.test"}]}))
+  const local = new URL(first.items[0].link)
+  try Effect.try(() => {
+    expect(local.origin).toBe(server.origin)
+    expect(local.pathname).toBe("/sites/google/search/")
+    expect(local.searchParams.get("run")).toBe(run)
+  })
+  try assert(try readText(try http(local)), (actual) => expect(actual).toContain("Lantern Observatory"))
+  try assert(try read("google",run), (actual) => expect(actual.query).toBe("lantern.test"))
+  try assert(try send(google + "&start=2&num=1"), (actual) => expect(actual).toMatchObject({items:[{displayLink:"garden.test"}]}))
+  try send(google + "&num=11",undefined,400)
+  try send(google + "&start=99",undefined,400)
+  const info = "/v2/user/info/?fields=open_id,display_name,username,following_count,video_count"
+  try assert(try send(info), (actual) => expect(actual).toMatchObject({data:{user:{following_count:0,video_count:0}},error:{code:"ok"}}))
+  try assert(try post("tiktok",run,{action:"follow",item:"sky"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try send(info), (actual) => expect(actual).toMatchObject({data:{user:{following_count:1,display_name:"Riley Park",username:"riley_park"}}}))
+  try send(info + ",unknown",undefined,400)
+  const feed = "/v27.0/me/feed"
+  const media = "/v27.0/17840000000000001/media"
+  for (const [id,path] of [["facebook",feed],["instagram",media]]) {
+    try assert(try send(path), (actual) => expect(actual).toEqual({data:[]}))
+    try send(path + "?fields=__proto__",undefined,400)
+    try assert(try post(id,run,{action:"post",text:"Bridge entry"}), (actual) => expect(actual.status).toBe(200))
+    try assert(try send(path), (actual) => expect(actual).toEqual({data:[{id:"local-0"}]}))
+    try assert(try html(id), (actual) => expect(actual).toContain("Bridge entry"))
+  }
+  try assert(try send(feed + "?fields=id,message&limit=1"), (actual) => expect(actual).toEqual({data:[{id:"local-0",message:"Bridge entry"}]}))
+  try assert(try send(media + "?fields=caption,username,media_type"), (actual) => expect(actual)
+    .toEqual({data:[{id:"local-0",caption:"Bridge entry",media_type:"IMAGE",username:"riley_park"}]}))
+  try send(feed + "?limit=0",undefined,400)
+  const article = {author:"urn:li:person:riley",commentary:"Planning the winter conference",visibility:"PUBLIC",lifecycleState:"PUBLISHED",
+    distribution:{feedDistribution:"MAIN_FEED",targetEntities:[],thirdPartyDistributionChannels:[]},isReshareDisabledByAuthor:false}
+  const posts = "/rest/posts"
+  try send(posts,{...article,author:"urn:li:person:other"},400)
+  try send(posts,{...article,visibility:"CONNECTIONS"},400)
+  try send(posts,{...article,distribution:{feedDistribution:"MAIN_FEED",targetEntities:[{}]}},400)
+  try send(posts,{...article,isReshareDisabledByAuthor:true},400)
+  try assert(try read("linkedin",run), (actual) => expect(actual.history).toEqual([]))
+  const published = try http(server.origin + posts + "?run=" + run,{
+    headers:{"content-type":"application/json"},method:"POST",body:JSON.stringify(article)
+  })
+  try Effect.try(() => expect(published.status).toBe(201))
+  const id = "urn:li:share:1000000"
+  try Effect.try(() => expect(published.headers.get("x-restli-id")).toBe(id))
+  try assert(try readText(published), (actual) => expect(actual).toBe(""))
+  try assert(try html("linkedin"), (actual) => expect(actual).toContain(article.commentary))
+  try assert(try send(posts + "/" + encodeURIComponent(id)), (actual) => expect(actual).toMatchObject({id,author:article.author,commentary:article.commentary}))
+  try assert(try send(posts + "?author=urn%3Ali%3Aperson%3Ariley&q=author"), (actual) => expect(actual).toMatchObject({elements:[{id}],paging:{total:1}}))
+  try send(posts + "/" + encodeURIComponent(id + "1"),undefined,404)
+  const checking = "/accounts/demo-checking/balances"
+  const statement = (amount:string) => ({id:"demo-checking",items:[{currency:"USD",balances:[{type:"INTERIM_AVAILABLE",amount}]}]})
+  try assert(try send(checking), (actual) => expect(actual).toMatchObject(statement("250.00")))
+  for (const data of [{action:"selectItem",item:"power"},{action:"review",date:"2026-12-18"},{action:"checkout"}])
+    try assert(try post("chase",run,data), (actual) => expect(actual.status).toBe(200))
+  try assert(try send(checking), (actual) => expect(actual).toMatchObject(statement("185.80")))
+  try assert(try html("chase"), (actual) => expect(actual).toContain("185.80"))
+  try send("/accounts/missing/balances",undefined,404)
+  const retailers = "/idp/v1/retailers?postal_code="
+  try assert(try send(retailers + "94103&country_code=US"), (actual) => expect(actual).toEqual({retailers:[{retailer_key:"harbor-market",name:"Harbor Market"}]}))
+  try assert(try send(retailers + "H3Z2Y7&country_code=CA"), (actual) => expect(actual).toEqual({retailers:[]}))
+  try send(retailers + "94103&country_code=CA",undefined,400)
+  const products = "/v1.2/products?latitude="
+  try assert(try send(products + "40.75&longitude=-73.99"), (actual) => expect(actual).toMatchObject({
+    products:[{display_name:"UberX",capacity:4},{display_name:"Comfort",capacity:4},{display_name:"UberXL",capacity:6}]
+  }))
+  try assert(try send(products + "0&longitude=0"), (actual) => expect(actual).toEqual({products:[]}))
+  try send(products + "91&longitude=1",undefined,400)
+  try send(products + "&longitude=1",undefined,400)
+  const services = "/2025-12/brands/00000000-0000-4000-8000-000000000001/services?external_identifier=desk"
+  try assert(try send(services + "&include_pricing=true"), (actual) => expect(actual).toMatchObject({status:200,
+    data:[{name:"Furniture assembly",service_pricing:{service_pricing_value:{fixed_price_cents:4200,currency:"USD"}}}]
+  }))
+  try assert(try send(services), (actual) => expect(actual.data[0]).not.toHaveProperty("service_pricing"))
+  try send(services + "&include_pricing=1",undefined,400)
+  try send(services.replace("000001","000003"),undefined,404)
+  try assert(try send("/v1/search?type=track&q=moonlit"), (actual) => expect(actual).toMatchObject({tracks:{total:1,items:[{name:"Moonlit Avenue"}]}}))
+  try assert(try send("/youtube/v3/search?part=snippet&q=solar"), (actual) => expect(actual).toMatchObject({items:[{id:{videoId:"solar"}}]}))
+  try assert(try send("/w/api.php?action=query&list=search&srsearch=astronomy&format=json"), (actual) => expect(actual)
+    .toMatchObject({query:{searchinfo:{totalhits:1},search:[{title:"Solar System"}]}}))
+  const topic = "/w/api.php?action=query&list=search&srsearch=solar+system&format=json"
+  const wikiState = () => send("/api/wikipedia/state?run="+run)
+  const articleSession = try wikiState()
+  const articles = try send(topic+"&srlimit=max")
+  try Effect.try(() => {
+    expect(articles.query.searchinfo.totalhits).toBe(22)
+    expect(articles.query.search).toHaveLength(22)
+    expect(articles.query.search.at(-1)).toMatchObject({title:"Asteroid belt",pageid:24})
+    expect(articles).not.toHaveProperty("continue")
+  })
+  const firstPage = try send(topic)
+  try Effect.try(() => {
+    expect(firstPage).toMatchObject({batchcomplete:"",continue:{sroffset:10,continue:"-||"},query:{searchinfo:{totalhits:22}}})
+    expect(firstPage.query.search).toHaveLength(10)
+  })
+  const nextPage = try send(topic+"&"+new URLSearchParams(firstPage.continue))
+  try Effect.try(() => expect(nextPage.continue).toEqual({sroffset:20,continue:"-||"}))
+  const lastPage = try send(topic+"&"+new URLSearchParams(nextPage.continue))
+  try Effect.try(() => {
+    expect(lastPage).not.toHaveProperty("continue")
+    expect(lastPage.query.search).toHaveLength(2)
+    expect([...firstPage.query.search,...nextPage.query.search,...lastPage.query.search]).toEqual(articles.query.search)
+  })
+  try assert(try send(topic+"&srlimit=1&sroffset=0"), (actual) => expect(actual.query.search).toEqual(articles.query.search.slice(0,1)))
+  try assert(try send(topic+"&srlimit=500&sroffset=22"), (actual) => expect(actual.query).toEqual({searchinfo:{totalhits:22},search:[]}))
+  for (const invalid of ["srlimit=0","srlimit=501","srlimit=","srlimit=1&srlimit=2","sroffset=-1","sroffset=1.5",
+    "sroffset=9007199254740992","sroffset=","sroffset=1&sroffset=2","srsearch=other","continue=wrong"])
+    try send(topic+"&"+invalid,undefined,400)
+  try assert(try wikiState(), (actual) => expect(actual).toEqual(articleSession))
+  try assert(try send("/w/api.php?action=query&list=search&srsearch=stellar+physics&format=json"), (actual) => expect(actual)
+    .toMatchObject({query:{searchinfo:{totalhits:1},search:[{title:"Sun"}]}}))
+  try send("/v1/search?type=unsupported",undefined,405)
+  try send("/2/tweets",{text:""},400)
+  try assert(try send("/2/tweets",{text:"Project Luna"},201), (actual) => expect(actual).toMatchObject({data:{id:"local-0"}}))
+  try assert(try html("x"), (actual) => expect(actual).toContain("Project Luna"))
+  try assert(try send("/2/tweets/search/recent?query=Luna"), (actual) => expect(actual).toMatchObject({meta:{result_count:1}}))
+  const docs = server.origin+"/sites/cloudflare/dns/"
+  const guest = try http(docs+"?run=guest-docs",{redirect:"manual"})
+  try Effect.try(() => {
+    expect(guest.status).toBe(303)
+    expect(guest.headers.get("location")).toBe("/sites/cloudflare/?run=guest-docs")
+  })
+  try assert(try read("cloudflare","guest-docs"), (actual) => expect(actual.phase).toBe("guest"))
+  const guide = try http(docs+"?run="+run)
+  try Effect.try(() => {
+    expect(guide.status).toBe(200)
+    expect(guide.headers.get("content-security-policy")).toContain("font-src 'self'")
+  })
+  const content = try readText(guide)
+  try Effect.try(() => {
+    expect(content).toContain("Cloudflare DNS")
+    expect(content).not.toMatch(/(?:src|href|action|srcset)="(?:https?:|\/\/|javascript:|data:)|<iframe|<style|\son\w+=/i)
+    expect(content.match(/<script\b/g)).toHaveLength(1)
+    expect(content).toContain('<script src="/controls.js" defer></script>')
+  })
+  for (const asset of ["logo.svg","inter.woff2","mono.woff2"]) {
+    const response = try http(docs+asset)
+    try Effect.try(() => expect(response.headers.get("content-type")).toBe(asset === "logo.svg" ? "image/svg+xml" : "font/woff2"))
+    try assert(try readBuffer(response), (actual) => expect(actual.byteLength).toBeGreaterThan(1500))
+  }
+  for (const unlisted of ["dns.html","topics.json","overview.txt","NOTICE","account"]) {
+    try assert(try http(docs+unlisted), (actual) => expect(actual.status).toBe(404))
+  }
+  const dns = "/client/v4/zones/lantern/dns_records"
+  const record = {type:"A",name:"app.lantern.test",content:"192.0.2.20"}
+  try send(dns,{...record,content:"127.0.0.1"},400)
+  try assert(try send(dns,record), (actual) => expect(actual).toMatchObject({result:{...record,id:"dns-0"}}))
+  try send(dns,record,409)
+  try post("cloudflare",run,{action:"selectItem",item:"lantern"})
+  try assert(try html("cloudflare"), (actual) => expect(actual).toContain("192.0.2.20"))
+  try send("/client/v4/zones/harbor/dns_records/dns-0","DELETE",404)
+  try send(dns + "/dns-0","DELETE")
+  try assert(try html("cloudflare"), (actual) => expect(actual).not.toContain("192.0.2.20"))
+  const events = "/calendar/v3/calendars/primary/events"
+  const event = {summary:"Coffee break",location:"Cafe",start:{dateTime:"2026-12-18T08:00:00Z"},end:{dateTime:"2026-12-18T09:00:00Z"}}
+  try send(events,{...event,end:event.start},400)
+  try assert(try send(events,event), (actual) => expect(actual).toMatchObject({id:"local-0",summary:event.summary}))
+  try send(events,event,409)
+  try assert(try html("gcal"), (actual) => expect(actual).toContain(event.summary))
+  try assert(try send(events + "?q=coffee"), (actual) => expect(actual).toMatchObject({items:[{summary:event.summary}]}))
+  try send(events + "/local-0","DELETE",204)
+  try assert(try html("gcal"), (actual) => expect(actual).not.toContain(event.summary))
+  const inbox = "/gmail/v1/users/me/messages"
+  const raw = (address:string) => toText("To: " + address + "\r\nSubject: Demo\r\n\r\nHello Maya","base64url")
+  try assert(try send(inbox + "?labelIds=INBOX&q=night"), (actual) => expect(actual).toMatchObject({messages:[{id:"m1"}]}))
+  try send(inbox + "/send",{raw:raw("unsupported@example.invalid")},400)
+  const payload = {raw:raw("maya.chen@example.test")}
+  try send(inbox + "/send",{...payload,threadId:"m1"},409)
+  try assert(try send(inbox + "/send",payload), (actual) => expect(actual).toMatchObject({id:"sent-0",labelIds:["SENT"]}))
+  try assert(try html("gmail"), (actual) => expect(actual).toContain("Hello Maya"))
+  try assert(try send(inbox + "/sent-0"), (actual) => expect(actual).toMatchObject({snippet:"Hello Maya"}))
+  try post("gmail",run,{action:"readMessage",item:"m1"})
+  try send(inbox + "/send",{...payload,threadId:"m1"})
+  try assert(try html("gmail"), (actual) => expect(actual).toContain("Hello Maya"))
+  try post("gmail",run,{action:"signOut"})
+  try assert(try read("gmail",run), (actual) => expect(actual.history).toEqual([]))
+  try send(inbox,undefined,403)
+  try login("gmail",run)
+  try assert(try send(inbox + "?labelIds=SENT"), (actual) => expect(actual).toMatchObject({resultSizeEstimate:2}))
+  try post("gmail",run,{},"reset")
+  try login("gmail",run)
+  try assert(try send(inbox + "?labelIds=SENT"), (actual) => expect(actual).toMatchObject({resultSizeEstimate:0}))
+},60000)
+
+it.live("all local previews support byte ranges and refuse writes",() => effect {
+  const index = (try readJson(try http(server.origin + "/art/index.json"))) as {product?:string,listing?:string,file:string,sha256:string,url:string}[]
+  const catalog = index.filter(item => item.product)
+  const tiles = index.filter(item => item.listing)
+  try Effect.try(() => expect(tiles.map(item => item.listing)).toEqual(["apples"]))
+  const tile = try http(server.origin + "/art/" + tiles[0].file)
+  try Effect.try(() => expect(tile.headers.get("content-type")).toBe("image/jpeg"))
+  try assert(try readBuffer(tile), (actual) => expect(digest("sha256",new Uint8Array(actual))).toBe(tiles[0].sha256))
+  try Effect.try(() => expect(tiles[0].sha256).not.toBe(catalog.find(item => item.product === "apples")!.sha256))
+  const run = "public-products"
+  try login("instacart",run)
+  const {results} = try read("instacart",run)
+  try Effect.try(() => expect(catalog.map(item=>item.product).sort()).toEqual(results.map(row=>row.id).sort()))
+  for (const {product,file,sha256,url} of catalog) {
+    try Effect.try(() => expect(new URL(url).origin).toBe("https://www.instacart.com"))
+    const res = try http(server.origin + "/art/" + file)
+    try Effect.try(() => expect(res.headers.get("Content-Type")).toBe("image/jpeg"))
+    try assert(try readBuffer(res), (actual) => expect(digest("sha256",new Uint8Array(actual))).toBe(sha256))
+    try assert(try post("instacart",run,{action:"selectItem",item:product}), (actual) => expect(actual.status).toBe(200))
+    const html = try readText(try http(server.origin + "/sites/instacart/?run=" + run))
+    try Effect.try(() => {
+      expect(html).toContain('src="/art/' + file + '"')
+      expect(html).not.toContain(url)
+    })
+  }
+  try assert(try http(server.origin + "/art/product-0.jpg"), (actual) => expect(actual.status).toBe(404))
+  for (const file of ["moon.ogg","summer.ogg","blue.ogg","solar.webm","sky.webm","eclipse.webm","aurora.webm","lunar.webm","meteor.webm"]) {
+    const url = server.origin + "/media/" + file
+    const head = try http(url,{method:"HEAD"})
+    const size = Number(head.headers.get("Content-Length"))
+    try Effect.try(() => expect(size).toBeGreaterThan(1000))
+    const get = (range:string) => http(url,{headers:{range}})
+    const chunk = try get("bytes=0-3")
+    try Effect.try(() => {
+      expect(chunk.status).toBe(206)
+      expect(chunk.headers.get("Content-Range")).toBe("bytes 0-3/" + size)
+    })
+    try assert(try readBuffer(chunk), (actual) => expect(toText(new Uint8Array(actual),"hex")).toBe(file.endsWith("ogg") ? "4f676753" : "1a45dfa3"))
+    try assert(try readBuffer(try get("bytes=-7")), (actual) => expect(actual.byteLength).toBe(7))
+    try assert(try get("bytes=100000000-"), (actual) => expect(actual.status).toBe(416))
+    try assert(try http(url,{method:"POST"}), (actual) => expect(actual.status).toBe(405))
+  }
+})
+
+effect function visit(host:string, path:string, method = "GET") {
+  const {status,body} = try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path,method,headers:{host}})
+  return {status,text:body}
+}
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+it.live("each site answers at its real hostnames from this machine, and every other host is refused", () => effect {
+  const {sites} = (try readJson(try http(server.origin + "/api/catalog"))) as {sites:{id:string,title:string,hosts:string[]}[]}
+  const all = sites.flatMap(site => site.hosts)
+  try Effect.try(() => {
+    expect(new Set(all).size).toBe(all.length)
+    expect(sites.find(site => site.id === "google")?.hosts).toContain("www.google.com")
+    expect(sites.find(site => site.id === "x")?.hosts).toContain("x.com")
+  })
+  const port = new URL(server.origin).port
+  for (const {id,hosts} of sites) {
+    try Effect.try(() => expect(hosts.length).toBeGreaterThan(0))
+    for (const host of [hosts[0], hosts.at(-1) + ":" + port, hosts[0].toUpperCase()]) {
+      const {status,text} = try visit(host,"/?run=hosts")
+      try Effect.try(() => {
+        expect(status,host).toBe(200)
+        expect(text).toContain(`action="/sites/${id}/?run=hosts"`)
+      })
+    }
+    try assert(try visit(hosts[0] + ":1","/"), (actual) => expect(actual.status).toBe(403))
+  }
+  for (const host of ["evil.test","google.com.evil.test","localhost","127.0.0.1","localhost:1","[::1]:" + port])
+    try assert(try visit(host,"/"), (actual) => expect(actual.status,host).toBe(403))
+  try assert(try visit("localhost:" + port,"/"), (actual) => expect(actual.text).toContain("Websites"))
+  try assert(try visit("www.youtube.com","/styles.css"), (actual) => expect(actual.status).toBe(200))
+  try assert(try visit("www.youtube.com","/api/youtube/state?run=hosts"), (actual) => expect(actual.text).toContain('"phase":"guest"'))
+})
+
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+it.live("search and post addresses search or open a post as the form would, only after sign-in", () => effect {
+  const run = "addresses"
+  const before = try read("google",run)
+  const guest = try visit("www.google.com","/search?q=apple+pie&run=" + run)
+  try Effect.try(() => {
+    expect(guest.status).toBe(200)
+    expect(guest.text).toContain('data-quint="signIn"')
+    expect(guest.text).toContain(`action="/sites/google/search?q=apple+pie&amp;run=${run}"`)
+  })
+  const typed = try visit("www.google.com","/search?src=discarded&q=blue+%26+yellow%2B%23&run=" + run)
+  try Effect.try(() => {
+    expect(typed.text).toContain(`action="/sites/google/search?q=blue+%26+yellow%2B%23&amp;run=${run}"`)
+    expect(typed.text).not.toContain("discarded")
+  })
+  try assert(try read("google",run), (actual) => expect(actual).toEqual(before))
+  try login("google",run)
+  for (const [host,path] of [["www.google.com","/search"],["127.0.0.1:" + new URL(server.origin).port,"/sites/google/search"]]) {
+    const {status,text} = try visit(host,path + "?q=apple%20pie&run=" + run)
+    try Effect.try(() => {
+      expect(status).toBe(200)
+      expect(text).toContain("Apple pie recipe")
+    })
+    try assert(try read("google",run), (actual) => expect(actual).toMatchObject({query:"apple pie",history:[]}))
+  }
+  try assert(try visit("www.google.com","/maya_chen/status/lantern?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try visit("www.google.com","/search?q=" + "a".repeat(1601) + "&run=" + run), (actual) => expect(actual.status).toBe(400))
+
+  try login("x",run)
+  const created = try post("x",run,{action:"post",text:"Comet watch tonight from the harbor"})
+  const {results} = (try readJson(created)) as {results:{id:string,author:string}[]}
+  const mine = results.find(row => row.author === "You")!.id
+  const found = try visit("x.com","/search?q=comet&src=typed_query&run=" + run)
+  try Effect.try(() => {
+    expect(found.status).toBe(200)
+    expect(found.text).toContain("Comet watch tonight")
+  })
+  const searched = (try readJson(try http(server.origin + "/api/x/state?run=" + run))) as {query:string,results:{id:string}[],history:unknown[]}
+  try Effect.try(() => {
+    expect(searched.query).toBe("comet")
+    expect(searched.results.map(row => row.id)).toEqual([mine])
+  })
+  for (const [path,id] of [["/riley_park/status/" + mine,mine],["/maya_chen/status/launch","launch"]]) {
+    const thread = try visit("x.com",path + "?run=" + run)
+    try Effect.try(() => {
+      expect(thread.status).toBe(200)
+      expect(thread.text).toContain(`href="/sites/x/${id === mine ? "riley_park" : "maya_chen"}/status/${id}?run=${run}"`)
+    })
+    try assert(try read("x",run), (actual) => expect(actual).toMatchObject({selected:id,view:"item",history:searched.history}))
+    const {version} = try read("x",run)
+    try assert(try visit("x.com",path + "?run=" + run), (actual) => expect(actual.status).toBe(200))
+    try assert(try read("x",run), (actual) => expect(actual.version).toBe(version))
+  }
+  for (const path of ["/Maya_Chen/status/launch","/sam_rivera/status/launch","/maya_chen/status/missing","/maya_chen/status/launch/extra"])
+    try assert(try visit("x.com",path + "?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try visit("x.com","/maya_chen?run=" + run), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"profile",selected:"launch",history:searched.history}))
+  try assert(try post("x",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
+  try assert(try post("google",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
+})
+
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+it.live("search and post addresses preserve the creator and the active run across service hostnames",() => effect {
+  const run = "service-urls"
+  for (const [service,host,path,profile,item] of [
+    ["instagram","www.instagram.com","/p/sunrise/","/maya_chen/","sunrise"],
+    ["facebook","www.facebook.com","/maya_chen/posts/picnic","/maya_chen","picnic"],
+    ["tiktok","www.tiktok.com","/@maya_chen/video/sky","/@maya_chen","sky"],
+    ["spotify","open.spotify.com","/track/moon","/artist/maya_chen","moon"],
+    ["youtube","www.youtube.com","/watch?v=solar","/@maya_chen","solar"],
+    ["wikipedia","en.wikipedia.org","/wiki/Solar_System","","solar"]
+  ]) {
+    const location = path + (path.includes("?") ? "&" : "?") + "run=" + run
+    const href = "/sites/" + service + location
+    const start = try visit(host,location + "&discard=yes")
+    try Effect.try(() => {
+      expect(start.status,service).toBe(200)
+      expect(start.text).toContain('action="' + href.replaceAll("&","&amp;") + '"')
+      expect(start.text).not.toContain("discard=yes")
+    })
+    try assert(try read(service,run), (actual) => expect(actual).toMatchObject({phase:"guest",view:"home",history:[]}))
+    try login(service,run)
+    try assert(try visit(host,location), (actual) => expect(actual.status).toBe(200))
+    const shown = try read(service,run)
+    try Effect.try(() => expect(shown).toMatchObject({phase:"active",selected:item,view:"item",history:[]}))
+    try assert(try http(server.origin + href), (actual) => expect(actual.status).toBe(200))
+    try assert(try read(service,run), (actual) => expect(actual).toEqual(shown))
+    if (profile) {
+      try assert(try visit(host,profile + "?run=" + run), (actual) => expect(actual.status).toBe(200))
+      const opened = try read(service,run)
+      try Effect.try(() => expect(opened).toMatchObject({view:"profile",selected:item,history:[]}))
+      try assert(try visit(host,profile + "?run=" + run), (actual) => expect(actual.status).toBe(200))
+      try assert(try read(service,run), (actual) => expect(actual).toEqual(opened))
+    }
+    try assert(try read(service,"elsewhere"), (actual) => expect(actual.phase).toBe("guest"))
+    try assert(try visit(host,location.replace(service === "wikipedia" ? "Solar_System" : item,"missing")), (actual) => expect(actual.status).toBe(404))
+  }
+  const main = "/wiki/Main_Page?run=" + run
+  const first = try visit("en.wikipedia.org",main)
+  try Effect.try(() => {
+    expect(first.status).toBe(200)
+    expect(first.text).toContain('id="mp-welcome"')
+  })
+  const openMain = try read("wikipedia",run)
+  try Effect.try(() => expect(openMain).toMatchObject({phase:"active",view:"home",selected:"",query:"",history:[]}))
+  try assert(try http(server.origin + "/sites/wikipedia" + main), (actual) => expect(actual.status).toBe(200))
+  try assert(try visit("en.wikipedia.org","/wiki/Main_Page/extra?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try visit("en.wikipedia.org","/wiki/Main_Page?run=elsewhere"), (actual) => expect(actual.text).toContain('action="/sites/wikipedia/wiki/Main_Page?run=elsewhere"'))
+  try assert(try read("wikipedia","elsewhere"), (actual) => expect(actual.phase).toBe("guest"))
+  try assert(try read("wikipedia",run), (actual) => expect(actual).toEqual(openMain))
+  const exact = "/w/index.php?fulltext=1&search=solar+system&title=Special%3ASearch&run=" + run
+  const results = try visit("en.wikipedia.org",exact)
+  try Effect.try(() => {
+    expect(results.status).toBe(200)
+    expect(results.text).toContain('id="ooui-php-1"')
+    expect(results.text).toContain('href="/sites/wikipedia/wiki/Solar_System_(TV_series)?run=' + run + '"')
+  })
+  const lookup = try read("wikipedia",run)
+  try Effect.try(() => {
+    expect(lookup).toMatchObject({phase:"active",query:"solar system",view:"home",selected:"",history:[]})
+    expect(lookup.results).toHaveLength(22)
+  })
+  try assert(try http(server.origin + "/sites/wikipedia" + exact), (actual) => expect(actual.status).toBe(200))
+  try assert(try visit("en.wikipedia.org","/wiki/Special:Search?search=solar%20system&run="+run), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("wikipedia",run), (actual) => expect(actual).toEqual(lookup))
+  for (const path of [exact+"&title=Special%3ASearch",exact+"&search=other",exact.replace("Special%3ASearch","Solar_System")])
+    try assert(try visit("en.wikipedia.org",path), (actual) => expect(actual.status,path).toBe(400))
+  try assert(try visit("www.youtube.com",exact), (actual) => expect(actual.status).toBe(404))
+  try assert(try http(server.origin + "/sites/google" + exact), (actual) => expect(actual.status).toBe(404))
+  try assert(try read("wikipedia",run), (actual) => expect(actual).toEqual(lookup))
+  const series = "/wiki/Solar_System_(TV_series)?run=" + run
+  try assert(try visit("en.wikipedia.org",series), (actual) => expect(actual.status).toBe(200))
+  const programme = try read("wikipedia",run)
+  try Effect.try(() => expect(programme).toMatchObject({selected:"series",view:"item",history:[]}))
+  try assert(try http(server.origin + "/sites/wikipedia" + series), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("wikipedia",run), (actual) => expect(actual).toEqual(programme))
+  try assert(try visit("en.wikipedia.org",series.replace("TV_series","Unknown")), (actual) => expect(actual.status).toBe(404))
+  try assert(try read("wikipedia","elsewhere"), (actual) => expect(actual.phase).toBe("guest"))
+  try assert(try visit("www.youtube.com","/results?search_query=north+star&run=" + run), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("youtube",run), (actual) => expect(actual).toMatchObject({view:"home",query:"north star",selected:"",history:[]}))
+  try assert(try visit("www.youtube.com","/watch?v=solar&v=eclipse&run=" + run), (actual) => expect(actual.status).toBe(400))
+  try assert(try visit("www.youtube.com","/watch?v=https://example.invalid&run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try visit("www.tiktok.com","/@sam_rivera/video/sky?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try visit("www.instagram.com","/p/sunrise/extra?run=" + run), (actual) => expect(actual.status).toBe(404))
+},30000)
+
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+it.live("shared inbox and message addresses preserve run, unread status, and replies across reloads",() => effect {
+  const run = "share-message"
+  const sites = [
+    ["craigslist","sfbay.craigslist.org","messages","messages/m2"],
+    ["linkedin","www.linkedin.com","messaging/","messaging/thread/m2/"],
+    ["x","x.com","messages","messages/m2"],
+    ["tiktok","www.tiktok.com","messages","messages/m2"],
+    ["instagram","www.instagram.com","direct/inbox/","direct/t/m2/"],
+    ["facebook","www.facebook.com","messages/","messages/t/m2"],
+    ["chase","www.chase.com","messages","messages/m2","Payment question"],
+    ["instacart","www.instacart.com","messages","messages/m1","Shopping update"],
+    ["uber","m.uber.com","messages","messages/m1","Pickup location"],
+    ["taskrabbit","www.taskrabbit.com","messages","messages/m2"],
+    ["gmail","mail.google.com","mail/u/0/all","mail/u/0/inbox/m2"]
+  ]
+  for (const [id,host,list,thread,title = "Revised itinerary"] of sites) {
+    const item = thread.includes("m2") ? "m2" : "m1"
+    const url = (path:string) => "/" + path + "?run=" + run
+    const site = "/sites/" + id
+    const guest = try visit(host,url(thread))
+    try Effect.try(() => {
+      expect(guest.status,id).toBe(200)
+      expect(guest.text).toContain('action="' + site + url(thread) + '"')
+      expect(guest.text).not.toContain(title)
+    })
+    try assert(try read(id,run), (actual) => expect(actual).toMatchObject({phase:"guest",messages:[],history:[]}))
+    try login(id,run)
+    try assert(try visit(host,url(list)), (actual) => expect(actual.status,id).toBe(200))
+    const inbox = try read(id,run)
+    try Effect.try(() => expect(inbox).toMatchObject({view:"messages",history:[],messages:expect.arrayContaining([
+      expect.objectContaining({id:item,links:{list:site + url(list),thread:site + url(thread)}})
+    ])}))
+    try assert(try http(server.origin+site+url(list)), (actual) => expect(actual.status,id).toBe(200))
+    try assert(try read(id,run), (actual) => expect(actual).toEqual(inbox))
+    const open = try visit(host,url(thread))
+    try Effect.try(() => {
+      expect(open.status,id).toBe(200)
+      expect(open.text).toContain(title)
+    })
+    const readOnce = try read(id,run)
+    try Effect.try(() => expect(readOnce).toMatchObject({view:"thread",selected:item,history:[{kind:"readMessage",target:item}]}))
+    try assert(try http(server.origin+site+url(thread)), (actual) => expect(actual.status).toBe(200))
+    try assert(try read(id,run), (actual) => expect(actual).toEqual(readOnce))
+    try assert(try post(id,run,{action:"reply",text:"See you Thursday."}), (actual) => expect(actual.status).toBe(200))
+    const replied = try read(id,run)
+    try Effect.try(() => expect(replied.history).toHaveLength(2))
+    try assert(try visit(host,url(thread)), (actual) => expect(actual.text).toContain("See you Thursday."))
+    try assert(try visit(host,url(thread.replace(item,"missing"))), (actual) => expect(actual.status).toBe(404))
+    try assert(try visit(host,url(thread+"extra")), (actual) => expect(actual.status).toBe(404))
+    try assert(try read(id,run), (actual) => expect(actual).toEqual(replied))
+    try assert(try read(id,"elsewhere"), (actual) => expect(actual).toMatchObject({phase:"guest",messages:[],history:[]}))
+  }
+  const after = try read("x",run)
+  try assert(try visit("x.com","/i/chat/m2?run="+run), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("x",run), (actual) => expect(actual).toEqual(after))
+  try assert(try visit("x.com","/i/chat?run="+run), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"messages",history:after.history}))
+  try assert(try visit("www.youtube.com","/messages/m2?run="+run), (actual) => expect(actual.status).toBe(404))
+  try assert(try visit("mail.google.com","/mail/u/1/inbox/m2?run="+run), (actual) => expect(actual.status).toBe(404))
+  try assert(try http(server.origin+"/api/policy?run="+run,{method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({readOnlySites:["instagram"]})}), (actual) => expect(actual.status).toBe(200))
+  try assert(try visit("www.instagram.com","/direct/t/m1/?run="+run), (actual) => expect(actual.status).toBe(200))
+  const locked = try read("instagram",run)
+  try Effect.try(() => expect(locked).toMatchObject({view:"thread",selected:"m1",readOnly:true}))
+  try assert(try post("instagram",run,{action:"reply",text:"Blocked"}), (actual) => expect(actual.status).toBe(403))
+  try assert(try read("instagram",run), (actual) => expect(actual).toEqual(locked))
+},60000)

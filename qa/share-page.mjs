@@ -1,4 +1,4 @@
-import { esc } from "../src/ui.ts"
+import { esc } from "../src/ui.vibe"
 import { hash, mark, style } from "./report-ui.mjs"
 
 const css = style + `

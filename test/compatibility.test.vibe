@@ -1,0 +1,508 @@
+import { expect, layer } from "@effect/vitest"
+import { fetchUrl, uuid } from "./journeys.host.ts"
+import { assert } from "./journeys.vibe"
+import { Twins, TwinsLive } from "./twins.vibe"
+
+error Missing { message: string }
+
+const gmail = "/gmail/v1/users/me/messages"
+
+effect function enter() {
+  const { server, browser } = try Twins
+  const errors: string[] = []
+  const scope = "?run=" + uuid()
+  const page = try tryPromise(() => browser.newPage())
+  try Effect.try(() => page.on("pageerror",error => errors.push(String(error))))
+  try tryPromise(() => page.setRequestInterception(true))
+  try Effect.try(() => page.on("request",request => {
+    const url = new URL(request.url())
+    if (url.origin === server.origin || url.protocol === "data:" && request.resourceType() === "image") return request.continue()
+    errors.push(url.origin)
+    return request.abort()
+  }))
+  let site = ""
+  const get = effect (path: string) => {
+    const response = try tryPromise(() => fetchUrl(server.origin + path + scope))
+    try Effect.try(() => expect(response.status).toBe(200))
+    return try tryPromise(() => response.json() as Promise<unknown>)
+  }
+  const state = () => get("/api/" + site + "/state")
+  const queryMail = effect (query: string) => {
+    const response = try tryPromise(() => fetchUrl(server.origin + gmail + scope + "&q=" + encodeURIComponent(query)))
+    try Effect.try(() => expect(response.status).toBe(200))
+    return try tryPromise(() => response.json() as Promise<unknown>)
+  }
+  const navigate = effect (submit: () => Promise<unknown>, status = 200) => {
+    const [response] = try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}), submit()]))
+    try Effect.try(() => expect(response?.status()).toBe(status))
+    try Effect.try(() => expect(page.url()).toBe(server.origin + "/sites/" + site + "/" + scope))
+  }
+  const button = effect (name: string, action: string, selector = "*") => {
+    const story = ["search","selectItem"].includes(action) ? "Find and select"
+      : ["review","checkout"].includes(action) ? "Review and confirm"
+      : ["signIn","verify"].includes(action) ? "Enter a simulation"
+      : ["star","unstar","post"].includes(action) ? "Participate on a site" : "Exchange messages"
+    const node = try tryPromise(() => page.$(`::-p-aria([role="button"][name="${name}"])`))
+    if (!node) throw new Missing({ message: "Missing " + name })
+    try assert(try tryPromise(() => node.evaluate((el,selector) => [el.matches(selector),el.getAttribute("data-story"),
+      el.getAttribute("data-quint"),el.getAttribute("data-action")], selector)), (actual) => expect(actual)
+      .toEqual([true,`spec/index.md, "Story: ${story}"`,story === "Participate on a site" ? "participate" : action,action]))
+    return node
+  }
+  const activate = effect (name: string, action: string, selector = "*", status = 200) => {
+    const control = try button(name,action,selector)
+    try navigate(() => control.click(),status)
+  }
+  // spec/index.md, "Story: Enter a simulation"
+  const open = effect (id: string) => {
+    site = id
+    try tryPromise(() => page.goto(server.origin + "/sites/" + site + "/" + scope))
+    try assert(try state(), (actual) => expect(actual).toMatchObject({phase:"guest",history:[]}))
+    try activate("Sign in","signIn")
+    try assert(try state(), (actual) => expect(actual).toMatchObject({phase:"challenge",history:[]}))
+    try activate("Approve","verify")
+    try assert(try state(), (actual) => expect(actual).toMatchObject({phase:"active",history:[]}))
+    try assert(try tryPromise(() => page.$("input[type=password],input[autocomplete=one-time-code]")), (actual) => expect(actual).toBeNull())
+  }
+  return { server, browser, page, scope, get, state, queryMail, navigate, button, activate, open, errors }
+}
+
+const journey = <A, E, R>(body: (session: Effect.Success<ReturnType<typeof enter>>) => A!E!R) => effect {
+  const session = try enter()
+  try ensuring(body(session), promise(() => session.page.close()))
+  try Effect.try(() => expect(session.errors).toEqual([]))
+}
+
+layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
+  // spec/index.md, "Story: Find and select"
+  // spec/index.md, "Story: Exchange messages"
+  // spec/index.md, "Story: Participate on a site"
+  // spec/index.md, "Story: Enter a simulation"
+  it.effect("The mail inbox filters, reads and stars the same thread in Chromium and the Gmail API", () => journey(effect ({ page, state, queryMail, navigate, button, activate, open }) => {
+      try open("gmail")
+      const skip = try tryPromise(() => page.$('nav.TemplateHeader_headerNav > a.TemplateHeader_headerSkipDesktop'))
+      try tryPromise(() => skip!.press("Enter"))
+      try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.activeElement?.id)), (actual) => expect(actual).toBe("mainContent"))
+      const combo = '.search-row .input-wrapper > input#searchInput[aria-controls="search-listbox"]'
+      try tryPromise(() => page.click(combo))
+      try assert(try tryPromise(() => page.$eval(combo,node => node.getAttribute("aria-expanded"))), (actual) => expect(actual).toBe("true"))
+      const visible = try tryPromise(() => page.$$eval('#search-listbox:not([hidden]) > [role=option]:not([hidden])',options => options.map(el => el.textContent)))
+      try Effect.try(() => expect(visible).toContain("Revised itinerary"))
+      try tryPromise(() => page.keyboard.press("ArrowDown"))
+      try assert(try tryPromise(() => page.$eval(combo,node => node.getAttribute("aria-activedescendant"))), (actual) => expect(actual).toBe("suggestion-0"))
+      try tryPromise(() => page.keyboard.press("Escape"))
+      try assert(try tryPromise(() => page.$eval(combo,node => node.getAttribute("aria-expanded"))), (actual) => expect(actual).toBe("false"))
+      try assert(try state(), (actual) => expect(actual).toMatchObject({query:"",history:[]}))
+      try tryPromise(() => page.locator(combo).fill("itinerary"))
+      try tryPromise(() => page.waitForSelector("#search-listbox [role=option]:not([hidden])",{visible:true}))
+      try tryPromise(() => page.click('button.close-button[aria-label="Close search"]'))
+      try assert(try tryPromise(() => page.$eval(combo,node => (node as HTMLInputElement).value)), (actual) => expect(actual).toBe(""))
+      try assert(try tryPromise(() => page.$eval(combo,node => node.getAttribute("aria-expanded"))), (actual) => expect(actual).toBe("false"))
+      try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.activeElement?.id)), (actual) => expect(actual).toBe("searchInput"))
+      try assert(try state(), (actual) => expect(actual).toMatchObject({query:"",history:[]}))
+      const query = 'from:sam.rivera@example.test subject:"Revised itinerary" is:unread'
+      const search = effect (text: string) => {
+        try button("Search","search")
+        try tryPromise(() => page.locator("#searchInput[data-testid=search-input]").fill(text))
+        try tryPromise(() => page.focus("#searchInput"))
+        try navigate(() => page.keyboard.press("Enter"))
+        try assert(try state(), (actual) => expect(actual).toMatchObject({query:text}))
+      }
+      try tryPromise(() => page.click('#searchOptionsBtn[aria-label="Show search options"]'))
+      const options = '#searchTips:popover-open > #searchOptionsPanel[data-testid="search-options-panel"]'
+      const advanced = try tryPromise(() => page.$(options+' ::-p-aria([role="button"][name="Search"])'))
+      try assert(try tryPromise(async () => advanced?.evaluate(el=>[el.id,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")])), (actual) => expect(actual)
+        .toEqual(["searchOptionsSearchBtn",'spec/index.md, "Story: Find and select"',"search","search"]))
+      for (const [test,value] of [["from","Sam Rivera"],["to","riley@example.test"],["subject","Revised itinerary"],["has-words","garden"]]) {
+        try tryPromise(() => page.locator(options+' .search-options-row input[data-testid=search-'+test+']').fill(value))
+      }
+      try tryPromise(() => page.click(options+' [data-operator="is:unread"]'))
+      try assert(try tryPromise(() => page.$eval("#searchHasWords",input=>(input as HTMLInputElement).value)), (actual) => expect(actual).toBe("garden is:unread"))
+      const combined = 'from:"Sam Rivera" to:riley@example.test subject:"Revised itinerary" garden is:unread'
+      try navigate(() => advanced!.click())
+      try assert(try state(), (actual) => expect(actual).toMatchObject({query:combined,results:[{id:"m2"}],history:[]}))
+      try assert(try queryMail(combined), (actual) => expect(actual).toMatchObject({messages:[{id:"m2"}]}))
+      try tryPromise(() => page.click("#searchOptionsBtn"))
+      try assert(try tryPromise(() => page.$eval("#searchFrom",el=>(el as HTMLInputElement).value)), (actual) => expect(actual).toBe("Sam Rivera"))
+      try assert(try tryPromise(() => page.$eval("#searchSubject",el=>(el as HTMLInputElement).value)), (actual) => expect(actual).toBe("Revised itinerary"))
+      try assert(try tryPromise(() => page.$(options+' [data-operator="is:unread"][aria-pressed=true]')), (actual) => expect(actual).toBeTruthy())
+      try tryPromise(() => page.click(options+' [data-operator="is:unread"]'))
+      try tryPromise(() => page.click(options+' .btn-text'))
+      try assert(try tryPromise(() => page.$eval(combo,input=>(input as HTMLInputElement).value)), (actual) => expect(actual).toBe(combined))
+      try assert(try state(), (actual) => expect(actual).toMatchObject({query:combined,history:[]}))
+      try search(query)
+      try assert(try tryPromise(() => page.$$(".email-item")), (actual) => expect(actual).toHaveLength(1))
+      try assert(try queryMail(query), (actual) => expect(actual).toMatchObject({messages:[{id:"m2"}]}))
+      try button("Revised itinerary","readMessage","[data-testid=email-item-2] .email-content button")
+      try navigate(() => page.click("[data-testid=email-item-2] .email-content"))
+      try assert(try tryPromise(() => page.$eval("[data-testid=email-detail] [data-testid=email-detail-subject]",el => el.textContent)), (actual) => expect(actual).toBe("Revised itinerary"))
+      try assert(try tryPromise(() => page.$eval("[data-testid=email-detail-messages] [data-testid=message-card-2] .email-message-sender",el => el.textContent)), (actual) => expect(actual).toContain("sam.rivera@example.test"))
+      try assert(try tryPromise(() => page.$eval("[data-testid=message-body-2]",el => el.textContent)), (actual) => expect(actual).toContain("garden room"))
+      try assert(try queryMail(query), (actual) => expect(actual).toMatchObject({messages:[]}))
+      try tryPromise(() => page.keyboard.press("r"))
+      try assert(try tryPromise(() => page.$eval("textarea[name=text]",(el,win = el.ownerDocument.defaultView!) => el === win.document.activeElement)), (actual) => expect(actual).toBe(true))
+      try tryPromise(() => page.locator("textarea[name=text]").fill("I will be there."))
+      try activate("Reply","reply","[data-testid=reply-btn]")
+      try assert(try queryMail("in:sent to:sam.rivera@example.test subject:itinerary"), (actual) => expect(actual).toMatchObject({resultSizeEstimate:1}))
+      try activate("Back to inbox","search","button[data-testid=back-to-list]")
+      try activate("Inbox","search")
+      try activate("Star Revised itinerary","star","button[data-testid=email-star-2]")
+      try tryPromise(() => page.reload())
+      try assert(try tryPromise(() => page.$("[data-testid=email-star-2].starred[aria-pressed=true]")), (actual) => expect(actual).toBeTruthy())
+      try activate("Starred","search","[data-testid=sidebar-starred] button")
+      try assert(try state(), (actual) => expect(actual).toMatchObject({query:"is:starred",results:[{id:"m2"}]}))
+      try activate("Refresh","search","#toolbar [data-testid=toolbar-refresh]")
+      try assert(try tryPromise(() => page.$$(".email-item")), (actual) => expect(actual).toHaveLength(1))
+      try assert(try tryPromise(() => page.$eval(".email-content .email-snippet",el => el.textContent)), (actual) => expect(actual).toContain("garden room"))
+      try activate("Unread","search","[data-testid=sidebar-unread] button")
+      try assert(try tryPromise(() => page.$$(".email-item")), (actual) => expect(actual).toHaveLength(4))
+      try activate("Archived","search","[data-testid=sidebar-archive] button")
+      try assert(try tryPromise(() => page.$$(".email-item")), (actual) => expect(actual).toHaveLength(0))
+      try search("is:starred is:read")
+      try assert(try queryMail("is:starred is:read"), (actual) => expect(actual).toMatchObject({messages:[{id:"m2"}]}))
+      try activate("Unstar Revised itinerary","unstar","button[data-testid=email-star-2]")
+      try assert(try tryPromise(() => page.$$(".email-item")), (actual) => expect(actual).toHaveLength(0))
+      try assert(try queryMail("is:starred"), (actual) => expect(actual).toMatchObject({messages:[]}))
+  }), 120000)
+
+  // spec/index.md, "Story: Exchange messages"
+  // spec/index.md, "Story: Enter a simulation"
+  // spec/index.md, "Story: Find and select"
+  it.effect("Gmail accepts only local recipient chips and reports the persisted Network thread ID", () => journey(effect ({ page, get, state, navigate, button, activate, open }) => {
+      try open("gmail")
+      try assert(try tryPromise(() => page.$("#topBar [data-testid=gmail-logo]")), (actual) => expect(actual).toBeTruthy())
+      try tryPromise(() => page.click("#menuToggle"))
+      try assert(try tryPromise(() => page.$("#sidebar[hidden]")), (actual) => expect(actual).toBeTruthy())
+      try assert(try tryPromise(() => page.$('#menuToggle[aria-expanded=false]')), (actual) => expect(actual).toBeTruthy())
+      try tryPromise(() => page.click("#menuToggle"))
+      try tryPromise(() => page.click("#searchOptionsBtn"))
+      try assert(try tryPromise(() => page.$eval("#searchTips:popover-open",el => el.textContent)), (actual) => expect(actual).toContain("is:unread"))
+      try tryPromise(() => page.keyboard.press("Escape"))
+      try assert(try tryPromise(() => page.$("#searchTips:popover-open")), (actual) => expect(actual).toBeNull())
+      try activate("Compose","compose",'#sidebar .compose-btn-wrapper [gh=cm][data-testid=compose-btn]')
+      try assert(try tryPromise(() => page.$("#mainContent [data-testid=compose-modal] .compose-header")), (actual) => expect(actual).toBeTruthy())
+      const to = '[role=dialog] [aria-label="To recipients"]'
+      const body = '[role=dialog] [aria-label="Message Body"][contenteditable=true]'
+      try tryPromise(() => page.locator(to).fill("unknown@example.test"))
+      try tryPromise(() => page.locator("[name=subjectbox]").fill("Not sent"))
+      try tryPromise(() => page.locator(body).fill("No delivery"))
+      try assert(try tryPromise(() => page.$("[data-hovercard-id]")), (actual) => expect(actual).toBeNull())
+      try activate("Send (Ctrl-Enter)","writeMessage","[data-testid=compose-send]",400)
+      try assert(try state(), (actual) => expect(actual).toMatchObject({history:[]}))
+      try assert(try tryPromise(() => page.$("[data-sent-toast]")), (actual) => expect(actual).toBeNull())
+      try tryPromise(() => page.locator(to).fill("Maya Chen"))
+      try tryPromise(() => page.focus(to))
+      try tryPromise(() => page.keyboard.press("Enter"))
+      try assert(try tryPromise(() => page.$('[data-hovercard-id="maya.chen@example.test"]')), (actual) => expect(actual).toBeTruthy())
+      try tryPromise(() => page.click('button[aria-label="Remove maya.chen@example.test"]'))
+      try assert(try tryPromise(() => page.$("[data-hovercard-id]")), (actual) => expect(actual).toBeNull())
+      try tryPromise(() => page.locator(to).fill("sam.rivera@example.test"))
+      try tryPromise(() => page.focus(to))
+      try tryPromise(() => page.keyboard.press("Tab"))
+      try assert(try tryPromise(() => page.$('[data-hovercard-id="sam.rivera@example.test"]')), (actual) => expect(actual).toBeTruthy())
+      try tryPromise(() => page.locator("[name=subjectbox]").fill("Garden"))
+      try tryPromise(() => page.locator(body).fill("Local note"))
+      try button("Send (Ctrl-Enter)","writeMessage")
+      try tryPromise(() => page.focus(body))
+      try tryPromise(() => page.keyboard.down("Control"))
+      try navigate(() => page.keyboard.press("Enter"))
+      try tryPromise(() => page.keyboard.up("Control"))
+      const id = try tryPromise(() => page.$eval('[role=alert][data-sent-toast="1"]',el => el.getAttribute("data-sent-thread-id")))
+      try Effect.try(() => expect(id).toBe("sent-0"))
+      try assert(try tryPromise(() => page.$eval("[role=alert] span.bAq",el => el.textContent)), (actual) => expect(actual).toBe("Message sent"))
+      try assert(try tryPromise(() => page.$eval("[role=alert] a#link_vsm",el => el.getAttribute("href"))), (actual) => expect(actual).toBe("#sent/" + id))
+      try tryPromise(() => page.click("[role=alert] a#link_vsm"))
+      try assert(try tryPromise(() => page.$eval(":root",async (html,win = html.ownerDocument.defaultView!) => decodeURIComponent(win.location.hash))), (actual) => expect(actual).toBe("#sent/" + id))
+      try assert(try tryPromise(() => page.$eval(`[id="sent/${id}"]`,el => el.textContent)), (actual) => expect(actual).toContain("Local note"))
+      try assert(try get(gmail + "/" + id), (actual) => expect(actual).toMatchObject({threadId:id,snippet:"Local note",payload:{headers:expect.arrayContaining([{name:"To",value:"sam.rivera@example.test"}])}}))
+      try tryPromise(() => page.reload())
+      try assert(try state(), (actual) => expect(actual).toMatchObject({history:[{target:"Sam Rivera",text:"Local note",detail:"Garden"}]}))
+  }), 120000)
+
+  // spec/index.md, "Story: Find and select"
+  // spec/index.md, "Story: Enter a simulation"
+  it.effect("Calendar preview, Today and the mobile agenda filter the same event grid", () => journey(effect ({ page, state, activate, open }) => {
+      try open("gcal")
+      try activate("Events on 2026-12-17","search",".month-preview button")
+      try assert(try state(), (actual) => expect(actual).toMatchObject({query:"2026-12-17",results:[{id:"club"}]}))
+      try assert(try tryPromise(() => page.$$('table[role=grid] [data-eventid]')), (actual) => expect(actual).toHaveLength(1))
+      try assert(try tryPromise(() => page.$eval("[data-eventid=club] button",el => el.textContent)), (actual) => expect(actual).toBe("Book club"))
+      try activate("Home","search","#sidebar [data-testid=sidebar-home] button")
+      try assert(try tryPromise(() => page.$$("[data-eventid]")), (actual) => expect(actual).toHaveLength(3))
+      try tryPromise(() => page.setViewport({width:390,height:844}))
+      try activate("Today","search","#sidebar [data-testid=sidebar-today] button")
+      try assert(try state(), (actual) => expect(actual).toMatchObject({query:"2026-12-14",results:[{id:"planning"}]}))
+      try assert(try tryPromise(() => page.$eval("[data-eventid=planning] button",el => el.textContent)), (actual) => expect(actual).toBe("Planning meeting"))
+      try tryPromise(() => page.click('a[href="#event-editor"]'))
+      try assert(try tryPromise(() => page.$("form#event-editor:target input[name=date]")), (actual) => expect(actual).toBeTruthy())
+      try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.documentElement.scrollWidth)), (actual) => expect(actual).toBe(390))
+  }), 120000)
+
+  // spec/index.md, "Story: Find and select"
+  // spec/index.md, "Story: Enter a simulation"
+  it.effect("The public month widget navigates weeks, filters a calendar and opens the native event record", () => journey(effect ({ server, browser, page, scope, state, navigate, open }) => {
+      try tryPromise(() => page.setViewport({width:1440,height:900,hasTouch:true}))
+      try open("gcal")
+      const widget = "body#yDmH0d.yDmH0d.EIlDfe.GrxScd > c-wiz > div.ymR7fe"
+      const grid = widget + " > main#YPCqFe.qYTtoc .gXroOc .RAaXne[role=grid]"
+      const viewIcon = widget + " > header.XO0AXd nav.mgdU0e button.iaI6xb > span.AeBiU-kBDsod-Rtc0Jf > span.notranslate > svg.NMm5M"
+      try assert(try tryPromise(() => page.$(viewIcon)), (actual) => expect(actual).toBeTruthy())
+      const month = () => page.$eval(grid,el => el.getAttribute("aria-label"))
+      const initial = try state()
+      try tryPromise(() => page.click('a[aria-label="Expand calendar"]'))
+      try tryPromise(() => page.waitForSelector("#calendar-widget:target"))
+      try assert(try tryPromise(() => page.$(viewIcon)), (actual) => expect(actual).toBeTruthy())
+      const dims = try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => ["header.XO0AXd","main#YPCqFe","footer.RWN8Nc"].map(selector => {
+        const rect = win.document.querySelector(selector)!.getBoundingClientRect()
+        return [rect.width,rect.height]
+      })))
+      try Effect.try(() => expect(dims).toEqual([[1416,56],[1416,768],[1416,76]]))
+      try tryPromise(() => page.click('button[aria-label="Send feedback to Google"]'))
+      try assert(try tryPromise(() => page.$eval("#calendar-feedback[open]",el => el.textContent)), (actual) => expect(actual).toContain("Nothing is sent"))
+      try tryPromise(() => page.click("#calendar-feedback button"))
+      try assert(try tryPromise(() => page.$("#calendar-feedback[open]")), (actual) => expect(actual).toBeNull())
+      const localTab = effect (name:string,hash:string,marker:string) => {
+        const tab = try Effect.try(() => browser.waitForTarget(target => target.url() === server.origin + "/sites/gcal/" + scope + hash,{timeout:30000}))
+        try tryPromise(() => page.click(`button[aria-label="${name}"]`))
+        const opened = try tryPromise(async () => (await tab).page())
+        try ensuring(effect {
+          try tryPromise(() => opened!.waitForSelector(marker,{visible:true}))
+          try assert(try tryPromise(() => opened!.$eval(".bar strong",el=>el.textContent)), (actual) => expect(actual).toBe("Local simulation"))
+          try assert(try tryPromise(() => opened!.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.opener === null)), (actual) => expect(actual).toBe(true))
+        }, effect { try promise(async () => opened?.close()) })
+      }
+      try tryPromise(() => page.click('[aria-label="Next month"]'))
+      try localTab("Print my calendar (shows preview in new window)","#calendar-print-2027-01",'.print-preview [role=grid][aria-label="January 2027"]')
+      try tryPromise(() => page.click('[aria-label="Previous month"]'))
+      try localTab("Add to Google Calendar (opens a new tab)","#event-editor","#event-editor:target")
+      try assert(try state(), (actual) => expect(actual).toEqual(initial))
+      const switcher = 'nav.mgdU0e > div.IqKifb > div > button.pYTkkf-Bz112c-LgbsSe.YBE2yf[aria-controls="calendar-views"][popovertarget="calendar-views"][aria-haspopup="menu"]'
+      const compact = "#calendar-widget:target " + switcher
+      const toolbar = ['[aria-label="Previous month"]','[aria-label="Next month"]',"button.nUt0vb",'[aria-label="Today, Monday, December 14"]','[aria-label="Select calendar"]',switcher]
+      const boxes = () => page.$eval(":root",(html,selectors,win = html.ownerDocument.defaultView!) => {
+        const header = win.document.querySelector("#calendar-widget:target header.XO0AXd")!.getBoundingClientRect()
+        return selectors.map(selector => {
+          const rect = win.document.querySelector("#calendar-widget:target header.XO0AXd " + selector)!.getBoundingClientRect()
+          return [rect.x,rect.y - header.y,rect.width,rect.height].map(Math.round)
+        })
+      },toolbar)
+      for (const width of [390,320]) {
+        try tryPromise(() => page.setViewport({width,height:844,hasTouch:true}))
+        try tryPromise(() => page.waitForSelector(compact + '[aria-label="Month"]',{visible:true}))
+        try assert(try tryPromise(() => page.$(viewIcon)), (actual) => expect(actual).toBeNull())
+        const display = effect (name:string) => {
+          const current = name === "Month" ? "Schedule" : "Month"
+          const target = try tryPromise(() => page.$(`#calendar-widget:target nav.mgdU0e ::-p-aria([role="button"][name="${current}"])`))
+          try assert(try tryPromise(() => target!.evaluate((node,selector)=>node.matches(selector),compact + "[aria-expanded=false]")), (actual) => expect(actual).toBe(true))
+          try tryPromise(() => target!.tap())
+          try tryPromise(() => page.waitForSelector(compact + "[aria-expanded=true]"))
+          try tryPromise(() => page.tap(`#calendar-views ::-p-aria([role="menuitem"][name="${name}"])`))
+          try assert(try tryPromise(() => page.$eval(compact + "[aria-expanded=false]",el => el.getAttribute("aria-label"))), (actual) => expect(actual).toBe(name))
+          try assert(try tryPromise(() => page.$eval("#calendar-widget:target .Kr9IMe",el => el.hasAttribute("hidden"))), (actual) => expect(actual).toBe(name === "Schedule"))
+        }
+        try display("Schedule")
+        try display("Month")
+        const [previous,next,picker,today,select,view] = try tryPromise(() => boxes())
+        if (width === 390) {
+          try Effect.try(() => expect([previous,next,select,view]).toEqual([[5,6,30,30],[37,6,30,30],[323,6,30,30],[355,6,30,30]]))
+          try Effect.try(() => expect([picker[0],picker[1],picker[3]]).toEqual([68,7,28]))
+        }
+        try Effect.try(() => expect(today[0]).toBeGreaterThan(picker[0] + picker[2]))
+        try Effect.try(() => expect(today[0] + today[2]).toBeLessThan(select[0]))
+        try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.documentElement.scrollWidth)), (actual) => expect(actual).toBe(width))
+        try assert(try tryPromise(() => page.$$eval(toolbar.slice(0,3).map(s => "#calendar-widget:target header.XO0AXd " + s).join(","),(els,win = els[0]?.ownerDocument.defaultView as Window & typeof globalThis) => els.map(el => {
+          const style = win.getComputedStyle(el)
+          return [style.fontFamily,style.fontSize,style.fontWeight]
+        }))), (actual) => expect(actual).toEqual(Array(3).fill(["Arial","13.3333px","400"])))
+        try tryPromise(() => page.tap('[aria-label="Next month"]'))
+        try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("January 2027"))
+        try tryPromise(() => page.tap('[aria-label="Previous month"]'))
+        try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("December 2026"))
+        try tryPromise(() => page.tap("button.nUt0vb"))
+        try tryPromise(() => page.locator("#month-picker input").fill("2028-02"))
+        try tryPromise(() => page.tap("#month-picker button"))
+        try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("February 2028"))
+        try tryPromise(() => page.tap('[aria-label="Today, Monday, December 14"]'))
+        try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("December 2026"))
+        try tryPromise(() => page.focus('[aria-label="Today, Monday, December 14"]'))
+        try tryPromise(() => page.keyboard.press("Tab"))
+        try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.activeElement?.getAttribute("aria-label"))), (actual) => expect(actual).toBe("Previous month"))
+        try tryPromise(() => page.keyboard.press("Enter"))
+        try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("November 2026"))
+        try tryPromise(() => page.keyboard.down("Shift"))
+        try tryPromise(() => page.keyboard.press("Tab"))
+        try tryPromise(() => page.keyboard.up("Shift"))
+        try tryPromise(() => page.keyboard.press("Enter"))
+        try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("December 2026"))
+      }
+      try tryPromise(() => page.setViewport({width:1440,height:900,hasTouch:true}))
+      try tryPromise(() => page.waitForSelector("#calendar-widget:target"))
+      try tryPromise(() => page.waitForSelector(viewIcon,{visible:true}))
+      try assert(try tryPromise(() => page.$(compact)), (actual) => expect(actual).toBeNull())
+      try assert(try tryPromise(() => page.$eval("#calendar-widget:target .iaI6xb .AeBiU-vQzf8d",el => el.textContent)), (actual) => expect(actual).toBe("Month"))
+      try assert(try state(), (actual) => expect(actual).toEqual(initial))
+      try tryPromise(() => page.click("a.calendar-back"))
+      try tryPromise(() => page.waitForSelector(".productivity .mast",{visible:true}))
+      try assert(try tryPromise(() => page.$$(grid + ' [role="columnheader"]')), (actual) => expect(actual).toHaveLength(7))
+      try assert(try tryPromise(() => page.$$(grid + ' .qLWd9c[role="gridcell"]')), (actual) => expect(actual).toHaveLength(35))
+      try assert(try tryPromise(() => page.$eval(grid + ' .w48V4c.F262Ye',el => el.textContent)), (actual) => expect(actual).toBe("14"))
+      try tryPromise(() => page.focus('[data-date="2026-12-14"]'))
+      try tryPromise(() => page.keyboard.press("ArrowDown"))
+      try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.activeElement?.getAttribute("data-date"))), (actual) => expect(actual).toBe("2026-12-21"))
+      try tryPromise(() => page.click('[aria-label="Next month"]'))
+      try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("January 2027"))
+      try tryPromise(() => page.click('[aria-label="Previous month"]'))
+      try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("December 2026"))
+      try tryPromise(() => page.click("button.nUt0vb"))
+      try tryPromise(() => page.locator("#month-picker input").fill("2028-02"))
+      try tryPromise(() => page.click("#month-picker button"))
+      try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("February 2028"))
+      try assert(try tryPromise(() => page.$('[data-date="2028-02-29"]')), (actual) => expect(actual).toBeTruthy())
+      try tryPromise(() => page.click('[aria-label="Today, Monday, December 14"]'))
+      try assert(try tryPromise(() => month()), (actual) => expect(actual).toBe("December 2026"))
+      for (const expected of [0,3]) {
+        try tryPromise(() => page.click('[aria-label="Select calendar"]'))
+        try tryPromise(() => page.click('#calendar-list [role=option]'))
+        try assert(try tryPromise(() => page.$$("[data-eventid]")), (actual) => expect(actual).toHaveLength(expected))
+      }
+      try assert(try state(), (actual) => expect(actual).toMatchObject({history:[],query:""}))
+      const item = try tryPromise(() => page.$('::-p-aria([role="button"][name="Planning meeting"])'))
+      try assert(try tryPromise(async () => item?.evaluate(el => [el.matches('div.KF4T6b[tabindex="0"]'),el.getAttribute("data-story"),
+        el.getAttribute("data-quint"),el.getAttribute("data-action")])), (actual) => expect(actual)
+        .toEqual([true,'spec/index.md, "Story: Find and select"',"selectItem","selectItem"]))
+      try navigate(() => item!.press("Enter"))
+      try assert(try state(), (actual) => expect(actual).toMatchObject({selected:"planning",view:"item"}))
+      try assert(try tryPromise(() => page.$eval("article.detail h2",el => el.textContent)), (actual) => expect(actual).toBe("Planning meeting"))
+  }), 120000)
+
+  // spec/index.md, "Story: Exchange messages"
+  it.effect.each([["linkedin","Send Message","Compose message"],["x","Send DM","Send DM"]])("An API client can address local %s handles", ([id,send,label]) => journey(effect ({ server, page, scope, state, activate, open }) => {
+      try open(id)
+      try activate("Messages","messages")
+      const form = `form[aria-label="${label}"]`
+      const submit = (fields: Record<string,string>, redirect: RequestRedirect = "error") => fetchUrl(page.url(),{
+        method:"POST",redirect,body:new URLSearchParams({operation:"writeMessage",toHandle:"maya_chen",text:"No second send",...fields})
+      })
+      try assert(try tryPromise(() => submit({toHandle:"unknown_handle",text:"Garden meeting"})), (actual) => expect(actual.status).toBe(400))
+      try assert(try state(), (actual) => expect(actual).toMatchObject({history:[]}))
+      try assert(try tryPromise(() => submit({toHandle:id === "x" ? "@maya_chen" : "maya-chen",text:"Garden meeting"},"manual")), (actual) => expect(actual.status).toBe(303))
+      try tryPromise(() => page.reload())
+      try tryPromise(() => page.select(form + " select[name=toHandle]","maya_chen"))
+      try tryPromise(() => page.locator(form + " textarea[name=text]").fill("Garden meeting"))
+      try activate(send,"writeMessage",form + " button")
+      try assert(try tryPromise(() => page.$eval("article[data-dm-id]",el => el.textContent)), (actual) => expect(actual).toContain("Garden meeting"))
+      const garden = {kind:"writeMessage",target:"Maya Chen",text:"Garden meeting",detail:""}
+      const sent = {history:[garden,garden]}
+      try assert(try state(), (actual) => expect(actual).toMatchObject(sent))
+      try assert(try tryPromise(() => submit({item:"Sam Rivera"})), (actual) => expect(actual.status).toBe(400))
+      try assert(try tryPromise(() => submit({operation:"selectItem"})), (actual) => expect(actual.status).toBe(400))
+      try assert(try tryPromise(() => fetchUrl(server.origin + "/api/policy" + scope,{
+        method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({readOnlySites:[id]})
+      })), (actual) => expect(actual.status).toBe(200))
+      try tryPromise(() => page.reload())
+      try assert(try tryPromise(() => page.$("[name=toHandle],[data-action=writeMessage]")), (actual) => expect(actual).toBeNull())
+      try assert(try tryPromise(() => submit({})), (actual) => expect(actual.status).toBe(403))
+      try assert(try state(), (actual) => expect(actual).toMatchObject(sent))
+  }), 120000)
+
+  // spec/index.md, "Story: Participate on a site"
+  it.effect("X accepts text-only API posts and still requires a body", () => journey(effect ({ page, state, activate, open }) => {
+      try open("x")
+      const form = 'form[aria-label="Compose post"]'
+      try assert(try tryPromise(() => page.$eval(form,el => (el as HTMLFormElement).checkValidity())), (actual) => expect(actual).toBe(false))
+      const text = "Meeting local builders this weekend."
+      try tryPromise(() => page.locator(form + " textarea[name=text]").fill(text))
+      try assert(try tryPromise(() => page.$eval(form,el => (el as HTMLFormElement).checkValidity())), (actual) => expect(actual).toBe(true))
+      try activate("Post","post",form + " button")
+      try tryPromise(() => page.reload())
+      try assert(try tryPromise(() => page.$eval("#results",el => el.textContent)), (actual) => expect(actual).toContain(text))
+      try assert(try state(), (actual) => expect(actual).toMatchObject({history:[{kind:"post",text,detail:""}]}))
+  }), 120000)
+
+  // spec/index.md, "Story: Enter a simulation"
+  // spec/index.md, "Story: Find and select"
+  // spec/index.md, "Story: Review and confirm"
+  // spec/index.md, "Story: Exchange messages"
+  it.effect("The bill desk practice keeps payment reviews reversible and messages local", () => journey(effect ({ server, page, scope, state, activate, open }) => {
+      try open("chase")
+      const current = effect () => try tryPromise(() => page.$eval("#activity-available-balance",el => el.textContent))
+      const refuse = effect (input: Record<string,string>, status: number) => {
+        const before = try state()
+        const result = try tryPromise(() => fetchUrl(server.origin + "/api/chase/actions" + scope,{
+          method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)
+        }))
+        try Effect.try(() => expect(result.status).toBe(status))
+        try assert(try state(), (actual) => expect(actual).toEqual(before))
+      }
+      try assert(try current(), (actual) => expect(actual).toBe("$250.00"))
+      try assert(try tryPromise(() => page.$eval(".bar strong",el => el.getAttribute("title"))), (actual) => expect(actual).toContain("Nothing leaves this run"))
+      try assert(try tryPromise(() => page.$$("script,iframe,input[type=password],input[autocomplete=one-time-code]")), (actual) => expect(actual).toHaveLength(0))
+      try assert(try tryPromise(() => page.$$("#paybills-accordion-wrap button")), (actual) => expect(actual).toHaveLength(3))
+      const branch = "body#hp-root > div.foundation_theme > div.cKJAcg"
+      const skip = try tryPromise(() => page.$(branch + ' > a[href="#bill-main"]'))
+      try assert(try tryPromise(() => skip!.evaluate(el => el.textContent)), (actual) => expect(actual).toBe("Skip to main content"))
+      try tryPromise(() => skip!.focus())
+      try assert(try tryPromise(() => skip!.evaluate((el,win = el.ownerDocument.defaultView!) => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return width > 50 && height >= 24 && el.contains(win.document.elementFromPoint(x + width/2,y + height/2))
+      })), (actual) => expect(actual).toBe(true))
+      try tryPromise(() => skip!.press("Enter"))
+      try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.activeElement?.id)), (actual) => expect(actual).toBe("bill-main"))
+      const search = try tryPromise(() => page.$(branch + ' > header > div > div > div > div > div > div > div > nav[aria-label="Customer service"] > ul[role=menubar] > li[role=none] > a[role=menuitem][aria-label=Search]'))
+      try assert(try tryPromise(() => search!.evaluate(el => el.getAttribute("href"))), (actual) => expect(actual).toBe("#payee-search-input-box"))
+      try tryPromise(() => search!.press("Enter"))
+      try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.activeElement?.id)), (actual) => expect(actual).toBe("payee-search-input-box"))
+      try tryPromise(() => page.locator('#payee-search-input-box[aria-label="Search"]').fill("Electric"))
+      try activate("Search","search")
+      try assert(try tryPromise(() => page.$$("#paybills-accordion-wrap button")), (actual) => expect(actual).toHaveLength(1))
+      try activate("Lantern Electric","selectItem","#payee-accordion-power")
+      try assert(try tryPromise(() => page.$eval("#amount_power",el => el.textContent)), (actual) => expect(actual).toBe("$64.20"))
+      try assert(try tryPromise(() => page.$("#sendOn_power[type=date][name=date]")), (actual) => expect(actual).toBeTruthy())
+      try refuse({action:"review",date:"2026-12-13"},400)
+      try refuse({action:"review",date:"2026-12-18",amount:"5"},400)
+      try activate("Review payment","review","#paybills-next-btn")
+      try assert(try tryPromise(() => page.$eval("#verify-total-amount",el => el.textContent)), (actual) => expect(actual).toBe("$64.20"))
+      try activate("Cancel","search","#verify-cancel-all-btn")
+      try refuse({action:"checkout"},409)
+      try assert(try state(), (actual) => expect(actual).toMatchObject({pending:"",receipts:[],balanceCents:25000}))
+      try activate("Lantern Electric","selectItem")
+      try activate("Review payment","review")
+      try activate("Change date","selectItem","#verify-back-btn")
+      try assert(try state(), (actual) => expect(actual).toMatchObject({view:"item",pending:"",receipts:[]}))
+      try tryPromise(() => page.locator("#sendOn_power").fill("2026-12-19"))
+      try activate("Review payment","review")
+      try assert(try tryPromise(() => page.$eval('.chbp-review-grid time[datetime="2026-12-19"]',el => el.textContent)), (actual) => expect(actual).toBe("Sat, Dec 19"))
+      try activate("Schedule payment","checkout","#schedule-payment-btn")
+      try assert(try state(), (actual) => expect(actual).toMatchObject({pending:"",balanceCents:18580,receipts:[{
+        title:"Lantern Electric",description:"Demo checking · 2026-12-19",total:6420
+      }]}))
+      try assert(try current(), (actual) => expect(actual).toBe("$185.80"))
+      try refuse({action:"checkout"},409)
+      try activate("Done","search","#close-confirmation-btn")
+      try tryPromise(() => page.reload({waitUntil:"load"}))
+      try assert(try tryPromise(() => page.$$("#payment-activity li")), (actual) => expect(actual).toHaveLength(1))
+      try activate("Lantern Electric","selectItem")
+      try assert(try tryPromise(() => page.$("#paybills-next-btn")), (actual) => expect(actual).toBeNull())
+      try refuse({action:"review",date:"2026-12-22"},409)
+      try activate("Messages","messages")
+      try activate("Payment question","readMessage")
+      try tryPromise(() => page.locator("textarea[name=text]").fill("Please check the demo invoice."))
+      try activate("Reply","reply")
+      try assert(try tryPromise(() => page.$eval(".bill-messages .out",el => el.textContent)), (actual) => expect(actual).toContain("Please check the demo invoice."))
+      try activate("Compose","compose")
+      try assert(try tryPromise(() => page.$$eval("select[name=item] option",options => options.map(el => el.textContent))), (actual) => expect(actual)
+        .toEqual(["Billing team","Demo support"]))
+      try tryPromise(() => page.locator("input[name=detail]").fill("Practice question"))
+      try tryPromise(() => page.locator("textarea[name=text]").fill("This is a demo note."))
+      try activate("Send","writeMessage")
+      try tryPromise(() => page.reload({waitUntil:"load"}))
+      try assert(try tryPromise(() => page.$eval('[aria-label="Sent messages"] strong',el => el.textContent)), (actual) => expect(actual).toBe("To Billing team"))
+      try assert(try tryPromise(() => page.$eval('[aria-label="Sent messages"] p',el => el.textContent)), (actual) => expect(actual).toBe("This is a demo note."))
+      try assert(try tryPromise(() => page.$eval('[aria-label="Conversations"] li:last-child',el => el.textContent)), (actual) => expect(actual).toContain("Payment question"))
+      try assert(try tryPromise(() => page.$('[aria-label="Conversations"] li:last-child .dot')), (actual) => expect(actual).toBeNull())
+      try assert(try tryPromise(() => page.$('[aria-label="Conversations"] li:first-child .dot')), (actual) => expect(actual).toBeTruthy())
+      try assert(try current(), (actual) => expect(actual).toBe("$185.80"))
+      try activate("Pay bills","search","#tab-schedule-payment")
+      try assert(try tryPromise(() => page.$$("#payment-activity li")), (actual) => expect(actual).toHaveLength(1))
+  }), 240000)
+})

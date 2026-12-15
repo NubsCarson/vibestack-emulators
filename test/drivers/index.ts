@@ -1,6 +1,6 @@
 // spec/index.md, "Story: Enter a simulation"
 import type { Driver } from "../../gen/index.conformance.ts"
-import { Workspaces } from "../../src/workspace.ts"
+import { Workspaces } from "../../src/workspace.vibe"
 
 let runs = new Workspaces()
 export const driver: Driver = {

@@ -1,0 +1,166 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Schema as S } from "effect";
+import { packet, pinDigest, reviewImage, reviewLink } from "./pins-content.vibe";
+import { pinsExample } from "./social-fixtures.vibe";
+import { decode, parseJson, readBody } from "./shared.vibe";
+import { closeServer, decodeBase64, digest, httpServer, listen, randomText } from "./shared.host.ts";
+import { numberId } from "./social-ids.vibe";
+
+const { accountId, boardId } = pinsExample;
+const username = "field_notes_rehearsal";
+const faults = S.Literals([
+  "success", "wrong-account", "wrong-owner", "wrong-board", "secret", "ad-only", "unauthorized", "rate-limit", "rejected",
+  "lost", "ambiguous", "delayed", "switched", "wrong-id", "wrong-author", "wrong-text", "wrong-image", "stale",
+  "missing-metrics", "unrelated-metrics", "zero-comments",
+]);
+export type PinsFault = typeof faults.Type;
+const maximum = 99_999_999_999;
+const counter = S.Int.check(S.isBetween({ minimum:0, maximum }));
+const record = S.Struct({
+  id:numberId, digest:S.String.check(S.isPattern(/^[a-f0-9]{64}$/)),
+  createdAt:S.Int.check(S.isBetween({ minimum:1, maximum:8_640_000_000_000_000 })), reads:counter, measurements:counter,
+});
+const state = S.Struct({ version:S.Literal(1), sequence:counter, fault:faults, posts:S.Array(record).check(S.isMaxLength(1000)) });
+const form = S.Struct({
+  board_id:S.Literal(boardId), title:S.NonEmptyString, description:S.NonEmptyString, alt_text:S.NonEmptyString, link:S.NonEmptyString,
+  media_source:S.Struct({ source_type:S.Literal("image_base64"), content_type:S.Literals(["image/jpeg","image/png"]), data:S.NonEmptyString }),
+});
+
+error InvalidRequest
+
+effect function valid(value:unknown) {
+  if (!value) throw new InvalidRequest();
+}
+
+function restore(sequence:number, seed:unknown, fault:unknown) {
+  const decoded = S.decodeUnknownOption(state, {onExcessProperty:"error"})(
+    seed === undefined ? {version:1, sequence, fault, posts:[]} : seed);
+  if (decoded._tag === "None") return undefined;
+  const value = decoded.value;
+  const posts = new Map<string, typeof record.Type>();
+  let previous = 0;
+  for (const post of value.posts) {
+    if (!(post.id !== accountId && post.id !== boardId && Number(post.id) > previous && Number(post.id) <= value.sequence &&
+      post.measurements <= post.reads && post.createdAt <= Date.now() + 60000)) return undefined;
+    previous = Number(post.id);
+    posts.set(post.id, post);
+  }
+  if (previous && previous !== value.sequence) return undefined;
+  return { sequence:value.sequence, mode:value.fault, posts };
+}
+
+function send(res:ServerResponse, data:object, status = 200) {
+  res.writeHead(status, { "content-type":"application/json", "cache-control":"no-store" });
+  res.end(JSON.stringify(data));
+}
+
+type Fixture = Pick<typeof form.Type, "title" | "description" | "alt_text" | "link">;
+
+function fictional(copy: Fixture) {
+  return /^Rehearsal (?:blue|white|black|amber) (?:palette|sample|swatch)$/.test(copy.title) &&
+    /^(?:Blue|White|Black|Amber) (?:sample square|studio swatch)$/.test(copy.alt_text) &&
+    /^Rehearsal (?:studio|gallery|museum) (?:workshop|tour|class) [1-9]\d{0,2}\.$/.test(copy.description) &&
+    /^https:\/\/(?:studio|gallery|museum)\.example\/$/.test(copy.link);
+}
+
+effect function upload(req:IncomingMessage) {
+  const length = Number(req.headers["content-length"]);
+  try valid(Number.isSafeInteger(length) && length > 0 && length <= 12 * 1024 * 1024 &&
+    req.headersDistinct["content-type"]?.length === 1 && /^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers["content-type"] ?? ""));
+  const bytes = try tryPromise({ try: () => readBody(req, length), catch: () => new InvalidRequest() });
+  try valid(req.complete && bytes.length === length);
+  const body = try parseJson(bytes);
+  const { board_id, title, alt_text, description, link, media_source } = try decode(form, body);
+  const media = decodeBase64(media_source.data, "base64");
+  try valid(media_source.content_type === (media[0] === 0x89 ? "image/png" : "image/jpeg"));
+  const data = try decode(packet, { channel:"pinterest", accountId, boardId:board_id, title, altText:alt_text, text:description, link,
+    original:true, imageBase64:media_source.data, assetHash:digest("sha256", media) });
+  try reviewLink(data.link);
+  try reviewImage(data);
+  const digested = pinDigest(data);
+  const copy = { title, description, alt_text, link };
+  return { digest:digested, copy: fictional(copy) ? copy : undefined };
+}
+
+export async function startPinsEmulator(port = 0, sequence = 100000, seed?:unknown, fault:PinsFault = "success") {
+  if (!(port === 0 || (Number.isSafeInteger(port) && port >= 1024 && port <= 65535))) throw new Error("Invalid Pin rehearsal request");
+  const restored = restore(sequence, seed, fault);
+  if (!restored) throw new Error("Invalid Pin rehearsal state or scenario.");
+  const saved = restored;
+  const { mode, posts } = saved;
+  const copies = new Map<string, Fixture>();
+  const instance = randomText(16, "hex");
+  let origin = "";
+  effect function handle(req:IncomingMessage) {
+    try valid(req.headersDistinct.host?.length === 1 && "http://" + req.headers.host === origin &&
+      req.headers.origin === undefined && req.headers.cookie === undefined && !req.headers["transfer-encoding"]);
+    const path = req.url ?? "";
+    if (req.method === "GET") try valid(Number(req.headers["content-length"] ?? 0) === 0);
+    if (req.method === "GET" && path === "/health") return { status:200, data:{service:"pins"}, instance:true };
+    if (req.headersDistinct.authorization?.length !== 1 || req.headers.authorization !== "Bearer rehearsal-pinterest" ||
+      mode === "unauthorized") return { status:401, data:{} };
+    if (req.method === "POST") {
+      try valid(path === "/v5/pins");
+      const { digest, copy } = try upload(req);
+      if (mode === "rejected" || mode === "rate-limit") return { status:mode === "rejected" ? 400 : 429, data:{} };
+      try valid(posts.size < 1000 && saved.sequence < maximum);
+      const next = String(saved.sequence + 1);
+      if (next === accountId || next === boardId) saved.sequence++;
+      const id = String(++saved.sequence);
+      posts.set(id, { id, digest, createdAt:Date.now(), reads:0, measurements:0 });
+      if (copy) copies.set(id, copy);
+      if (mode === "lost") return "lost";
+      return { status:201, data:mode === "ambiguous" ? { id, pin_id:id + "1" } : { id } };
+    }
+    try valid(req.method === "GET");
+    if (path === "/v5/user_account") {
+      const switched = mode === "wrong-account" || (mode === "switched" && posts.size > 0);
+      return { status:200, data:{ id:switched ? "107" : accountId, username } };
+    }
+    if (path === "/v5/boards/" + boardId) return { status:200, data:{
+      id:mode === "wrong-board" ? "502" : boardId, name:"Studio palette", privacy:mode === "secret" ? "SECRET" : "PUBLIC",
+      owner:{username:mode === "wrong-owner" ? "other_creator" : username}, is_ads_only:mode === "ad-only",
+    } };
+    const match = /^\/v5\/pins\/([1-9]\d{0,29})(\?pin_metrics=true)?$/.exec(path);
+    if (!match) throw new InvalidRequest();
+    const row = posts.get(match[1]);
+    if (!row) return { status:404, data:{} };
+    const measure = !!match[2];
+    posts.set(row.id, { ...row, reads:row.reads + 1, measurements:row.measurements + Number(measure) });
+    if (mode === "delayed" && row.reads === 0) return { status:404, data:{} };
+    const pin_metrics = {
+      "90d":{ impression:63, pin_click:4, comment:11 },
+      lifetime_metrics:{ impression:150, reaction:19, clickthrough:7, save:6,
+        ...(mode === "unrelated-metrics" ? {} : { comment:mode === "zero-comments" ? 0 : 3 }) },
+    };
+    return { status:200, data:{
+      id:mode === "wrong-id" ? row.id + "1" : row.id, board_id:boardId, board_owner:{username},
+      created_at:new Date(mode === "stale" ? 1 : row.createdAt).toISOString(), is_owner:mode !== "wrong-author",
+      is_standard:true, has_been_promoted:false, is_removable:false, parent_pin_id:null,
+      media:{media_type:mode === "wrong-image" ? "video" : "image"}, rehearsal_sha256:row.digest,
+      ...(row.digest === pinDigest(pinsExample) ? { title:pinsExample.title, description:pinsExample.text,
+        alt_text:pinsExample.altText, link:pinsExample.link } : copies.get(row.id)),
+      ...(mode === "wrong-text" ? { title:"Unreviewed title" } : {}),
+      ...(measure && mode !== "missing-metrics" ? { pin_metrics } : {}),
+    } };
+  }
+  const server = httpServer({ requestTimeout:15000, headersTimeout:5000 }, (req, res) => {
+    void runPromise(handle(req)).then(reply => {
+      if (reply === "lost") return res.destroy();
+      if (reply.instance) res.setHeader("x-emulator-instance", instance);
+      send(res, reply.data, reply.status);
+    }).catch(() => send(res, {}, 400));
+  });
+  await listen(server, port);
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Pin rehearsal unavailable");
+  origin = "http://127.0.0.1:" + address.port;
+  const history = () => [...posts.values()].map(row => ({ ...row }));
+  const snapshot = ():typeof state.Type => ({ version:1, sequence:saved.sequence, fault:mode, posts:history() });
+  const close = () => {
+    const closed = closeServer(server);
+    copies.clear();
+    return closed;
+  };
+  return { origin, close, snapshot, history };
+}

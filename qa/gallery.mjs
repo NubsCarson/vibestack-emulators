@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import puppeteer from "puppeteer-core"
 import { closeBrowser } from "./close-browser.ts"
-import { startTwins } from "../src/server.ts"
+import { startTwins } from "../src/server.vibe"
 
 const root = resolve(import.meta.dirname,"../dist/gallery")
 const screens = [{name:"Desktop",width:1440,height:900},{name:"Mobile",width:390,height:844}]

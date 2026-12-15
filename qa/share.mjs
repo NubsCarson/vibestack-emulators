@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { baseUrlNames, baseUrlPaths } from "../emulators/environment.ts"
-import { sites } from "../src/catalog.ts"
-import { serviceCatalog } from "../src/registry.ts"
+import { baseUrlNames, baseUrlPaths } from "../emulators/environment.vibe"
+import { sites } from "../src/catalog.vibe"
+import { serviceCatalog } from "../src/registry.vibe"
 import { journeys, report } from "./browser-report.mjs"
 import { renderComparisons } from "./fidelity-report.mjs"
 import { approvals } from "./practice-actions.mjs"
@@ -23,7 +23,7 @@ const sum = (name,bytes) => digest(bytes)+"  "+name+"\n"
 const identity = "vibestack-emulators/shared-library/v1"
 
 export function inputHash() {
-  const files = ["package.json","pnpm-lock.yaml","vibestack.json","LICENSE","gen/_machine.ts","gen/index.ts","gen/index.store.ts"]
+  const files = ["package.json","pnpm-lock.yaml","vibestack.json","LICENSE","gen/_machine.ts","gen/index.ts","gen/index.effect.vibe"]
   for (const name of ["src","emulators","qa","research","test","spec"]) {
     for (const entry of readdirSync(join(root,name),{recursive:true,withFileTypes:true})) {
       if (!entry.isFile()) continue
@@ -202,7 +202,7 @@ async function build() {
   const run = task => execFileSync("pnpm",[task],{cwd:root,stdio:"inherit"})
   run("test:browser")
   for (const [flag,label] of [["--read-only","read-only"],["--approve-local","approved"]]) {
-    const result = execFileSync(process.execPath,["qa/practice.mjs",flag],{cwd:root,stdio:["ignore","pipe","inherit"]})
+    const result = execFileSync(process.execPath,["--import","vibelang/register","qa/practice.mjs",flag],{cwd:root,stdio:["ignore","pipe","inherit"]})
     writeFileSync(join(out,"practice-"+label+".json"),result)
   }
   for (const task of ["evidence","fidelity","gallery","bundle","bundle:full"]) run(task)

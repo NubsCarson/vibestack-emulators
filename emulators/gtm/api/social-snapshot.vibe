@@ -1,0 +1,121 @@
+import { Schema as S } from "effect";
+import { socialExamples } from "./social-fixtures.vibe";
+import { numberId } from "./social-ids.vibe";
+import { reelEmulator, reelState } from "./social-reel-emulator.vibe";
+import { xVideoEmulator, xVideoState } from "./social-xvideo-emulator.vibe";
+import type { SocialChannel } from "./social-fixtures.vibe";
+import { randomText } from "./shared.host.ts";
+import type { Digest } from "./social-emulator.host.ts";
+
+const sequence = S.Int.check(S.isBetween({ minimum: 0, maximum: 99_999_999_999 }));
+const channel = S.Literals(["x", "instagram", "facebook", "tiktok", "youtube", "bluesky", "mastodon"]);
+const label = S.NonEmptyString.check(S.isMaxLength(128));
+const upload = S.Struct({
+  channel: S.Literals(["youtube", "tiktok"]), id: label, receipt: label, received: S.Boolean,
+  size: S.Int.check(S.isBetween({ minimum: 0, maximum: 16_777_216 })),
+  privacy: S.optionalKey(S.Literals(["private", "public", "unlisted"])),
+  privacyLevel: S.optionalKey(S.Literals(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"])),
+});
+const snapshot = S.Struct({
+  version: S.Literal(1), sequence, posts: S.Array(S.Tuple([label, channel])),
+  containers: S.Array(numberId), reels: reelState, uploads: S.Array(upload), xVideos: S.optionalKey(xVideoState),
+});
+type Upload = { -readonly [K in keyof typeof upload.Type]: typeof upload.Type[K] } & {
+  key: string; offset?: number; digest?: Digest; chunk?: number; title?: string; description?: string;
+};
+export type State = {
+  posts: Map<string, SocialChannel>;
+  containers: Set<string>;
+  reels: Effect.Success<ReturnType<typeof reelEmulator>>;
+  xVideos: Effect.Success<ReturnType<typeof xVideoEmulator>>;
+  uploads: Map<string, Upload>;
+  sequence: number;
+};
+
+export function socialSnapshot(state: State): typeof snapshot.Type {
+  return {
+    version: 1, sequence: state.sequence, posts: [...state.posts], containers: [...state.containers],
+    reels: state.reels.snapshot(), xVideos: state.xVideos.snapshot(),
+    uploads: [...state.uploads.values()].map(({ id, channel, received, size, privacy, privacyLevel, receipt }) => ({
+      id, channel, received, size, receipt, ...(privacy ? { privacy } : {}), ...(privacyLevel ? { privacyLevel } : {}),
+    })),
+  };
+}
+
+export error SocialRefused { message: string }
+
+export effect function nextSocialId(state: State) {
+  if (state.sequence >= 99_999_999_999) throw new SocialRefused({ message: "Rehearsal sequence exhausted" });
+  return String(++state.sequence);
+}
+
+effect function restore(data: typeof snapshot.Type) {
+  const posts = new Map(data.posts);
+  const used = new Set<string>();
+  const uploads = new Map<string, Upload>();
+  const invalid = new SocialRefused({ message: "Inconsistent social receipt" });
+  const claim = effect (serial: string) => {
+    if (!/^[1-9]\d{0,10}$/.test(serial) || Number(serial) > data.sequence || used.has(serial)) throw invalid;
+    used.add(serial);
+  };
+  if (posts.size !== data.posts.length) throw invalid;
+  const creator = new Map<string, SocialChannel>();
+  for (const video of data.uploads) {
+    const serial = video.channel === "youtube" ? video.id.replace(/^y+/, "") : video.id.slice(13);
+    try claim(serial);
+    if (video.channel === "youtube") {
+      if (!video.privacy || video.privacyLevel || video.id !== serial.padStart(11, "y") || video.receipt !== "upload:" + video.id) throw invalid;
+    } else if (video.privacy || (video.privacyLevel && !video.receipt.startsWith("direct:")) || video.id !== "7400000000000" + serial ||
+      !new RegExp("^(?:inbox:v_inbox|direct:v_pub)_(?:file|url)~v2\\." + serial + "$").test(video.receipt)) {
+      throw invalid;
+    }
+    if (video.received) creator.set(video.id, video.channel);
+    const key = randomText(16, "hex");
+    uploads.set(key, { ...video, key });
+  }
+  for (const [id, service] of posts) {
+    if (service === "youtube" || service === "tiktok") {
+      if (creator.get(id) !== service) throw invalid;
+    } else if (service === "facebook") {
+      const prefix = socialExamples.facebook.accountId + "_";
+      if (!id.startsWith(prefix)) throw invalid;
+      try claim(id.slice(prefix.length));
+    } else if (service === "bluesky") {
+      const prefix = "at://" + socialExamples.bluesky.accountId + "/app.bsky.feed.post/";
+      const key = id.slice(prefix.length);
+      if (!id.startsWith(prefix) || key.length !== 13 || !/^3*[a-j]+$/.test(key)) throw invalid;
+      try claim(Array.from(key.replace(/^3+/, ""), ch => "abcdefghij".indexOf(ch)).join(""));
+    } else try claim(id);
+  }
+  for (const id of data.containers) try claim(id);
+  for (const reel of data.reels.jobs) {
+    try claim(reel.id);
+    if (reel.mediaId && (posts.get(reel.mediaId) !== "instagram" || Number(reel.mediaId) <= Number(reel.id))) throw invalid;
+  }
+  for (const video of data.xVideos?.jobs ?? []) {
+    try claim(video.id);
+    if (video.postId && (posts.get(video.postId) !== "x" || Number(video.postId) <= Number(video.id))) throw invalid;
+  }
+  const state: State = {
+    posts, containers: new Set(data.containers), uploads, sequence: data.sequence,
+    reels: try reelEmulator(socialExamples.instagram.accountId, data.reels.mode, data.reels),
+    xVideos: try xVideoEmulator(socialExamples.x.accountId, socialExamples.x.text, "success", data.xVideos),
+  };
+  return state;
+}
+
+effect function initial(first: number, seed: unknown, scenario: unknown, xScenario: unknown) {
+  if (seed !== undefined) return try restore(try S.decodeUnknownEffect(snapshot, { onExcessProperty: "error" })(seed));
+  const state: State = {
+    posts: new Map(), containers: new Set(), uploads: new Map(), sequence: try S.decodeUnknownEffect(sequence)(first),
+    reels: try reelEmulator(socialExamples.instagram.accountId, scenario),
+    xVideos: try xVideoEmulator(socialExamples.x.accountId, socialExamples.x.text, xScenario),
+  };
+  return state;
+}
+
+export effect function socialState(first: number, seed: unknown, scenario: unknown, xScenario: unknown = "success") {
+  return initial(first, seed, scenario, xScenario) catch effect () => {
+    throw new SocialRefused({ message: "Invalid social rehearsal state or scenario." });
+  };
+}

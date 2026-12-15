@@ -1,0 +1,152 @@
+import { createDecisionServer } from "./data/decision/index.vibe"
+import { createSlackServer } from "./data/slack/index.vibe"
+import { dataProviders } from "./data/index.vibe"
+import { baseUrlNames, baseUrlPaths } from "./environment.vibe"
+import { argv, env, manifestText, onStop, print } from "./providers.host.ts"
+import { createGoogleEmulator } from "./services/google.vibe"
+import { createGroceryEmulator } from "./services/grocery.vibe"
+import { createGooglePlacesEmulator } from "./services/google-places.vibe"
+import { createRideDispatchEmulator } from "./services/shared.vibe"
+import { createCartesiaEmulator } from "./services/cartesia.vibe"
+import { createOpenAiEmulator } from "./services/openai.vibe"
+import { createCerebrasEmulator } from "./services/cerebras.vibe"
+import { createCloudflareAiEmulator } from "./services/cloudflare-ai.vibe"
+import { createAnthropicEmulator } from "./services/anthropic.vibe"
+import { createUberHealthEmulator } from "./services/uber-health.vibe"
+import { createOpenFdaEmulator, createRxNavEmulator } from "./services/drugs.vibe"
+import { createVectorTileEmulator } from "./services/vector-tiles.vibe"
+import { createTwilioEmulator } from "./services/twilio.vibe"
+import { createTelnyxEmulator } from "./services/telnyx.vibe"
+import { createBlooioEmulator } from "./services/blooio.vibe"
+import { createResendEmulator } from "./services/resend.vibe"
+import { createSendGridEmulator } from "./services/sendgrid.vibe"
+import { createPostmarkEmulator } from "./services/postmark.vibe"
+import { createAgentMailEmulator } from "./services/agentmail.vibe"
+import { createMicrosoftGraphEmulator } from "./services/microsoft-graph.vibe"
+import { createMailAutoconfigEmulator } from "./services/mail-autoconfig.vibe"
+import { createStripeEmulator } from "./services/stripe.vibe"
+import { createPlaidEmulator } from "./services/plaid.vibe"
+import { createCheckbookEmulator } from "./services/checkbook.vibe"
+import { createTremendousEmulator } from "./services/tremendous.vibe"
+import { createDiscordEmulator } from "./services/discord.vibe"
+import { createTelegramEmulator } from "./services/telegram.vibe"
+import { createSignalEmulator } from "./services/signal.vibe"
+import { createRedditEmulator } from "./services/reddit.vibe"
+import { createCloudflareEmulator } from "./services/cloudflare.vibe"
+import { createTurnstileEmulator } from "./services/turnstile.vibe"
+import { createS3Emulator } from "./services/s3.vibe"
+import { createKmsEmulator } from "./services/kms.vibe"
+import { createAppStoreEmulator } from "./services/appstore.vibe"
+import { createPlayEmulator } from "./services/play.vibe"
+import { createWebhookSink } from "./services/webhook-sink.vibe"
+import { createApnsEmulator, createFcmEmulator } from "./services/push.vibe"
+import { createLiveKitEmulator } from "./services/livekit.vibe"
+import { createDailyEmulator } from "./services/daily.vibe"
+import { createGoogleDnsEmulator } from "./services/google-dns.vibe"
+import { createPlcEmulator } from "./services/plc.vibe"
+import { createRailwayEmulator } from "./services/railway.vibe"
+import { createDubEmulator } from "./services/dub.vibe"
+import { createPrintfulEmulator } from "./services/printful.vibe"
+import { createLobEmulator } from "./services/lob.vibe"
+import { createFourOverEmulator } from "./services/fourover.vibe"
+import { createMetaAdsEmulator } from "./services/meta-ads.vibe"
+import { createGoogleAdsEmulator } from "./services/google-ads.vibe"
+import { createTikTokAdsEmulator } from "./services/tiktok-ads.vibe"
+import { createRedditAdsEmulator } from "./services/reddit-ads.vibe"
+import { createXAdsEmulator } from "./services/x-ads.vibe"
+import { createElevenLabsEmulator } from "./services/elevenlabs.vibe"
+import { exampleProviders } from "./services/examples.vibe"
+import { createVideoEmulator } from "./services/video.vibe"
+
+export const providers = {
+  ...dataProviders,
+  ...exampleProviders,
+  jev: createDecisionServer,
+  slack: createSlackServer,
+  google: createGoogleEmulator,
+  grocery: createGroceryEmulator,
+  "google-places": createGooglePlacesEmulator,
+  rides: (options: { host: string, port: number }) => createRideDispatchEmulator({
+    label: "Rides", tripPrefix:"ride", defaultProvider:"Uber"
+  }, options),
+  cartesia: createCartesiaEmulator,
+  openai: createOpenAiEmulator,
+  cerebras: createCerebrasEmulator,
+  "cloudflare-ai": createCloudflareAiEmulator,
+  anthropic: createAnthropicEmulator,
+  "uber-health": createUberHealthEmulator,
+  rxnav: createRxNavEmulator,
+  openfda: createOpenFdaEmulator,
+  openfreemap: createVectorTileEmulator,
+  twilio: createTwilioEmulator,
+  telnyx: createTelnyxEmulator,
+  blooio: createBlooioEmulator,
+  resend: createResendEmulator,
+  sendgrid: createSendGridEmulator,
+  postmark: createPostmarkEmulator,
+  agentmail: createAgentMailEmulator,
+  "microsoft-graph": createMicrosoftGraphEmulator,
+  "mail-autoconfig": createMailAutoconfigEmulator,
+  stripe: createStripeEmulator,
+  plaid: createPlaidEmulator,
+  checkbook: createCheckbookEmulator,
+  tremendous: createTremendousEmulator,
+  discord: createDiscordEmulator,
+  telegram: createTelegramEmulator,
+  signal: createSignalEmulator,
+  reddit: createRedditEmulator,
+  cloudflare: createCloudflareEmulator,
+  turnstile: createTurnstileEmulator,
+  s3: createS3Emulator,
+  kms: createKmsEmulator,
+  appstore: createAppStoreEmulator,
+  play: createPlayEmulator,
+  "webhook-sink": createWebhookSink,
+  apns: createApnsEmulator,
+  fcm: createFcmEmulator,
+  livekit: createLiveKitEmulator,
+  daily: createDailyEmulator,
+  "google-dns": createGoogleDnsEmulator,
+  plc: createPlcEmulator,
+  railway: createRailwayEmulator,
+  dub: createDubEmulator,
+  printful: createPrintfulEmulator,
+  lob: createLobEmulator,
+  "4over": createFourOverEmulator,
+  "meta-ads": createMetaAdsEmulator,
+  "google-ads": createGoogleAdsEmulator,
+  "tiktok-ads": createTikTokAdsEmulator,
+  "reddit-ads": createRedditAdsEmulator,
+  "x-ads": createXAdsEmulator,
+  elevenlabs: createElevenLabsEmulator,
+  video: createVideoEmulator
+}
+
+export async function startProvider(id: string, port = 0) {
+  if (!Object.hasOwn(providers, id)) throw new Error("Choose a provider: " + Object.keys(providers).join(", "))
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid PORT")
+  return providers[id as keyof typeof providers]({ host:"127.0.0.1", port })
+}
+
+async function main() {
+  const [service = "", ...flags] = argv()
+  let names: string[] | undefined
+  if (flags.includes("--json")) {
+    type Entry = { service:string, baseUrlEnv:string }
+    const { entries }: { entries:Entry[] } = JSON.parse(manifestText())
+    const entry = entries.find(e => e.service === service)
+    if (!entry) throw new Error("Unregistered provider")
+    names = baseUrlNames(entry)
+  }
+  const server = await startProvider(service,Number(env("PORT") ?? 0))
+  const { origin } = server
+  onStop(() => { void server.stop() })
+  const paths = Object.entries(baseUrlPaths[service] ?? {})
+  const line = names ? JSON.stringify({service,origin,environment:Object.fromEntries([
+    ...names.map(name => [name,origin]), ...paths.map(([name,path]) => [name,origin+path])
+  ])})
+    : `${service} · ${origin}`
+  print(line + "\n")
+}
+
+if (import.meta.main) await main()

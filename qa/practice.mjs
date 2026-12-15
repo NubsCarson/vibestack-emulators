@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { closeBrowser } from "./close-browser.ts";
 import { localResultLink, performWithWalkthrough } from "./practice-walkthrough.mjs";
-import { startTwins } from "../src/server.ts";
+import { startTwins } from "../src/server.vibe";
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs";
 import { approvals, compactGoogleSubmit, journeys, researchResult, researchSteps, revealSearch, searchField } from "./practice-actions.mjs";
 

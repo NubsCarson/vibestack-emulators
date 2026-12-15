@@ -1,0 +1,501 @@
+export error RedisError { message: string }
+
+class Table {
+  readonly entries = new Map<Value, Value>();
+  get(key: Value): Value { return this.entries.get(key); }
+  set(key: Value, value: Value) {
+    if (value === undefined) this.entries.delete(key);
+    else this.entries.set(key, value);
+  }
+  get length() {
+    let size = 0;
+    while (this.entries.get(size + 1) !== undefined) size += 1;
+    return size;
+  }
+}
+
+type Builtin = (args: Value[]) => Value!RedisError;
+type Value = undefined | boolean | number | string | Table | Builtin;
+type Expr =
+  | { k: "const"; v: Value }
+  | { k: "name"; name: string }
+  | { k: "index"; of: Expr; key: Expr }
+  | { k: "call"; fn: Expr; args: Expr[] }
+  | { k: "table"; fields: { key?: Expr; value: Expr }[] }
+  | { k: "bin"; op: string; a: Expr; b: Expr }
+  | { k: "un"; op: string; a: Expr };
+type Stat =
+  | { k: "local"; names: string[]; values: Expr[] }
+  | { k: "assign"; targets: Expr[]; values: Expr[] }
+  | { k: "call"; call: Expr }
+  | { k: "if"; arms: { test: Expr; body: Stat[] }[]; other: Stat[] }
+  | { k: "for"; name: string; from: Expr; to: Expr; step?: Expr; body: Stat[] }
+  | { k: "each"; index: string; item: string; list: Expr; body: Stat[] }
+  | { k: "do"; body: Stat[] }
+  | { k: "return"; values: Expr[] }
+  | { k: "break" };
+type Token = { t: "name" | "num" | "str" | "op" | "eof"; v: string };
+type Signal = undefined | "break" | { value: Value };
+export type Script = readonly Stat[];
+export type Reply = null | number | string | { ok: string } | readonly Reply[];
+
+const globals = new Set(["KEYS", "ARGV", "redis", "tonumber", "tostring", "type", "math"]);
+const reserved = new Set(["and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"]);
+const binary: Readonly<Record<string, readonly [number, number]>> = {
+  or: [1, 1], and: [2, 2], "<": [3, 3], ">": [3, 3], "<=": [3, 3], ">=": [3, 3], "~=": [3, 3], "==": [3, 3],
+  "..": [5, 4], "+": [6, 6], "-": [6, 6], "*": [7, 7], "/": [7, 7], "%": [7, 7], "^": [10, 9],
+};
+const tokenPattern = /\s+|--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|([A-Za-z_]\w*)|(0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\[(=*)\[([\s\S]*?)\]\5\]|(\.\.\.|\.\.|==|~=|<=|>=|[-+*/%^#<>=(){}[\];:,.])/y;
+const escapes: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v" };
+
+const refuse = (message: string) => new RedisError({ message: "ERR Unsupported script for the emulator sandbox: " + message });
+const replyLimit = 262_144;
+const fail = (message: string) => new RedisError({ message: "ERR user_script: " + message });
+
+effect function lex(source: string) {
+  const tokens: Token[] = [];
+  tokenPattern.lastIndex = 0;
+  while (tokenPattern.lastIndex < source.length) {
+    const at = tokenPattern.lastIndex;
+    const found = tokenPattern.exec(source);
+    if (found === null) throw refuse(`unexpected character at offset ${at}`);
+    if (found[2] !== undefined) tokens.push({ t: "name", v: found[2] });
+    else if (found[3] !== undefined) tokens.push({ t: "num", v: found[3] });
+    else if (found[4] !== undefined) tokens.push({ t: "str", v: found[4].slice(1, -1).replace(/\\(\d{1,3}|.)/g, (_, code: string) => /\d/.test(code) ? String.fromCharCode(Number(code)) : escapes[code] ?? code) });
+    else if (found[6] !== undefined) tokens.push({ t: "str", v: found[6].replace(/^\n/, "") });
+    else if (found[7] !== undefined) tokens.push({ t: "op", v: found[7] });
+  }
+  tokens.push({ t: "eof", v: "" });
+  return tokens;
+}
+
+export effect function compileScript(source: string): Script!RedisError {
+  const tokens = try lex(source);
+  let at = 0;
+  let depth = 0;
+  const scopes: Set<string>[] = [];
+  const peek = () => tokens[at];
+  const is = (v: string) => (peek().t === "op" || peek().t === "name") && peek().v === v;
+  const take = (v: string) => is(v) ? (at += 1, true) : false;
+  const expect = effect (v: string) => { if (!take(v)) throw refuse(`expected '${v}' near '${peek().v || "<eof>"}'`); };
+  const name = effect () => {
+    const token = peek();
+    if (token.t !== "name" || reserved.has(token.v)) throw refuse(`expected a name near '${token.v || "<eof>"}'`);
+    at += 1;
+    return token.v;
+  };
+  const known = (id: string) => scopes.some((scope) => scope.has(id));
+  const list = effect (item: () => Expr!RedisError) => {
+    const items = [try item()];
+    while (take(",")) items.push(try item());
+    return items;
+  };
+
+  effect function primary(): Expr!RedisError {
+    if (take("(")) {
+      const inner = try expression();
+      try expect(")");
+      return inner;
+    }
+    const id = try name();
+    if (!known(id) && !globals.has(id)) throw refuse(`global '${id}' is not available`);
+    return { k: "name", name: id };
+  }
+
+  effect function suffixed(): Expr!RedisError {
+    let expr = try primary();
+    for (;;) {
+      if (take(".")) expr = { k: "index", of: expr, key: { k: "const", v: try name() } };
+      else if (take("[")) {
+        expr = { k: "index", of: expr, key: try expression() };
+        try expect("]");
+      } else if (take("(")) {
+        expr = { k: "call", fn: expr, args: is(")") ? [] : try list(expression) };
+        try expect(")");
+      } else if (peek().t === "str") expr = { k: "call", fn: expr, args: [try simple()] };
+      else if (is("{")) expr = { k: "call", fn: expr, args: [try simple()] };
+      else if (is(":")) throw refuse("method calls are not supported");
+      else return expr;
+    }
+  }
+
+  effect function simple(): Expr!RedisError {
+    const token = peek();
+    if (token.t === "num") { at += 1; return { k: "const", v: Number(token.v) }; }
+    if (token.t === "str") { at += 1; return { k: "const", v: token.v }; }
+    if (take("nil")) return { k: "const", v: undefined };
+    if (take("true")) return { k: "const", v: true };
+    if (take("false")) return { k: "const", v: false };
+    if (take("{")) {
+      const fields: { key?: Expr; value: Expr }[] = [];
+      while (!take("}")) {
+        if (take("[")) {
+          const key = try expression();
+          try expect("]");
+          try expect("=");
+          fields.push({ key, value: try expression() });
+        } else if (peek().t === "name" && tokens[at + 1].v === "=" && tokens[at + 1].t === "op") {
+          const key: Expr = { k: "const", v: try name() };
+          try expect("=");
+          fields.push({ key, value: try expression() });
+        } else fields.push({ value: try expression() });
+        if (!take(",") && !take(";")) {
+          try expect("}");
+          break;
+        }
+      }
+      return { k: "table", fields };
+    }
+    if (is("function") || is("...")) throw refuse("functions and varargs are not supported");
+    return try suffixed();
+  }
+
+  effect function expression(limit = 0): Expr!RedisError {
+    depth += 1;
+    if (depth > 200) throw refuse("expression nesting is too deep");
+    let expr: Expr;
+    const unary = ["not", "-", "#"].find((op) => is(op));
+    if (unary !== undefined) {
+      at += 1;
+      expr = { k: "un", op: unary, a: try expression(8) };
+    } else expr = try simple();
+    for (;;) {
+      const token = peek();
+      const op = token.t === "op" || token.t === "name" ? token.v : "";
+      const priority = Object.hasOwn(binary, op) ? binary[op] : undefined;
+      if (priority === undefined || priority[0] <= limit) break;
+      at += 1;
+      expr = { k: "bin", op, a: expr, b: try expression(priority[1]) };
+    }
+    depth -= 1;
+    return expr;
+  }
+
+  effect function block(names: readonly string[] = []): Stat[]!RedisError {
+    scopes.push(new Set(names));
+    const body: Stat[] = [];
+    while (!["end", "else", "elseif", "until"].some(is) && peek().t !== "eof") {
+      if (take(";")) continue;
+      if (take("return")) {
+        body.push({ k: "return", values: ["end", "else", "elseif", ";"].some(is) || peek().t === "eof" ? [] : try list(expression) });
+        take(";");
+        if (!["end", "else", "elseif", "until"].some(is) && peek().t !== "eof") throw refuse("'return' must be the last statement in a block");
+        break;
+      }
+      body.push(try statement());
+    }
+    scopes.pop();
+    return body;
+  }
+
+  effect function statement(): Stat!RedisError {
+    if (take("break")) return { k: "break" };
+    if (take("do")) {
+      const body = try block();
+      try expect("end");
+      return { k: "do", body };
+    }
+    if (take("if")) {
+      const arms: { test: Expr; body: Stat[] }[] = [];
+      let other: Stat[] = [];
+      for (;;) {
+        const test = try expression();
+        try expect("then");
+        arms.push({ test, body: try block() });
+        if (!take("elseif")) break;
+      }
+      if (take("else")) other = try block();
+      try expect("end");
+      return { k: "if", arms, other };
+    }
+    if (take("for")) {
+      const first = try name();
+      if (take("=")) {
+        const from = try expression();
+        try expect(",");
+        const to = try expression();
+        const step = take(",") ? try expression() : undefined;
+        try expect("do");
+        const body = try block([first]);
+        try expect("end");
+        return { k: "for", name: first, from, to, step, body };
+      }
+      try expect(",");
+      const item = try name();
+      try expect("in");
+      try expect("ipairs");
+      try expect("(");
+      const source = try expression();
+      try expect(")");
+      try expect("do");
+      const body = try block([first, item]);
+      try expect("end");
+      return { k: "each", index: first, item, list: source, body };
+    }
+    if (take("local")) {
+      if (is("function")) throw refuse("functions are not supported");
+      const names = [try name()];
+      while (take(",")) names.push(try name());
+      const values = take("=") ? try list(expression) : [];
+      for (const id of names) scopes[scopes.length - 1].add(id);
+      return { k: "local", names, values };
+    }
+    if (["while", "repeat", "function", "goto"].some(is)) throw refuse(`'${peek().v}' is not supported`);
+    const first = try suffixed();
+    if (is("=") || is(",")) {
+      const targets = [first];
+      while (take(",")) targets.push(try suffixed());
+      for (const target of targets) {
+        if (target.k === "name" && !known(target.name)) throw refuse(`cannot create global variable '${target.name}'`);
+        if (target.k !== "name" && target.k !== "index") throw refuse("cannot assign to this expression");
+      }
+      try expect("=");
+      return { k: "assign", targets, values: try list(expression) };
+    }
+    if (first.k !== "call") throw refuse("syntax error near '" + (peek().v || "<eof>") + "'");
+    return { k: "call", call: first };
+  }
+
+  const program = try block();
+  if (peek().t !== "eof") throw refuse(`unexpected '${peek().v}'`);
+  return program;
+}
+
+const numberText = (value: number) => Number.isInteger(value) && Math.abs(value) < 1e15 ? String(value) : String(Number(value.toPrecision(14)));
+const toNumber = (value: Value): number | undefined => {
+  if (typeof value === "number") return value;
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  return /^-?(?:0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)$/.test(text) ? Number(text) : undefined;
+};
+const typeOf = (value: Value) => value === undefined ? "nil" : value instanceof Table ? "table" : typeof value === "function" ? "function" : typeof value;
+const truthy = (value: Value) => value !== undefined && value !== false;
+
+function toLua(reply: unknown): Value {
+  if (reply === null || reply === undefined) return false;
+  if (typeof reply === "number" || typeof reply === "string") return reply;
+  const table = new Table();
+  if (Array.isArray(reply)) reply.forEach((item, index) => table.set(index + 1, toLua(item)));
+  else if (typeof reply === "object" && "ok" in reply && typeof reply.ok === "string") table.set("ok", reply.ok);
+  return table;
+}
+
+function errorTable(message: string) {
+  const table = new Table();
+  table.set("err", message);
+  return table;
+}
+
+effect function fromLua(value: Value, room = { left: replyLimit }): Reply!RedisError {
+  if ((room.left -= typeof value === "string" ? value.length + 1 : 1) < 0) throw fail("string length exceeds the emulator limit");
+  if (typeof value === "number") return Math.trunc(value);
+  if (typeof value === "string") return value;
+  if (value === true) return 1;
+  if (!(value instanceof Table)) return null;
+  const err = value.get("err");
+  if (typeof err === "string") throw new RedisError({ message: err });
+  const ok = value.get("ok");
+  if (typeof ok === "string") return { ok };
+  const items: Reply[] = [];
+  const length = value.length;
+  for (let index = 0; index < length; index += 1) items.push(try fromLua(value.get(index + 1), room));
+  return items;
+}
+
+effect function arithmetic(op: string, a: Value, b: Value): Value!RedisError {
+  const x = toNumber(a);
+  const y = toNumber(b);
+  if (x === undefined || y === undefined) throw fail(`attempt to perform arithmetic on a ${typeOf(x === undefined ? a : b)} value`);
+  return op === "+" ? x + y : op === "-" ? x - y : op === "*" ? x * y : op === "/" ? x / y : op === "%" ? x - Math.floor(x / y) * y : x ** y;
+}
+
+effect function compare(op: string, a: Value, b: Value): boolean!RedisError {
+  if (typeof a === "number" && typeof b === "number") return op === "<" ? a < b : op === ">" ? a > b : op === "<=" ? a <= b : a >= b;
+  if (typeof a === "string" && typeof b === "string") return op === "<" ? a < b : op === ">" ? a > b : op === "<=" ? a <= b : a >= b;
+  throw fail(`attempt to compare ${typeOf(a)} with ${typeOf(b)}`);
+}
+
+effect function concatenated(value: Value): string!RedisError {
+  if (typeof value === "number") return numberText(value);
+  if (typeof value === "string") return value;
+  throw fail(`attempt to concatenate a ${typeOf(value)} value`);
+}
+
+export effect function runScript(script: Script, keys: readonly string[], argv: readonly string[], call: (args: string[]) => unknown!RedisError): Reply!RedisError {
+  let budget = 100_000;
+  const exhausted = () => (budget -= 1) < 0;
+  const overBudget = "script exceeded the emulator step budget";
+  const tableOf = (items: readonly string[]) => {
+    const table = new Table();
+    items.forEach((item, index) => table.set(index + 1, item));
+    return table;
+  };
+  const numeric = (fn: (...values: number[]) => number): Builtin => effect (args: Value[]) => {
+    const values = args.map(toNumber);
+    if (values.length === 0 || values.some((value) => value === undefined)) throw fail("bad argument to a math function (number expected)");
+    return fn(...values as number[]);
+  };
+  const redisCall = (guarded: boolean): Builtin => effect (args: Value[]) => {
+    if (args.length === 0) throw fail("Please specify at least one argument for this redis lib call");
+    const words: string[] = [];
+    for (const arg of args) {
+      if (typeof arg === "number") words.push(numberText(arg));
+      else if (typeof arg === "string") words.push(arg);
+      else throw fail("Lua redis lib command arguments must be strings or integers");
+    }
+    const reply = Effect.map(call(words), toLua);
+    if (!guarded) return try reply;
+    return reply catch (error) => errorTable(error.message);
+  };
+  const library = (entries: Record<string, Builtin>) => {
+    const table = new Table();
+    for (const [key, fn] of Object.entries(entries)) table.set(key, fn);
+    return table;
+  };
+  const builtins = new Map<string, Value>([
+    ["KEYS", tableOf(keys)], ["ARGV", tableOf(argv)],
+    ["redis", library({ call: redisCall(false), pcall: redisCall(true) })],
+    ["tonumber", effect (args: Value[]) => toNumber(args[0])],
+    ["tostring", effect (args: Value[]) => typeof args[0] === "number" ? numberText(args[0]) : typeof args[0] === "string" ? args[0] : typeof args[0] === "boolean" ? String(args[0]) : typeOf(args[0])],
+    ["type", effect (args: Value[]) => typeOf(args[0])],
+    ["math", library({ floor: numeric(Math.floor), ceil: numeric(Math.ceil), abs: numeric(Math.abs), min: numeric(Math.min), max: numeric(Math.max) })],
+  ]);
+  type Scope = { vars: Map<string, Value>; parent?: Scope };
+  const owner = (scope: Scope | undefined, id: string): Scope | undefined => scope === undefined || scope.vars.has(id) ? scope : owner(scope.parent, id);
+
+  effect function evaluate(expr: Expr, scope: Scope): Value!RedisError {
+    if (exhausted()) throw fail(overBudget);
+    switch (expr.k) {
+      case "const": return expr.v;
+      case "name": return owner(scope, expr.name)?.vars.get(expr.name) ?? builtins.get(expr.name);
+      case "index": {
+        const of = try evaluate(expr.of, scope);
+        if (!(of instanceof Table)) throw fail(`attempt to index a ${typeOf(of)} value`);
+        return of.get(try evaluate(expr.key, scope));
+      }
+      case "call": {
+        const fn = try evaluate(expr.fn, scope);
+        if (typeof fn !== "function") throw fail(`attempt to call a ${typeOf(fn)} value`);
+        const args: Value[] = [];
+        for (const arg of expr.args) args.push(try evaluate(arg, scope));
+        return try fn(args);
+      }
+      case "table": {
+        const table = new Table();
+        let position = 1;
+        for (const field of expr.fields) {
+          const value = try evaluate(field.value, scope);
+          if (field.key === undefined) table.set(position++, value);
+          else table.set(try evaluate(field.key, scope), value);
+        }
+        return table;
+      }
+      case "un": {
+        const a = try evaluate(expr.a, scope);
+        if (expr.op === "not") return !truthy(a);
+        if (expr.op === "-") return try arithmetic("-", 0, a);
+        if (typeof a === "string") return a.length;
+        if (a instanceof Table) return a.length;
+        throw fail(`attempt to get length of a ${typeOf(a)} value`);
+      }
+      case "bin": {
+        const a = try evaluate(expr.a, scope);
+        if (expr.op === "and") return truthy(a) ? try evaluate(expr.b, scope) : a;
+        if (expr.op === "or") return truthy(a) ? a : try evaluate(expr.b, scope);
+        const b = try evaluate(expr.b, scope);
+        if (expr.op === "==") return a === b;
+        if (expr.op === "~=") return a !== b;
+        if (expr.op === "..") {
+          const joined = (try concatenated(a)) + (try concatenated(b));
+          if (joined.length > replyLimit) throw fail("string length exceeds the emulator limit");
+          return joined;
+        }
+        return ["<", ">", "<=", ">="].includes(expr.op) ? try compare(expr.op, a, b) : try arithmetic(expr.op, a, b);
+      }
+    }
+  }
+
+  effect function assign(target: Expr, value: Value, scope: Scope) {
+    if (target.k === "name") {
+      const found = owner(scope, target.name);
+      if (found === undefined) throw fail(`Script attempted to create global variable '${target.name}'`);
+      found.vars.set(target.name, value);
+    } else if (target.k === "index") {
+      const of = try evaluate(target.of, scope);
+      if (!(of instanceof Table)) throw fail(`attempt to index a ${typeOf(of)} value`);
+      const key = try evaluate(target.key, scope);
+      if (key === undefined) throw fail("table index is nil");
+      of.set(key, value);
+    }
+  }
+
+  effect function execute(body: readonly Stat[], parent: Scope | undefined, names: Readonly<Record<string, Value>> = {}): Signal!RedisError {
+    const scope: Scope = { vars: new Map(Object.entries(names)), parent };
+    for (const stat of body) {
+      if (exhausted()) throw fail(overBudget);
+      switch (stat.k) {
+        case "local": {
+          const values: Value[] = [];
+          for (const value of stat.values) values.push(try evaluate(value, scope));
+          stat.names.forEach((id, index) => scope.vars.set(id, values[index]));
+          break;
+        }
+        case "assign": {
+          const values: Value[] = [];
+          for (const value of stat.values) values.push(try evaluate(value, scope));
+          for (const [index, target] of stat.targets.entries()) try assign(target, values[index], scope);
+          break;
+        }
+        case "call": try evaluate(stat.call, scope); break;
+        case "return": return { value: stat.values.length === 0 ? undefined : try evaluate(stat.values[0], scope) };
+        case "break": return "break";
+        case "do": {
+          const signal = try execute(stat.body, scope);
+          if (signal !== undefined) return signal;
+          break;
+        }
+        case "if": {
+          let chosen = stat.other;
+          for (const arm of stat.arms) {
+            if (truthy(try evaluate(arm.test, scope))) {
+              chosen = arm.body;
+              break;
+            }
+          }
+          const signal = try execute(chosen, scope);
+          if (signal !== undefined) return signal;
+          break;
+        }
+        case "for": {
+          const bounds: (number | undefined)[] = [];
+          for (const part of [stat.from, stat.to, stat.step ?? { k: "const", v: 1 } as Expr]) bounds.push(toNumber(try evaluate(part, scope)));
+          const [from, to, step] = bounds;
+          if (from === undefined || to === undefined || step === undefined) throw fail("'for' initial value, limit and step must be numbers");
+          if (step === 0) throw fail("'for' step is zero");
+          for (let index = from; step > 0 ? index <= to : index >= to; index += step) {
+            if (exhausted()) throw fail(overBudget);
+            const signal = try execute(stat.body, scope, { [stat.name]: index });
+            if (signal === "break") break;
+            if (signal !== undefined) return signal;
+          }
+          break;
+        }
+        case "each": {
+          const source = try evaluate(stat.list, scope);
+          if (!(source instanceof Table)) throw fail(`bad argument #1 to 'ipairs' (table expected, got ${typeOf(source)})`);
+          for (let index = 1; source.get(index) !== undefined; index += 1) {
+            if (exhausted()) throw fail(overBudget);
+            const signal = try execute(stat.body, scope, { [stat.index]: index, [stat.item]: source.get(index) });
+            if (signal === "break") break;
+            if (signal !== undefined) return signal;
+          }
+          break;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  const signal = try execute(script, undefined);
+  return try fromLua(typeof signal === "object" ? signal.value : undefined);
+}

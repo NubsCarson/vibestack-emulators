@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { esc } from "../src/ui.ts"
+import { esc } from "../src/ui.vibe"
 import { hash, mark, openReport, style } from "./report-ui.mjs"
 
 const css = style + `

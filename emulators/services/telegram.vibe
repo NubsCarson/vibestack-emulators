@@ -1,0 +1,517 @@
+import type { ServerResponse } from "node:http";
+import { sendBytes, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker } from "../data/markers.vibe";
+import { asNumber, asRecord, asString, fileBytes, fromBase64, imageSize, isFile, sha256Uint64, sha512Base64Url, toBase64, utf8Length } from "./telegram.host.ts";
+import { deliverLoopback, fixtureTime, type FixtureClock, handleClockControl, isLoopbackAuthority, isLoopbackUrl, parseJson, readMultipart, redactRequestPaths, Refusal } from "./shared.vibe";
+
+type Json = Record<string, unknown>;
+interface TUser { id: number; is_bot: boolean; first_name: string; last_name?: string; username?: string; language_code?: string }
+interface Chat { id: number; type: string; title?: string; username?: string; first_name?: string; last_name?: string; is_forum?: boolean }
+interface TMessage { message_id: number; date: number; chat: Chat; from?: TUser; [field: string]: unknown }
+interface Entity { type: string; offset: number; length: number; url?: string; language?: string }
+interface Stored { file_id: string; file_unique_id: string; file_size: number; file_path: string; content_type: string; data: string }
+interface Webhook { url: string; secret_token?: string; max_connections: number; allowed_updates?: string[]; last_error_date?: number; last_error_message?: string }
+
+export interface TelegramEmulatorState extends FixtureClock {
+  nextUpdateId: number;
+  users: Record<string, TUser>;
+  chats: Record<string, Chat>;
+  members: Record<string, number[]>;
+  messages: Record<string, TMessage>;
+  lastMessageId: Record<string, number>;
+  updates: Json[];
+  allowedUpdates: string[] | undefined;
+  webhook: Webhook | undefined;
+  callbacks: Record<string, { from: TUser; chat: number; message_id: number; data: string; answer?: Json }>;
+  files: Record<string, Stored>;
+  deliveries: Json[];
+}
+
+const BOT: TUser = { id: 7000000001, is_bot: true, first_name: "Sim Relay", username: "sim_relay_bot" };
+const AVERY: TUser = { id: 5000000001, is_bot: false, first_name: "Avery", last_name: "Example", username: "avery_example", language_code: "en" };
+const JORDAN: TUser = { id: 5000000002, is_bot: false, first_name: "Jordan", last_name: "Sample", username: "jordan_sample", language_code: "en" };
+const GROUP: Chat = { id: -1001000000001, type: "supergroup", title: "Example Workshop", username: "example_workshop", is_forum: false };
+const JSON_FIELDS = ["reply_markup", "entities", "caption_entities", "reply_parameters", "allowed_updates", "link_preview_options"];
+const UPDATE_TYPES = ["message", "edited_message", "channel_post", "edited_channel_post", "callback_query", "inline_query", "chosen_inline_result", "my_chat_member", "chat_member"];
+
+const bad = (description: string, status = 400) => new Refusal(status, { ok: false, error_code: status, description: status === 400 ? `Bad Request: ${description}` : description });
+const privateChat = (u: TUser): Chat => ({ id: u.id, type: "private", first_name: u.first_name, ...(u.last_name ? { last_name: u.last_name } : {}), ...(u.username ? { username: u.username } : {}) });
+const short = (from: TUser) => {
+  const user = { ...from };
+  delete user.language_code;
+  return user;
+};
+
+function seed(): TelegramEmulatorState {
+  return {
+    clockOffsetMs: 0, nextUpdateId: 100000001,
+    users: Object.fromEntries([AVERY, JORDAN].map((u) => [String(u.id), u])),
+    chats: { [String(AVERY.id)]: privateChat(AVERY), [String(GROUP.id)]: GROUP },
+    members: { [String(GROUP.id)]: [AVERY.id, JORDAN.id, BOT.id] },
+    messages: {}, lastMessageId: {}, updates: [], allowedUpdates: undefined, webhook: undefined, callbacks: {}, files: {}, deliveries: [],
+  };
+}
+
+const MARKDOWN_TYPES: Readonly<Record<string, string>> = { "*": "bold", _: "italic", __: "underline", "~": "strikethrough", "||": "spoiler" };
+const NAMES: Readonly<Record<string, string>> = { bold: "Bold", italic: "Italic", underline: "Underline", strikethrough: "Strikethrough", spoiler: "Spoiler", text_link: "TextUrl", code: "Code", pre: "Pre" };
+const HTML_TAGS: Readonly<Record<string, string>> = { b: "bold", strong: "bold", i: "italic", em: "italic", u: "underline", ins: "underline", s: "strikethrough", strike: "strikethrough", del: "strikethrough", code: "code", pre: "pre", a: "text_link", "tg-spoiler": "spoiler", span: "spoiler", blockquote: "blockquote" };
+const bytesAt = (text: string, index: number) => utf8Length(text.slice(0, index));
+
+effect function markdown(source: string, v2: boolean): { text: string; entities: Entity[] }!Refusal {
+  let text = "";
+  const entities: Entity[] = [];
+  const open = new Map<string, [number, number]>();
+  const fail = (message: string) => bad(`can't parse entities: ${message}`);
+  const toggle = (type: string, at: number) => {
+    const start = open.get(type);
+    if (start) {
+      open.delete(type);
+      if (text.length > start[0]) entities.push({ type, offset: start[0], length: text.length - start[0] });
+    } else open.set(type, [text.length, bytesAt(source, at)]);
+  };
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i] ?? "";
+    if (ch === "\\" && v2) {
+      const next = source[i + 1];
+      if (next === undefined || next.charCodeAt(0) > 126) throw fail(`Character '\\' is reserved and must be escaped with the preceding '\\'`);
+      text += next;
+      i += 1;
+    } else if (ch === "`") {
+      const fence = source.startsWith("```", i);
+      const end = source.indexOf(fence ? "```" : "`", i + (fence ? 3 : 1));
+      if (end < 0) throw fail(`Can't find end of ${fence ? "Pre" : "Code"} entity at byte offset ${String(bytesAt(source, i))}`);
+      let body = source.slice(i + (fence ? 3 : 1), end);
+      const language = fence ? /^([\w+-]+)\n/.exec(body)?.[1] : undefined;
+      if (language) body = body.slice(language.length + 1);
+      const plain = v2 ? body.replace(/\\([\\`])/g, "$1") : body;
+      entities.push({ type: fence ? "pre" : "code", offset: text.length, length: plain.length, ...(language ? { language } : {}) });
+      text += plain;
+      i = end + (fence ? 2 : 0);
+    } else if (ch === "[") {
+      const close = source.indexOf("](", i);
+      const end = close < 0 ? -1 : source.indexOf(")", close);
+      if (end < 0) throw v2 ? fail(`Character '[' is reserved and must be escaped with the preceding '\\'`) : fail(`Can't find end of the entity starting at byte offset ${String(bytesAt(source, i))}`);
+      const inner = try markdown(source.slice(i + 1, close), v2);
+      entities.push(...inner.entities.map((e) => ({ ...e, offset: e.offset + text.length })), { type: "text_link", offset: text.length, length: inner.text.length, url: source.slice(close + 2, end).replace(/\\([)\\])/g, "$1") });
+      text += inner.text;
+      i = end;
+    } else if (ch === "|" && v2 && source[i + 1] === "|") {
+      toggle("spoiler", i);
+      i += 1;
+    } else if (ch === "_" && v2 && source[i + 1] === "_") {
+      toggle("underline", i);
+      i += 1;
+    } else if (ch === "*" || ch === "_" || (ch === "~" && v2)) toggle(MARKDOWN_TYPES[ch] ?? "", i);
+    else if (ch === ">" && v2 && (i === 0 || source[i - 1] === "\n")) {
+      const end = source.indexOf("\n", i);
+      const inner = try markdown(source.slice(i + 1, end < 0 ? undefined : end), v2);
+      entities.push(...inner.entities.map((e) => ({ ...e, offset: e.offset + text.length })), { type: "blockquote", offset: text.length, length: inner.text.length });
+      text += inner.text;
+      i = end < 0 ? source.length : end - 1;
+    } else if (v2 && "_*[]()~`>#+-=|{}.!".includes(ch)) throw fail(`Character '${ch}' is reserved and must be escaped with the preceding '\\'`);
+    else text += ch;
+  }
+  const [type, [, at] = [0, 0]] = [...open.entries()][0] ?? [];
+  if (type) throw fail(v2 ? `Can't find end of ${NAMES[type] ?? type} entity at byte offset ${String(at)}` : `Can't find end of the entity starting at byte offset ${String(at)}`);
+  return { text, entities };
+}
+
+effect function html(source: string): { text: string; entities: Entity[] }!Refusal {
+  let text = "";
+  const entities: Entity[] = [];
+  const stack: { tag: string; type: string; offset: number; url?: string; language?: string }[] = [];
+  const fail = (message: string) => bad(`can't parse entities: ${message}`);
+  const named: Readonly<Record<string, string>> = { lt: "<", gt: ">", amp: "&", quot: '"' };
+  for (const m of source.matchAll(/<(\/?)([\w-]*)((?:\s+[\w-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))*)\s*>|&(\w+|#\d+|#x[\da-f]+);|[^<&]+|[<&]/gi)) {
+    const [token, closing, rawTag, attrs, ref] = m;
+    if (ref !== undefined) {
+      const char = ref.startsWith("#") ? String.fromCodePoint(Number(ref.startsWith("#x") ? `0${ref.slice(1)}` : ref.slice(1))) : named[ref.toLowerCase()];
+      if (char === undefined) throw fail(`Unsupported HTML entity "&${ref};" at byte offset ${String(bytesAt(source, m.index))}`);
+      text += char;
+    } else if (rawTag !== undefined) {
+      const tag = rawTag.toLowerCase();
+      const type = HTML_TAGS[tag];
+      if (!type || (tag === "span" && !/class\s*=\s*["']?tg-spoiler/.test(attrs ?? ""))) throw fail(`Unsupported ${closing ? "end" : "start"} tag "${tag}" at byte offset ${String(bytesAt(source, m.index))}`);
+      if (!closing) {
+        const href = /href\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(attrs ?? "");
+        stack.push({ tag, type, offset: text.length, ...(href ? { url: href[1] ?? href[2] ?? href[3] } : {}) });
+        continue;
+      }
+      const top = stack.pop();
+      if (!top || top.tag !== tag) throw fail(`Unmatched end tag at byte offset ${String(bytesAt(source, m.index))}, expected "</${top?.tag ?? ""}>", found "</${tag}>"`);
+      if (top.type === "text_link" && !top.url) continue;
+      if (text.length > top.offset) entities.push({ type: top.type, offset: top.offset, length: text.length - top.offset, ...(top.url ? { url: top.url } : {}) });
+    } else if (token === "<" || token === "&") throw fail(`Unsupported start tag "" at byte offset ${String(bytesAt(source, m.index))}`);
+    else text += token;
+  }
+  if (stack.length) throw fail(`Can't find end tag corresponding to start tag "${stack[0]?.tag ?? ""}"`);
+  return { text, entities: entities.sort((a, b) => a.offset - b.offset) };
+}
+
+function detect(text: string, explicit: readonly Entity[]): Entity[] {
+  const found = [...text.matchAll(/(?<=^|\s)(\/[a-zA-Z0-9_]{1,32}(?:@[a-zA-Z0-9_]{5,32})?)|(?<=^|\s)(@[a-zA-Z0-9_]{5,32})|(?<=^|\s)(#\w+)|(https?:\/\/[^\s]+)/g)].map((m): Entity => ({
+    type: m[1] ? "bot_command" : m[2] ? "mention" : m[3] ? "hashtag" : "url", offset: m.index, length: m[0].length,
+  }));
+  return [...explicit, ...found.filter((f) => !explicit.some((e) => f.offset < e.offset + e.length && e.offset < f.offset + f.length))].sort((a, b) => a.offset - b.offset);
+}
+
+effect function formatted(params: Json, field: "text" | "caption"): { text: string; entities: Entity[] }!Refusal {
+  const raw = asString(params[field]) ?? "";
+  const mode = asString(params.parse_mode);
+  const given = params[field === "text" ? "entities" : "caption_entities"];
+  if (mode && !["MarkdownV2", "Markdown", "HTML"].includes(mode)) throw bad(`unsupported parse_mode "${mode}"`);
+  const parsed = mode === "MarkdownV2" ? try markdown(raw, true) : mode === "Markdown" ? try markdown(raw, false) : mode === "HTML" ? try html(raw)
+    : { text: raw, entities: Array.isArray(given) ? given.map((e) => asRecord(e) as unknown as Entity) : [] };
+  return { text: parsed.text, entities: detect(parsed.text, parsed.entities) };
+}
+
+effect function inlineKeyboard(markup: unknown): (Json | undefined)!Refusal {
+  const record = asRecord(markup);
+  if (!record) return undefined;
+  if (!("inline_keyboard" in record)) {
+    if (!Array.isArray(record.keyboard) && record.remove_keyboard !== true && record.force_reply !== true) throw bad("can't parse reply keyboard markup JSON object");
+    return undefined;
+  }
+  const rows = record.inline_keyboard;
+  if (!Array.isArray(rows) || !rows.every(Array.isArray)) throw bad("field \"inline_keyboard\" of the InlineKeyboardMarkup should be an Array of Arrays");
+  for (const button of rows.flat() as unknown[]) {
+    const b = asRecord(button) ?? {};
+    if (typeof b.text !== "string" || !b.text) throw bad("can't parse inline keyboard button: Text buttons are unallowed in the inline keyboard");
+    const kinds = ["url", "callback_data", "switch_inline_query", "switch_inline_query_current_chat", "web_app", "login_url", "pay", "copy_text", "callback_game"].filter((k) => k in b);
+    if (kinds.length !== 1) throw bad("can't parse inline keyboard button: Text buttons are unallowed in the inline keyboard");
+    if (typeof b.callback_data === "string" && (utf8Length(b.callback_data) < 1 || utf8Length(b.callback_data) > 64)) throw bad("BUTTON_DATA_INVALID");
+    if (typeof b.url === "string" && !URL.canParse(b.url)) throw bad(`inline keyboard button URL '${b.url}' is invalid: Wrong HTTP URL`);
+  }
+  return { inline_keyboard: rows };
+}
+
+interface Call { state: TelegramEmulatorState; now: number; params: Json; files: Map<string, File>; namespace: string }
+
+export async function createTelegramEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<TelegramEmulatorState>> {
+  const seconds = (c: Call) => Math.floor(c.now / 1000);
+
+  effect function chatOf(c: Call, required = true): Chat!Refusal {
+    const raw = c.params.chat_id;
+    if (raw === undefined || raw === "") throw bad(required ? "chat_id is empty" : "chat not found");
+    const text = String(raw);
+    const chat = text.startsWith("@") ? Object.values(c.state.chats).find((ch) => ch.username === text.slice(1)) : c.state.chats[text];
+    if (chat) return chat;
+    if (c.state.users[text]) throw bad("Forbidden: bot can't initiate conversation with a user", 403);
+    throw bad("chat not found");
+  }
+
+  const key = (chat: number, id: number) => `${String(chat)}:${String(id)}`;
+
+  function record(c: Call, chat: Chat, from: TUser, fields: Json): TMessage {
+    const id = (c.state.lastMessageId[String(chat.id)] ?? 0) + 1;
+    c.state.lastMessageId[String(chat.id)] = id;
+    const msg: TMessage = { message_id: id, from: short(from), chat, date: seconds(c), ...fields };
+    c.state.messages[key(chat.id, id)] = msg;
+    return msg;
+  }
+
+  effect function replyOf(c: Call, chat: Chat): Json!Refusal {
+    const params = asRecord(c.params.reply_parameters);
+    const id = asNumber(params?.message_id ?? c.params.reply_to_message_id);
+    if (id === undefined) return {};
+    const target = c.state.messages[key(chat.id, id)];
+    if (target) return { reply_to_message: target };
+    if (params?.allow_sending_without_reply === true || c.params.allow_sending_without_reply === true || c.params.allow_sending_without_reply === "true") return {};
+    throw bad("message to be replied not found");
+  }
+
+  effect function send(c: Call, fields: Json): TMessage!Refusal {
+    const chat = try chatOf(c);
+    const markup = try inlineKeyboard(c.params.reply_markup);
+    return record(c, chat, BOT, { ...(try replyOf(c, chat)), ...fields, ...(markup ? { reply_markup: markup } : {}) });
+  }
+
+  effect function caption(c: Call): Json!Refusal {
+    const { text, entities } = try formatted(c.params, "caption");
+    if (text.length > 1024) throw bad("message caption is too long");
+    return text ? { caption: text, ...(entities.length ? { caption_entities: entities } : {}) } : {};
+  }
+
+  effect function upload(c: Call, field: "photo" | "document"): Json!Refusal {
+    const value = c.files.get(field) ?? c.params[field];
+    if (value === undefined || value === "") throw bad(`there is no ${field} in the request`);
+    if (typeof value === "string") {
+      const known = Object.values(c.state.files).find((f) => f.file_id === value);
+      if (known) return field === "photo" ? { photo: [sizeOf(known, (try sync(() => imageSize(fromBase64(known.data)))) ?? [800, 600])] } : { document: documentOf(known, known.file_path.split("/").pop() ?? "file") };
+      if (!/^https?:\/\//.test(value)) throw bad("wrong file identifier/HTTP URL specified");
+      const stored = save(c, field, new Uint8Array(0), field === "photo" ? "image/jpeg" : "application/octet-stream", new URL(value).pathname.split("/").pop() || "file");
+      return field === "photo" ? { photo: [sizeOf(stored, [800, 600])] } : { document: documentOf(stored, stored.file_path.split("/").pop() ?? "file") };
+    }
+    if (!isFile(value)) throw bad(`there is no ${field} in the request`);
+    const bytes = try promise(() => fileBytes(value));
+    if (field === "document") {
+      const stored = save(c, field, bytes, value.type || "application/octet-stream", value.name || "file");
+      return { document: documentOf(stored, value.name || "file") };
+    }
+    const size = try sync(() => imageSize(bytes));
+    if (!size) throw bad("IMAGE_PROCESS_FAILED");
+    const stored = save(c, field, bytes, value.type || "image/jpeg", "photo.jpg");
+    const longest = Math.max(...size);
+    const thumbs = [90, 320, 800, 1280].filter((limit) => limit < longest).map((limit) => {
+      const scaled = save(c, field, bytes, stored.content_type, "photo.jpg");
+      const ratio = limit / longest;
+      return sizeOf({ ...scaled, file_size: Math.max(1, Math.round(bytes.length * ratio * ratio)) }, [Math.round(size[0] * ratio), Math.round(size[1] * ratio)]);
+    });
+    return { photo: [...thumbs, sizeOf(stored, size)] };
+  }
+
+  const sizeOf = (f: Stored, [width, height]: [number, number]) => ({ file_id: f.file_id, file_unique_id: f.file_unique_id, file_size: f.file_size, width, height });
+  const documentOf = (f: Stored, name: string) => ({ file_name: name, mime_type: f.content_type, file_id: f.file_id, file_unique_id: f.file_unique_id, file_size: f.file_size });
+
+  function save(c: Call, field: string, bytes: Uint8Array, contentType: string, name: string): Stored {
+    const index = Object.keys(c.state.files).length;
+    const digest = sha512Base64Url(`${c.namespace}:${String(index)}:${String(c.now)}`);
+    const ext = /\.(\w{1,8})$/.exec(name)?.[1] ?? (field === "photo" ? "jpg" : "bin");
+    const stored = {
+      file_id: `${field === "photo" ? "AgACAgEAAxkDAAI" : "BQACAgEAAxkDAAI"}${digest.slice(0, 48)}`, file_unique_id: `AQAD${digest.slice(56, 72)}`,
+      file_size: bytes.length, file_path: `${field === "photo" ? "photos" : "documents"}/file_${String(index)}.${ext}`, content_type: contentType, data: toBase64(bytes),
+    };
+    c.state.files[stored.file_unique_id] = stored;
+    return stored;
+  }
+
+  effect function messageOf(c: Call, what: string): TMessage!Refusal {
+    const chat = try chatOf(c);
+    const id = asNumber(c.params.message_id);
+    const msg = id === undefined ? undefined : c.state.messages[key(chat.id, id)];
+    if (!msg) throw bad(`message to ${what} not found`);
+    return msg;
+  }
+
+  const webhookInfo = (s: TelegramEmulatorState) => s.webhook
+    ? { url: s.webhook.url, has_custom_certificate: false, pending_update_count: s.updates.length, max_connections: s.webhook.max_connections, ip_address: "127.0.0.1",
+      ...(s.webhook.last_error_date ? { last_error_date: s.webhook.last_error_date, last_error_message: s.webhook.last_error_message } : {}),
+      ...(s.webhook.allowed_updates ? { allowed_updates: s.webhook.allowed_updates } : {}) }
+    : { url: "", has_custom_certificate: false, pending_update_count: s.updates.length };
+
+  effect function deletewebhook(c: Call): Refusal!Refusal {
+    const had = Boolean(c.state.webhook);
+    c.state.webhook = undefined;
+    if (c.params.drop_pending_updates === true || c.params.drop_pending_updates === "true") c.state.updates = [];
+    return new Refusal(200, { ok: true, result: true, description: had ? "Webhook was deleted" : "Webhook is already deleted" });
+  }
+
+  const methods: Readonly<Record<string, (c: Call) => unknown!Refusal>> = {
+    getme: effect () => ({ ...BOT, can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false }),
+    getchat: effect (c) => {
+      const chat = try chatOf(c);
+      return { ...chat, accent_color_id: 0, max_reaction_count: 11, accepted_gift_types: { unlimited_gifts: false, limited_gifts: false, unique_gifts: false, premium_subscription: false } };
+    },
+    sendmessage: effect (c) => {
+      const { text, entities } = try formatted(c.params, "text");
+      if (!text.trim()) throw bad("message text is empty");
+      if (text.length > 4096) throw bad("message is too long");
+      const preview = asRecord(c.params.link_preview_options);
+      return try send(c, { text, ...(entities.length ? { entities } : {}), ...(preview ? { link_preview_options: preview } : {}) });
+    },
+    editmessagetext: effect (c) => {
+      const msg = try messageOf(c, "edit");
+      if (msg.from?.id !== BOT.id) throw bad("message can't be edited");
+      if (typeof msg.text !== "string") throw bad("there is no text in the message to edit");
+      const { text, entities } = try formatted(c.params, "text");
+      if (!text.trim()) throw bad("message text is empty");
+      if (text.length > 4096) throw bad("message is too long");
+      const markup = try inlineKeyboard(c.params.reply_markup);
+      const next = { text, entities: entities.length ? entities : undefined, reply_markup: markup };
+      if (text === msg.text && JSON.stringify(next.entities) === JSON.stringify(msg.entities) && JSON.stringify(markup) === JSON.stringify(msg.reply_markup)) {
+        throw bad("message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message");
+      }
+      Object.assign(msg, next, { edit_date: seconds(c) });
+      for (const field of ["entities", "reply_markup"]) if (msg[field] === undefined) delete msg[field];
+      return msg;
+    },
+    deletemessage: effect (c) => {
+      const msg = try messageOf(c, "delete");
+      const own = msg.from?.id === BOT.id;
+      if (seconds(c) - msg.date > 48 * 3600 || (!own && msg.chat.type !== "private")) throw bad("message can't be deleted for everyone");
+      delete c.state.messages[key(msg.chat.id, msg.message_id)];
+      return true;
+    },
+    sendphoto: effect (c) => try send(c, { ...(try upload(c, "photo")), ...(try caption(c)) }),
+    senddocument: effect (c) => try send(c, { ...(try upload(c, "document")), ...(try caption(c)) }),
+    getfile: effect (c) => {
+      const f = Object.values(c.state.files).find((s) => s.file_id === c.params.file_id);
+      if (!f) throw bad("invalid file_id");
+      return { file_id: f.file_id, file_unique_id: f.file_unique_id, file_size: f.file_size, file_path: f.file_path };
+    },
+    getupdates: effect (c) => {
+      if (c.state.webhook) throw bad("Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first", 409);
+      const offset = asNumber(c.params.offset) ?? 0;
+      const limit = Math.min(100, Math.max(1, asNumber(c.params.limit) ?? 100));
+      if (Array.isArray(c.params.allowed_updates)) c.state.allowedUpdates = c.params.allowed_updates.length ? c.params.allowed_updates.map(String) : undefined;
+      if (offset < 0) c.state.updates = c.state.updates.slice(offset);
+      else c.state.updates = c.state.updates.filter((u) => Number(u.update_id) >= offset);
+      const allowed = c.state.allowedUpdates ?? UPDATE_TYPES.filter((t) => !["chat_member"].includes(t));
+      return c.state.updates.filter((u) => Object.keys(u).some((k) => allowed.includes(k))).slice(0, limit);
+    },
+    setwebhook: effect (c) => {
+      const url = asString(c.params.url) ?? "";
+      if (!url) return try deletewebhook(c);
+      if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) throw bad("bad webhook: Wrong HTTP URL specified");
+      if (!isLoopbackUrl(url)) throw bad(new URL(url).protocol === "http:" ? "bad webhook: An HTTPS URL must be provided for webhook" : "bad webhook: Failed to resolve host: Name or service not known");
+      const secret = asString(c.params.secret_token);
+      if (secret !== undefined && !/^[A-Za-z0-9_-]{1,256}$/.test(secret)) throw bad("secret token contains unallowed characters");
+      const connections = asNumber(c.params.max_connections) ?? 40;
+      if (connections < 1 || connections > 100) throw bad("bad webhook: max_connections must be between 1 and 100");
+      const same = c.state.webhook?.url === url && c.state.webhook.secret_token === secret;
+      if (c.params.drop_pending_updates === true || c.params.drop_pending_updates === "true") c.state.updates = [];
+      const allowed = Array.isArray(c.params.allowed_updates) ? c.params.allowed_updates.map(String) : c.state.webhook?.allowed_updates;
+      c.state.webhook = { url, max_connections: connections, ...(secret ? { secret_token: secret } : {}), ...(allowed?.length ? { allowed_updates: allowed } : {}) };
+      return new Refusal(200, { ok: true, result: true, description: same ? "Webhook is already set" : "Webhook was set" });
+    },
+    deletewebhook,
+    getwebhookinfo: effect (c) => webhookInfo(c.state),
+    answercallbackquery: effect (c) => {
+      const query = c.state.callbacks[String(c.params.callback_query_id)];
+      if (!query || query.answer) throw bad("query is too old and response timeout expired or query ID is invalid");
+      const text = asString(c.params.text) ?? "";
+      if (text.length > 200) throw bad("MESSAGE_TOO_LONG");
+      query.answer = { text, show_alert: c.params.show_alert === true || c.params.show_alert === "true", ...(c.params.url ? { url: c.params.url } : {}) };
+      return true;
+    },
+  };
+
+  effect function outcome(c: Call, method: (c: Call) => unknown!Refusal): Refusal!Refusal {
+    const result = try method(c);
+    return result instanceof Refusal ? result : new Refusal(200, { ok: true, result });
+  }
+
+  async function invoke(c: Call, name: string): Promise<Refusal> {
+    const method = methods[name.toLowerCase()];
+    if (!method) return bad("Not Found", 404);
+    try {
+      return await runPromise(outcome(c, method));
+    } catch (cause) {
+      if (cause instanceof Refusal) return cause;
+      throw cause;
+    }
+  }
+
+  async function deliver(state: TelegramEmulatorState, namespace: string) {
+    const results: Json[] = [];
+    while (state.webhook && state.updates.length) {
+      const hook = state.webhook;
+      const update = state.updates[0] as Json;
+      if (hook.allowed_updates && !Object.keys(update).some((k) => hook.allowed_updates?.includes(k))) {
+        state.updates.shift();
+        continue;
+      }
+      const sent = await deliverLoopback(hook.url, JSON.stringify(update), hook.secret_token ? { "x-telegram-bot-api-secret-token": hook.secret_token } : {});
+      results.push({ update_id: update.update_id, status: sent.status, ...(sent.error ? { error: sent.error } : {}) });
+      if (sent.status < 200 || sent.status > 299) {
+        hook.last_error_date = Math.floor((fixtureTime(state)) / 1000);
+        hook.last_error_message = sent.error ? "Connection refused" : `Wrong response from the webhook: ${String(sent.status)}`;
+        break;
+      }
+      state.updates.shift();
+      const reply = asRecord(parseJson(sent.text));
+      if (typeof reply?.method === "string") {
+        const outcome = await invoke({ state, now: fixtureTime(state), params: reply, files: new Map(), namespace }, reply.method);
+        results.push({ method: reply.method, ok: outcome.body.ok });
+      }
+    }
+    state.deliveries = [...state.deliveries.slice(-49), ...results];
+    return results;
+  }
+
+  function enqueue(state: TelegramEmulatorState, update: Json) {
+    const entry = { update_id: state.nextUpdateId, ...update };
+    state.nextUpdateId += 1;
+    state.updates.push(entry);
+    return entry;
+  }
+
+  async function control(req: ParsedRequest, res: ServerResponse, namespace: string, state: TelegramEmulatorState): Promise<boolean> {
+    if (handleClockControl(req, res, state)) return true;
+    if (req.method !== "POST" || !["/__control/message", "/__control/callback_query", "/__control/deliver"].includes(req.pathname)) return false;
+    const body = asRecord(req.body) ?? {};
+    const c: Call = { state, now: fixtureTime(state), params: body, files: new Map(), namespace };
+    const fail = (error: string) => (sendJson(res, 400, { ok: false, error }), true);
+    if (req.pathname === "/__control/deliver") return (sendJson(res, 200, { ok: true, deliveries: await deliver(state, namespace), webhook: webhookInfo(state) }), true);
+    const given = asRecord(body.from);
+    let from = state.users[String(given?.id ?? body.from_id ?? AVERY.id)];
+    if (!from && given && Number.isInteger(given.id) && typeof given.first_name === "string") {
+      from = { id: Number(given.id), is_bot: false, first_name: given.first_name, ...(typeof given.username === "string" ? { username: given.username } : {}), language_code: "en" };
+      state.users[String(from.id)] = from;
+    }
+    if (!from) return fail("from_id must name a known user, or pass from with id and first_name");
+    if (body.chat_id === undefined) state.chats[String(from.id)] ??= privateChat(from);
+    const chat = state.chats[String(body.chat_id ?? from.id)];
+    if (!chat || (chat.type !== "private" && !(state.members[String(chat.id)] ?? []).includes(from.id)) || (chat.type === "private" && chat.id !== from.id)) return fail("chat not found for this user");
+    if (req.pathname === "/__control/callback_query") {
+      const msg = state.messages[key(chat.id, asNumber(body.message_id) ?? -1)];
+      const buttons = (asRecord(msg?.reply_markup)?.inline_keyboard as unknown[][] | undefined)?.flat().map((b) => asRecord(b)?.callback_data) ?? [];
+      if (!msg || msg.from?.id !== BOT.id || typeof body.data !== "string" || !buttons.includes(body.data)) return fail("message_id must name a bot message with a button whose callback_data matches data");
+      const id = sha256Uint64(`${namespace}:${String(state.nextUpdateId)}`).toString().slice(0, 19);
+      state.callbacks[id] = { from, chat: chat.id, message_id: msg.message_id, data: body.data };
+      const update = enqueue(state, { callback_query: { id, from, message: msg, chat_instance: String(BigInt(chat.id) * -7n + 12345n), data: body.data } });
+      return (sendJson(res, 200, { ok: true, update, deliveries: await deliver(state, namespace) }), true);
+    }
+    const text = asString(body.text) ?? "";
+    if (!text) return fail("text required");
+    const reply = asNumber(body.reply_to_message_id);
+    const target = reply === undefined ? undefined : state.messages[key(chat.id, reply)];
+    if (reply !== undefined && !target) return fail("reply_to_message_id not found");
+    const entities = detect(text, []);
+    const msg = record(c, chat, from, { text, ...(entities.length ? { entities } : {}), ...(target ? { reply_to_message: target } : {}) });
+    const addressed = chat.type === "private" || entities.some((e) => e.type === "bot_command" && (!text.slice(e.offset, e.offset + e.length).includes("@") || text.slice(e.offset, e.offset + e.length).endsWith(`@${BOT.username ?? ""}`)))
+      || text.includes(`@${BOT.username ?? ""}`) || target?.from?.id === BOT.id;
+    const update = addressed ? enqueue(state, { message: msg }) : undefined;
+    sendJson(res, 200, { ok: true, message: msg, update: update ?? null, deliveries: update ? await deliver(state, namespace) : [] });
+    return true;
+  }
+
+  const server = await createFixtureServer<TelegramEmulatorState>({
+    options,
+    createInitial: seed,
+    serializeState: (state) => ({
+      ...state, files: Object.fromEntries(Object.entries(state.files).map(([id, f]) => [id, Object.fromEntries(Object.entries(f).filter(([field]) => field !== "data"))])),
+      webhook: state.webhook ? { ...state.webhook, secret_token: state.webhook.secret_token ? "set" : undefined } : undefined,
+    }),
+    onControl: (req, res, ctx) => control(req, res, ctx.namespace, ctx.getState()),
+    onRequest: async (req, res, ctx) => {
+      const reply = (r: Refusal) => sendJson(res, r.status, r.body);
+      if (!isLoopbackAuthority(req.headers.host, res.socket?.localPort)) return reply(bad("Forbidden: local requests only", 403));
+      const route = /^\/(file\/)?bot([^/]*)\/(.+)$/.exec(req.pathname);
+      if (!route) return reply(bad("Not Found", 404));
+      const [, file, token = "", rest = ""] = route;
+      if (!isMarker("telegram", req.method, `/${file ?? ""}bot/`, "bot<token>", token)) return reply(bad("Unauthorized", 401));
+      const state = ctx.getState();
+      if (file) {
+        const stored = Object.values(state.files).find((f) => f.file_path === rest);
+        return stored ? sendBytes(res, 200, fromBase64(stored.data), stored.content_type) : reply(bad("Not Found", 404));
+      }
+      if (req.method !== "GET" && req.method !== "POST") return reply(bad("Not Found", 404));
+      const form = await readMultipart(req);
+      const params: Json = { ...req.query, ...(asRecord(req.body) ?? {}) };
+      const files = new Map<string, File>();
+      for (const [name, value] of form?.entries() ?? []) {
+        if (isFile(value)) files.set(name, value);
+        else params[name] = value;
+      }
+      for (const field of Object.keys(params)) {
+        const attached = /^attach:\/\/(.+)$/.exec(String(params[field]))?.[1];
+        const part = attached ? files.get(attached) : undefined;
+        if (part) files.set(field, part);
+      }
+      for (const field of JSON_FIELDS) {
+        const value = params[field];
+        if (typeof value !== "string") continue;
+        try {
+          params[field] = JSON.parse(value) as unknown;
+        } catch {
+          return reply(bad(`can't parse ${field} JSON object`));
+        }
+      }
+      reply(await invoke({ state, now: fixtureTime(state), params, files, namespace: ctx.namespace }, rest));
+    },
+  });
+  redactRequestPaths(server, (path) => path.replace(/^\/(file\/)?bot[^/]*/, "/$1bot"));
+  return server;
+}

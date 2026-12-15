@@ -1,0 +1,202 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, discard, http, readJson } from "./journeys.vibe"
+import { digest } from "./journeys.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Document = {data:{id:string}}
+type Edit = {id:string,expiryTimeSeconds:string}
+const ref = (type:string,id:string) => ({data:{type,id}})
+const app = ref("apps","1000000001")
+const apps = "/v1/apps/1000000001"
+const versions = "/v1/appStoreVersions"
+const reviews = "/v1/reviewSubmissions"
+const items = "/v1/reviewSubmissionItems"
+const edits = "/androidpublisher/v3/applications/test.example.orbit/edits"
+const versionRequest = (versionString:string,build?:string) => ({data:{type:"appStoreVersions",
+  attributes:{versionString,platform:"IOS"},relationships:{app,...build && {build:ref("builds",build)}}}})
+const reviewRequest = {data:{type:"reviewSubmissions",attributes:{platform:"IOS"},relationships:{app}}}
+const reviewItem = (review:string,version:string) => ({data:{type:"reviewSubmissionItems",
+  relationships:{reviewSubmission:ref("reviewSubmissions",review),appStoreVersion:ref("appStoreVersions",version)}}})
+
+function client(origin:string,namespace = "store") {
+  return effect function call<T=unknown>(path:string,method="GET",body?:unknown,status=200) {
+    const upload = typeof body === "string"
+    const response = try http(origin+path,{method,redirect:"error",
+      headers:{"x-vibestack-namespace":namespace,"content-type":upload ? "application/octet-stream" : "application/json"},
+      body:upload ? body : JSON.stringify(body)})
+    try Effect.try(() => expect(response.status,method+" "+path).toBe(status))
+    return (status === 204 ? null : (try readJson(response))) as T
+  }
+}
+
+it.live("App Store Connect finds builds, associates a version, reviews it and resets without changing another namespace",() => effect {
+  const server = try tryPromise(() => startProvider("appstore"))
+  try ensuring(effect {
+    const call = client(server.origin)
+    const other = client(server.origin,"other")
+    try assert(try call("/v1/apps?filter[bundleId]=test.example.orbit&fields[apps]=name,sku"), (actual) => expect(actual).toMatchObject({
+      data:[{...app.data,attributes:{name:"Orbit",sku:"orbit-local"},relationships:{}}],
+      links:{self:server.origin+"/v1/apps"},meta:{paging:{total:1}}
+    }))
+    try assert(try call("/v1/apps?filter[bundleId]=test.example.none"), (actual) => expect(actual).toMatchObject({data:[]}))
+    try assert(try call("/v1/apps/999/builds","GET",undefined,404), (actual) => expect(actual).toMatchObject({errors:[{code:"NOT_FOUND"}]}))
+    try assert(try call("/v1/builds?filter[app]=1000000001&filter[processingState]=VALID&sort=-uploadedDate&limit=1"), (actual) => expect(actual)
+      .toMatchObject({data:[{id:"2000000002",attributes:{version:"2"}}],meta:{paging:{total:2,limit:1}}}))
+    const available = try call(apps+"/appStoreVersions?include=build")
+    try Effect.try(() => expect(available).toMatchObject({data:[{attributes:{appVersionState:"READY_FOR_DISTRIBUTION",appStoreState:"READY_FOR_SALE"}}],
+      included:[{id:"2000000001"}]}))
+    const draft = try call<Document>(versions,"POST",versionRequest("1.1.0"),201)
+    const version = versions+"/"+draft.data.id
+    try call(versions,"POST",versionRequest("1.1.0"),409)
+    const review = (try call<Document>(reviews,"POST",reviewRequest,201)).data.id
+    const submit = {data:{type:"reviewSubmissions",id:review,attributes:{submitted:true}}}
+    const entry = reviewItem(review,draft.data.id)
+    const submission = reviews+"/"+review
+    try call(submission,"PATCH",submit,409)
+    try call(items,"POST",entry,409)
+    try call(version+"/relationships/build","PATCH",ref("builds","2000000001"),409)
+    try assert(try call(version+"/build"), (actual) => expect(actual).toMatchObject({data:null}))
+    try call(version+"/relationships/build","PATCH",ref("builds","2000000002"),204)
+    try assert(try call(version+"/relationships/build"), (actual) => expect(actual).toMatchObject(ref("builds","2000000002")))
+    try assert(try call("/v1/builds/2000000002/appStoreVersion"), (actual) => expect(actual).toMatchObject(ref("appStoreVersions",draft.data.id)))
+    const first = try call<Document>(items,"POST",entry,201)
+    try assert(try call(version), (actual) => expect(actual).toMatchObject({data:{attributes:{appVersionState:"READY_FOR_REVIEW"}}}))
+    try call(items+"/"+first.data.id,"DELETE",undefined,204)
+    try assert(try call(version), (actual) => expect(actual).toMatchObject({data:{attributes:{appVersionState:"PREPARE_FOR_SUBMISSION"}}}))
+    const item = try call<Document>(items,"POST",entry,201)
+    try Effect.try(() => expect(item.data.id).not.toBe(first.data.id))
+    try call(items,"POST",entry,409)
+    try assert(try call(submission,"PATCH",submit), (actual) => expect(actual).toMatchObject({data:{attributes:{state:"WAITING_FOR_REVIEW"}}}))
+    try call(submission,"PATCH",submit,409)
+    try call(items+"/"+item.data.id,"DELETE",undefined,409)
+    try call(version+"/relationships/build","PATCH",{data:null},409)
+    const advance = "/__control/reviewSubmissions/"+review+"/advance"
+    try other(advance,"POST",{},404)
+    try assert(try call(advance,"POST",{}), (actual) => expect(actual).toMatchObject({data:{attributes:{state:"IN_REVIEW"}}}))
+    try assert(try call(version), (actual) => expect(actual).toMatchObject({data:{attributes:{appStoreState:"IN_REVIEW"}}}))
+    try assert(try call(advance,"POST",{}), (actual) => expect(actual).toMatchObject({data:{attributes:{state:"COMPLETE"}}}))
+    try assert(try call(version), (actual) => expect(actual).toMatchObject({data:{attributes:{appVersionState:"PENDING_DEVELOPER_RELEASE"}}}))
+    try assert(try call(submission+"/items"), (actual) => expect(actual).toMatchObject({data:[{id:item.data.id,attributes:{state:"APPROVED"}}]}))
+    try assert(try other(apps+"/appStoreVersions?include=build"), (actual) => expect(actual).toEqual(available))
+    try other(reviews,"POST",reviewRequest,201)
+    try call("/__control/reset","POST",{})
+    try assert(try call(apps+"/appStoreVersions?include=build"), (actual) => expect(actual).toEqual(available))
+    try assert(try call(reviews), (actual) => expect(actual).toMatchObject({data:[]}))
+    try assert(try other(apps+"/reviewSubmissions"), (actual) => expect(actual).toMatchObject({data:[{attributes:{state:"READY_FOR_REVIEW"}}]}))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("App Store Connect rejects failed, processing and mismatched builds before changing a version",() => effect {
+  const server = try tryPromise(() => startProvider("appstore"))
+  try ensuring(effect {
+    const call = client(server.origin)
+    for (const version of ["5","6"]) {
+      const next = {version,versionString:"2.0.0"}
+      const created = try call<Document>("/__control/builds","POST",next,201)
+      try call("/__control/builds","POST",next,409)
+      const attempt = versionRequest("2.0.0",created.data.id)
+      try call(versions,"POST",attempt,409)
+      const advance = "/__control/builds/"+created.data.id+"/advance"
+      try call(advance,"POST",{failed:version === "5"})
+      try call(advance,"POST",{},409)
+      if (version === "5") try call(versions,"POST",attempt,409)
+      else {
+        try call(versions,"POST",versionRequest("3.0.0",created.data.id),409)
+        try call(versions,"POST",attempt,201)
+      }
+    }
+    try assert(try call("/v1/builds?filter[preReleaseVersion.version]=2.0.0&filter[processingState]=VALID"), (actual) => expect(actual).toMatchObject({data:[{attributes:{version:"6"}}]}))
+    try assert(try call(apps+"/appStoreVersions?filter[versionString]=2.0.0"), (actual) => expect(actual).toMatchObject({data:[{attributes:{appStoreState:"PREPARE_FOR_SUBMISSION"}}]}))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("Android Publisher commits listings and a staged release only after validating the working edit",() => effect {
+  const server = try tryPromise(() => startProvider("play"))
+  try ensuring(effect {
+    const call = client(server.origin)
+    const other = client(server.origin,"other")
+    try call(edits.replace("orbit","unknown"),"POST",{},404)
+    const open = try call<Edit>(edits,"POST",{})
+    try Effect.try(() => expect(open.expiryTimeSeconds).toMatch(/^\d+$/))
+    const edit = edits+"/"+open.id
+    try assert(try call(edit), (actual) => expect(actual).toEqual(open))
+    const original = try call(edit+"/listings")
+    try Effect.try(() => expect(original).toMatchObject({kind:"androidpublisher#listingsListResponse",listings:[{language:"en-US",title:"Orbit"}]}))
+    const es = {language:"es-ES",title:"Órbita",shortDescription:"El cielo",fullDescription:"Un recorrido por los planetas."}
+    try assert(try call(edit+"/listings/es-ES","PUT",es), (actual) => expect(actual).toEqual(es))
+    try call(edit+"/listings/en-US","PATCH",{title:"Orbit Preview"})
+    try call(edit+"/listings/en-US","PATCH",{title:""},400)
+    try assert(try call(edit+"/listings/en-US"), (actual) => expect(actual).toMatchObject({title:"Orbit Preview",shortDescription:"Explore the sky"}))
+    const payload = "synthetic archive contents"
+    const url = "/upload"+edit+"/bundles?uploadType=media"
+    const bundle = try call(url,"POST",payload)
+    try Effect.try(() => expect(bundle).toEqual({versionCode:2,sha1:digest("sha1",payload),sha256:digest("sha256",payload)}))
+    try call(url,"POST",payload,409)
+    try assert(try call(edit+"/bundles"), (actual) => expect(actual).toMatchObject({kind:"androidpublisher#bundlesListResponse",bundles:[{versionCode:1},bundle]}))
+    const production = edit+"/tracks/production"
+    const before = try call(production)
+    const release = {name:"1.1.0",status:"inProgress",versionCodes:["2"],userFraction:0.15,releaseNotes:[{language:"en-US",text:"New sky map"}]}
+    for (const bad of [{versionCodes:["3"]},{versionCodes:[2]},{userFraction:1},{status:"completed"},{inAppUpdatePriority:7}])
+      try call(production,"PUT",{releases:[{...release,...bad}]},400)
+    try assert(try call(production), (actual) => expect(actual).toEqual(before))
+    const track = {track:"production",releases:[release]}
+    try assert(try call(production,"PUT",track), (actual) => expect(actual).toEqual(track))
+    try assert(try call(edit+":validate","POST"), (actual) => expect(actual).toEqual(open))
+    const published = try call<{state:{published:unknown}}>("/__control/state")
+    try Effect.try(() => {
+      expect(published.state.published).toMatchObject({bundles:[{versionCode:1}]})
+      expect(JSON.stringify(published)).not.toContain(payload)
+    })
+    const untouched = edits+"/"+(try other<Edit>(edits,"POST",{})).id
+    try assert(try other(untouched+"/listings"), (actual) => expect(actual).toEqual(original))
+    try assert(try call(edit+":commit","POST"), (actual) => expect(actual).toEqual(open))
+    try call(edit+":commit","POST",undefined,404)
+    try call(edit,"GET",undefined,404)
+    const next = edits+"/"+(try call<Edit>(edits,"POST",{})).id
+    try assert(try call(next+"/listings/es-ES"), (actual) => expect(actual).toEqual(es))
+    try assert(try call(next+"/tracks/production"), (actual) => expect(actual).toEqual(track))
+    try assert(try other(untouched+"/tracks/production"), (actual) => expect(actual).toEqual(before))
+    try call("/__control/reset","POST",{})
+    try call(next,"GET",undefined,404)
+    const clean = edits+"/"+(try call<Edit>(edits,"POST",{})).id
+    try assert(try call(clean+"/listings"), (actual) => expect(actual).toEqual(original))
+    try assert(try call(clean+"/tracks/production"), (actual) => expect(actual).toEqual(before))
+    try assert(try other(untouched+"/listings"), (actual) => expect(actual).toEqual(original))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("Android Publisher discards stale and deleted edits and refuses incomplete default listings",() => effect {
+  const server = try tryPromise(() => startProvider("play"))
+  try ensuring(effect {
+    const call = client(server.origin)
+    const first = edits+"/"+(try call<Edit>(edits,"POST",{})).id
+    try call(first+"/listings/en-US","PATCH",{title:"Discard me"})
+    const second = edits+"/"+(try call<Edit>(edits,"POST",{})).id
+    try call(first+":commit","POST",undefined,404)
+    try assert(try call(second+"/listings/en-US"), (actual) => expect(actual).toMatchObject({title:"Orbit"}))
+    try call(second+"/listings/en-US","DELETE",undefined,204)
+    for (const op of [":validate",":commit"]) try call(second+op,"POST",undefined,400)
+    try call(second,"DELETE",undefined,204)
+    try call(second,"GET",undefined,404)
+    const last = edits+"/"+(try call<Edit>(edits,"POST",{})).id
+    try assert(try call(last+"/details"), (actual) => expect(actual).toEqual({defaultLanguage:"en-US"}))
+    try assert(try call(last+"/listings/en-US"), (actual) => expect(actual).toMatchObject({title:"Orbit"}))
+    const tracks = try call<{tracks:{track:string}[]}>(last+"/tracks")
+    try Effect.try(() => expect(tracks.tracks.map(track=>track.track)).toEqual(["internal","alpha","beta","production"]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live.each([["appstore","/v1/apps"],["play",edits]])("%s is loopback only and declines credentials",([id, path]) => effect {
+  const server = try tryPromise(() => startProvider(id))
+  try ensuring(effect {
+    const method = id === "play" ? "POST" : "GET"
+    const foreign = try http(server.origin+path,{method,headers:{origin:"https://outside.invalid"}})
+    try Effect.try(() => expect(foreign.status).toBe(403))
+    try discard(foreign)
+    const refused = try http(server.origin+path,{method,headers:{authorization:"invalid"}})
+    try Effect.try(() => expect(refused.status).toBe(400))
+    try discard(refused)
+    try assert(try client(server.origin)("/__control/requests"), (actual) => expect(JSON.stringify(actual)).not.toContain("invalid"))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})

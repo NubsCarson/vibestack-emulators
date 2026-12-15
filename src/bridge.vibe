@@ -1,0 +1,351 @@
+import { sites, type Item } from "./catalog.vibe"
+import { city } from "./classifieds.vibe"
+import type { Session } from "../gen/index.ts"
+import { authorHandle, balance, dnsRecords, marked, pick, refuse, tiers, latest, mailAddress as address, mailFilter, mailLabels, records, results, type Fields, type Refusal, type Workspaces } from "./workspace.vibe"
+import { base64url as encode, fromBase64url, repoText, uuid } from "./platform.host.ts"
+import { raise } from "./workspace.host.ts"
+
+type Route = { id:string, base:string, methods:string[], example:string, scope:string, source:string }
+function routeList(): Route[] {
+  try { return JSON.parse(repoText("research/website-routes.json")) as Route[] } catch (error) { return raise(error) }
+}
+export const apiRoutes = routeList()
+
+type Body = Record<string, unknown>
+type Reply = { status: number, body: unknown, restliId?: string }
+const ok = (body: unknown, status = 200): Reply => ({ status,body })
+const dns = (result: unknown) => ok({ success:true,result,errors:[],messages:[] })
+effect function required(v: unknown) {
+  if (typeof v !== "string" || !v.trim() || v.length > 1500 || v.includes("\0"))
+    throw refuse("Expected text of up to 1500 characters.")
+  return v.trim()
+}
+effect function object(v: unknown) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw refuse("Expected an object.")
+  const body: Body = v as Body
+  return body
+}
+effect function whole(value: string, fallback: number, maximum: number) {
+  if (!value) return fallback
+  if (!/^[1-9]\d*$/.test(value) || Number(value) > maximum) throw refuse("Number outside the supported range.")
+  return Number(value)
+}
+
+effect function coordinate(value: string, limit: number) {
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) || Math.abs(Number(value)) > limit)
+    throw refuse("Use a valid latitude and longitude.")
+  return Number(value)
+}
+
+const fieldNames = (fields: string, defaults: string) => (fields || defaults).split(",").map(key => key.trim())
+const project = (names: string[], row: Record<string, string | number>) => Object.fromEntries(names.map(key => [key,row[key]]))
+effect function projection(fields: string, row: Record<string, string | number>, defaults = "id") {
+  const names = fieldNames(fields,defaults)
+  if (names.some(key => !Object.hasOwn(row,key))) throw refuse("Unsupported response field.")
+  return project(names,row)
+}
+
+const places = new Map([["94103","sfbay"],["78701","austin"],["97205","portland"],["98101","seattle"]])
+const member = "urn:li:person:riley"
+const brand = "00000000-0000-4000-8000-000000000001"
+const shareId = (n:number) => "urn:li:share:" + (1000000 + n)
+const sampleId = (n:number) => "00000000-0000-4000-8000-" + String(n + 2).padStart(12,"0")
+
+effect function dateTime(field: unknown) {
+  const value = try required((try object(field)).dateTime)
+  const stamp = new Date(value)
+  if (!/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d(?::00)?Z$/.test(value) ||
+      !Number.isFinite(+stamp) || stamp.toISOString().slice(0,16) !== value.slice(0,16)) throw refuse("Use a UTC date and time on the minute.")
+  return stamp
+}
+const size = (text: string) => new TextEncoder().encode(text).length
+function mail(s: Session, row: Item) {
+  return {
+    id:row.id, threadId:row.id, labelIds:mailLabels(s,row.id), snippet:row.body,
+    payload:{ mimeType:"text/plain", headers:[{name:"From",value:address(row.author)},{name:"Subject",value:row.title}],
+      body:{ size:size(row.body),data:encode(row.body) } }
+  }
+}
+effect function mailbox(s: Session, rows: Item[]) {
+  const sent = []
+  for (const [i,e] of s.history.entries()) {
+    if (e.kind !== "writeMessage" && e.kind !== "reply") continue
+    const reply = e.kind === "reply" ? try pick(rows,e.target) : undefined
+    const id = "sent-" + i
+    sent.push({
+      id, threadId:reply?.id ?? id, labelIds:["SENT"], snippet:e.text,
+      payload:{ mimeType:"text/plain", headers:[
+        {name:"From",value:"riley@example.test"}, {name:"To",value:address(reply?.author ?? e.target)},
+        {name:"Subject",value:reply ? "Re: " + reply.title : e.detail}
+      ], body:{ size:size(e.text),data:try sync(() => encode(e.text)) } }
+    })
+  }
+  return [...sent.reverse(), ...rows.map(r => mail(s,r))]
+}
+effect function messageFields(raw: unknown, rows: Item[]) {
+  if (typeof raw !== "string" || !/^[a-zA-Z0-9_-]+={0,2}$/.test(raw)) throw refuse("Use a base64url text message.")
+  const text = (try sync(() => fromBase64url(raw))).replaceAll("\r\n","\n")
+  const split = text.indexOf("\n\n")
+  if (split < 0) throw refuse("Separate the headers and body with a blank line.")
+  const headers = new Map<string,string>()
+  for (const line of text.slice(0,split).split("\n")) {
+    const match = /^(to|subject|mime-version|content-type):\s*(.*)$/i.exec(line)
+    const key = match?.[1].toLowerCase()
+    if (!key || headers.has(key) || !match || (key === "content-type" && !/^text\/plain\b/i.test(match[2])))
+      throw refuse("Use one recipient and plain text.")
+    headers.set(key,match[2].trim())
+  }
+  const target = rows.find(row => address(row.author) === headers.get("to")?.toLowerCase())
+  if (!target) throw refuse("Use an address from the mailbox.")
+  const fields: Fields = { action:"writeMessage",item:target.author,detail:try required(headers.get("subject")),text:try required(text.slice(split + 2)) }
+  return fields
+}
+
+function event(s: Session, row: Item) {
+  const [when,...location] = row.body.split(" · ")
+  const start = new Date(when.replace(" ","T") + ":00Z")
+  const answer = latest(s,row.id,"respond")?.text
+  const responseStatus = answer === "Yes" ? "accepted" : answer === "Maybe" ? "tentative" : answer === "No" ? "declined" : "needsAction"
+  return {
+    kind:"calendar#event", id:row.id, status:"confirmed",summary:row.title,location:location.join(" · "),
+    start:{ dateTime:start.toISOString() },end:{ dateTime:new Date(+start + 3600000).toISOString() },
+    attendees:[{ email:"riley@example.test",self:true,responseStatus }]
+  }
+}
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Participate on a site"
+export const providerRoute = (url: URL, method: string, run: string, work: Workspaces, body: Body): Reply => runSync(providerReply(url, method, run, work, body))
+export effect function providerReply(url: URL, method: string, run: string, work: Workspaces, body: Body): Reply!Refusal {
+  const route = apiRoutes.find(r => url.pathname === r.base || url.pathname.startsWith(r.base + "/"))
+  const site = sites.find(item => item.id === route?.id)
+  if (!route || !site) throw refuse("Unknown route.",404)
+  const key = site.id + ":" + run
+  const s = work.read(key).state
+  if (s.phase !== "Active") throw refuse("Sign in first.",403)
+  const submit = (fields: Fields) => work.attempt(key,site,fields)
+  const tail = url.pathname.slice(route.base.length)
+  const query = (name: string) => url.searchParams.get(name)?.trim() ?? ""
+  const search = (name = "q") => results(site,{ ...s,query:query(name) })
+  const rows = records(site,s)
+  if (site.id === "gmail") {
+    if (method === "GET" && !tail) {
+      const ids = url.searchParams.getAll("labelIds")
+      const matches = mailFilter(query("q"))
+      const list = (try mailbox(s,rows)).filter(m => ids.every(id => m.labelIds.includes(id))).filter(m => {
+        const headers = new Map(m.payload.headers.map(h => [h.name,h.value]))
+        return matches({from:headers.get("From")!,to:headers.get("To"),subject:headers.get("Subject")!,text:m.snippet,labels:m.labelIds})
+      })
+      const messages = list.map(({ id,threadId }) => ({id,threadId}))
+      return ok({ messages,resultSizeEstimate:messages.length })
+    }
+    if (method === "GET" && /^\/[a-z0-9-]+$/.test(tail)) {
+      const message = (try mailbox(s,rows)).find(row => row.id === tail.slice(1))
+      if (!message) throw refuse("Unknown message.",404)
+      return ok(message)
+    }
+    if (method === "POST" && tail === "/send") {
+      const fields = try messageFields(body.raw,rows)
+      if (body.threadId !== undefined) {
+        const original = try pick(rows,try required(body.threadId))
+        if (original.author !== fields.item || s.view !== "thread" || s.selected !== original.id)
+          throw refuse("Open the thread before replying.",409)
+        try submit({action:"reply",text:fields.text})
+      } else try submit(fields)
+      const id = "sent-" + s.history.length
+      return ok({ id,threadId:body.threadId ?? id,labelIds:["SENT"] })
+    }
+  }
+  if (site.id === "gcal") {
+    if (method === "GET" && !tail) return ok({ kind:"calendar#events",timeZone:"UTC",items:search().map(r => event(s,r)) })
+    if (/^\/[a-z0-9-]+$/.test(tail)) {
+      const row = try pick(rows,tail.slice(1))
+      if (method === "GET") return ok(event(s,row))
+      if (method === "DELETE") {
+        try submit({action:"deleteEvent",item:row.id})
+        return ok(undefined,204)
+      }
+    }
+    if (method === "POST" && !tail) {
+      const start = try dateTime(body.start)
+      const end = try dateTime(body.end)
+      if (+end - +start !== 3600000) throw refuse("Events must last one hour.")
+      const stamp = start.toISOString()
+      try submit({ action:"createEvent",text:try required(body.summary),detail:try required(body.location),
+        date:stamp.slice(0,10),time:stamp.slice(11,16) })
+      const next = work.read(key).state
+      return ok(event(next,try pick(records(site,next),"local-" + s.history.length)))
+    }
+  }
+  if (site.id === "cloudflare") {
+    if (method === "GET" && !tail) return dns(rows.filter(r => !query("name") || r.title === query("name"))
+      .map(r => ({ id:r.id,name:r.title,status:"active" })))
+    const match = /^\/([a-z0-9-]+)\/dns_records(?:\/([a-z0-9-]+))?$/.exec(tail)
+    if (match) {
+      const zone = try pick(rows,match[1])
+      const record = (id: string, name: string, content: string) => ({ id,type:"A",name:name + "." + zone.title,content,ttl:1,proxied:false })
+      const current = dnsRecords(s,zone.id)
+      if (method === "GET" && !match[2]) return dns([record("seed","www",zone.body.split(" · ").at(-1)!),
+        ...current.map(r => record(r.id,r.name,r.address))].filter(r => !query("name") || r.name === query("name")))
+      if (method === "POST" && !match[2]) {
+        if (body.type !== "A" || (body.ttl !== undefined && body.ttl !== 1) || (body.proxied !== undefined && body.proxied !== false))
+          throw refuse("Use an unproxied A record with automatic TTL.")
+        const host = (try required(body.name)).toLowerCase()
+        const name = host.endsWith("." + zone.title) ? host.slice(0,-1-zone.title.length) : host
+        const content = try required(body.content)
+        try submit({action:"addRecord",item:zone.id,text:name,detail:content})
+        return dns(record("dns-" + s.history.length,name,content))
+      }
+      if (method === "DELETE" && match[2]) {
+        if (!current.some(r => r.id === match[2])) throw refuse("Unknown editable record.",404)
+        try submit({action:"deleteRecord",item:match[2],zone:zone.id})
+        return dns({id:match[2]})
+      }
+    }
+  }
+  if (site.id === "x") {
+    if (method === "GET" && tail === "/search/recent") {
+      const data = search("query").map(r => ({id:r.id,text:r.body}))
+      return ok({data,meta:{result_count:data.length}})
+    }
+    if (method === "POST" && !tail) {
+      const text = try required(body.text)
+      if (text.length > 280) throw refuse("Use up to 280 characters.")
+      try submit({action:"post",text})
+      return ok({data:{id:"local-" + s.history.length,text}},201)
+    }
+  }
+  if (site.id === "linkedin") {
+    if (method === "POST" && !tail) {
+      if (body.author !== member || body.visibility !== "PUBLIC" || body.lifecycleState !== "PUBLISHED" ||
+          Object.keys(body).some(key => !["author","commentary","visibility","lifecycleState","distribution","isReshareDisabledByAuthor"].includes(key)))
+        throw refuse("Use a text post from the demo member.")
+      if (body.isReshareDisabledByAuthor !== undefined && body.isReshareDisabledByAuthor !== false)
+        throw refuse("Keep the default reshare setting.")
+      if (body.distribution !== undefined) {
+        const distribution = try object(body.distribution)
+        if (distribution.feedDistribution !== "MAIN_FEED" || Object.entries(distribution).some(([key,value]) =>
+          key !== "feedDistribution" && (!["targetEntities","thirdPartyDistributionChannels"].includes(key) || !Array.isArray(value) || value.length)))
+          throw refuse("Only the local feed is available.")
+      }
+      const text = try required(body.commentary)
+      try submit({action:"post",text})
+      return {status:201,body:undefined,restliId:shareId(s.history.length)}
+    }
+    if (method === "GET") {
+      const author = query("author")
+      const posts = s.history.flatMap((entry,i) => entry.kind === "post" ? [{
+        id:shareId(i),author:member,commentary:entry.text,visibility:"PUBLIC",lifecycleState:"PUBLISHED"
+      }] : []).reverse()
+      if (tail) {
+        const post = posts.find(p => tail === "/" + encodeURIComponent(p.id) || tail === "/" + p.id)
+        if (!post) throw refuse("Unknown member post.",404)
+        return ok(post)
+      }
+      if (author !== member || query("q") && query("q") !== "author") throw refuse("Choose the demo member.")
+      const count = try whole(query("count"),10,100)
+      const start = query("start") === "0" ? 0 : try whole(query("start"),0,10000)
+      return ok({elements:posts.slice(start,start+count),paging:{start,count,total:posts.length,links:[]}})
+    }
+  }
+  if (method === "GET" && site.id === "craigslist") {
+    const zip = /^\/(\d{5})\/area$/.exec(tail)?.[1]
+    if (!zip) throw refuse("Use a five-digit ZIP code.")
+    const area = city(places.get(zip) ?? "")
+    if (!area) throw refuse("No demo area for this ZIP code.",404)
+    return ok({accountMessages:[],apiVersion:1,data:{abbreviation:area.id,description:area.name},errors:[]})
+  }
+  if (method === "GET" && site.id === "tiktok" && (!tail || tail === "/")) {
+    const creators = new Set(rows.map(row => row.author))
+    const user = try projection(query("fields"),{open_id:"demo-riley",display_name:"Riley Park",username:"riley_park",
+      following_count:[...creators].filter(author => marked(s,author,"follow")).length,
+      video_count:rows.filter(row => row.author === "You").length},"open_id")
+    return ok({data:{user},error:{code:"ok",message:"",log_id:"local"}})
+  }
+  if (method === "GET" && site.id === "chase") {
+    if (tail !== "/demo-checking/balances") throw refuse("Unknown demo account.",404)
+    return ok({id:"demo-checking",items:[{effectiveDate:"2026-12-14",currency:"USD",
+      balances:[{type:"INTERIM_AVAILABLE",amount:(balance(s)/100).toFixed(2)}]}]})
+  }
+  if (method === "GET" && site.id === "taskrabbit") {
+    if (tail !== "/" + brand + "/services") throw refuse("Unknown demo brand.",404)
+    const priced = query("include_pricing")
+    if (priced && priced !== "true" && priced !== "false") throw refuse("Choose true or false for include_pricing.")
+    const services = site.items.map((row,index) => {
+      const uuid = sampleId(index)
+      const service_pricing = {uuid:sampleId(index + site.items.length),service_uuid:uuid,pricing_strategy_name:"fixed",
+        service_pricing_value:{fixed_price_cents:row.cents,currency:"USD"}}
+      return {uuid,brand_uuid:brand,external_identifier:row.id,name:row.title,description:row.body,required_tasker_count:1,
+        estimated_labor_duration:60,...(priced === "true" ? {service_pricing} : {})}
+    })
+    return ok({status:200,request_id:try sync(() => uuid()),data:services.filter(service => !query("external_identifier") || service.external_identifier === query("external_identifier"))})
+  }
+  if (method === "GET" && !tail) {
+    if (site.id === "instagram" || site.id === "facebook") {
+      const limit = try whole(query("limit"),25,100)
+      const fields = query("fields")
+      const record = (id:string,body:string): Record<string,string> => site.id === "instagram"
+        ? {id,caption:body,media_type:"IMAGE",username:authorHandle("You")}
+        : {id,message:body}
+      try projection(fields,record("",""))
+      const data = rows.filter(row => row.author === "You").slice(0,limit)
+        .map(row => ({id:row.id,...project(fieldNames(fields,"id"),record(row.id,row.body))}))
+      return ok({data})
+    }
+    if (site.id === "instacart") {
+      const region = query("country_code")
+      const postal = query("postal_code").toUpperCase()
+      if (!(region === "US" && /^\d{5}$/.test(postal) || region === "CA" && /^[A-Z]\d[A-Z] ?\d[A-Z]\d$/.test(postal)))
+        throw refuse("Use a US or Canadian postal code with its country.")
+      return ok({retailers:places.has(postal) || postal === "10001" ? [{retailer_key:"harbor-market",name:site.heading}] : []})
+    }
+    if (site.id === "uber") {
+      const lat = try coordinate(query("latitude"),90)
+      const lon = try coordinate(query("longitude"),180)
+      const nearby = lat >= 40.45 && lat <= 40.95 && lon >= -74.3 && lon <= -73.65
+      return ok({products:nearby ? tiers.map((name,i) => ({
+        product_id:sampleId(i),display_name:name,short_description:name,capacity:name === "UberXL" ? 6 : 4
+      })) : []})
+    }
+    if (site.id === "google") {
+      const terms = try required(query("q"))
+      const start = try whole(query("start"),1,100)
+      const count = try whole(query("num"),10,10)
+      if (start + count > 101) throw refuse("Choose a page within the first 100 matches.")
+      const hits = search()
+      const totalResults = String(hits.length)
+      const items = hits.slice(start-1,start-1+count).map(row => ({
+        kind:"customsearch#result",title:row.title,snippet:row.body,displayLink:row.author,
+        link:url.origin + site.path + "search/?" + new URLSearchParams({q:row.author,run})
+      }))
+      return ok({kind:"customsearch#search",queries:{request:[{searchTerms:terms,startIndex:start,count,totalResults}]},
+        searchInformation:{totalResults},items})
+    }
+    if (site.id === "youtube") {
+      const items = search().map(r => ({kind:"youtube#searchResult",id:{kind:"youtube#video",videoId:r.id},
+        snippet:{title:r.title,channelTitle:r.author,description:r.body}}))
+      return ok({kind:"youtube#searchListResponse",items,pageInfo:{totalResults:items.length,resultsPerPage:items.length}})
+    }
+    if (site.id === "spotify" && query("type") === "track") {
+      const items = search().map(r => ({type:"track",id:r.id,name:r.title,artists:[{name:r.author}],album:{name:r.body.split(" · ")[0]}}))
+      return ok({tracks:{total:items.length,items}})
+    }
+    if (site.id === "wikipedia" && query("action") === "query" && query("list") === "search") {
+      for (const name of ["srsearch","sroffset","srlimit","continue"])
+        if (url.searchParams.getAll(name).length > 1) throw refuse("Ambiguous search parameter.")
+      const offset = query("sroffset")
+      const size = query("srlimit")
+      if (url.searchParams.has("sroffset") && !offset || url.searchParams.has("srlimit") && !size ||
+        query("continue") && query("continue") !== "-||") throw refuse("Invalid search page.")
+      const start = offset === "0" ? 0 : try whole(offset,0,Number.MAX_SAFE_INTEGER)
+      const limit = size === "max" ? 500 : try whole(size,10,500)
+      const hits = search("srsearch")
+      const page = hits.slice(start,start+limit).map(r => ({ns:0,pageid:site.items.findIndex(i => i.id === r.id) + 1,title:r.title,snippet:r.body}))
+      const next = start + page.length
+      return ok({batchcomplete:"",...(next < hits.length ? {continue:{sroffset:next,continue:"-||"}} : {}),
+        query:{searchinfo:{totalhits:hits.length},search:page}})
+    }
+  }
+  throw refuse("Unsupported operation.",405)
+}

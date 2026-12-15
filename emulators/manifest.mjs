@@ -1,19 +1,20 @@
 import { computeContractHash } from "vibestack/emulate"
-import { readFileSync, writeFileSync, readdirSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync, readdirSync } from "node:fs"
 import { resolve, relative, sep } from "node:path"
-import { dataServices } from "./data/index.ts"
-import { klingKeys, markerNotes } from "./data/markers.ts"
+import { closure as importClosure } from "../qa/compile.mjs"
+import { dataServices } from "./data/index.vibe"
+import { klingKeys, markerNotes } from "./data/markers.vibe"
 import { platformServices } from "./platform/serve.mjs"
-import { socialExamples } from "./gtm/api/social-fixtures.ts"
-import { telnyxPublicKey } from "./services/telnyx.ts"
-import { blooioSigningSecret } from "./services/blooio.ts"
-import { verifyTestCode } from "./services/twilio.ts"
-import { resendSigningSecret } from "./services/resend.ts"
-import { sendgridPublicKey } from "./services/sendgrid.ts"
-import { graphClients, graphTenantId } from "./services/microsoft-graph.ts"
-import { autoconfigServers } from "./services/mail-autoconfig.ts"
-import { DISCORD_VERIFY_KEY } from "./services/discord.ts"
-import { CLOUDFLARE_ACCOUNT_ID } from "./services/cloudflare.ts"
+import { socialExamples } from "./gtm/api/social-fixtures.vibe"
+import { telnyxPublicKey } from "./services/telnyx.vibe"
+import { blooioSigningSecret } from "./services/blooio.vibe"
+import { verifyTestCode } from "./services/twilio.vibe"
+import { resendSigningSecret } from "./services/resend.vibe"
+import { sendgridPublicKey } from "./services/sendgrid.vibe"
+import { graphClients, graphTenantId } from "./services/microsoft-graph.vibe"
+import { autoconfigServers } from "./services/mail-autoconfig.vibe"
+import { DISCORD_VERIFY_KEY } from "./services/discord.vibe"
+import { CLOUDFLARE_ACCOUNT_ID } from "./services/cloudflare.vibe"
 
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
@@ -82,6 +83,7 @@ const commerce = [
   ["reddit-ads","REDDIT_ADS_BASE_URL",4417,"reddit-ads","Reddit Ads API v3 (REDDIT_ADS_API_URL): GET/POST /api/v3/ad_accounts/a2_fictional01/campaigns, GET/PATCH /api/v3/campaigns/{id} and the Conversions API POST /api/v3/pixels/a2_fictionalpx1/conversion_events with metadata.conversion_id deduplication."],
   ["x-ads","X_ADS_BASE_URL",4418,"x-ads","X Ads API v12 (X_ADS_API_URL) with OAuth 1.0a HMAC-SHA1 signatures: GET /12/accounts, /12/accounts/18ce55fict, funding_instruments, GET/POST /campaigns and /line_items, GET/PUT/DELETE /campaigns|line_items/{id}, and POST /12/measurement/conversions/simpx1 with conversion_id deduplication."]
 ]
+const source = path => existsSync(resolve(root,path)) || !path.endsWith(".ts") ? path : path.slice(0,-3) + ".vibe"
 const files = name => readdirSync(resolve(root,"emulators",name),{recursive:true,withFileTypes:true})
   .filter(entry => entry.isFile())
   .map(entry => relative(root, resolve(entry.parentPath,entry.name)).split(sep).join("/")).sort()
@@ -105,7 +107,7 @@ const entries = [{
     ...files("productivity"),
     ...["portal.mjs","portal.html","portal.css","NOTICE","LICENSE","assets/Wikipedia-logo-v2.png","assets/Wikipedia-logo-v2-2x.png","assets/sprite-e49fbf32.svg","assets/wikipedia-wordmark-en-25.svg","assets/wikipedia-tagline-en-25.svg","assets/enwiki-25.svg","assets/Solar_System_True_Color_EN.png","assets/Solar_System_True_Color_EN-960.png",
       "assets/Plane_of_Ecliptic.jpg","assets/Inner_solar_system_objects_top_view_for_wiki.png","assets/Interstellar_medium_annotated.jpg"].map(f => "emulators/wikipedia/" + f),
-    "src/music.ts","src/music.css","src/music.js","src/billdesk.ts","src/billdesk.css","src/solar.ts","src/cloudflare.ts","src/cloudflare.css","src/cloudflare.js",...files("cloudflare"),"src/reference.ts","src/reference.css","src/reference.js","src/media.ts",...["solar.webm","sky.webm","eclipse.webm","meteor.webm","aurora.webm","lunar.webm","moon.ogg","summer.ogg","blue.ogg"].map(f => "src/media/" + f),"src/registry.ts","src/guide.ts","research/observations.json","research/public-surfaces.json","research/profiles.json","research/control-paths.json","research/touch.json","research/classified-directory.json","research/classified-mobile.json","src/page.ts","src/tasks.ts","src/prompt.ts","src/buttons.html","src/controls.js","src/conversations.ts","src/conversations.css","src/social.ts","src/jobs.ts","src/social.css","src/social.js","src/suggestions.js","src/styles.css","src/search.css","src/search.ts","src/classifieds.ts","src/tools.js",...files("controls"),"src/video.ts","src/video.css","src/video.js","src/market.ts","src/stores.ts","src/market.css","src/ride.js",...files("market"),"src/calendar.ts","src/calendar.css","src/calendar.js","src/productivity.ts","src/productivity.css","src/productivity.js","src/workspace.ts","emulators/projects.json","emulators/upstream.json","emulators/sources.json"]
+    "src/music.ts","src/music.css","src/client/music.js","src/billdesk.ts","src/billdesk.css","src/solar.ts","src/cloudflare.ts","src/cloudflare.css","src/client/cloudflare.js",...files("cloudflare"),"src/reference.ts","src/reference.css","src/client/reference.js","src/media.ts",...["solar.webm","sky.webm","eclipse.webm","meteor.webm","aurora.webm","lunar.webm","moon.ogg","summer.ogg","blue.ogg"].map(f => "src/media/" + f),"src/registry.ts","src/guide.ts","research/observations.json","research/public-surfaces.json","research/profiles.json","research/control-paths.json","research/touch.json","research/classified-directory.json","research/classified-mobile.json","src/page.ts","src/tasks.ts","src/prompt.ts","src/buttons.html","src/client/controls.js","src/conversations.ts","src/conversations.css","src/social.ts","src/jobs.ts","src/social.css","src/client/social.js","src/client/suggestions.js","src/styles.css","src/search.css","src/search.ts","src/classifieds.ts","src/client/tools.js",...files("controls"),"src/video.ts","src/video.css","src/client/video.js","src/market.ts","src/stores.ts","src/market.css","src/client/ride.js",...files("market"),"src/calendar.ts","src/calendar.css","src/client/calendar.js","src/productivity.ts","src/productivity.css","src/client/productivity.js","src/workspace.ts","emulators/projects.json","emulators/upstream.json","emulators/sources.json"]
 }, ...catalog.map(([service,kind,baseUrlEnv,modules,extra = []],index) => ({
   service, kind, baseUrlEnv, startCommand:"node emulators/providers.ts " + service, port:4320 + index, healthPath:"/__control/state",
   files:[...providerFiles,fixtureServer,...(service === "google-places" ? ["emulators/data/google-maps.ts","emulators/data/markers.ts"] : []),
@@ -230,7 +232,11 @@ const entries = [{
     ...markerNotes(service).map(marker => "Test credential " + marker + "."),
     ...(service === "social" ? ["Test credential authorization: " + Object.keys(socialExamples).map(name => "Bearer rehearsal-" + name).join(" or ") +
       " (one per network, for example Bearer rehearsal-x for every X API v2 route)."] : [])].join(" ")
-}))].map(entry => ({...entry, provider:"vibestack-custom", status:"unverified", contractHash:computeContractHash(root,entry.files)}))
+}))].map(entry => {
+  const files = importClosure(root,entry.files.map(source))
+  return {...entry, startCommand:entry.startCommand.replace(/^node (\S+)/,(_,script) => "node --import vibelang/register " + source(script)),
+    files, provider:"vibestack-custom", status:"unverified", contractHash:computeContractHash(root,files)}
+})
 const file = new URL("./manifest.json", import.meta.url)
 const output = JSON.stringify({version:1,entries}, null, 2) + "\n"
 if (process.argv.includes("--check")) {

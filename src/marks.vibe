@@ -1,5 +1,5 @@
 import { base64, emulatorFile, parseAsset, refuseAsset, sha256 } from "./marks.host.ts"
-import { icon } from "./ui.ts"
+import { icon } from "./ui.vibe"
 
 const types = {png:"image/png",svg:"image/svg+xml",webp:"image/webp",ico:"image/x-icon",jpg:"image/jpeg"}
 type Mark = {id:string,format:keyof typeof types,sha256:string}

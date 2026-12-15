@@ -1,0 +1,355 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, command, http, listen, raw, readJson } from "./journeys.vibe"
+import { hmac, publicKey, toBytes, toText, verified, type Hit } from "./journeys.host.ts"
+import { note } from "./messaging-voice.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+effect function receiver(replies:Record<string,string> = {}) {
+  const hooks = try listen(hit => {
+    const reply = replies[hit.path.split("?")[0] ?? ""]
+    return {status:200,headers:{"content-type":reply ? "text/xml" : "text/plain"},body:reply ?? ""}
+  })
+  const until = effect (match:(hit:Hit) => boolean, count = 1) => {
+    try hooks.until(() => hooks.hits.filter(match).length >= count)
+    return hooks.hits.filter(match)
+  }
+  return {...hooks,until}
+}
+
+const provider = (id:Parameters<typeof startProvider>[0]) => acquireRelease(tryPromise(() => startProvider(id)), (started) => promise(() => started.stop()))
+
+const twilioSid = note("twilio",/basic auth: (AC[0-9a-f]{32}):/)
+const twilioToken = note("twilio",/basic auth: AC[0-9a-f]{32}:([\w-]+)/)
+const twilioBasic = "Basic " + toText(twilioSid + ":" + twilioToken,"base64")
+const twilioSignature = (url:string, params:URLSearchParams) => hmac("sha1",twilioToken,
+  url + [...params].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([k,v]) => k + v).join(""),"base64")
+
+it.live("Twilio messages, calls, numbers, Lookup and Verify behave like the public API with signed loopback callbacks", () => effect {
+  const twilio = try provider("twilio")
+  const hooks = try receiver({
+    "/sms":"<Response><Message>Thanks &amp; see you soon</Message></Response>",
+    "/voice":`<Response><Gather action="/gathered" numDigits="1"><Say>Press 1</Say></Gather></Response>`,
+    "/gathered":"<Response><Say>Goodbye</Say></Response>"
+  })
+  const account = `/2010-04-01/Accounts/${twilioSid}`
+  const call = effect (method:string, path:string, form?:Record<string,string | string[]>, ns = "desk", auth = twilioBasic) => {
+    const body = form ? new URLSearchParams(Object.entries(form).flatMap(([k,v]) => (Array.isArray(v) ? v : [v]).map(x => [k,x]))) : undefined
+    const response = try http(twilio.origin + path,{method,redirect:"error",body,
+      headers:{authorization:auth,"x-vibestack-namespace":ns,...(body ? {"content-type":"application/x-www-form-urlencoded"} : {})}})
+    return {status:response.status,body:response.status === 204 ? {} : (try readJson(response))}
+  }
+  const control = effect (path:string, payload:object, ns = "desk") => try readJson(try http(twilio.origin + path,{method:"POST",redirect:"error",
+    headers:{"content-type":"application/json","x-vibestack-namespace":ns},body:JSON.stringify(payload)}))
+  const refused = (result:{status:number,body:{code?:number}}, status:number, code:number) => Effect.try(() => {
+    expect(result.status,JSON.stringify(result.body)).toBe(status)
+    expect(result.body).toMatchObject({code,status,more_info:`https://www.twilio.com/docs/errors/${code}`,message:expect.any(String)})
+  })
+
+  try refused(try call("GET",account + "/Messages.json",undefined,"desk",""),401,20003)
+  try refused(try call("GET",account + "/Messages.json",undefined,"desk","Basic " + toText(twilioSid + ":wrong","base64")),401,20003)
+  try assert((try raw(twilio.origin + account + "/Messages.json",{headers:{host:"attacker.example:80"}})).status, (actual) => expect(actual).toBe(403))
+  for (const site of [["origin","http://attacker.example"],["sec-fetch-site","cross-site"]] as const) {
+    const crossSite = {[site[0]]:site[1],"content-type":"text/plain","x-vibestack-namespace":"desk"}
+    try assert(try http(twilio.origin + account + "/Calls.json",{method:"POST",headers:{...crossSite,authorization:twilioBasic},
+      body:"To=%2B15555550123&From=%2B12065550101&Url=" + encodeURIComponent(hooks.url("/voice"))}), (actual) => expect(actual.status).toBe(403))
+    try assert(try http(twilio.origin + "/__control/inbound",{method:"POST",headers:crossSite,body:"{}"}), (actual) => expect(actual.status).toBe(403))
+  }
+  try assert(try call("GET",account + "/Calls.json"), (actual) => expect(actual.body.calls).toEqual([]))
+  try refused(try call("GET","/2010-04-01/Accounts/AC00000000000000000000000000000000/Messages.json"),404,20404)
+
+  const send = {From:"+12065550100",To:"+15555550123",Body:"Your table is ready",StatusCallback:hooks.url("/status?run=1")}
+  try refused(try call("POST",account + "/Messages.json",{...send,To:""}),400,21604)
+  try refused(try call("POST",account + "/Messages.json",{...send,From:"+15555550999"}),400,21606)
+  try refused(try call("POST",account + "/Messages.json",{...send,To:"5550123"}),400,21211)
+  try refused(try call("POST",account + "/Messages.json",{...send,Body:""}),400,21602)
+  try refused(try call("POST",account + "/Messages.json",{...send,Body:"x".repeat(1601)}),400,21617)
+  try refused(try call("POST",account + "/Messages.json",{...send,StatusCallback:"https://hooks.example.com/status"}),400,21609)
+  const created = try call("POST",account + "/Messages.json",send)
+  try Effect.try(() => expect(created).toMatchObject({status:201,body:{status:"queued",direction:"outbound-api",to:send.To,from:send.From,body:send.Body,
+    num_segments:"1",account_sid:twilioSid,api_version:"2010-04-01",date_sent:null,error_code:null,sid:expect.stringMatching(/^SM[0-9a-f]{32}$/)}}))
+  const sid = created.body.sid as string
+  try Effect.try(() => expect(created.body.date_created).toMatch(/^\w{3}, \d{2} \w{3} \d{4} \d{2}:\d{2}:\d{2} \+0000$/))
+  try assert(try call("GET",`${account}/Messages/${sid}.json`), (actual) => expect(actual.body).toMatchObject({status:"sent",date_sent:expect.any(String)}))
+  const [sentHook] = try hooks.until(hit => hit.path.startsWith("/status"))
+  const sentParams = new URLSearchParams(sentHook?.body)
+  try Effect.try(() => {
+    expect(Object.fromEntries(sentParams)).toMatchObject({MessageSid:sid,MessageStatus:"sent",AccountSid:twilioSid,To:send.To,From:send.From})
+    expect(sentHook?.headers["x-twilio-signature"]).toBe(twilioSignature(hooks.url("/status?run=1"),sentParams))
+    expect(sentHook?.headers["i-twilio-idempotency-token"]).toEqual(expect.any(String))
+  })
+  try assert(try call("GET",`${account}/Messages/${sid}.json`), (actual) => expect(actual.body.status).toBe("delivered"))
+  const statuses = try hooks.until(hit => hit.path.startsWith("/status"),2)
+  try Effect.try(() => expect(statuses.map(hit => new URLSearchParams(hit.body).get("MessageStatus"))).toEqual(["sent","delivered"]))
+  try assert(try call("GET",`${account}/Messages/${sid}.json`), (actual) => expect(actual.body.status).toBe("delivered"))
+  try refused(try call("GET",`${account}/Messages/SM00000000000000000000000000000000.json`),404,20404)
+
+  const second = try call("POST",account + "/Messages.json",{...send,Body:"Second"})
+  try refused(try call("DELETE",`${account}/Messages/${second.body.sid}.json`),400,20009)
+  const forced = try control("/__control/advance",{Sid:second.body.sid,Status:"undelivered"})
+  try Effect.try(() => expect(forced).toMatchObject({ok:true,message:{status:"undelivered",error_code:30003},deliveries:[{event:"message.sent",status:200},{event:"message.undelivered",status:200}]}))
+  try assert(try control("/__control/advance",{Sid:second.body.sid,Status:"delivered"}), (actual) => expect(actual).toMatchObject({ok:false}))
+  const first = try call("GET",account + "/Messages.json?PageSize=1")
+  try Effect.try(() => expect(first.body).toMatchObject({page:0,page_size:1,messages:[{sid:second.body.sid}],next_page_uri:expect.stringContaining("Page=1")}))
+  try assert(try call("GET",first.body.next_page_uri), (actual) => expect(actual.body).toMatchObject({page:1,messages:[{sid}],next_page_uri:null,previous_page_uri:expect.any(String)}))
+  try assert(try call("DELETE",`${account}/Messages/${second.body.sid}.json`), (actual) => expect(actual.status).toBe(204))
+
+  const numbers = try call("GET",account + "/IncomingPhoneNumbers.json?PhoneNumber=%2B12065550100")
+  const number = numbers.body.incoming_phone_numbers[0]
+  try Effect.try(() => expect(number).toMatchObject({phone_number:"+12065550100",sms_url:"",capabilities:{sms:true,voice:true}}))
+  try refused(try call("POST",`${account}/IncomingPhoneNumbers/${number.sid}.json`,{SmsUrl:"https://hooks.example.com/sms"}),400,21205)
+  try assert(try call("POST",`${account}/IncomingPhoneNumbers/${number.sid}.json`,{SmsUrl:hooks.url("/sms")}), (actual) => expect(actual.body.sms_url).toBe(hooks.url("/sms")))
+  try assert(try control("/__control/inbound",{From:"+15555550123",To:"+19995550100",Body:"hi"}), (actual) => expect(actual).toMatchObject({ok:false}))
+  const inbound = try control("/__control/inbound",{From:"+15555550123",To:"+12065550100",Body:"Is the patio open?"})
+  try Effect.try(() => expect(inbound).toMatchObject({ok:true,delivery:{event:"message.received",status:200},replies:[expect.stringMatching(/^SM/)]}))
+  const smsHook = hooks.hits.find(hit => hit.path === "/sms")
+  const smsParams = new URLSearchParams(smsHook?.body)
+  try Effect.try(() => {
+    expect(Object.fromEntries(smsParams)).toMatchObject({Body:"Is the patio open?",From:"+15555550123",To:"+12065550100",SmsStatus:"received",MessageSid:inbound.sid})
+    expect(smsHook?.headers["x-twilio-signature"]).toBe(twilioSignature(hooks.url("/sms"),smsParams))
+  })
+  try assert(try call("GET",`${account}/Messages/${inbound.replies[0]}.json`), (actual) => expect(actual.body).toMatchObject({body:"Thanks & see you soon",direction:"outbound-reply",to:"+15555550123"}))
+  try assert(try call("GET",`${account}/Messages/${inbound.sid}.json`), (actual) => expect(actual.body).toMatchObject({direction:"inbound",status:"received"}))
+
+  const dial = {To:"+15555550123",From:"+12065550101",Url:hooks.url("/voice"),StatusCallback:hooks.url("/call-status"),
+    StatusCallbackEvent:["initiated","ringing","answered","completed"]}
+  try refused(try call("POST",account + "/Calls.json",{...dial,To:""}),400,21201)
+  try refused(try call("POST",account + "/Calls.json",{...dial,From:"+15555550999"}),400,21210)
+  try refused(try call("POST",account + "/Calls.json",{...dial,Url:""}),400,21205)
+  try refused(try call("POST",account + "/Calls.json",{...dial,Url:"https://twiml.example.com/voice"}),400,21205)
+  const placed = try call("POST",account + "/Calls.json",dial)
+  try Effect.try(() => expect(placed).toMatchObject({status:201,body:{status:"queued",direction:"outbound-api",sid:expect.stringMatching(/^CA[0-9a-f]{32}$/),to_formatted:"(555) 555-0123"}}))
+  const callSid = placed.body.sid as string
+  try hooks.until(hit => hit.path === "/call-status")
+  try assert(try call("GET",`${account}/Calls/${callSid}.json`), (actual) => expect(actual.body.status).toBe("ringing"))
+  try hooks.until(hit => hit.path === "/call-status",2)
+  try assert(try control("/__control/advance",{Sid:callSid}), (actual) => expect(actual).toMatchObject({ok:true,call:{status:"in-progress",start_time:expect.any(String)},
+    deliveries:[{event:"call.answered",status:200},{event:"call.twiml",status:200}]}))
+  const [twiml] = try hooks.until(hit => hit.path === "/voice")
+  const twimlParams = new URLSearchParams(twiml?.body)
+  try Effect.try(() => {
+    expect(Object.fromEntries(twimlParams)).toMatchObject({CallSid:callSid,CallStatus:"in-progress",From:dial.From,To:dial.To})
+    expect(twiml?.headers["x-twilio-signature"]).toBe(twilioSignature(hooks.url("/voice"),twimlParams))
+  })
+  try assert(try call("GET",`${account}/Calls/${callSid}.json`), (actual) => expect(actual.body.status).toBe("in-progress"))
+  const waiting = JSON.stringify(try readJson(try http(twilio.origin + "/__control/state",{headers:{"x-vibestack-namespace":"desk"}})))
+  try Effect.try(() => {
+    expect(waiting).toContain(hooks.url("/gathered"))
+    expect(waiting).not.toContain("Press 1")
+  })
+  try assert(try control("/__control/advance",{Sid:callSid,Digits:"1"}), (actual) => expect(actual).toMatchObject({ok:true,call:{status:"completed",duration:expect.any(String)},
+    deliveries:[{event:"call.gather",status:200},{event:"call.completed",status:200}]}))
+  try Effect.try(() => expect(new URLSearchParams(hooks.hits.find(hit => hit.path === "/gathered")?.body).get("Digits")).toBe("1"))
+  const progress = (try hooks.until(hit => hit.path === "/call-status",4)).map(hit => Object.fromEntries(new URLSearchParams(hit.body)))
+  try Effect.try(() => {
+    expect(progress.map(p => p.CallStatus)).toEqual(["initiated","ringing","in-progress","completed"])
+    expect(progress.map(p => p.SequenceNumber)).toEqual(["0","1","2","3"])
+    expect(progress[3]).toMatchObject({CallDuration:expect.stringMatching(/^\d+$/),CallbackSource:"call-progress-events"})
+  })
+  try refused(try call("POST",`${account}/Calls/${callSid}.json`,{Url:hooks.url("/voice")}),400,21220)
+  const queued = try call("POST",account + "/Calls.json",{...dial,StatusCallbackEvent:[]})
+  try assert(try call("POST",`${account}/Calls/${queued.body.sid}.json`,{Status:"canceled"}), (actual) => expect(actual.body.status).toBe("canceled"))
+  try assert(try call("GET",account + "/Calls.json?Status=canceled"), (actual) => expect(actual.body.calls).toEqual([expect.objectContaining({sid:queued.body.sid})]))
+
+  try assert(try call("GET","/v2/PhoneNumbers/%2B15555550123?Fields=line_type_intelligence"), (actual) => expect(actual.body).toMatchObject({
+    valid:true,country_code:"US",calling_country_code:"1",national_format:"(555) 555-0123",phone_number:"+15555550123",
+    line_type_intelligence:{type:"mobile",carrier_name:expect.any(String),error_code:null}}))
+  try assert(try call("GET","/v2/PhoneNumbers/%2B18005550199?Fields=line_type_intelligence"), (actual) => expect(actual.body.line_type_intelligence.type).toBe("tollFree"))
+  try assert(try call("GET","/v2/PhoneNumbers/%2B1555"), (actual) => expect(actual.body).toMatchObject({valid:false,validation_errors:["TOO_SHORT"],line_type_intelligence:null}))
+  try refused(try call("GET","/v2/PhoneNumbers/%2B15555550123?Fields=horoscope"),400,60200)
+
+  const service = try call("POST","/v2/Services",{FriendlyName:"Sign-in codes",CodeLength:"4"})
+  try Effect.try(() => expect(service).toMatchObject({status:201,body:{sid:expect.stringMatching(/^VA[0-9a-f]{32}$/),code_length:4}}))
+  const verifications = `/v2/Services/${service.body.sid}/Verifications`
+  try refused(try call("POST",verifications,{To:"+15555550123",Channel:"pigeon"}),400,60200)
+  try refused(try call("POST",verifications,{To:"not-a-number",Channel:"sms"}),400,60200)
+  try refused(try call("POST","/v2/Services/VA00000000000000000000000000000000/Verifications",{To:"+15555550123",Channel:"sms"}),404,20404)
+  const started = try call("POST",verifications,{To:"+15555550123",Channel:"sms"})
+  try Effect.try(() => expect(started).toMatchObject({status:201,body:{status:"pending",valid:false,channel:"sms",send_code_attempts:[{channel:"sms"}]}}))
+  for (let i = 0; i < 4; i += 1) try assert(try call("POST",verifications,{To:"+15555550123",Channel:"sms"}), (actual) => expect(actual.body.sid).toBe(started.body.sid))
+  try refused(try call("POST",verifications,{To:"+15555550123",Channel:"sms"}),429,60203)
+  const check = `/v2/Services/${service.body.sid}/VerificationCheck`
+  const code = note("twilio",/Verify test code (\d+)/)
+  try assert(try call("POST",check,{To:"+15555550123",Code:"0000"}), (actual) => expect(actual.body).toMatchObject({status:"pending",valid:false}))
+  try assert(try call("POST",check,{To:"+15555550123",Code:code.slice(0,4)}), (actual) => expect(actual.body).toMatchObject({status:"approved",valid:true,sid:started.body.sid}))
+  try refused(try call("POST",check,{To:"+15555550123",Code:code.slice(0,4)}),404,20404)
+  try refused(try call("GET",`${verifications}/${started.body.sid}`),404,20404)
+  const email = try call("POST",verifications,{To:"guest@example.test",Channel:"email"})
+  for (let i = 0; i < 5; i += 1) try assert(try call("POST",check,{VerificationSid:email.body.sid,Code:"999999"}), (actual) => expect(actual.body.valid).toBe(false))
+  try refused(try call("POST",check,{VerificationSid:email.body.sid,Code:code.slice(0,4)}),429,60202)
+  try assert(try call("POST",`${verifications}/${email.body.sid}`,{Status:"canceled"}), (actual) => expect(actual.body.status).toBe("canceled"))
+  try refused(try call("POST",verifications,{To:"+15555550123",Channel:"sms"},"other"),404,20404)
+
+  try assert(try call("GET",account + "/Messages.json",undefined,"other"), (actual) => expect(actual.body.messages).toEqual([]))
+  const log = JSON.stringify(try readJson(try http(twilio.origin + "/__control/requests",{headers:{"x-vibestack-namespace":"desk"}})))
+  try Effect.try(() => {
+    expect(log).toContain("/Messages.json")
+    expect(log).not.toContain(twilioToken)
+    expect(JSON.stringify(twilio.getState("desk"))).not.toContain(twilioToken)
+  })
+  try assert(try http(twilio.origin + "/__control/reset",{method:"POST",headers:{"x-vibestack-namespace":"desk"}}), (actual) => expect(actual.status).toBe(200))
+  try assert(try call("GET",account + "/Messages.json"), (actual) => expect(actual.body.messages).toEqual([]))
+  try assert(try call("GET",account + "/IncomingPhoneNumbers.json"), (actual) => expect(actual.body.incoming_phone_numbers[0].sms_url).toBe(""))
+},60000)
+
+it.live("Telnyx Call Control dials, answers, speaks, gathers, plays, transfers and hangs up with Ed25519-signed webhooks", () => effect {
+  const telnyx = try provider("telnyx")
+  const hooks = try receiver()
+  const key = try Effect.try(() => publicKey({key:{kty:"OKP",crv:"Ed25519",x:toText(toBytes(note("telnyx",/public key ([\w+/=]+)\./),"base64"),"base64url")},format:"jwk"}))
+  const bearer = "Bearer " + note("telnyx",/authorization: Bearer ([\w-]+)/)
+  const api = effect (method:string, path:string, payload?:object, ns = "desk", auth = bearer) => {
+    const response = try http(telnyx.origin + "/v2" + path,{method,redirect:"error",
+      headers:{authorization:auth,"content-type":"application/json","x-vibestack-namespace":ns},...(payload ? {body:JSON.stringify(payload)} : {})})
+    return {status:response.status,body:try readJson(response)}
+  }
+  const control = effect (path:string, payload:object) => try readJson(try http(telnyx.origin + path,{method:"POST",redirect:"error",
+    headers:{"content-type":"application/json","x-vibestack-namespace":"desk"},body:JSON.stringify(payload)}))
+  const refused = (result:{status:number,body:{errors?:{code:string}[]}}, status:number, code:string) => Effect.try(() => {
+    expect(result.status,JSON.stringify(result.body)).toBe(status)
+    expect(result.body.errors?.[0]).toMatchObject({code,title:expect.any(String),detail:expect.any(String)})
+  })
+  const events = effect (count:number) => {
+    const hits = try hooks.until(() => true,count)
+    return try Effect.try(() => hits.map(hit => {
+      expect(verified(null,`${String(hit.headers["telnyx-timestamp"])}|${hit.body}`,key,toBytes(String(hit.headers["telnyx-signature-ed25519"]),"base64"))).toBe(true)
+      return (JSON.parse(hit.body) as {data:{event_type:string,payload:Record<string,unknown>}}).data
+    }))
+  }
+
+  try refused(try api("GET","/calls/v3:missing",undefined,"desk","Bearer KEY_wrong"),401,"10009")
+  try refused(try api("PATCH","/call_control_applications/2000000000000000001",{webhook_event_url:"https://hooks.example.com/telnyx"}),422,"10015")
+  try assert(try api("PATCH","/call_control_applications/2000000000000000001",{webhook_event_url:hooks.url("/telnyx")}), (actual) => expect(actual.body.data)
+    .toMatchObject({record_type:"call_control_application",webhook_event_url:hooks.url("/telnyx")}))
+  const dial = {connection_id:"2000000000000000001",to:"+15555550123",from:"+12065550100",client_state:toText("order-7","base64")}
+  try refused(try api("POST","/calls",{...dial,to:undefined}),422,"10004")
+  try refused(try api("POST","/calls",{...dial,to:"5550123"}),422,"10016")
+  try refused(try api("POST","/calls",{...dial,connection_id:"1"}),422,"10015")
+  try refused(try api("POST","/calls",{...dial,client_state:"not base64!"}),422,"90017")
+  const placed = try api("POST","/calls",dial)
+  try Effect.try(() => expect(placed).toMatchObject({status:200,body:{data:{record_type:"call",is_alive:false,call_control_id:expect.stringMatching(/^v3:/),client_state:dial.client_state}}}))
+  const id = placed.body.data.call_control_id as string
+  try assert(try events(1), (actual) => expect(actual[0]).toMatchObject({event_type:"call.initiated",payload:{call_control_id:id,direction:"outgoing",state:"bridging",client_state:dial.client_state}}))
+  const action = (name:string, payload:object = {}, callId = id) => api("POST",`/calls/${encodeURIComponent(callId)}/actions/${name}`,payload)
+  try refused(try action("speak",{payload:"Hello",voice:"female"}),422,"90034")
+  try refused(try action("answer"),422,"90102")
+  try refused(try action("speak",{payload:"Hello",voice:"female"},"v3:unknown"),422,"90015")
+  try assert(try control("/__control/advance",{call_control_id:id,event:"answered"}), (actual) => expect(actual).toMatchObject({ok:true,deliveries:[{event:"call.answered",status:200}]}))
+  try refused(try action("speak",{payload:"Hello"}),422,"10004")
+  try refused(try action("speak",{payload:"",voice:"female"}),422,"90010")
+  try assert(try action("speak",{payload:"Your order is ready",voice:"female",command_id:"speak-1"}), (actual) => expect(actual).toEqual({status:200,body:{data:{result:"ok"}}}))
+  try assert(try action("speak",{payload:"Your order is ready",voice:"female",command_id:"speak-1"}), (actual) => expect(actual).toEqual({status:200,body:{data:{result:"ok"}}}))
+  try assert(try events(4), (actual) => expect(actual.slice(2).map(e => e.event_type)).toEqual(["call.speak.started","call.speak.ended"]))
+  try refused(try action("gather_using_speak",{payload:"Enter your code",voice:"female",maximum_digits:200}),422,"90023")
+  try assert(try action("gather_using_speak",{payload:"Enter your code",voice:"female",maximum_digits:4,client_state:toText("gather","base64")}), (actual) => expect(actual.status).toBe(200))
+  try assert(try control("/__control/advance",{call_control_id:id,event:"gather",digits:"12#"}), (actual) => expect(actual).toMatchObject({ok:true,deliveries:[{event:"call.gather.ended"}]}))
+  try assert(try events(5), (actual) => expect(actual[4]).toMatchObject({event_type:"call.gather.ended",payload:{digits:"12",status:"valid",client_state:toText("gather","base64")}}))
+  try refused(try action("playback_start",{}),422,"10004")
+  try assert(try action("playback_start",{audio_url:"https://media.example.com/hold.mp3"}), (actual) => expect(actual.status).toBe(200))
+  try assert(try events(7), (actual) => expect(actual.slice(5).map(e => [e.event_type,e.payload.status ?? null])).toEqual([["call.playback.started",null],["call.playback.ended","completed"]]))
+  try assert(try action("transfer",{to:"+15555550188"}), (actual) => expect(actual.status).toBe(200))
+  const leg = (try events(8))[7]
+  try Effect.try(() => expect(leg).toMatchObject({event_type:"call.initiated",payload:{to:"+15555550188",direction:"outgoing"}}))
+  try control("/__control/advance",{call_control_id:leg?.payload.call_control_id,event:"answered"})
+  try assert(try events(11), (actual) => expect(actual.slice(8).map(e => e.event_type)).toEqual(["call.answered","call.bridged","call.bridged"]))
+  try assert(try action("hangup"), (actual) => expect(actual.status).toBe(200))
+  try assert(try events(12), (actual) => expect(actual[11]).toMatchObject({event_type:"call.hangup",payload:{hangup_cause:"normal_clearing",hangup_source:"caller",state:"hangup"}}))
+  try refused(try action("speak",{payload:"Hello",voice:"female"}),422,"90018")
+  try assert(try api("GET",`/calls/${encodeURIComponent(id)}`), (actual) => expect(actual.body.data).toMatchObject({is_alive:false,end_time:expect.any(String)}))
+
+  const ringing = try control("/__control/inbound",{from:"+15555550177",to:"+12065550100"})
+  try Effect.try(() => expect(ringing).toMatchObject({ok:true,deliveries:[{event:"call.initiated",status:200}]}))
+  try assert(try events(13), (actual) => expect(actual[12]).toMatchObject({payload:{direction:"incoming",state:"parked",from:"+15555550177"}}))
+  try assert(try action("answer",{client_state:toText("desk","base64")},ringing.call.call_control_id), (actual) => expect(actual.status).toBe(200))
+  try assert(try events(14), (actual) => expect(actual[13]).toMatchObject({event_type:"call.answered",payload:{client_state:toText("desk","base64")}}))
+  try refused(try action("answer",{},ringing.call.call_control_id),422,"90102")
+
+  try refused(try api("GET",`/calls/${encodeURIComponent(id)}`,undefined,"other"),404,"10005")
+  const state = effect () => try readJson(try http(telnyx.origin + "/__control/state",{headers:{"x-vibestack-namespace":"desk"}}))
+  try assert(try state(), (actual) => expect(JSON.stringify(actual)).not.toContain(bearer.slice(7)))
+  try assert(try http(telnyx.origin + "/__control/reset",{method:"POST",headers:{"x-vibestack-namespace":"desk"}}), (actual) => expect(actual.status).toBe(200))
+  try assert(try state(), (actual) => expect(actual.state).toMatchObject({calls:[],applications:[{webhookUrl:null}]}))
+},60000)
+
+it.live("Blooio v4 sends messages, tracks status, lists chats and signs inbound and status webhooks", () => effect {
+  const blooio = try provider("blooio")
+  const hooks = try receiver()
+  const bearer = "Bearer " + note("blooio",/authorization: Bearer ([\w-]+)/)
+  const api = effect (method:string, path:string, payload?:object, headers:Record<string,string> = {}, ns = "desk") => {
+    const response = try http(blooio.origin + "/v4" + path,{method,redirect:"error",
+      headers:{authorization:bearer,"content-type":"application/json","x-vibestack-namespace":ns,...headers},...(payload ? {body:JSON.stringify(payload)} : {})})
+    return {status:response.status,body:response.status === 204 ? {} : (try readJson(response))}
+  }
+  const control = effect (path:string, payload:object) => try readJson(try http(blooio.origin + path,{method:"POST",redirect:"error",
+    headers:{"content-type":"application/json","x-vibestack-namespace":"desk"},body:JSON.stringify(payload)}))
+  const refused = (result:{status:number,body:{error?:{code:string}}}, status:number, code:string) => Effect.try(() => {
+    expect(result.status,JSON.stringify(result.body)).toBe(status)
+    expect(result.body.error).toMatchObject({code,message:expect.any(String)})
+  })
+  const secret = note("blooio",/signing_secret is ([\w-]+)\./)
+  const events = effect (count:number) => {
+    const hits = try hooks.until(() => true,count)
+    return try Effect.try(() => hits.map(hit => {
+      const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(String(hit.headers["x-blooio-signature"])) ?? []
+      expect(hmac("sha256",secret,`${t}.${hit.body}`)).toBe(v1)
+      expect(hit.headers["x-blooio-delivery"]).toMatch(/^dlv_/)
+      return JSON.parse(hit.body) as {type:string,data:Record<string,unknown>}
+    }))
+  }
+
+  try assert(try api("GET","/chats",undefined,{authorization:"Bearer nope"}), (actual) => expect(actual).toEqual({status:401,body:{error:"Unauthorized",message:"Missing or invalid API key",status:401}}))
+  try refused(try api("POST","/webhooks",{url:"https://hooks.example.com/blooio"}),422,"invalid_url")
+  try refused(try api("POST","/webhooks",{url:hooks.url("/blooio"),event_types:["message.sent"]}),422,"event_types_retired")
+  try refused(try api("POST","/webhooks",{url:hooks.url("/blooio"),api_version:"1999-01-01"}),422,"invalid_api_version")
+  const webhook = try api("POST","/webhooks",{url:hooks.url("/blooio")})
+  try Effect.try(() => expect(webhook).toMatchObject({status:201,body:{data:{id:expect.stringMatching(/^wh_/),status:"active",event_types:["*"],signing_secret:secret}}}))
+  try assert(try api("GET","/webhooks"), (actual) => expect(actual.body.data[0]).not.toHaveProperty("signing_secret"))
+
+  try refused(try api("POST","/messages",{to:"+15555550123"}),422,"invalid_content")
+  try refused(try api("POST","/messages",{to:"+15555550123",text:7}),422,"invalid_content")
+  try refused(try api("POST","/messages",{to:"Riley",text:"Hi"}),422,"invalid_recipient")
+  try refused(try api("POST","/messages",{to:"+15555550123",text:"Hi",from:"+19995550000"}),422,"no_reachable_channel")
+  try assert(try api("POST","/messages",{to:"+15555550123",text:"Preview",dry_run:true}), (actual) => expect(actual).toMatchObject({status:200,body:{dry_run:true,would_send:true}}))
+  const sent = try api("POST","/messages",{to:"+15555550124",text:"Your order shipped"},{"idempotency-key":"order-1"})
+  try Effect.try(() => expect(sent).toMatchObject({status:201,body:{id:expect.stringMatching(/^msg_/),chat_id:expect.stringMatching(/^chat_/),status:"queued",protocol:"pending",direction:"outbound",to:"+15555550124",error:{code:null,message:null}}}))
+  try assert(try api("POST","/messages",{to:"+15555550124",text:"Your order shipped"},{"idempotency-key":"order-1"}), (actual) => expect(actual.body.id).toBe(sent.body.id))
+  try refused(try api("POST","/messages",{to:"+15555550124",text:"Different"},{"idempotency-key":"order-1"}),409,"idempotency_key_reused")
+  const status = `/chats/${sent.body.chat_id}/messages/${sent.body.id}/status`
+  try assert(try api("GET",status), (actual) => expect(actual.body.data).toMatchObject({id:sent.body.id,status:"sent",protocol:"imessage",error:null}))
+  try events(1)
+  try assert(try api("GET",status), (actual) => expect(actual.body.data.status).toBe("delivered"))
+  try assert(try events(2), (actual) => expect(actual.map(e => [e.type,e.data.status,e.data.message_id])).toEqual([["message.sent","sent",sent.body.id],["message.delivered","delivered",sent.body.id]]))
+  try refused(try api("GET",`/chats/${sent.body.chat_id}/messages/msg_missing/status`),404,"not_found")
+  try refused(try api("GET","/chats/chat_missing/messages"),404,"not_found")
+
+  const failing = try api("POST",`/chats/${sent.body.chat_id}/messages`,{text:"Second note"})
+  try Effect.try(() => expect(failing.body).toMatchObject({chat_id:sent.body.chat_id,to:"+15555550124"}))
+  try assert(try control("/__control/advance",{message_id:failing.body.id,status:"failed"}), (actual) => expect(actual).toMatchObject({ok:true,message:{status:"failed",error:{code:"undeliverable"}}}))
+  try assert(try events(3), (actual) => expect(actual[2]).toMatchObject({type:"message.failed",data:{error:{code:"undeliverable"}}}))
+  try assert(try control("/__control/advance",{message_id:failing.body.id,status:"delivered"}), (actual) => expect(actual).toMatchObject({ok:false}))
+
+  const inbound = try control("/__control/inbound",{from:"guest@example.test",text:"Can I change the address?"})
+  try Effect.try(() => expect(inbound).toMatchObject({ok:true,deliveries:[{event:"message.received",status:200}]}))
+  try assert(try events(4), (actual) => expect(actual[3]).toMatchObject({type:"message.received",api_version:"2026-10-01",data:{kind:"received",direction:"inbound",
+    status:"received",text:"Can I change the address?",sender:"guest@example.test",contact:{identifier:"guest@example.test"}}}))
+  const page = try api("GET","/chats?limit=1")
+  try Effect.try(() => expect(page.body).toMatchObject({data:[{id:inbound.message.chat_id,contact:{identifier:"guest@example.test"},state:"open"}],has_more:true,next_cursor:expect.any(String)}))
+  try assert(try api("GET","/chats?limit=1&cursor=" + page.body.next_cursor), (actual) => expect(actual.body).toMatchObject({data:[{id:sent.body.chat_id}],has_more:false,next_cursor:null}))
+  try refused(try api("GET","/chats?limit=500"),422,"invalid_parameter")
+  try assert(try api("GET",`/chats/${sent.body.chat_id}/messages`), (actual) => expect(actual.body.data.map((m:{id:string}) => m.id)).toEqual([failing.body.id,sent.body.id]))
+  try assert(try api("DELETE",`/webhooks/${webhook.body.data.id}`), (actual) => expect(actual.status).toBe(204))
+
+  try assert(try api("GET","/chats",undefined,{},"other"), (actual) => expect(actual.body.data).toEqual([]))
+  try assert(try http(blooio.origin + "/__control/reset",{method:"POST",headers:{"x-vibestack-namespace":"desk"}}), (actual) => expect(actual.status).toBe(200))
+  try assert(try api("GET","/chats"), (actual) => expect(actual.body.data).toEqual([]))
+},60000)
+
+it.live.each([
+  ["twilio",{},["TWILIO_BASE_URL"]],
+  ["telnyx",{TELNYX_BASE_URL:"/v2"},["TELNYX_API_ORIGIN"]],
+  ["blooio",{BLOOIO_BASE_URL:"/v4"},["BLOOIO_API_ORIGIN"]]
+] as const)("the %s launch advertises the base URLs its clients read", ([service, paths, origins]) => effect {
+  const {origin,environment}:{origin:string,environment:Record<string,string>} = try command(["--import","vibelang/register","emulators/providers.vibe",service,"--json"],{PORT:"0"},undefined,30000)
+  try Effect.try(() => expect(environment).toEqual({...Object.fromEntries(origins.map(name => [name,origin])),
+    ...Object.fromEntries(Object.entries(paths).map(([name,path]) => [name,origin + path]))}))
+  try assert(try http(origin + "/__control/state",{redirect:"error"}), (actual) => expect(actual.status).toBe(200))
+},60000)

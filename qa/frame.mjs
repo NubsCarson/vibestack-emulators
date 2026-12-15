@@ -1,5 +1,5 @@
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
-import { startTwins } from "../src/server.ts"
+import { startTwins } from "../src/server.vibe"
 
 export async function startFrameTwins(origin, run) {
   const server = await startTwins({port:0,frame:{origin,run}})

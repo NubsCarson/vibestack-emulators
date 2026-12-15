@@ -1,0 +1,362 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, command, http, listen, parse, raw, readBuffer, readJson, readText } from "./journeys.vibe"
+import { hmac, toText } from "./journeys.host.ts"
+import { nested, scalar, string } from "./health-rides-maps.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+
+const foreignHost = effect (origin: string, path: string) => (try raw(origin + path, { headers:{ host:"emulator.example.com" } })).status
+
+function client(origin: string) {
+  return effect (path: string, { method, body, ns = "clinic-a", headers = {} }: { method?: string, body?: unknown, ns?: string, headers?: Record<string,string> } = {}) => {
+    const form = body instanceof URLSearchParams
+    const response = try http(origin + path, {
+      method:method ?? (body === undefined ? "GET" : "POST"), redirect:"error",
+      headers:{ "x-vibestack-namespace":ns, ...(body === undefined || form ? {} : { "content-type":"application/json" }), ...headers },
+      ...(body === undefined ? {} : { body:form ? body : JSON.stringify(body) })
+    })
+    const text = try readText(response)
+    return { status:response.status, headers:response.headers, json:(text ? try parse(text) : undefined) as Json }
+  }
+}
+
+it.live("Uber Health issues client-credential tokens, prices, books, advances, cancels and signs trip webhooks", () => scoped(effect {
+  const provider = try tryPromise(() => startProvider("uber-health"))
+  const sink = try listen(() => ({ status:200 }))
+  const hooks = () => sink.hits.map(hit => ({ body:hit.body, signature:String(hit.headers["x-uber-signature"]), environment:String(hit.headers["x-environment"]) }))
+  const hookUrl = sink.url("/uber/webhooks")
+  try ensuring(effect {
+    const call = client(provider.origin)
+    const creds = { client_id:"sim-uber-health-client-id", client_secret:"sim-uber-health-client-secret", grant_type:"client_credentials", scope:"health" }
+    const tokenFor = (fields: Record<string,string>, ns?: string) => call("/oauth/v2/token",{ body:new URLSearchParams(fields), ns })
+    try assert(try tokenFor({ ...creds, client_secret:"real-looking-secret" }), (actual) => expect(actual).toMatchObject({ status:401, json:{ error:"invalid_client" } }))
+    try assert(try tokenFor({ ...creds, grant_type:"password" }), (actual) => expect(actual).toMatchObject({ status:400, json:{ error:"unsupported_grant_type" } }))
+    try assert(try tokenFor({ ...creds, scope:"profile" }), (actual) => expect(actual).toMatchObject({ status:400, json:{ error:"invalid_scope" } }))
+    const issued = try tokenFor(creds)
+    try Effect.try(() => expect(issued).toMatchObject({ status:200, json:{ token_type:"Bearer", scope:"health", expires_in:2592000 } }))
+    const token: string = issued.json.access_token
+    try Effect.try(() => expect(JSON.stringify(provider.getState("clinic-a"))).not.toContain(token))
+    const auth = { authorization:"Bearer " + token }
+    const api = (path: string, init: { method?: string, body?: unknown, ns?: string, headers?: Record<string,string> } = {}) =>
+      call(path,{ ...init, headers:{ ...auth, ...init.headers } })
+
+    const query = "?pickup_latitude=37.7749&pickup_longitude=-122.4194&dropoff_latitude=37.7936&dropoff_longitude=-122.3965"
+    try assert(try call("/v1/health/trips/estimates" + query), (actual) => expect(actual).toMatchObject({ status:401, json:{ code:"unauthorized", message:"No authentication provided." } }))
+    try assert(try call("/v1/health/trips/estimates" + query,{ headers:{ authorization:"Bearer forged" } }), (actual) => expect(actual).toMatchObject({ status:401, json:{ code:"unauthorized" } }))
+    try assert(try api("/v1/health/trips/estimates" + query,{ ns:"clinic-b" }), (actual) => expect(actual.status).toBe(401))
+    try assert(try call("/v1/health/trips/estimates" + query,{ headers:{ authorization:"Bearer sim-uber-health-access-token" } }), (actual) => expect(actual.status).toBe(200))
+    try assert(try api("/v1/health/trips/estimates?pickup_latitude=91&pickup_longitude=-122.4&dropoff_latitude=37.79&dropoff_longitude=-122.39"), (actual) => expect(actual)
+      .toMatchObject({ status:400, json:{ code:"validation_failed", fields:{ "pickup.latitude":"Must be between -90.0 and 90.0" } } }))
+    try assert(try api("/v1/health/trips/estimates?pickup_latitude=37.77&pickup_longitude=-122.41&dropoff_latitude=40.71&dropoff_longitude=-74"), (actual) => expect(actual)
+      .toMatchObject({ status:422, json:{ code:"distance_exceeded" } }))
+    const estimate = try api("/v1/health/trips/estimates" + query)
+    try Effect.try(() => {
+      expect(estimate).toMatchObject({ status:200, json:{ etas_unavailable:false, fares_unavailable:false } })
+      expect(estimate.json.product_estimates.map((e: Json) => e.product.display_name)).toEqual(["UberX","UberXL","WAV","Assist"])
+    })
+    const wav = try Effect.try(() => estimate.json.product_estimates.find((e: Json) => e.product.display_name === "WAV"))
+    try Effect.try(() => expect(wav.estimate_info).toMatchObject({ pickup_estimate:12, fare:{ currency_code:"USD", fare_id:expect.any(String) }, trip:{ distance_unit:"mile" } }))
+
+    const ride = {
+      guest:{ first_name:"Avery", last_name:"Quill", phone_number:"+15555550123" },
+      pickup:{ latitude:37.7749, longitude:-122.4194, address:"100 Example Street" },
+      dropoff:{ latitude:37.7936, longitude:-122.3965, address:"200 Sample Avenue" },
+      product_id:wav.product.product_id, fare_id:wav.estimate_info.fare.fare_id, note_for_driver:"Rider uses a wheelchair"
+    }
+    try assert(try api("/v1/health/trips",{ body:{ ...ride, guest:{ first_name:"Avery" } } }), (actual) => expect(actual)
+      .toMatchObject({ status:400, json:{ code:"validation_failed", fields:{ "guest.phone_number":"Must be a valid E.164 phone number" } } }))
+    try assert(try api("/v1/health/trips",{ body:{ ...ride, product_id:"00000000-0000-0000-0000-000000000000" } }), (actual) => expect(actual)
+      .toMatchObject({ status:400, json:{ fields:{ product_id:"Unknown product" } } }))
+    try assert(try call("/__control/webhook",{ body:{ url:"https://hooks.example.com/uber" } }), (actual) => expect(actual).toMatchObject({ status:400, json:{ error:"loopback_callback_required" } }))
+    try assert(try call("/__control/webhook",{ body:{ url:hookUrl } }), (actual) => expect(actual).toMatchObject({ status:200, json:{ url:hookUrl } }))
+    const created = try api("/v1/health/trips",{ body:ride, headers:{ "idempotency-key":"ride-1" } })
+    try Effect.try(() => expect(created).toMatchObject({ status:200, json:{ status:"processing", product:{ display_name:"WAV" }, driver:null,
+      fare:{ fare_id:ride.fare_id, display:wav.estimate_info.fare.display }, guest:{ first_name:"Avery", phone_number:"+15555550123" } } }))
+    const id: string = created.json.request_id
+    try assert(try api("/v1/health/trips",{ body:ride, headers:{ "idempotency-key":"ride-1" } }), (actual) => expect(actual.json.request_id).toBe(id))
+    try assert(try api("/v1/health/trips",{ body:{ ...ride, note_for_driver:"Changed" }, headers:{ "idempotency-key":"ride-1" } }), (actual) => expect(actual).toMatchObject({ status:409, json:{ code:"conflict" } }))
+    try assert(try api("/v1/health/trips",{ body:ride }), (actual) => expect(actual).toMatchObject({ status:400, json:{ fields:{ fare_id:"Unknown fare for this product" } } }))
+
+    const accepted = try call("/__control/advance",{ body:{ request_id:id } })
+    try Effect.try(() => {
+      expect(accepted).toMatchObject({ status:200, json:{ status:"accepted", driver:{ name:expect.any(String) }, vehicle:{ license_plate:expect.any(String) }, pickup:{ eta:6 } } })
+      expect(hooks()).toHaveLength(1)
+    })
+    const [first] = hooks()
+    try Effect.try(() => {
+      expect(first?.signature).toBe(hmac("sha256","sim-uber-health-client-secret",first?.body ?? ""))
+      expect(first?.environment).toBe("sandbox")
+      expect(JSON.parse(first?.body ?? "{}")).toMatchObject({ event_type:"requests.status_changed", meta:{ resource_id:id, status:"accepted" },
+        resource_href:provider.origin + "/v1/health/trips/" + id })
+    })
+    try assert(try call("/__control/polling",{ body:{ advance:"yes" } }), (actual) => expect(actual).toMatchObject({ status:400 }))
+    try assert(try call("/__control/polling",{ body:{ advance:true } }), (actual) => expect(actual.status).toBe(200))
+    try assert(try api("/v1/health/trips/" + id), (actual) => expect(actual.json).toMatchObject({ status:"arriving", pickup:{ eta:1 } }))
+    try assert(try api("/v1/health/trips/" + id), (actual) => expect(actual.json).toMatchObject({ status:"in_progress", dropoff:{ eta:expect.any(Number) } }))
+    try assert(try api("/v1/health/trips/" + id + "/cancel",{ method:"POST" }), (actual) => expect(actual).toMatchObject({ status:409, json:{ code:"trip_cannot_be_canceled" } }))
+    try assert(try api("/v1/health/trips/" + id), (actual) => expect(actual.json.status).toBe("completed"))
+    try assert(try api("/v1/health/trips/" + id), (actual) => expect(actual.json.status).toBe("completed"))
+    try assert(try call("/__control/advance",{ body:{ request_id:id } }), (actual) => expect(actual).toMatchObject({ status:409, json:{ error:"trip_already_terminal" } }))
+    try Effect.try(() => expect(hooks().map(hook => JSON.parse(hook.body).meta.status)).toEqual(["accepted","arriving","in_progress","completed"]))
+    try call("/__control/polling",{ body:{ advance:false } })
+
+    const later = Date.now() + 3600_000
+    const uberX = estimate.json.product_estimates[0].product.product_id
+    const plain = { ...ride, product_id:uberX, fare_id:undefined }
+    try assert(try api("/v1/health/trips",{ body:{ ...plain, scheduling:{ pickup_time:Date.now() } } }), (actual) => expect(actual)
+      .toMatchObject({ status:400, json:{ fields:{ "scheduling.pickup_time":"Must be at least 15 minutes in the future" } } }))
+    const scheduled = try api("/v1/health/trips",{ body:{ ...plain, scheduling:{ pickup_time:later } } })
+    try Effect.try(() => expect(scheduled.json).toMatchObject({ status:"scheduled", scheduling:{ pickup_time:later } }))
+    try assert(try call("/__control/advance",{ body:{ request_id:scheduled.json.request_id, status:"completed" } }), (actual) => expect(actual).toMatchObject({ status:409, json:{ error:"invalid_status_transition" } }))
+    try assert(try api("/v1/health/trips/" + scheduled.json.request_id + "/cancel",{ method:"POST" }), (actual) => expect(actual).toMatchObject({ status:200, json:{ status:"rider_canceled" } }))
+    const removable = try api("/v1/health/trips",{ body:plain })
+    try assert(try api("/v1/health/trips/" + removable.json.request_id,{ method:"DELETE" }), (actual) => expect(actual.status).toBe(204))
+    try assert(try api("/v1/health/trips/" + removable.json.request_id), (actual) => expect(actual.json.status).toBe("rider_canceled"))
+    try assert(try call("/__control/advance",{ body:{ request_id:removable.json.request_id, status:"no_drivers_available" } }), (actual) => expect(actual).toMatchObject({ status:409 }))
+    const stranded = try api("/v1/health/trips",{ body:plain })
+    try assert(try call("/__control/advance",{ body:{ request_id:stranded.json.request_id, status:"no_drivers_available" } }), (actual) => expect(actual.json).toMatchObject({ status:"no_drivers_available", driver:null }))
+    try assert(try api("/v1/health/trips/missing-trip"), (actual) => expect(actual).toMatchObject({ status:404, json:{ code:"not_found" } }))
+
+    const aging = (try api("/v1/health/trips/estimates" + query)).json.product_estimates[0]
+    try assert(try call("/__control/clock",{ body:{ advance_seconds:600 } }), (actual) => expect(actual.status).toBe(200))
+    try assert(try api("/v1/health/trips",{ body:{ ...plain, fare_id:aging.estimate_info.fare.fare_id } }), (actual) => expect(actual).toMatchObject({ status:422, json:{ code:"fare_expired" } }))
+
+    const page = try api("/v1/health/trips?limit=2")
+    try Effect.try(() => {
+      expect(page).toMatchObject({ status:200, json:{ count:4, limit:2, offset:0 } })
+      expect(page.json.trips.map((trip: Json) => trip.request_id)).toEqual([stranded.json.request_id,removable.json.request_id])
+    })
+    try assert(try api("/v1/health/trips?limit=2&offset=3"), (actual) => expect(actual.json.trips.map((trip: Json) => trip.request_id)).toEqual([id]))
+    try assert(try api("/v1/health/trips?limit=51"), (actual) => expect(actual).toMatchObject({ status:400, json:{ fields:{ limit:expect.any(String) } } }))
+
+    const other = (try tokenFor(creds,"clinic-b")).json.access_token
+    try assert(try call("/v1/health/trips",{ ns:"clinic-b", headers:{ authorization:"Bearer " + other } }), (actual) => expect(actual.json).toMatchObject({ count:0, trips:[] }))
+    try assert(try call("/__control/state"), (actual) => expect(actual.json.state.deliveries).toHaveLength(hooks().length))
+    try assert(try foreignHost(provider.origin,"/v1/health/trips"), (actual) => expect(actual).toBe(403))
+    try assert(try call("/__control/reset",{ body:{} }), (actual) => expect(actual.status).toBe(200))
+    try assert(try api("/v1/health/trips"), (actual) => expect(actual.status).toBe(401))
+    try assert(try call("/v1/health/trips",{ ns:"clinic-b", headers:{ authorization:"Bearer " + other } }), (actual) => expect(actual.status).toBe(200))
+  }, orDie(effect { try tryPromise(() => provider.stop()) }))
+}))
+
+it.live("Uber Health still answers the API caller when a loopback webhook receiver never responds", () => scoped(effect {
+  const provider = try tryPromise(() => startProvider("uber-health"))
+  const sink = try listen(() => undefined)
+  const held = () => sink.hits.map(hit => hit.path)
+  const hookUrl = sink.url("/silent")
+  try ensuring(effect {
+    const call = client(provider.origin)
+    const creds = { client_id:"sim-uber-health-client-id", client_secret:"sim-uber-health-client-secret", grant_type:"client_credentials", scope:"health" }
+    const auth = { authorization:"Bearer " + String((try call("/oauth/v2/token",{ body:new URLSearchParams(creds) })).json.access_token) }
+    const query = "?pickup_latitude=37.7749&pickup_longitude=-122.4194&dropoff_latitude=37.7936&dropoff_longitude=-122.3965"
+    const product = (try call("/v1/health/trips/estimates" + query,{ headers:auth })).json.product_estimates[0].product.product_id
+    const trip = try call("/v1/health/trips",{ headers:auth, body:{ guest:{ first_name:"Rowan", phone_number:"+15555550188" },
+      pickup:{ latitude:37.7749, longitude:-122.4194 }, dropoff:{ latitude:37.7936, longitude:-122.3965 }, product_id:product } })
+    try assert(try call("/__control/webhook",{ body:{ url:hookUrl } }), (actual) => expect(actual.status).toBe(200))
+    const started = Date.now()
+    try assert(try call("/__control/advance",{ body:{ request_id:trip.json.request_id } }), (actual) => expect(actual).toMatchObject({ status:200, json:{ status:"accepted" } }))
+    try Effect.try(() => {
+      expect(Date.now() - started).toBeLessThan(10_000)
+      expect(held()).toEqual(["/silent"])
+    })
+    try assert(try call("/__control/state"), (actual) => expect(actual.json.state.deliveries).toEqual([expect.objectContaining({ status:"accepted", response_status:0 })]))
+    try assert(try call("/v1/health/trips/" + String(trip.json.request_id),{ headers:auth }), (actual) => expect(actual.json.status).toBe("accepted"))
+  }, orDie(effect { try tryPromise(() => provider.stop()) }))
+}), 30_000)
+
+it.live("RxNav and openFDA answer drug lookups, label searches and their refusals from synthetic fixtures", () => effect {
+  const rx = try tryPromise(() => startProvider("rxnav"))
+  const fda = try tryPromise(() => startProvider("openfda"))
+  try ensuring(effect {
+    const nav = client(rx.origin)
+    try assert(try nav("/REST/rxcui.json?name=ibuprofen"), (actual) => expect(actual.json).toEqual({ idGroup:{ name:"ibuprofen", rxnormId:["5640"] } }))
+    try assert(try nav("/REST/rxcui.json?name=ibuprofen 200 MG Oral Tablet"), (actual) => expect(actual.json).toEqual({ idGroup:{ name:"ibuprofen 200 MG Oral Tablet", rxnormId:["310965"] } }))
+    try assert(try nav("/REST/rxcui.json?name=IBUPROFEN 200 mg oral tablet"), (actual) => expect(actual.json.idGroup.rxnormId).toEqual(["310965"]))
+    try assert(try nav("/REST/drugs.json?name=ibuprofen 200 MG Oral Tablet"), (actual) => expect(actual.json.drugGroup.conceptGroup[1].conceptProperties.map((c: Json) => c.rxcui)).toEqual(["310965"]))
+    try assert(try nav("/REST/approximateTerm.json?term=ibuprofen 200 MG Oral Tablet&maxEntries=1"), (actual) => expect(actual.json.approximateGroup.candidate)
+      .toEqual([expect.objectContaining({ rxcui:"310965", score:"10.00", rank:"1" })]))
+    try assert(try nav("/REST/rxcui.json?name=notadrug"), (actual) => expect(actual.json).toEqual({ idGroup:{ name:"notadrug" } }))
+    try assert(try nav("/REST/rxcui.json?name=ibuprofin&search=2"), (actual) => expect(actual.json.idGroup.rxnormId).toEqual(["5640"]))
+    try assert(try nav("/REST/rxcui.json"), (actual) => expect(actual.status).toBe(400))
+    const drugs = (try nav("/REST/drugs.json?name=metformin")).json.drugGroup
+    try Effect.try(() => expect(drugs.conceptGroup.find((g: Json) => g.tty === "SCD").conceptProperties.map((c: Json) => c.rxcui)).toEqual(["861007","861004"]))
+    try assert(try nav("/REST/drugs.json?name=unobtainium"), (actual) => expect(actual.json).toEqual({ drugGroup:{ name:null } }))
+    const related = (try nav("/REST/rxcui/310965/allrelated.json")).json.allRelatedGroup
+    const group = (tty: string) => related.conceptGroup.find((g: Json) => g.tty === tty)
+    try Effect.try(() => {
+      expect(group("IN").conceptProperties[0]).toMatchObject({ rxcui:"5640", name:"ibuprofen", tty:"IN", language:"ENG", suppress:"N" })
+      expect(group("DF").conceptProperties.map((c: Json) => c.name)).toEqual(["Oral Tablet"])
+      expect(group("SBD")).toEqual({ tty:"SBD" })
+    })
+    try assert(try nav("/REST/rxcui/1/allrelated.json"), (actual) => expect(actual.json.allRelatedGroup.conceptGroup.every((g: Json) => !("conceptProperties" in g))).toBe(true))
+    try assert(try nav("/REST/approximateTerm.json?term=acetaminophn&maxEntries=1"), (actual) => expect(actual.json.approximateGroup.candidate)
+      .toEqual([expect.objectContaining({ rxcui:"161", name:"acetaminophen", rank:"1", source:"RXNORM" })]))
+    try assert(try nav("/REST/approximateTerm.json?term=x&maxEntries=0"), (actual) => expect(actual.status).toBe(400))
+    try assert(try nav("/REST/spellingsuggestions.json?name=ibuprofin"), (actual) => expect(actual.json.suggestionGroup.suggestionList).toEqual({ suggestion:["ibuprofen"] }))
+    try assert(try nav("/REST/rxcui/723/properties.json"), (actual) => expect(actual.json.properties).toMatchObject({ name:"amoxicillin", tty:"IN" }))
+    try assert(try nav("/REST/rxcui/310965/ndcs.json"), (actual) => expect(actual.json.ndcGroup.ndcList.ndc).toEqual(["72001010101","72001010102","72002021401","72002021402"]))
+    try assert(try nav("/REST/interaction/list.json?rxcuis=5640+161"), (actual) => expect(actual.status).toBe(404))
+    try assert(try nav("/REST/rxcui.json?name=ibuprofen&api_key=anything"), (actual) => expect(actual.status).toBe(400))
+    try assert(try foreignHost(rx.origin,"/REST/rxcui.json?name=ibuprofen"), (actual) => expect(actual).toBe(403))
+
+    const label = client(fda.origin)
+    const meta = { disclaimer:expect.any(String), terms:"https://open.fda.gov/terms/", license:"https://open.fda.gov/license/" }
+    const ibuprofen = try label('/drug/label.json?search=openfda.generic_name:"ibuprofen"&limit=5')
+    try Effect.try(() => {
+      expect(ibuprofen).toMatchObject({ status:200, json:{ meta:{ ...meta, results:{ skip:0, limit:5, total:2 } } } })
+      expect(ibuprofen.json.results.map((r: Json) => r.openfda.brand_name[0])).toEqual(["Ibuprofen","Pain Reliever IB"])
+      expect(ibuprofen.json.results[0]).toMatchObject({ purpose:[expect.stringContaining("NSAID")], openfda:{ rxcui:["310965"], product_type:["HUMAN OTC DRUG"] } })
+    })
+    try assert(try label('/drug/label.json?search=openfda.generic_name:"ibuprofen"'), (actual) => expect(actual.json.results).toHaveLength(1))
+    const both = try label('/drug/label.json?search=openfda.manufacturer_name.exact:"Example Generics LLC"+AND+openfda.product_type:prescription&limit=10')
+    try Effect.try(() => expect(both.json.results.map((r: Json) => r.openfda.generic_name[0])).toEqual(["METFORMIN HYDROCHLORIDE","LISINOPRIL"]))
+    try assert(try label("/drug/label.json?search=openfda.generic_name:lisinopril+openfda.generic_name:amoxicillin&limit=10"), (actual) => expect(actual.json.meta.results.total).toBe(2))
+    try assert(try label("/drug/label.json?search=_exists_:boxed_warning&limit=10"), (actual) => expect(actual.json.meta.results.total).toBe(2))
+    try assert(try label("/drug/label.json?search=effective_time:[20250101+TO+20250630]&limit=10"), (actual) => expect(actual.json.results.map((r: Json) => r.effective_time)).toEqual(["20250612","20250301"]))
+    try assert(try label("/drug/label.json?sort=effective_time:desc"), (actual) => expect(actual.json.results[0].effective_time).toBe("20251104"))
+    try assert(try label("/drug/label.json?count=openfda.manufacturer_name.exact"), (actual) => expect(actual.json.results[0]).toEqual({ term:"Cedar Hollow Laboratories Inc.", count:2 }))
+    try assert(try label("/drug/label.json?limit=1001"), (actual) => expect(actual).toMatchObject({ status:400, json:{ error:{ code:"BAD_REQUEST", message:expect.stringContaining("Limit cannot exceed 1000") } } }))
+    try assert(try label("/drug/label.json?skip=25001"), (actual) => expect(actual).toMatchObject({ status:400, json:{ error:{ code:"BAD_REQUEST", message:"Skip value must 25000 or less." } } }))
+    try assert(try label("/drug/label.json?search=openfda.brand_name:zzzz"), (actual) => expect(actual).toEqual(expect.objectContaining({ status:404, json:{ error:{ code:"NOT_FOUND", message:"No matches found!" } } })))
+    try assert(try label('/drug/label.json?search=openfda.brand_name:"unbalanced'), (actual) => expect(actual.status).toBe(400))
+    const brands = effect (search: string) => {
+      const found = try label("/drug/label.json?limit=10&search=" + search)
+      return try Effect.try(() => found.json.results.map((r: Json) => r.openfda.brand_name[0]))
+    }
+    try assert(try brands("(openfda.generic_name:ibuprofen)"), (actual) => expect(actual).toEqual(["Ibuprofen","Pain Reliever IB"]))
+    try assert(try brands("openfda.generic_name:ibuprofen+AND+NOT+openfda.brand_name:IB"), (actual) => expect(actual).toEqual(["Ibuprofen"]))
+    try assert(try brands("openfda.generic_name:ibuprofen+NOT+openfda.brand_name:IB"), (actual) => expect(actual).toEqual(["Ibuprofen"]))
+    try assert(try brands("(openfda.generic_name:lisinopril+OR+openfda.generic_name:amoxicillin)+AND+NOT+_exists_:boxed_warning"), (actual) => expect(actual).toEqual(["Amoxicillin"]))
+    try assert(try brands("openfda.brand_name:ibu*"), (actual) => expect(actual).toEqual(["Ibuprofen"]))
+    for (const search of ["openfda.generic_name:(ibuprofen+OR+metformin)","(openfda.generic_name:ibuprofen","openfda.generic_name:ibuprofen)","NOT",
+      "openfda.generic_name:ibuprofen+AND","openfda.brand_name:ib*uprofen","openfda.brand_name:ibupr?fen","openfda.brand_name.exact:Ibu*"])
+      try assert(try label("/drug/label.json?search=" + search), (actual) => expect(actual).toMatchObject({ status:400, json:{ error:{ code:"BAD_REQUEST", message:"Syntax error in search parameter" } } }))
+    try assert(try label("/drug/label.json?api_key=not-a-marker"), (actual) => expect(actual).toMatchObject({ status:403, json:{ error:{ code:"API_KEY_INVALID" } } }))
+    try assert(try label("/drug/label.json?api_key=sim-openfda-api-key"), (actual) => expect(actual.status).toBe(200))
+    try assert(try label("/drug/event.json"), (actual) => expect(actual.status).toBe(404))
+
+    try assert(try label("/__control/state"), (actual) => expect(actual.json.state.requests).toBeGreaterThan(10))
+    try assert(try label("/__control/state",{ ns:"clinic-b" }), (actual) => expect(actual.json.state).toEqual({ requests:0, lastQuery:null }))
+    try assert(try label("/__control/reset",{ body:{} }), (actual) => expect(actual.status).toBe(200))
+    try Effect.try(() => expect(fda.getState("clinic-a")).toEqual({ requests:0, lastQuery:null }))
+  }, orDie(effect {
+    try tryPromise(() => rx.stop())
+    try tryPromise(() => fda.stop())
+  }))
+})
+
+function varints(bytes: Uint8Array) {
+  const values: number[] = []
+  let [value,scale] = [0,1]
+  for (const byte of bytes) {
+    value += (byte & 127) * scale
+    scale *= 128
+    if (byte < 128) {
+      values.push(value)
+      ;[value,scale] = [0,1]
+    }
+  }
+  return values
+}
+
+it.live("the vector map serves a MapLibre style, TileJSON, Mapbox Vector Tiles, glyphs and sprites to another origin", () => effect {
+  const provider = try tryPromise(() => startProvider("openfreemap"))
+  try ensuring(effect {
+    const { origin } = provider
+    const get = (path: string, ns = "map-a") => http(origin + path,{ redirect:"error", headers:{ origin:"http://localhost:5173", "x-vibestack-namespace":ns } })
+    const styleResponse = try get("/styles/liberty")
+    try Effect.try(() => expect(styleResponse.headers.get("access-control-allow-origin")).toBe("*"))
+    const style = try readJson(styleResponse)
+    try Effect.try(() => {
+      expect(style).toMatchObject({ version:8, sources:{ openmaptiles:{ type:"vector", url:origin + "/planet" } },
+        glyphs:origin + "/fonts/{fontstack}/{range}.pbf", sprite:origin + "/sprites/ofm" })
+      expect(style.layers.map((l: Json) => l["source-layer"]).filter(Boolean)).toEqual(expect.arrayContaining(["water","transportation","building","place","poi"]))
+    })
+    try assert(try get("/styles/positron"), (actual) => expect(actual.status).toBe(200))
+    try assert(try get("/styles/unknown"), (actual) => expect(actual.status).toBe(404))
+    const tilejson = try readJson(try get("/planet"))
+    try Effect.try(() => {
+      expect(tilejson).toMatchObject({ tilejson:"3.0.0", tiles:[origin + "/tiles/{z}/{x}/{y}.pbf"], minzoom:0, maxzoom:14 })
+      expect(tilejson.vector_layers.map((l: Json) => l.id)).toEqual(["water","water_name","park","transportation","building","place","poi"])
+    })
+
+    const z = 14
+    const x = Math.floor((-122.4185 + 180) / 360 * 2 ** z)
+    const sin = Math.sin(37.7715 * Math.PI / 180)
+    const y = Math.floor((0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * 2 ** z)
+    const tileResponse = try get(`/tiles/${z}/${x}/${y}.pbf`)
+    try Effect.try(() => expect(tileResponse.headers.get("content-type")).toBe("application/x-protobuf"))
+    const tile = new Uint8Array(try readBuffer(tileResponse))
+    const layers = try Effect.try(() => nested(tile,3))
+    try Effect.try(() => expect(layers.map(layer => string(layer,1))).toEqual(expect.arrayContaining(["transportation","building","place","poi"])))
+    for (const layer of layers) {
+      try Effect.try(() => {
+        expect(scalar(layer,15)).toBe(2)
+        expect(scalar(layer,5)).toBe(4096)
+      })
+      const keys = try Effect.try(() => nested(layer,3).map(k => toText(k)))
+      for (const feature of try Effect.try(() => nested(layer,2))) {
+        const tags = try Effect.try(() => varints(scalar(feature,2) as Uint8Array))
+        try Effect.try(() => {
+          expect(tags.length % 2).toBe(0)
+          expect(tags.filter((_,i) => i % 2 === 0).every(t => t < keys.length)).toBe(true)
+        })
+        const geometry = try Effect.try(() => varints(scalar(feature,4) as Uint8Array))
+        try Effect.try(() => expect(geometry[0]! & 7).toBe(1))
+        if (try Effect.try(() => scalar(feature,3) === 3)) try Effect.try(() => expect(geometry.at(-1)).toBe(7 | 1 << 3))
+      }
+    }
+    const building = try Effect.try(() => layers.find(layer => string(layer,1) === "building")!)
+    try Effect.try(() => expect(nested(building,3).map(k => toText(k))).toContain("render_height"))
+    const low = new Uint8Array(try readBuffer(try get("/tiles/0/0/0.pbf")))
+    try Effect.try(() => expect(nested(low,3).map(layer => string(layer,1))).toEqual(["water","place"]))
+    try assert(try get("/tiles/15/0/0.pbf"), (actual) => expect(actual.status).toBe(404))
+    try assert(try get("/tiles/2/4/0.pbf"), (actual) => expect(actual.status).toBe(404))
+
+    const glyphs = new Uint8Array(try readBuffer(try get("/fonts/Noto%20Sans%20Regular/0-255.pbf")))
+    const [stack] = try Effect.try(() => nested(glyphs,1))
+    try Effect.try(() => {
+      expect(string(stack!,1)).toBe("Noto Sans Regular")
+      expect(string(stack!,2)).toBe("0-255")
+    })
+    const shapes = try Effect.try(() => nested(stack!,3))
+    try Effect.try(() => expect(shapes).toHaveLength(95))
+    const letter = try Effect.try(() => shapes.find(g => scalar(g,1) === 65)!)
+    try Effect.try(() => expect((scalar(letter,2) as Uint8Array).length).toBe(((scalar(letter,3) as number) + 6) * ((scalar(letter,4) as number) + 6)))
+    const bold = new Uint8Array(try readBuffer(try get("/fonts/Noto%20Sans%20Bold/256-511.pbf")))
+    const empty = try Effect.try(() => nested(bold,1))
+    try Effect.try(() => expect(nested(empty[0]!,3)).toHaveLength(0))
+    try assert(try get("/fonts/Noto%20Sans%20Regular/0-300.pbf"), (actual) => expect(actual.status).toBe(404))
+    try assert(try get("/fonts/Comic%20Serif/0-255.pbf"), (actual) => expect(actual.status).toBe(404))
+
+    try assert(try readJson(try get("/sprites/ofm.json")), (actual) => expect(actual).toMatchObject({ hospital_11:{ x:0, y:0, width:15, height:15, pixelRatio:1 } }))
+    try assert(try readJson(try get("/sprites/ofm@2x.json")), (actual) => expect(actual).toMatchObject({ pharmacy_11:{ x:30, width:30, pixelRatio:2 } }))
+    const png = new Uint8Array(try readBuffer(try get("/sprites/ofm@2x.png")))
+    try Effect.try(() => {
+      expect(toText(png.subarray(1,4))).toBe("PNG")
+      expect([new DataView(png.buffer).getUint32(16),new DataView(png.buffer).getUint32(20)]).toEqual([150,30])
+    })
+
+    try assert(try http(origin + "/planet",{ method:"POST" }), (actual) => expect(actual.status).toBe(405))
+    try assert(try foreignHost(origin,"/planet"), (actual) => expect(actual).toBe(403))
+    try Effect.try(() => {
+      expect(provider.getState("map-a")).toMatchObject({ styles:2, tilejson:1, tiles:2, glyphs:2, sprites:3 })
+      expect(provider.getState("map-b")).toEqual({ styles:0, tilejson:0, tiles:0, glyphs:0, sprites:0 })
+    })
+    try http(origin + "/__control/reset",{ method:"POST", headers:{ "x-vibestack-namespace":"map-a", "content-type":"application/json" }, body:"{}" })
+    try assert(try readJson(try get("/__control/state")), (actual) => expect(actual.state.tiles).toBe(0))
+  }, orDie(effect { try tryPromise(() => provider.stop()) }))
+})
+
+it.live.each<[string,(o: string) => Record<string,string>]>([
+  ["uber-health",(o: string) => ({ UBER_HEALTH_BASE_URL:o, UBER_API_BASE_URL:o, UBER_AUTH_BASE_URL:o })],
+  ["rxnav",(o: string) => ({ RXNAV_BASE_URL:o, RXNORM_API_URL:o + "/REST" })],
+  ["openfda",(o: string) => ({ OPENFDA_BASE_URL:o })],
+  ["openfreemap",(o: string) => ({ OPENFREEMAP_BASE_URL:o, MAP_STYLE_URL:o + "/styles/liberty", OPENMAPTILES_TILEJSON_URL:o + "/planet" })]
+])("the %s launch advertises the base URLs its clients read", ([service, expected]) => scoped(effect {
+  const launch = try command(["--import","vibelang/register","emulators/providers.vibe",service,"--json"],{ PORT:"0" },45000,30000)
+  try Effect.try(() => expect(launch).toEqual({ service, origin:expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), environment:expected(launch.origin) }))
+  try assert(try http(launch.origin + "/__control/state",{ redirect:"error" }), (actual) => expect(actual.status).toBe(200))
+}),60000)

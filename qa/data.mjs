@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { get, request as httpRequest } from "node:http"
-import { startProvider } from "../emulators/providers.ts"
-import { dataServices } from "../emulators/data/index.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { dataServices } from "../emulators/data/index.vibe"
 import { discoveryService } from "./discovery.mjs"
 
 const hostStatus = (port,host) => new Promise((resolve,reject) =>

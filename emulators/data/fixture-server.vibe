@@ -1,0 +1,34 @@
+import type { IncomingMessage } from "node:http"
+import { createEmulatorServer, type EmulatorServerConfig, type RunningEmulator } from "vibestack/emulate"
+import { listenLocalFront } from "./fixture-server.host.ts"
+
+const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"]
+
+export async function createFixtureServer<S>(config: EmulatorServerConfig<S>) {
+  const server = await createEmulatorServer(config)
+  const log = server.requests
+  const record = log.record.bind(log)
+  log.record = request => record({ ...request, headers:{}, query:{}, body:undefined })
+  return server
+}
+
+function local(req: IncomingMessage) {
+  const origin = req.headers.origin === undefined ? undefined : URL.parse(req.headers.origin)
+  return LOOPBACK.some(host => req.headers.host === `${host}:${String(req.socket.localPort)}`) &&
+    (origin === undefined || (origin !== null && ["http:", "https:"].includes(origin.protocol) && LOOPBACK.includes(origin.hostname)))
+}
+
+export async function createLocalFixtureServer<S>(config: EmulatorServerConfig<S>): Promise<RunningEmulator<S>> {
+  const inner = await createFixtureServer({ ...config, options:{ ...config.options, host:"127.0.0.1", port:0 } })
+  const host = config.options?.host ?? "127.0.0.1"
+  const front = await listenLocalFront(inner.port, host, config.options?.port ?? 0, local)
+  return {
+    ...inner,
+    origin:`http://${host}:${String(front.port)}`,
+    port:front.port,
+    stop:async () => {
+      await front.close()
+      await inner.stop()
+    },
+  }
+}

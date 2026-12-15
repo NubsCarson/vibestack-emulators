@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
-import { agentPrompt } from "../src/prompt.ts";
+import { agentPrompt } from "../src/prompt.vibe";
 
 const siteId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const runId = /^[A-Za-z0-9_-]{1,64}$/;

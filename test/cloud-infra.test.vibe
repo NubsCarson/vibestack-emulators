@@ -1,0 +1,822 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readJson } from "./journeys.vibe"
+import { digest, formData, keyPair, privateKey, publicKey, readFile, toBytes, toText, uuid, verified } from "./journeys.host.ts"
+import type { KeyObject } from "node:crypto"
+import { ACCESS, alloc, aws, b64, browser, buffer, crc, datasetToken, es256, h2 as h2session, hs256, inputValue, jwt, labelText, presign, pss, raw, rs256, s3, serve, spki, streamed, streamedBytes, widgetResponse, type Reply, type Signed } from "./cloud-infra.host.ts"
+import { closeBrowser } from "../qa/close-browser.ts"
+import { baseUrlNames, baseUrlPaths } from "../emulators/environment.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+import { sigV4Signature } from "../emulators/services/infra.vibe"
+
+const now = () => Math.floor(Date.now() / 1000)
+const snapshot = effect (origin: string, ns: string) => (try parse((try tryPromise(() => raw(origin, "GET", "/__control/state", { "x-vibestack-namespace": ns }))).text)).state
+const xmlValues = (text: string, tag: string) => [...text.matchAll(new RegExp(`<${tag}>([^<]*)</${tag}>`, "g"))]
+  .map(m => (m[1] ?? "").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"))
+
+it.live("Each cloud infrastructure base URL variable belongs to one service", () => effect {
+  const manifest: { entries: { service: string, baseUrlEnv: string }[] } = try parse(try Effect.try(() => readFile(new URL("../emulators/manifest.json", import.meta.url))))
+  const owners = new Map<string, string[]>()
+  for (const entry of manifest.entries) {
+    for (const name of [...baseUrlNames(entry), ...Object.keys(baseUrlPaths[entry.service] ?? {})]) owners.set(name, [...owners.get(name) ?? [], entry.service])
+  }
+  const infra = ["cloudflare", "turnstile", "s3", "kms", "apns", "fcm", "livekit", "daily", "google-dns"]
+  try Effect.try(() => {
+    expect(infra.every(service => manifest.entries.some(entry => entry.service === service))).toBe(true)
+    expect([...owners].filter(([, services]) => services.length > 1 && services.some(service => infra.includes(service)))).toEqual([])
+    expect(owners.get("CLOUDFLARE_API_BASE_URL")).toEqual(["cloudflare-ai"])
+  })
+})
+
+it.live("AWS SigV4 signing reproduces the documented example signatures", () => effect {
+  const vector = { amzDate: "20130524T000000Z", region: "us-east-1", service: "s3", secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" }
+  const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  try Effect.try(() => {
+    expect(sigV4Signature({ ...vector, method: "GET", path: "/test.txt", query: [],
+      headers: { host: "examplebucket.s3.amazonaws.com", range: "bytes=0-9", "x-amz-content-sha256": empty, "x-amz-date": "20130524T000000Z" },
+      signedHeaders: ["host", "range", "x-amz-content-sha256", "x-amz-date"], payloadHash: empty }))
+      .toBe("f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
+    expect(sigV4Signature({ ...vector, method: "GET", path: "/test.txt", headers: { host: "examplebucket.s3.amazonaws.com" }, signedHeaders: ["host"], payloadHash: "UNSIGNED-PAYLOAD",
+      query: [["X-Amz-Algorithm", "AWS4-HMAC-SHA256"], ["X-Amz-Credential", "AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request"], ["X-Amz-Date", "20130524T000000Z"], ["X-Amz-Expires", "86400"], ["X-Amz-SignedHeaders", "host"]] }))
+      .toBe("aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404")
+  })
+})
+
+it.live("S3 and R2 clients store objects with SigV4, presigned URLs, multipart uploads and S3 errors", () => effect {
+  const server = try tryPromise(() => startProvider("s3"))
+  const { origin } = server
+  try ensuring(effect {
+    const code = (reply: Reply) => xmlValues(reply.text, "Code")[0]
+    try assert(try tryPromise(() => raw(origin, "GET", "/")), (actual) => expect(code(actual)).toBe("AccessDenied"))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/", secret: "wrong-secret" })), (actual) => expect(code(actual)).toBe("SignatureDoesNotMatch"))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/", key: "AKIAUNKNOWNKEY000000" })), (actual) => expect(code(actual)).toBe("InvalidAccessKeyId"))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/", date: new Date(Date.now() - 20 * 60_000) })), (actual) => expect(code(actual)).toBe("RequestTimeTooSkewed"))
+    const unsigned = try tryPromise(() => s3(origin, { method: "GET", path: "/", payload: null }))
+    try Effect.try(() => expect([unsigned.status, code(unsigned)]).toEqual([400, "InvalidRequest"]))
+    const lying = try tryPromise(() => raw(origin, "PUT", "/photos/x.txt", aws(origin, { method: "PUT", path: "/photos/x.txt", body: "one" }).headers, "two"))
+    try Effect.try(() => expect([lying.status, code(lying)]).toEqual([400, "XAmzContentSHA256Mismatch"]))
+
+    try assert(try tryPromise(() => s3(origin, { method: "PUT", path: "/photos" })), (actual) => expect(actual.status).toBe(200))
+    const again = try tryPromise(() => s3(origin, { method: "PUT", path: "/photos" }))
+    try Effect.try(() => expect([again.status, code(again)]).toEqual([409, "BucketAlreadyOwnedByYou"]))
+    try assert(try tryPromise(() => s3(origin, { method: "PUT", path: "/Bad_Name" })), (actual) => expect(code(actual)).toBe("InvalidBucketName"))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/" })), (actual) => expect(xmlValues(actual.text, "Name")).toEqual(["photos"]))
+    try assert(try tryPromise(() => s3(origin, { method: "HEAD", path: "/photos" })), (actual) => expect(actual.headers["x-amz-bucket-region"]).toBe("us-east-1"))
+    try assert(try tryPromise(() => s3(origin, { method: "HEAD", path: "/missing" })), (actual) => expect(actual.status).toBe(404))
+
+    const text = "Hello from the emulator"
+    const put = try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/albums/2026/cat%20one.txt", body: text,
+      headers: { "content-type": "text/plain", "x-amz-meta-owner": "ada", "content-md5": digest("md5", text, "base64") } }))
+    try Effect.try(() => expect([put.status, put.headers.etag]).toEqual([200, `"${digest("md5", text)}"`]))
+    const badDigest = try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/bad.txt", body: text, headers: { "content-md5": digest("md5", "other", "base64") } }))
+    try Effect.try(() => expect([badDigest.status, code(badDigest)]).toEqual([400, "BadDigest"]))
+    const checksum = crc(text)
+    try assert(try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/albums/2026/dog.txt", body: text, headers: { "x-amz-checksum-crc32": checksum } })), (actual) => expect(actual.headers["x-amz-checksum-crc32"]).toBe(checksum))
+    try assert(try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/crc.txt", body: text, headers: { "x-amz-checksum-crc32": "AAAAAA==" } })), (actual) => expect(code(actual)).toBe("BadDigest"))
+    const checked = try tryPromise(() => s3(origin, { method: "GET", path: "/photos/albums/2026/dog.txt", headers: { "x-amz-checksum-mode": "ENABLED" } }))
+    try Effect.try(() => expect([checked.status, checked.headers["x-amz-checksum-crc32"]]).toEqual([200, checksum]))
+    const slice = try tryPromise(() => s3(origin, { method: "GET", path: "/photos/albums/2026/dog.txt", headers: { "x-amz-checksum-mode": "ENABLED", range: "bytes=0-4" } }))
+    try Effect.try(() => expect([slice.status, slice.text, slice.headers["x-amz-checksum-crc32"]]).toEqual([206, "Hello", undefined]))
+    const guarded = try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/albums/2026/dog.txt", body: "x", headers: { "if-none-match": "*" } }))
+    try Effect.try(() => expect([guarded.status, code(guarded)]).toEqual([412, "PreconditionFailed"]))
+
+    const got = try tryPromise(() => s3(origin, { method: "GET", path: "/photos/albums/2026/cat%20one.txt" }))
+    try Effect.try(() => expect([got.status, got.text, got.headers["content-type"], got.headers["x-amz-meta-owner"]]).toEqual([200, text, "text/plain", "ada"]))
+    const part = try tryPromise(() => s3(origin, { method: "GET", path: "/photos/albums/2026/cat%20one.txt", headers: { range: "bytes=0-4" } }))
+    try Effect.try(() => expect([part.status, part.text, part.headers["content-range"]]).toEqual([206, "Hello", `bytes 0-4/${text.length}`]))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/photos/albums/2026/cat%20one.txt", headers: { range: "bytes=500-" } })), (actual) => expect(code(actual)).toBe("InvalidRange"))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/photos/albums/2026/cat%20one.txt", headers: { "if-none-match": put.headers.etag as string } })), (actual) => expect(actual.status).toBe(304))
+    const head = try tryPromise(() => s3(origin, { method: "HEAD", path: "/photos/albums/2026/cat%20one.txt" }))
+    try Effect.try(() => expect([head.status, head.headers["content-length"], head.body.length]).toEqual([200, String(text.length), 0]))
+    const missing = try tryPromise(() => s3(origin, { method: "GET", path: "/photos/none.txt" }))
+    try Effect.try(() => expect([missing.status, code(missing), xmlValues(missing.text, "Key")[0]]).toEqual([404, "NoSuchKey", "none.txt"]))
+    const missingHead = try tryPromise(() => s3(origin, { method: "HEAD", path: "/photos/none.txt" }))
+    try Effect.try(() => expect([missingHead.status, missingHead.body.length]).toEqual([404, 0]))
+
+    for (const key of ["albums/2025/old.txt", "readme.txt"]) try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/" + key, body: key }))
+    const grouped = try tryPromise(() => s3(origin, { method: "GET", path: "/photos?list-type=2&prefix=albums%2F&delimiter=%2F" }))
+    try Effect.try(() => {
+      expect(xmlValues(grouped.text, "Prefix")).toEqual(["albums/", "albums/2025/", "albums/2026/"])
+      expect(xmlValues(grouped.text, "KeyCount")).toEqual(["2"])
+    })
+    const first = try tryPromise(() => s3(origin, { method: "GET", path: "/photos?list-type=2&max-keys=2" }))
+    try Effect.try(() => expect([xmlValues(first.text, "Key"), xmlValues(first.text, "IsTruncated")]).toEqual([["albums/2025/old.txt", "albums/2026/cat one.txt"], ["true"]]))
+    const token = encodeURIComponent(xmlValues(first.text, "NextContinuationToken")[0] ?? "")
+    const second = try tryPromise(() => s3(origin, { method: "GET", path: "/photos?list-type=2&max-keys=2&continuation-token=" + token }))
+    try Effect.try(() => expect([xmlValues(second.text, "Key"), xmlValues(second.text, "IsTruncated")]).toEqual([["albums/2026/dog.txt", "readme.txt"], ["false"]]))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/photos?prefix=readme" })), (actual) => expect(xmlValues(actual.text, "Key")).toEqual(["readme.txt"]))
+
+    const copied = try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/backup/readme.txt", headers: { "x-amz-copy-source": "/photos/readme.txt" } }))
+    try Effect.try(() => expect([copied.status, xmlValues(copied.text, "ETag")[0]]).toEqual([200, `"${digest("md5", "readme.txt")}"`]))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/photos/backup/readme.txt" })), (actual) => expect(actual.text).toBe("readme.txt"))
+    try assert(try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/readme.txt", headers: { "x-amz-copy-source": "photos/readme.txt" } })), (actual) => expect(code(actual)).toBe("InvalidRequest"))
+    try assert(try tryPromise(() => s3(origin, { method: "PUT", path: "/photos/c.txt", headers: { "x-amz-copy-source": "photos/nothing.txt" } })), (actual) => expect(code(actual)).toBe("NoSuchKey"))
+
+    const port = try Effect.try(() => new URL(origin).port)
+    const hosted = try tryPromise(() => s3(origin, { method: "GET", path: "/readme.txt", headers: { host: `photos.localhost:${port}` } }))
+    try Effect.try(() => expect([hosted.status, hosted.text]).toEqual([200, "readme.txt"]))
+    try assert(try tryPromise(() => raw(origin, "GET", "/photos/readme.txt", { host: `example.com:${port}` })), (actual) => expect(actual.status).toBe(403))
+
+    const link = try Effect.try(() => presign(origin, "GET", "/photos/readme.txt"))
+    try assert(try tryPromise(() => raw(origin, "GET", link, { "x-vibestack-namespace": "aws" })), (actual) => expect(actual.text).toBe("readme.txt"))
+    try assert(try tryPromise(() => raw(origin, "GET", link.replace(/X-Amz-Signature=\w{4}/, "X-Amz-Signature=0000"), { "x-vibestack-namespace": "aws" })), (actual) => expect(code(actual)).toBe("SignatureDoesNotMatch"))
+    const stale = try tryPromise(() => raw(origin, "GET", presign(origin, "GET", "/photos/readme.txt", 60, new Date(Date.now() - 3600_000)), { "x-vibestack-namespace": "aws" }))
+    try Effect.try(() => expect([stale.status, code(stale), xmlValues(stale.text, "Message")[0]]).toEqual([403, "AccessDenied", "Request has expired"]))
+    try assert(try tryPromise(() => raw(origin, "PUT", presign(origin, "PUT", "/photos/uploaded.txt"), { "x-vibestack-namespace": "aws" }, "via presign")), (actual) => expect(actual.status).toBe(200))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/photos/uploaded.txt" })), (actual) => expect(actual.text).toBe("via presign"))
+
+    try assert(try tryPromise(() => streamed(origin, false)), (actual) => expect(actual.status).toBe(200))
+    const decoded = try tryPromise(() => s3(origin, { method: "GET", path: "/photos/streamed.txt" }))
+    try Effect.try(() => expect([decoded.body.equals(streamedBytes), decoded.headers["content-encoding"]]).toEqual([true, undefined]))
+    try assert(try tryPromise(() => streamed(origin, true)), (actual) => expect(code(actual)).toBe("SignatureDoesNotMatch"))
+
+    const created = try tryPromise(() => s3(origin, { method: "POST", path: "/photos/big.bin?uploads", headers: { "content-type": "application/octet-stream" } }))
+    const uploadId = xmlValues(created.text, "UploadId")[0] ?? ""
+    try Effect.try(() => expect(uploadId).not.toBe(""))
+    const big = alloc(5 * 1024 * 1024, 7)
+    const upload = effect (n: number, body: Uint8Array | string) => (try tryPromise(() => s3(origin, { method: "PUT", path: `/photos/big.bin?partNumber=${n}&uploadId=${uploadId}`, body }))).headers.etag as string
+    const [one, two] = [try upload(1, big), try upload(2, toBytes("end"))]
+    const complete = (parts: [number, string][]) => s3(origin, { method: "POST", path: "/photos/big.bin?uploadId=" + uploadId,
+      body: `<CompleteMultipartUpload>${parts.map(([n, e]) => `<Part><PartNumber>${n}</PartNumber><ETag>${e}</ETag></Part>`).join("")}</CompleteMultipartUpload>` })
+    try assert(try tryPromise(() => complete([[2, two], [1, one]])), (actual) => expect(code(actual)).toBe("InvalidPartOrder"))
+    try assert(try tryPromise(() => complete([[1, '"0000"'], [2, two]])), (actual) => expect(code(actual)).toBe("InvalidPart"))
+    try assert(try tryPromise(() => s3(origin, { method: "PUT", path: `/photos/big.bin?partNumber=0&uploadId=${uploadId}`, body: "x" })), (actual) => expect(code(actual)).toBe("InvalidArgument"))
+    const done = try tryPromise(() => complete([[1, one], [2, two]]))
+    try Effect.try(() => expect([done.status, xmlValues(done.text, "ETag")[0]]).toEqual([200, expect.stringMatching(/^"[0-9a-f]{32}-2"$/)]))
+    try assert(try tryPromise(() => s3(origin, { method: "HEAD", path: "/photos/big.bin" })), (actual) => expect(actual.headers["content-length"]).toBe(String(big.length + 3)))
+    try assert(try tryPromise(() => s3(origin, { method: "PUT", path: `/photos/big.bin?partNumber=3&uploadId=${uploadId}`, body: "x" })), (actual) => expect(code(actual)).toBe("NoSuchUpload"))
+    const small = xmlValues((try tryPromise(() => s3(origin, { method: "POST", path: "/photos/small.bin?uploads" }))).text, "UploadId")[0] ?? ""
+    const tiny = [(try tryPromise(() => s3(origin, { method: "PUT", path: `/photos/small.bin?partNumber=1&uploadId=${small}`, body: "a" }))).headers.etag as string,
+      (try tryPromise(() => s3(origin, { method: "PUT", path: `/photos/small.bin?partNumber=2&uploadId=${small}`, body: "b" }))).headers.etag as string]
+    try assert(try tryPromise(() => s3(origin, { method: "POST", path: "/photos/small.bin?uploadId=" + small,
+      body: `<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>${tiny[0]}</ETag></Part><Part><PartNumber>2</PartNumber><ETag>${tiny[1]}</ETag></Part></CompleteMultipartUpload>` })), (actual) => expect(code(actual)).toBe("EntityTooSmall"))
+    try assert(try tryPromise(() => s3(origin, { method: "DELETE", path: "/photos/small.bin?uploadId=" + small })), (actual) => expect(actual.status).toBe(204))
+    try assert(try tryPromise(() => s3(origin, { method: "DELETE", path: "/photos/small.bin?uploadId=" + small })), (actual) => expect(code(actual)).toBe("NoSuchUpload"))
+
+    const notEmpty = try tryPromise(() => s3(origin, { method: "DELETE", path: "/photos" }))
+    try Effect.try(() => expect([notEmpty.status, code(notEmpty)]).toEqual([409, "BucketNotEmpty"]))
+    try assert(try tryPromise(() => s3(origin, { method: "DELETE", path: "/photos/readme.txt" })), (actual) => expect(actual.status).toBe(204))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/photos/readme.txt" })), (actual) => expect(actual.status).toBe(404))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/", ns: "elsewhere" })), (actual) => expect(xmlValues(actual.text, "Name")).toEqual([]))
+    const state = try parse((try tryPromise(() => raw(origin, "GET", "/__control/state", { "x-vibestack-namespace": "aws" }))).text)
+    try Effect.try(() => expect(Object.keys(state.state.buckets.photos.objects)).toContain("big.bin"))
+    try assert(try parse((try tryPromise(() => raw(origin, "GET", "/__control/requests", { "x-vibestack-namespace": "aws" }))).text), (actual) => expect(JSON.stringify(actual)).not.toContain(ACCESS))
+    try assert(try tryPromise(() => raw(origin, "POST", "/__control/reset", { "x-vibestack-namespace": "aws" }, "{}")), (actual) => expect(actual.status).toBe(200))
+    try assert(try tryPromise(() => s3(origin, { method: "GET", path: "/" })), (actual) => expect(xmlValues(actual.text, "Name")).toEqual([]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60000)
+
+it.live("KMS keys encrypt, decrypt, generate data keys, sign and verify with KMS error shapes", () => effect {
+  const server = try tryPromise(() => startProvider("kms"))
+  const { origin } = server
+  try ensuring(effect {
+    const kms = effect (target: string, data: object, options: Partial<Signed> = {}) => {
+      const body = JSON.stringify(data)
+      const headers = { "content-type": "application/x-amz-json-1.1", "x-amz-target": "TrentService." + target }
+      const reply = try tryPromise(() => raw(origin, "POST", "/", aws(origin, { method: "POST", path: "/", body, headers, service: "kms", payload: null, ns: "keys", ...options }).headers, body))
+      return { status: reply.status, type: reply.headers["x-amzn-errortype"], ...(try parse(reply.text)) }
+    }
+    try assert(try kms("ListKeys", {}, { secret: "nope" }), (actual) => expect(actual.__type).toBe("InvalidSignatureException"))
+    try assert(try kms("ListKeys", {}, { key: "AKIAUNKNOWNKEY000000" }), (actual) => expect(actual.__type).toBe("UnrecognizedClientException"))
+    try assert(try kms("Explode", {}), (actual) => expect(actual.__type).toBe("UnknownOperationException"))
+    const missing = try tryPromise(() => raw(origin, "POST", "/", { "x-amz-target": "TrentService.ListKeys" }, "{}"))
+    const missingBody = try parse(missing.text)
+    try Effect.try(() => expect([missing.status, missingBody.__type]).toEqual([400, "MissingAuthenticationTokenException"]))
+
+    const symmetric = (try kms("CreateKey", { Description: "app secrets" })).KeyMetadata
+    try Effect.try(() => {
+      expect(symmetric).toMatchObject({ KeySpec: "SYMMETRIC_DEFAULT", KeyUsage: "ENCRYPT_DECRYPT", KeyState: "Enabled", AWSAccountId: "111122223333", EncryptionAlgorithms: ["SYMMETRIC_DEFAULT"] })
+      expect(symmetric.Arn).toBe(`arn:aws:kms:us-east-1:111122223333:key/${symmetric.KeyId}`)
+    })
+    try assert(try kms("DescribeKey", { KeyId: symmetric.Arn }), (actual) => expect(actual.KeyMetadata.Description).toBe("app secrets"))
+    const context = { tenant: "acme" }
+    const sealed = try kms("Encrypt", { KeyId: symmetric.KeyId, Plaintext: b64("card vault"), EncryptionContext: context })
+    try Effect.try(() => expect(sealed).toMatchObject({ status: 200, KeyId: symmetric.Arn, EncryptionAlgorithm: "SYMMETRIC_DEFAULT" }))
+    const opened = try kms("Decrypt", { CiphertextBlob: sealed.CiphertextBlob, EncryptionContext: context })
+    try Effect.try(() => expect(toText(toBytes(opened.Plaintext, "base64"))).toBe("card vault"))
+    try assert(try kms("Decrypt", { CiphertextBlob: sealed.CiphertextBlob, EncryptionContext: { tenant: "other" } }), (actual) => expect(actual.__type).toBe("InvalidCiphertextException"))
+    try assert(try kms("Encrypt", { KeyId: symmetric.KeyId, Plaintext: b64(alloc(4097)) }), (actual) => expect(actual.__type).toBe("ValidationException"))
+    const dataKey = try kms("GenerateDataKey", { KeyId: symmetric.KeyId, KeySpec: "AES_256" })
+    try Effect.try(() => expect(toBytes(dataKey.Plaintext, "base64").length).toBe(32))
+    try assert(try kms("Decrypt", { CiphertextBlob: dataKey.CiphertextBlob }), (actual) => expect(actual.Plaintext).toBe(dataKey.Plaintext))
+    try assert(try kms("GenerateDataKey", { KeyId: symmetric.KeyId }), (actual) => expect(actual.__type).toBe("ValidationException"))
+    try assert(try kms("DescribeKey", { KeyId: uuid() }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+    try assert(try kms("DescribeKey", { KeyId: "alias/missing" }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+
+    const rsa = (try kms("CreateKey", { KeySpec: "RSA_2048", KeyUsage: "SIGN_VERIFY" })).KeyMetadata
+    try Effect.try(() => expect(rsa.SigningAlgorithms).toContain("RSASSA_PSS_SHA_256"))
+    const message = b64("release v1.2.3")
+    for (const algorithm of ["RSASSA_PSS_SHA_256", "RSASSA_PKCS1_V1_5_SHA_256"]) {
+      const signature = (try kms("Sign", { KeyId: rsa.KeyId, Message: message, SigningAlgorithm: algorithm })).Signature
+      try assert(try kms("Verify", { KeyId: rsa.KeyId, Message: message, Signature: signature, SigningAlgorithm: algorithm }), (actual) => expect(actual.SignatureValid).toBe(true))
+      const tampered = try kms("Verify", { KeyId: rsa.KeyId, Message: b64("release v9"), Signature: signature, SigningAlgorithm: algorithm })
+      try Effect.try(() => expect([tampered.status, tampered.__type]).toEqual([400, "KMSInvalidSignatureException"]))
+    }
+    const digestSignature = (try kms("Sign", { KeyId: rsa.KeyId, Message: digest("sha256", "release v1.2.3", "base64"), MessageType: "DIGEST", SigningAlgorithm: "RSASSA_PKCS1_V1_5_SHA_256" })).Signature
+    const rsaDer = (try kms("GetPublicKey", { KeyId: rsa.KeyId })).PublicKey
+    const rsaPublic = try Effect.try(() => spki(rsaDer))
+    try Effect.try(() => expect(verified("sha256", toBytes("release v1.2.3"), rsaPublic, toBytes(digestSignature, "base64"))).toBe(true))
+    try assert(try kms("Encrypt", { KeyId: rsa.KeyId, Plaintext: message }), (actual) => expect(actual.__type).toBe("InvalidKeyUsageException"))
+    try assert(try kms("Sign", { KeyId: rsa.KeyId, Message: message, SigningAlgorithm: "ECDSA_SHA_256" }), (actual) => expect(actual.__type).toBe("InvalidKeyUsageException"))
+
+    const ecc = (try kms("CreateKey", { KeySpec: "ECC_NIST_P256", KeyUsage: "SIGN_VERIFY" })).KeyMetadata
+    const ecSignature = (try kms("Sign", { KeyId: ecc.KeyId, Message: message, SigningAlgorithm: "ECDSA_SHA_256" })).Signature
+    const ecDer = (try kms("GetPublicKey", { KeyId: ecc.KeyId })).PublicKey
+    try Effect.try(() => expect(verified("sha256", toBytes("release v1.2.3"), spki(ecDer), toBytes(ecSignature, "base64"))).toBe(true))
+    try assert(try kms("CreateKey", { KeySpec: "ECC_NIST_P256", KeyUsage: "ENCRYPT_DECRYPT" }), (actual) => expect(actual.__type).toBe("ValidationException"))
+
+    const pssDigest = digest("sha256", "release v1.2.3", "base64")
+    const pssSigned = (try kms("Sign", { KeyId: rsa.KeyId, Message: pssDigest, MessageType: "DIGEST", SigningAlgorithm: "RSASSA_PSS_SHA_256" })).Signature
+    try Effect.try(() => expect(verified("sha256", toBytes("release v1.2.3"), pss(rsaPublic), toBytes(pssSigned, "base64"))).toBe(true))
+    const pssRaw = (try kms("Sign", { KeyId: rsa.KeyId, Message: message, SigningAlgorithm: "RSASSA_PSS_SHA_256" })).Signature
+    for (const signature of [pssSigned, pssRaw]) {
+      try assert(try kms("Verify", { KeyId: rsa.KeyId, Message: pssDigest, MessageType: "DIGEST", Signature: signature, SigningAlgorithm: "RSASSA_PSS_SHA_256" }), (actual) => expect(actual.SignatureValid).toBe(true))
+    }
+    try assert(try kms("Verify", { KeyId: rsa.KeyId, Message: digest("sha256", "other", "base64"), MessageType: "DIGEST", Signature: pssSigned, SigningAlgorithm: "RSASSA_PSS_SHA_256" }), (actual) => expect(actual.__type).toBe("KMSInvalidSignatureException"))
+    for (const [spec, hash] of [["ECC_SECG_P256K1", "sha256"], ["ECC_NIST_P256", "sha256"], ["ECC_NIST_P384", "sha384"], ["ECC_NIST_P521", "sha512"]] as const) {
+      const signer = (try kms("CreateKey", { KeySpec: spec, KeyUsage: "SIGN_VERIFY" }, { ns: "digests" })).KeyMetadata
+      const algorithm = "ECDSA_SHA_" + hash.slice(3)
+      const call = (target: string, data: object) => kms(target, { KeyId: signer.KeyId, SigningAlgorithm: algorithm, ...data }, { ns: "digests" })
+      const prehashed = digest(hash, "transfer 1 unit", "base64")
+      const signed = try call("Sign", { Message: prehashed, MessageType: "DIGEST" })
+      try Effect.try(() => expect([signed.status, signed.SigningAlgorithm]).toEqual([200, algorithm]))
+      const der = (try call("GetPublicKey", {})).PublicKey
+      try Effect.try(() => expect(verified(hash, toBytes("transfer 1 unit"), spki(der), toBytes(signed.Signature, "base64"))).toBe(true))
+      const rawSigned = (try call("Sign", { Message: b64("transfer 1 unit") })).Signature
+      for (const signature of [signed.Signature, rawSigned]) try assert(try call("Verify", { Message: prehashed, MessageType: "DIGEST", Signature: signature }), (actual) => expect(actual.SignatureValid).toBe(true))
+      try assert(try call("Verify", { Message: b64("transfer 1 unit"), Signature: signed.Signature }), (actual) => expect(actual.SignatureValid).toBe(true))
+      const forged = try call("Verify", { Message: digest(hash, "transfer 9 units", "base64"), MessageType: "DIGEST", Signature: signed.Signature })
+      try Effect.try(() => expect([forged.status, forged.__type]).toEqual([400, "KMSInvalidSignatureException"]))
+      try assert(try call("Verify", { Message: prehashed, MessageType: "DIGEST", Signature: b64("not der") }), (actual) => expect(actual.__type).toBe("KMSInvalidSignatureException"))
+      try assert(try call("Sign", { Message: b64(alloc(20)), MessageType: "DIGEST" }), (actual) => expect(actual.__type).toBe("ValidationException"))
+    }
+    try assert(try kms("ListKeys", {}, { ns: "digests" }), (actual) => expect(actual.Keys).toHaveLength(4))
+
+    const wrap = (try kms("CreateKey", { KeySpec: "RSA_2048", KeyUsage: "ENCRYPT_DECRYPT" })).KeyMetadata
+    const wrapped = try kms("Encrypt", { KeyId: wrap.KeyId, Plaintext: b64("session key"), EncryptionAlgorithm: "RSAES_OAEP_SHA_256" })
+    const unwrapped = try kms("Decrypt", { KeyId: wrap.KeyId, CiphertextBlob: wrapped.CiphertextBlob, EncryptionAlgorithm: "RSAES_OAEP_SHA_256" })
+    try Effect.try(() => expect(toText(toBytes(unwrapped.Plaintext, "base64"))).toBe("session key"))
+    try assert(try kms("Decrypt", { KeyId: rsa.KeyId, CiphertextBlob: sealed.CiphertextBlob }), (actual) => expect(actual.__type).toBe("InvalidKeyUsageException"))
+    const spare = (try kms("CreateKey", {})).KeyMetadata
+    try assert(try kms("Decrypt", { KeyId: spare.KeyId, CiphertextBlob: sealed.CiphertextBlob, EncryptionContext: context }), (actual) => expect(actual.__type).toBe("IncorrectKeyException"))
+
+    try assert(try kms("DisableKey", { KeyId: symmetric.KeyId }), (actual) => expect(actual.status).toBe(200))
+    try assert(try kms("Encrypt", { KeyId: symmetric.KeyId, Plaintext: message }), (actual) => expect(actual.__type).toBe("DisabledException"))
+    try assert(try kms("DescribeKey", { KeyId: symmetric.KeyId }), (actual) => expect(actual.KeyMetadata.KeyState).toBe("Disabled"))
+    try kms("EnableKey", { KeyId: symmetric.KeyId })
+    try assert(try kms("Encrypt", { KeyId: symmetric.KeyId, Plaintext: message }), (actual) => expect(actual.status).toBe(200))
+
+    const page = try kms("ListKeys", { Limit: 2 })
+    try Effect.try(() => expect([page.Keys.length, page.Truncated]).toEqual([2, true]))
+    const next = try kms("ListKeys", { Limit: 2, Marker: page.NextMarker })
+    try Effect.try(() => expect([next.Keys.map((k: { KeyId: string }) => k.KeyId), next.Truncated]).toEqual([[ecc.KeyId, wrap.KeyId], true]))
+    try assert(try kms("ListKeys", { Marker: next.NextMarker }), (actual) => expect(actual.Keys).toEqual([{ KeyId: spare.KeyId, KeyArn: spare.Arn }]))
+    try assert(try kms("ListKeys", { Marker: "bm9wZQ" }), (actual) => expect(actual.__type).toBe("InvalidMarkerException"))
+    try assert(try kms("ListKeys", {}, { ns: "other-keys" }), (actual) => expect(actual.Keys).toEqual([]))
+    try assert(try kms("DescribeKey", { KeyId: symmetric.KeyId }, { ns: "other-keys" }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+    try assert(try tryPromise(() => raw(origin, "POST", "/__control/reset", { "x-vibestack-namespace": "keys" }, "{}")), (actual) => expect(actual.status).toBe(200))
+    try assert(try kms("ListKeys", {}), (actual) => expect(actual.Keys).toEqual([]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60000)
+
+it.live("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers domains and Access tokens", () => effect {
+  const server = try tryPromise(() => startProvider("cloudflare"))
+  const { origin } = server
+  try ensuring(effect {
+    const cf = effect (method: string, path: string, data?: object, headers: Record<string, string> = { authorization: "Bearer sim-cloudflare-api-token" }) => {
+      const reply = try tryPromise(() => raw(origin, method, "/client/v4" + path, { "content-type": "application/json", "x-vibestack-namespace": "edge", ...headers }, data ? JSON.stringify(data) : ""))
+      return { status: reply.status, ...(try parse(reply.text)) }
+    }
+    try assert(try cf("GET", "/zones", undefined, {}), (actual) => expect(actual).toMatchObject({ status: 400, success: false, errors: [{ code: 9106 }] }))
+    try assert(try cf("GET", "/zones", undefined, { authorization: "Bearer other" }), (actual) => expect(actual).toMatchObject({ status: 403, errors: [{ code: 9109 }] }))
+    try assert(try cf("GET", "/zones", undefined, { authorization: "Token x" }), (actual) => expect(actual).toMatchObject({ status: 400, errors: [{ code: 6003 }] }))
+    try assert(try cf("GET", "/user/tokens/verify"), (actual) => expect(actual.result.status).toBe("active"))
+
+    const zones = try cf("GET", "/zones")
+    try Effect.try(() => expect(zones).toMatchObject({ success: true, errors: [], messages: [], result_info: { page: 1, count: 2, total_count: 2, total_pages: 1 } }))
+    const zone = try Effect.try(() => zones.result.find((z: { name: string }) => z.name === "example.com"))
+    const account = zone.account.id
+    const buckets = "/accounts/" + account + "/r2/buckets"
+    const eu = { authorization: "Bearer sim-cloudflare-api-token", "cf-r2-jurisdiction": "eu" }
+    const changeClass = { authorization: "Bearer sim-cloudflare-api-token", "cf-r2-storage-class": "InfrequentAccess" }
+    const other = { authorization: "Bearer sim-cloudflare-api-token", "x-vibestack-namespace": "elsewhere" }
+    try assert(try cf("POST", buckets, { name: "garden-logs" }, {}), (actual) => expect(actual).toMatchObject({ status: 400, errors: [{ code: 9106 }] }))
+    try assert(try cf("GET", "/accounts/unknown/r2/buckets"), (actual) => expect(actual).toMatchObject({ status: 403, errors: [{ code: 9109 }] }))
+    for (const name of ["ab","a".repeat(64),"bad.UPPER","-abc","abc-",3]) {
+      try assert(try cf("POST",buckets,{name}), (actual) => expect(actual).toMatchObject({ status:400, success:false, result:null, errors:[{code:10005}] }))
+    }
+    for (const input of [{storageClass:"cold"},{locationHint:"moon"},{locationHint:null},{storageClass:1}]) {
+      try assert(try cf("POST",buckets,{name:"garden-bad",...input}), (actual) => expect(actual).toMatchObject({status:400,success:false}))
+    }
+    try assert(try cf("GET",buckets,undefined,{...eu,"cf-r2-jurisdiction":"missing"}), (actual) => expect(actual.status).toBe(400))
+    try assert(try cf("GET",buckets), (actual) => expect(actual).toMatchObject({status:200,result:{buckets:[]},result_info:{per_page:20,total_count:0}}))
+    const garden = {name:"garden-logs",locationHint:"apac",storageClass:"Standard"}
+    const createdBucket = try cf("POST",buckets,garden)
+    try Effect.try(() => {
+      expect(createdBucket).toMatchObject({status:200,success:true,errors:[],messages:[],result:{
+        name:"garden-logs",jurisdiction:"default",location:"apac",storage_class:"Standard",creation_date:expect.any(String)
+      }})
+      expect(new Date(createdBucket.result.creation_date).toISOString()).toBe(createdBucket.result.creation_date)
+    })
+    try assert(try cf("GET",buckets+"/garden-logs"), (actual) => expect(actual.result).toEqual(createdBucket.result))
+    try assert(try cf("POST",buckets,garden), (actual) => expect(actual).toMatchObject({status:409,errors:[{code:10073}]}))
+    try assert(try cf("POST",buckets,{name:"garden-logs",storageClass:"InfrequentAccess"},eu), (actual) => expect(actual.result)
+      .toMatchObject({jurisdiction:"eu",location:"weur",storage_class:"InfrequentAccess"}))
+    try assert(try cf("GET",buckets,undefined,eu), (actual) => expect(actual.result_info.total_count).toBe(1))
+    try assert(try cf("GET",buckets,undefined,other), (actual) => expect(actual.result.buckets).toEqual([]))
+    try assert(try cf("GET",buckets+"/garden-logs",undefined,other), (actual) => expect(actual.status).toBe(404))
+    try assert(try cf("PATCH",buckets+"/garden-logs",{storageClass:"InfrequentAccess"}), (actual) => expect(actual.status).toBe(400))
+    try assert(try cf("PATCH",buckets+"/garden-logs",undefined,{...eu,"cf-r2-storage-class":"invalid"}), (actual) => expect(actual.status).toBe(400))
+    try assert(try cf("GET",buckets+"/garden-logs"), (actual) => expect(actual.result).toEqual(createdBucket.result))
+    try assert(try cf("PATCH",buckets+"/garden-logs",undefined,changeClass), (actual) => expect(actual.result)
+      .toEqual({...createdBucket.result,storage_class:"InfrequentAccess"}))
+    try assert(try cf("GET",buckets+"/garden-logs"), (actual) => expect(actual.result.storage_class).toBe("InfrequentAccess"))
+    try assert(try cf("PUT",buckets+"/garden-logs",garden), (actual) => expect(actual.status).toBe(405))
+    for (const name of ["garden-archive","storage","a".repeat(63)]) {
+      try assert(try cf("POST",buckets,{name}), (actual) => expect(actual.result.storage_class).toBe("Standard"))
+    }
+    const query = "?name_contains=garden&per_page=1&order=name&direction=desc"
+    const first = try cf("GET",buckets+query)
+    try Effect.try(() => {
+      expect(first.result_info).toEqual({total_count:4,per_page:1,cursor:expect.any(String)})
+      expect(first.result.buckets).toEqual([expect.objectContaining({name:"garden-logs"})])
+    })
+    const next = buckets+query+"&cursor="+encodeURIComponent(first.result_info.cursor)
+    const last = try cf("GET",next)
+    try Effect.try(() => {
+      expect(last.result_info).toEqual({total_count:4,per_page:1})
+      expect(last.result.buckets).toEqual([expect.objectContaining({name:"garden-archive"})])
+    })
+    try assert(try cf("GET",next,undefined,eu), (actual) => expect(actual.status).toBe(400))
+    try assert(try cf("GET",next+"&start_after=garden-logs"), (actual) => expect(actual.status).toBe(400))
+    try assert(try cf("GET",buckets+"?start_after=garden-logs"), (actual) => expect(actual.result.buckets).toEqual([expect.objectContaining({name:"storage"})]))
+    try assert(try cf("GET",buckets+"?start_after=z"), (actual) => expect(actual.result.buckets).toEqual([]))
+    for (const bad of ["cursor=bogus","per_page=1001","per_page=0","per_page=1.5","direction=left","order=created"]) {
+      try assert(try cf("GET",buckets+"?"+bad), (actual) => expect(actual).toMatchObject({status:400,success:false,result:null}))
+    }
+    try assert(try cf("DELETE",buckets+"/garden-logs"), (actual) => expect(actual).toMatchObject({status:200,result:{},success:true}))
+    for (const method of ["GET","PATCH","DELETE"]) {
+      try assert(try cf(method,buckets+"/garden-logs"), (actual) => expect(actual).toMatchObject({status:404,errors:[{code:10006}]}))
+    }
+    try assert(try cf("GET",buckets+"/garden-logs",undefined,eu), (actual) => expect(actual.result.location).toBe("weur"))
+    const metrics = (bucketName:string,accountTag=account) => cf("POST","/graphql",{
+      operationName:"getR2StorageMetrics", variables:{accountTag,filter:{bucketName}},
+      query:"query getR2StorageMetrics { viewer { accounts { r2StorageAdaptiveGroups { max { objectCount payloadSize metadataSize } } } } }"
+    })
+    try assert(try metrics("garden-logs"), (actual) => expect(actual.data.viewer.accounts[0].r2StorageAdaptiveGroups).toEqual([]))
+    try assert(try metrics("eu_garden-logs"), (actual) => expect(actual.data.viewer.accounts[0].r2StorageAdaptiveGroups[0].max)
+      .toEqual({objectCount:0,payloadSize:0,metadataSize:0}))
+    try assert(try metrics("eu_garden-logs","other"), (actual) => expect(actual).toMatchObject({status:403,data:null}))
+    try assert(try cf("POST","/graphql",{operationName:"getR2StorageMetrics"}), (actual) => expect(actual).toMatchObject({status:400,data:null}))
+    try assert(try cf("POST",buckets,{name:"garden-logs",locationHint:"oc"}), (actual) => expect(actual.result.location).toBe("apac"))
+    try assert(try snapshot(origin,"edge"), (actual) => expect(actual.buckets).toHaveLength(5))
+    try assert(try cf("POST",buckets,{name:"other-run"},other), (actual) => expect(actual.status).toBe(200))
+
+    const item = buckets + "/garden-logs"
+    const objects = item + "/objects"
+    const key = "files/東京/data + title.bin"
+    const file = objects + "/" + key.split("/").map(encodeURIComponent).join("/")
+    const object = (method: string, path = file, body: Uint8Array | string = "", headers: Record<string, string> = {}) =>
+      raw(origin, method, "/client/v4" + path, { "x-vibestack-namespace":"edge", authorization:"Bearer sim-cloudflare-api-token", ...headers }, body)
+    try assert(try cf("GET",file), (actual) => expect(actual).toMatchObject({status:404,errors:[{code:10007}]}))
+    const bytes = buffer([0, 255, 42, 128, 13, 10])
+    const etag = digest("md5", bytes)
+    const written = try tryPromise(() => object("PUT",file,bytes,{"content-type":"application/octet-stream"}))
+    try Effect.try(() => expect(written.status).toBe(200))
+    const metadata = (try parse(written.text)).result
+    try Effect.try(() => expect(metadata).toEqual({key,etag,size:"6",storage_class:"Standard",version:expect.any(String),uploaded:expect.any(String)}))
+    const read = try tryPromise(() => object("GET"))
+    try Effect.try(() => {
+      expect(read.status).toBe(200)
+      expect(read.body).toEqual(bytes)
+      expect(read.headers).toMatchObject({"content-type":"application/octet-stream","content-length":"6",etag:'"'+etag+'"',
+        "last-modified":new Date(metadata.uploaded).toUTCString()})
+    })
+    try assert(try tryPromise(() => object("GET",objects+"/"+encodeURIComponent(key))), (actual) => expect(actual.body).toEqual(bytes))
+    try assert(try tryPromise(() => object("GET",file,"",{"if-none-match":'W/"'+etag+'"'})), (actual) => expect(actual.status).toBe(304))
+    const modified = String(read.headers["last-modified"])
+    try assert(try tryPromise(() => object("GET",file,"",{"if-modified-since":modified})), (actual) => expect(actual.status).toBe(304))
+    try assert(try tryPromise(() => object("GET",file,"",{"if-none-match":'"other"',"if-modified-since":modified})), (actual) => expect(actual.status).toBe(200))
+    try assert(try cf("GET",file,undefined,eu), (actual) => expect(actual).toMatchObject({status:404,errors:[{code:10007}]}))
+    try assert(try cf("GET",file,undefined,other), (actual) => expect(actual).toMatchObject({status:404,errors:[{code:10006}]}))
+    try assert(try cf("GET",file,undefined,{}), (actual) => expect(actual.status).toBe(400))
+    try assert(try cf("PUT",file,{}, {authorization:"Bearer other"}), (actual) => expect(actual.status).toBe(403))
+    try assert(try tryPromise(() => object("POST")), (actual) => expect(actual.status).toBe(405))
+    try assert(try tryPromise(() => object("PUT",file,"reject",{"cf-r2-storage-class":"invalid"})), (actual) => expect(actual.status).toBe(400))
+    try assert(try tryPromise(() => object("PUT",file,"reject",{"cf-r2-jurisdiction":"moon"})), (actual) => expect(actual.status).toBe(400))
+    try assert(try tryPromise(() => object("PUT",file,alloc(1024*1024+1))), (actual) => expect(actual.status).toBe(413))
+    try assert(try tryPromise(() => object("GET")), (actual) => expect(actual.body).toEqual(bytes))
+    try assert(try cf("DELETE",item), (actual) => expect(actual).toMatchObject({status:409,errors:[{code:10008}]}))
+    for (const invalid of ["","%zz","%00",encodeURIComponent("é".repeat(513))]) {
+      try assert(try tryPromise(() => object("PUT",objects+"/"+invalid)), (actual) => expect(actual.status).toBe(400))
+    }
+    const extra = objects + "/files/a.txt"
+    const updated = (try parse((try tryPromise(() => object("PUT",file,"restored bytes",{"content-type":"text/plain",...changeClass}))).text)).result
+    try Effect.try(() => {
+      expect(updated.version).not.toEqual(metadata.version)
+      expect(updated.storage_class).toBe("InfrequentAccess")
+    })
+    try assert(try tryPromise(() => object("GET")), (actual) => expect(actual.text).toBe("restored bytes"))
+    try assert(try tryPromise(() => object("PUT",extra,"abc")), (actual) => expect(actual.status).toBe(200))
+    try assert(try tryPromise(() => object("PUT",objects+"/files/nested/c")), (actual) => expect(actual.status).toBe(200))
+    const objectsPage = try cf("GET",objects+"?prefix=files/&per_page=1")
+    try Effect.try(() => {
+      expect(objectsPage.result_info).toMatchObject({per_page:1,is_truncated:true,cursor:expect.any(String)})
+      expect(objectsPage.result).toEqual([expect.objectContaining({key:"files/a.txt",size:3})])
+    })
+    const cursor = objectsPage.result_info.cursor
+    const rest = try cf("GET",objects+"?prefix=files/&cursor="+cursor)
+    try Effect.try(() => {
+      expect(rest.result_info.is_truncated).toBe(false)
+      expect(rest.result).toEqual([expect.objectContaining({key:"files/nested/c",size:0}),
+        expect.objectContaining({key,size:14,storage_class:"InfrequentAccess",etag:updated.etag,http_metadata:{contentType:"text/plain"}})])
+    })
+    const folders = try cf("GET",objects+"?prefix=files/&delimiter=/&start_after=files/a.txt")
+    try Effect.try(() => {
+      expect(folders.result).toEqual([])
+      expect(folders.result_info.delimited).toEqual(["files/nested/","files/東京/"])
+    })
+    try assert(try cf("GET",objects+"?prefix=files/&cursor="+cursor,undefined,eu), (actual) => expect(actual.status).toBe(400))
+    for (const bad of ["per_page=0","per_page=1001","cursor="+cursor,"delimiter=two","start_after=a&cursor="+cursor]) {
+      try assert(try cf("GET",objects+"?"+bad), (actual) => expect(actual.status).toBe(400))
+    }
+    try assert(try metrics("garden-logs"), (actual) => expect(actual.data.viewer.accounts[0].r2StorageAdaptiveGroups[0].max)
+      .toMatchObject({objectCount:3,payloadSize:17}))
+    try assert(try snapshot(origin,"edge"), (actual) => expect(JSON.stringify(actual)).not.toContain("restored bytes"))
+    try assert(try cf("DELETE",file), (actual) => expect(actual).toMatchObject({status:200,result:{key}}))
+    try assert(try tryPromise(() => object("GET")), (actual) => expect(actual.status).toBe(404))
+    try assert(try cf("DELETE",extra), (actual) => expect(actual.status).toBe(200))
+    try assert(try cf("DELETE",objects+"/files/nested/c"), (actual) => expect(actual.status).toBe(200))
+    try assert(try cf("DELETE",item), (actual) => expect(actual.status).toBe(200))
+    try assert(try cf("POST",buckets,garden), (actual) => expect(actual.status).toBe(200))
+    try assert(try cf("GET",objects), (actual) => expect(actual.result).toEqual([]))
+    try assert(try tryPromise(() => object("PUT",file,"reset me",eu)), (actual) => expect(actual.status).toBe(200))
+    try assert(try tryPromise(() => object("GET",file,"",eu)), (actual) => expect(actual.text).toBe("reset me"))
+    try assert(try tryPromise(() => object("GET")), (actual) => expect(actual.status).toBe(404))
+    try assert(try cf("DELETE",objects), (actual) => expect(actual.status).toBe(405))
+    try assert(try tryPromise(() => object("GET",file,"",eu)), (actual) => expect(actual.text).toBe("reset me"))
+    try assert(try metrics("eu_garden-logs"), (actual) => expect(actual.data.viewer.accounts[0].r2StorageAdaptiveGroups[0].max)
+      .toMatchObject({objectCount:1,payloadSize:8}))
+
+    try assert(try cf("GET", "/zones?name=example.org"), (actual) => expect(actual.result.map((z: { name: string }) => z.name)).toEqual(["example.org"]))
+    try assert(try cf("GET", "/zones?per_page=500"), (actual) => expect(actual.errors[0].code).toBe(1001))
+    try assert(try cf("GET", "/zones/" + zone.id), (actual) => expect(actual.result.status).toBe("active"))
+    try assert(try cf("GET", "/zones/not-a-zone"), (actual) => expect(actual).toMatchObject({ status: 400, errors: [{ code: 7003 }, { code: 7000 }] }))
+    try assert(try cf("GET", "/zones/" + "0".repeat(32)), (actual) => expect(actual).toMatchObject({ status: 404, errors: [{ code: 1001 }] }))
+
+    const dns = "/zones/" + zone.id + "/dns_records"
+    try assert(try cf("GET", dns), (actual) => expect(actual.result_info.total_count).toBe(4))
+    try assert(try cf("GET", dns + "?type=MX"), (actual) => expect(actual.result).toMatchObject([{ content: "mail.example.com", priority: 10 }]))
+    const created = try cf("POST", dns, { type: "A", name: "api", content: "192.0.2.44", ttl: 300, proxied: true, comment: "edge" })
+    try Effect.try(() => expect(created.result).toMatchObject({ name: "api.example.com", type: "A", content: "192.0.2.44", proxied: true, proxiable: true, ttl: 300, comment: "edge", zone_name: "example.com" }))
+    try assert(try cf("POST", dns, { type: "A", name: "bad", content: "not-an-ip" }), (actual) => expect(actual).toMatchObject({ status: 400, errors: [{ code: 9005 }] }))
+    try assert(try cf("POST", dns, { type: "A", name: "api", content: "192.0.2.44" }), (actual) => expect(actual.errors[0].code).toBe(81058))
+    try assert(try cf("POST", dns, { type: "A", name: "www", content: "192.0.2.9" }), (actual) => expect(actual.errors[0].code).toBe(81053))
+    try assert(try cf("POST", dns, { type: "TXT", name: "note", content: "hi", proxied: true }), (actual) => expect(actual.errors[0].code).toBe(9004))
+    try assert(try cf("POST", dns, { type: "MX", name: "@", content: "mx.example.com" }), (actual) => expect(actual.errors[0].code).toBe(9101))
+    const record = dns + "/" + created.result.id
+    try assert(try cf("PATCH", record, { ttl: 30 }), (actual) => expect(actual.errors[0].code).toBe(9021))
+    try assert(try cf("PATCH", record, { ttl: 120 }), (actual) => expect(actual.result).toMatchObject({ ttl: 120, proxied: true, content: "192.0.2.44" }))
+    try assert(try cf("PUT", record, { type: "A", name: "api.example.com", content: "192.0.2.45" }), (actual) => expect(actual.result).toMatchObject({ ttl: 1, proxied: false, content: "192.0.2.45" }))
+    try assert(try cf("GET", dns + "?name=api.example.com"), (actual) => expect(actual.result.map((r: { id: string }) => r.id)).toEqual([created.result.id]))
+
+    const hyperdrive = "/accounts/" + account + "/hyperdrive/configs"
+    const origin1 = { host: "db.example.com", port: 5432, database: "app", user: "app", password: "pw-123", scheme: "postgres" }
+    const config = try cf("POST", hyperdrive, { name: "app-db", origin: origin1 })
+    try Effect.try(() => {
+      expect(config.result).toMatchObject({ name: "app-db", origin: { host: "db.example.com", port: 5432, database: "app", user: "app", scheme: "postgres" }, caching: { disabled: false } })
+      expect(JSON.stringify(config)).not.toContain("pw-123")
+    })
+    try assert(try cf("POST", hyperdrive, { name: "app-db", origin: origin1 }), (actual) => expect(actual).toMatchObject({ status: 409, errors: [{ code: 2017 }] }))
+    try assert(try cf("POST", hyperdrive, { name: "second", origin: { ...origin1, host: undefined } }), (actual) => expect(actual.status).toBe(400))
+    try assert(try cf("PATCH", hyperdrive + "/" + config.result.id, { caching: { disabled: true } }), (actual) => expect(actual.result.caching).toEqual({ disabled: true }))
+    const inspected = try snapshot(origin, "edge")
+    try Effect.try(() => expect([inspected.hyperdrive.map((c: { name: string }) => c.name), JSON.stringify(inspected)]).toEqual([["app-db"], expect.not.stringContaining("pw-123")]))
+    try assert(try cf("GET", hyperdrive), (actual) => expect(actual.result.map((c: { name: string }) => c.name)).toEqual(["app-db"]))
+    try assert(try cf("GET", "/accounts/" + "f".repeat(32) + "/hyperdrive/configs"), (actual) => expect(actual.errors[0].code).toBe(9109))
+    try assert(try cf("DELETE", hyperdrive + "/" + config.result.id), (actual) => expect(actual.success).toBe(true))
+    try assert(try cf("GET", hyperdrive + "/" + config.result.id), (actual) => expect(actual.status).toBe(404))
+
+    const domains = "/accounts/" + account + "/workers/domains"
+    const attach = { zone_id: zone.id, hostname: "api.example.com", service: "api-worker", environment: "production" }
+    try assert(try cf("PUT", domains, attach), (actual) => expect(actual).toMatchObject({ status: 409, errors: [{ code: 100117 }] }))
+    const domain = try cf("PUT", domains, { ...attach, override_existing_dns_record: true })
+    try Effect.try(() => expect(domain.result).toMatchObject({ hostname: "api.example.com", service: "api-worker", zone_name: "example.com" }))
+    try assert(try cf("PUT", domains, { ...attach, service: "other" }), (actual) => expect(actual.errors[0].code).toBe(100118))
+    try assert(try cf("PUT", domains, { ...attach, hostname: "api.example.org" }), (actual) => expect(actual.errors[0].code).toBe(100116))
+    try assert(try cf("GET", domains + "?service=api-worker"), (actual) => expect(actual.result.map((d: { id: string }) => d.id)).toEqual([domain.result.id]))
+    try assert(try cf("DELETE", domains + "/" + domain.result.id), (actual) => expect(actual.success).toBe(true))
+    try assert(try cf("GET", domains), (actual) => expect(actual.result).toEqual([]))
+    try assert(try cf("GET", domains + "/" + domain.result.id), (actual) => expect(actual.status).toBe(404))
+    try assert(try cf("DELETE", record), (actual) => expect(actual.result).toEqual({ id: created.result.id }))
+    try assert(try cf("GET", record), (actual) => expect(actual).toMatchObject({ status: 404, errors: [{ code: 81044 }] }))
+
+    const certs = try parse((try tryPromise(() => raw(origin, "GET", "/cdn-cgi/access/certs"))).text)
+    const [jwk] = certs.keys
+    try Effect.try(() => expect(jwk).toMatchObject({ kty: "RSA", alg: "RS256", use: "sig", kid: expect.stringMatching(/^[0-9a-f]{64}$/) }))
+    const issuedText = (try tryPromise(() => raw(origin, "POST", "/__control/access/token", { "content-type": "application/json", "x-vibestack-namespace": "edge" },
+      JSON.stringify({ email: "ada@example.com", aud: "aud-tag-123" })))).text
+    const issued = try parse(issuedText)
+    const [header, claims, signature] = try Effect.try(() => issued.token.split("."))
+    try Effect.try(() => {
+      expect(verified("sha256", toBytes(header + "." + claims), publicKey({ key: jwk, format: "jwk" }), toBytes(signature, "base64url"))).toBe(true)
+      expect(JSON.parse(toText(toBytes(claims, "base64url")))).toMatchObject({ aud: ["aud-tag-123"], email: "ada@example.com", iss: origin, type: "app" })
+    })
+    const identity = try tryPromise(() => raw(origin, "GET", "/cdn-cgi/access/get-identity", { cookie: "CF_Authorization=" + issued.token, "x-vibestack-namespace": "edge" }))
+    const who = try parse(identity.text)
+    try Effect.try(() => expect([identity.status, who.email]).toEqual([200, "ada@example.com"]))
+    try assert(try snapshot(origin, "edge"), (actual) => expect(actual.accessTokens).toEqual([{ email: "ada@example.com", aud: "aud-tag-123" }]))
+    try assert(try tryPromise(() => raw(origin, "GET", "/cdn-cgi/access/get-identity", { cookie: "CF_Authorization=" + issued.token.slice(0, -4) + "AAAA", "x-vibestack-namespace": "edge" })), (actual) => expect(actual.status).toBe(401))
+    try assert(try tryPromise(() => raw(origin, "POST", "/__control/access/token", { "content-type": "application/json" }, JSON.stringify({ email: "ada@example.com" }))), (actual) => expect(actual.status).toBe(400))
+
+    try assert(try cf("GET", dns, undefined, { authorization: "Bearer sim-cloudflare-api-token", "x-vibestack-namespace": "elsewhere" }), (actual) => expect(actual.result_info.total_count).toBe(4))
+    try assert(try cf("GET", "/accounts/" + account + "/hyperdrive/configs", undefined, { authorization: "Bearer sim-cloudflare-api-token", "x-vibestack-namespace": "elsewhere" }), (actual) => expect(actual.result).toEqual([]))
+    try assert(try parse((try tryPromise(() => raw(origin, "GET", "/__control/requests", { "x-vibestack-namespace": "edge" }))).text), (actual) => expect(JSON.stringify(actual)).not.toContain("sim-cloudflare-api-token"))
+    try cf("POST", dns, { type: "A", name: "temp", content: "192.0.2.77" })
+    try assert(try tryPromise(() => raw(origin, "POST", "/__control/reset", { "x-vibestack-namespace": "edge" }, "{}")), (actual) => expect(actual.status).toBe(200))
+    try assert(try cf("GET", dns), (actual) => expect(actual.result_info.total_count).toBe(4))
+    try assert(try cf("GET",buckets), (actual) => expect(actual.result.buckets).toEqual([]))
+    try assert(try cf("GET",buckets,undefined,eu), (actual) => expect(actual.result.buckets).toEqual([]))
+    try assert(try cf("GET",file,undefined,eu), (actual) => expect(actual).toMatchObject({status:404,errors:[{code:10006}]}))
+    try assert(try cf("POST",buckets,{name:"garden-logs"},eu), (actual) => expect(actual.status).toBe(200))
+    try assert(try cf("GET",file,undefined,eu), (actual) => expect(actual).toMatchObject({status:404,errors:[{code:10007}]}))
+    try assert(try cf("GET",buckets,undefined,other), (actual) => expect(actual.result.buckets).toEqual([expect.objectContaining({name:"other-run"})]))
+    try assert(try cf("POST",buckets,{name:"garden-logs",locationHint:"oc"}), (actual) => expect(actual.result.location).toBe("oc"))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60000)
+
+it.live("Turnstile widget tokens pass siteverify once and the published test keys behave as documented", () => effect {
+  const server = try tryPromise(() => startProvider("turnstile"))
+  const { origin } = server
+  const app = try tryPromise(() => serve(`<!doctype html><form id="signup"><div class="cf-turnstile" data-sitekey="0x4AAAAAAAsimTurnstileSite" data-action="signup" data-cdata="abc" data-callback="solved"></div></form>
+      <script>window.solved = token => { document.body.dataset.token = token }</script><script src="${origin}/turnstile/v0/api.js?run=widget" async defer></script>`))
+  const appPort = app.port
+  const chrome = try tryPromise(() => browser())
+  try ensuring(effect {
+    const verifyToken = effect (secret: string | undefined, response: string | undefined, ns = "widget", extra: Record<string, string> = {}) => {
+      const reply = try tryPromise(() => raw(origin, "POST", "/turnstile/v0/siteverify", { "content-type": "application/x-www-form-urlencoded", "x-vibestack-namespace": ns },
+        new URLSearchParams({ ...(secret ? { secret } : {}), ...(response ? { response } : {}), ...extra }).toString()))
+      return try parse(reply.text)
+    }
+    try assert(try verifyToken(undefined, "x"), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["missing-input-secret"] }))
+    try assert(try verifyToken("0x4AAAAAAAwrong", "x"), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["invalid-input-secret"] }))
+    try assert(try verifyToken("1x0000000000000000000000000000000AA", undefined), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["missing-input-response"] }))
+    try assert(try verifyToken("1x0000000000000000000000000000000AA", "XXXX.DUMMY.TOKEN.XXXX"), (actual) => expect(actual).toMatchObject({ success: true, "error-codes": [] }))
+    try assert(try verifyToken("2x0000000000000000000000000000000AA", "XXXX.DUMMY.TOKEN.XXXX"), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["invalid-input-response"] }))
+    try assert(try verifyToken("3x0000000000000000000000000000000AA", "XXXX.DUMMY.TOKEN.XXXX"), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["timeout-or-duplicate"] }))
+    try assert(try verifyToken("0x4AAAAAAAsimTurnstileSecretKey", "XXXX.DUMMY.TOKEN.XXXX"), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["invalid-input-response"] }))
+    const multipart = effect (fields: Record<string, string>, ns = "widget") => {
+      const form = formData(Object.entries(fields))
+      return try readJson(try http(origin + "/turnstile/v0/siteverify", { method: "POST", body: form, headers: { "x-vibestack-namespace": ns } }))
+    }
+    try assert(try multipart({ secret: "1x0000000000000000000000000000000AA", response: "XXXX.DUMMY.TOKEN.XXXX" }), (actual) => expect(actual).toMatchObject({ success: true, "error-codes": [] }))
+    try assert(try multipart({ response: "XXXX.DUMMY.TOKEN.XXXX" }), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["missing-input-secret"] }))
+    try assert(try multipart({ secret: "2x0000000000000000000000000000000AA", response: "XXXX.DUMMY.TOKEN.XXXX" }), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["invalid-input-response"] }))
+
+    const issue = effect (sitekey: string, ns = "widget") => try tryPromise(() => raw(origin, "POST", "/cdn-cgi/challenge-platform/turnstile/token",
+      { "content-type": "application/json", "x-vibestack-namespace": ns }, JSON.stringify({ sitekey, action: "login", hostname: "app.example.com" })))
+    try assert(try parse((try issue("1x00000000000000000000AA")).text), (actual) => expect(actual).toEqual({ token: "XXXX.DUMMY.TOKEN.XXXX" }))
+    try assert(try issue("2x00000000000000000000AB"), (actual) => expect(actual.status).toBe(403))
+    try assert(try issue("0x4AAAAAAAunknown"), (actual) => expect(actual.status).toBe(400))
+
+    const page = try tryPromise(() => chrome.newPage())
+    try tryPromise(() => page.goto(`http://127.0.0.1:${appPort}/`))
+    const box = try tryPromise(() => page.waitForSelector("#signup input[type=checkbox]"))
+    try assert(try tryPromise(() => page.$eval("#signup label", labelText)), (actual) => expect(actual).toBe("Verify you are human"))
+    try tryPromise(async () => { await box?.click() })
+    try tryPromise(() => page.waitForFunction(datasetToken))
+    const token = try tryPromise(() => page.$eval("#signup input[name=cf-turnstile-response]", inputValue))
+    try assert(try tryPromise(() => page.evaluate(datasetToken)), (actual) => expect(token).toBe(actual))
+    try assert(try tryPromise(() => page.evaluate(widgetResponse)), (actual) => expect(actual).toBe(token))
+    try assert(try verifyToken("0x4AAAAAAAsimTurnstileSecretKey", token, "elsewhere"), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["invalid-input-response"] }))
+    try assert(try verifyToken("0x4AAAAAAAsimTurnstileSecretKey", token), (actual) => expect(actual).toMatchObject({ success: true, hostname: "127.0.0.1", action: "signup", cdata: "abc" }))
+    try assert(try verifyToken("0x4AAAAAAAsimTurnstileSecretKey", token), (actual) => expect(actual).toEqual({ success: false, "error-codes": ["timeout-or-duplicate"] }))
+
+    const second = (try parse((try issue("0x4AAAAAAAsimTurnstileSite")).text)).token
+    const key = uuid()
+    try assert(try multipart({ secret: "0x4AAAAAAAsimTurnstileSecretKey", response: second, idempotency_key: key }), (actual) => expect(actual).toMatchObject({ success: true, action: "login", hostname: "app.example.com" }))
+    try assert(try verifyToken("0x4AAAAAAAsimTurnstileSecretKey", second, "widget", { idempotency_key: key }), (actual) => expect(actual).toMatchObject({ success: true }))
+    try assert(try verifyToken("0x4AAAAAAAsimTurnstileSecretKey", second, "widget", { idempotency_key: uuid() }), (actual) => expect(actual).toMatchObject({ success: false, "error-codes": ["timeout-or-duplicate"] }))
+    const state = (try parse((try tryPromise(() => raw(origin, "GET", "/__control/state", { "x-vibestack-namespace": "widget" }))).text)).state
+    try Effect.try(() => expect([state.issued, state.spent]).toEqual([2, 2]))
+    try assert(try tryPromise(() => raw(origin, "POST", "/__control/reset", { "x-vibestack-namespace": "widget" }, "{}")), (actual) => expect(actual.status).toBe(200))
+    try assert(try parse((try tryPromise(() => raw(origin, "GET", "/__control/state", { "x-vibestack-namespace": "widget" }))).text), (actual) => expect(actual.state.issued).toBe(0))
+  }, orDie(effect {
+    try tryPromise(() => closeBrowser(chrome))
+    try Effect.try(() => app.close())
+    try tryPromise(() => server.stop())
+  }))
+}, 60000)
+
+it.live("APNs and FCM accept signed provider credentials, record deliveries and answer real error reasons", () => effect {
+  const apns = try tryPromise(() => startProvider("apns"))
+  const fcm = try tryPromise(() => startProvider("fcm"))
+  try ensuring(effect {
+    const key = try parse((try tryPromise(() => raw(apns.origin, "GET", "/__control/apns/key"))).text)
+    try Effect.try(() => expect(key).toMatchObject({ keyId: "SIMKEY0001", teamId: "SIMTEAM001", privateKey: expect.stringContaining("BEGIN PRIVATE KEY") }))
+    const provider = effect (signingKey: () => KeyObject, iat = now(), kid = "SIMKEY0001") =>
+      try Effect.try(() => jwt({ alg: "ES256", kid }, { iss: "SIMTEAM001", iat }, es256(signingKey())))
+    const good = try provider(() => privateKey(key.privateKey))
+    const device = "a".repeat(64)
+    const push = effect (token: string, headers: Record<string, string>, body = JSON.stringify({ aps: { alert: "Hi" } }), method = "POST") =>
+      try tryPromise(() => raw(apns.origin, method, "/3/device/" + token, { "x-vibestack-namespace": "phones", "apns-topic": "com.example.app", ...headers }, body))
+    const auth = { authorization: "bearer " + good }
+    const sent = try push(device, { ...auth, "apns-collapse-id": "news" })
+    try Effect.try(() => expect([sent.status, sent.headers["apns-id"], sent.body.length]).toEqual([200, expect.stringMatching(/^[0-9a-f-]{36}$/), 0]))
+    const reason = effect (reply: Reply) => [reply.status, (try parse(reply.text)).reason]
+    try assert(try reason(try push(device, {})), (actual) => expect(actual).toEqual([403, "MissingProviderToken"]))
+    try assert(try reason(try push(device, { authorization: "bearer " + (try provider(() => keyPair("ec", { namedCurve: "P-256" }).privateKey)) })), (actual) => expect(actual).toEqual([403, "InvalidProviderToken"]))
+    try assert(try reason(try push(device, { authorization: "bearer " + (try provider(() => privateKey(key.privateKey), now(), "OTHERKEY01")) })), (actual) => expect(actual).toEqual([403, "InvalidProviderToken"]))
+    try assert(try reason(try push(device, { authorization: "bearer " + (try provider(() => privateKey(key.privateKey), now() - 7200)) })), (actual) => expect(actual).toEqual([403, "ExpiredProviderToken"]))
+    try assert(try reason(try push(device, { ...auth, "apns-topic": "" })), (actual) => expect(actual).toEqual([400, "MissingTopic"]))
+    try assert(try reason(try push("xyz", auth)), (actual) => expect(actual).toEqual([400, "BadDeviceToken"]))
+    try assert(try reason(try push(device, { ...auth, "apns-priority": "7" })), (actual) => expect(actual).toEqual([400, "BadPriority"]))
+    try assert(try reason(try push(device, { ...auth, "apns-push-type": "voip" })), (actual) => expect(actual).toEqual([400, "TopicDisallowed"]))
+    try assert(try reason(try push(device, auth, "")), (actual) => expect(actual).toEqual([400, "PayloadEmpty"]))
+    try assert(try reason(try push(device, auth, JSON.stringify({ aps: { alert: "x".repeat(5000) } }))), (actual) => expect(actual).toEqual([413, "PayloadTooLarge"]))
+    try assert(try reason(try push(device, auth, "", "GET")), (actual) => expect(actual).toEqual([405, "MethodNotAllowed"]))
+    const h2 = try Effect.try(() => h2session(apns.origin))
+    const h2push = (headers: Record<string, string>, body: string) => h2.post("/3/device/" + device, { "x-vibestack-namespace": "phones", "apns-topic": "com.example.app", ...headers }, body)
+    try ensuring(effect {
+      const pinned = uuid()
+      try assert(try tryPromise(() => h2push({ ...auth, "apns-id": pinned, "apns-push-type": "background", "apns-priority": "5" }, JSON.stringify({ aps: { "content-available": 1 } }))), (actual) => expect(actual).toEqual([200, pinned, ""]))
+      const refused = try tryPromise(() => h2push({}, JSON.stringify({ aps: { alert: "Hi" } })))
+      try Effect.try(() => expect([refused[0], JSON.parse(refused[2]).reason]).toEqual([403, "MissingProviderToken"]))
+      const forged = try tryPromise(() => h2push({ ...auth, ":authority": "example.com:" + new URL(apns.origin).port }, JSON.stringify({ aps: { alert: "Hi" } })))
+      try Effect.try(() => expect([forged[0], JSON.parse(forged[2]).reason]).toEqual([403, "Forbidden"]))
+    }, orDie(Effect.try(() => h2.close())))
+    try assert(try snapshot(apns.origin, "phones"), (actual) => expect(actual.deliveries.map((d: { id: string, pushType: string }) => d.pushType)).toEqual(["alert", "background"]))
+    try tryPromise(() => raw(apns.origin, "POST", "/__control/apns/unregister", { "content-type": "application/json", "x-vibestack-namespace": "phones" }, JSON.stringify({ token: device })))
+    const gone = try push(device, auth)
+    const goneBody = try parse(gone.text)
+    try Effect.try(() => expect([gone.status, goneBody]).toEqual([410, { reason: "Unregistered", timestamp: expect.any(Number) }]))
+    try push(device, auth)
+    try assert(try parse((try tryPromise(() => raw(apns.origin, "GET", "/__control/state", { "x-vibestack-namespace": "phones" }))).text), (actual) => expect(actual.state.deliveries)
+      .toMatchObject([{ token: device, topic: "com.example.app", pushType: "alert", priority: 10, collapseId: "news", payload: { aps: { alert: "Hi" } } }, { pushType: "background", priority: 5 }]))
+    try assert(try snapshot(apns.origin, "other"), (actual) => expect(actual.deliveries).toEqual([]))
+    try tryPromise(() => raw(apns.origin, "POST", "/__control/reset", { "x-vibestack-namespace": "phones" }, "{}"))
+    try assert(try snapshot(apns.origin, "phones"), (actual) => expect(actual).toEqual({ deliveries: [], unregistered: {} }))
+
+    const account = try parse((try tryPromise(() => raw(fcm.origin, "GET", "/__control/service-account"))).text)
+    try Effect.try(() => expect(account).toMatchObject({ type: "service_account", project_id: "sim-fcm-project", token_uri: fcm.origin + "/token" }))
+    const assertion = effect (signingKey: () => KeyObject | string, scope = "https://www.googleapis.com/auth/firebase.messaging") => try Effect.try(() => jwt({ alg: "RS256", typ: "JWT", kid: account.private_key_id },
+      { iss: account.client_email, scope, aud: account.token_uri, iat: now(), exp: now() + 3600 }, rs256(signingKey())))
+    const token = effect (form: Record<string, string>) => {
+      const reply = try tryPromise(() => raw(fcm.origin, "POST", "/token", { "content-type": "application/x-www-form-urlencoded", "x-vibestack-namespace": "phones" }, new URLSearchParams(form).toString()))
+      return { status: reply.status, ...(try parse(reply.text)) }
+    }
+    const bearer = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+    const issued = try token({ grant_type: bearer, assertion: try assertion(() => account.private_key) })
+    try Effect.try(() => expect(issued).toMatchObject({ status: 200, token_type: "Bearer", expires_in: 3599, access_token: expect.stringMatching(/^ya29\./) }))
+    try assert(try token({ grant_type: bearer, assertion: try assertion(() => keyPair("rsa", { modulusLength: 2048 }).privateKey) }), (actual) => expect(actual).toMatchObject({ status: 400, error: "invalid_grant" }))
+    try assert(try token({ grant_type: bearer, assertion: try assertion(() => account.private_key, "https://www.googleapis.com/auth/drive") }), (actual) => expect(actual).toMatchObject({ status: 400, error: "invalid_scope" }))
+    const refresh = { grant_type: "refresh_token", client_id: "sim-fcm-client-id.apps.googleusercontent.com", client_secret: "sim-fcm-client-secret", refresh_token: "sim-fcm-refresh-token" }
+    try assert(try token(refresh), (actual) => expect(actual.access_token).toMatch(/^ya29\./))
+    try assert(try token({ ...refresh, client_secret: "nope" }), (actual) => expect(actual).toMatchObject({ status: 401, error: "invalid_client" }))
+    const send = effect (message: object, project = "sim-fcm-project", access = issued.access_token as string, extra: object = {}) => {
+      const reply = try tryPromise(() => raw(fcm.origin, "POST", `/v1/projects/${project}/messages:send`,
+        { "content-type": "application/json", authorization: "Bearer " + access, "x-vibestack-namespace": "phones" }, JSON.stringify({ message, ...extra })))
+      return { status: reply.status, ...(try parse(reply.text)) }
+    }
+    const registration = "fcm-device-token:APA91b" + "x".repeat(40)
+    const delivered = try send({ token: registration, notification: { title: "Order ready", body: "Pick it up" }, data: { orderId: "42" } })
+    try Effect.try(() => expect(delivered).toMatchObject({ status: 200, name: expect.stringMatching(/^projects\/sim-fcm-project\/messages\/0:\d+%[0-9a-f]+$/) }))
+    try assert(try send({ topic: "news" }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+    try assert(try send({ token: registration }, "sim-fcm-project", "ya29.forged"), (actual) => expect(actual).toMatchObject({ status: 401, error: { status: "UNAUTHENTICATED" } }))
+    try assert(try send({ token: registration }, "other-project"), (actual) => expect(actual).toMatchObject({ status: 403, error: { status: "PERMISSION_DENIED" } }))
+    try assert(try send({ notification: { title: "x" } }), (actual) => expect(actual).toMatchObject({ status: 400, error: { status: "INVALID_ARGUMENT", message: "Recipient of the message is not set.",
+      details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "INVALID_ARGUMENT" }, { fieldViolations: [{ field: "message" }] }] } }))
+    try assert(try send({ token: registration, data: { count: 3 } }), (actual) => expect(actual).toMatchObject({ status: 400, error: { status: "INVALID_ARGUMENT" } }))
+    try assert(try send({ token: "short" }), (actual) => expect(actual).toMatchObject({ status: 400, error: { message: "The registration token is not a valid FCM registration token" } }))
+    try assert(try send({ token: registration }, "sim-fcm-project", issued.access_token, { validate_only: true }), (actual) => expect(actual).toMatchObject({ name: "projects/sim-fcm-project/messages/fake_message_id" }))
+    try tryPromise(() => raw(fcm.origin, "POST", "/__control/fcm/unregister", { "content-type": "application/json", "x-vibestack-namespace": "phones" }, JSON.stringify({ token: registration })))
+    try assert(try send({ token: registration }), (actual) => expect(actual).toMatchObject({ status: 404, error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }))
+    const deliveries = (try parse((try tryPromise(() => raw(fcm.origin, "GET", "/__control/state", { "x-vibestack-namespace": "phones" }))).text)).state.deliveries
+    try Effect.try(() => expect(deliveries.map((d: { token: string, topic?: string }) => d.topic ?? d.token)).toEqual([registration, "news"]))
+    try assert(try snapshot(fcm.origin, "other"), (actual) => expect(actual.deliveries).toEqual([]))
+    try tryPromise(() => raw(fcm.origin, "POST", "/__control/reset", { "x-vibestack-namespace": "phones" }, "{}"))
+    try assert(try send({ topic: "news" }), (actual) => expect(actual).toMatchObject({ status: 401 }))
+  }, orDie(effect {
+    try tryPromise(() => apns.stop())
+    try tryPromise(() => fcm.stop())
+  }))
+}, 60000)
+
+it.live("LiveKit RoomService and Daily REST manage rooms, participants and meeting tokens", () => effect {
+  const livekit = try tryPromise(() => startProvider("livekit"))
+  const daily = try tryPromise(() => startProvider("daily"))
+  try ensuring(effect {
+    const token = effect (claims: object, secret = "sim-livekit-api-secret") =>
+      try Effect.try(() => jwt({ alg: "HS256", typ: "JWT" }, { iss: "APIsimLiveKitKey", nbf: now() - 5, exp: now() + 600, ...claims }, hs256(secret)))
+    const admin = try token({ sub: "server", video: { roomCreate: true, roomList: true, roomAdmin: true } })
+    const rpc = effect (method: string, body: object, access = admin) => {
+      const reply = try tryPromise(() => raw(livekit.origin, "POST", "/twirp/livekit.RoomService/" + method,
+        { "content-type": "application/json", "x-vibestack-namespace": "calls", ...(access ? { authorization: "Bearer " + access } : {}) }, JSON.stringify(body)))
+      return { status: reply.status, ...(try parse(reply.text)) }
+    }
+    const room = try rpc("CreateRoom", { name: "standup", emptyTimeout: 120, max_participants: 5 })
+    try Effect.try(() => expect(room).toMatchObject({ status: 200, name: "standup", sid: expect.stringMatching(/^RM_/), empty_timeout: 120, max_participants: 5, num_participants: 0, creation_time: expect.stringMatching(/^\d+$/) }))
+    try assert(try rpc("CreateRoom", { name: "standup" }), (actual) => expect(actual.sid).toBe(room.sid))
+    try assert(try rpc("CreateRoom", {}), (actual) => expect(actual).toMatchObject({ status: 400, code: "invalid_argument" }))
+    try assert(try rpc("CreateRoom", { name: "x" }, ""), (actual) => expect(actual).toMatchObject({ status: 401, code: "unauthenticated" }))
+    try assert(try rpc("CreateRoom", { name: "x" }, try token({ video: { roomCreate: true } }, "wrong-secret")), (actual) => expect(actual).toMatchObject({ status: 401, code: "unauthenticated" }))
+    try assert(try rpc("CreateRoom", { name: "x" }, try token({ exp: now() - 10, video: { roomCreate: true } })), (actual) => expect(actual).toMatchObject({ status: 401, msg: "token is expired" }))
+    try assert(try rpc("CreateRoom", { name: "x" }, try token({ video: { roomList: true } })), (actual) => expect(actual).toMatchObject({ status: 403, code: "permission_denied" }))
+    try assert(try rpc("ListRooms", {}), (actual) => expect(actual.rooms.map((r: { name: string }) => r.name)).toEqual(["standup"]))
+
+    const enter = effect (identity: string, tracks: object[], grants: object = { roomJoin: true, room: "standup" }) => {
+      const access = try token({ sub: identity, name: identity.toUpperCase(), video: grants })
+      return try parse((try tryPromise(() => raw(livekit.origin, "POST", "/__control/join", { "content-type": "application/json", "x-vibestack-namespace": "calls" }, JSON.stringify({ token: access, tracks })))).text)
+    }
+    try assert(try enter("ada", [{ type: "AUDIO" }, { type: "VIDEO", name: "camera" }]), (actual) => expect(actual.participant).toMatchObject({ identity: "ada", name: "ADA", state: "ACTIVE", is_publisher: true }))
+    try assert(try enter("eve", [], { room: "standup" }), (actual) => expect(actual.ok).toBe(false))
+    const [ada] = (try rpc("ListParticipants", { room: "standup" })).participants
+    try Effect.try(() => expect(ada.tracks.map((t: { type: string }) => t.type)).toEqual(["AUDIO", "VIDEO"]))
+    try assert(try rpc("ListRooms", { names: ["standup"] }), (actual) => expect(actual.rooms[0]).toMatchObject({ num_participants: 1, num_publishers: 1 }))
+    try assert(try rpc("MutePublishedTrack", { room: "standup", identity: "ada", track_sid: ada.tracks[0].sid, muted: true }), (actual) => expect(actual.track).toMatchObject({ sid: ada.tracks[0].sid, muted: true }))
+    try assert(try rpc("MutePublishedTrack", { room: "standup", identity: "ada", track_sid: "TR_missing", muted: true }), (actual) => expect(actual).toMatchObject({ status: 404, code: "not_found" }))
+    try assert(try rpc("UpdateParticipant", { room: "standup", identity: "ada", metadata: "{\"hand\":true}", attributes: { role: "host" } }), (actual) => expect(actual)
+      .toMatchObject({ status: 200, metadata: "{\"hand\":true}", attributes: { role: "host" }, version: 3 }))
+    try assert(try rpc("SendData", { room: "standup", data: b64("ping"), kind: "RELIABLE", topic: "chat", destination_identities: ["ada"] }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+    try assert(try rpc("SendData", { room: "standup", data: "***" }), (actual) => expect(actual).toMatchObject({ status: 400, code: "invalid_argument" }))
+    try assert(try snapshot(livekit.origin, "calls"), (actual) => expect(actual.data).toEqual([{ room: "standup", topic: "chat", kind: "RELIABLE", bytes: b64("ping"), destination_identities: ["ada"] }]))
+    try assert(try rpc("ListParticipants", { room: "standup" }, try token({ video: { roomAdmin: true, room: "other" } })), (actual) => expect(actual).toMatchObject({ status: 403 }))
+    try assert(try rpc("RemoveParticipant", { room: "standup", identity: "ada" }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+    try assert(try rpc("RemoveParticipant", { room: "standup", identity: "ada" }), (actual) => expect(actual).toMatchObject({ status: 404, code: "not_found" }))
+    try assert(try rpc("ListParticipants", { room: "ghost" }), (actual) => expect(actual).toMatchObject({ status: 404, code: "not_found" }))
+    try assert(try parse((try tryPromise(() => raw(livekit.origin, "POST", "/twirp/livekit.RoomService/Nope", { "content-type": "application/json", authorization: "Bearer " + admin }, "{}"))).text), (actual) => expect(actual.code).toBe("bad_route"))
+    try assert(try snapshot(livekit.origin, "other"), (actual) => expect(actual.rooms).toEqual([]))
+    try assert(try rpc("DeleteRoom", { room: "standup" }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+    try assert(try rpc("DeleteRoom", { room: "standup" }), (actual) => expect(actual).toMatchObject({ status: 404, code: "not_found" }))
+    try rpc("CreateRoom", { name: "later" })
+    try tryPromise(() => raw(livekit.origin, "POST", "/__control/reset", { "x-vibestack-namespace": "calls" }, "{}"))
+    try assert(try rpc("ListRooms", {}), (actual) => expect(actual.rooms).toEqual([]))
+
+    const api = effect (method: string, path: string, body?: object, key = "sim-daily-api-key", query = "") => {
+      const reply = try tryPromise(() => raw(daily.origin, method, "/v1" + path + query, { "content-type": "application/json", "x-vibestack-namespace": "calls", authorization: "Bearer " + key }, body ? JSON.stringify(body) : ""))
+      return { status: reply.status, ...(try parse(reply.text)) }
+    }
+    try assert(try api("GET", "/rooms", undefined, "other"), (actual) => expect(actual).toMatchObject({ status: 401, error: "authentication-error" }))
+    const created = try api("POST", "/rooms", { name: "design-review", privacy: "private", properties: { max_participants: 8, enable_chat: true, exp: now() + 3600 } })
+    try Effect.try(() => expect(created).toMatchObject({ status: 200, name: "design-review", privacy: "private", api_created: true, url: daily.origin + "/design-review", config: { max_participants: 8, enable_chat: true } }))
+    try assert(try api("POST", "/rooms", { name: "design-review" }), (actual) => expect(actual).toMatchObject({ status: 400, error: "invalid-request-error" }))
+    try assert(try api("POST", "/rooms", { properties: { teleport: true } }), (actual) => expect(actual).toMatchObject({ status: 400, info: "properties: unknown property 'teleport'" }))
+    try assert(try api("POST", "/rooms", { privacy: "secret" }), (actual) => expect(actual).toMatchObject({ status: 400 }))
+    const anonymous = try api("POST", "/rooms", {})
+    try Effect.try(() => expect(anonymous.name).toMatch(/^[A-Za-z0-9]{20}$/))
+    try assert(try api("GET", "/rooms"), (actual) => expect(actual).toMatchObject({ total_count: 2, data: [{ name: "design-review" }, { name: anonymous.name }] }))
+    try assert(try api("GET", "/rooms", undefined, undefined, "?limit=1&starting_after=" + created.id), (actual) => expect(actual.data.map((r: { name: string }) => r.name)).toEqual([anonymous.name]))
+    try assert(try api("POST", "/rooms/design-review", { privacy: "public", properties: { enable_chat: false } }), (actual) => expect(actual.config).toMatchObject({ enable_chat: false, max_participants: 8 }))
+    const meeting = try api("POST", "/meeting-tokens", { properties: { room_name: "design-review", is_owner: true, user_name: "Ada" } })
+    try Effect.try(() => expect(meeting.token.split(".")).toHaveLength(3))
+    try assert(try api("GET", "/meeting-tokens/" + meeting.token), (actual) => expect(actual).toMatchObject({ status: 200, room_name: "design-review", is_owner: true, user_name: "Ada" }))
+    try assert(try api("GET", "/meeting-tokens/" + (try Effect.try(() => meeting.token.slice(0, -3))) + "abc"), (actual) => expect(actual).toMatchObject({ status: 400, error: "invalid-request-error" }))
+    const early = (try api("POST", "/meeting-tokens", { properties: { room_name: "design-review", nbf: now() + 600 } })).token
+    try assert(try api("GET", "/meeting-tokens/" + early), (actual) => expect(actual.status).toBe(400))
+    try assert(try api("GET", "/meeting-tokens/" + early, undefined, undefined, "?ignore_nbf=true"), (actual) => expect(actual.status).toBe(200))
+    try assert(try api("POST", "/meeting-tokens", { properties: { exp: now() - 60 } }), (actual) => expect(actual).toMatchObject({ status: 400 }))
+    try assert(try api("DELETE", "/rooms/design-review"), (actual) => expect(actual).toMatchObject({ deleted: true, name: "design-review" }))
+    try assert(try api("GET", "/rooms/design-review"), (actual) => expect(actual).toMatchObject({ status: 404, error: "not-found" }))
+    try assert(try snapshot(daily.origin, "other"), (actual) => expect(actual.rooms).toEqual([]))
+    try tryPromise(() => raw(daily.origin, "POST", "/__control/reset", { "x-vibestack-namespace": "calls" }, "{}"))
+    try assert(try api("GET", "/rooms"), (actual) => expect(actual.total_count).toBe(0))
+  }, orDie(effect {
+    try tryPromise(() => livekit.stop())
+    try tryPromise(() => daily.stop())
+  }))
+}, 60000)
+
+it.live("DNS-over-HTTPS JSON answers the fixture zone and NXDOMAIN elsewhere", () => effect {
+  const server = try tryPromise(() => startProvider("google-dns"))
+  try ensuring(effect {
+    const resolve = effect (query: string, ns = "dns") => {
+      const reply = try tryPromise(() => raw(server.origin, "GET", "/resolve?" + query, { "x-vibestack-namespace": ns }))
+      return { status: reply.status, ...(try parse(reply.text)) }
+    }
+    try assert(try resolve("name=example.test&type=A"), (actual) => expect(actual).toMatchObject({ Status: 0, RD: true, RA: true, Question: [{ name: "example.test.", type: 1 }], Answer: [{ name: "example.test.", type: 1, TTL: 300, data: "192.0.2.80" }] }))
+    try assert(try resolve("name=www.example.test"), (actual) => expect(actual.Answer).toEqual([
+      { name: "www.example.test.", type: 5, TTL: 300, data: "example.test." }, { name: "example.test.", type: 1, TTL: 300, data: "192.0.2.80" }]))
+    try assert(try resolve("name=example.test&type=MX"), (actual) => expect(actual.Answer.map((a: { data: string }) => a.data)).toEqual(["10 mail.example.test.", "20 backup-mail.example.test."]))
+    try assert(try resolve("name=example.test&type=txt"), (actual) => expect(actual.Answer[0].data).toBe("v=spf1 mx -all"))
+    try assert(try resolve("name=_sip._tcp.example.test&type=SRV"), (actual) => expect(actual.Answer[0].data).toBe("10 60 5060 sip.example.test."))
+    try assert(try resolve("name=sip.example.test&type=28"), (actual) => expect(actual.Answer[0].data).toBe("2001:db8::50"))
+    try assert(try resolve("name=api.example.test&type=CNAME"), (actual) => expect(actual.Answer).toEqual([{ name: "api.example.test.", type: 5, TTL: 60, data: "edge.example.test." }]))
+    const nodata = try resolve("name=mail.example.test&type=AAAA")
+    try Effect.try(() => expect([nodata.Status, nodata.Answer, nodata.Authority[0].type]).toEqual([0, undefined, 6]))
+    try assert(try resolve("name=_tcp.example.test&type=A"), (actual) => expect(actual).toMatchObject({ Status: 0 }))
+    try assert(try resolve("name=nope.example.test"), (actual) => expect(actual).toMatchObject({ Status: 3, Authority: [{ name: "example.test.", type: 6 }] }))
+    try assert(try resolve("name=unknown-site.example"), (actual) => expect(actual).toMatchObject({ Status: 3, Authority: [{ name: ".", type: 6 }] }))
+    try assert(try resolve("type=A"), (actual) => expect(actual.status).toBe(400))
+    try assert(try resolve("name=example.test&type=BOGUS"), (actual) => expect(actual.status).toBe(400))
+    try assert(try resolve("name=bad..name"), (actual) => expect(actual.status).toBe(400))
+    const add = (body: object) => raw(server.origin, "POST", "/__control/records", { "content-type": "application/json", "x-vibestack-namespace": "dns" }, JSON.stringify(body))
+    try assert(try tryPromise(() => add({ name: "new.example.test", type: "A", data: "192.0.2.123", ttl: 30 })), (actual) => expect(actual.status).toBe(200))
+    try assert(try tryPromise(() => add({ name: "outside.example", type: "A", data: "192.0.2.1" })), (actual) => expect(actual.status).toBe(400))
+    try assert(try tryPromise(() => add({ name: "x.example.test", type: "A", data: "nope" })), (actual) => expect(actual.status).toBe(400))
+    try assert(try resolve("name=new.example.test"), (actual) => expect(actual.Answer).toEqual([{ name: "new.example.test.", type: 1, TTL: 30, data: "192.0.2.123" }]))
+    try assert(try resolve("name=new.example.test", "other"), (actual) => expect(actual.Status).toBe(3))
+    try assert(try snapshot(server.origin, "dns"), (actual) => expect(actual.queries.length).toBeGreaterThan(10))
+    try tryPromise(() => raw(server.origin, "POST", "/__control/reset", { "x-vibestack-namespace": "dns" }, "{}"))
+    try assert(try resolve("name=new.example.test"), (actual) => expect(actual.Status).toBe(3))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})

@@ -1,8 +1,8 @@
 // spec/index.md, "Story: Find and select"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { sites } from "../src/catalog.ts"
-import { esc } from "../src/ui.ts"
+import { sites } from "../src/catalog.vibe"
+import { esc } from "../src/ui.vibe"
 import { comparePaths } from "./profile-dom.mjs"
 import { hash, mark, openReport, style } from "./report-ui.mjs"
 

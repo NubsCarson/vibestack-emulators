@@ -1,0 +1,18 @@
+import puppeteer, { type Browser } from "puppeteer-core"
+import { closeBrowser } from "../qa/close-browser.ts"
+import { startTwins } from "../src/server.vibe"
+import { env } from "./journeys.host.ts"
+
+const listening = () => tryPromise(() => startTwins({ port: 0 }))
+
+export service Twins {
+  readonly server: Effect.Success<ReturnType<typeof listening>>
+  readonly browser: Browser
+}
+
+export const TwinsLive = Layer.effect(Twins, effect {
+  const server = try acquireRelease(listening(), (server) => promise(() => server.close()))
+  const chrome = env("CHROME")
+  const browser = try acquireRelease(tryPromise(() => puppeteer.launch(chrome ? { executablePath: chrome } : { channel: "chrome" })), (browser) => promise(() => closeBrowser(browser)))
+  return { server, browser }
+})

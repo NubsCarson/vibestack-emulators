@@ -4,7 +4,7 @@ import { createHash, X509Certificate } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { startTwins } from "../src/server.ts"
+import { startTwins } from "../src/server.vibe"
 
 function issue(directory) {
   const openssl = (...args) => execFileSync("openssl",args,{cwd:directory,stdio:["ignore","pipe","pipe"]})

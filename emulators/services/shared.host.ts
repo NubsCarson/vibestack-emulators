@@ -1,0 +1,22 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { STATUS_CODES } from "node:http"
+
+export const sha256 = (data: string | Uint8Array): Uint8Array => createHash("sha256").update(data).digest()
+export const uuid = () => randomUUID()
+type Text = "hex" | "base64" | "base64url"
+/** @throws {never} */
+export const digest = (algorithm: "md5" | "sha256", value: string | Uint8Array, encoding: Text = "hex") => createHash(algorithm).update(value).digest(encoding)
+/** @throws {never} */
+export const randomText = (size: number, encoding: Text) => randomBytes(size).toString(encoding)
+/** @throws {never} */
+export const decodeBase64 = (text: string, encoding: "base64" | "base64url"): Uint8Array => Buffer.from(text, encoding)
+export const statusText = (status: number) => STATUS_CODES[status]
+export const formData = (bytes: Uint8Array, contentType: string) => new Response(new Uint8Array(bytes), { headers: { "content-type": contentType } }).formData()
+export async function postJson(url: string, body: string, headers: Readonly<Record<string, string>>) {
+  try {
+    const response = await fetch(url, { method: "POST", redirect: "manual", headers: { "content-type": "application/json", ...headers }, body });
+    return { status: response.status, text: await response.text(), error: undefined };
+  } catch (cause) {
+    return { status: 0, text: "", error: cause instanceof Error ? cause.message : String(cause) };
+  }
+}

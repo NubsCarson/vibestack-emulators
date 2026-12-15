@@ -1,0 +1,63 @@
+import { fetchUrl, launch, rawRequest, receiver, socket, type Answer, type Hit } from "./journeys.host.ts"
+
+export effect function http(url: string | URL, init?: RequestInit) {
+  return try tryPromise(() => fetchUrl(url, init))
+}
+
+export effect function readJson(response: Response) {
+  return try tryPromise(() => response.json())
+}
+
+export effect function readText(response: Response) {
+  return try tryPromise(() => response.text())
+}
+
+export effect function readBuffer(response: Response) {
+  return try tryPromise(() => response.arrayBuffer())
+}
+
+export effect function discard(response: Response) {
+  try tryPromise(async () => { await response.body?.cancel() })
+}
+
+export const assert = <A>(value: A, assertion: (value: A) => void) => Effect.try(() => assertion(value))
+
+export const after = <A, B>(value: A, next: (value: A) => Promise<B>) => tryPromise(() => next(value))
+
+export effect function raw(url: string, init: Parameters<typeof rawRequest>[1] = {}) {
+  return try tryPromise(() => rawRequest(url, init))
+}
+
+export effect function listen(answer: (hit: Hit) => Answer | undefined) {
+  const hooks = try acquireRelease(tryPromise(() => receiver(answer)), (hooks) => promise(() => hooks.close()))
+  return { ...hooks, url: (path: string) => "http://127.0.0.1:" + String(hooks.port) + path, until: (ready: () => boolean) => tryPromise(() => hooks.until(ready)) }
+}
+
+export effect function command(args: string[], environment: Record<string, string | undefined>, timeout?: number, wait?: number) {
+  const child = try acquireRelease(Effect.try(() => launch(args, environment, timeout)), (child) => promise(() => child.stop()))
+  const line = try tryPromise(() => child.line(wait))
+  return try Effect.try(() => JSON.parse(line))
+}
+
+export effect function connect(url: string, headers?: Record<string, string>) {
+  const ws = try Effect.try(() => socket(url, headers))
+  const next = effect () => {
+    const data = try tryPromise(() => ws.next())
+    return try Effect.try(() => JSON.parse(data))
+  }
+  const take = effect (count: number) => {
+    const list = []
+    while (list.length < count) list.push(try next())
+    return list
+  }
+  return {
+    opened: tryPromise(() => ws.opened),
+    closed: tryPromise(() => ws.closed),
+    next,
+    take,
+    send: (data: object | string | Uint8Array<ArrayBuffer>) => Effect.try(() => ws.send(data instanceof Uint8Array || typeof data === "string" ? data : JSON.stringify(data))),
+    close: () => Effect.try(() => ws.close())
+  }
+}
+
+export const parse = (text: string) => Effect.try(() => JSON.parse(text))

@@ -85,7 +85,7 @@ export async function verifyDecisions(origin) {
 }
 
 if (import.meta.main) {
-  const {startProvider} = await import("../emulators/providers.ts")
+  const {startProvider} = await import("../emulators/providers.vibe")
   const provider = await startProvider("jev")
   try {
     await verifyDecisions(provider.origin)
