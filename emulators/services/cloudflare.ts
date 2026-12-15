@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import type { ServerResponse } from "node:http";
 import { asBoolean, asNumber, asRecord, asString, bearerToken, parseCookies, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
@@ -17,6 +17,7 @@ type Hyperdrive = {
   caching: Record<string, unknown>; created_on: string; modified_on: string;
 };
 type R2Bucket = { name: string; jurisdiction: string; location: string; storage_class: "Standard" | "InfrequentAccess"; creation_date: string };
+type R2Object = { body: Buffer; type: string; etag: string; uploaded: string; storage_class: R2Bucket["storage_class"] };
 type WorkerDomain = { id: string; zone_id: string; zone_name: string; hostname: string; service: string; environment: string; cert_id: string };
 
 export interface CloudflareEmulatorState {
@@ -25,6 +26,7 @@ export interface CloudflareEmulatorState {
   hyperdrive: Hyperdrive[];
   domains: WorkerDomain[];
   buckets: R2Bucket[];
+  objects: Map<R2Bucket, Map<string, R2Object>>;
   bucketLocations: Record<string, string>;
   accessTokens: { email: string; aud: string; sub: string; jti: string }[];
 }
@@ -55,6 +57,7 @@ function seed(): CloudflareEmulatorState {
     hyperdrive: [],
     domains: [],
     buckets: [],
+    objects: new Map(),
     bucketLocations: {},
     accessTokens: [],
   };
@@ -73,7 +76,7 @@ const dnsView = (r: DnsRecord) => ({ ...r, locked: false, meta: { auto_added: fa
 const hyperdriveView = ({ id, name, origin, caching, created_on, modified_on }: Hyperdrive) =>
   ({ id, name, origin, caching, created_on, modified_on });
 
-function envelope(res: ServerResponse, status: number, result: unknown, info?: Record<string, number | string>) {
+function envelope(res: ServerResponse, status: number, result: unknown, info?: Record<string, number | string | boolean | string[]>) {
   sendJson(res, status, { success: true, errors: [], messages: [], result, ...(info ? { result_info: info } : {}) });
 }
 function failure(res: ServerResponse, status: number, ...errors: Problem[]) {
@@ -192,12 +195,84 @@ function r2List(req: ParsedRequest, res: ServerResponse, buckets: R2Bucket[], ju
   });
 }
 
-function r2Bucket(req: ParsedRequest, res: ServerResponse, state: CloudflareEmulatorState, pathName?: string) {
+const validClass = (value: unknown): value is R2Bucket["storage_class"] => value === "Standard" || value === "InfrequentAccess";
+
+function listObjects(req: ParsedRequest, res: ServerResponse, bucket: R2Bucket, objects: Map<string, R2Object>) {
+  const { prefix = "", delimiter, cursor, start_after: after, per_page = "20" } = req.query;
+  const per = Number(per_page);
+  const invalid = () => failure(res, 400, { code: 1001, message: "Invalid object list parameters" });
+  if (!/^\d+$/.test(per_page) || per < 1 || per > 1000 || (cursor !== undefined && after !== undefined) ||
+      (delimiter !== undefined && [...delimiter].length !== 1)) return invalid();
+  const rows = new Map<string, R2Object | undefined>();
+  for (const [key, object] of objects) {
+    if (!key.startsWith(prefix)) continue;
+    const cut = delimiter === undefined ? -1 : key.indexOf(delimiter, prefix.length);
+    if (cut >= 0 && delimiter) rows.set(key.slice(0, cut + delimiter.length), undefined);
+    else rows.set(key, object);
+  }
+  const compare = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+  const keys = [...rows.keys()].filter(key => after === undefined || compare(key, after) > 0).sort(compare);
+  const token = (key: string) => digestId(JSON.stringify([req.namespace, bucket.jurisdiction, bucket.name, prefix, delimiter, key]));
+  const start = cursor === undefined ? 0 : keys.findIndex(key => token(key) === cursor) + 1;
+  if (cursor !== undefined && !start) return invalid();
+  const selected = keys.slice(start, start + per);
+  const delimited: string[] = [];
+  const result = selected.flatMap(key => {
+    const object = rows.get(key);
+    if (!object) { delimited.push(key); return []; }
+    return [{ key, size: object.body.length, etag: object.etag, last_modified: object.uploaded, storage_class: object.storage_class,
+      http_metadata: { contentType: object.type }, custom_metadata: {}, ssec: false }];
+  });
+  const more = start + per < keys.length;
+  return envelope(res, 200, result, { per_page: per, is_truncated: more, delimited, ...(more ? { cursor: token(selected[per - 1]) } : {}) });
+}
+
+function r2Objects(req: ParsedRequest, res: ServerResponse, bucket: R2Bucket, objects: Map<string, R2Object>, path: string) {
+  const invalid = (message: string) => failure(res, 400, { code: 1001, message });
+  const collection = path === "/objects";
+  if (collection ? req.method !== "GET" : !["GET", "PUT", "DELETE"].includes(req.method)) {
+    return failure(res, 405, { code: 10405, message: "Method not allowed" });
+  }
+  if (collection) return listObjects(req, res, bucket, objects);
+  let key: string;
+  try { key = decodeURIComponent(path.slice("/objects/".length)); }
+  catch { return invalid("Invalid object key"); }
+  if (!key || Buffer.byteLength(key) > 1024 || /\p{Cc}/u.test(key)) return invalid("Invalid object key");
+  if (req.method === "PUT") {
+    const storage = req.headers["cf-r2-storage-class"] ?? bucket.storage_class;
+    if (!validClass(storage)) return invalid("Invalid cf-r2-storage-class header");
+    const body = req.rawBytes;
+    const etag = createHash("md5").update(body).digest("hex");
+    const uploaded = stamp();
+    objects.set(key, { body, type: req.headers["content-type"] ?? "application/octet-stream", etag, uploaded, storage_class: storage });
+    return envelope(res, 200, { key, etag, uploaded, size: String(body.length), storage_class: storage, version: randomUUID() });
+  }
+  if (req.method === "DELETE") {
+    objects.delete(key);
+    return envelope(res, 200, { key });
+  }
+  const object = objects.get(key);
+  if (!object) return failure(res, 404, { code: 10007, message: "Object not found" });
+  const etag = '"' + object.etag + '"';
+  const modified = new Date(object.uploaded).toUTCString();
+  const none = req.headers["if-none-match"];
+  const cached = none === undefined ? Date.parse(req.headers["if-modified-since"] ?? "") >= Date.parse(modified)
+    : none.split(",").some(tag => tag.trim() === "*" || tag.trim().replace(/^W\//, "") === etag);
+  res.setHeader("etag", etag);
+  res.setHeader("last-modified", modified);
+  res.setHeader("cache-control", "no-cache");
+  if (cached) { res.writeHead(304); res.end(); return; }
+  res.writeHead(200, { "content-type": object.type, "content-length": object.body.length,
+    "content-security-policy": "sandbox; default-src 'none'", "x-content-type-options": "nosniff" });
+  res.end(object.body);
+}
+
+function r2Bucket(req: ParsedRequest, res: ServerResponse, state: CloudflareEmulatorState, pathName?: string, objectsPath?: string) {
   const jurisdiction = req.headers["cf-r2-jurisdiction"] ?? "default";
   const invalid = (message: string) => failure(res, 400, { code: 1001, message });
   if (!["default", "eu", "us", "fedramp", "fedramp-high"].includes(jurisdiction)) return invalid("Unknown jurisdiction");
   if (!pathName && req.method === "GET") return r2List(req, res, state.buckets, jurisdiction);
-  if (!(pathName ? ["GET", "PATCH", "DELETE"].includes(req.method) : req.method === "POST")) {
+  if (!objectsPath && !(pathName ? ["GET", "PATCH", "DELETE"].includes(req.method) : req.method === "POST")) {
     return failure(res, 405, { code: 10405, message: "Method not allowed" });
   }
   const body = asRecord(req.body) ?? {};
@@ -205,8 +280,7 @@ function r2Bucket(req: ParsedRequest, res: ServerResponse, state: CloudflareEmul
   if (!name || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(name)) return failure(res, 400, { code: 10005, message: "Invalid bucket name" });
   const index = state.buckets.findIndex((b) => b.name === name && b.jurisdiction === jurisdiction);
   const bucket = state.buckets[index];
-  const validClass = (value: unknown): value is R2Bucket["storage_class"] => value === "Standard" || value === "InfrequentAccess";
-  if (req.method === "POST") {
+  if (req.method === "POST" && !objectsPath) {
     if (bucket) return failure(res, 409, { code: 10073, message: "Bucket already exists" });
     const { locationHint, storageClass = "Standard" } = body;
     if (!validClass(storageClass)) return invalid("Invalid storage class");
@@ -220,7 +294,14 @@ function r2Bucket(req: ParsedRequest, res: ServerResponse, state: CloudflareEmul
     return envelope(res, 200, created);
   }
   if (!bucket) return failure(res, 404, { code: 10006, message: "Bucket not found" });
+  if (objectsPath) {
+    const objects = state.objects.get(bucket) ?? new Map<string, R2Object>();
+    state.objects.set(bucket, objects);
+    return r2Objects(req, res, bucket, objects, objectsPath);
+  }
   if (req.method === "DELETE") {
+    if (state.objects.get(bucket)?.size) return failure(res, 409, { code: 10008, message: "Bucket is not empty" });
+    state.objects.delete(bucket);
     state.buckets.splice(index, 1);
     return envelope(res, 200, {});
   }
@@ -305,8 +386,10 @@ export async function createCloudflareEmulator(options: EmulatorOptions = {}): P
           return sendJson(res, 400, { data: null, errors: [{ message: "Invalid R2 storage query" }] });
         }
         if (variables?.accountTag !== ACCOUNT.id) return sendJson(res, 403, { data: null, errors: [{ message: "Unknown account" }] });
-        const found = state.buckets.some((b) => (b.jurisdiction === "default" ? b.name : b.jurisdiction + "_" + b.name) === name);
-        const groups = found ? [{ max: { objectCount: 0, payloadSize: 0, metadataSize: 0 }, dimensions: { datetime: stamp() } }] : [];
+        const found = state.buckets.find((b) => (b.jurisdiction === "default" ? b.name : b.jurisdiction + "_" + b.name) === name);
+        const objects = found && state.objects.get(found);
+        const payloadSize = [...(objects?.values() ?? [])].reduce((bytes, object) => bytes + object.body.length, 0);
+        const groups = found ? [{ max: { objectCount: objects?.size ?? 0, payloadSize, metadataSize: 0 }, dimensions: { datetime: stamp() } }] : [];
         return sendJson(res, 200, { data: { viewer: { accounts: [{ r2StorageAdaptiveGroups: groups }] } }, errors: [] });
       }
       const route = (pattern: RegExp) => pattern.exec(path);
@@ -366,8 +449,8 @@ export async function createCloudflareEmulator(options: EmulatorOptions = {}): P
         state.dns[index] = updated;
         return envelope(res, 200, dnsView(updated));
       }
-      const buckets = account && /^\/r2\/buckets(?:\/([^/]+))?$/.exec(account[2] ?? "");
-      if (buckets) return r2Bucket(req, res, state, buckets[1]);
+      const buckets = account && /^\/r2\/buckets(?:\/([^/]+)(\/objects(?:\/.*)?)?)?$/.exec(account[2] ?? "");
+      if (buckets) return r2Bucket(req, res, state, buckets[1], buckets[2]);
       const hyper = account && /^\/hyperdrive\/configs(?:\/([^/]+))?$/.exec(account[2] ?? "");
       if (hyper) {
         const id = hyper[1];
