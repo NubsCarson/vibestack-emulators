@@ -511,6 +511,53 @@ for (const company of document.querySelectorAll(".ln-public")) {
     search.value = ""
     filter()
   })
+  const narrow = matchMedia("(max-width:640px)")
+  const logo = company.querySelector("nav[aria-label=Primary] > .nav__logo-link")
+  const logoClass = logo.className
+  const card = company.querySelector(".top-card-layout__card")
+  const details = card.querySelector(".top-card-layout__entity-info-container")
+  const pile = card.querySelector(".face-pile").closest("ul").parentElement
+  const follow = card.querySelector(".top-card-layout__cta-container > form > button[data-action=follow][data-submit]")
+  const actions = card.querySelector(".top-card-layout__cta-container")
+  const contact = document.createElement("div")
+  contact.className = "top-card-layout__cta-container profile-actions ln-contact"
+  const links = [...actions.children].filter(node => node.matches(".requested") || node.querySelector("[data-action=friend],[data-action=compose]"))
+  const followForm = follow?.form
+  const followLink = document.createElement("a")
+  if (follow) {
+    for (const {name,value} of follow.attributes) if (name !== "type") followLink.setAttribute(name,value)
+    followLink.className = "top-card-layout__cta mt-2 ml-1.5 h-auto babybear:flex-auto top-card-layout__cta--secondary btn-md btn-secondary"
+    followLink.setAttribute("data-submit",followForm.id)
+    followLink.setAttribute("href",followForm.getAttribute("action"))
+  }
+  const layoutCard = () => {
+    const compact = narrow.matches
+    const current = document.activeElement
+    logo.className = compact ? logoClass.replace(/ babymamabear:mr-3$/,"") : logoClass
+    if (compact) {
+      card.append(pile)
+      pile.className = "top-card-layout__footer mt-2"
+      company.querySelector("nav.tabs").after(contact)
+      contact.append(...links)
+    } else {
+      details.append(pile)
+      pile.removeAttribute("class")
+      actions.append(...links)
+      contact.remove()
+    }
+    if (links.some(node => node.contains(current)) || pile.contains(current)) current.focus({preventScroll:true})
+    if (!follow || followLink.isConnected === compact) return
+    const [from,to] = compact ? [follow,followLink] : [followLink,follow]
+    const focused = document.activeElement === from
+    to.append(...from.childNodes)
+    if (compact) followForm.before(followLink)
+    else followForm.append(follow)
+    from.remove()
+    followForm.hidden = compact
+    if (focused) to.focus()
+  }
+  narrow.addEventListener("change",layoutCard)
+  layoutCard()
 }
 
 for (const filters of document.querySelectorAll(".ln-jobs .filters")) {

@@ -187,6 +187,45 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     const fill = async (name: string, value: string) => {
       await page.locator(`[name="${name}"]:not([type=hidden])`).fill(value)
     }
+    const linkedinCard = ["div","section","section","main","body","html"]
+    const linkedinLogo = "nav__logo-link link-no-visited-state z-1 mr-auto min-h-[52px] flex items-center babybear:z-0 hover:no-underline focus:no-underline active:no-underline\n          "
+    const linkedinNarrow = {
+      logo:[linkedinLogo,["nav","header","body","html"]],
+      jobs:["A","top-card-layout__cta mt-2 ml-1.5 h-auto babybear:flex-auto top-card-layout__cta--primary btn-md btn-primary",["div","div","div",...linkedinCard]],
+      follow:["A","top-card-layout__cta mt-2 ml-1.5 h-auto babybear:flex-auto top-card-layout__cta--secondary btn-md btn-secondary",null,"ln-follow",true,"Follow",["div","div","div",...linkedinCard]],
+      form:[true,"post",true,1],
+      pile:["top-card-layout__footer mt-2","face-pile__text-container self-center",["span","li","ul","div",...linkedinCard]]
+    }
+    const linkedinWide = {
+      logo:[linkedinLogo + " babymamabear:mr-3",["nav","header","body","html"]],
+      jobs:linkedinNarrow.jobs,
+      follow:["BUTTON",null,"button","",false,"Follow",["form","div","div","div",...linkedinCard]],
+      form:[false,"post",true,1],
+      pile:[null,"face-pile__text-container self-center",["span","li","ul","div","div",...linkedinCard]]
+    }
+    const linkedinLayout = async (width: number) => {
+      await page.waitForSelector(width <= 640 ? ".ln-profile .top-card-layout__cta-container > a[data-action=follow]" : ".ln-profile .top-card-layout__cta-container > form:not([hidden]) > button[data-action=follow]")
+      return page.evaluate(() => {
+        const path = (el: Element) => {
+          const chain: string[] = []
+          for (let node = el.parentElement; node; node = node.parentElement) chain.push(node.tagName.toLowerCase())
+          return chain
+        }
+        const here = location.href.split("#")[0]
+        const logo = document.querySelector("body > header > nav[aria-label=Primary] > a.nav__logo-link")!
+        const jobs = document.querySelector(".ln-profile .top-card-layout__cta--primary")!
+        const follow = document.querySelector(".ln-profile .top-card-layout__cta-container [data-action=follow]")!
+        const form = document.getElementById("ln-follow") as HTMLFormElement
+        const pile = document.querySelector(".ln-profile a.face-pile")!
+        return {
+          logo:[logo.getAttribute("class"),path(logo)],
+          jobs:[jobs.tagName,jobs.getAttribute("class"),path(jobs)],
+          follow:[follow.tagName,follow.getAttribute("class"),follow.getAttribute("type"),follow.getAttribute("data-submit"),follow instanceof HTMLAnchorElement && new URL(follow.href).origin === location.origin && follow.href === here,follow.getAttribute("aria-label"),path(follow)],
+          form:[form.hidden,form.method,form.action === here,document.querySelectorAll(".ln-profile [data-action=follow]").length],
+          pile:[pile.closest("ul")!.parentElement!.getAttribute("class"),pile.querySelector(".face-pile__text")!.parentElement!.getAttribute("class"),path(pile)]
+        }
+      })
+    }
     const step = async (name: string, action: string, status = 200, at?: string, reaction?: "Enter" | "Space" | "click") => {
       const quint = bindings.has(action) ? action : "participate"
       const story = bindings.get(quint)
@@ -3637,7 +3676,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$("dialog[open]")).toBeNull()
           const bound = (action:string) => [bindings.get(bindings.has(action) ? action : "participate"),bindings.has(action) ? action : "participate",action]
           const cta = async () => {
-            const follow = await page.$('::-p-aria([role="button"][name="Follow"])') ?? await page.$('::-p-aria([role="button"][name="Unfollow"])')
+            const follow = await page.$('.top-card-layout__cta-container ::-p-aria([role="link"][name="Follow"])') ?? await page.$('::-p-aria([role="button"][name="Follow"])') ?? await page.$('::-p-aria([role="button"][name="Unfollow"])')
             const named = await Promise.all([["See jobs","link"],["Connect","button"],["Message","button"],["Open menu","button"],["View all 3 employees","link"],["Overview","link"]]
               .map(([name,role]) => page.$(`::-p-aria([role="${role}"][name="${name}"])`)))
             return [named[0],follow,...named.slice(1)].map(handle => { if (!handle) throw new Error("Missing LinkedIn profile action"); return handle })
@@ -3656,6 +3695,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           }))
           for (const width of [320,390,768,970,1152,1440]) {
             await page.setViewport({width,height:844})
+            expect(await linkedinLayout(width),"linkedin profile structure at " + width).toEqual(width <= 640 ? linkedinNarrow : linkedinWide)
             await page.evaluate(() => scrollTo(0,0))
             expect(await page.evaluate(() => document.documentElement.scrollWidth),"linkedin profile at " + width).toBe(width)
             const reached = await header()
@@ -3665,6 +3705,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             expect(boxes.map(({hit}) => hit),"linkedin actions at " + width).toEqual(Array(7).fill(true))
           }
           await page.setViewport({width:390,height:844})
+          expect(await linkedinLayout(390)).toEqual(linkedinNarrow)
           await page.evaluate(() => scrollTo(0,0))
           const [jobs,follow,connect,message,more,pileLink] = await cta()
           expect(await Promise.all([follow,connect,message].map(handle => handle.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))))
@@ -3682,9 +3723,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const [seeJobs,following] = [(await placed(jobs)).box,(await placed(follow)).box]
           expect([seeJobs[0],seeJobs[2],seeJobs[3],following[0],following[1] - seeJobs[1],following[2],following[3]]).toEqual([17,180,48,209,0,164,48])
           const [connected,messaged,pile] = [(await placed(connect)).box,(await placed(message)).box,(await placed(pileLink)).box]
-          expect([connected[0],connected[1] - seeJobs[1],messaged[0],messaged[1] - seeJobs[1],pile[1] >= connected[1] + connected[3]]).toEqual([17,60,209,60,true])
-          expect(Math.abs(seeJobs[1] - 418)).toBeLessThanOrEqual(24)
-          expect(Math.abs(pile[1] - 482)).toBeLessThanOrEqual(16)
+          expect(connected).toEqual([24,598,174,40])
+          expect(messaged).toEqual([210,598,158,40])
+          expect(seeJobs[1]).toBe(418)
+          expect(pile[1]).toBe(482)
+          expect(connected[1]).toBeGreaterThan(pile[1] + pile[3])
           expect([pile[0],pile[2],pile[3]]).toEqual([17,356,34])
           await more.click()
           expect(await more.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
@@ -3706,12 +3749,13 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const tab = (name:string) => `nav[aria-label=Secondary][data-test-id=nav-tabs] ::-p-aria([role="link"][name="${name}"])`
           for (const width of [320,390]) {
             await page.setViewport({width,height:844,hasTouch:true})
+            expect(await linkedinLayout(width),"linkedin touch structure at " + width).toEqual(linkedinNarrow)
             await page.evaluate(() => scrollTo(0,0))
             expect(await page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([0,40,"Local simulation"])
             const [openJobs,toggle,invite,compose,moreButton,peopleLink] = await cta()
             for (const [control,action] of [[toggle,"follow"],[invite,"friend"],[compose,"compose"]] as const) {
               expect(await control.evaluate(el => [el.tagName,el.getAttribute("type"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
-                .toEqual(["BUTTON",action === "follow" ? "button" : "submit",...bound(action)])
+                .toEqual([action === "follow" ? "A" : "BUTTON",action === "follow" ? null : "submit",...bound(action)])
               const {box,hit} = await placed(control)
               expect(hit).toBe(true)
               expect(box[3]).toBeGreaterThanOrEqual(40)
@@ -3766,6 +3810,30 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.setViewport({width:1280,height:850})
           expect(await logos()).toEqual([["0 0 27 27",0,0],["0 0 84 21",102,25.5]])
           expect(await page.$$('.nav__logo-link > icon[data-test-id=nav-logo] > svg > g.linkedin-text > polygon')).toHaveLength(2)
+          expect(await linkedinLayout(1280)).toEqual(linkedinWide)
+          for (const width of [390,1440,390,1440]) {
+            await page.setViewport({width,height:width < 1440 ? 844 : 900})
+            expect(await linkedinLayout(width),"linkedin resize to " + width).toEqual(width <= 640 ? linkedinNarrow : linkedinWide)
+            if (width === 390) {
+              const positions = await page.$$eval(".ln-profile .top-card-layout__cta,.ln-profile .face-pile,.ln-profile #tab-0",list=>list.map(el=>{
+                const {x,y,width,height} = el.getBoundingClientRect()
+                return [x,y + scrollY,width,height].map(Math.round)
+              }))
+              expect(positions).toEqual([[17,458,180,48],[209,458,164,48],[17,522,356,34],[40,577,119,48]])
+              expect(await page.$('nav.tabs + .ln-contact ::-p-aria([role="button"][name="Connect"])')).toBeTruthy()
+              expect(await page.$('nav.tabs + .ln-contact ::-p-aria([role="button"][name="Message"])')).toBeTruthy()
+            }
+            expect(await page.$$(".ln-profile .profile-actions [data-action=compose]")).toHaveLength(1)
+            const control = await page.$(`.top-card-layout__cta-container ::-p-aria([role="${width <= 640 ? "link" : "button"}"][name="Follow"])`)
+            expect(await control!.evaluate(el => [el.textContent!.trim(),!!el.querySelector("svg"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual(["Follow",true,...bound("follow")])
+            await control!.focus()
+          }
+          await page.setViewport({width:390,height:844})
+          await page.waitForSelector(".top-card-layout__cta-container > a[data-action=follow]:focus")
+          await page.setViewport({width:1440,height:900})
+          await page.waitForSelector(".top-card-layout__cta-container > form > button[data-action=follow]:focus")
+          expect(await state()).toEqual(original)
           await page.click("#tab-0")
           await page.click("a.top-card-layout__cta")
           expect(await page.$eval("nav[data-test-id=nav-tabs] [aria-current=true]",el => el.textContent)).toBe("Jobs")
@@ -4270,17 +4338,27 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : id === "x" ? "Unfollow @maya_chen" : "Unfollow","unfollow")
         if (id === "linkedin") {
           const desktop = page.viewport()
-          const actionButton = (name:string) => `.ln-profile .profile-actions ::-p-aria([role="button"][name="${name}"])`
+          const actionButton = (name:string) => `.ln-profile .profile-actions ::-p-aria([role="${name === "Follow" ? "link" : "button"}"][name="${name}"])`
           await page.setViewport({width:390,height:844,hasTouch:true})
-          for (const [name,action,next] of [["Follow","follow","Unfollow"],["Unfollow","unfollow","Follow"]]) {
+          for (const [name,action,next,input] of [["Follow","follow","Unfollow","tap"],["Unfollow","unfollow","Follow","tap"],["Follow","follow","Unfollow","Enter"],["Unfollow","unfollow","Follow","Enter"],["Follow","follow","Unfollow","click"],["Unfollow","unfollow","Follow","click"]] as const) {
+            if (action === "follow") expect(await linkedinLayout(390),"linkedin follow by " + input).toEqual(linkedinNarrow)
             const control = await page.$(actionButton(name))
-            expect(await control!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
-              .toEqual([bindings.get("participate"),"participate",action])
-            const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),control!.tap()])
+            expect(await control!.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual([action === "follow" ? "A" : "BUTTON",bindings.get("participate"),"participate",action])
+            const before = page.url()
+            const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),input === "tap" ? control!.tap() : input === "Enter" ? control!.press("Enter") : control!.click()])
             expect(navigation?.status()).toBe(200)
+            expect(navigation?.request().redirectChain().map(request => request.method())).toEqual(["POST"])
+            expect(new URL(page.url()).origin).toBe(new URL(before).origin)
             expect(await page.$(actionButton(next))).toBeTruthy()
             expect((await state()).history.at(-1)).toMatchObject({kind:action,target:row.author})
           }
+          await page.setViewport({width:1440,height:900})
+          expect(await linkedinLayout(1440)).toEqual(linkedinWide)
+          await page.setViewport({width:390,height:844})
+          expect(await linkedinLayout(390)).toEqual(linkedinNarrow)
+          await page.setViewport({width:1440,height:900})
+          expect(await linkedinLayout(1440)).toEqual(linkedinWide)
           await page.setViewport(desktop)
         }
         if (id === "x") {

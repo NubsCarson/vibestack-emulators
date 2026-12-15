@@ -283,7 +283,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const authored = all.filter(item => item.author === row.author)
     const postList = authored.map(item => post(item)).join("")
     const friend = marked(s,row.author,"friend") ? requested : withIcon(button("friend",linked ? "Connect" : "Add friend",row.id),linked ? "Connect" : "Add friend","plus")
-    const follow = linked ? withIcon(c.toggle(row,"follow","Follow","Unfollow",row.author),"Follow","plus") : c.toggle(row,"follow","Follow","Unfollow",row.author)
+    const follow = linked ? withIcon(c.toggle(row,"follow","Follow","Unfollow",row.author),"Follow","plus").replace("<form ",'<form id="ln-follow" ') : c.toggle(row,"follow","Follow","Unfollow",row.author)
     const message = fb ? withIcon(form("compose","Message"),"Message","messages") : form("compose","Message")
     const portrait = (author: string) => "data:image/svg+xml;base64," + Buffer.from(avatar(author)
       .replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" ')).toString("base64")
@@ -492,7 +492,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       </div></div>`
     const pile = `<div><ul><li class="papabear:mb-1.5"><span data-test-id="view-all-employees-cta"><a href="#people" class="face-pile flex !no-underline"><div class="face-pile__images-container self-start flex-shrink-0 mr-1 leading-[1]">
       ${site.items.map(item => `<img class="inline-block relative hue-web-entity__image rounded-[50%] w-4 h-4 face-pile__image border-1 border-solid border-color-transparent -ml-2 first:ml-0 lazy-loaded" src="${portrait(item.author)}" alt="">`).join("")}</div>
-      <div><p class="face-pile__text font-sans text-sm\n              link-styled hover:underline">View all ${site.items.length} employees</p></div></a></span></li></ul></div>`
+      <div class="face-pile__text-container self-center"><p class="face-pile__text font-sans text-sm\n              link-styled hover:underline">View all ${site.items.length} employees</p></div></a></span></li></ul></div>`
     const peopleList = site.items.map(item => `<li><a class="base-card relative w-full hover:no-underline focus:no-underline\n        base-card--link\n        outline-offset-[4px] base-aside-card flex my-1.5\n        \n        base-aside-card--link\n        " href="${personPath(item)}" ${profileLink}>
       <img class="inline-block relative hue-web-entity__image w-6 h-6 lazy-loaded" src="${portrait(item.author)}" alt=""><div class="base-aside-card__info self-center pl-1 flex flex-col flex-1"><h3 class="base-aside-card__title font-sans text-md font-bold text-color-text relative">${esc(item.author)}</h3>
       <p class="base-aside-card__subtitle font-sans text-sm text-color-text leading-regular break-words\n                ">${subline(item.author)}</p><p class="base-aside-card__second-subtitle font-sans text-sm leading-open text-color-text-low-emphasis">Harbor City</p></div></a></li>`)
