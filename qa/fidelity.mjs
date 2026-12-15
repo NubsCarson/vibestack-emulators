@@ -481,8 +481,8 @@ try {
   const {summary} = mobile
   assert.equal(summary.reachable,summary.checks-2)
   assert.deepEqual([summary.pages,summary.sites,summary.checks],[18,15,165])
-  assert.ok(summary.matched >= 149 && summary.names >= 128 && summary.parents >= 121)
-  assert.ok(summary.geometry >= 134 && summary.typography >= 92 && summary.attributes >= 112)
+  assert.ok(summary.matched >= 151 && summary.names >= 129 && summary.parents >= 125)
+  assert.ok(summary.geometry >= 143 && summary.typography >= 121 && summary.attributes >= 114)
   const touch = mobilePage(mobile)
   await checkMobilePage(browser,touch,summary)
   writeFileSync(resolve(root,"touch.html"),touch+"\n")

@@ -694,7 +694,6 @@ body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); backgr
  .ln-profile .top-card-layout__entity-info .ln-employer { font-size:21px; line-height:30px; }
  .ln-profile .ln-sections dl>div { grid-template-columns:1fr; gap:2px; }
  .ln-profile #locations-list li { width:100%; }
- .ln-public .ln-profile .top-card-layout__cta-container.profile-actions button { padding-inline:12px; font-size:14px; min-height:38px; }
 }
 @media(max-width:950px) {
  .ln-profile,.fb-feed { display:block; }
@@ -713,11 +712,6 @@ body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); backgr
  .facebook .fb-id .profile-actions { justify-content:center; gap:6px; }
  .fb-id .profile-actions button { min-height:40px; padding-inline:clamp(6px,10vw - 26px,12px); }
  .fb-sections a[role=tab]>.html-div { padding-inline:clamp(10px,10vw - 22px,16px); }
- .ln-sections { margin:12px; }
- .ln-sections .tabs__list { gap:8px; }
- .ln-sections .tab__link { padding:0 14px; }
- .ln-profile .top-card-layout__cta-container :is(a,button) { min-height:38px; padding:0 8px; font-size:14px; }
- .ln-profile .top-card-layout__cta-container.profile-actions { gap:6px; }
  .instagram .social.viewing-profile { padding-bottom:49px; }
  .instagram ._acum { height:60px; }
  .instagram ._acun { display:flex; height:60px; min-height:0; padding:0 16px 0 20px; flex-wrap:nowrap; gap:16px; }
@@ -770,17 +764,24 @@ body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); backgr
  body.linkedin.ln-public nav[aria-label=Primary]>.ln-workspace { flex:none; width:auto; padding-left:8px; border-left:1px solid var(--line); }
  .ln-public .ln-profile .top-card-layout { border-radius:0; }
  .ln-public .ln-profile .cover-img__image { height:max(87px,calc((100vw - 2px) * 134 / 782)); }
- .ln-public .ln-profile .top-card-layout__card { padding:16px; }
+ .ln-public .ln-profile .top-card-layout__card { padding:16px 16px 4px; }
  .ln-public .ln-profile .ellipsis-menu { top:0; right:8px; }
  .ln-public .ln-profile .top-card-layout__entity-image-container { height:40px; }
  .ln-public .ln-profile .top-card-layout__entity-image-container img { top:-70px; width:96px; height:96px; padding:4px; }
- .ln-public .ln-profile .top-card-layout__entity-info-container { gap:16px; }
+ .ln-public .ln-profile .top-card-layout__entity-info-container { gap:4px; }
  .ln-public .ln-profile h1 { font-size:20px; line-height:30px; font-weight:600; letter-spacing:0; }
  .ln-public .ln-profile .top-card-layout__entity-info .ln-employer { font-size:20px; line-height:30px; }
  .ln-public .ln-profile .top-card-layout__cta-container.profile-actions { display:grid; grid-template-columns:45fr 41fr; gap:12px; width:100%; margin-top:20px; }
  .ln-public .ln-profile .top-card-layout__cta-container.profile-actions>form { display:flex; min-width:0; }
- .ln-public .ln-profile .top-card-layout__cta-container.profile-actions :is(a,button) { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-width:0; min-height:48px; padding:0 12px; font-size:16px; line-height:24px; white-space:nowrap; }
- .ln-public .ln-profile .top-card-layout__cta-container.profile-actions>.requested { justify-content:center; min-height:48px; }
+ .ln-public .ln-profile .top-card-layout__cta-container.profile-actions :is(a,button) { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-width:0; min-height:48px; padding:0 12px; border-radius:24px; white-space:nowrap; }
+ .ln-public .ln-profile .top-card-layout__cta-container.profile-actions button:is([data-action=friend],[data-action=compose]) { min-height:40px; }
+ .ln-public .ln-profile .top-card-layout__cta-container.profile-actions>.requested { justify-content:center; margin:0; min-height:40px; }
+ .ln-public .nav__logo-link,.ln-public .ln-profile .ellipsis-menu__trigger,.ln-public .ln-profile .profile-actions :is(a,button),
+ .ln-public .ln-profile .face-pile,.ln-public .ln-sections .tab__link { font:600 16px/24px -apple-system,system-ui,"Segoe UI",sans-serif; }
+ .ln-public .ln-profile .ellipsis-menu__trigger { line-height:normal; }
+ .ln-public .ln-sections { margin:0 clamp(16px,12.5vw - 24px,22px) 12px clamp(16px,12.5vw - 24px,24px); }
+ .ln-profile .ln-sections .tabs__list { display:grid; grid-template-columns:119fr 85fr 76fr; max-width:344px; padding-inline-start:clamp(0px,25vw - 80px,16px); gap:clamp(8px,25vw - 72px,24px); }
+ .ln-public .ln-sections .tab__link { display:flex; justify-content:center; padding:0; color:rgb(0 0 0 / 75%); }
 }
 
 .ln-jobs { --width:1128px; }

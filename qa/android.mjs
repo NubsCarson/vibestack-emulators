@@ -8,7 +8,7 @@ import { request } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { journeys, researchSteps, validControl } from "./practice-actions.mjs";
+import { collapsedSearch, journeys, researchSteps, validControl } from "./practice-actions.mjs";
 
 const apps = {
   alpha: { id: "ai.alphacompute.native.browser.twins", entry: "ai.alphacompute.nativeapp.browser.BrowserActivity" },
@@ -282,8 +282,8 @@ async function researchSite(session,site,visit) {
       if (action === "search") {
         const field = '[role="search"] :is(input,textarea)[name="' + search.field + '"]:not([type="hidden"])';
         const current = "document.querySelector(" + JSON.stringify(field) + ")";
-        if (id === "tiktok" && !await tab.evaluate(current + ".checkVisibility({visibilityProperty:true})"))
-          await tab.tap('button[data-e2e="nav-search"][role="searchbox"]',"Search");
+        if (collapsedSearch[id] && !await tab.evaluate(current + ".checkVisibility({visibilityProperty:true})"))
+          await tab.tap(collapsedSearch[id],"Search");
         await tab.tap(field,search.label);
         await until(() => tab.evaluate("document.activeElement === " + current),tab.signal,"the focused search field");
         const button = "document.querySelector(" + JSON.stringify(selector) + ")";
@@ -292,10 +292,12 @@ async function researchSite(session,site,visit) {
           "q.getAttribute('aria-label') === " + JSON.stringify(search.label) + " && (" + validControl + ")(b," + JSON.stringify(expected) + ")})()"));
         await tab.send("Input.insertText",{text:query});
         await until(() => tab.evaluate(current + ".value === " + JSON.stringify(query)),tab.signal,"the search query");
-        enter = !await tab.evaluate(button + ".checkVisibility({visibilityProperty:true})");
+        const visible = await tab.evaluate(button + ".checkVisibility({visibilityProperty:true})");
+        if (!visible) assert.ok(["spotify","youtube"].includes(id), "Search control unexpectedly hidden");
+        if (id === "taskrabbit") assert.ok(await tab.evaluate(button + ".type === 'submit' && document.activeElement === " + current));
+        enter = !visible || id === "taskrabbit";
       }
       if (enter) {
-        assert.ok(["spotify","youtube"].includes(id), "Search control unexpectedly hidden");
         const key = { key:"Enter", code:"Enter", windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 };
         await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyDown",text:"\r" });
         await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyUp" });
@@ -327,18 +329,19 @@ async function researchSite(session,site,visit) {
 }
 
 export async function observePage(port, url, signal, read) {
-  await until(async () => {
+  for (;;) {
     const visit = {closed:false, sent:false};
     try {
       const tab = await page(port,url,signal,visit);
       try { await read(tab); }
       finally { tab.close(); }
-      return true;
+      return;
     } catch (error) {
       if (error.name !== "AbortError" || !visit.closed || visit.sent || signal.aborted) throw error;
       process.stderr.write("WebView closed before input. Locating the same local destination again.\n");
     }
-  }, signal, "a stable WebView before input");
+    await once(AbortSignal.timeout(300),"abort",{signal});
+  }
 }
 
 async function tour(port, entry, sites, signal, session) {

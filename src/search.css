@@ -467,3 +467,22 @@ form[hidden] { display:none; }
   .cl-mobile-homepage .cl-subareas { flex-wrap:wrap; justify-content:center; }
   .cl-mobile-homepage .cl-link-expando-group > button { min-height:36px; }
 }
+body.mediawiki.page-Main_Page #articlecount {
+  & ul { padding:0; margin:0; list-style:none; }
+  & li { display:inline; }
+  & li + li::before { content:" · "; }
+}
+@media(max-width:760px) {
+  body.mediawiki.page-Main_Page {
+    --minerva-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
+    & .vector-header-container { font:400 16px/1.4 var(--minerva-font); color:#202122; }
+    & .vector-header .vector-dropdown-checkbox { font:400 13.3333px Arial; color:#000; }
+    & #p-search > button.search-toggle { display:flex; align-items:center; justify-content:center; font:700 16px var(--minerva-font); color:light-dark(#404244,var(--ink)); }
+    & #mp-topbanner { display:block; min-height:0; padding:12.15px .5em 15.5px; font:var(--body-size)/1.65 var(--minerva-font); }
+    & #mp-welcome { font-size:1.62em; line-height:1.375; }
+    & #mp-free { margin-top:.4em; font-size:.95em; }
+    & #articlecount { font-size:.85em; }
+    & #articlecount li { display:block; }
+    & #articlecount li + li::before { content:none; }
+  }
+}

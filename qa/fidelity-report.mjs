@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { sites } from "../src/catalog.ts"
 import { esc } from "../src/ui.ts"
 import { comparePaths } from "./profile-dom.mjs"
-import { hash, mark, style } from "./report-ui.mjs"
+import { hash, mark, openReport, style } from "./report-ui.mjs"
 
 export function annotate(capture,node,actual) {
   const index = new Map(capture.records.map(entry => [entry.node,entry]))
@@ -288,6 +288,7 @@ expand.addEventListener("click",()=>{
 })
 document.querySelector(".filters").hidden=false
 display()
+${openReport}
 `
 
 export function renderComparisons(source,profiles,paths) {

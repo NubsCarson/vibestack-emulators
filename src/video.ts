@@ -629,17 +629,19 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   const back = form("search","Home",hidden("q","")).replace("<form ",'<form id="video-home" hidden ')
   const create = s.view === "home" && composer ? `<a href="#video-post" data-post>${icon(short ? "upload" : "plus")}${short ? "Upload" : "Create"}</a>` : ""
   if (short) {
-    const tab = (filter: string,key: IconName,label: string,route: string) => {
-      const start = `<button type="button" class="TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40" role="listitem" aria-label="${label}"`
-      const content = `<div class="TUXButton-content"><div class="TUXButton-iconContainer">${icon(key)}</div><span>${label}</span></div>`
-      const control = s.view === "home"
-        ? `${start} data-filter="${filter}" aria-pressed="${filter === "all"}">${content}</button>`
-        : localControl("search",label).replace('<button type="submit"',() => start + ' data-submit="video-home" data-tt-filter="' + filter + '"')
-          .replace(">" + label + "</button>",() => ">" + content + "</button>")
-      return `<div class="TUXTooltip-reference css-1r5snri-7937d88b--StyledTUXTooltip eymxom41"><a class="link-a11y-focus" data-e2e="nav-${route}" tabindex="-1">${control}</a></div>`
-    }
+    const start = (label: string,item = true) => `<button type="button" class="TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40"${item ? ' role="listitem"' : ""} aria-label="${label}"`
+    const content = (key: IconName,label: string) => `<div class="TUXButton-content"><div class="TUXButton-iconContainer">${icon(key)}</div><span>${label}</span></div>`
+    const reference = (route: string,control: string) => `<div class="TUXTooltip-reference css-1r5snri-7937d88b--StyledTUXTooltip eymxom41"><a class="link-a11y-focus" data-e2e="nav-${route}" tabindex="-1">${control}</a></div>`
+    const homeward = (key: IconName,label: string,item: boolean,extra: string) => localControl("search",label)
+      .replace('<button type="submit"',() => start(label,item) + ' data-submit="video-home"' + extra)
+      .replace(">" + label + "</button>",() => ">" + content(key,label) + "</button>")
+    const tab = (filter: string,key: IconName,label: string,route: string) => reference(route,s.view === "home"
+      ? `${start(label)} data-filter="${filter}" aria-pressed="${filter === "all"}">${content(key,label)}</button>`
+      : homeward(key,label,true,` data-tt-filter="${filter}"`))
+    const forYou = reference("foryou",homeward("home","Home",false,""))
     const tabs = tab("all","explore","Explore","explore") + tab("follow","users","Following","following")
     const saved = s.view === "home" ? `<button type="button" data-filter="save" aria-label="Saved" aria-pressed="false">${icon("bookmark")}<span>Saved</span></button>` : ""
+    const upload = create ? `<div>${reference("upload",`${start("Upload",false)} data-post>${content("upload","Upload")}</button>`)}</div>` : ""
     const collapse = `<div class="css-1fisppo-7937d88b--DivToggleTrigger e1hzmt9p0" role="button" tabindex="0" aria-label="Collapse sidebar" aria-expanded="false" data-tt-collapse>
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="15" height="15" rx="2.5"/><path d="M8 3v14"/></svg>
     </div>`
@@ -648,7 +650,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       .replace('data-focus="search">Search',() => `data-focus="search"><div class="TUXButton-content"><div class="TUXButton-iconContainer"><div class="css-1sdpnyl-7937d88b--DivSearchIconContainer eymxom46" data-e2e="nav-search-icon">${icon("search")}</div></div><div class="TUXButton-label">Search</div></div>`)
     const rail = nav.replace(opener,"")
       .replace("<nav ",'<div role="navigation" class="css-tfue59-7937d88b--DivMainNavContainer eymxom48" ').replace("</nav>","</div>")
-      .replace(/<\/form>[^]*?<\/form>/,pair => pair + tabs + saved + create.replace("data-post",'data-post data-e2e="nav-upload" aria-label="Upload"'))
+      .replace(/<form [^]*?<\/form>(\s*<form [^]*?<\/form>)/,(_,messages: string) => forYou + messages + tabs + saved + upload)
     const target = s.view === "home" ? "main-content-explore_page" : "tt-" + s.view
     const posters = s.view === "home" ? matches.flatMap(r => /src="([^"]+)"/.exec(thumbnail(r))?.[1] ?? []).slice(0,2) : []
     const preload = posters.map(src => `<link rel="preload" as="image" href="${src}">`).join("")
@@ -705,7 +707,20 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     <button type="button" class="ytSearchboxComponentClearButton" aria-label="Clear search query">
       <span class="ytIconWrapperHost ytSearchboxComponentClearButtonIcon"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${icon("close")}</div></span></span>
     </button></div>`
-  const submit = searchIcon(localControl("search","Search"),"youtube-find").replace('<span class="only-at">Search</span>',"")
+  const searchControl = localControl("search","Search")
+  const submit = searchIcon(searchControl,"youtube-find").replace('<span class="only-at">Search</span>',"")
+  const openSearch = searchControl.replace('<button type="submit"',`<button type="button" id="button" class="style-scope yt-icon-button"${tip("Search")} aria-controls="yt-search" aria-expanded="${Boolean(s.query)}" aria-keyshortcuts="/"`)
+    .replace(">Search</button>",() => `><yt-icon class="topbar-icons style-scope ytd-masthead">${icon("search")}</yt-icon></button>`)
+  const settings = `<div id="buttons" class="style-scope ytd-masthead">
+    <ytd-topbar-menu-button-renderer class="style-scope ytd-masthead style-default">
+      <div id="button" class="style-scope ytd-topbar-menu-button-renderer">
+      <a class="yt-simple-endpoint style-scope ytd-topbar-menu-button-renderer" tabindex="-1">
+      <yt-icon-button id="button" class="style-scope ytd-topbar-menu-button-renderer style-default">
+        <button type="button" id="button" class="style-scope yt-icon-button" data-yt-workspace-menu${tip("Settings")} aria-expanded="false" aria-controls="guide">
+          <yt-icon class="style-scope ytd-topbar-menu-button-renderer">${icon("more")}</yt-icon>
+        </button>
+      </yt-icon-button></a></div>
+    </ytd-topbar-menu-button-renderer></div>`
   const suggestions = search.match(/<div [^>]*data-suggestions[^]*?(?=<\/form>)/)?.[0] ?? ""
   const finder = search.replace(suggestions,"")
     .replace(/((?:<input type="hidden"[^>]*>)+)(<input [^>]*name="search_query"[^>]*>)/,"$2$1")
@@ -724,8 +739,9 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           </div></div>
           ${suggestions.replace("<div ",'<div class="ytSearchboxComponentSuggestionsContainer ytSearchboxComponentSuggestionsContainerScrollable" ')}
         </yt-searchbox>
+        <yt-icon-button id="search-button-narrow" class="style-scope ytd-masthead">${openSearch}</yt-icon-button>
       </div>
-      <div id="end" class="style-scope ytd-masthead"><button type="button" class="yt-workspace-menu"${tip("Workspace menu")} aria-expanded="false" aria-controls="guide">${icon("more")}</button>${create}${nav.replace("<nav ",'<nav id="guide" ')}</div>
+      <div id="end" class="style-scope ytd-masthead">${settings}${create}${nav.replace("<nav ",'<nav id="guide" ')}</div>
     </div></ytd-masthead>`
   return `<ytd-app>${library}<div id="content" class="style-scope ytd-app">
     <div id="frosted-glass" class="${s.view === "home" ? "without-chipbar" : "none"} style-scope ytd-app style-scope ytd-app" aria-hidden="true"></div>

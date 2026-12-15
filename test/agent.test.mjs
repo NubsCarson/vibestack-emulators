@@ -14,7 +14,8 @@ import { closeBrowser } from "../qa/close-browser.ts";
 import { androidCommand, observePage } from "../qa/android.mjs";
 import { startFrameTwins } from "../qa/frame.mjs";
 import { startDeviceTwins } from "../qa/device.mjs";
-import { practiceAgentCommand, rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
+import { practiceAgentCommand, rehearseWebsiteTwins, resultActionVersion, websiteAgentCommand } from "../qa/agent.mjs";
+import { validControl } from "../qa/practice-actions.mjs";
 import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
 
@@ -231,6 +232,11 @@ test("the Android driver reacquires its local WebView before input and never rep
     });
     expect(reads).toBe(2);
     current = await replacement;
+    const interrupted = new AbortController();
+    await expect(observePage(port,entry,AbortSignal.any([signal,interrupted.signal]),async tab => {
+      interrupted.abort();
+      await tab.tap('input[aria-label="Filter websites"]',"Filter websites");
+    })).rejects.toThrow("Timed out waiting for the Filter websites touch target");
     let actions = 0;
     await expect(observePage(port,entry,signal,async tab => {
       actions++;
@@ -496,7 +502,9 @@ test("an older catalog gives an actionable error before launching a browser", as
   }
 });
 
-test("an agent only sees a local task and its browser result must match the isolated server state", async () => {
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+test("an agent only sees a local task and its browser result must match the isolated server state", {timeout:180000}, async () => {
   const server = await startTwins({ port: 0 });
   const sites = ["wikipedia"];
   const states = new Set();
@@ -542,6 +550,65 @@ test("an agent only sees a local task and its browser result must match the isol
       },
     })).rejects.toThrow("Browser closed.");
     expect(states.size).toBe(3);
+    expect(resultActionVersion).toBe(1);
+    await expect(rehearseWebsiteTwins({ sites, baseUrl, exercise() {}, exerciseResult: true })).rejects.toThrow("Expected a result exercise");
+    const browser = await puppeteer.launch({ ...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:"chrome"}),timeout:150_000,protocolTimeout:150_000 });
+    try {
+      const page = await browser.newPage();
+      await page.setViewport({ width:1440,height:900 });
+      const failures = [];
+      await page.setRequestInterception(true);
+      page.on("request", request => {
+        if (new URL(request.url()).origin === baseUrl || request.url().startsWith("data:image/")) return request.continue();
+        failures.push("external request");
+        return request.abort();
+      });
+      const search = async ({ id, url, searchName, query }) => {
+        const target = new URL(url);
+        expect(target.origin).toBe(baseUrl);
+        states.add(baseUrl + "/api/" + id + "/state" + target.search);
+        expect((await page.goto(url)).status()).toBe(200);
+        const field = 'form[role=search] [name="' + searchName + '"]';
+        await page.locator(field).fill(query);
+        const submit = await page.$('form[role=search] ::-p-aria([name="Search"][role="button"])');
+        expect(await submit.evaluate(button => [button.dataset.story,button.dataset.quint])).toEqual(['spec/index.md, "Story: Find and select"',"search"]);
+        const [res] = await Promise.all([page.waitForNavigation(),submit.click()]);
+        expect(res.status()).toBe(200);
+        return page.$eval(field,el => el.value);
+      };
+      const ids = ["wikipedia","gmail","craigslist"];
+      const options = { baseUrl, sites:ids, readOnlySites:ids, exercise:search };
+      const visited = [];
+      const exerciseResult = async task => {
+        const observed = await search(task);
+        const { title, role, item, operation, story } = task.result;
+        const state = await (await fetch(baseUrl + "/api/" + task.id + "/state" + new URL(task.url).search)).json();
+        expect(state.query).toBe(task.query);
+        expect(state.results.filter(row => row.title === title).map(row => row.id)).toEqual([item]);
+        const control = await page.$('::-p-aria([name="' + title + '"][role="' + role + '"])');
+        expect(await control.evaluate(el => {
+          const form = el.form ?? document.getElementById(el.dataset.submit);
+          return [el.dataset.story,el.dataset.quint,form.elements.namedItem("item").value];
+        })).toEqual(['spec/index.md, "Story: ' + story + '"',operation,item]);
+        const action = { id:operation, story, item, version:state.version };
+        expect(await control.evaluate(validControl,action)).toBe(true);
+        for (const other of [{ item:"other" },{ version:"stale" },{ id:"reply" },{ story:"Review and confirm" }]) {
+          expect(await control.evaluate(validControl,{ ...action,...other })).toBe(false);
+        }
+        const [res] = await Promise.all([page.waitForNavigation(),control.click()]);
+        expect(res.status()).toBe(200);
+        expect(await page.$eval('::-p-aria([name="' + title + '"][role="heading"])',el => el.innerText.trim())).toBe(title);
+        visited.push([task.id,operation,item,role]);
+        return observed;
+      };
+      expect(await rehearseWebsiteTwins({ ...options, exerciseResult })).toEqual(ids);
+      expect(visited).toEqual([["wikipedia","selectItem","solar","button"],["gmail","readMessage","m1","button"],["craigslist","selectItem","bike","link"]]);
+      await expect(rehearseWebsiteTwins({ ...options, exerciseResult:search })).rejects.toThrow("Open the matching result");
+      expect(failures).toEqual([]);
+      expect(states.size).toBe(7);
+    } finally {
+      await closeBrowser(browser);
+    }
     for (const state of states) {
       expect(await (await fetch(state)).json()).toMatchObject({ phase: "guest", query: "" });
     }

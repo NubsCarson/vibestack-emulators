@@ -12,6 +12,17 @@ export function hash(text) {
   return createHash("sha256").update(text).digest("base64")
 }
 
+export const openReport = `
+function openReportEntry() {
+  const row = document.getElementById(location.hash.slice(1))
+  if (row?.tagName !== "DETAILS" || row.hidden) return
+  row.open = true
+  row.scrollIntoView({block:"start"})
+}
+window.addEventListener("hashchange",openReportEntry)
+openReportEntry()
+`
+
 export const style = `
 :root{color-scheme:light;--paper:#f7f9fb;--line:#dce4eb;--ink:#11273b;--muted:#53677b;--pine:#07654f}
 *{box-sizing:border-box}

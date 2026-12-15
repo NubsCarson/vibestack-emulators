@@ -147,7 +147,8 @@ export function wikiMain(shared: Shared, rows: Item[], edits: string[], discussi
             <div id="mp-topbanner" class="mp-box"><div id="mp-welcomecount">
               <div id="mp-welcome"><span>Welcome to <a href="#mp-other">Wikipedia</a>,</span></div>
               <div id="mp-free">the <a href="#cite-page">free</a> encyclopedia that <a href="#mp-afi">anyone can edit</a>.</div>
-              <div id="articlecount"><a href="#mp-other">${rows.length} articles</a> in <a href="#mp-lang">English</a></div>
+              <div id="articlecount"><ul><li><a href="#history">${edits.length} local ${edits.length === 1 ? "edit" : "edits"}</a></li>
+                <li><a href="#mp-other">${rows.length} example articles</a> in <a href="#mp-lang">English</a></li></ul></div>
             </div></div>
             <div id="mp-upper">
               <div id="mp-left" class="MainPageBG mp-box">

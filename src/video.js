@@ -124,10 +124,13 @@ function enableVideoPage(app) {
     }
     current.closest("[popover]")?.hidePopover()
   })
-  const more = app.querySelector("ytd-masthead #end > .yt-workspace-menu")
-  if (more) {
-    const end = more.parentElement
+  const masthead = app.querySelector("ytd-masthead")
+  if (masthead) {
+    const narrow = matchMedia("(max-width:600px)")
+    const end = masthead.querySelector("#end")
+    const more = end.querySelector("[data-yt-workspace-menu]")
     const showMenu = open => more.setAttribute("aria-expanded",String(open))
+    narrow.addEventListener("change",() => showMenu(false))
     more.addEventListener("click",() => {
       const open = more.getAttribute("aria-expanded") !== "true"
       showMenu(open)
@@ -143,34 +146,50 @@ function enableVideoPage(app) {
     }
     document.addEventListener("focusin",outsideMenu)
     document.addEventListener("pointerdown",outsideMenu)
-  }
-  const query = app.querySelector("yt-searchbox input[name=search_query]")
-  if (query) {
-    const clear = app.querySelector(".ytSearchboxComponentClearButtonWrapper")
+    const opener = masthead.querySelector("#search-button-narrow button")
+    const box = masthead.querySelector("yt-searchbox")
+    const query = box.querySelector("input[name=search_query]")
+    const clear = box.querySelector(".ytSearchboxComponentClearButtonWrapper")
+    const showSearch = open => opener.setAttribute("aria-expanded",String(open))
+    function focusSearch() {
+      showSearch(true)
+      query.focus()
+    }
+    opener.addEventListener("click",focusSearch)
+    box.addEventListener("focusin",() => showSearch(true))
+    box.addEventListener("focusout",event => {
+      if (!query.value && !box.contains(event.relatedTarget)) showSearch(false)
+    })
+    box.addEventListener("keydown",event => {
+      if (!narrow.matches || event.key !== "Escape" || event.isComposing) return
+      event.preventDefault()
+      showSearch(false)
+      opener.focus()
+    },{capture:true})
     for (const link of app.querySelectorAll(".yt-skip")) {
       link.addEventListener("click",event => {
         const destination = app.querySelector(link.hash)
         if (!destination) return
         event.preventDefault()
-        if (destination === query.form) query.focus()
-        else if (destination.matches("nav") && more && !destination.checkVisibility()) more.click()
+        if (destination === query.form) focusSearch()
+        else if (destination.matches("nav") && !destination.checkVisibility()) more.click()
         else if (destination.matches("nav")) destination.querySelector("button").focus()
         else destination.focus()
       })
     }
     query.addEventListener("input",() => {
       clear.hidden = !query.value
-      query.closest("yt-searchbox").classList.toggle("yt-searchbox-filled-query",!clear.hidden)
+      box.classList.toggle("yt-searchbox-filled-query",!clear.hidden)
     })
     clear.querySelector("button").addEventListener("click",() => {
       query.value = ""
       query.dispatchEvent(new Event("input",{bubbles:true}))
-      query.focus()
+      focusSearch()
     })
     document.addEventListener("keydown",event => {
-      if (event.target !== document.body || event.altKey || event.ctrlKey || event.metaKey || event.key !== "/") return
+      if ((event.target !== document.body && event.target !== opener) || event.altKey || event.ctrlKey || event.metaKey || event.key !== "/") return
       event.preventDefault()
-      query.focus()
+      focusSearch()
     })
   }
   const guide = app.querySelector("[data-video-guide]")
@@ -208,7 +227,8 @@ function enableVideoPage(app) {
     document.addEventListener("focusin",outsideGuide)
     document.addEventListener("click",outsideGuide)
   }
-  app.querySelector("[data-post]")?.addEventListener("click",() => {
+  app.querySelector("[data-post]")?.addEventListener("click",event => {
+    if (!event.currentTarget.matches("a[href]")) location.hash = "video-post"
     requestAnimationFrame(() => app.querySelector("#video-post input[name=detail]")?.focus())
   })
   document.addEventListener("keydown",event => {
