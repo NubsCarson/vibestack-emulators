@@ -241,7 +241,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const portal = !mainPage && site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
   const assembly = site.id === "taskrabbit" && s.view === "home" && s.query.trim().toLowerCase() === "furniture assembly"
-  const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
+  const storefront = site.id === "instacart" && !landing && (s.view === "home" || s.view === "item")
+  const mast = storefront ? "" : site.id === "google" ? googleLayout(nav,search,form,landing,run)
     : site.id === "taskrabbit" ? landing || assembly ? "" : taskMarket(nav,search,"")
     : site.id === "uber" ? landing ? "" : rides(nav,search,localControl,site.items)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
@@ -285,10 +286,17 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const amount = money(row.cents)
       const [dollars,cents] = amount.slice(1).split(".")
       const price = `<strong class="ic-price"><sup>$</sup>${dollars}<sup><span class="sr-only">.</span>${cents}</sup></strong>`
-      const product = select.replace("<form ",() => `<form id="${ref}" `)
-        .replace('<button type="submit"',() => `<a role="button" href="#${ref}" data-submit="${ref}" aria-label="${title}" aria-description="${amount} · ${description} · ${department}"`)
-        .replace(">" + title + "</button>",() => `>${thumb}${price}<h3>${title}</h3><p>${description}</p><span class="byline">${department}</span></a>`)
-      return `<article role="group" aria-label="${title}">${product}${add}</article>`
+      const owner = (id:string,operation:string) => `<form hidden id="${id}" method="post" action="${url}">${hidden("version",w.version)}${hidden("operation",operation)}${actionId(row.id)}</form>`
+      const art = `<div class="e-jmbq56"><div class="e-1m0du6a"><div class="e-ec1gba">${thumb.replace('class="art"','class="e-19e3dsf"')}</div></div></div>`
+      const item = localControl("selectItem",row.title)
+        .replace('<button type="submit"',() => `<a class="e-1nw1bbv" role="button" href="#${ref}" data-submit="${ref}" aria-label="${title}" aria-description="${amount} · ${description} · ${department}"`)
+        .replace(">" + title + "</button>",() => `>${art}${price}<h3>${title}</h3><p>${description}</p><span class="byline">${department}</span></a>`)
+      const order = "ic-add-" + esc(row.id)
+      const put = iconize(localControl("addToCart","Add " + row.title),"Add " + row.title,"plus",{caption:"Add",attrs:`class="e-1ba104q" form="${order}"`})
+      const basket = supports("addToCart") ? `<div class="e-4mgja0">${put}</div>${owner(order,"addToCart")}` : ""
+      return `<li class="e-wnjhg3"><div class="e-tstt3g" role="group" aria-label="${title}"><div class="e-fsno8i">
+        ${item}${owner(ref,"selectItem")}${basket}
+      </div></div></li>`
     }
     return `<article>${thumb}${stamp(row)}<h3>${select}</h3><p>${blurb(row)}</p>${add}</article>`
   }
@@ -461,15 +469,16 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const art = thumbnail(row)
       const view = esc("ic-zoom-" + row.id)
       const unit = row.body.split(" · ").find(part => /\b(?:pound|gallon|dozen|bunch|\d[\d.]* ?(?:fl oz|oz|lb|in|sheets))\b/i.test(part))
-      const crumb = (name: string, query: string) => `<li><a href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}">${esc(name)}</a></li>`
-      const zoom = art ? `<button type="button" class="ic-zoom" popovertarget="${view}" aria-haspopup="dialog"${tip("Enlarge image of " + row.title)}>${icon("search")}</button>
+      const crumb = (name: string, query: string) => `<li class="e-18biwo"><a class="e-c7jet5" href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}">${esc(name)}</a></li>`
+      const zoom = art ? `<button type="button" class="e-tgohl1" data-testid="item_image_zoom" popovertarget="${view}" aria-haspopup="dialog"${tip("Enlarge image of " + row.title)}>${icon("search")}</button>
         <div popover id="${view}" class="ic-zoom-view" role="dialog" aria-label="${esc(row.title)} image">
           <button type="button" popovertarget="${view}" popovertargetaction="hide" autofocus${tip("Close image")}>${icon("close")}</button>${art.replace(/alt="[^"]*"/,() => `alt="${esc(row.title)}"`)}</div>` : ""
-      return `<article class="detail ic-pdp"><nav class="ic-crumbs" aria-label="Breadcrumb"><ol>${crumb("Home","")}${row.author ? crumb(row.author,row.author) : ""}<li><span aria-current="page">${esc(row.title)}</span></li></ol></nav>
-        <div class="ic-art">${art}${zoom}</div>
-        <div class="ic-info"><h1>${esc(row.title)}</h1><p>${blurb(row)}</p></div>
+      return `<div class="e-135k1p3"><nav class="ic-crumbs" aria-label="You are here"><ol role="list" class="e-c1fw57">${crumb("Home","")}${row.author ? crumb(row.author,row.author) : ""}<li><span aria-current="page">${esc(row.title)}</span></li></ol></nav></div>
+        <div role="article" class="detail ic-pdp e-1f1h5qs" data-testid="cross-retailer-product-details">
+        <div class="ic-picture"><div class="ic-art e-xbzgrh"><div class="e-1c6vscd"><div class="e-76rf0"><div class="ic-image-zoomer">${art}</div>${zoom}</div></div></div></div>
+        <div class="e-mqe964"><div class="ic-info e-1qm1lh"><h1 class="e-1uk1gs8">${esc(row.title)}</h1><p>${blurb(row)}</p></div></div>
         <div class="ic-buy"><section class="ic-store" aria-label="${esc(site.heading)}"><h2>${esc(site.heading)}</h2>
-          <p class="ic-price"><strong>${money(row.cents)}</strong><span class="ic-unit">${unit ? "/ " + esc(unit.toLowerCase()) : "each"}</span></p></section>${booking(row)}</div></article>`
+          <p class="ic-price"><strong>${money(row.cents)}</strong><span class="ic-unit">${unit ? "/ " + esc(unit.toLowerCase()) : "each"}</span></p></section>${booking(row)}</div></div>`
     }
     return `<article class="detail">${playing(s) === row.id ? "" : thumbnail(row)}${stamp(row)}<h2>${esc(row.title)}</h2>${media(row)}<p>${blurb(row)}</p>
       ${booking(row)}${socialTools(row)}</article>`
@@ -536,10 +545,12 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const basketView = site.id === "instacart" && s.cart.length ? cart() : ""
     if (site.id === "instacart" && s.view === "home" && s.query && matches.length) {
       const mark = store ? `<img src="/art/store-${esc(store.logo)}" alt="">` : `<span aria-hidden="true">${esc(site.heading.split(" ").map(word => word[0]).join(""))}</span>`
-      return `<div class="ic-shelf" data-testid="CrossRetailerResultRowWrapper">
-        <div class="ic-retailer">${mark}<div><h2 id="ic-store-name">${heading}</h2>${query}</div></div>
-        <section class="feed" id="results" aria-labelledby="ic-store-name">${matches.map(card).join("")}</section>
-      </div>${composer}${basketView}`
+      return `<ul class="e-17mrx6g"><li class="e-1tlstb6" data-testid="CrossRetailerResultRowWrapper"><div>
+        <section class="ic-shelf e-1i6nu8e" aria-labelledby="ic-store-name">
+          <div class="ic-retailer e-x1t943">${mark}<div><h2 id="ic-store-name">${heading}</h2>${query}</div></div>
+          <div class="e-79elbk"><ul class="feed e-2asy9h" id="results" aria-labelledby="ic-store-name">${matches.map(card).join("")}</ul></div>
+        </section>
+      </div></li></ul>${composer}${basketView}`
     }
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? chat.mailbox(matches,empty)
       : `<section class="feed" id="results"${assembly ? ' tabindex="-1" aria-label="Matching Taskers"' : ""}>${matches.map(card).join("") || empty}</section>`
@@ -636,6 +647,12 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`
+  if (storefront) {
+    const item = s.view === "item"
+    const content = area() + (past.length ? activity : "")
+    const store = groceries(nav,search,false,s.cart,form,!item,s.query,{item,content:flash + content})
+    return documentPage(site.title,run,siteFirst(store),site.id,task,"store")
+  }
   const workspace = `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`
   if (site.id === "instacart" && landing)
     return documentPage(site.title,run,siteFirst(groceryDirectory(search,flash,mast + workspace)),site.id,task)
@@ -650,7 +667,5 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const layout = `${flash}${mast}<main>${workspace}</main>`
     return documentPage(site.title,run,site.id === "craigslist" ? siteFirst(layout) : controls+layout,classes,task)
   }
-  if (site.id === "instacart" && s.view === "home")
-    return shell(mast + workspace.replace('<div class="workspace">','<div class="workspace ic-results">'))
   return shell(mast + workspace)
 }

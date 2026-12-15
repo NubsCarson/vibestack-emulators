@@ -357,9 +357,10 @@ function shelf(heading:string,rows:Store[]) {
 }
 
 // spec/index.md, "Story: Find and select"
-export function groceries(nav:string,search:string,landing:boolean,cart:string[],form:Form,showCart:boolean,query:string) {
-  const logo = groceryLogo(landing ? "ic-store-logo" : "e-1uj57i3")
-    .replace("<a ",'<a class="e-vsfbl8" aria-label="Instacart" ')
+export function groceries(nav:string,search:string,landing:boolean,cart:string[],form:Form,showCart:boolean,query:string,page?:{item:boolean,content:string}) {
+  const logo = groceryLogo(page ? "e-1e1s7w3" : landing ? "ic-store-logo" : "e-1uj57i3")
+    .replace("<a ",page ? '<a class="e-vsfbl8" ' : '<a class="e-vsfbl8" aria-label="Instacart" ')
+    .replace('alt="Instacart home"',page ? 'alt="Instacart logo"' : 'alt="Instacart home"')
   const distinct = new Set(cart).size
   const tray = `<button type="button" class="e-13p1k1x" aria-label="View Cart. ${distinct} unique items in your cart" ${!cart.length ? "disabled" : showCart ? 'aria-controls="shopping-cart"' : 'data-submit="ic-home" data-story=\'spec/index.md, "Story: Find and select"\' data-quint="search" data-action="search"'}>${icon("cart")}${cart.length}</button>`
   const filters = ["All","Produce","Dairy","Bakery","Pantry"].map(text =>
@@ -372,23 +373,29 @@ export function groceries(nav:string,search:string,landing:boolean,cart:string[]
   })
   const actions = form("search","Browse",'<input type="hidden" name="q" value="">')
     .replace(/<button[\s\S]*?<\/button>/,"").replace("<form ",'<form hidden id="ic-browse" ')
-  const clear = `<div class="e-ugwvw9"><button type="button" class="e-pp9ca7" aria-label="Clear search bar"${query ? "" : " hidden"}>${icon("close")}</button></div>`
-  const box = landing ? '<button type="button" class="ic-refocus" data-focus="search">Search products and stores</button>' : search.replace("e-1jachf5","e-k62h46").replace("e-l2608g","e-1x3aygd").replace("e-1xp4qxo","e-emhu3g")
+  const clear = `<div class="e-ugwvw9"><button type="submit" tabindex="0" class="e-pp9ca7" aria-label="Clear search bar"${query ? "" : " hidden"}>${icon("close")}</button></div>`
+  const box = landing ? '<button type="button" class="ic-refocus" data-focus="search">Search products and stores</button>' : search.replace("e-1jachf5","e-k62h46").replace("e-l2608g",!page ? "e-1x3aygd" : page.item ? "e-nd11w1 e-1x3aygd" : "e-nd11w1")
+    .replace("e-1xp4qxo",!page ? "e-emhu3g" : page.item ? "e-1fsb621 e-emhu3g" : "e-1fsb621")
     .replace(/<input [^>]*id="search-bar-input"[^>]*>/,field => field + clear)
-  const notice = landing ? "" : `<dialog open class="e-1hyl8g0 ic-notice" aria-label="Delivery notice"><p>${icon("clock")}Sample delivery windows from local stores. Nothing leaves this run.</p>
-    <form method="dialog"><button type="submit" class="e-38w375" aria-label="Dismiss offer banner">${icon("close")}</button></form></dialog>`
+  const notice = landing ? "" : `<div role="region" class="ic-notice e-18yzkxj" aria-label="Delivery notice"><p>${icon("clock")}Sample delivery windows from local stores. Nothing leaves this run.</p>
+    <div class="e-hoe9xz"><button type="submit" tabindex="0" class="e-38w375" aria-label="Dismiss offer banner">${icon("close")}</button></div></div>`
   const workspace = linkHome(nav,"ic")
-  return `<div class="js-app mast ic-market${landing ? "" : " ic-search"}" id="js-app"><div class="e-ervea7">
-    <header class="e-xdho1a" id="commonHeader">${notice}<div class="e-1cut352"><div class="e-1ozi6nc ic-top">
-      <span class="e-1e04bod"><button type="button" tabindex="0" class="e-1p81wkw" data-testid="hamburger-coachmark-button" aria-label="Main Menu" aria-controls="ic-navigation" aria-expanded="true">${icon("menu")}</button></span>
-      ${logo}<div class="e-127oq34"><div class="e-pbxmm7">${box}</div></div>${landing ? tray + workspace : workspace + tray}
+  const skip = page ? '<a class="sr-only" id="skip_navigation_link" href="#store-wrapper" aria-label="Skip Navigation">Skip Navigation</a>' : ""
+  const panel = `<div class="e-1fkpdcg">
+    ${landing ? shelf("Your stores",grocery) + shelf("Beyond grocery",retail) : ""}
+    <div class="ic-filters" aria-label="Departments">${filters.join("")}</div>
+  </div>`
+  const store = page?.item
+    ? `<main class="workspace e-ol5huf">${page.content}</main><div class="e-zwxtvg"><div>${panel}</div></div>`
+    : `<div class="e-zwxtvg${page ? " workspace ic-results" : ""}"><div>${panel}${page?.content ?? ""}</div></div>`
+  return `<div class="js-app mast ic-market${landing ? "" : " ic-search"}${page ? " ic-store-page" : ""}" id="js-app"><div class="e-ervea7">
+    <header class="e-xdho1a" id="commonHeader">${notice}<div class="${!page ? "e-1cut352" : page.item ? "e-17dcwbw e-1cut352" : "e-17dcwbw"}"><div class="e-1ozi6nc ic-top">${skip}
+      <span class="e-1e04bod"><button type="button" tabindex="0" class="e-1p81wkw" data-testid="hamburger-coachmark-button" aria-label="Main Menu" aria-controls="store-menu-wrapper" aria-expanded="true">${icon("menu")}</button></span>
+      ${logo}<div class="e-127oq34${page ? " e-3eirlz" : ""}"><div class="e-pbxmm7">${box}</div></div>${landing ? tray + workspace : workspace + tray}
     </div></div></header>
     ${actions}<div class="e-ngzgf3">
-      <div class="e-1jc7t6s" id="ic-navigation"><nav class="e-15hicbc" aria-label="Shop"><ul class="e-17mrx6g">${links.join("")}</ul></nav></div>
-      <div id="store-wrapper"><div class="e-zwxtvg"><div><div class="e-1fkpdcg">
-        ${landing ? shelf("Your stores",grocery) + shelf("Beyond grocery",retail) : ""}
-        <div class="ic-filters" aria-label="Departments">${filters.join("")}</div>
-      </div></div></div></div>
+      <div class="e-1jc7t6s${page ? " e-itsd34" : ""}" id="store-menu-wrapper"><nav class="e-15hicbc" aria-label="Shop"><ul class="e-17mrx6g">${links.join("")}</ul></nav></div>
+      <div class="e-39v46f" id="store-wrapper"${page ? ' tabindex="-1"' : ""}${page && !page.item ? ' role="main"' : ""}>${store}</div>
     </div>
   </div></div>`
 }

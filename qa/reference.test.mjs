@@ -76,6 +76,12 @@ test("the 17 primary pages only compare controls recorded at their own entry and
     expect(planned.map(c => c.selector)).toEqual(recorded.map(c => c.selector))
   }
   expect(primary.flatMap(p => p.selectors).length).toBeGreaterThanOrEqual(56)
+  const shelf = examples.find(p => p.id === "ic-apples")
+  const apple = examples.find(p => p.id === "ic-product")
+  expect(shelf.url).toBe("https://www.instacart.com/store/s?k=apples")
+  expect(shelf.selectors.some(row => row.attrs?.["data-testid"] === "item-card-image")).toBe(true)
+  expect(apple.url).toBe("https://www.instacart.com/products/48565250-honeycrisp-apple-1-lb")
+  expect(apple.selectors.some(row => row.attrs?.["data-testid"] === "item_image_zoom")).toBe(true)
   const assembly = examples.find(p => p.id === "tr-furniture")
   expect(assembly.url).toBe("https://www.taskrabbit.com/services/furniture-assembly")
   expect(assembly.selectors.filter(row => row.attrs?.["aria-label"]?.startsWith("Book Now "))).toHaveLength(10)

@@ -596,6 +596,24 @@ test("an agent only sees a local task and its browser result must match the isol
         if (task.id === "instacart") {
           expect(await localResultLink(control,operation)).toBe(true);
           expect(await localResultLink(control,"checkout")).toBe(false);
+          expect(state.readOnly).toBe(true);
+          expect(await page.$$('[data-quint=addToCart],input[name=operation][value=addToCart],form[id^=ic-add-]')).toHaveLength(0);
+          const owner = await control.evaluateHandle(node => document.getElementById(node.dataset.submit));
+          expect(await owner.evaluate(form => [form.hidden,form.elements.namedItem("operation").value])).toEqual([true,"selectItem"]);
+          await owner.evaluate(form => { form.hidden = false; });
+          await expect(localResultLink(control,operation)).rejects.toThrow("Expected a local result link");
+          await owner.evaluate(form => {
+            form.hidden = true;
+            form.elements.namedItem("operation").value = "addToCart";
+          });
+          await expect(localResultLink(control,operation)).rejects.toThrow("Expected a local result link");
+          await owner.evaluate(form => {
+            form.elements.namedItem("operation").value = "selectItem";
+            form.parentElement.parentElement.append(form);
+          });
+          await expect(localResultLink(control,operation)).rejects.toThrow("Expected a local result link");
+          await control.evaluate(node => node.after(document.getElementById(node.dataset.submit)));
+          await owner.dispose();
           for (const [key,value] of [["href","#elsewhere"],["data-submit","elsewhere"],["target","_blank"],["download",""]]) {
             const prior = await control.evaluate((node,{key,value})=>{
               const saved = node.getAttribute(key);
@@ -616,6 +634,8 @@ test("an agent only sees a local task and its browser result must match the isol
         const [res] = await Promise.all([page.waitForNavigation(),control.click()]);
         expect(res.status()).toBe(200);
         expect(await page.$eval('::-p-aria([name="' + title + '"][role="heading"])',el => el.innerText.trim())).toBe(title);
+        if (task.id === "instacart")
+          expect(await page.$$('[data-quint=addToCart],input[name=operation][value=addToCart],form[id^=ic-add-]')).toHaveLength(0);
         visited.push([task.id,operation,item,role]);
         return observed;
       };

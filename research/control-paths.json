@@ -28026,5 +28026,1444 @@
         354
       ]
     ]
+  },
+  "ic-apples": {
+    "sha256": "f0135e3c0ced6f66d167aafef058245b8feb8dd8741ce4ecce6a8101640306c4",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {
+          "class": "js-focus-visible"
+        },
+        "visible": false
+      },
+      {
+        "node": 77,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {
+          "id": "store",
+          "class": "store-brand-instacart"
+        },
+        "visible": false
+      },
+      {
+        "node": 126,
+        "par": 77,
+        "ordinal": 48,
+        "tag": "div",
+        "attributes": {
+          "id": "js-app",
+          "class": "js-app"
+        },
+        "visible": false
+      },
+      {
+        "node": 146,
+        "par": 126,
+        "ordinal": 19,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ervea7"
+        },
+        "visible": false
+      },
+      {
+        "node": 147,
+        "par": 146,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "id": "commonHeader",
+          "class": "e-xdho1a"
+        },
+        "visible": true
+      },
+      {
+        "node": 148,
+        "par": 147,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-18yzkxj"
+        },
+        "visible": false
+      },
+      {
+        "node": 153,
+        "par": 148,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-hoe9xz"
+        },
+        "visible": false
+      },
+      {
+        "node": 154,
+        "par": 153,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-38w375",
+          "type": "submit",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          28,
+          27.390625
+        ]
+      },
+      {
+        "node": 159,
+        "par": 147,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-17dcwbw"
+        },
+        "visible": false
+      },
+      {
+        "node": 160,
+        "par": 159,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1ozi6nc"
+        },
+        "visible": false
+      },
+      {
+        "node": 161,
+        "par": 160,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "id": "skip_navigation_link",
+          "aria-label": "Skip Navigation"
+        },
+        "visible": true,
+        "size": [
+          300,
+          40
+        ],
+        "label": "Skip Navigation"
+      },
+      {
+        "node": 162,
+        "par": 160,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "e-1e04bod"
+        },
+        "visible": false
+      },
+      {
+        "node": 163,
+        "par": 162,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1p81wkw",
+          "type": "button",
+          "aria-label": "Main Menu",
+          "data-testid": "hamburger-coachmark-button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ],
+        "label": "Main Menu"
+      },
+      {
+        "node": 173,
+        "par": 160,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "e-vsfbl8"
+        },
+        "visible": true,
+        "size": [
+          196,
+          56
+        ]
+      },
+      {
+        "node": 174,
+        "par": 173,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-1e1s7w3",
+          "alt": "Instacart logo"
+        },
+        "visible": true,
+        "size": [
+          120,
+          24
+        ]
+      },
+      {
+        "node": 175,
+        "par": 160,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "e-3eirlz"
+        },
+        "visible": false
+      },
+      {
+        "node": 176,
+        "par": 175,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-pbxmm7"
+        },
+        "visible": false
+      },
+      {
+        "node": 177,
+        "par": 176,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "class": "e-k62h46",
+          "role": "search"
+        },
+        "visible": true,
+        "size": [
+          786.890625,
+          56
+        ]
+      },
+      {
+        "node": 178,
+        "par": 177,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1u55v2j",
+          "type": "submit",
+          "aria-label": "Search"
+        },
+        "visible": true,
+        "size": [
+          24,
+          27.390625
+        ],
+        "label": "Search"
+      },
+      {
+        "node": 183,
+        "par": 177,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "e-nd11w1"
+        },
+        "visible": false
+      },
+      {
+        "node": 184,
+        "par": 183,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-14cv6sq"
+        },
+        "visible": false
+      },
+      {
+        "node": 185,
+        "par": 184,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "id": "search-bar-input",
+          "class": "e-1fsb621",
+          "placeholder": "Search products, stores, and recipes",
+          "autocomplete": "off",
+          "aria-label": "Search",
+          "aria-expanded": "false",
+          "aria-haspopup": "listbox",
+          "aria-autocomplete": "both"
+        },
+        "visible": true,
+        "size": [
+          786.890625,
+          56
+        ],
+        "label": "Search"
+      },
+      {
+        "node": 186,
+        "par": 184,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ugwvw9"
+        },
+        "visible": false
+      },
+      {
+        "node": 187,
+        "par": 186,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-pp9ca7",
+          "type": "submit",
+          "aria-label": "Clear search bar",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ],
+        "label": "Clear search bar"
+      },
+      {
+        "node": 217,
+        "par": 146,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ngzgf3"
+        },
+        "visible": false
+      },
+      {
+        "node": 218,
+        "par": 217,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "store-menu-wrapper",
+          "class": "e-itsd34"
+        },
+        "visible": false
+      },
+      {
+        "node": 219,
+        "par": 218,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "e-15hicbc"
+        },
+        "visible": true
+      },
+      {
+        "node": 220,
+        "par": 219,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "e-17mrx6g"
+        },
+        "visible": false
+      },
+      {
+        "node": 221,
+        "par": 220,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 222,
+        "par": 221,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-33hfo3"
+        },
+        "visible": true,
+        "size": [
+          177,
+          40
+        ],
+        "label": "Home"
+      },
+      {
+        "node": 241,
+        "par": 220,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 242,
+        "par": 241,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-33hfo3"
+        },
+        "visible": true,
+        "size": [
+          177,
+          40
+        ],
+        "label": "Offers"
+      },
+      {
+        "node": 309,
+        "par": 217,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "store-wrapper",
+          "class": "e-39v46f",
+          "role": "main",
+          "tabindex": "-1"
+        },
+        "visible": true,
+        "size": [
+          1230,
+          2757
+        ]
+      },
+      {
+        "node": 310,
+        "par": 309,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-zwxtvg"
+        },
+        "visible": false
+      },
+      {
+        "node": 311,
+        "par": 310,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 318,
+        "par": 311,
+        "ordinal": 2,
+        "tag": "ul",
+        "attributes": {
+          "class": "e-17mrx6g"
+        },
+        "visible": false
+      },
+      {
+        "node": 319,
+        "par": 318,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "e-1tlstb6",
+          "data-testid": "CrossRetailerResultRowWrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 320,
+        "par": 319,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 321,
+        "par": 320,
+        "ordinal": 0,
+        "tag": "section",
+        "attributes": {
+          "class": "e-1i6nu8e"
+        },
+        "visible": false
+      },
+      {
+        "node": 355,
+        "par": 321,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-79elbk"
+        },
+        "visible": false
+      },
+      {
+        "node": 356,
+        "par": 355,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "e-2asy9h"
+        },
+        "visible": false
+      },
+      {
+        "node": 424,
+        "par": 356,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 425,
+        "par": 424,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 426,
+        "par": 425,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 427,
+        "par": 426,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          259
+        ]
+      },
+      {
+        "node": 428,
+        "par": 427,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 429,
+        "par": 428,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 430,
+        "par": 429,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 431,
+        "par": 430,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 454,
+        "par": 426,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 455,
+        "par": 454,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      }
+    ],
+    "observed": [
+      [
+        154
+      ],
+      [
+        161
+      ],
+      [
+        163
+      ],
+      [
+        173
+      ],
+      [
+        174
+      ],
+      [
+        177
+      ],
+      [
+        178
+      ],
+      [
+        185
+      ],
+      [
+        222
+      ],
+      [
+        242
+      ],
+      [
+        309
+      ],
+      [
+        187
+      ],
+      [
+        360,
+        395,
+        427,
+        461,
+        495,
+        527,
+        559,
+        593,
+        627,
+        661,
+        696,
+        728,
+        811,
+        847,
+        877,
+        907,
+        937,
+        969,
+        999,
+        1029,
+        1061,
+        1102,
+        1134,
+        1172,
+        1255,
+        1300,
+        1337,
+        1383,
+        1418,
+        1450,
+        1489,
+        1531,
+        1563,
+        1600,
+        1642,
+        1676,
+        1772,
+        1807,
+        1842,
+        1877,
+        1912,
+        1949,
+        1981,
+        2016,
+        2051,
+        2086,
+        2121,
+        2153
+      ],
+      [
+        364,
+        399,
+        431,
+        465,
+        499,
+        531,
+        563,
+        597,
+        631,
+        665,
+        700,
+        732,
+        815,
+        851,
+        881,
+        911,
+        941,
+        973,
+        1003,
+        1033,
+        1065,
+        1106,
+        1138,
+        1176,
+        1259,
+        1304,
+        1341,
+        1387,
+        1422,
+        1454,
+        1493,
+        1535,
+        1567,
+        1604,
+        1646,
+        1680,
+        1776,
+        1811,
+        1846,
+        1881,
+        1916,
+        1953,
+        1985,
+        2020,
+        2055,
+        2090,
+        2125,
+        2157
+      ],
+      [
+        389,
+        421,
+        455,
+        489,
+        521,
+        553,
+        587,
+        621,
+        655,
+        690,
+        722,
+        759,
+        841,
+        871,
+        901,
+        931,
+        963,
+        993,
+        1023,
+        1055,
+        1096,
+        1128,
+        1166,
+        1198,
+        1294,
+        1331,
+        1377,
+        1412,
+        1444,
+        1483,
+        1525,
+        1557,
+        1594,
+        1636,
+        1670,
+        1712,
+        1801,
+        1836,
+        1871,
+        1906,
+        1943,
+        1975,
+        2010,
+        2045,
+        2080,
+        2115,
+        2147,
+        2181
+      ]
+    ]
+  },
+  "ic-product": {
+    "sha256": "e6f36c11ef28eada9eb1c4224e0880bed5835a9b8622c5c640a1b15c7b3b2e5a",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {
+          "class": "js-focus-visible"
+        },
+        "visible": false
+      },
+      {
+        "node": 98,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {
+          "id": "store",
+          "class": "store-brand-instacart"
+        },
+        "visible": false
+      },
+      {
+        "node": 143,
+        "par": 98,
+        "ordinal": 44,
+        "tag": "div",
+        "attributes": {
+          "id": "js-app",
+          "class": "js-app"
+        },
+        "visible": false
+      },
+      {
+        "node": 144,
+        "par": 143,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ervea7"
+        },
+        "visible": false
+      },
+      {
+        "node": 145,
+        "par": 144,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "id": "commonHeader",
+          "class": "e-xdho1a"
+        },
+        "visible": true
+      },
+      {
+        "node": 146,
+        "par": 145,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-18yzkxj"
+        },
+        "visible": false
+      },
+      {
+        "node": 151,
+        "par": 146,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-hoe9xz"
+        },
+        "visible": false
+      },
+      {
+        "node": 152,
+        "par": 151,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-38w375",
+          "type": "submit",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          28,
+          27.390625
+        ]
+      },
+      {
+        "node": 157,
+        "par": 145,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-17dcwbw"
+        },
+        "visible": false
+      },
+      {
+        "node": 158,
+        "par": 157,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1ozi6nc"
+        },
+        "visible": false
+      },
+      {
+        "node": 159,
+        "par": 158,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "id": "skip_navigation_link",
+          "aria-label": "Skip Navigation"
+        },
+        "visible": true,
+        "size": [
+          300,
+          40
+        ],
+        "label": "Skip Navigation"
+      },
+      {
+        "node": 160,
+        "par": 158,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "e-1e04bod"
+        },
+        "visible": false
+      },
+      {
+        "node": 161,
+        "par": 160,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1p81wkw",
+          "type": "button",
+          "aria-label": "Main Menu",
+          "data-testid": "hamburger-coachmark-button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ],
+        "label": "Main Menu"
+      },
+      {
+        "node": 171,
+        "par": 158,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "e-vsfbl8"
+        },
+        "visible": true,
+        "size": [
+          196,
+          56
+        ]
+      },
+      {
+        "node": 172,
+        "par": 171,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-1e1s7w3",
+          "alt": "Instacart logo"
+        },
+        "visible": true,
+        "size": [
+          120,
+          24
+        ]
+      },
+      {
+        "node": 173,
+        "par": 158,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "e-3eirlz"
+        },
+        "visible": false
+      },
+      {
+        "node": 174,
+        "par": 173,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-pbxmm7"
+        },
+        "visible": false
+      },
+      {
+        "node": 175,
+        "par": 174,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "class": "e-k62h46",
+          "role": "search"
+        },
+        "visible": true,
+        "size": [
+          786.890625,
+          56
+        ]
+      },
+      {
+        "node": 176,
+        "par": 175,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1u55v2j",
+          "type": "submit",
+          "aria-label": "Search"
+        },
+        "visible": true,
+        "size": [
+          24,
+          27.390625
+        ],
+        "label": "Search"
+      },
+      {
+        "node": 181,
+        "par": 175,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "e-nd11w1"
+        },
+        "visible": false
+      },
+      {
+        "node": 182,
+        "par": 181,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-14cv6sq"
+        },
+        "visible": false
+      },
+      {
+        "node": 183,
+        "par": 182,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "id": "search-bar-input",
+          "class": "e-1fsb621",
+          "placeholder": "Search products, stores, and recipes",
+          "autocomplete": "off",
+          "aria-label": "Search",
+          "aria-expanded": "false",
+          "aria-haspopup": "listbox",
+          "aria-autocomplete": "both"
+        },
+        "visible": true,
+        "size": [
+          786.890625,
+          56
+        ],
+        "label": "Search"
+      },
+      {
+        "node": 210,
+        "par": 144,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ngzgf3"
+        },
+        "visible": false
+      },
+      {
+        "node": 211,
+        "par": 210,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "store-menu-wrapper",
+          "class": "e-itsd34"
+        },
+        "visible": false
+      },
+      {
+        "node": 212,
+        "par": 211,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "e-15hicbc"
+        },
+        "visible": true
+      },
+      {
+        "node": 213,
+        "par": 212,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "e-17mrx6g"
+        },
+        "visible": false
+      },
+      {
+        "node": 214,
+        "par": 213,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 215,
+        "par": 214,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-33hfo3"
+        },
+        "visible": true,
+        "size": [
+          177,
+          40
+        ],
+        "label": "Home"
+      },
+      {
+        "node": 234,
+        "par": 213,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 235,
+        "par": 234,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-33hfo3"
+        },
+        "visible": true,
+        "size": [
+          177,
+          40
+        ],
+        "label": "Offers"
+      },
+      {
+        "node": 302,
+        "par": 210,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "store-wrapper",
+          "class": "e-39v46f",
+          "role": "main",
+          "tabindex": "-1"
+        },
+        "visible": true,
+        "size": [
+          1230,
+          2123.046875
+        ]
+      },
+      {
+        "node": 303,
+        "par": 302,
+        "ordinal": 0,
+        "tag": "main",
+        "attributes": {
+          "class": "e-ol5huf"
+        },
+        "visible": true,
+        "size": [
+          1150,
+          2123.046875
+        ]
+      },
+      {
+        "node": 304,
+        "par": 303,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-135k1p3"
+        },
+        "visible": false
+      },
+      {
+        "node": 305,
+        "par": 304,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "aria-label": "You are here"
+        },
+        "visible": true,
+        "size": [
+          1118,
+          16
+        ],
+        "label": "You are here"
+      },
+      {
+        "node": 306,
+        "par": 305,
+        "ordinal": 0,
+        "tag": "ol",
+        "attributes": {
+          "class": "e-c1fw57",
+          "role": "list"
+        },
+        "visible": true
+      },
+      {
+        "node": 307,
+        "par": 306,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "e-18biwo"
+        },
+        "visible": false
+      },
+      {
+        "node": 308,
+        "par": 307,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-c7jet5"
+        },
+        "visible": true,
+        "size": [
+          37.296875,
+          16
+        ],
+        "label": "Home"
+      },
+      {
+        "node": 341,
+        "par": 303,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1f1h5qs",
+          "data-testid": "cross-retailer-product-details"
+        },
+        "visible": false
+      },
+      {
+        "node": 342,
+        "par": 341,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 343,
+        "par": 342,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-xbzgrh",
+          "role": "region",
+          "aria-label": "carousel"
+        },
+        "visible": true,
+        "size": [
+          364.65625,
+          384.046875
+        ]
+      },
+      {
+        "node": 345,
+        "par": 343,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1c6vscd"
+        },
+        "visible": false
+      },
+      {
+        "node": 348,
+        "par": 345,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-76rf0"
+        },
+        "visible": false
+      },
+      {
+        "node": 349,
+        "par": 348,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ic-image-zoomer"
+        },
+        "visible": false
+      },
+      {
+        "node": 350,
+        "par": 349,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          348.65625,
+          348.65625
+        ]
+      },
+      {
+        "node": 351,
+        "par": 348,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "e-tgohl1",
+          "aria-label": "Enlarge image of Honeycrisp Apple",
+          "data-testid": "item_image_zoom"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "node": 356,
+        "par": 341,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-mqe964"
+        },
+        "visible": false
+      },
+      {
+        "node": 357,
+        "par": 356,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1qm1lh"
+        },
+        "visible": false
+      },
+      {
+        "node": 359,
+        "par": 357,
+        "ordinal": 1,
+        "tag": "h1",
+        "attributes": {
+          "class": "e-1uk1gs8"
+        },
+        "visible": true,
+        "size": [
+          352.671875,
+          25
+        ]
+      }
+    ],
+    "observed": [
+      [
+        152
+      ],
+      [
+        159
+      ],
+      [
+        161
+      ],
+      [
+        171
+      ],
+      [
+        172
+      ],
+      [
+        175
+      ],
+      [
+        176
+      ],
+      [
+        183
+      ],
+      [
+        215
+      ],
+      [
+        235
+      ],
+      [
+        302
+      ],
+      [
+        303
+      ],
+      [
+        305
+      ],
+      [
+        308
+      ],
+      [
+        343
+      ],
+      [
+        350
+      ],
+      [
+        351
+      ],
+      [
+        359
+      ]
+    ]
   }
 }
