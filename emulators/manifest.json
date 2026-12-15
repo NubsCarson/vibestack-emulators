@@ -41,6 +41,14 @@
         "emulators/marks/youtube.png",
         "emulators/productivity/LICENSE.web-arena-x",
         "emulators/productivity/NOTICE",
+        "emulators/productivity/OFL.txt",
+        "emulators/productivity/gmail-assist.webp",
+        "emulators/productivity/gmail-hero.webp",
+        "emulators/productivity/gmail-lockup.webp",
+        "emulators/productivity/gmail-mobile.webp",
+        "emulators/productivity/google-sans.woff2",
+        "emulators/productivity/public.json",
+        "emulators/productivity/workspace.svg",
         "emulators/wikipedia/portal.mjs",
         "emulators/wikipedia/portal.html",
         "emulators/wikipedia/portal.css",
@@ -215,7 +223,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "c3cae9cbc048b49a9b461f5b901cb3478d368ad42152e54879ab491adae41875"
+      "contractHash": "2659a02054c59b943a13fb8f43b17ebbac4257749366bf350457368f4ba4d1e8"
     },
     {
       "service": "google",

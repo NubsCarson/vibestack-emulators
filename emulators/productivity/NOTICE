@@ -3,7 +3,7 @@ Local mail and calendar practice views
 The mail toolbar, sidebar, list, search and composer adapt the MIT-licensed
 WebArena Infinity application. The Compose, To, Subject, Message Body and Send
 selectors follow common mock mail services. LICENSE.web-arena-x covers
-WebArena Infinity. The repository LICENSE covers the rest.
+WebArena Infinity. The repository LICENSE covers the original local code.
 
 https://github.com/web-arena-x/webarena-infinity/tree/1ca77813bf8d8e4011aa3fb1f740f70d78bd522d/apps/gmail
 
@@ -15,3 +15,10 @@ The local bill desk uses post-authentication control IDs common to bill-pay
 simulators. Native form elements expose these IDs. The layout, fictional
 utility bills and messages are local. The amount is fixed by the fixture. No
 bank interface or financial data is used.
+
+The public product view uses the Gmail and Workspace marks and product
+illustrations visible at https://workspace.google.com/products/gmail/.
+Google retains rights to its marks and artwork. The public.json record
+lists the sources, dimensions, browser, timestamps and SHA-256 digests.
+Google Sans is distributed under the SIL Open Font License in OFL.txt.
+The local controls run independently of Google accounts and services.

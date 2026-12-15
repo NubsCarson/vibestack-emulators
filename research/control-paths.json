@@ -23979,7 +23979,11 @@
         "attributes": {
           "class": "TemplateHeader_header"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          1440,
+          64
+        ]
       },
       {
         "node": 196,
@@ -23992,6 +23996,32 @@
         "visible": false
       },
       {
+        "node": 425,
+        "par": 196,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "TemplateHeader_headerLogos"
+        },
+        "visible": false
+      },
+      {
+        "node": 426,
+        "par": 425,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateHeader_headerLogo",
+          "aria-label": "Open the Google Workspace page"
+        },
+        "visible": true,
+        "size": [
+          190.625,
+          24
+        ],
+        "label": "Open the Google Workspace page"
+      },
+      {
         "node": 435,
         "par": 196,
         "ordinal": 2,
@@ -23999,7 +24029,11 @@
         "attributes": {
           "class": "TemplateHeader_headerNav"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          698.140625,
+          44
+        ]
       },
       {
         "node": 436,
@@ -24015,6 +24049,58 @@
           20
         ],
         "label": "Skip to main content"
+      },
+      {
+        "node": 723,
+        "par": 435,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "TemplateHeader_headerNavGroup"
+        },
+        "visible": false
+      },
+      {
+        "node": 724,
+        "par": 723,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateHeader_headerNavGroupButton",
+          "aria-label": "Open the AI page"
+        },
+        "visible": true,
+        "size": [
+          12.90625,
+          44
+        ],
+        "label": "Open the AI page"
+      },
+      {
+        "node": 725,
+        "par": 435,
+        "ordinal": 5,
+        "tag": "div",
+        "attributes": {
+          "class": "TemplateHeader_headerNavGroup"
+        },
+        "visible": false
+      },
+      {
+        "node": 726,
+        "par": 725,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateHeader_headerNavGroupButton",
+          "aria-label": "Open the Pricing page"
+        },
+        "visible": true,
+        "size": [
+          45.171875,
+          44
+        ],
+        "label": "Open the Pricing page"
       },
       {
         "node": 818,
@@ -24035,6 +24121,23 @@
           "class": "AiSearchTrigger_searchTrigger"
         },
         "visible": false
+      },
+      {
+        "node": 820,
+        "par": 819,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "AiSearchTrigger_searchTriggerButton",
+          "aria-label": "Open search",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          36,
+          36
+        ],
+        "label": "Open search"
       },
       {
         "node": 828,
@@ -24177,6 +24280,532 @@
           32
         ],
         "label": "Close search"
+      },
+      {
+        "node": 859,
+        "par": 818,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "TemplateHeader_headerAsideSecondaryButton"
+        },
+        "visible": false
+      },
+      {
+        "node": 860,
+        "par": 859,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "gws-button"
+        },
+        "visible": false
+      },
+      {
+        "node": 861,
+        "par": 860,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "button button--small button--low",
+          "aria-label": "Visit the admin console "
+        },
+        "visible": true,
+        "size": [
+          132.6875,
+          36
+        ],
+        "label": "Visit the admin console "
+      },
+      {
+        "node": 863,
+        "par": 818,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {
+          "class": "gws-button"
+        },
+        "visible": false
+      },
+      {
+        "node": 864,
+        "par": 863,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "button button--small button--medium",
+          "aria-label": "Contact the sales team at Google Workspace"
+        },
+        "visible": true,
+        "size": [
+          125.140625,
+          36
+        ],
+        "label": "Contact the sales team at Google Workspace"
+      },
+      {
+        "node": 866,
+        "par": 818,
+        "ordinal": 3,
+        "tag": "span",
+        "attributes": {
+          "class": "gws-button"
+        },
+        "visible": false
+      },
+      {
+        "node": 867,
+        "par": 866,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "button button--small",
+          "aria-label": "Get started with Google Workspace"
+        },
+        "visible": true,
+        "size": [
+          111.40625,
+          36
+        ],
+        "label": "Get started with Google Workspace"
+      },
+      {
+        "node": 1271,
+        "par": 192,
+        "ordinal": 2,
+        "tag": "main",
+        "attributes": {
+          "id": "main"
+        },
+        "visible": true
+      },
+      {
+        "node": 1274,
+        "par": 1271,
+        "ordinal": 1,
+        "tag": "section",
+        "attributes": {
+          "id": "m2"
+        },
+        "visible": false
+      },
+      {
+        "node": 1275,
+        "par": 1274,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 1276,
+        "par": 1275,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Grid_grid Template5050Hero_wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 1277,
+        "par": 1276,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Grid_column Template5050Hero_content Template5050Hero_fixedRightPadding"
+        },
+        "visible": false
+      },
+      {
+        "node": 1278,
+        "par": 1277,
+        "ordinal": 0,
+        "tag": "picture",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 1279,
+        "par": 1278,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "Template5050Hero_eyebrowImage Template5050Hero_productLockupEyebrow",
+          "alt": "Gmail product logo lockup"
+        },
+        "visible": true,
+        "size": [
+          128.265625,
+          35.984375
+        ]
+      },
+      {
+        "node": 1280,
+        "par": 1277,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "Template5050Hero_heading"
+        },
+        "visible": false
+      },
+      {
+        "node": 1281,
+        "par": 1280,
+        "ordinal": 0,
+        "tag": "h1",
+        "attributes": {
+          "class": "Heading_heading heading Heading_size:h1"
+        },
+        "visible": true,
+        "size": [
+          530,
+          128
+        ],
+        "label": "#1 email used worldwide"
+      },
+      {
+        "node": 1282,
+        "par": 1277,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "Text_container Text_body Text_lg Template5050Hero_body"
+        },
+        "visible": false
+      },
+      {
+        "node": 1284,
+        "par": 1282,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ButtonGroup_buttonGroup ButtonGroup_buttonGroupHorizontal button-group horizontal"
+        },
+        "visible": false
+      },
+      {
+        "node": 1285,
+        "par": 1284,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "gws-button"
+        },
+        "visible": false
+      },
+      {
+        "node": 1286,
+        "par": 1285,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "button",
+          "aria-label": "Get started with Google Workspace"
+        },
+        "visible": true,
+        "size": [
+          138.140625,
+          48
+        ],
+        "label": "Get started with Google Workspace"
+      },
+      {
+        "node": 1291,
+        "par": 1276,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "Grid_column Template5050Hero_featureImage"
+        },
+        "visible": false
+      },
+      {
+        "node": 1292,
+        "par": 1291,
+        "ordinal": 0,
+        "tag": "picture",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 1295,
+        "par": 1292,
+        "ordinal": 2,
+        "tag": "img",
+        "attributes": {
+          "alt": "Gemini in Gmail suggests a reply to an email."
+        },
+        "visible": true,
+        "size": [
+          566,
+          487
+        ]
+      },
+      {
+        "node": 1305,
+        "par": 1271,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "id": "m3"
+        },
+        "visible": false
+      },
+      {
+        "node": 1306,
+        "par": 1305,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Container_layout TemplateJumplinks_container TemplateJumplinks_containerDesktop TemplateJumplinks_containerTablet"
+        },
+        "visible": false
+      },
+      {
+        "node": 1307,
+        "par": 1306,
+        "ordinal": 0,
+        "tag": "gws-jumplinks",
+        "attributes": {
+          "class": "TemplateJumplinks_jumplinks jumplinks__static sticky:before"
+        },
+        "visible": false
+      },
+      {
+        "node": 1311,
+        "par": 1307,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "TemplateJumplinks_links",
+          "role": "list"
+        },
+        "visible": true
+      },
+      {
+        "node": 1312,
+        "par": 1311,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Text_container Text_body",
+          "role": "listitem"
+        },
+        "visible": true
+      },
+      {
+        "node": 1313,
+        "par": 1312,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateJumplinks_link active",
+          "role": "option",
+          "aria-label": "Navigate to the Gemini in Gmail section of the page"
+        },
+        "visible": true,
+        "size": [
+          162.796875,
+          44
+        ],
+        "label": "Navigate to the Gemini in Gmail section of the page"
+      },
+      {
+        "node": 1315,
+        "par": 1311,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "Text_container Text_body",
+          "role": "listitem"
+        },
+        "visible": true
+      },
+      {
+        "node": 1316,
+        "par": 1315,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Navigate to the Grow your business section of the page"
+        },
+        "visible": true,
+        "size": [
+          187.984375,
+          44
+        ],
+        "label": "Navigate to the Grow your business section of the page"
+      },
+      {
+        "node": 1318,
+        "par": 1311,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "Text_container Text_body",
+          "role": "listitem"
+        },
+        "visible": true
+      },
+      {
+        "node": 1319,
+        "par": 1318,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Navigate to the Security section of the page"
+        },
+        "visible": true,
+        "size": [
+          104.34375,
+          44
+        ],
+        "label": "Navigate to the Security section of the page"
+      },
+      {
+        "node": 1321,
+        "par": 1311,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "Text_container Text_body",
+          "role": "listitem"
+        },
+        "visible": true
+      },
+      {
+        "node": 1322,
+        "par": 1321,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Navigate to the Plans section of the page"
+        },
+        "visible": true,
+        "size": [
+          154.90625,
+          44
+        ],
+        "label": "Navigate to the Plans section of the page"
+      },
+      {
+        "node": 1324,
+        "par": 1311,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "Text_container Text_body",
+          "role": "listitem"
+        },
+        "visible": true
+      },
+      {
+        "node": 1325,
+        "par": 1324,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Jump to the customers section of the page"
+        },
+        "visible": true,
+        "size": [
+          122.90625,
+          44
+        ],
+        "label": "Jump to the customers section of the page"
+      },
+      {
+        "node": 1327,
+        "par": 1311,
+        "ordinal": 5,
+        "tag": "div",
+        "attributes": {
+          "class": "Text_container Text_body",
+          "role": "listitem"
+        },
+        "visible": true
+      },
+      {
+        "node": 1328,
+        "par": 1327,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Navigate to the FAQs section of the page"
+        },
+        "visible": true,
+        "size": [
+          82.375,
+          44
+        ],
+        "label": "Navigate to the FAQs section of the page"
+      },
+      {
+        "node": 1335,
+        "par": 1271,
+        "ordinal": 4,
+        "tag": "section",
+        "attributes": {
+          "id": "gemini-in-gmail"
+        },
+        "visible": false
+      },
+      {
+        "node": 1336,
+        "par": 1335,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Grid_grid TemplateSectionBreak_grid"
+        },
+        "visible": false
+      },
+      {
+        "node": 1337,
+        "par": 1336,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Grid_column TemplateSectionBreak_container"
+        },
+        "visible": false
+      },
+      {
+        "node": 1338,
+        "par": 1337,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Text_container Text_body Text_lg TemplateSectionBreak_copyGroup"
+        },
+        "visible": false
+      },
+      {
+        "node": 1339,
+        "par": 1338,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "class": "Heading_heading heading Heading_size:h3"
+        },
+        "visible": true,
+        "size": [
+          285.5,
+          50
+        ],
+        "label": "Gemini in Gmail"
       }
     ],
     "observed": [
@@ -24188,6 +24817,66 @@
       ],
       [
         853
+      ],
+      [
+        195
+      ],
+      [
+        426
+      ],
+      [
+        435
+      ],
+      [
+        724
+      ],
+      [
+        726
+      ],
+      [
+        820
+      ],
+      [
+        861
+      ],
+      [
+        864
+      ],
+      [
+        867
+      ],
+      [
+        1279
+      ],
+      [
+        1281
+      ],
+      [
+        1286
+      ],
+      [
+        1295
+      ],
+      [
+        1313
+      ],
+      [
+        1316
+      ],
+      [
+        1319
+      ],
+      [
+        1322
+      ],
+      [
+        1325
+      ],
+      [
+        1328
+      ],
+      [
+        1339
       ]
     ]
   },

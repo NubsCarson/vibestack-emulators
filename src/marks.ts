@@ -16,6 +16,18 @@ for (const item of JSON.parse(index.toString()) as Mark[]) {
   publicFiles.set(path,{type:types[item.format],body})
 }
 
+type ProductArt = {filename:string,sha256:string,bytes:number}
+const product = readFileSync(new URL("../emulators/productivity/public.json",import.meta.url),"utf8")
+for (const item of (JSON.parse(product) as {assets:ProductArt[]}).assets) {
+  if (!/^[a-z-]+\.(?:webp|svg|woff2)$/.test(item.filename)) throw new Error("Invalid product image name.")
+  const body = readFileSync(new URL("../emulators/productivity/"+item.filename,import.meta.url))
+  if (body.length !== item.bytes || createHash("sha256").update(body).digest("hex") !== item.sha256)
+    throw new Error("Public asset mismatch for " + item.filename)
+  publicFiles.set("/marks/product/"+item.filename,{
+    type:item.filename.endsWith(".woff2") ? "font/woff2" : item.filename.endsWith(".svg") ? types.svg : types.webp,body
+  })
+}
+
 export const publicMark = (path:string) => publicFiles.get(path)
 
 // spec/index.md, "Story: Find and select"

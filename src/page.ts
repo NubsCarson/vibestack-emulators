@@ -31,7 +31,7 @@ const textArea = (label: string, text = "") => `<label>${label}<textarea name="t
 const actionId = (item: string) => hidden("item", item)
 export const documentPage = (title: string, run: string, content: string, id = "directory", task = "", bodyId = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
-  <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
+  <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}">${id === "gmail-product" ? '<div id="root" class="base_main">' : ""}<header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}${id === "gmail-product" ? "</div>" : ""}</body></html>`
 
 const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
@@ -491,7 +491,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       : site.id === "gmail" && s.view === "profile" ? mailContact(chosen,withIcon(form("compose","Message"),"Message","compose"),chat.mailbox(all.filter(r => r.author === chosen.author),empty)) : area()
     const body = draft ? `<div inert aria-hidden="true">${chat.mailbox(matches,empty)}</div>` : planner ? calendar() : content
     const overlay = draft ? `<div id="composeModal" class="compose-modal-overlay">${area()}</div>` : planner && supports("createEvent") ? eventEditor() : ""
-    const layout = productivity({site,state:s,matches,search,home,body,overlay,flash,form,hidden})
+    const layout = productivity({site,run,state:s,matches,search,home,body,overlay,flash,form,hidden})
     return planner ? documentPage(site.title,run,controls + layout,"gcal yDmH0d EIlDfe GrxScd",task,"yDmH0d")
       : documentPage(site.title,run,controls + layout,site.id,task)
   }

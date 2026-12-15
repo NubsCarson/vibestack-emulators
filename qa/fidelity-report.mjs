@@ -40,7 +40,7 @@ export function structuralCounts(controls) {
 }
 
 function controlsFor(site) {
-  return [...site.controls,...(site.documentation ?? []),...(site.expandedCalendar ?? [])]
+  return [...site.controls,...(site.documentation ?? []),...(site.expandedCalendar ?? []),...(site.inboxControls ?? [])]
 }
 
 function validate(data,profiles,paths) {
@@ -54,6 +54,7 @@ function validate(data,profiles,paths) {
   assert.deepEqual(data.structure,structuralCounts(report.flatMap(s=>s.controls)))
   assert.equal(counts.expandedCalendarChecks,report.flatMap(s=>s.expandedCalendar ?? []).length)
   assert.equal(counts.documentationChecks,report.flatMap(s=>s.documentation ?? []).length)
+  assert.equal(counts.inboxChecks,report.flatMap(s=>s.inboxControls ?? []).length)
   assert.deepEqual(captures,profiles.captures)
   assert.deepEqual(report.filter(row => row.visibleProfile).map(row=>row.id),["x"])
   const sample = report.find(row=>row.id === "x").visibleProfile
@@ -115,7 +116,7 @@ function line(path) {
 const type = box => box?.map(v => String(Math.round(v*1000)/1000)).join(" × ") ?? "Unmeasured"
 const code = s => `<code>${esc(s)}</code>`
 const hint = (text,different=false) => `<span class="response${different ? " diff" : ""}">${esc(text)}</span>`
-const extras = new Map([["gcal","Expanded calendar"],["cloudflare","Documentation page"]])
+const extras = new Map([["gmail","Local inbox"],["gcal","Expanded calendar"],["cloudflare","Documentation page"]])
 function comparison(row,control,paths,captures,secondary) {
   const {slot,stage,selector,actual,archived,expected,capture,node,differences,adaptation} = control
   const target = paths[capture]?.records.find(item=>item.node === node)
@@ -303,7 +304,7 @@ export function renderComparisons(source,profiles,paths) {
 </div></header><main>
 <dl class="metrics">${measures.map(([name,n])=>`<div><dt>${name}</dt><dd>${n}</dd></div>`).join("")}</dl>
 <p class="explain">Each archived path starts at the document root. Numbers after each tag show its position among siblings, starting at 1. A matching parent tag counts the immediate parent only. ${structure.matchingTagPath} paths match every tag, and ${structure.matchingSiblingPath} also match every recorded position.</p>
-<p class="explain">Amber marks differences from the recorded public page. These include labels for local people and items. Additional attributes support local actions. The ${counts.expandedCalendarChecks+counts.documentationChecks} alternate calendar and documentation checks appear separately from the totals.</p>
+<p class="explain">Amber marks differences from the recorded public page. These include labels for local people and items. Additional attributes support local actions. The ${counts.expandedCalendarChecks+counts.documentationChecks+counts.inboxChecks} additional calendar, inbox and documentation checks appear separately from the totals.</p>
 <p class="explain">A separate public X profile sample covers ${counts.profileChecks} controls. Of these, ${counts.profileTags} match every tag, ${counts.profilePositions} also match sibling positions and ${counts.profileAttributes} match the measured attributes. This sample records DOM structure only. Some controls also appear in the main checks.</p>
 <div hidden class="filters">
   <label>Find a control<input type="search" id="find" placeholder="Site, label, attribute or selector" autocomplete="off"></label>
@@ -328,7 +329,7 @@ export async function verifyComparisonPage(browser,html,counts) {
     await page.setOfflineMode(true)
     await page.setViewport({width:1440,height:900})
     await page.setContent(html,{waitUntil:"load",timeout:90000})
-    const alternate = counts.documentationChecks+counts.expandedCalendarChecks
+    const alternate = counts.documentationChecks+counts.expandedCalendarChecks+counts.inboxChecks
     const multiple = counts.controls+alternate+counts.profileChecks
     const visible = ".site:not([hidden]) .control:not([hidden])"
     const count = () => page.$$eval(visible,items=>items.length)

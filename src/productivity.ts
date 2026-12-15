@@ -31,7 +31,7 @@ export function mailContact(row: Item, message: string, threads: string) {
 }
 
 type Layout = {
-  site: Site, state: Workspace["state"], matches: Item[], search: string, home: string,
+  run:string, site: Site, state: Workspace["state"], matches: Item[], search: string, home: string,
   body: string, overlay: string, flash: string,
   form(action: string, label: string, fields?: string, style?: string): string,
   hidden(name: string, value: string): string
@@ -63,36 +63,126 @@ const helpTopics = [
 ]
 
 // spec/index.md, "Story: Find and select"
-function mailHelp() {
+function workspaceSearch(title:string) {
   const symbol = (name:"search"|"close") => icon(name).replace(' class="icon"',"")
   const options = helpTopics.map(([title],i) =>
     `<div id="topic-${i}" role="option" aria-selected="false">${esc(title)}</div>`)
-  const answers = helpTopics.map(([title,answer]) => `<details><summary>${esc(title)}</summary><p>${esc(answer)}</p></details>`)
+  return `<gws-search-header-trigger class="AiSearchTrigger_searchTrigger">
+      <button class="AiSearchTrigger_searchTriggerButton" aria-label="Open search" aria-expanded="false" title="${title}">${symbol("search")}</button>
+      <template shadowrootmode="open"><slot></slot><div class="search-backdrop" hidden></div>
+        <div class="search-overlay" hidden><div class="search-container"><gws-ai-search-input>
+          <template shadowrootmode="open"><div class="wrapper"><div class="shadow"></div><div class="container"><div class="container-inner">
+            <form role="search"><div class="search-row">${icon("search").replace('class="icon"','class="sparkle-icon"')}
+              <div class="input-wrapper"><input type="search" role="combobox" aria-label="Search" autocomplete="off" aria-expanded="false" aria-autocomplete="list" aria-controls="search-listbox" placeholder="${title}"></div>
+              <button class="close-button" type="button" aria-label="Close search">${symbol("close")}</button>
+            </div></form>
+            <div class="suggestions" role="listbox" aria-label="Popular suggestions" id="search-listbox" hidden>
+              <div class="suggestions-label">Popular suggestions</div>${options.join("")}
+            </div><div class="sr-only" role="status"></div>
+          </div></div></div></div></template>
+        </gws-ai-search-input></div></div>
+      </template>
+    </gws-search-header-trigger>`
+}
+
+function answers() {
+  return helpTopics.map(([title,answer]) => `<details><summary>${esc(title)}</summary><p>${esc(answer)}</p></details>`).join("")
+}
+
+function mailHelp(run:string) {
   return `<dialog id="gmail-help" aria-labelledby="gmail-help-title" closedby="any">
     <header><h2 id="gmail-help-title">Gmail Help</h2>
-      <div class="TemplateHeader_headerAside TemplateHeader_headerAsideWithSearch">
-        <gws-search-header-trigger class="AiSearchTrigger_searchTrigger">
-          <button class="AiSearchTrigger_searchTriggerButton" aria-label="Open search" aria-expanded="false" title="Search help">${symbol("search")}</button>
-          <template shadowrootmode="open"><slot></slot><div class="search-backdrop" hidden></div>
-            <div class="search-overlay" hidden><div class="search-container"><gws-ai-search-input>
-              <template shadowrootmode="open"><div class="wrapper"><div class="shadow"></div><div class="container"><div class="container-inner">
-                <form role="search"><div class="search-row">${icon("search").replace('class="icon"','class="sparkle-icon"')}
-                  <div class="input-wrapper"><input type="search" role="combobox" aria-label="Search" autocomplete="off" aria-expanded="false" aria-autocomplete="list" aria-controls="search-listbox" placeholder="Search help"></div>
-                  <button class="close-button" type="button" aria-label="Close search">${symbol("close")}</button>
-                </div></form>
-                <div class="suggestions" role="listbox" aria-label="Popular suggestions" id="search-listbox" hidden>
-                  <div class="suggestions-label">Popular suggestions</div>${options.join("")}
-                </div><div class="sr-only" role="status"></div>
-              </div></div></div></div></template>
-            </gws-ai-search-input></div></div>
-          </template>
-        </gws-search-header-trigger>
-      </div>
+      <div class="TemplateHeader_headerAside TemplateHeader_headerAsideWithSearch">${workspaceSearch("Search help")}</div>
       <button type="button" aria-label="Close help">${icon("close")}</button>
     </header>
-    <div class="help-topics">${answers.join("")}</div>
+    <div class="help-topics">${answers()}</div>
+    <a href="/sites/gmail/products/gmail/?run=${run}">About Gmail</a>
   </dialog>`
 }
+
+// spec/index.md, "Story: Find and select"
+const jumpLinks = [
+  ["gemini-in-gmail","Gemini in Gmail","Navigate to the Gemini in Gmail section of the page"],
+  ["business","Grow your business","Navigate to the Grow your business section of the page"],
+  ["security","Security","Navigate to the Security section of the page"],
+  ["plans","Compare plans","Navigate to the Plans section of the page"],
+  ["customers","Customers","Jump to the customers section of the page"],
+  ["faqs","FAQs","Navigate to the FAQs section of the page"]
+]
+
+export function gmailProduct(run:string) {
+  const inbox = "/sites/gmail/?run=" + run
+  const link = (title:string,href:string,name:string,size = "") =>
+    `<span class="gws-button"><a class="button${size}" href="${href}" aria-label="${name}"><span class="button__content">${title}</span></a></span>`
+  const start = (size = "") => link("Get started",inbox,"Get started with Google Workspace",size)
+  const menu = (title:string,items:string[][]) => `<details class="TemplateHeader_headerNavGroup" name="products">
+    <summary class="TemplateHeader_headerNavGroupButton${title === "Products" ? " --active" : ""}">${title}</summary>
+    <div>${items.map(([label,path])=>`<a class="TemplateHeader_navItem" href="${path}" aria-label="Open the ${label} page">${label}</a>`).join("")}</div></details>`
+  const nav = jumpLinks.map(([key,title,name],i) => `<div class="Text_container Text_body">
+    <a class="TemplateJumplinks_link${i ? "" : " active"}" href="#${key}" aria-label="${name}" role="option" aria-selected="${!i}" tabindex="${i ? -1 : 0}"><span>${title}</span></a></div>`)
+  const topic = (i:number,body:string) => `<section class="gws-section" id="${jumpLinks[i][0]}">
+    <div class="Grid_grid TemplateSectionBreak_grid"><div class="Grid_column TemplateSectionBreak_container"><div class="Text_container Text_body Text_lg TemplateSectionBreak_copyGroup">
+      <h2 class="Heading_heading heading Heading_size:h3">${jumpLinks[i][1]}</h2>
+    </div></div></div>
+    ${body}
+  </section>`
+  return `<gws-header><header class="TemplateHeader_header">
+    <div class="TemplateHeader_headerContent TemplateHeader_headerDesktopNav">
+      <div class="TemplateHeader_hamburgerWrapper">
+        <button type="button" class="TemplateHeader_hamburgerButton TemplateHeader_hamburgerOpen" aria-label="Open menu" aria-expanded="false" aria-controls="gws-nav">${icon("menu")}</button>
+        <button type="button" class="TemplateHeader_hamburgerButton TemplateHeader_hamburgerClose" aria-label="Close menu" aria-controls="gws-nav" hidden>${icon("close")}</button>
+      </div>
+      <div class="TemplateHeader_headerLogos"><a class="TemplateHeader_headerLogo" aria-label="Open the Google Workspace page" href="#main">
+        <img width="191" height="24" alt="Google Workspace" src="/marks/product/workspace.svg"></a></div>
+      <nav id="gws-nav" class="TemplateHeader_headerNav" aria-label="Main navigation">
+        <a class="TemplateHeader_headerSkipDesktop" href="#main">Skip to main content</a>
+        ${menu("Solutions",[["Overview","#main"],["Small Business","#business"],["Work Safer","#security"]])}
+        ${menu("Products",[["Gmail",inbox],["Calendar","/sites/gcal/?run="+run],["Google Search","/sites/google/?run="+run]])}
+        ${menu("Industries",[["Retail","#business"],["Professional services","#customers"]])}
+        <div class="TemplateHeader_headerNavGroup"><a class="TemplateHeader_headerNavGroupButton" href="#gemini-in-gmail" aria-label="Open the AI page">AI</a></div>
+        <div class="TemplateHeader_headerNavGroup"><a class="TemplateHeader_headerNavGroupButton" href="#plans" aria-label="Open the Pricing page">Pricing</a></div>
+        ${menu("Resources",[["Security and trust","#security"],["Customer stories","#customers"],["FAQs","#faqs"]])}
+      </nav>
+      <div class="TemplateHeader_headerAside TemplateHeader_headerAsideWithSearch">
+        ${workspaceSearch("Search")}
+        <div class="TemplateHeader_headerAsideSecondaryButton">${link("Admin console","/registry?run="+run,"Visit the admin console "," button--small button--low")}</div>
+        ${link("Contact sales","#contact","Contact the sales team at Google Workspace"," button--small button--medium")}
+        ${start(" button--small")}
+      </div>
+    </div>
+  </header></gws-header>
+  <main id="main" tabindex="-1">
+    <div id="m1"><div class="Spacer_spacer Spacer_filled Spacer_desktop Spacer_tablet Spacer_mobile Spacer_all"></div></div>
+    <section id="m2"><div><div class="Grid_grid Template5050Hero_wrapper">
+      <div class="Grid_column Template5050Hero_content Template5050Hero_fixedRightPadding">
+        <picture><img class="Template5050Hero_eyebrowImage Template5050Hero_productLockupEyebrow" src="/marks/product/gmail-lockup.webp" alt="Gmail product logo lockup"></picture>
+        <div class="Template5050Hero_heading"><h1 class="Heading_heading heading Heading_size:h1">#1 email used worldwide</h1></div>
+        <div class="Text_container Text_body Text_lg Template5050Hero_body">
+          <p>AI-powered, secure, and easy to use email trusted by billions of people and businesses.</p>
+          <div class="ButtonGroup_buttonGroup ButtonGroup_buttonGroupHorizontal button-group horizontal">${start()}
+            <span class="gws-button breakpoints--mobile"><a class="button button--low" aria-label="Contact the sales team at Google Workspace" href="#contact"><span class="button__content">Contact sales</span></a></span>
+          </div>
+        </div>
+      </div>
+      <div class="Grid_column Template5050Hero_featureImage"><picture><source media="(max-width:740px)" srcset="/marks/product/gmail-mobile.webp" width="358" height="249">
+        <source type="image/webp" srcset="/marks/product/gmail-hero.webp"><img src="/marks/product/gmail-hero.webp" width="566" height="487" alt="Gemini in Gmail suggests a reply to an email."></picture></div>
+    </div><gws-jump-action-button><a href="#gemini-in-gmail" aria-label="Navigate to the Gemini in Gmail section of the page">${icon("arrow")}</a></gws-jump-action-button></div></section>
+    <section id="m3"><div class="Container_layout TemplateJumplinks_container TemplateJumplinks_containerDesktop TemplateJumplinks_containerTablet">
+      <gws-jumplinks class="TemplateJumplinks_jumplinks jumplinks__static sticky:before">
+        <span class="sr-only" id="gws-label">On this page</span>
+        <div class="TemplateJumplinks_links" role="listbox" aria-orientation="horizontal" aria-labelledby="gws-label">${nav.join("")}</div>
+      </gws-jumplinks>
+    </div></section>
+    <div class="gws-space"></div>
+    ${topic(0,'<img class="Template5050Accordion_laptopImage" src="/marks/product/gmail-assist.webp" width="684" height="500" alt="An example of writing assistance in Gmail"><p>The illustrated suggestions are a preview. Write and send messages in the local inbox.</p>')}
+    ${topic(1,`<p>Use the sample calendar to plan a meeting and the inbox to share the agenda.</p><a href="/sites/gcal/?run=${run}">Open Calendar</a>`)}
+    ${topic(2,'<p>Use the practice account. Approval and denial both stay on this device. Never enter a real password or verification code.</p>')}
+    ${topic(3,`<p>This simulation uses a single local workspace. No plan or payment is required.</p><div id="contact"><h3>Contact sales</h3><p>Practice writing a request to the team from the sample mailbox. Delivery stays in this run.</p>${start()}</div>`)}
+    ${topic(4,`<p>Find a sample customer conversation, read the latest message, and write a reply.</p><a href="${inbox}">Open Gmail</a>`)}
+    ${topic(5,`<div class="help-topics">${answers()}</div>`)}
+  </main><script src="/controls.js" defer></script>`
+}
+
 
 // spec/index.md, "Story: Find and select"
 function monthPreview(rows: Item[], filter: (query: string, label: string) => string) {
@@ -117,7 +207,7 @@ function monthPreview(rows: Item[], filter: (query: string, label: string) => st
 
 // spec/index.md, "Story: Exchange messages"
 // spec/index.md, "Story: Find and select"
-export function productivity({site,state,matches,search,home,body,overlay,flash,form,hidden}: Layout) {
+export function productivity({run,site,state,matches,search,home,body,overlay,flash,form,hidden}: Layout) {
   const mail = site.id === "gmail"
   const active = state.view === "home"
   const widget = !mail && active
@@ -168,5 +258,5 @@ export function productivity({site,state,matches,search,home,body,overlay,flash,
   const skip = mail ? '<nav class="TemplateHeader_headerNav" aria-label="Skip links"><a class="TemplateHeader_headerSkipDesktop" href="#mainContent">Skip to main content</a></nav>' : ""
   return `<div class="productivity" data-view="${state.view}">${skip}${mast}${sidebar}
     <main class="main-content" id="mainContent" tabindex="-1" data-testid="main-content">
-    ${toolbar}${flash}<div class="content-wrapper workspace" id="contentWrapper"><section>${body}${overlay}</section></div></main>${mail ? mailHelp() : ""}</div>`
+    ${toolbar}${flash}<div class="content-wrapper workspace" id="contentWrapper"><section>${body}${overlay}</section></div></main>${mail ? mailHelp(run) : ""}</div>`
 }

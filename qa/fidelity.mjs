@@ -34,9 +34,14 @@ function fieldContract(id) {
   const item = original.get(id)
   return fieldCheck(item) ?? profiles.fields[id]
 }
-async function measure(page,selector,levels,keyboardOnly = false) {
-  return page.evaluate(({selector,levels,keyboardOnly}) => {
-    const nodes = [...document.querySelectorAll(selector)].filter(el => {
+async function measure(page,selector,levels,keyboardOnly = false,hosts = []) {
+  return page.evaluate(({selector,levels,keyboardOnly,hosts}) => {
+    let scope = document
+    for (const tag of hosts) {
+      scope = scope.querySelector(tag)?.shadowRoot
+      if (!scope) throw new Error("Expected an open shadow root on "+tag)
+    }
+    const nodes = [...scope.querySelectorAll(selector)].filter(el => {
       const {width,height} = el.getBoundingClientRect()
       return width > 0 && height > 0 && getComputedStyle(el).visibility !== "hidden"
     })
@@ -51,9 +56,14 @@ async function measure(page,selector,levels,keyboardOnly = false) {
     let next = el.parentElement
     for (let n=0;n<levels && next;n++,next=next.parentElement) ancestors.push(element(next))
     const path = []
-    for (let node=el;node;node=node.parentElement) {
-      const ordinal = node.parentElement ? Array.prototype.indexOf.call(node.parentElement.children,node) : 0
+    for (let node=el;node;) {
+      const parent = node.parentNode
+      const ordinal = parent?.children ? Array.prototype.indexOf.call(parent.children,node) : 0
       path.push({tag:node.localName,ordinal,...node.id && {id:node.id},...node.hasAttribute("role") && {role:node.getAttribute("role")}})
+      if (parent instanceof ShadowRoot) {
+        path.push({tag:"#open-shadow-root",ordinal:parent.host.children.length})
+        node = parent.host
+      } else node = node.parentElement
     }
     const box = el.getBoundingClientRect()
     const css = getComputedStyle(el)
@@ -77,14 +87,16 @@ async function measure(page,selector,levels,keyboardOnly = false) {
       }
       node.scrollIntoView({behavior:"instant",block:"center",inline:"center"})
       const {x,y,width,height} = node.getBoundingClientRect()
-      const target = document.elementFromPoint(x + width/2,y + height/2)
+      let target = document.elementFromPoint(x + width/2,y + height/2)
+      for (let i=0;i<hosts.length && target?.shadowRoot;i++)
+        target = target.shadowRoot.elementFromPoint(x + width/2,y + height/2)
       if (!node.contains(target)) failed.push({index,reason:"covered",hit:target?.localName,id:target?.id})
     }
     for (const [parent,[left,top]] of positions) parent.scrollTo({behavior:"instant",left,top})
     return {count:nodes.length,...element(el),ancestors,path,interaction:{method:keyboardOnly ? "keyboard" : "pointer",tested:targets.length,failed},controlText:el.localName === "button" ? el.innerText.trim() : undefined,
       label:el.getAttribute("aria-label") || el.innerText?.trim() || el.getAttribute("placeholder"),
       size:[box.width,box.height],fontSize:css.fontSize,lineHeight:css.lineHeight}
-  },{selector,levels,keyboardOnly})
+  },{selector,levels,keyboardOnly,hosts})
 }
 function compare(row,slot,actual,reference) {
   const failures = []
@@ -237,6 +249,32 @@ async function inspect(page,site,origin) {
   const state = await action({action:"verify",approved:true})
   await show()
   await checks("home")
+  if (id === "gmail") {
+    const response = await page.goto(origin + site.path + "products/gmail/" + route,{waitUntil:"load"})
+    assert.equal(response.status(),200)
+    assert.equal(await page.$eval(".bar strong",node=>node.innerText),"Local simulation")
+    assert.equal(await page.$("input[type=password],input[autocomplete=one-time-code]"),null)
+    await page.evaluate(async()=>{await document.fonts.ready})
+    await checks("product")
+    const archived = row.controls.filter(c=>c.capture === "home-gmail" && c.stage === "home")
+    assert.equal(archived.length,3)
+    row.inboxControls = archived
+    row.controls = row.controls.filter(c=>!archived.includes(c))
+    const panel = profiles.controls.gmail.filter(c=>c.capture === "home-gmail" && c.stage === "home")
+    const skip = panel.find(c=>c.keyboardOnly)
+    compare(row,skip.slot,await measure(page,skip.selector,0,true),skip)
+    await page.click("gws-search-header-trigger > button")
+    const hosts = ["gws-search-header-trigger","gws-ai-search-input"]
+    await page.waitForSelector(hosts.join(" >>> ")+" >>> input[role=combobox]",{visible:true})
+    await page.waitForFunction(()=>{
+      const host = document.querySelector("gws-search-header-trigger")
+      return [host.shadowRoot,host.shadowRoot.querySelector("gws-ai-search-input").shadowRoot]
+        .every(root=>root.querySelector('link[rel=stylesheet]')?.sheet)
+    })
+    for (const anchor of panel.filter(c=>!c.keyboardOnly))
+      compare(row,anchor.slot,await measure(page,anchor.selector,0,false,hosts),anchor)
+    await show()
+  }
   if (id === "craigslist") await inspectClassifieds(page,row)
   if (id === "gcal") {
     await page.click('a[aria-label="Expand calendar"]')
@@ -348,6 +386,7 @@ try {
   const counts = {profileChecks:visibleProfile.checks.length,profileTags:visibleProfile.tags,profilePositions:visibleProfile.ordinal,profileAttributes:visibleProfile.attributes,
     sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
     controls:controls.length,archivedNodes:seen.size,
+    inboxChecks:report.find(row=>row.id==="gmail").inboxControls.length,
     documentationChecks:documentation.length,documentationDifferences:documentation.filter(c => c.differences.length > 0).length,
     expandedCalendarChecks:expanded.length,expandedCalendarDifferences:expanded.filter(c => c.differences.length > 0).length,
     pointerTargets:controls.reduce((n,c) => n + (c.actual.interaction?.method === "pointer" ? c.actual.interaction.tested : 0),0),
@@ -377,16 +416,20 @@ try {
     assert.equal(controls.filter(c => c.capture === capture).length,count)
   assert.equal(controls.filter(c => c.source === "Public X profile controls observed in Chrome").length,21)
   assert.equal(controls.filter(c => c.source === "Public store controls observed in Chrome").length,14)
-  assert.equal(controls.filter(c => c.capture === "home-gmail").length,3)
+  const gmail = controls.filter(c => c.capture === "home-gmail")
+  assert.equal(gmail.filter(c => c.stage === "home").length,3)
+  assert.equal(gmail.filter(c => c.stage === "product").length,20)
+  assert.equal(counts.inboxChecks,3)
+  assert.equal(gmail.filter(c => c.archived.sameOrdinals).length,23)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)
   assert.equal(controls.filter(c => c.capture === "home-craigslist").length,45)
   assert.equal(controls.filter(c => c.capture === "home-instacart").length,31)
   assert.equal(controls.filter(c => c.capture === "home-uber").length,35)
   assert.equal(controls.filter(c => c.capture === "home-taskrabbit").length,61)
   assert.equal(controls.filter(c => c.capture === "home-google").length,17)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 776)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 796)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 721)
+  assert.ok(controls.filter(c => c.capture).length >= 741)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
   const html = renderComparisons(source,profiles,paths)
   await verifyComparisonPage(browser,html,counts)
