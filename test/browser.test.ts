@@ -187,6 +187,45 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     const fill = async (name: string, value: string) => {
       await page.locator(`[name="${name}"]:not([type=hidden])`).fill(value)
     }
+    const linkedinCard = ["div","section","section","main","body","html"]
+    const linkedinLogo = "nav__logo-link link-no-visited-state z-1 mr-auto min-h-[52px] flex items-center babybear:z-0 hover:no-underline focus:no-underline active:no-underline\n          "
+    const linkedinNarrow = {
+      logo:[linkedinLogo,["nav","header","body","html"]],
+      jobs:["A","top-card-layout__cta mt-2 ml-1.5 h-auto babybear:flex-auto top-card-layout__cta--primary btn-md btn-primary",["div","div","div",...linkedinCard]],
+      follow:["A","top-card-layout__cta mt-2 ml-1.5 h-auto babybear:flex-auto top-card-layout__cta--secondary btn-md btn-secondary",null,"ln-follow",true,"Follow",["div","div","div",...linkedinCard]],
+      form:[true,"post",true,1],
+      pile:["top-card-layout__footer mt-2","face-pile__text-container self-center",["span","li","ul","div",...linkedinCard]]
+    }
+    const linkedinWide = {
+      logo:[linkedinLogo + " babymamabear:mr-3",["nav","header","body","html"]],
+      jobs:linkedinNarrow.jobs,
+      follow:["BUTTON",null,"button","",false,"Follow",["form","div","div","div",...linkedinCard]],
+      form:[false,"post",true,1],
+      pile:[null,"face-pile__text-container self-center",["span","li","ul","div","div",...linkedinCard]]
+    }
+    const linkedinLayout = async (width: number) => {
+      await page.waitForSelector(width <= 640 ? ".ln-profile .top-card-layout__cta-container > a[data-action=follow]" : ".ln-profile .top-card-layout__cta-container > form:not([hidden]) > button[data-action=follow]")
+      return page.evaluate(() => {
+        const path = (el: Element) => {
+          const chain: string[] = []
+          for (let node = el.parentElement; node; node = node.parentElement) chain.push(node.tagName.toLowerCase())
+          return chain
+        }
+        const here = location.href.split("#")[0]
+        const logo = document.querySelector("body > header > nav[aria-label=Primary] > a.nav__logo-link")!
+        const jobs = document.querySelector(".ln-profile .top-card-layout__cta--primary")!
+        const follow = document.querySelector(".ln-profile .top-card-layout__cta-container [data-action=follow]")!
+        const form = document.getElementById("ln-follow") as HTMLFormElement
+        const pile = document.querySelector(".ln-profile a.face-pile")!
+        return {
+          logo:[logo.getAttribute("class"),path(logo)],
+          jobs:[jobs.tagName,jobs.getAttribute("class"),path(jobs)],
+          follow:[follow.tagName,follow.getAttribute("class"),follow.getAttribute("type"),follow.getAttribute("data-submit"),follow instanceof HTMLAnchorElement && new URL(follow.href).origin === location.origin && follow.href === here,follow.getAttribute("aria-label"),path(follow)],
+          form:[form.hidden,form.method,form.action === here,document.querySelectorAll(".ln-profile [data-action=follow]").length],
+          pile:[pile.closest("ul")!.parentElement!.getAttribute("class"),pile.querySelector(".face-pile__text")!.parentElement!.getAttribute("class"),path(pile)]
+        }
+      })
+    }
     const step = async (name: string, action: string, status = 200, at?: string, reaction?: "Enter" | "Space" | "click") => {
       const quint = bindings.has(action) ? action : "participate"
       const story = bindings.get(quint)
@@ -197,13 +236,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const clip = id === "tiktok" && name === "Watch in full screen"
       const option = id === "taskrabbit" && name === "Furniture Assembly" || id === "x" && name === "Home"
       const selector = `::-p-aria([role="${listing || option ? "link" : "button"}"][name="${name}"])`
-      const scope = product ? "#results " : id === "cloudflare" && name === "Search" ? "form[role=search] " : ""
+      const scope = product ? ".ic-shelf ul.e-2asy9h " : id === "cloudflare" && name === "Search" ? "form[role=search] " : ""
       const button = await page.$(scope + selector)
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
       const [tag,binding,event,operation] = await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")] as const)
       expect([tag,binding,event,operation])
         .toEqual([listing || option || product ? "A" : message || clip || reaction ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",story,quint,action])
-      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), message ? button.press("Enter") : reaction && reaction !== "click" ? button.press(reaction) : button.click()])
+      const grocerySearch = id === "instacart" && action === "search" && name === "Search"
+      if (grocerySearch) {
+        await page.evaluate(async () => { await document.fonts.ready })
+        expect(await button.evaluate(el => el.matches('form[role="search"] button[type=submit]'))).toBe(true)
+      }
+      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),
+        message ? button.press("Enter") : reaction && reaction !== "click" ? button.press(reaction)
+          : grocerySearch ? button.asLocator().click() : button.click()])
       expect(navigation?.status(), `${name} on ${id}`).toBe(status)
       if (status === 200) covered.add(action)
       const current = await state()
@@ -1012,6 +1058,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       // spec/index.md, "Story: Find and select"
       const widget = "#calendar-widget"
       const named = (role:string,name:string) => `${widget} ::-p-aria([role="${role}"][name="${name}"])`
+      const viewNav = "html > body#yDmH0d > c-wiz#calendar-widget > div.ymR7fe > header.XO0AXd > div.oQzrCd > div.tzd7ee > nav.mgdU0e"
+      const trigger = 'button[aria-controls="calendar-views"][popovertarget="calendar-views"][aria-haspopup="menu"]'
+      const compactView = viewNav + ' > div[class="tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd IqKifb"] > div > ' + trigger + '[class="pYTkkf-Bz112c-LgbsSe YBE2yf"]'
+      const pillView = viewNav + " > div.tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd.QFmm9e > div > div.VfPpkd-dgl2Hf-ppHlrf-sM5MNb > " + trigger +
+        '[class="AeBiU-LgbsSe AeBiU-LgbsSe-OWXEXe-Bz112c-UbuQg AeBiU-LgbsSe-OWXEXe-dgl2Hf AeBiU-kSE8rc-FoKg4d-sLO9V-YoZ4jf iaI6xb"]:not([aria-label])'
+      const monthButton = named("button","Month")
       const unobstructed = (selector:string) => page.$$eval(selector,nodes => nodes.filter(el => el.checkVisibility()).map(el => {
         el.scrollIntoView({block:"nearest",inline:"nearest"})
         const {x,y,width,height} = el.getBoundingClientRect()
@@ -1032,10 +1084,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.click('::-p-aria([role="link"][name="Expand calendar"])')
           await page.waitForSelector(widget + ":target")
           expect(await page.$("#results:not([hidden])")).toBeTruthy()
+          await page.waitForSelector(compactView + '[aria-label="Schedule"][aria-expanded=false]',{visible:true})
           await page.click(named("button","Schedule"))
           await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Month"])')
           await page.waitForSelector(widget + " .Kr9IMe:not([hidden])",{visible:true})
           expect(await page.$("#results[hidden]")).toBeTruthy()
+          expect(await page.$eval(monthButton,(el,path) => el.matches(path),compactView + '[aria-label="Month"][aria-expanded=false]')).toBe(true)
+          expect(await mobileWorkspaceTarget(page,monthButton)).toEqual({
+            x:width-35,y:6,width:30,height:30,fontFamily:"Arial",font:["13.3333px","400","normal"],hit:true
+          })
+          await page.focus(monthButton)
+          await page.keyboard.press("Enter")
+          await page.waitForSelector('#calendar-views[role=menu]:popover-open > [role=menuitem][data-display="month"]:focus')
+          expect(await page.$(compactView + '[aria-label="Month"][aria-expanded=true]')).toBeTruthy()
+          await page.keyboard.press("ArrowDown")
+          expect(await page.$eval(named("menuitem","Schedule"),el => el === document.activeElement)).toBe(true)
+          await page.keyboard.press("Escape")
+          await page.waitForSelector(compactView + "[aria-expanded=false]:focus")
+          expect(await page.$("#calendar-views:popover-open")).toBeNull()
           expect(await summary()).toBe(announcement)
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
           const layout = await page.evaluate(() => {
@@ -1065,6 +1131,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.focus(widget + ' [data-date="2026-12-14"]')
           await page.keyboard.press("PageDown")
           expect([await summary(),await day()]).toEqual(["January 2027, 0 events",["2027-01-14","0"]])
+          if (width === 390) {
+            for (const size of [768,970,1152,1440,width]) {
+              await page.setViewport({width:size,height:size === 1440 ? 900 : 844})
+              const path = size === width ? compactView + '[aria-label="Month"]' : pillView
+              await page.waitForSelector(path + "[aria-expanded=false]",{visible:true})
+              expect(await page.$eval(monthButton,(el,selector) => el.matches(selector),path)).toBe(true)
+              expect(await page.$$eval(widget + ' [aria-controls="calendar-views"]',nodes => nodes.length)).toBe(1)
+              expect(await page.$eval(named("grid","January 2027"),grid => [
+                grid.querySelectorAll('[role=gridcell]').length,grid.querySelector('[role=gridcell][tabindex="0"]') === document.activeElement
+              ])).toEqual([42,true])
+              expect(await day()).toEqual(["2027-01-14","0"])
+            }
+          }
           await page.keyboard.press("PageUp")
           expect([await summary(),await day()]).toEqual([announcement,["2026-12-14","0"]])
           await page.click(named("button","Dec 2026"))
@@ -1104,8 +1183,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.click(named("button","Month"))
           await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Schedule"])')
           expect(await page.$("#results:not([hidden])")).toBeTruthy()
+          expect(await page.$(compactView + '[aria-label="Schedule"][aria-expanded=false]')).toBeTruthy()
           await page.click(named("link","Back to calendar"))
           await page.waitForSelector(".productivity .mast",{visible:true})
+          await page.waitForSelector(pillView + "[aria-expanded=false]",{visible:true})
+          expect(await page.$eval(named("button","Schedule"),(el,path) => el.matches(path),pillView)).toBe(true)
           expect(page.url()).toBe(root + "#mainContent")
           expect(await state()).toEqual(unchanged)
         }
@@ -1538,7 +1620,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const link = await page.$(`::-p-aria([name="${name}"][role="link"])`)
         expect(await link?.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
           .toEqual(["A",bindings.get("search"),"search","search"])
-        const [response] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),link!.press("Enter")])
+        await link!.focus()
+        expect(await link!.evaluate(el => el === document.activeElement && el.getAttribute("data-query"))).toBe(name)
+        const [response] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
         expect(response?.status()).toBe(200)
         const selected = await state()
         expect(selected.query).toBe(name)
@@ -1701,7 +1785,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(nearbyResponse?.status()).toBe(200)
       expect((await state()).query).toBe("Target")
       await home()
-      expect(await choose("Costco")).toEqual(["apples","milk","bananas","eggs","coffee","charger"])
+      expect(await choose("Costco")).toEqual(["apples","milk","bananas","eggs","coffee","charger","organicgala","honeybox","cosmic","fuji","envy","dragonbox"])
       await home()
       await fill(queryName,"Wegm")
       await page.keyboard.press("ArrowDown")
@@ -3281,15 +3365,72 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       const desktop = page.viewport()
       await page.setViewport({width:1440,height:900,hasTouch:true})
-      const apples = await search(term)
-      expect(apples.results.map(item => item.id)).toEqual(["apples"])
-      expect(await page.$('#results[aria-labelledby="ic-store-name"] ::-p-aria([role="group"][name="Honeycrisp apples"])')).toBeTruthy()
+      expect((await page.goto(root,{waitUntil:"load"}))?.status()).toBe(200)
+      expect((await state()).query).toBe("")
+      expect((await search("coffee")).results.map(row => row.id)).toEqual(["coffee"])
       expect(await page.$eval("#ic-store-name",el => el.textContent)).toBe("Harbor Market")
+      const apples = await search(term)
+      const bags = ["honeybag","galabag","smith","smithbag","honeyfamily","honeyorganic","mcintosh","gala","fujibag","pinkfamily","snapdragon"]
+      const boxes = ["organicgala","honeybox","cosmic","fuji","envy","dragonbox"]
+      expect(apples.results.map(item => item.id)).toEqual(["apples",...bags,...boxes])
+      expect(apples.results[0]).toMatchObject({title,id:"apples",cents:329})
+      expect(await page.$('#results[aria-labelledby="ic-store-name"] ::-p-aria([role="group"][name="Honeycrisp apples"])')).toBeTruthy()
+      expect(await page.$$eval("li[data-testid=CrossRetailerResultRowWrapper] .e-1i3u7g0",links => links.map(a => [
+        a.textContent,a.getAttribute("data-query"),a.getAttribute("data-story"),a.getAttribute("data-quint")
+      ]))).toEqual(["Wegmans","Costco"].map(name => [name,name,bindings.get("search"),"search"]))
+      expect(await page.$$eval(".ic-strip ul.e-2asy9h",lists => lists.map(ul => [ul.id,ul.childElementCount]))).toEqual([["results",12],["results-1",6]])
+      const ordered = [...bags.slice(0,2),"apples",...bags.slice(2),...boxes]
+      const owners = await page.$$eval(".ic-strip li.e-wnjhg3 > div > div.e-fsno8i",items => items.map(item => {
+        const link = item.querySelector<HTMLAnchorElement>("a[role=button]")!
+        const details = document.getElementById(link.dataset.submit!) as HTMLFormElement
+        const add = item.querySelector<HTMLButtonElement>("button[data-action=addToCart]")!
+        const owners = [details,add.form!]
+        return [link.getAttribute("data-story"),add.getAttribute("data-story"),details !== add.form,add.type,add.dataset.submit === add.form!.id,
+          owners.map(form => [form.hidden,form.parentElement === item,form.method,form.action,[...new FormData(form)]])]
+      }))
+      expect(owners).toEqual(ordered.map(item => [bindings.get("selectItem"),bindings.get("addToCart"),true,"button",true,
+        ["selectItem","addToCart"].map(operation => [true,true,"post",root,[["version",apples.version],["operation",operation],["item",item]]])]))
+      expect(await page.$$eval("#results .e-1nw1bbv img",photos => photos.map(img => img.getAttribute("src")))).toEqual(
+        [14,15,"tile",16,17,18,19,20,21,22,23,24].map(i => i === "tile" ? "/art/tile-1.jpg" : "/art/product-" + i + ".jpg"))
+      await page.setJavaScriptEnabled(false)
+      try {
+        await page.reload({waitUntil:"load"})
+        const basic = await page.$(result("Add " + title))
+        expect(await basic!.evaluate(el => {
+          const form = el instanceof HTMLButtonElement ? el.form : null
+          const target = el instanceof HTMLButtonElement && el.type === "submit" && el.form === form
+          return [target,form?.id,form?.method,form?.action,el.getAttribute("data-story"),el.getAttribute("data-quint")]
+        })).toEqual([true,"ic-add-apples","post",root,bindings.get("addToCart"),"addToCart"])
+        const [order] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),basic!.click()])
+        expect(order?.status()).toBe(200)
+        expect(await state()).toMatchObject({view:"cart",selected:"",cart:["apples"],totalCents:329})
+        expect((await step("Remove " + title,"removeFromCart")).cart).toEqual([])
+      } finally { await page.setJavaScriptEnabled(true) }
+      await page.goto(root)
+      const restored = await search(term)
+      expect(restored.results).toEqual(apples.results)
+      expect([restored.query,restored.cart]).toEqual([apples.query,apples.cart])
+      const switchShelf = async (name:string,keyboard:boolean) => {
+        const move = await page.$(`.ic-strip ::-p-aria([role="button"][name="${name} items from Wegmans"])`)
+        expect(await move!.evaluate(el => el.getAttribute("aria-controls"))).toBe("results")
+        if (keyboard) await move!.press("Enter")
+        else await move!.tap()
+      }
+      await switchShelf("Next",true)
+      await page.waitForFunction(() => {
+        const list = document.getElementById("results")!
+        return list.scrollLeft > 0 && list.scrollLeft + list.clientWidth >= list.scrollWidth - 1
+      })
+      expect(await page.$eval("#results-1",el => el.scrollLeft)).toBe(0)
+      await switchShelf("Previous",false)
+      await page.waitForFunction(() => document.getElementById("results")!.scrollLeft === 0)
+      expect(await state()).toEqual(restored)
       expect(await page.$eval(result(title),el => [
         el.getAttribute("aria-label"),el.querySelector(".ic-price")?.textContent,el.querySelector("h3")?.textContent,el.querySelector("p")?.textContent
       ])).toEqual([title,"$3.29",title,apples.results[0].body])
       for (const width of [1440,1152,1024,970,768,320,390]) {
         await page.setViewport({width,height:900,hasTouch:true})
+        if (width < 768) await page.$eval(result(title),el => el.scrollIntoView({inline:"center",block:"center",behavior:"instant"}))
         const card = await page.$eval(result(title),el => {
           const bounds = el.getBoundingClientRect()
           const image = el.querySelector<HTMLImageElement>('img.e-19e3dsf[data-testid="item-card-image"]')!
@@ -3303,8 +3444,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           }
         })
         expect(card).toMatchObject({loaded:true,fits:true,crop:[card.x,card.top,card.width,card.width],inset:[2,2],size:width > 1152 ? [81,40] : [77,36]})
-        if (width === 1440) expect([card.x,card.width,card.height]).toEqual([266,173,259])
-        if (width === 1024) expect([card.x,card.width,card.height]).toEqual([242,175.5,253.5])
+        if (width === 1440 || width === 1024) {
+          const first = await page.$eval(result("Wegmans Honeycrisp Apples, Bagged"),el => {
+            const {x,width,height} = el.getBoundingClientRect()
+            return [x,width,height]
+          })
+          expect(first).toEqual(width === 1440 ? [266,173,259] : [242,175.5,253.5])
+          expect([card.x,card.width,card.height]).toEqual(width === 1440 ? [644,173,259] : [625,175.5,253.5])
+          if (width === 1440) expect(card.top + await page.evaluate(() => scrollY) - 40).toBe(290)
+        }
       }
       const tapProduct = async (name:string,action:"selectItem" | "addToCart") => {
         const control = await page.$(result(name))
@@ -3316,7 +3464,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             form.parentElement !== el.closest("li.e-wnjhg3 > div.e-tstt3g > div.e-fsno8i")) return []
           const target = el instanceof HTMLAnchorElement
             ? el.getAttribute("role") === "button" && !!form.id && el.dataset.submit === form.id && el.getAttribute("href") === "#" + form.id
-            : el instanceof HTMLButtonElement && el.type === "submit" && el.form === form
+            : el instanceof HTMLButtonElement && el.type === "button" && el.form === form && !!form.id && el.dataset.submit === form.id
           return [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),
             target,form.method,form.action,[...new FormData(form)]]
         })).toEqual([action === "selectItem" ? "A" : "BUTTON",bindings.get(action),action,action,true,"post",root,fields])
@@ -3402,6 +3550,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           for (const width of [320,390,768,970,1152,1440]) {
             await page.setViewport({...viewport,width})
             expect(await page.evaluate(() => document.documentElement.scrollWidth),id + " profile at " + width).toBe(width)
+            if (id === "instagram") {
+              const phone = width <= 640
+              const portrait = phone ? '.ig-portrait ::-p-aria([role="button"][name="View profile story"])' : '.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])'
+              await page.waitForSelector(portrait)
+              expect(await page.$eval(portrait,el => {
+                const {width,height} = el.getBoundingClientRect()
+                return [el.localName,el.getAttribute("data-photo"),el.getAttribute("tabindex"),width,height]
+              }),"Instagram portrait at " + width).toEqual(phone ? ["div","portrait","0",77,77] : ["a","portrait","0",150,150])
+            }
             expect(await page.$eval(photo,link => {
               link.scrollIntoView({block:"center",inline:"nearest"})
               const box = link.getBoundingClientRect()
@@ -3520,7 +3677,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$("dialog[open]")).toBeNull()
           const bound = (action:string) => [bindings.get(bindings.has(action) ? action : "participate"),bindings.has(action) ? action : "participate",action]
           const cta = async () => {
-            const follow = await page.$('::-p-aria([role="button"][name="Follow"])') ?? await page.$('::-p-aria([role="button"][name="Unfollow"])')
+            const follow = await page.$('.top-card-layout__cta-container ::-p-aria([role="link"][name="Follow"])') ?? await page.$('::-p-aria([role="button"][name="Follow"])') ?? await page.$('::-p-aria([role="button"][name="Unfollow"])')
             const named = await Promise.all([["See jobs","link"],["Connect","button"],["Message","button"],["Open menu","button"],["View all 3 employees","link"],["Overview","link"]]
               .map(([name,role]) => page.$(`::-p-aria([role="${role}"][name="${name}"])`)))
             return [named[0],follow,...named.slice(1)].map(handle => { if (!handle) throw new Error("Missing LinkedIn profile action"); return handle })
@@ -3539,6 +3696,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           }))
           for (const width of [320,390,768,970,1152,1440]) {
             await page.setViewport({width,height:844})
+            expect(await linkedinLayout(width),"linkedin profile structure at " + width).toEqual(width <= 640 ? linkedinNarrow : linkedinWide)
             await page.evaluate(() => scrollTo(0,0))
             expect(await page.evaluate(() => document.documentElement.scrollWidth),"linkedin profile at " + width).toBe(width)
             const reached = await header()
@@ -3548,6 +3706,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             expect(boxes.map(({hit}) => hit),"linkedin actions at " + width).toEqual(Array(7).fill(true))
           }
           await page.setViewport({width:390,height:844})
+          expect(await linkedinLayout(390)).toEqual(linkedinNarrow)
           await page.evaluate(() => scrollTo(0,0))
           const [jobs,follow,connect,message,more,pileLink] = await cta()
           expect(await Promise.all([follow,connect,message].map(handle => handle.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))))
@@ -3565,9 +3724,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const [seeJobs,following] = [(await placed(jobs)).box,(await placed(follow)).box]
           expect([seeJobs[0],seeJobs[2],seeJobs[3],following[0],following[1] - seeJobs[1],following[2],following[3]]).toEqual([17,180,48,209,0,164,48])
           const [connected,messaged,pile] = [(await placed(connect)).box,(await placed(message)).box,(await placed(pileLink)).box]
-          expect([connected[0],connected[1] - seeJobs[1],messaged[0],messaged[1] - seeJobs[1],pile[1] >= connected[1] + connected[3]]).toEqual([17,60,209,60,true])
-          expect(Math.abs(seeJobs[1] - 418)).toBeLessThanOrEqual(24)
-          expect(Math.abs(pile[1] - 482)).toBeLessThanOrEqual(16)
+          expect(connected).toEqual([24,598,174,40])
+          expect(messaged).toEqual([210,598,158,40])
+          expect(seeJobs[1]).toBe(418)
+          expect(pile[1]).toBe(482)
+          expect(connected[1]).toBeGreaterThan(pile[1] + pile[3])
           expect([pile[0],pile[2],pile[3]]).toEqual([17,356,34])
           await more.click()
           expect(await more.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
@@ -3589,12 +3750,13 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const tab = (name:string) => `nav[aria-label=Secondary][data-test-id=nav-tabs] ::-p-aria([role="link"][name="${name}"])`
           for (const width of [320,390]) {
             await page.setViewport({width,height:844,hasTouch:true})
+            expect(await linkedinLayout(width),"linkedin touch structure at " + width).toEqual(linkedinNarrow)
             await page.evaluate(() => scrollTo(0,0))
             expect(await page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([0,40,"Local simulation"])
             const [openJobs,toggle,invite,compose,moreButton,peopleLink] = await cta()
             for (const [control,action] of [[toggle,"follow"],[invite,"friend"],[compose,"compose"]] as const) {
               expect(await control.evaluate(el => [el.tagName,el.getAttribute("type"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
-                .toEqual(["BUTTON",action === "follow" ? "button" : "submit",...bound(action)])
+                .toEqual([action === "follow" ? "A" : "BUTTON",action === "follow" ? null : "submit",...bound(action)])
               const {box,hit} = await placed(control)
               expect(hit).toBe(true)
               expect(box[3]).toBeGreaterThanOrEqual(40)
@@ -3649,6 +3811,30 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.setViewport({width:1280,height:850})
           expect(await logos()).toEqual([["0 0 27 27",0,0],["0 0 84 21",102,25.5]])
           expect(await page.$$('.nav__logo-link > icon[data-test-id=nav-logo] > svg > g.linkedin-text > polygon')).toHaveLength(2)
+          expect(await linkedinLayout(1280)).toEqual(linkedinWide)
+          for (const width of [390,1440,390,1440]) {
+            await page.setViewport({width,height:width < 1440 ? 844 : 900})
+            expect(await linkedinLayout(width),"linkedin resize to " + width).toEqual(width <= 640 ? linkedinNarrow : linkedinWide)
+            if (width === 390) {
+              const positions = await page.$$eval(".ln-profile .top-card-layout__cta,.ln-profile .face-pile,.ln-profile #tab-0",list=>list.map(el=>{
+                const {x,y,width,height} = el.getBoundingClientRect()
+                return [x,y + scrollY,width,height].map(Math.round)
+              }))
+              expect(positions).toEqual([[17,458,180,48],[209,458,164,48],[17,522,356,34],[40,577,119,48]])
+              expect(await page.$('nav.tabs + .ln-contact ::-p-aria([role="button"][name="Connect"])')).toBeTruthy()
+              expect(await page.$('nav.tabs + .ln-contact ::-p-aria([role="button"][name="Message"])')).toBeTruthy()
+            }
+            expect(await page.$$(".ln-profile .profile-actions [data-action=compose]")).toHaveLength(1)
+            const control = await page.$(`.top-card-layout__cta-container ::-p-aria([role="${width <= 640 ? "link" : "button"}"][name="Follow"])`)
+            expect(await control!.evaluate(el => [el.textContent!.trim(),!!el.querySelector("svg"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual(["Follow",true,...bound("follow")])
+            await control!.focus()
+          }
+          await page.setViewport({width:390,height:844})
+          await page.waitForSelector(".top-card-layout__cta-container > a[data-action=follow]:focus")
+          await page.setViewport({width:1440,height:900})
+          await page.waitForSelector(".top-card-layout__cta-container > form > button[data-action=follow]:focus")
+          expect(await state()).toEqual(original)
           await page.click("#tab-0")
           await page.click("a.top-card-layout__cta")
           expect(await page.$eval("nav[data-test-id=nav-tabs] [aria-current=true]",el => el.textContent)).toBe("Jobs")
@@ -3716,11 +3902,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.click("#tab-0")
           expect(await page.$('.ig-album a svg[aria-label=Carousel]')).toBeTruthy()
           expect(await page.$$('.ig-album a svg[aria-label=Clip]')).toHaveLength(2)
+          const portrait = '.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])'
+          const story = '.ig-portrait ::-p-aria([role="button"][name="View profile story"])'
+          const badge = '.ig-bio ::-p-aria([role="link"][name="maya_chen"])'
+          const desktopPortrait = profile + ' > header > section.ig-portrait > div > div > a[role=link][data-photo=portrait][href="#photo"][tabindex="0"]'
+          const phonePortrait = profile + ' > header > section.ig-portrait > div.x6s0dn4.x78zum5.xdt5ytf.x1iyjqo2.x2lah0s.xl56j7k.x1n2onr6 > div[role=button][aria-label="View profile story"][data-photo=portrait][tabindex="0"]'
+          await page.focus(portrait)
+          expect(await page.$(desktopPortrait + ":focus > img")).toBeTruthy()
           await page.setViewport({width:390,height:844})
+          await page.waitForSelector(phonePortrait + ":focus")
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
           await page.evaluate(() => window.scrollTo(0,0))
           const top = await page.evaluate(() => document.body.getBoundingClientRect().top + parseFloat(getComputedStyle(document.body).paddingTop))
-          expect(await page.$eval("header.bar",el => [el.getBoundingClientRect().top,el.textContent?.includes("Local simulation")])).toEqual([0,true])
+          expect(top).toBe(40)
+          expect(await page.$eval("header.bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.textContent?.includes("Local simulation")])).toEqual([0,40,true])
           const place = async (selector: string) => {
             const control = await page.$(selector)
             if (!control) throw new Error("Missing Instagram mobile control " + selector)
@@ -3731,18 +3926,35 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             },top)
           }
           expect(await place('::-p-aria([role="link"][name="Instagram"])')).toEqual([20,13,103,34,true])
-          expect(await place('.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])')).toEqual([15.5,76,77,77,true])
+          expect(await page.$eval('::-p-aria([role="link"][name="Instagram"])',el => [
+            el.matches('._acup > div > a.x1i10hfl._a6hd[role=link][tabindex="0"]'),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("href")
+          ])).toEqual([true,bindings.get("search"),"search","/sites/instagram/search?q=&run=" + run])
+          expect(await place(story)).toEqual([15.5,76,77,77,true])
+          expect(await page.$eval(story,(el,path) => [
+            el.matches(path + ".x1i10hfl.xjbqb8w.xjqpnuy.x1fmog5m.x6s0dn4.xamitd3.x1lliihq.xl56j7k.x1n2onr6"),
+            el.querySelector("img")?.alt,el.querySelector("a,button,[tabindex]") === null
+          ],phonePortrait)).toEqual([true,row.author,true])
+          expect(await page.$$(".ig-portrait [data-photo]")).toHaveLength(1)
+          expect(await page.$(portrait)).toBeNull()
           const verified = await place("header.xrvj5dj svg[aria-label=Verified]")
           const [menuX,...menu] = await place('::-p-aria([role="button"][name="Options"])')
-          expect(menu).toEqual([76,48,48,true])
+          expect(menu).toEqual([76.5,48,48,true])
+          expect(Number(menuX)).toBeCloseTo(191.40625,0)
           expect(Number(menuX)).toBeCloseTo(Number(verified[0]) + Number(verified[2]) + 4,0)
-          expect((await place('[data-ig-open="threads"]')).filter((_,i) => i !== 2)).toEqual([16,201,26,true])
+          expect(await page.$eval(badge,el => el.matches('.ig-bio > div > div > div > a.x1i10hfl.x1bjonze[data-ig-open=threads][href="#threads"][tabindex="0"]'))).toBe(true)
+          expect(await place(badge)).toEqual([16,201,59.5,26,true])
           expect(await place('button[data-ig-open="links"]')).toEqual([16,251,358,22,true])
-          for (const [count,center] of [["384 followers",97.5],["78 following",292.5]] as const) {
-            const [x,y,width,height,hit] = await place(`::-p-aria([role="link"][name="${count}"])`)
+          for (const [count,region,center,left,size] of [["384 followers","followers",97.5,64.96875,64.84375],["78 following","following",292.5,260.03125,64.75]] as const) {
+            const selector = `::-p-aria([role="link"][name="${count}"])`
+            const [x,y,width,height,hit] = await place(selector)
             expect([y,height,hit]).toEqual([416,40,true])
             expect(Number(width)).toBeGreaterThanOrEqual(65)
+            expect(Number(x)).toBeCloseTo(left,0)
+            expect(Number(width)).toBeCloseTo(size,0)
             expect(Number(x) + Number(width) / 2).toBeCloseTo(center,0)
+            expect(await page.$eval(selector,el => [
+              el.matches('header > section > ul > li > div > a.x1i10hfl.x5n08af.x9n4tj2._a6hd[tabindex="0"]'),el.getAttribute("data-ig-open"),el.getAttribute("href")
+            ])).toEqual([true,region,"#" + region])
           }
           const look = async (selector: string) => {
             const control = await page.$(selector)
@@ -3754,9 +3966,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           }
           const clear = "rgba(0, 0, 0, 0)"
           expect(await look('::-p-aria([role="link"][name="Instagram"])')).toEqual(["block","14px","400","18px","rgb(112, 141, 255)",clear,"0px"])
+          expect(await look(story)).toEqual(["block","14px","400","18px","rgb(245, 245, 245)",clear,"0px"])
           expect(await look('::-p-aria([role="button"][name="Options"])')).toEqual(["flex","14px","400","18px","rgb(245, 245, 245)",clear,"0px"])
           for (const count of ["384 followers","78 following"])
-            expect((await look(`::-p-aria([role="link"][name="${count}"])`)).slice(1,6)).toEqual(["14px","400","18px","rgb(245, 245, 245)",clear])
+            expect(await look(`::-p-aria([role="link"][name="${count}"])`)).toEqual(["inline","14px","400","18px","rgb(245, 245, 245)",clear,"0px"])
           expect(await look('[data-ig-open="threads"]')).toEqual(["flex","14px","400","18px","rgb(112, 141, 255)","rgb(54, 54, 54)","100px"])
           expect(await look('button[data-ig-open="links"]')).toEqual(["block","14px","600","18px","rgb(112, 141, 255)",clear,"0px"])
           expect(await page.$eval('[data-ig-open="threads"]',el => el.getBoundingClientRect().width)).toBeLessThan(120)
@@ -3771,8 +3984,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             const [,y,,height,hit] = await place(`.ig-profile .profile-actions ::-p-aria([role="button"][name="${name}"])`)
             expect([y,height,hit]).toEqual([124,28,true])
           }
-          const reachable = ['::-p-aria([role="link"][name="Instagram"])','.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])','::-p-aria([role="button"][name="Options"])',
-            '::-p-aria([role="link"][name="384 followers"])','::-p-aria([role="link"][name="78 following"])','[data-ig-open="threads"]','[data-ig-open="about"]','button[data-ig-open="links"]',
+          const reachable = ['::-p-aria([role="link"][name="Instagram"])',story,'::-p-aria([role="button"][name="Options"])',
+            '::-p-aria([role="link"][name="384 followers"])','::-p-aria([role="link"][name="78 following"])',badge,'[data-ig-open="about"]','button[data-ig-open="links"]',
             '.ig-profile .profile-actions ::-p-aria([role="button"][name="Follow"])','.ig-profile .profile-actions ::-p-aria([role="button"][name="Message"])']
           for (const width of [320,390]) {
             await page.setViewport({width,height:844})
@@ -3790,12 +4003,50 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           }
           await page.evaluate(() => window.scrollTo(0,0))
           const options = await page.$('::-p-aria([role="button"][name="Options"])')
+          expect(await options!.evaluate(el => el.matches('.profile-menu > div.x1i10hfl.x14snt5h[aria-controls="profile-options"][tabindex="0"]'))).toBe(true)
           await options!.click()
           expect(await options!.evaluate(el => [el.getAttribute("aria-expanded"),document.getElementById("profile-options")!.hidden])).toEqual(["true",false])
           await page.keyboard.press("Escape")
           expect(await options!.evaluate(el => [el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
-          await page.click(".ig-album a")
           const viewer = "dialog.ig-viewer[open]"
+          await page.keyboard.down("Shift")
+          await page.keyboard.press("Tab")
+          await page.keyboard.up("Shift")
+          expect(await page.$eval(story,el => document.activeElement === el)).toBe(true)
+          await page.keyboard.down("Space")
+          expect(await page.$("dialog[open]")).toBeNull()
+          await page.keyboard.up("Space")
+          expect(await page.$eval(viewer + " .ig-stage img",el => [el.getAttribute("alt"),el.getAttribute("src")]))
+            .toEqual([row.author,await page.$eval(phonePortrait + " img",el => el.getAttribute("src"))])
+          expect(await page.$(viewer + " .ig-skip:not([hidden])")).toBeNull()
+          await page.keyboard.press("Escape")
+          expect(await page.$(phonePortrait + ":focus")).toBeTruthy()
+          await page.keyboard.press("Enter")
+          expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.author)
+          await page.setViewport({width:768,height:844})
+          await page.waitForSelector(desktopPortrait)
+          expect(await page.$(story)).toBeNull()
+          expect(await page.$eval(".ig-profile h2",el => el.textContent)).toBe("maya_chen")
+          await page.keyboard.press("Escape")
+          await page.waitForSelector(desktopPortrait + ":focus")
+          await page.keyboard.press("Enter")
+          expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.author)
+          await page.keyboard.press("Escape")
+          await page.setViewport({width:390,height:844})
+          await page.waitForSelector(phonePortrait + ":focus")
+          await page.click(story)
+          expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.author)
+          await page.click(viewer + " .ig-close")
+          expect(await page.$(phonePortrait + ":focus")).toBeTruthy()
+          for (const [selector,region] of [[badge,"threads"],['::-p-aria([role="link"][name="384 followers"])',"followers"],['::-p-aria([role="link"][name="78 following"])',"following"]]) {
+            await page.focus(selector)
+            await page.keyboard.press("Enter")
+            expect(await page.$("dialog#" + region + "[open]")).toBeTruthy()
+            await page.keyboard.press("Escape")
+            expect(await page.$eval(selector,el => document.activeElement === el)).toBe(true)
+          }
+          expect(await state()).toEqual(original)
+          await page.click(".ig-album a")
           expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.title)
           await page.click(viewer + ' [aria-label="Next photo"]')
           await page.$eval("dialog[open] video",el => (el as HTMLVideoElement).play())
@@ -3874,6 +4125,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
               expect(await box(portrait)).toEqual([(width-168)/2,portraitTop,168,168])
               expect(await box(heading)).toEqual([32,portraitTop+170,width-64,38])
               expect(await typography(heading)).toEqual(["32px","700","38px"])
+              expect(await page.$eval(heading,el => {
+                const chain: string[] = []
+                for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) chain.push(node.localName)
+                return [el.localName,el.className,chain]
+              })).toEqual(["h1","html-h1 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1vvkbs x1heor9g x1qlqyl8 x1pd3egz x1a2a7pz",["span",...Array<string>(23).fill("div")]])
+              expect(await page.$eval(heading,el => [el.parentElement!.getBoundingClientRect().width,getComputedStyle(el.parentElement!).display])).toEqual([width-32,"block"])
+              const observedClass = new Map<string,string>([
+                [cover,"x1i10hfl xjbqb8w x1ejq31n x18oe1m7 x1sy0etr xstzfhl x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1ypdohk x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x16tdsg8 x1hl2dhg xggy1nq x1fmog5m xu25z0z x140muxe xo1y3bh x1n2onr6 x87ps6o x1lku1pv x1a2a7pz x1lliihq"],
+                [portrait,"x1i10hfl x1qjc9v5 xjbqb8w xjqpnuy xc5r6h4 xqeqjp1 x1phubyo x13fuv20 x18b5jzi x1q0q8m5 x1t7ytsu x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1ypdohk xdl72j9 x2lah0s x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak x2lwn1j xeuugli xexx8yu xyri2b x18d9i69 x1c1uobl x1n2onr6 x16tdsg8 x1hl2dhg xggy1nq x1ja2u2z x1t137rt x1fmog5m xu25z0z x140muxe xo1y3bh x1q0g3np x87ps6o x1lku1pv x1a2a7pz xzsf02u x1rg5ohu"],
+                [settings,"x1i10hfl xjbqb8w x1ejq31n x18oe1m7 x1sy0etr xstzfhl x972fbf x10w94by x1qhh985 x14e42zd x1ypdohk x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x16tdsg8 x1hl2dhg xggy1nq x1fmog5m xu25z0z x140muxe xo1y3bh x87ps6o x1lku1pv x1a2a7pz x9f619 x3nfvp2 xdt5ytf xl56j7k x1n2onr6 xh8yej3"],
+                ...["Posts","About","Photos"].map(name => [tab(name),"x1i10hfl x3ct3a4 xggy1nq x1fmog5m xu25z0z x140muxe xo1y3bh x87ps6o x1lku1pv x1a2a7pz xjyslct xjbqb8w x18o3ruo x13fuv20 x18b5jzi x1q0q8m5 x1t7ytsu x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1heor9g x1ypdohk xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1n2onr6 x16tdsg8 x1hl2dhg x1vjfegm x3nfvp2 xj87blo x1itg65n x16dsc37"] as const),
+              ])
+              for (const [selector,className] of observedClass) expect(await page.$eval(selector,el => [el.className,el.getAttribute("tabindex")])).toEqual([className,"0"])
+              expect(await page.$eval(settings,el => [el.localName,el.getAttribute("aria-haspopup"),el.getAttribute("aria-controls")])).toEqual(["div",null,"profile-options"])
+              expect(await page.$$eval("#profile-options [role=menuitem]",items => items.length)).toBe(0)
               for (const selector of [cover,portrait,settings]) expect(await typography(selector)).toEqual(["12px","400","16.08px"])
               const [,actionsTop,,actionsHeight] = await box("#profile-actions")
               for (const [index,[name,action,quint]] of [["Add friend","friend","participate"],["Message","compose","compose"],["Follow","follow","participate"]].entries()) {
@@ -3974,10 +4240,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           .toEqual(['spec/index.md, "Story: Find and select"',"search"])
         await Promise.all([page.waitForNavigation({waitUntil:"load"}),homeLink!.click()])
         expect((await state()).view).toBe("home")
+        await page.setViewport({width:390,height:844,hasTouch:true})
         await page.goto(root)
         await open(row)
         await step(row.author,"profile")
-        await page.setViewport({width:390,height:844})
+        const story = '.ig-portrait ::-p-aria([role="button"][name="View profile story"])'
+        expect(await page.$eval(story,el => el.getAttribute("data-photo"))).toBe("portrait")
+        await page.tap(story)
+        expect(await page.$eval("dialog.ig-viewer[open] .ig-stage img",el => el.getAttribute("alt"))).toBe(row.author)
+        await page.tap('dialog.ig-viewer[open] ::-p-aria([role="button"][name="Close"])')
+        expect(await page.$("dialog[open]")).toBeNull()
+        expect(await page.$eval(story,el => document.activeElement === el)).toBe(true)
         const tabs = await page.$$eval('._acum nav[aria-label=Workspace] button,._acum form:not(.search) button',controls => controls.map(el => {
           const {x,y,width,height} = el.getBoundingClientRect()
           return [el.getAttribute("aria-label"),Math.round(y + height / 2),el.contains(document.elementFromPoint(x + width / 2,y + height / 2))]
@@ -4074,17 +4347,27 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : id === "x" ? "Unfollow @maya_chen" : "Unfollow","unfollow")
         if (id === "linkedin") {
           const desktop = page.viewport()
-          const actionButton = (name:string) => `.ln-profile .profile-actions ::-p-aria([role="button"][name="${name}"])`
+          const actionButton = (name:string) => `.ln-profile .profile-actions ::-p-aria([role="${name === "Follow" ? "link" : "button"}"][name="${name}"])`
           await page.setViewport({width:390,height:844,hasTouch:true})
-          for (const [name,action,next] of [["Follow","follow","Unfollow"],["Unfollow","unfollow","Follow"]]) {
+          for (const [name,action,next,input] of [["Follow","follow","Unfollow","tap"],["Unfollow","unfollow","Follow","tap"],["Follow","follow","Unfollow","Enter"],["Unfollow","unfollow","Follow","Enter"],["Follow","follow","Unfollow","click"],["Unfollow","unfollow","Follow","click"]] as const) {
+            if (action === "follow") expect(await linkedinLayout(390),"linkedin follow by " + input).toEqual(linkedinNarrow)
             const control = await page.$(actionButton(name))
-            expect(await control!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
-              .toEqual([bindings.get("participate"),"participate",action])
-            const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),control!.tap()])
+            expect(await control!.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual([action === "follow" ? "A" : "BUTTON",bindings.get("participate"),"participate",action])
+            const before = page.url()
+            const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),input === "tap" ? control!.tap() : input === "Enter" ? control!.press("Enter") : control!.click()])
             expect(navigation?.status()).toBe(200)
+            expect(navigation?.request().redirectChain().map(request => request.method())).toEqual(["POST"])
+            expect(new URL(page.url()).origin).toBe(new URL(before).origin)
             expect(await page.$(actionButton(next))).toBeTruthy()
             expect((await state()).history.at(-1)).toMatchObject({kind:action,target:row.author})
           }
+          await page.setViewport({width:1440,height:900})
+          expect(await linkedinLayout(1440)).toEqual(linkedinWide)
+          await page.setViewport({width:390,height:844})
+          expect(await linkedinLayout(390)).toEqual(linkedinNarrow)
+          await page.setViewport({width:1440,height:900})
+          expect(await linkedinLayout(1440)).toEqual(linkedinWide)
           await page.setViewport(desktop)
         }
         if (id === "x") {
@@ -4699,9 +4982,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.keyboard.press("Tab")
           expect(await page.$eval(to,el => el instanceof HTMLSelectElement && el.value)).toBe("Alex Morgan")
           expect(await page.$('.chat-compose input[name=detail]:focus')).toBeTruthy()
+          await page.keyboard.type("Plans")
+          expect(await page.$eval('.chat-compose input[aria-label=Subject]:focus',el => (el as HTMLInputElement).value)).toBe("Plans")
+          await page.keyboard.press("Tab")
+          const message = '.chat-compose textarea[name=text][aria-label=Message]:focus'
+          await page.waitForSelector(message,{visible:true})
+          await page.keyboard.type("Meet at the garden.")
+          expect(await page.$eval(message,el => (el as HTMLTextAreaElement).value)).toBe("Meet at the garden.")
+        } else {
+          await fill("detail","Plans")
+          await fill("text","Meet at the garden.")
         }
-        await fill("detail","Plans")
-        await fill("text","Meet at the garden.")
       }
       const outgoing = await step(id === "gmail" ? "Send (Ctrl-Enter)" : "Send","writeMessage")
       expect(outgoing.history.at(-1)).toMatchObject({detail:"Plans",text:"Meet at the garden."})
@@ -4769,6 +5060,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(refused).toMatchObject({version:available.version,view:"home",cart:[],totalCents:0,history:[]})
       expect(await body()).toContain("read-only")
       expect(await page.$('#results [data-action="addToCart"]')).toBeNull()
+      expect(await page.$$('[data-testid=CrossRetailerResultRowWrapper] a[data-action=selectItem]')).toHaveLength(18)
+      expect(await page.$('.ic-strip [data-action="addToCart"],.ic-strip form[id^=ic-add-]')).toBeNull()
       await open(refused.results[0])
       expect(await page.$('[data-action="addToCart"]')).toBeNull()
       expect((await step("Reset run","reset")).history).toEqual([])

@@ -449,7 +449,7 @@ try {
   assert.equal(controls.filter(c => c.capture === "home-uber").length,35)
   assert.equal(controls.filter(c => c.capture === "home-taskrabbit").length,61)
   const assembly = controls.filter(c => c.capture === "tr-furniture")
-  assert.equal(controls.filter(c => c.capture === "ic-apples").length,15)
+  assert.equal(controls.filter(c => c.capture === "ic-apples").length,61)
   assert.equal(controls.filter(c => c.capture === "ic-product").length,18)
   assert.equal(assembly.length,42)
   for (const control of assembly) {
@@ -457,9 +457,9 @@ try {
     assert.deepEqual(control.archived.different,[],control.slot)
   }
   assert.equal(controls.filter(c => c.capture === "home-google").length,17)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 871)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 917)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 816)
+  assert.ok(controls.filter(c => c.capture).length >= 862)
   assert.equal(structure.matchingParent,structure.recorded)
   assert.equal(structure.matchingTagPath,structure.recorded)
   assert.equal(controls.filter(c => c.capture === "home-google" && c.archived.sameOrdinals).length,17)
@@ -489,8 +489,8 @@ try {
   const {summary} = mobile
   assert.equal(summary.reachable,summary.checks-2)
   assert.deepEqual([summary.pages,summary.sites,summary.checks],[19,16,166])
-  assert.ok(summary.matched >= 164 && summary.names >= 134 && summary.parents >= 160)
-  assert.ok(summary.geometry >= 157 && summary.typography >= 154 && summary.attributes >= 127)
+  assert.ok(summary.matched === 166 && summary.names >= 136 && summary.parents >= 165)
+  assert.ok(summary.geometry >= 164 && summary.typography >= 155 && summary.attributes >= 141)
   const touch = mobilePage(mobile)
   await checkMobilePage(browser,touch,summary)
   writeFileSync(resolve(root,"touch.html"),touch+"\n")

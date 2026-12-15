@@ -7075,7 +7075,7 @@
       {
         "stage": "results",
         "slot": "select apple",
-        "selector": "a.e-1nw1bbv[role=button]",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:first-child ul.e-2asy9h > li.e-wnjhg3:nth-child(3) a.e-1nw1bbv[role=button]",
         "source": "Anonymous Chrome",
         "capture": "ic-apples",
         "node": 427,
@@ -7092,7 +7092,7 @@
       {
         "stage": "results",
         "slot": "apple photo",
-        "selector": "a.e-1nw1bbv img[data-testid=item-card-image]",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:first-child ul.e-2asy9h > li.e-wnjhg3:nth-child(3) a.e-1nw1bbv img[data-testid=item-card-image]",
         "source": "Anonymous Chrome",
         "capture": "ic-apples",
         "node": 431,
@@ -7109,7 +7109,7 @@
       {
         "stage": "results",
         "slot": "add apple",
-        "selector": "div.e-4mgja0 > button.e-1ba104q",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:first-child ul.e-2asy9h > li.e-wnjhg3:nth-child(3) div.e-4mgja0 > button.e-1ba104q",
         "source": "Anonymous Chrome",
         "capture": "ic-apples",
         "node": 455,
@@ -7119,7 +7119,8 @@
           40
         ],
         "attrs": {
-          "class": "e-1ba104q"
+          "class": "e-1ba104q",
+          "type": "button"
         }
       },
       {
@@ -7427,6 +7428,814 @@
         ],
         "attrs": {
           "class": "e-1uk1gs8"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Wegmans shop logo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) img.e-5qdmem",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 329,
+        "tag": "img",
+        "size": [
+          54,
+          54
+        ],
+        "attrs": {
+          "class": "e-5qdmem",
+          "alt": "Wegmans logo"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Wegmans shop",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) a.e-1i3u7g0",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 332,
+        "tag": "a",
+        "size": [
+          90.953125,
+          16
+        ],
+        "attrs": {
+          "class": "e-1i3u7g0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select honeybag",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(1) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 360,
+        "tag": "a",
+        "size": [
+          173,
+          259
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "honeybag photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(1) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 364,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans Honeycrisp Apples, Bagged"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add honeybag",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(1) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 389,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Honeycrisp Apples, Bagged"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select galabag",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(2) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 395,
+        "tag": "a",
+        "size": [
+          173,
+          259
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "galabag photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(2) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 399,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans Gala Apples, Bagged"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add galabag",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(2) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 421,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Gala Apples, Bagged"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select smith",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(4) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 461,
+        "tag": "a",
+        "size": [
+          173,
+          259
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "smith photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(4) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 465,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Granny Smith Apple"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add smith",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(4) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 489,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Granny Smith Apple"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select smithbag",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(5) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 495,
+        "tag": "a",
+        "size": [
+          173,
+          259
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "smithbag photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(5) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 499,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans Granny Smith Apples, Bagged"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add smithbag",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(5) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 521,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Granny Smith Apples, Bagged"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select honeyfamily",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(6) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 527,
+        "tag": "a",
+        "size": [
+          173,
+          279
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "honeyfamily photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(6) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 531,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans Organic Honeycrisp Apples, Bagged, Family Pack"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add honeyfamily",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(6) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 553,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Organic Honeycrisp Apples, Bagged, Family Pack"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select honeyorganic",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(7) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 559,
+        "tag": "a",
+        "size": [
+          173,
+          279
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "honeyorganic photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(7) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 563,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans Organic Honeycrisp Apple"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add honeyorganic",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(7) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 587,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Organic Honeycrisp Apple"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select mcintosh",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(8) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 593,
+        "tag": "a",
+        "size": [
+          173,
+          279
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "mcintosh photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(8) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 597,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans McIntosh Apple"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add mcintosh",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(8) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 621,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans McIntosh Apple"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select gala",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(9) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 627,
+        "tag": "a",
+        "size": [
+          173,
+          259
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "gala photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(9) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 631,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans Gala Apple"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add gala",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(9) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 655,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Gala Apple"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select fujibag",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(10) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 661,
+        "tag": "a",
+        "size": [
+          173,
+          285
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "fujibag photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(10) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 665,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans Fuji Apples, Bagged"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add fujibag",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(10) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 690,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Fuji Apples, Bagged"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select pinkfamily",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(11) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 696,
+        "tag": "a",
+        "size": [
+          173,
+          279
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "pinkfamily photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(11) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 700,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Wegmans Organic Pink Lady Apples, Bagged, Family Pack"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add pinkfamily",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(1) ul.e-2asy9h > li.e-wnjhg3:nth-child(11) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 722,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Organic Pink Lady Apples, Bagged, Family Pack"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Costco shop logo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) img.e-5qdmem",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 787,
+        "tag": "img",
+        "size": [
+          54,
+          54
+        ],
+        "attrs": {
+          "class": "e-5qdmem",
+          "alt": "Costco logo"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Costco shop",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) a.e-1i3u7g0",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 790,
+        "tag": "a",
+        "size": [
+          66.375,
+          16
+        ],
+        "attrs": {
+          "class": "e-1i3u7g0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select organicgala",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(1) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 811,
+        "tag": "a",
+        "size": [
+          173,
+          265
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "organicgala photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(1) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 815,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Organic Gala Apples, 3 lbs"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add organicgala",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(1) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 841,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Organic Gala Apples, 3 lbs"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select honeybox",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(2) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 847,
+        "tag": "a",
+        "size": [
+          173,
+          239
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "honeybox photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(2) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 851,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Honey Crisp Apples, 4 lbs"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add honeybox",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(2) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 871,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Honey Crisp Apples, 4 lbs"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select cosmic",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(3) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 877,
+        "tag": "a",
+        "size": [
+          173,
+          239
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "cosmic photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(3) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 881,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Cosmic Crisp Apple, 4 lbs"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add cosmic",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(3) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 901,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Cosmic Crisp Apple, 4 lbs"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select fuji",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(4) a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 907,
+        "tag": "a",
+        "size": [
+          173,
+          219
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "fuji photo",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(4) a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 911,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image",
+          "alt": "Fuji Apples, 4 lbs"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add fuji",
+        "selector": "ul.e-17mrx6g > li.e-1tlstb6:nth-child(2) ul.e-2asy9h > li.e-wnjhg3:nth-child(4) div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 931,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Fuji Apples, 4 lbs"
         }
       }
     ],

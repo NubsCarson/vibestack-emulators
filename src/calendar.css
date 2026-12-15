@@ -171,10 +171,8 @@
   #calendar-widget:target .wnocYb { gap:4px; justify-content:space-between; }
   #calendar-widget:target .wnocYb svg { display:block; width:20px; height:20px; color:var(--muted); }
   #calendar-widget:target .month-tail { display:none; }
-  #calendar-widget:target .XO0AXd .iaI6xb { width:30px; min-width:0; height:30px; padding:0; border:0; border-radius:50%; color:var(--muted); }
-  #calendar-widget:target .iaI6xb .AeBiU-vQzf8d { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-  #calendar-widget:target .iaI6xb .AeBiU-kBDsod-Rtc0Jf-OWXEXe-UbuQg { display:none; }
-  #calendar-widget:target .iaI6xb .AeBiU-kBDsod-Rtc0Jf-OWXEXe-M1Soyc { position:static; display:block; width:20px; height:20px; forced-color-adjust:none;
+  #calendar-widget:target .XO0AXd .YBE2yf { border:0; border-radius:15px; }
+  #calendar-widget:target .YBE2yf::before { content:""; width:20px; height:20px; forced-color-adjust:none;
     background:linear-gradient(currentColor 0 0) 2px 2px/7px 7px no-repeat,linear-gradient(currentColor 0 0) 11px 2px/7px 7px no-repeat,
       linear-gradient(currentColor 0 0) 2px 11px/7px 7px no-repeat,linear-gradient(currentColor 0 0) 11px 11px/7px 7px no-repeat; }
   #calendar-widget:target #YPCqFe { display:grid; border:0; border-radius:0; }

@@ -28497,6 +28497,126 @@
         "visible": false
       },
       {
+        "node": 322,
+        "par": 321,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-x1t943"
+        },
+        "visible": false
+      },
+      {
+        "node": 323,
+        "par": 322,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1spvmwz"
+        },
+        "visible": false
+      },
+      {
+        "node": 324,
+        "par": 323,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-17rqx3h"
+        },
+        "visible": false
+      },
+      {
+        "node": 325,
+        "par": 324,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1obf64m",
+          "role": "group"
+        },
+        "visible": false
+      },
+      {
+        "node": 326,
+        "par": 325,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-14xq4d3"
+        },
+        "visible": false
+      },
+      {
+        "node": 327,
+        "par": 326,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-79elbk"
+        },
+        "visible": false
+      },
+      {
+        "node": 328,
+        "par": 327,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-12d9h3v"
+        },
+        "visible": false
+      },
+      {
+        "node": 329,
+        "par": 328,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-5qdmem",
+          "alt": "Wegmans logo"
+        },
+        "visible": true,
+        "size": [
+          54,
+          54
+        ]
+      },
+      {
+        "node": 330,
+        "par": 326,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1n3gdp8"
+        },
+        "visible": false
+      },
+      {
+        "node": 331,
+        "par": 330,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1s9wuqp"
+        },
+        "visible": false
+      },
+      {
+        "node": 332,
+        "par": 331,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1i3u7g0"
+        },
+        "visible": true,
+        "size": [
+          90.953125,
+          16
+        ]
+      },
+      {
         "node": 355,
         "par": 321,
         "ordinal": 1,
@@ -28515,6 +28635,242 @@
           "class": "e-2asy9h"
         },
         "visible": false
+      },
+      {
+        "node": 357,
+        "par": 356,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 358,
+        "par": 357,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 359,
+        "par": 358,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 360,
+        "par": 359,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          259
+        ]
+      },
+      {
+        "node": 361,
+        "par": 360,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 362,
+        "par": 361,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 363,
+        "par": 362,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 364,
+        "par": 363,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans Honeycrisp Apples, Bagged",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 388,
+        "par": 359,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 389,
+        "par": 388,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Honeycrisp Apples, Bagged"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 392,
+        "par": 356,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 393,
+        "par": 392,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 394,
+        "par": 393,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 395,
+        "par": 394,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          259
+        ]
+      },
+      {
+        "node": 396,
+        "par": 395,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 397,
+        "par": 396,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 398,
+        "par": 397,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 399,
+        "par": 398,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans Gala Apples, Bagged",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 420,
+        "par": 394,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 421,
+        "par": 420,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Gala Apples, Bagged"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
       },
       {
         "node": 424,
@@ -28631,6 +28987,1591 @@
           81.234375,
           40
         ]
+      },
+      {
+        "node": 458,
+        "par": 356,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 459,
+        "par": 458,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 460,
+        "par": 459,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 461,
+        "par": 460,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          259
+        ]
+      },
+      {
+        "node": 462,
+        "par": 461,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 463,
+        "par": 462,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 464,
+        "par": 463,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 465,
+        "par": 464,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Granny Smith Apple",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 488,
+        "par": 460,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 489,
+        "par": 488,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Granny Smith Apple"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 492,
+        "par": 356,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 493,
+        "par": 492,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 494,
+        "par": 493,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 495,
+        "par": 494,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          259
+        ]
+      },
+      {
+        "node": 496,
+        "par": 495,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 497,
+        "par": 496,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 498,
+        "par": 497,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 499,
+        "par": 498,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans Granny Smith Apples, Bagged",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 520,
+        "par": 494,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 521,
+        "par": 520,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Granny Smith Apples, Bagged"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 524,
+        "par": 356,
+        "ordinal": 5,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 525,
+        "par": 524,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 526,
+        "par": 525,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 527,
+        "par": 526,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          279
+        ]
+      },
+      {
+        "node": 528,
+        "par": 527,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 529,
+        "par": 528,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 530,
+        "par": 529,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 531,
+        "par": 530,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans Organic Honeycrisp Apples, Bagged, Family Pack",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 552,
+        "par": 526,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 553,
+        "par": 552,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Organic Honeycrisp Apples, Bagged, Family Pack"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 556,
+        "par": 356,
+        "ordinal": 6,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 557,
+        "par": 556,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 558,
+        "par": 557,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 559,
+        "par": 558,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          279
+        ]
+      },
+      {
+        "node": 560,
+        "par": 559,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 561,
+        "par": 560,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 562,
+        "par": 561,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 563,
+        "par": 562,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans Organic Honeycrisp Apple",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 586,
+        "par": 558,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 587,
+        "par": 586,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Organic Honeycrisp Apple"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 590,
+        "par": 356,
+        "ordinal": 7,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 591,
+        "par": 590,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 592,
+        "par": 591,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 593,
+        "par": 592,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          279
+        ]
+      },
+      {
+        "node": 594,
+        "par": 593,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 595,
+        "par": 594,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 596,
+        "par": 595,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 597,
+        "par": 596,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans McIntosh Apple",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 620,
+        "par": 592,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 621,
+        "par": 620,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans McIntosh Apple"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 624,
+        "par": 356,
+        "ordinal": 8,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 625,
+        "par": 624,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 626,
+        "par": 625,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 627,
+        "par": 626,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          259
+        ]
+      },
+      {
+        "node": 628,
+        "par": 627,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 629,
+        "par": 628,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 630,
+        "par": 629,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 631,
+        "par": 630,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans Gala Apple",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 654,
+        "par": 626,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 655,
+        "par": 654,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Gala Apple"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 658,
+        "par": 356,
+        "ordinal": 9,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 659,
+        "par": 658,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 660,
+        "par": 659,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 661,
+        "par": 660,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          285
+        ]
+      },
+      {
+        "node": 662,
+        "par": 661,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 663,
+        "par": 662,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 664,
+        "par": 663,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 665,
+        "par": 664,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans Fuji Apples, Bagged",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 689,
+        "par": 660,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 690,
+        "par": 689,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Fuji Apples, Bagged"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 693,
+        "par": 356,
+        "ordinal": 10,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 694,
+        "par": 693,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 695,
+        "par": 694,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 696,
+        "par": 695,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          279
+        ]
+      },
+      {
+        "node": 697,
+        "par": 696,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 698,
+        "par": 697,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 699,
+        "par": 698,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 700,
+        "par": 699,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Wegmans Organic Pink Lady Apples, Bagged, Family Pack",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 721,
+        "par": 695,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 722,
+        "par": 721,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Wegmans Organic Pink Lady Apples, Bagged, Family Pack"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 777,
+        "par": 318,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "e-1tlstb6",
+          "data-testid": "CrossRetailerResultRowWrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 778,
+        "par": 777,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 779,
+        "par": 778,
+        "ordinal": 0,
+        "tag": "section",
+        "attributes": {
+          "class": "e-1i6nu8e"
+        },
+        "visible": false
+      },
+      {
+        "node": 780,
+        "par": 779,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-x1t943"
+        },
+        "visible": false
+      },
+      {
+        "node": 781,
+        "par": 780,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1spvmwz"
+        },
+        "visible": false
+      },
+      {
+        "node": 782,
+        "par": 781,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-17rqx3h"
+        },
+        "visible": false
+      },
+      {
+        "node": 783,
+        "par": 782,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1obf64m",
+          "role": "group"
+        },
+        "visible": false
+      },
+      {
+        "node": 784,
+        "par": 783,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-14xq4d3"
+        },
+        "visible": false
+      },
+      {
+        "node": 785,
+        "par": 784,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-79elbk"
+        },
+        "visible": false
+      },
+      {
+        "node": 786,
+        "par": 785,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-awcqdm"
+        },
+        "visible": false
+      },
+      {
+        "node": 787,
+        "par": 786,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-5qdmem",
+          "alt": "Costco logo"
+        },
+        "visible": true,
+        "size": [
+          54,
+          54
+        ]
+      },
+      {
+        "node": 788,
+        "par": 784,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1n3gdp8"
+        },
+        "visible": false
+      },
+      {
+        "node": 789,
+        "par": 788,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1s9wuqp"
+        },
+        "visible": false
+      },
+      {
+        "node": 790,
+        "par": 789,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1i3u7g0"
+        },
+        "visible": true,
+        "size": [
+          66.375,
+          16
+        ]
+      },
+      {
+        "node": 806,
+        "par": 779,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-79elbk"
+        },
+        "visible": false
+      },
+      {
+        "node": 807,
+        "par": 806,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "e-2asy9h"
+        },
+        "visible": false
+      },
+      {
+        "node": 808,
+        "par": 807,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 809,
+        "par": 808,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 810,
+        "par": 809,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 811,
+        "par": 810,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          265
+        ]
+      },
+      {
+        "node": 812,
+        "par": 811,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 813,
+        "par": 812,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 814,
+        "par": 813,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 815,
+        "par": 814,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Organic Gala Apples, 3 lbs",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 840,
+        "par": 810,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 841,
+        "par": 840,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Organic Gala Apples, 3 lbs"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 844,
+        "par": 807,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 845,
+        "par": 844,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 846,
+        "par": 845,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 847,
+        "par": 846,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          239
+        ]
+      },
+      {
+        "node": 848,
+        "par": 847,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 849,
+        "par": 848,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 850,
+        "par": 849,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 851,
+        "par": 850,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Honey Crisp Apples, 4 lbs",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 870,
+        "par": 846,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 871,
+        "par": 870,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Honey Crisp Apples, 4 lbs"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 874,
+        "par": 807,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 875,
+        "par": 874,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 876,
+        "par": 875,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 877,
+        "par": 876,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          239
+        ]
+      },
+      {
+        "node": 878,
+        "par": 877,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 879,
+        "par": 878,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 880,
+        "par": 879,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 881,
+        "par": 880,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Cosmic Crisp Apple, 4 lbs",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 900,
+        "par": 876,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 901,
+        "par": 900,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Cosmic Crisp Apple, 4 lbs"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
+      },
+      {
+        "node": 904,
+        "par": 807,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "e-wnjhg3"
+        },
+        "visible": false
+      },
+      {
+        "node": 905,
+        "par": 904,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-tstt3g"
+        },
+        "visible": false
+      },
+      {
+        "node": 906,
+        "par": 905,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-fsno8i",
+          "role": "group"
+        },
+        "visible": true
+      },
+      {
+        "node": 907,
+        "par": 906,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-1nw1bbv",
+          "role": "button"
+        },
+        "visible": true,
+        "size": [
+          173,
+          219
+        ]
+      },
+      {
+        "node": 908,
+        "par": 907,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-jmbq56"
+        },
+        "visible": false
+      },
+      {
+        "node": 909,
+        "par": 908,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1m0du6a"
+        },
+        "visible": false
+      },
+      {
+        "node": 910,
+        "par": 909,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-ec1gba"
+        },
+        "visible": false
+      },
+      {
+        "node": 911,
+        "par": 910,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-19e3dsf",
+          "alt": "Fuji Apples, 4 lbs",
+          "data-testid": "item-card-image"
+        },
+        "visible": true,
+        "size": [
+          173,
+          173
+        ]
+      },
+      {
+        "node": 930,
+        "par": 906,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-4mgja0"
+        },
+        "visible": false
+      },
+      {
+        "node": 931,
+        "par": 930,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1ba104q",
+          "type": "button",
+          "aria-label": "Add 1 ct Fuji Apples, 4 lbs"
+        },
+        "visible": true,
+        "size": [
+          81.234375,
+          40
+        ]
       }
     ],
     "observed": [
@@ -28671,154 +30612,151 @@
         187
       ],
       [
-        360,
-        395,
-        427,
-        461,
-        495,
-        527,
-        559,
-        593,
-        627,
-        661,
-        696,
-        728,
-        811,
-        847,
-        877,
-        907,
-        937,
-        969,
-        999,
-        1029,
-        1061,
-        1102,
-        1134,
-        1172,
-        1255,
-        1300,
-        1337,
-        1383,
-        1418,
-        1450,
-        1489,
-        1531,
-        1563,
-        1600,
-        1642,
-        1676,
-        1772,
-        1807,
-        1842,
-        1877,
-        1912,
-        1949,
-        1981,
-        2016,
-        2051,
-        2086,
-        2121,
-        2153
+        427
       ],
       [
-        364,
-        399,
-        431,
-        465,
-        499,
-        531,
-        563,
-        597,
-        631,
-        665,
-        700,
-        732,
-        815,
-        851,
-        881,
-        911,
-        941,
-        973,
-        1003,
-        1033,
-        1065,
-        1106,
-        1138,
-        1176,
-        1259,
-        1304,
-        1341,
-        1387,
-        1422,
-        1454,
-        1493,
-        1535,
-        1567,
-        1604,
-        1646,
-        1680,
-        1776,
-        1811,
-        1846,
-        1881,
-        1916,
-        1953,
-        1985,
-        2020,
-        2055,
-        2090,
-        2125,
-        2157
+        431
       ],
       [
-        389,
-        421,
-        455,
-        489,
-        521,
-        553,
-        587,
-        621,
-        655,
-        690,
-        722,
-        759,
-        841,
-        871,
-        901,
-        931,
-        963,
-        993,
-        1023,
-        1055,
-        1096,
-        1128,
-        1166,
-        1198,
-        1294,
-        1331,
-        1377,
-        1412,
-        1444,
-        1483,
-        1525,
-        1557,
-        1594,
-        1636,
-        1670,
-        1712,
-        1801,
-        1836,
-        1871,
-        1906,
-        1943,
-        1975,
-        2010,
-        2045,
-        2080,
-        2115,
-        2147,
-        2181
+        455
+      ],
+      [
+        329
+      ],
+      [
+        332
+      ],
+      [
+        360
+      ],
+      [
+        364
+      ],
+      [
+        389
+      ],
+      [
+        395
+      ],
+      [
+        399
+      ],
+      [
+        421
+      ],
+      [
+        461
+      ],
+      [
+        465
+      ],
+      [
+        489
+      ],
+      [
+        495
+      ],
+      [
+        499
+      ],
+      [
+        521
+      ],
+      [
+        527
+      ],
+      [
+        531
+      ],
+      [
+        553
+      ],
+      [
+        559
+      ],
+      [
+        563
+      ],
+      [
+        587
+      ],
+      [
+        593
+      ],
+      [
+        597
+      ],
+      [
+        621
+      ],
+      [
+        627
+      ],
+      [
+        631
+      ],
+      [
+        655
+      ],
+      [
+        661
+      ],
+      [
+        665
+      ],
+      [
+        690
+      ],
+      [
+        696
+      ],
+      [
+        700
+      ],
+      [
+        722
+      ],
+      [
+        787
+      ],
+      [
+        790
+      ],
+      [
+        811
+      ],
+      [
+        815
+      ],
+      [
+        841
+      ],
+      [
+        847
+      ],
+      [
+        851
+      ],
+      [
+        871
+      ],
+      [
+        877
+      ],
+      [
+        881
+      ],
+      [
+        901
+      ],
+      [
+        907
+      ],
+      [
+        911
+      ],
+      [
+        931
       ]
     ]
   },

@@ -4,10 +4,11 @@ import { assemblyTasks, taskFamilies, taskProjects, type Item } from "./catalog.
 import { graphic } from "./search.ts"
 import { routes, rideToday } from "./workspace.ts"
 import { icon, esc } from "./ui.ts"
-import { grocery, retail, type Store } from "./stores.ts"
+import { grocery, produceShelves, retail, stores, type Store } from "./stores.ts"
 
-type Asset = {file:string,sha256:string,product?:string,size?:number}
+type Asset = {file:string,sha256:string,product?:string,listing?:string,size?:number}
 const products = new Map<string,{file:string,size:number}>()
+const listings = new Map<string,{file:string,size:number}>()
 const types = {svg:"image/svg+xml",jpg:"image/jpeg",png:"image/png",webp:"image/webp"}
 const base = new URL("../emulators/market/",import.meta.url)
 const index = readFileSync(new URL("index.json",base))
@@ -19,9 +20,11 @@ for (const item of JSON.parse(index.toString()) as Asset[]) {
   const type = item.file.split(".").at(-1) as keyof typeof types
   if (type === "svg" && /<(?:script|foreignObject|iframe|image|use|animate|style)|\shref=|\son\w+=|url\(/i.test(body.toString()))
     throw new Error("Expected a static graphic.")
-  if (item.product) {
-    if (type !== "jpg" || !item.size || products.has(item.product)) throw new Error("Invalid grocery photograph.")
-    products.set(item.product,{file:item.file,size:item.size})
+  const key = item.product ?? item.listing
+  if (key) {
+    const photos = item.listing ? listings : products
+    if (type !== "jpg" || !item.size || photos.has(key) || (item.product && item.listing)) throw new Error("Invalid grocery photograph.")
+    photos.set(key,{file:item.file,size:item.size})
   }
   files.set("/art/" + item.file,{type:types[type],body})
 }
@@ -33,7 +36,7 @@ export const marketAsset = (path:string) => files.get(path)
 
 // spec/index.md, "Story: Find and select"
 export function groceryImage(item: Item, detail: boolean) {
-  const image = products.get(item.id)
+  const image = (detail ? undefined : listings.get(item.id)) ?? products.get(item.id)
   if (!image) return ""
   return `<img class="art"${detail ? "" : ' data-testid="item-card-image"'} src="/art/${image.file}" alt="${esc(item.title)}" width="${image.size}" height="${image.size}">`
 }
@@ -354,6 +357,43 @@ function shelf(heading:string,rows:Store[]) {
   </div></div></li>`)
   return `<section class="e-3qzm71"><div class="e-ght9ek"><h2 class="e-1rpbitc">${heading}</h2></div>
     <ul class="e-14gbh1t">${cells.join("")}</ul></section>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function retailerResults(matches:Item[],card:(item:Item)=>string) {
+  if (matches.length < 2 || !matches.every(item => produceShelves.some(group => group.ids.includes(item.id)))) return ""
+  const products = new Map(matches.map(item => [item.id,item]))
+  const shelves = produceShelves.flatMap(({name,miles,pickup,ids}) => {
+    const items = ids.flatMap(id => products.get(id) ?? [])
+    if (!items.length) return []
+    const store = stores.find(retailer => retailer.name === name)!
+    return [{store,miles,pickup,items}]
+  })
+  const rows = shelves.map(({store,miles,pickup,items},index) => {
+    const suffix = index ? "-" + index : ""
+    const name = esc(store.name)
+    const title = "ic-store-name" + suffix
+    const list = "results" + suffix
+    const move = (forward:boolean) => `<button type="button" data-step="${forward ? "next" : "previous"}" class="ic-scroll" aria-controls="${list}" aria-label="${forward ? "Next" : "Previous"} items from ${name}" hidden>${icon("back")}</button>`
+    return `<li class="e-1tlstb6" data-testid="CrossRetailerResultRowWrapper"><div>
+      <section class="ic-shelf e-1i6nu8e" aria-labelledby="${title}">
+        <div class="e-x1t943"><div class="e-1spvmwz"><div class="e-17rqx3h"><div class="e-1obf64m" role="group" aria-label="retailer">
+          <div class="e-14xq4d3"><div class="e-79elbk"><div class="e-12d9h3v"><img class="e-5qdmem" width="54" height="54" src="/art/store-${esc(store.logo)}" alt="${name} logo"></div></div>
+            <div class="e-1n3gdp8"><div class="e-1s9wuqp"><a class="e-1i3u7g0" ${browse(name)}><span role="heading" aria-level="2" class="e-1anr4ik" id="${title}">${name}</span></a></div>
+              <div class="e-dz0ydl"><span class="e-17k52t4">${icon("bolt")}Delivery in ${esc(store.eta)}</span><span> · ${miles} mi</span></div>
+              ${pickup ? `<div class="ic-pickup">${icon("cart")}Pickup available · ${miles} mi</div>` : ""}
+              <div>${pickup ? "Groceries · Produce · Organic" : "Groceries · Wholesale"}</div>
+              <span class="ic-count">${items.length} ${items.length === 1 ? "item" : "items"}</span>
+            </div>
+          </div>
+        </div></div></div></div>
+        <div class="e-79elbk ic-strip"><ul class="feed e-2asy9h" id="${list}" aria-labelledby="${title}">${items.map(card).join("")}</ul>
+          ${move(false)}${move(true)}
+        </div>
+      </section>
+    </div></li>`
+  })
+  return `<ul class="e-17mrx6g ic-multi">${rows.join("")}</ul>`
 }
 
 // spec/index.md, "Story: Find and select"

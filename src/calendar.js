@@ -9,7 +9,12 @@ function enableMonthWidget(widget) {
     return node
   }
   const agenda = find("#results")
-  const view = find(".iaI6xb .AeBiU-vQzf8d")
+  const viewButton = find('[aria-controls="calendar-views"]')
+  const viewLabel = viewButton.querySelector(".AeBiU-vQzf8d")
+  const pill = viewButton.parentElement
+  const viewHost = pill.parentElement
+  const pillClass = viewButton.className
+  const pillContent = [...viewButton.childNodes]
   const month = find(".Kr9IMe")
   const grid = find(".RAaXne")
   const weeks = find(".kbf0gd")
@@ -29,8 +34,41 @@ function enableMonthWidget(widget) {
   const today = "2026-12-14"
   const current = events.find(e => e.id.startsWith("local-"))?.day ?? events[0]?.day ?? today
   const cursor = new Date(current.slice(0,7)+"-01T00:00:00Z")
-  let schedule = !!document.querySelector("form[role=search] [name=q]")?.value || matchMedia("(max-width:640px)").matches
+  const narrow = matchMedia("(max-width:640px)")
+  let schedule = !!document.querySelector("form[role=search] [name=q]")?.value || narrow.matches
   let enabled = true
+
+  function placeView(parent,next) {
+    if (parent.moveBefore) parent.moveBefore(viewButton,next)
+    else {
+      const focused = document.activeElement === viewButton
+      parent.insertBefore(viewButton,next)
+      if (focused) viewButton.focus({preventScroll:true})
+    }
+  }
+  function updateViewButton() {
+    const name = schedule ? "Schedule" : "Month"
+    if (narrow.matches && location.hash === "#calendar-widget") {
+      viewButton.setAttribute("aria-label",name)
+      if (!pill.isConnected) return
+      viewHost.parentElement.classList.replace("QFmm9e","IqKifb")
+      placeView(viewHost,pill)
+      pill.remove()
+      viewButton.className = "pYTkkf-Bz112c-LgbsSe YBE2yf"
+      viewButton.replaceChildren()
+    } else {
+      viewLabel.textContent = name
+      if (pill.isConnected) return
+      viewHost.parentElement.classList.replace("IqKifb","QFmm9e")
+      viewHost.append(pill)
+      placeView(pill,null)
+      viewButton.className = pillClass
+      viewButton.replaceChildren(...pillContent)
+      viewButton.removeAttribute("aria-label")
+    }
+  }
+  narrow.addEventListener("change",updateViewButton)
+  window.addEventListener("hashchange",updateViewButton)
 
   function chip(entry) {
     const {button,time,response,id} = entry
@@ -59,7 +97,7 @@ function enableMonthWidget(widget) {
     picker.value = key
     find("[data-shift='-1']").disabled = key === "0001-01"
     find("[data-shift='1']").disabled = key === "9999-12"
-    view.textContent = schedule ? "Schedule" : "Month"
+    updateViewButton()
     month.hidden = schedule
     agenda.hidden = !schedule || !enabled
     calendar.setAttribute("aria-selected",String(enabled))
@@ -137,10 +175,11 @@ function enableMonthWidget(widget) {
   }
   for (const trigger of widget.querySelectorAll("[popovertarget]")) {
     const panel = trigger.popoverTargetElement
+    panel.addEventListener("beforetoggle",event => {
+      trigger.setAttribute("aria-expanded",String(event.newState === "open"))
+    })
     panel.addEventListener("toggle",event => {
-      const open = event.newState === "open"
-      trigger.setAttribute("aria-expanded",String(open))
-      if (open) panel.querySelector("li,input")?.focus()
+      if (event.newState === "open") panel.querySelector("li,input")?.focus()
     })
     panel.addEventListener("keydown",event => {
       if (event.target === picker) {
