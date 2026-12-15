@@ -55,10 +55,12 @@ import { createTikTokAdsEmulator } from "./services/tiktok-ads.ts"
 import { createRedditAdsEmulator } from "./services/reddit-ads.ts"
 import { createXAdsEmulator } from "./services/x-ads.ts"
 import { createElevenLabsEmulator } from "./services/elevenlabs.ts"
+import { exampleProviders } from "./services/examples.ts"
 import { createVideoEmulator } from "./services/video.ts"
 
 export const providers = {
   ...dataProviders,
+  ...exampleProviders,
   jev: createDecisionServer,
   slack: createSlackServer,
   google: createGoogleEmulator,

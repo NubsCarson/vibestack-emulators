@@ -79,7 +79,7 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     expect((await fetch(server.origin + "/marks/unknown.svg")).status).toBe(404)
     const response = await fetch(server.origin + "/api/upstream")
     const { projects, entries, sources } = await response.json() as {
-      sources: Record<string,string>, projects: { id:string, revision:string }[], entries: { key:string, files:string[], missing?:string[] }[]
+      sources: Record<string,string>, projects: { id:string, revision:string }[], entries: { key:string, kind:string, baseUrlEnv:string, files:string[], missing?:string[] }[]
     }
     expect(projects.map(p => p.id)).toEqual(["vibestack"])
     for (const project of projects) {
@@ -138,7 +138,16 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     }
     expect(registry).toContain("POST /v1/reviewSubmissionItems")
     expect(registry).toContain("PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(79)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(85)
+    const examples = entries.filter(e => e.key.startsWith("vibestack/"))
+    expect(examples).toHaveLength(6)
+    for (const {key,kind,baseUrlEnv} of examples) {
+      const service = key.slice("vibestack/".length)
+      expect(launch.services.find(row => row.service === service)).toMatchObject({kind,baseUrlEnv,healthPath:"/__control/state"})
+      expect(registry).toContain("node emulators/providers.ts "+service+" --json")
+    }
+    for (const path of ["world/bill","model/choose","chat/messages","metrics","scores"]) expect(registry).toContain("POST /v1/"+path)
+    expect(registry).toContain("POST /webhooks/counter-audit")
     expect(launch.services.find(row => row.service === "webhook-sink")).toMatchObject({
       baseUrlEnv:"WEBHOOK_SINK_URL",startCommand:"node emulators/providers.ts webhook-sink",healthPath:"/__control/state"
     })

@@ -6,6 +6,7 @@ import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs"
 import { dataServices } from "../emulators/data/index.ts"
 import { verifySlack } from "./slack.mjs"
 import { verifyDecisions } from "./decisions.mjs"
+import { exampleServices, verifyExample } from "./examples.mjs"
 import { verifyRequestLog } from "./request-log.mjs"
 import { runDataSmoke } from "./data.mjs"
 import { runPlatformSmoke } from "./platform.mjs"
@@ -16,7 +17,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 79 : 69)
+assert.equal(services.length,full ? 85 : 75)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
@@ -113,6 +114,7 @@ try {
   await blocked.body?.cancel()
 } finally { await server.close() }
 
+for (const id of exampleServices) assert.ok(Object.hasOwn(providers,id),id)
 for (const id of Object.keys(providers)) {
   const provider = await startProvider(id)
   try {
@@ -141,6 +143,7 @@ for (const id of Object.keys(providers)) {
         assert.deepEqual(await request(next+"/tracks/internal"),track)
       }
     }
+    if (exampleServices.includes(id)) await verifyExample(id,provider.origin)
     if (id === "slack") await verifySlack(provider.origin)
     if (id === "jev") await verifyDecisions(provider.origin)
     if (id === "cloudflare") {

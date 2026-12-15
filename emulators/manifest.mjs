@@ -165,6 +165,18 @@ const entries = [{
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,shared].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), ...[
+  ["assistant-biller","ASSISTANT_WORLD_BASE_URL",4423,"GET or POST /v1/world/page (Lookalike, Genuine or Unknown). POST /v1/world/bill with request for a single amount of 5. POST /v1/world/perform with delivery and carried for idempotent receipts. Includes the same canned chooser as assistant-model."],
+  ["assistant-model","ASSISTANT_MODEL_BASE_URL",4424,"POST /v1/model/choose with seen containing phase, budget, page, waiting and bill (amount, reviewed, paid). Five deterministic rules from the assistant test respond with Lookup, Review, Fill, Pay or Speak. No model connection. The world routes also run here. Use one origin for both clients to share state."],
+  ["chat-webhook","CHAT_WEBHOOK_BASE_URL",4425,"POST /v1/chat/messages with handle and text. GET the same path for the current chat history."],
+  ["audit-webhook","AUDIT_WEBHOOK_BASE_URL",4426,"POST /webhooks/counter-audit with event, value and totalUpdates. GET /__control/state for deliveries. Only bearer presence is recorded."],
+  ["mini-llm-telemetry","MINI_LLM_TELEMETRY_BASE_URL",4427,"POST /v1/metrics with trainStep and lossBp. Use Authorization: Bearer demo-only. POST /__control/fault with status and remaining for retries. GET /__control/requests for this run's numeric metrics and attempts, including refusals."],
+  ["leaderboard","LEADERBOARD_BASE_URL",4428,"POST /v1/scores with nonnegative safe integers score, gold and turns. Use Authorization: Bearer demo-only. GET /v1/scores for descending score then fewest turns. DELETE /v1/scores to restart this run."]
+].map(([service,baseUrlEnv,port,notes]) => ({
+  service,kind:service === "assistant-model" ? "llm" : "http",baseUrlEnv,port,healthPath:"/__control/state",
+  startCommand:"node emulators/providers.ts " + service,
+  files:[...providerFiles,fixtureServer,"emulators/services/examples.ts","emulators/services/examples.LICENSE"],
+  notes:["Vibestack example adapter.",notes,"Use synthetic data only. Scope by x-vibestack-namespace and POST /__control/reset with {} to reset that namespace."].join(" ")
+})), ...[
   ["webhook-sink","WEBHOOK_SINK_URL",4396,[
     "Loopback fixture inbox for synthetic alerts. POST /, /alerts or /fixture-log with a JSON object, or POST /slack with text, blocks or attachments for a plain ok response.",
     "Scope clients with x-vibestack-namespace or ?run=NAME. GET /events?after=0&limit=50 reads up to 64 recent attempts with HTTP status and delivery outcome.",

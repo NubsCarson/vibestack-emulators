@@ -46,6 +46,12 @@ const method = (line: string) => {
 const fixtures: Record<string,string[]> = {
   jev:["POST /v1/systemone","jev-key","acct-1","cf-tok","Check screen → urgent","Set a 5 minute timer → route"],
   "google-places":["POST /v1/places:searchText","textQuery: plumber","GET /v1/places/{id}","X-Goog-Api-Key: demo-only","X-Goog-FieldMask: places.id","X-Goog-FieldMask: id,displayName,rating"],
+  "assistant-biller":["GET /v1/world/page","POST /v1/world/page","POST /v1/world/bill","POST /v1/world/perform"],
+  "assistant-model":["POST /v1/model/choose","Five canned choices, no network model"],
+  "chat-webhook":["POST /v1/chat/messages","GET /v1/chat/messages"],
+  "audit-webhook":["POST /webhooks/counter-audit","GET /__control/state"],
+  "mini-llm-telemetry":["Authorization: Bearer demo-only","POST /v1/metrics","GET /__control/requests"],
+  leaderboard:["Authorization: Bearer demo-only","POST /v1/scores","GET /v1/scores","DELETE /v1/scores"],
   "webhook-sink":["Synthetic alerts only",'POST /slack {"text":"demo: backup complete"}','POST /__control/response {"status":503,"count":1,"retryAfter":0}',
     "GET /events?after=0&limit=50","Use x-vibestack-namespace or ?run=NAME"],
   appstore:["GET /v1/apps?filter[bundleId]=test.example.orbit","GET /v1/apps/1000000001/appStoreVersions","GET /v1/builds?filter[app]=1000000001","POST /v1/appStoreVersions","POST /v1/reviewSubmissions","POST /v1/reviewSubmissionItems","PATCH /v1/reviewSubmissions/{id}"],
