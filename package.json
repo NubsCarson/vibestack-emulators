@@ -18,6 +18,7 @@
     "gallery": "node qa/gallery.mjs",
     "twins": "node qa/consumer.mjs",
     "test:grace": "node qa/grace.mjs",
+    "test:android": "node qa/android.mjs",
     "test:practice": "node qa/practice.mjs",
     "test:browser": "vitest run --no-file-parallelism --reporter=default --reporter=json --outputFile.json=dist/browser.json test/browser.test.ts test/compatibility.test.ts test/music.test.ts test/http.test.ts test/agent.test.mjs && node qa/browser-report.mjs",
     "upstream": "node emulators/catalog.mjs",

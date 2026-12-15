@@ -4,13 +4,14 @@ import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { createHash, X509Certificate } from "node:crypto";
 import { request } from "node:https";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { closeBrowser } from "../qa/close-browser.ts";
+import { androidCommand } from "../qa/android.mjs";
 import { startFrameTwins } from "../qa/frame.mjs";
 import { startDeviceTwins } from "../qa/device.mjs";
 import { practiceAgentCommand, rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
@@ -147,11 +148,30 @@ test("HTTPS device sessions use one transient loopback issuer and reject provide
     expect(readdirSync(dirname(caFile))).toEqual(["ca.pem"]);
     expect(createHash("sha256").update(ca).digest("hex")).toBe(service.caFileSha256);
     expect(createHash("sha256").update(new X509Certificate(ca).raw).digest("hex")).toBe(caSha256);
+    const folder = mkdtempSync(join(tmpdir(),"android-session-"));
+    try {
+      const record = join(folder,"session.json");
+      const issue = overrides => {
+        writeFileSync(record,JSON.stringify({...service,...overrides}));
+        return androidCommand(["--certificate",record]);
+      };
+      await expect(issue({})).resolves.toBe(new X509Certificate(ca).raw.toString("base64"));
+      for (const invalid of [
+        {caFileSha256:"0".repeat(64)},{caSha256:"0".repeat(64)},{origin:origin.replace("https","http")},
+        {origin:origin.replace("127.0.0.1","0.0.0.0")},{origin:origin+"/path"},{origin:origin.replace("//","//user@")},
+      ]) await expect(issue(invalid)).rejects.toThrow();
+      await expect(androidCommand(["alpha",record,"browser.apk","--serial","emulator-5554"])).rejects.toThrow("Usage");
+      await expect(androidCommand(["__proto__",record,"browser.apk"])).rejects.toThrow("Usage");
+    } finally { rmSync(folder,{recursive:true,force:true}); }
     await expect(local("/health",{ca:undefined})).rejects.toThrow();
     const guide = (await local("/guide")).body;
     expect(guide).toContain("This HTTPS session is for your test browser.");
     expect(guide).toContain("export VIBESTACK_TWINS_URL=http://127.0.0.1:4319");
     expect(guide).toContain("caFileSha256");
+    expect(guide).toContain("node qa/android.mjs --certificate session.json");
+    expect(guide).toContain("pnpm test:android alpha session.json");
+    expect(guide).toContain("pnpm test:android grace session.json");
+    expect(guide).toContain("pnpm test:grace http://127.0.0.1:5196");
     const response = await local("/api/catalog");
     expect(response.status).toBe(200);
     expect(JSON.parse(response.body).sites).toHaveLength(17);

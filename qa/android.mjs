@@ -1,0 +1,326 @@
+// spec/index.md, "Story: Enter a simulation"
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, randomUUID, X509Certificate } from "node:crypto";
+import { once } from "node:events";
+import { lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statfsSync } from "node:fs";
+import { get } from "node:https";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { basename, isAbsolute, join, resolve } from "node:path";
+import { journeys } from "./practice-actions.mjs";
+
+const apps = {
+  alpha: { id: "ai.alphacompute.native.browser.twins", entry: "ai.alphacompute.nativeapp.browser.BrowserActivity" },
+  grace: { id: "technology.graceful.grace", entry: ".MainActivity" },
+};
+
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+function smallFile(file) {
+  const stats = lstatSync(file);
+  assert.ok(stats.isFile() && stats.size > 0 && stats.size <= 8192, "Expected a small regular file");
+  return readFileSync(file);
+}
+
+export function deviceSession(file) {
+  const source = JSON.parse(smallFile(file));
+  assert.equal(source.name, "Vibestack device simulation");
+  const url = new URL(source.origin);
+  assert.ok(url.origin === source.origin && url.protocol === "https:" &&
+    url.hostname === "127.0.0.1" && Number(url.port) >= 1024, "Expected an exact loopback HTTPS origin");
+  assert.ok(isAbsolute(source.caFile) && basename(source.caFile) === "ca.pem");
+  const pem = smallFile(source.caFile);
+  assert.equal(sha256(pem), source.caFileSha256, "Wrong public certificate file");
+  assert.match(pem.toString(), /^-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+\r?\n-----END CERTIFICATE-----\r?\n?$/);
+  const cert = new X509Certificate(pem);
+  assert.equal(sha256(cert.raw), source.caSha256, "Wrong certificate fingerprint");
+  assert.equal(cert.subject, "CN=Vibestack temporary device test CA");
+  assert.ok(cert.ca && cert.checkIssued(cert) && cert.verify(cert.publicKey), "Expected the temporary test CA");
+  assert.ok(cert.validFromDate <= Date.now() && Date.now() < cert.validToDate &&
+    cert.validToDate - cert.validFromDate <= 48 * 3600000, "Expected an active two-day test CA");
+  return { origin: url.origin, port: url.port, pem, cert };
+}
+
+async function checkServer({ origin, pem }, run) {
+  const response = await new Promise((accept, reject) => {
+    get(origin + "/api/catalog?run=" + run, { ca: pem, agent: false, signal: AbortSignal.timeout(10000) }, accept).on("error",reject);
+  });
+  assert.equal(response.statusCode, 200);
+  let text = "";
+  response.setEncoding("utf8");
+  for await (const chunk of response) {
+    text += chunk;
+    assert.ok(text.length <= 1048576);
+  }
+  const { sites } = JSON.parse(text);
+  assert.deepEqual(sites.map(site => site.id).sort(), Object.keys(journeys).sort());
+  for (const { id, path } of sites) assert.equal(path, "/sites/" + id + "/");
+  return sites.map(({ id, path, title }) => ({ id, name: title, url: origin + path + "?run=" + run }));
+}
+
+function readApk(sdk, apk, app, session) {
+  const tools = join(sdk, "build-tools");
+  const version = readdirSync(tools).filter(name => /^\d+\.\d+\.\d+$/.test(name)).sort((a,b) => a.localeCompare(b,"en",{numeric:true})).at(-1);
+  assert.ok(version, "Install Android build tools");
+  const tool = (name,...args) => execFileSync(join(tools,version,name),args,{encoding:"utf8",maxBuffer:16 * 1024 * 1024});
+  const result = tool("aapt","dump","badging",apk);
+  assert.equal(/^package: name='([^']+)'/m.exec(result)?.[1],app.id);
+  assert.match(result,/^application-debuggable$/m);
+  const resource = app === apps.grace ? "network_security" : "twins_network_security";
+  const manifest = tool("aapt","dump","xmltree",apk,"AndroidManifest.xml");
+  const table = tool("aapt2","dump","resources",apk);
+  const policy = /android:networkSecurityConfig\([^)]+\)=@(0x[\da-f]+)/.exec(manifest)?.[1];
+  const config = /^ {4}resource (0x[\da-f]+) xml\/(twins_network_security|network_security)\n((?: {6}[^\n]+\n)*)/gm;
+  const entries = [...table.matchAll(config)].filter(row => row[2] === resource);
+  assert.equal(entries.length,1);
+  assert.ok(policy && entries[0][1] === policy && entries[0][3].trim() === "() (file) res/xml/" + resource + ".xml type=XML");
+  const issuer = /^ {4}resource (0x[\da-f]+) raw\/twins_test_ca\n((?: {6}[^\n]+\n)*)/m.exec(table);
+  assert.ok(issuer && issuer[2].trim() === "() (file) res/raw/twins_test_ca.pem", "Missing simulator CA resource");
+  const ca = issuer[1];
+  const xml = tool("aapt","dump","xmltree",apk,"res/xml/" + resource + ".xml").trim().replace(/ \(line=\d+\)$/gm,"");
+  assert.equal(xml,[
+    "E: network-security-config",
+    "  E: base-config",
+    "    A: cleartextTrafficPermitted=(type 0x12)0x0",
+    ...(app === apps.grace ? ["    E: trust-anchors"] : []),
+    "  E: domain-config",
+    "    A: cleartextTrafficPermitted=(type 0x12)0x0",
+    "    E: domain",
+    "      A: includeSubdomains=(type 0x12)0x0",
+    '      C: "127.0.0.1"',
+    "    E: trust-anchors",
+    "      E: certificates",
+    "        A: src=@" + ca,
+  ].join("\n"),"Unexpected simulator trust or cleartext policy");
+  const bytes = execFileSync("unzip",["-p",apk,"res/raw/twins_test_ca.pem"],{maxBuffer:8192});
+  assert.ok(bytes.equals(Buffer.from(session.cert.toString())),"APK belongs to a different simulator");
+}
+
+async function until(read, signal, label) {
+  while (!signal.aborted) {
+    const found = await read();
+    if (found) return found;
+    await once(AbortSignal.timeout(300),"abort",{signal});
+  }
+  throw new Error("Timed out waiting for " + label, {cause: signal.reason});
+}
+
+async function page(port, expected, signal) {
+  const endpoint = "127.0.0.1:" + port;
+  const target = await until(async () => {
+    const response = await fetch("http://" + endpoint + "/json", {signal,redirect:"error"});
+    const matches = (await response.json()).filter(t => t.type === "page" && t.url === expected);
+    assert.ok(matches.length <= 1, "Ambiguous WebView");
+    return matches[0];
+  },signal,"the expected WebView");
+  const socket = new URL(target.webSocketDebuggerUrl);
+  assert.ok(socket.protocol === "ws:" && socket.host === endpoint &&
+    /^\/devtools\/page\/[\w.-]+$/.test(socket.pathname) && !socket.username && !socket.password && !socket.search && !socket.hash);
+  const ws = new WebSocket(socket);
+  await once(ws,"open",{signal});
+  let id = 0;
+  const send = async (method,params = {}) => {
+    ws.send(JSON.stringify({id:++id,method,params}));
+    while (ws.readyState === WebSocket.OPEN) {
+      const [message] = await once(ws,"message",{signal});
+      const response = JSON.parse(message.data);
+      if (response.id !== id) continue;
+      assert.equal(response.error,undefined);
+      return response.result;
+    }
+    throw new Error("WebView disconnected");
+  };
+  const evaluate = async expression => {
+    const { result, exceptionDetails } = await send("Runtime.evaluate",{expression,returnByValue:true});
+    assert.equal(exceptionDetails,undefined);
+    return result.value;
+  };
+  const tap = async (selector, name = "") => {
+    const at = await until(() => evaluate("(() => {" +
+      "const list = Array.from(document.querySelectorAll(" + JSON.stringify(selector) + "));" +
+      "const matches = list.filter(e => !"+ JSON.stringify(name) +" || (e.getAttribute('aria-label') || e.innerText.trim()) === " + JSON.stringify(name) + ");" +
+      "if(matches.length !== 1)return;const e = matches[0];" +
+      "e.scrollIntoView({block:'center',behavior:'instant'});const b=e.getBoundingClientRect();" +
+      "const x=b.left+b.width/2,y=b.top+b.height/2;return e.contains(document.elementFromPoint(x,y))&&{x,y}})()"),signal,selector);
+    await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[at]});
+    await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  };
+  return { evaluate,tap,send,close:() => ws.close() };
+}
+
+async function graceInternet(port, entry, signal) {
+  const shell = await page(port,"https://localhost/",signal);
+  try {
+    await shell.tap('button[aria-label="Internet"]:enabled');
+    await shell.tap('input[aria-label="Address"]');
+    await until(() => shell.evaluate('document.activeElement.matches(\'input[aria-label="Address"]\')'),signal,"the focused address bar");
+    await shell.send("Input.insertText",{text:entry});
+    await until(async () => await shell.evaluate('document.querySelector(\'input[aria-label="Address"]\').value') === entry,signal,"the local address");
+    await shell.tap("button:enabled","Go");
+  } finally { shell.close(); }
+}
+
+async function tour(port, entry, sites, signal) {
+  const visit = async (url, read) => {
+    const pageReady = AbortSignal.any([signal,AbortSignal.timeout(180000)]);
+    const tab = await page(port,url,pageReady);
+    try {
+      await until(() => tab.evaluate('document.readyState === "complete" && !!document.querySelector("header.bar")'),pageReady,"simulator");
+      assert.equal(await tab.evaluate("location.href"),url);
+      return await read(tab);
+    } finally { tab.close(); }
+  };
+  const directory = async tab => {
+    const links = await tab.evaluate('Array.from(document.querySelectorAll("#sites a.tile"), a=>[a.ariaLabel || a.getAttribute("aria-label"),a.href])');
+    assert.deepEqual(links,sites.map(site => [site.name,site.url]));
+  };
+  for (const site of sites) {
+    process.stderr.write("Opening " + site.id + "\n");
+    await visit(entry, async tab => {
+      await directory(tab);
+      await tab.tap("#sites a.tile." + site.id);
+    });
+    await visit(site.url, async tab => {
+      const button = await tab.evaluate("(() => { const e=document.querySelector('button[data-action=signIn]');return e&&[e.innerText.trim(),e.dataset.story,e.dataset.quint,!e.disabled] })()");
+      assert.deepEqual(button,["Sign in",'spec/index.md, "Story: Enter a simulation"',"signIn",true]);
+      await tab.tap("header.bar > a");
+    });
+  }
+  await visit(entry,directory);
+}
+
+async function localPort(number = 0) {
+  const server = createServer();
+  server.listen(number,"127.0.0.1");
+  await once(server,"listening");
+  const port = server.address().port;
+  server.close();
+  await once(server,"close");
+  return port;
+}
+
+async function freeConsole() {
+  for (let port = 5680; port >= 5554; port -= 2) {
+    try {
+      await localPort(port);
+      await localPort(port + 1);
+      return port;
+    } catch (error) {
+      if (error.code !== "EADDRINUSE") throw error;
+    }
+  }
+  throw new Error("No available emulator port");
+}
+
+async function device(sdk, apk, name, session, run, sites, hold) {
+  const app = apps[name];
+  const entry = session.origin + "/?run=" + run;
+  const abi = process.arch === "arm64" ? "arm64-v8a" : "x86_64";
+  const image = ["system-images","android-35","default",abi];
+  assert.ok(lstatSync(join(sdk,...image,"system.img")).isFile(), "Install " + image.join(";"));
+  const { bavail, bsize } = statfsSync(tmpdir());
+  assert.ok(bavail * bsize > 6 * 1024 ** 3, "Android needs more free disk space");
+  const avd = "twins-" + name + "-" + randomUUID();
+  const port = await freeConsole();
+  const serial = "emulator-" + port;
+  const adbPort = String(await localPort());
+  const home = mkdtempSync(join(tmpdir(),avd));
+  const env = { PATH:process.env.PATH, JAVA_HOME:process.env.JAVA_HOME, HOME:home, ANDROID_HOME:sdk,
+    ANDROID_SDK_ROOT:sdk, ANDROID_USER_HOME:join(home,".android"), ANDROID_AVD_HOME:join(home,"avd"),
+    ANDROID_EMULATOR_HOME:join(home,".android"), ANDROID_ADB_SERVER_PORT:adbPort };
+  const command = (file,args,timeout = 30000) => execFileSync(join(sdk,file),args,{env,timeout,encoding:"utf8",stdio:["pipe","pipe","pipe"]}).trim();
+  const adb = (...args) => command("platform-tools/adb",["-P",adbPort,...args],120000);
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  process.once("SIGINT",stop);
+  process.once("SIGTERM",stop);
+  const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(600000)]);
+  let emulator, exited, server = false;
+  try {
+    mkdirSync(env.ANDROID_AVD_HOME);
+    mkdirSync(env.ANDROID_USER_HOME);
+    command("cmdline-tools/latest/bin/avdmanager",["create","avd","-n",avd,"-k",image.join(";"),"-d",name === "grace" ? "pixel_tablet" : "pixel_6"],90000);
+    adb("start-server");
+    server = true;
+    emulator = spawn(join(sdk,"emulator/emulator"),["-avd",avd,"-port",String(port),"-no-snapshot",...(hold ? [] : ["-no-window"]),"-no-boot-anim",
+      "-no-audio","-no-metrics","-gpu","swiftshader_indirect","-cores","2","-memory","2048"],{env,stdio:["ignore","ignore","inherit"]});
+    exited = once(emulator,"exit");
+    emulator.once("exit", stop);
+    const exec = (...args) => {
+      signal.throwIfAborted();
+      return adb("-s",serial,...args);
+    };
+    process.stderr.write("Waiting for a new, isolated Android simulator.\n");
+    await until(() => adb("devices").split("\n").includes(serial + "\tdevice"),signal,"the temporary emulator");
+    assert.equal(exec("emu","avd","name").split(/\r?\n/)[0],avd);
+    assert.equal(exec("shell","getprop","ro.kernel.qemu"),"1");
+    await until(() => exec("shell","getprop","sys.boot_completed") === "1",signal,"Android boot");
+    if (name === "alpha") {
+      exec("shell","cmd","connectivity","airplane-mode","enable");
+      assert.equal(exec("shell","settings","get","global","airplane_mode_on"),"1");
+      exec("shell","svc","wifi","disable");
+      if (exec("shell","service","check","phone") === "Service phone: found") exec("shell","svc","data","disable");
+      await until(() => ["0","3"].includes(exec("shell","settings","get","global","wifi_on")),signal,"Wi-Fi to stop");
+    }
+    assert.equal(exec("shell","pm","list","packages",app.id),"");
+    exec("reverse","--no-rebind","tcp:" + session.port,"tcp:" + session.port);
+    process.stderr.write("Installing the checked debug build in the disposable simulator.\n");
+    assert.match(exec("install","-t",apk),/Success/);
+    const activity = ["shell","am","start","-n",app.id + "/" + app.entry];
+    if (name === "alpha") activity.push("-a","android.intent.action.VIEW","-d",entry);
+    const launch = exec(...activity);
+    assert.match(launch,/^Starting: Intent /m);
+    assert.doesNotMatch(launch,/^Error/m);
+    const pid = await until(() => {
+      const processes = exec("shell","ps","-A","-o","PID,NAME");
+      return processes.split("\n").map(line => line.trim().split(/\s+/)).find(row => row[1] === app.id)?.[0];
+    },signal,"the debug app process");
+    assert.match(pid,/^\d+$/);
+    const socket = "webview_devtools_remote_" + pid;
+    process.stderr.write("Waiting for the debug app WebView.\n");
+    await until(() => exec("shell","cat","/proc/net/unix").split("\n").some(line => line.endsWith("@" + socket)),signal,"WebView debugging");
+    const forward = exec("forward","tcp:0","localabstract:" + socket);
+    assert.match(forward,/^\d+$/);
+    const browsing = AbortSignal.any([controller.signal,AbortSignal.timeout(1200000)]);
+    if (name === "grace") await graceInternet(forward,entry,AbortSignal.any([browsing,AbortSignal.timeout(180000)]));
+    process.stderr.write("Checking all local website entries in the app WebView.\n");
+    await tour(forward,entry,sites,browsing);
+    if (hold) {
+      process.stderr.write("Practice directory open. Press Enter to discard the temporary device.\n");
+      try { await once(process.stdin,"data",{signal:controller.signal}); }
+      finally { process.stdin.pause(); }
+    }
+    return { app:name, platform:"Android 35", package:app.id, origin:session.origin, run, sites:sites.map(site=>site.id) };
+  } finally {
+    process.off("SIGINT",stop);
+    process.off("SIGTERM",stop);
+    try {
+      if (emulator?.pid && emulator.exitCode === null && emulator.signalCode === null) {
+        emulator.kill();
+        await Promise.race([exited,once(AbortSignal.timeout(12000),"abort")]);
+        if (emulator.exitCode === null && emulator.signalCode === null) emulator.kill("SIGKILL");
+        await exited;
+      }
+    } finally {
+      try { if (server) adb("kill-server"); }
+      finally { rmSync(home,{recursive:true,force:true,maxRetries:3}); }
+    }
+  }
+}
+
+export async function androidCommand(args) {
+  const [name,file,apk,hold,...extra] = args;
+  assert.ok((Object.hasOwn(apps,name) || name === "--certificate") && file && !extra.length &&
+    (name === "--certificate" ? args.length === 2 : apk && (args.length === 3 || hold === "--hold" && process.stdin.isTTY)),
+    "Usage: node qa/android.mjs --certificate SESSION | alpha|grace SESSION DEBUG.apk [--hold]");
+  const session = deviceSession(file);
+  if (name === "--certificate") return session.cert.raw.toString("base64");
+  const sdk = process.env.ANDROID_HOME;
+  assert.ok(sdk && isAbsolute(sdk),"Set ANDROID_HOME to the Android SDK");
+  const run = "testing-" + name + "-" + randomUUID();
+  const sites = await checkServer(session,run);
+  readApk(sdk,resolve(apk),apps[name],session);
+  return JSON.stringify(await device(sdk,resolve(apk),name,session,run,sites,hold));
+}
+
+if (import.meta.main) process.stdout.write(await androidCommand(process.argv.slice(2)) + "\n");
