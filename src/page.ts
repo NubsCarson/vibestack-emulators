@@ -46,7 +46,7 @@ export function directory(run: string, origin: string, available: Site[], curren
     .map(([href,label,name]) => `<a href="${href}">${icon(name)}${label}</a>`).join("")
   const sources = ([["/api/tasks?run=" + run,"Agent tasks","target"],["/api/catalog?run=" + run,"JSON catalog","braces"],
     ["/api/upstream","Source index JSON","list"],["/marks/index.json","Public sources and asset hashes","image"]] as const)
-    .map(([href,label,name]) => `<a href="${href}">${icon(name)}${label}</a>`).join("")
+    .map(([href,label,name]) => `<a href="${href}" aria-label="${esc(label)}">${icon(name)}${label}</a>`).join("")
   const cards = available.map(site => {
     const task = taskFor(site,run,current(site.id).state)
     const url = origin + task.startPath

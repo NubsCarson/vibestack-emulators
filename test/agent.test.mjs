@@ -154,6 +154,18 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       const tasks = [...catalog.data.tasks, ...catalog.data.readOnly];
       expect(tasks).toHaveLength(17);
       expect(await page.$eval(".directory-filter [role=status]",e => e.textContent)).toBe("17 websites");
+      const menu = ".directory-tools details";
+      await page.click(menu + " summary");
+      for (const [name,path] of [
+        ["Agent tasks","/api/tasks?run=training"],["JSON catalog","/api/catalog?run=training"],
+        ["Source index JSON","/api/upstream"],["Public sources and asset hashes","/marks/index.json"]
+      ]) {
+        const link = await page.$(menu + ' ::-p-aria([role="link"][name="' + name + '"])');
+        const href = await link.evaluate(el => el.href);
+        expect(href).toBe(server.origin + path);
+        expect((await fetch(href)).status).toBe(200);
+      }
+      await page.click(menu + " summary");
       const cards = await page.$$eval(".service-card",nodes => nodes.map(node => ({
         prompt:node.querySelector("textarea").value, url:node.querySelector("a.tile").href,
         state:node.querySelector(".brief-tools a:last-child").href,
