@@ -289,13 +289,15 @@ try {
   const version = await browser.version()
   const images = records.flatMap(record=>record.frames)
   assert.equal(records.filter(row => ["directory","signin","verify","home","detail"].includes(row.stage)).flatMap(row=>row.frames).length,74)
-  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","docs","product","jobs","job"].map(stage =>
+  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","docs","product","about","jobs","job"].map(stage =>
     [stage,records.filter(row => row.stage === stage).length]))
-  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:5,confirmation:5,inbox:11,thread:11,compose:11,embed:1,docs:1,product:1,jobs:1,job:1})
+  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:5,confirmation:5,inbox:11,thread:11,compose:11,embed:1,docs:1,product:2,about:1,jobs:1,job:1})
   assert.deepEqual(records.filter(row => row.stage.startsWith("city-") || row.stage.startsWith("post-")).map(row => row.stage),
     ["post-sfbay","city-seattle","post-seattle","city-portland","post-portland","city-austin","post-austin"])
   assert.deepEqual(records.filter(row => row.stage === "main-page").map(row => row.id),["wikipedia"])
-  assert.equal(images.length,240)
+  assert.deepEqual(records.filter(row => row.stage === "product").map(row => row.id),["gmail","gcal"])
+  assert.deepEqual(records.filter(row => row.stage === "about").map(row => row.id),["cloudflare"])
+  assert.equal(images.length,244)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
   const pointer = images.reduce((sum,frame) => sum + frame.checks.reach.pointer,0)
   const keyboard = images.reduce((sum,frame) => sum + frame.checks.reach.keyboard,0)
