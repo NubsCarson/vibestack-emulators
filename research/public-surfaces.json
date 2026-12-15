@@ -62,7 +62,8 @@
       "id": "facebook",
       "url": "https://www.facebook.com",
       "httpStatus": 200,
-      "scope": "Public landing and profile visits only exposed account entry UI. No feed or profile action verified.",
+      "publicPage": "https://www.facebook.com/NASA/",
+      "scope": "The anonymous landing page showed account entry. The public NASA page exposed profile navigation, posts and controls. No live account actions were taken.",
       "observed": [
         "div[role=banner]",
         "div[role=main]",

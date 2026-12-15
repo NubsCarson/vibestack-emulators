@@ -9,7 +9,7 @@ import type { Workspace } from "./workspace.ts"
 
 type Surface = { id: string, url: string, publicPage?: string, scope: string }
 type PublicControl = { slot: string, stage:string, source?:string, capture?:string, node?:number, selector: string, adapter?: { selector: string, reason: string } }
-type Observation = { id: string, at: string, httpStatus?: number, elements: number, controls: number, field?: unknown }
+type Observation = { id: string, url: string, at: string, httpStatus?: number, elements: number, controls: number, field?: unknown }
 
 function evidence<T>(name: string): T {
   return JSON.parse(readFileSync(new URL("../research/" + name + ".json",import.meta.url),"utf8"))
@@ -70,11 +70,14 @@ function chain(nodes: ControlPath[], index: number) {
 }
 
 const figure = (name: IconName, label: string, value: string | number) => `<span class="figure">${glyph(name,label)}${esc(String(value))}</span>`
-function visited(url: string, scope: string, visit: Observation) {
+function visited({publicPage,scope}: Surface, visit: Observation) {
+  const example = publicPage && publicPage !== visit.url
+    ? `<p class="meta">Public example <code>${esc(publicPage)}</code></p>`
+    : ""
   const status = visit.httpStatus ?? 0
-  return `<p class="meta"><code title="${esc(scope)}">${esc(url)}</code>${figure("clock","Visited",visit.at.slice(0,10))}
+  return `<p class="meta">Anonymous visit <code>${esc(visit.url)}</code>${figure("clock","Visited",visit.at.slice(0,10))}
     <b class="http ${status >= 200 && status < 300 ? "ok" : "warn"}" title="HTTP status">${status || "—"}</b>
-    ${figure("code","Elements",visit.elements ?? 0)}${figure("target","Visible controls",visit.controls ?? 0)}</p>`
+    ${figure("code","Elements",visit.elements ?? 0)}${figure("target","Visible controls",visit.controls ?? 0)}</p>${example}<p class="meta">${esc(scope)}</p>`
 }
 const adapted = (control: PublicControl) => control.adapter
   ? `<p class="meta adapted">${glyph("alert",control.adapter.reason)}<code>${esc(control.adapter.selector)}</code></p>` : ""
@@ -132,7 +135,7 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
     const groups = stages.map((stage,index) => (stages.length > 1 ? heading(stageIcons[stage] ?? "list",stage[0].toUpperCase() + stage.slice(1),[],3) : "") +
       (index ? "" : field) + controls.filter(control => control.stage === stage).map(control => showControl(control,captures)).join(""))
     return `<section id="${id}" class="panel"><div class="section-head"><h2>${directoryMark(id)}${esc(page.title)}</h2>${notes}${productLink(page.title,page.overviewPath,run)}${iconLink(page.localPath + "?run=" + run,"Open simulation","external")}</div>
-      ${visited(page.publicPage.publicPage ?? page.publicPage.url,page.publicPage.scope,visit)}
+      ${visited(page.publicPage,visit)}
       ${page.touch.map(phoneSamples).join("")}${groups.join("") || field}</section>`
   }).join("")
   const tools: Tool[] = [["/api/references" + filterParam,"Reference data as JSON","braces"],["/guide?run=" + run + "#qa","Verification guide","check"]]
@@ -170,7 +173,7 @@ function reference(id: string, run: string) {
   const rows = controls.map(c => `<tr><th scope="row">${esc(c.slot)}</th><td><code>${esc(c.selector)}</code>${adapted(c)}</td></tr>`)
   if (field) rows.unshift(`<tr><th scope="row">Search field</th><td>${glyph("check","Tag, recorded attributes and measured dimensions")}</td></tr>`)
   return `${heading("globe","Public reference",[["/references?run=" + run + "&site=" + id,"Inspect public controls","code"]],3)}
-    ${visited(ref.publicPage ?? ref.url,ref.scope,page)}
+    ${visited(ref,page)}
     ${rows.length ? `<table class="checks"><tbody>${rows.join("")}</tbody></table>` : ""}`
 }
 
