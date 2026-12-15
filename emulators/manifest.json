@@ -184,6 +184,19 @@
         "emulators/market/grocery-1.png",
         "emulators/market/index.json",
         "emulators/market/instacart-0.svg",
+        "emulators/market/product-1.jpg",
+        "emulators/market/product-10.jpg",
+        "emulators/market/product-11.jpg",
+        "emulators/market/product-12.jpg",
+        "emulators/market/product-13.jpg",
+        "emulators/market/product-2.jpg",
+        "emulators/market/product-3.jpg",
+        "emulators/market/product-4.jpg",
+        "emulators/market/product-5.jpg",
+        "emulators/market/product-6.jpg",
+        "emulators/market/product-7.jpg",
+        "emulators/market/product-8.jpg",
+        "emulators/market/product-9.jpg",
         "emulators/market/ride-navigation.css",
         "emulators/market/ride-planner.css",
         "emulators/market/store-12.png",
@@ -236,7 +249,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "b8867442c1ff3b14d3b65634697cf2a4e8d5e67df3840e9cf9f02210a621d980"
+      "contractHash": "5feb9a7a39e76b3bd52ad2820f967025f49a6fa6b0d609b2baf9bf169eec62bd"
     },
     {
       "service": "google",

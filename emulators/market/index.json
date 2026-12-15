@@ -318,5 +318,148 @@
     "url": "https://images.ctfassets.net/vwt5n1ljn95x/7KPnZ2S2uRjZlNplopaKJP/e317265a0877d21660d36cc222e13af9/Furniture_Removal__1_.jpg?w=384&q=75&fm=jpg",
     "selector": "Popular Projects card 8",
     "sha256": "4f329257bc859c8737a4e5702c31849503117d17d6ff718ca4beca0f163f6398"
+  },
+  {
+    "file": "product-1.jpg",
+    "product": "apples",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/products/48565250-honeycrisp-apple-1-lb",
+    "url": "https://www.instacart.com/image-server/600x/www.instacart.com/assets/domains/product-image/file/large_4d4ad04f-2248-44de-80be-ca6790b26cfc.jpg",
+    "selector": "img[alt]",
+    "publicLabel": "Honeycrisp Apple",
+    "size": 600,
+    "sha256": "ae3082fe73c92c58927bdc52ee615185e175bf9be3e6a700aa846f97d49931a5"
+  },
+  {
+    "file": "product-2.jpg",
+    "product": "milk",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=unsweetened+oat+milk",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_602af8fa-d722-4cc7-a51e-00ffb13699bd.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Planet Oat Unsweetened Original Oatmilk",
+    "size": 197,
+    "sha256": "0548a8e532e9ca14d7de2e7c7b73f6353f0a86c888139111be2767fe6681ae76"
+  },
+  {
+    "file": "product-3.jpg",
+    "product": "bread",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=sourdough+bread",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_d3fbe8b1-4414-49c3-ad62-5d71c498edf5.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "The Rustik Oven Classic Sourdough Artisan Bread",
+    "size": 197,
+    "sha256": "1e94ba34f031ba692633880682484a11746f5b8f557283052f678cf6d59a21d1"
+  },
+  {
+    "file": "product-4.jpg",
+    "product": "bananas",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/products/48565250-honeycrisp-apple-1-lb",
+    "url": "https://www.instacart.com/image-server/257x257/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_7ed823d4-ca1a-4060-87f2-5ef85251591c.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Organic Bananas, Bunch",
+    "size": 257,
+    "sha256": "a4a6a8224ffe9973732b78a7008b9a15a7169783bf9f24aaf62d58ce86111532"
+  },
+  {
+    "file": "product-5.jpg",
+    "product": "eggs",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/products/48565250-honeycrisp-apple-1-lb",
+    "url": "https://www.instacart.com/image-server/257x257/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_3d658521-2922-43c8-a4fa-0b941e67f10b.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Organic Large Brown Eggs, 12 Count, Cage Free",
+    "size": 257,
+    "sha256": "39497dcf87bdffdd53ac135b4bbf1c7accff27acba125394b98cf0d2b846a77a"
+  },
+  {
+    "file": "product-6.jpg",
+    "product": "coffee",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=medium+roast+whole+bean+coffee",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_29e306b1-b597-41d2-977d-0a282406550e.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Mayorga Organic Artesano Blend Coffee, Whole Bean, Medium Roast, 2 lbs",
+    "size": 197,
+    "sha256": "d66595b91aa859179fbce90e94050fbb0399e206c3880804d5d9405dd1f8a96a"
+  },
+  {
+    "file": "product-7.jpg",
+    "product": "charger",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=usb+c+wall+charger+20w",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_d265c117-3586-4654-8246-96d0938b92c9.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Apple White 20W USB-C Power Adapter",
+    "size": 197,
+    "sha256": "ba34e487e00a40d4ea8707554d164042647a93fa84faa58fd2a5e47f61d0514c"
+  },
+  {
+    "file": "product-8.jpg",
+    "product": "notebook",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=college+ruled+spiral+notebook",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_ed1fd647-16d3-4a5e-9c3b-ae649d2ad9f7.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "TRU RED 8.5\" x 11\" Blue 100-Sheets College Ruled Premium 1-Subject Notebook",
+    "size": 197,
+    "sha256": "d00f5596a6b1abaf767e2dfd4f83dd26392dd03b0113331970e31207db3403b1"
+  },
+  {
+    "file": "product-9.jpg",
+    "product": "dogtoy",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=tennis+ball+dog+toy",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_04b715f8-b161-4010-8052-8fe0fdd2292a.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Heart & Herd Squeaky Tennis Balls 3 Pack Rubber Chew Dog Toy",
+    "size": 197,
+    "sha256": "6e42c31fe5585b039b20ab4742886bacba56185a7c9d742b4020e8fbd3463245"
+  },
+  {
+    "file": "product-10.jpg",
+    "product": "paint",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=acrylic+paint+set",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_ae404b13-85da-41db-84cf-16e6e91007d5.Jpg",
+    "selector": "item-card-image",
+    "publicLabel": "FolkArt 7508E Multi-Surface Satin Finish Acrylic Craft Paint Set of 10",
+    "size": 197,
+    "sha256": "05ede1aecb8c93e406191da156324272b7bf17e80e00595650afb8e96bb04e7d"
+  },
+  {
+    "file": "product-11.jpg",
+    "product": "serum",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=hydrating+face+serum+fragrance+free",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_21cde898-bca3-4875-a5bc-eb0b7321c18c.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Neutrogena Hydro Boost Fragrance Free Hyaluronic Acid Serum",
+    "size": 197,
+    "sha256": "ac21eb3af26c89e91f46d2d7ebf726b0545d98a0a823962f0303a3127884248f"
+  },
+  {
+    "file": "product-12.jpg",
+    "product": "planter",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=terracotta+planter+6+inch",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_204f512e-7526-433f-8b89-2333eccb7cbd.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Vigoro Small Terracotta Planter With Drainage Hole (6 In. L X 6 In. W X 5 In. H)",
+    "size": 197,
+    "sha256": "6f347b48996b883956ede29ef02b19e949c83d2e2c9ad42f06d135f5aba42158"
+  },
+  {
+    "file": "product-13.jpg",
+    "product": "headphones",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=wireless+over+ear+headphones+blue",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_f3ebfd7c-4649-4873-a53a-942c4b05b560.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Beats Studio Pro - Wireless Bluetooth Noise Cancelling Headphones, Navy",
+    "size": 197,
+    "sha256": "8528daeb5e109bd69479c4eaccec38d6246f629eede4595ca1048e9779b26c4e"
   }
 ]

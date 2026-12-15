@@ -5,6 +5,7 @@
 // spec/index.md, "Story: Review and confirm"
 import { afterAll, beforeAll, expect, test } from "vitest"
 import { request } from "node:http"
+import { createHash } from "node:crypto"
 import { startTwins } from "../src/server.ts"
 
 let server: Awaited<ReturnType<typeof startTwins>>
@@ -17,7 +18,7 @@ const post = (site:string, run:string, data:unknown, operation="actions", origin
   })
 async function read(site:string, run:string) {
   return (await fetch(server.origin + "/api/" + site + "/state?run=" + run)).json() as Promise<{
-    phase:string, version:string, history:unknown[], query:string, receipts:unknown[], view:string, pending:string
+    phase:string, version:string, history:unknown[], query:string, receipts:unknown[], view:string, pending:string, results:{id:string}[]
   }>
 }
 async function login(id:string, run:string) {
@@ -543,6 +544,23 @@ test("provider requests and browser forms operate on the same scoped data",async
 },60000)
 
 test("all local previews support byte ranges and refuse writes",async () => {
+  const index = await (await fetch(server.origin + "/art/index.json")).json() as {product?:string,file:string,sha256:string,url:string}[]
+  const catalog = index.filter(item => item.product)
+  const run = "public-products"
+  await login("instacart",run)
+  const {results} = await read("instacart",run)
+  expect(catalog.map(item=>item.product).sort()).toEqual(results.map(row=>row.id).sort())
+  for (const {product,file,sha256,url} of catalog) {
+    expect(new URL(url).origin).toBe("https://www.instacart.com")
+    const res = await fetch(server.origin + "/art/" + file)
+    expect(res.headers.get("Content-Type")).toBe("image/jpeg")
+    expect(createHash("sha256").update(new Uint8Array(await res.arrayBuffer())).digest("hex")).toBe(sha256)
+    expect((await post("instacart",run,{action:"selectItem",item:product})).status).toBe(200)
+    const html = await (await fetch(server.origin + "/sites/instacart/?run=" + run)).text()
+    expect(html).toContain('src="/art/' + file + '"')
+    expect(html).not.toContain(url)
+  }
+  expect((await fetch(server.origin + "/art/product-0.jpg")).status).toBe(404)
   for (const file of ["moon.ogg","summer.ogg","blue.ogg","solar.webm","sky.webm","eclipse.webm","aurora.webm","lunar.webm","meteor.webm"]) {
     const url = server.origin + "/media/" + file
     const head = await fetch(url,{method:"HEAD"})

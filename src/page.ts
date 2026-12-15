@@ -5,7 +5,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"
-import { taskMarket, rides, groceries, groceryDirectory } from "./market.ts"
+import { taskMarket, rides, groceries, groceryDirectory, groceryImage } from "./market.ts"
 import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
 import { article, dnsDocs, wikiMain, wikiResults } from "./reference.ts"
@@ -265,6 +265,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   }
   const empty = nothing()
   function thumbnail(row: Item) {
+    if (site.id === "instacart" && !landing) return groceryImage(row,s.view === "item")
     const src = illustration(site,row)
     return src ? `<img class="art" src="${src}" width="480" height="300" alt="${esc(row.title)} preview">` : ""
   }
