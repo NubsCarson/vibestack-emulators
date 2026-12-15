@@ -31,6 +31,18 @@ function choices(title: string, key: string, entries: string[][], checked: strin
 }
 
 const appearance = `<div class="vector-column-end no-font-mode-scale"><div class="vector-sticky-pinned-container">
+  <nav class="vector-page-tools-landmark" aria-label="Page tools">
+    <div class="vector-pinned-container" id="vector-page-tools-pinned-container">
+      <details class="vector-menu"><summary>Tools</summary>
+        <ul class="vector-menu-content-list">
+          <li><a href="#source">Page source</a></li>
+          <li><a href="#history">Revision history</a></li>
+          <li><a href="#cite-page">Cite this page</a></li>
+          <li><a href="/portal/NOTICE">Image information</a></li>
+        </ul>
+      </details>
+    </div>
+  </nav>
   <nav class="vector-appearance-landmark" aria-label="Appearance">
   <div class="vector-pinned-container" id="vector-appearance-pinned-container">
   <div class="vector-appearance vector-pinnable-element" id="vector-appearance">
@@ -45,7 +57,7 @@ const appearance = `<div class="vector-column-end no-font-mode-scale"><div class
   </div></div></nav>
 </div></div>`
 
-function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "session">, links: string) {
+function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "session">, links: string, pinnable = false) {
   return `<div id="mw-aria-live-region" class="mw-aria-live-region" aria-live="polite"></div>
   <a href="#content" class="mw-jump-link">Jump to content</a>
   <div class="vector-header-container">
@@ -55,7 +67,10 @@ function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "se
           <div class="vector-dropdown vector-main-menu-dropdown" id="vector-main-menu-dropdown" title="Main menu">
             <input class="vector-dropdown-checkbox" type="checkbox" aria-label="Main menu" id="vector-main-menu-dropdown-checkbox">
             <label class="vector-dropdown-label cdx-button" for="vector-main-menu-dropdown-checkbox" aria-hidden="true">☰</label>
-            <div class="vector-dropdown-content"><ul>${links}</ul></div>
+            <div class="vector-dropdown-content"><div id="vector-main-menu" class="vector-pinnable-element">
+              ${pinnable ? '<button type="button" class="vector-pinnable-header-toggle-button" aria-controls="vector-main-menu-pinned-container" data-menu-pin>Move to sidebar</button>' : ""}
+              <ul>${links}</ul>
+            </div></div>
           </div></nav>
         <a class="mw-logo" href="#content">
           <img class="mw-logo-icon" src="/portal/enwiki-25.svg" width="50" height="50" alt="" hidden>
@@ -67,6 +82,8 @@ function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "se
       </div>
       <div class="vector-header-end">
         <div class="vector-search-box-vue vector-search-box-collapses vector-search-box-show-thumbnail vector-search-box-auto-expand-width" id="p-search" role="search">
+          <a class="cdx-button cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--weight-quiet cdx-button--icon-only search-toggle" href="#searchInput" title="Search Wikipedia [ctrl-option-f]" accesskey="f">
+            <span class="vector-icon mw-ui-icon-search mw-ui-icon-wikimedia-search cdx-button__icon">${icon("search")}</span><span class="sr-only">Jump to search</span></a>
           <div class="vector-typeahead-search-container"><div class="cdx-typeahead-search cdx-typeahead-search--show-thumbnail cdx-typeahead-search--auto-expand-width">${search}</div></div>
         </div>
         <nav class="vector-user-links vector-user-links-wide" aria-label="Personal tools">${iconize(home,"Home","home")}${session}</nav>
@@ -131,9 +148,22 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
     <tr><th scope="row">Topic</th><td>${esc(row.author)}</td></tr>
     <tr><th scope="row">Revisions</th><td><a href="#history">${revisions.length}</a></td></tr>
   </tbody></table>`
-  return `${vectorHeader({search,home,session},links)}
+  const compact = `<nav class="vector-toc-landmark" aria-label="On this page">
+    <div id="vector-page-titlebar-toc" class="vector-dropdown vector-page-titlebar-toc vector-button-flush-left" title="Table of Contents">
+      <input class="vector-dropdown-checkbox" type="checkbox" role="button" aria-label="Table of Contents" aria-expanded="false" id="vector-page-titlebar-toc-checkbox">
+      <label class="vector-dropdown-label cdx-button cdx-button--fake-button cdx-button--icon-only" for="vector-page-titlebar-toc-checkbox" aria-hidden="true">${icon("list")}</label>
+      <div class="vector-dropdown-content"><div class="vector-unpinned-container" id="vector-page-titlebar-toc-unpinned-container"><ul>${links}</ul></div></div>
+    </div></nav>`
+  const reference = `<div class="shortdescription nomobile noexcerpt noprint searchaux" id="mwAg" hidden>Planetary system of the Sun</div>
+    <span class="mw-empty-elt" id="article-start"></span><span class="mw-empty-elt" id="mwAw"></span>`
+  return `${vectorHeader({search,home,session},links,true)}
   <div class="mw-page-container"><div class="mw-page-container-inner">
-    <div class="vector-column-start"><div class="vector-sticky-pinned-container">
+    <div class="vector-sitenotice-container"><div id="siteNotice" class="notheme">${flash}</div></div>
+    <div class="vector-column-start">
+      <div class="vector-main-menu-container"><div id="mw-navigation"><nav id="mw-panel" class="vector-main-menu-landmark" aria-label="Main menu">
+        <div class="vector-pinned-container" id="vector-main-menu-pinned-container"></div>
+      </nav></div></div>
+      <div class="vector-sticky-pinned-container">
       <nav class="mw-table-of-contents-container vector-toc-landmark" id="mw-panel-toc" aria-label="Contents">
         <div id="vector-toc-pinned-container" class="vector-pinned-container">
           <div id="vector-toc" class="vector-toc vector-pinnable-element">
@@ -143,8 +173,9 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
       </nav>
     </div></div>
     <div class="mw-content-container">
-      <main class="mw-body" id="content">${flash}
+      <main class="mw-body" id="content" tabindex="-1">
         <header class="mw-body-header vector-page-titlebar no-font-mode-scale">
+          ${compact}
           <h1 class="firstHeading mw-first-heading" id="firstHeading"><span class="mw-page-title-main">${title}</span></h1>${solar ? languages : ""}
         </header>
         <div class="vector-page-toolbar"><div class="vector-page-toolbar-container">
@@ -153,11 +184,14 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
         </div></div>
         ${appearance}
         <div class="vector-body ve-init-mw-desktopArticleTarget-targetContainer" id="bodyContent">
-          <div class="vector-body-before-content"><div class="noprint" id="siteSub">From Wikipedia, the free encyclopedia</div></div>
+          <div class="vector-body-before-content"><div class="mw-indicators"><span class="sr-only">${revisions.length} local revision${revisions.length === 1 ? "" : "s"}</span></div>
+            <div class="noprint" id="siteSub">From Wikipedia, the free encyclopedia</div></div>
           <div class="mw-body-content" id="mw-content-text">
             <div class="mw-content-ltr mw-parser-output">
-              <section id="overview">
+              <section id="overview"${solar ? ' aria-describedby="mwAg"' : ""}>
+                ${solar ? reference : ""}
                 <div${solar ? ' id="mwBA"' : ""} class="hatnote navigation-not-searchable" role="note">For related articles, visit <a href="#${solar ? "See_also" : "see-also"}">See also</a>.</div>
+                ${solar && revisions.length === 1 ? '<p class="mw-empty-elt" id="mwBQ" hidden></p><span class="mw-empty-elt" id="mwEA"></span>' : ""}
                 ${table}<p lang="en">${opening}</p>
                 ${solar ? summaries + lead + viewer : `<h2 id="see-also">See also</h2>${related}`}
               </section>
@@ -170,6 +204,11 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
         </div>
       </main>
     </div>
+    <div class="mw-footer-container"><footer class="mw-footer" id="footer">
+      <section id="cite-page" tabindex="-1"><h2>Cite this page</h2>
+        <p>“${title}”. Local simulation, revision ${revisions.length}. Sample text for browser testing.</p>
+        <a href="/portal/NOTICE">Sources and image credits</a> · <a href="#content">Back to the top</a></section>
+    </footer></div>
   </div></div>`
 }
 

@@ -62,6 +62,9 @@
         "emulators/wikipedia/assets/enwiki-25.svg",
         "emulators/wikipedia/assets/Solar_System_True_Color_EN.png",
         "emulators/wikipedia/assets/Solar_System_True_Color_EN-960.png",
+        "emulators/wikipedia/assets/Plane_of_Ecliptic.jpg",
+        "emulators/wikipedia/assets/Inner_solar_system_objects_top_view_for_wiki.png",
+        "emulators/wikipedia/assets/Interstellar_medium_annotated.jpg",
         "src/music.ts",
         "src/music.css",
         "src/music.js",
@@ -225,7 +228,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "6216740d68b2b975b74860f3692b00a7791eaaf61c343d2a6b91848dda965e6c"
+      "contractHash": "da2af2818d74b38fbef94ae21508eb155d26f4c6f9c6caec67d810a34cef535c"
     },
     {
       "service": "google",

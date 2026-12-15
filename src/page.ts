@@ -118,7 +118,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const owner = `<form id="${searchOwner}" method="post" action="${url}" hidden>${state}</form>`
       return `<div ${region} role="search">${content.replace("<button ",`<button id="${searchOwner}-submit" form="${searchOwner}" `)}${owner}</div>`
     }
-    const searchFirst = style === "search" && site.id === "x" && s.view === "profile"
+    const searchFirst = style === "search" && (site.id === "wikipedia" || site.id === "x" && s.view === "profile")
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
       ${searchFirst ? content + state : state + content}</form>`
   }
@@ -525,7 +525,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const revisions = [initial,...s.history.filter(e => e.target === selected.id && e.kind === "editArticle").map(e => e.text)]
       const body = article({...shared,row:selected,tools:socialTools(selected),topics:all,revisions,
         discussion:supports("comment"),editable:supports("editArticle")})
-      return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide" + (selected.id === "solar" ? " page-Solar_System rootpage-Solar_System" : ""),task)
+      return documentPage(site.title,run,siteFirst(body),"wikipedia mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide" + (selected.id === "solar" ? " page-Solar_System rootpage-Solar_System" : ""),task)
     }
     const body = dnsDocs({...shared,run,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
     return documentPage(site.title,run,body + controls,site.id,task)
@@ -534,7 +534,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   if (site.id === "wikipedia" && !portal) {
     const session = iconize(form("signOut","Sign out"),"Sign out","signOut") + reset
     const html = wikiResults({search,home,session,flash,esc,button},query,matches,saved,empty)
-    return documentPage(site.title,run,controls + html,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns--1 page-Special_Search skin--responsive skin-vector",task)
+    return documentPage(site.title,run,siteFirst(html),"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns--1 page-Special_Search skin--responsive skin-vector",task)
   }
   const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}

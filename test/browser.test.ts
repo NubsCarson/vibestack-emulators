@@ -245,6 +245,13 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     expect(active.phase).toBe("active")
     if (id === "wikipedia") {
       expect(await page.$('form#search-form[role="search"] input#searchInput[name="search"]')).toBeTruthy()
+      const desktop = page.viewport()
+      try {
+        await page.setViewport({width:320,height:760})
+        await page.focus("#searchLanguage")
+        await page.click("#searchInput")
+        expect(await page.evaluate(() => document.activeElement?.id)).toBe("searchInput")
+      } finally { await page.setViewport(desktop) }
       const width = await page.$eval('img[src*="Wikipedia-logo"]',img => (img as HTMLImageElement).naturalWidth)
       expect(width).toBeGreaterThan(0)
     }
@@ -2332,6 +2339,39 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Escape")
       await page.waitForSelector("#mw-image-viewer[open]",{hidden:true})
       const wikiPage = "body.page-Solar_System > .mw-page-container > .mw-page-container-inner"
+      expect(await page.$$eval(".mw-parser-output > section#overview > *",nodes=>nodes.slice(0,7).map(n=>n.localName)))
+        .toEqual(["div","span","span","div","p","span","table"])
+      const beforeMenu = await state()
+      await page.focus("#vector-main-menu-dropdown-checkbox")
+      await page.keyboard.press("Enter")
+      const dock = "#vector-main-menu-pinned-container"
+      await page.locator('::-p-aria([role="button"][name="Move to sidebar"])').click()
+      expect(await page.$(dock+" > #vector-main-menu > [data-menu-pin]:focus")).toBeTruthy()
+      await page.keyboard.press("Enter")
+      expect(await page.$("#vector-main-menu-dropdown #vector-main-menu [data-menu-pin]:focus")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$("#vector-main-menu-dropdown-checkbox:focus[aria-expanded=false]")).toBeTruthy()
+      for (const [picture,credit,width,height] of [
+        ["#mwAcA","Clementine",250,175],["#mwBNk","Budassi",250,250],["#mwCNw","Carter",960,408]
+      ] as const) {
+        await page.focus(picture)
+        await page.keyboard.press("Enter")
+        await page.waitForSelector("#mw-image-viewer[open]",{visible:true})
+        expect(await page.$eval("#mw-image-viewer footer",el=>el.textContent)).toContain(credit)
+        expect(await page.$eval("#mw-image-viewer img",async node=>{
+          const img = node as HTMLImageElement
+          await img.decode()
+          return [img.naturalWidth,img.naturalHeight]
+        })).toEqual([width,height])
+        await page.keyboard.press("Escape")
+        await page.waitForSelector("#mw-image-viewer[open]",{hidden:true})
+        expect(await page.$eval(picture,link => link === document.activeElement)).toBe(true)
+      }
+      await page.click(".vector-page-tools-landmark summary")
+      await page.click('.vector-page-tools-landmark a[href="#cite-page"]')
+      expect(await page.$("#cite-page:target")).toBeTruthy()
+      expect(await state()).toEqual(beforeMenu)
+      await page.click(".vector-page-tools-landmark summary")
       expect(await page.$(wikiPage + " > .vector-column-start > .vector-sticky-pinned-container > #mw-panel-toc")).toBeTruthy()
       const appearance = wikiPage + " > .mw-content-container > main#content > .vector-column-end > .vector-sticky-pinned-container > nav > #vector-appearance-pinned-container > #vector-appearance"
       await page.locator('::-p-aria([name="Hide Appearance"])').click()

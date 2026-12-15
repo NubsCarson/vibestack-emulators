@@ -10,5 +10,9 @@
 :scope h1 { letter-spacing:normal; }
 :scope button:hover { filter:none; }
 :scope .styled-select select { border:0; border-radius:0; }
+@media (max-width:380px) {
+  :scope .styled-select.no-js { --ss-width:4.75rem; --ss-select-width:4.75rem; }
+  :scope .styled-select.no-js select { padding-inline:.25rem 1.125rem; font-size:.8125rem; }
+}
 :scope .portal-credit { text-align:center; font-size:.75rem; margin:.75rem auto; }
 }

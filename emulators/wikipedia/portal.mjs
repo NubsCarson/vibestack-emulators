@@ -12,6 +12,9 @@ const assets = new Map([
   ["/portal/enwiki-25.svg", { body: read("assets/enwiki-25.svg"), type: "image/svg+xml" }],
   ["/portal/Solar_System_True_Color_EN.png", { body: read("assets/Solar_System_True_Color_EN.png"), type: "image/png" }],
   ["/portal/Solar_System_True_Color_EN-960.png", { body: read("assets/Solar_System_True_Color_EN-960.png"), type: "image/png" }],
+  ["/portal/Plane_of_Ecliptic.jpg", { body: read("assets/Plane_of_Ecliptic.jpg"), type: "image/jpeg" }],
+  ["/portal/Inner_solar_system_objects_top_view_for_wiki.png", { body: read("assets/Inner_solar_system_objects_top_view_for_wiki.png"), type: "image/png" }],
+  ["/portal/Interstellar_medium_annotated.jpg", { body: read("assets/Interstellar_medium_annotated.jpg"), type: "image/jpeg" }],
   ["/portal/NOTICE", { body: read("NOTICE"), type: "text/plain" }],
   ["/portal/LICENSE", { body: read("LICENSE"), type: "text/plain" }]
 ])

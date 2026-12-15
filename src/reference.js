@@ -107,6 +107,46 @@ if (appearancePanel) {
   }
 }
 
+for (const input of document.querySelectorAll("#vector-main-menu-dropdown-checkbox,#vector-page-titlebar-toc-checkbox")) {
+  const dropdown = input.closest(".vector-dropdown")
+  const container = dropdown.querySelector(".vector-dropdown-content")
+  const menu = container.querySelector("#vector-main-menu")
+  const pin = menu?.querySelector("[data-menu-pin]")
+  const dock = document.getElementById("vector-main-menu-pinned-container")
+  function moveMenu(pinned) {
+    const parent = pinned ? dock : container
+    parent.append(menu)
+    pin.textContent = pinned ? "Hide" : "Move to sidebar"
+    pin.setAttribute("aria-pressed",String(pinned))
+  }
+  function setMenu(open) {
+    if (open && pin && dock.contains(menu)) moveMenu(false)
+    input.checked = open
+    input.setAttribute("aria-expanded",String(open))
+  }
+  if (pin) pin.addEventListener("click",() => {
+    const pinned = !dock.contains(menu)
+    moveMenu(pinned)
+    setMenu(!pinned)
+    pin.focus()
+  })
+  setMenu(false)
+  input.addEventListener("change",() => setMenu(input.checked))
+  dropdown.addEventListener("keydown",event => {
+    if (event.key === "Enter" && event.target === input) {
+      event.preventDefault()
+      setMenu(!input.checked)
+    }
+    if (event.key === "Escape") {
+      setMenu(false)
+      input.focus()
+    }
+  })
+  document.addEventListener("click",event => {
+    if (!dropdown.contains(event.target) || event.target.closest("a")) setMenu(false)
+  })
+}
+
 const wikiList = document.getElementById("mw-panel-toc-list")
 if (wikiList) {
   const header = wikiList.previousElementSibling
@@ -142,12 +182,22 @@ if (wikiList) {
   }
   window.addEventListener("hashchange",currentSection)
   currentSection()
-  const image = document.querySelector("#mwEQ .mw-file-description")
   const viewer = document.querySelector("#mw-image-viewer")
-  image.addEventListener("click",event => {
-    event.preventDefault()
-    viewer.showModal()
-  })
+  const title = viewer.querySelector("#image-title")
+  const caption = viewer.querySelector("footer")
+  const full = viewer.querySelector("img")
+  const original = {title:title.textContent,credit:caption.firstChild.textContent}
+  for (const image of document.querySelectorAll(".mw-parser-output a.mw-file-description")) {
+    image.addEventListener("click",event => {
+      event.preventDefault()
+      const alt = image.querySelector("img").alt
+      full.src = image.href
+      full.alt = alt
+      title.textContent = image.dataset.imageCredit ? alt : original.title
+      caption.firstChild.textContent = image.dataset.imageCredit ? image.dataset.imageCredit + " · " : original.credit
+      viewer.showModal()
+    })
+  }
   const language = document.getElementById("p-lang-btn-checkbox")
   const selector = language.parentElement
   function showLanguages(open) {
