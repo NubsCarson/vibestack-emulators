@@ -251,7 +251,8 @@ for (const root of document.querySelectorAll(".viewing-profile, .x-profile")) at
 
 function attachXMenus(root) {
   const route = new URL(location.href)
-  if (/^\/sites\/x\/(?:search|[a-z0-9_-]+\/status\/[a-z0-9_-]+)\/?$/.test(route.pathname)) {
+  const path = route.pathname.replace(/^\/sites\/x(?:\/|$)/,"/")
+  if (path === "/" || /^\/(?:search|[a-z0-9_-]+\/status\/[a-z0-9_-]+)\/?$/.test(path)) {
     const run = route.searchParams.get("run") ?? "default"
     const canonical = new URL("/sites/x/",route.origin)
     canonical.searchParams.set("run",run)

@@ -326,6 +326,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await home()
       expect((await page.goto(resultsLink))?.status()).toBe(200)
       expect(await state()).toMatchObject({query:"strawberries",view:"home",history:active.history})
+      const alias = server.origin + "/sites/x?src=typed_query&run=" + run
+      expect((await page.goto(alias))?.status()).toBe(200)
+      expect(await page.$eval("form#x-home",el => (el as HTMLFormElement).action)).toBe(alias)
+      expect((await home()).query).toBe("")
       expect((await page.goto(server.origin + "/sites/x/sam_rivera/status/launch?run=" + run))?.status()).toBe(404)
       await page.goto(root)
       await home()
