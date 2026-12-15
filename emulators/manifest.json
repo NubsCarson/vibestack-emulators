@@ -107,6 +107,7 @@
         "research/profiles.json",
         "research/control-paths.json",
         "research/classified-directory.json",
+        "research/classified-mobile.json",
         "src/page.ts",
         "src/tasks.ts",
         "src/prompt.ts",
@@ -230,7 +231,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "3126b7c06cf91a5dc314d2241c9ac505861dbf0a6a8a55551008d8fceca5fc6a"
+      "contractHash": "0b05581b2725811694fd6c34155b56829e2d8ae50ca9d713aee2319ece0804dc"
     },
     {
       "service": "google",

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { esc, glyph, icon, tip } from "./ui.ts"
-import { citySwitcher, cityPath, cities, directory, type RegionGroup, type City, type Section } from "./classifieds.ts"
+import { citySwitcher, cityPath, cities, directory, phoneDirectory, type RegionGroup, type City, type Section } from "./classifieds.ts"
 
 type Graphic = { key: string, file: string, sha256: string }
 const base = new URL("../emulators/controls/",import.meta.url)
@@ -175,6 +175,28 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
     return `<div class="cl-link-table" data-section="${node}">${intro}<div class="link-container">${columns.join("")}</div></div>`
   }
   const index = directory.sections.map((sections,i) => `<div class="${["left","center","right"][i]}">${sections.map(group).join("")}</div>`).join("")
+  const sections = directory.sections.flat().map(({node,title,icon}) => ({node,title:title.trim().toLowerCase(),icon}))
+  const categories = phoneDirectory.sections.map(([title]) => title)
+  const tabs = categories.map((title,i) => {
+    const section = sections.find(item => item.title === title)
+    if (!section) return ""
+    const related = sections.filter(item => !categories.includes(item.title) && (item.title === "resumes" ? "jobs" : "community") === title)
+    const nodes = [section,...related].map(item => item.node).join(" ")
+    return `<button class="bd-tree-selector-item" type="button" role="tab" id="cl-tab-${i}" aria-controls="cl-category-links" data-sections="${nodes}" data-categories="${esc(JSON.stringify(phoneDirectory.sections[i][1]))}" aria-selected="${title === "jobs"}">
+      <span class="icon icom-" aria-hidden="true">${esc(section.icon)}</span><span class="label">${esc(title)}</span></button>`
+  }).join("")
+  const mark = '<span aria-hidden="true" class="icon icom-"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8"><circle cx="16" cy="16" r="14.5"/><path d="M16 1v30M5 26l11-11 11 11"/></svg></span>'
+  const mobile = `<template id="cl-mobile">
+    <header class="cl-header-ng"><div class="cl-left-group">
+      ${link("craigslist","","cl-app-anchor icon-only cl-goto-home",mark).replace("<a ",'<a aria-label="craigslist" ')}
+    </div></header>
+    <div class="bd-tree-selector cl-category-picker" tabindex="-1" data-story='spec/index.md, "Story: Find and select"'>
+      <div class="level-section" role="tablist" aria-label="Categories" aria-orientation="vertical">${tabs}</div>
+      <div class="level-category" id="cl-category-links" role="tabpanel"></div>
+    </div>
+    <div class="watermark" aria-hidden="true">craigslist</div>
+    <div class="footer" role="contentinfo"></div>
+  </template>`
   function region(name:string,subarea = true) {
     return control("search",name).replace('<button type="submit"',() => `<button tabindex="0" class="bd-button text-only${subarea ? " cl-subarea-button" : ""}" type="button" form="cl-browse" data-query="${esc(name)}" data-submit="cl-browse"`)
       .replace(">"+esc(name)+"</button>",() => `><span>${esc(name)}</span></button>`)
@@ -248,7 +270,7 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
     <div class="content">
       <div class="left">
         <div class="logo-post-group">
-          <div class="cl-goto-home" role="heading" aria-level="1"><span aria-hidden="true" class="icon icom-"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8"><circle cx="16" cy="16" r="14.5"/><path d="M16 1v30M5 26l11-11 11 11"/></svg></span>craigslist</div>
+          <div class="cl-goto-home" role="heading" aria-level="1">${mark}craigslist</div>
           ${post ? `<a tabindex="0" class="cl-app-anchor cl-goto-post" href="${posting}"><span class="icon icom-" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M11 4H2v14h14v-8M6 14l.5-3L16.7.9l2.4 2.4L9 13.5z"/></svg></span><span class="label">post an ad</span></a>` : glyph("eye","Read-only")}
         </div>${search.replace('<div class="bd-posit-box">','<div class="bd-posit-box"><div class="decoration cl-magnifier"><span class="icom-"></span></div>')}${calendar}
         ${help}${charity}<div class="filler"></div>
@@ -266,5 +288,5 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
       </div>
     </div><div class="spacer"></div><footer class="cl-footer"><div class="link-container">${footer.slice(0,4).join("")}
       <div class="link-container-nowrap">${footer.slice(4).join("")}</div></div>
-      <div class="copyright">© 2026 craigslist</div></footer>${holder}${[...dialogs.values()].join("")}</div>`
+      <div class="copyright">© 2026 craigslist</div></footer>${holder}${[...dialogs.values()].join("")}${mobile}</div>`
 }

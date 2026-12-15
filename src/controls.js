@@ -21,6 +21,138 @@ function activateControl(event) {
 document.addEventListener("click",activateControl)
 document.addEventListener("keydown",activateControl)
 
+const classifiedMobile = document.getElementById("cl-mobile")
+if (classifiedMobile) {
+  const home = classifiedMobile.parentElement
+  const compact = matchMedia("(max-width:580px)")
+  const parts = [...classifiedMobile.content.children]
+  const [header,picker,,footer] = parts
+  const directory = home.querySelector("#cl-directory")
+  const search = home.querySelector("form[role=search]")
+  const tabs = [...picker.querySelectorAll("[role=tab]")]
+  const panel = picker.querySelector(".level-category")
+  const labels = new Map()
+  const groups = tabs.map(tab => {
+    const [section,...related] = tab.dataset.sections.split(" ")
+    const entries = key => [...directory.querySelectorAll(`[data-section="${key}"] a`)]
+    const [title,...items] = entries(section)
+    const byName = new Map(items.map(link => [link.querySelector(".label").textContent,link]))
+    labels.set(title,"ALL " + tab.querySelector(".label").textContent.toUpperCase())
+    const links = JSON.parse(tab.dataset.categories).map(([desktop,mobile]) => {
+      const link = byName.get(desktop)
+      labels.set(link,mobile)
+      return link
+    })
+    const extra = related.flatMap(entries)
+    if (extra.length === 1) labels.set(extra[0],extra[0].querySelector(".label").textContent.toUpperCase())
+    return [title,...links,...extra]
+  })
+  const restore = []
+  function move(node,parent,classes = node.className,before = null) {
+    const {parentNode,nextSibling,className} = node
+    restore.push(() => {
+      parentNode.insertBefore(node,nextSibling)
+      node.className = className
+    })
+    node.className = classes
+    parent.insertBefore(node,before)
+  }
+  function scrollHint() {
+    picker.classList.toggle("content-scrolled-off-bottom",panel.scrollHeight - panel.scrollTop > panel.clientHeight + 1)
+  }
+  function selectCategory(index) {
+    tabs.forEach((tab,i) => {
+      tab.tabIndex = i === index ? 0 : -1
+      tab.setAttribute("aria-selected",String(i === index))
+      tab.classList.toggle("selected",i === index)
+      tab.classList.toggle("previous-to-selected",i === index-1)
+      tab.classList.toggle("subsequent-to-selected",i === index+1)
+      for (const link of groups[i]) link.classList.toggle("bd-hidden",i !== index)
+      groups[i][0].classList.toggle("first-visible",i === index)
+      groups[i].at(-1).classList.toggle("last-visible",i === index)
+    })
+    panel.setAttribute("aria-labelledby",tabs[index].id)
+    panel.scrollTop = 0
+    scrollHint()
+  }
+  tabs[0].classList.add("first-visible")
+  tabs.at(-1).classList.add("last-visible")
+  tabs.forEach((tab,i) => tab.addEventListener("click",() => selectCategory(i)))
+  panel.addEventListener("scroll",scrollHint)
+  picker.addEventListener("keydown",event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const index = tabs.indexOf(event.target)
+    if (index < 0) {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault()
+        picker.querySelector('[aria-selected="true"]').focus()
+      }
+      return
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault()
+      groups[index][0].focus()
+      return
+    }
+    const next = {Home:0,End:tabs.length-1,ArrowDown:index+1,ArrowUp:index-1}[event.key]
+    if (typeof next !== "number") return
+    event.preventDefault()
+    const target = (next + tabs.length) % tabs.length
+    selectCategory(target)
+    tabs[target].focus()
+  })
+  function layout() {
+    if (compact.matches === home.classList.contains("cl-mobile-homepage")) return
+    home.classList.toggle("cl-mobile-homepage",compact.matches)
+    if (!compact.matches) {
+      while (restore.length) restore.pop()()
+      picker.removeAttribute("id")
+      directory.id = "cl-directory"
+      classifiedMobile.content.append(...parts)
+      return
+    }
+    if (document.body.classList.replace("desktop","mobile")) restore.push(() => document.body.classList.replace("mobile","desktop"))
+    home.prepend(...parts)
+    directory.removeAttribute("id")
+    picker.id = "cl-directory"
+    const city = home.querySelector(".cl-goto-location-picker")
+    move(city,header.querySelector(".cl-left-group"),"bd-button two-line-dropdown-button location-button cl-goto-location-picker")
+    const label = document.createElement("span")
+    label.textContent = "location"
+    move(city.querySelector(".icon"),label,"icom-")
+    city.prepend(label)
+    restore.push(() => label.remove())
+    move(home.querySelector(".action-buttons"),header,"cl-header-main-menu")
+    move(search,home,search.className,picker)
+    const combo = search.querySelector(".cl-home-search-query-ng")
+    if (combo && !combo.classList.contains("with-magnifier")) {
+      combo.classList.add("with-magnifier")
+      restore.push(() => combo.classList.remove("with-magnifier"))
+    }
+    const field = search.querySelector("input[name=q]")
+    for (const [name,value] of [["placeholder","search craigslist"],["tabindex","0"],["enterkeyhint","search"]]) {
+      const previous = field.getAttribute(name)
+      if (previous === value) continue
+      field.setAttribute(name,value)
+      restore.push(() => previous === null ? field.removeAttribute(name) : field.setAttribute(name,previous))
+    }
+    move(home.querySelector(".cl-footer .copyright"),footer)
+    for (const link of [...home.querySelectorAll(".cl-footer a")].slice(0,5)) move(link,footer)
+    for (const link of groups.flat()) {
+      move(link,panel,"bd-anchor text-only")
+      const name = link.querySelector(".label")
+      const original = name.textContent
+      if (labels.has(link) && original !== labels.get(link)) {
+        name.textContent = labels.get(link)
+        restore.push(() => { name.textContent = original })
+      }
+    }
+    selectCategory(tabs.findIndex(tab => tab.getAttribute("aria-selected") === "true"))
+  }
+  layout()
+  compact.addEventListener("change",layout)
+}
+
 // spec/index.md, "Story: Find and select"
 const taskDirectory = document.getElementById("tr-services")
 if (taskDirectory) {

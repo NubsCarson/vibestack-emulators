@@ -368,6 +368,85 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
       expect(await page.$("dialog[open]")).toBeNull()
       expect(await state()).toEqual(snapshot)
+      const desktop = page.viewport()
+      await page.goto(root)
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      const picker = ".cl-mobile-homepage > .cl-category-picker"
+      await page.waitForSelector(picker)
+      const tab = (name:string) => picker + ` .level-section ::-p-aria([role="tab"][name="${name}"])`
+      const panel = picker + ' > .level-category[role=tabpanel]'
+      const selected = () => page.$eval(picker + ' [role=tab][aria-selected=true]',el =>
+        [el.querySelector(".label")?.textContent,el === document.activeElement])
+      expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
+      expect(await page.$$eval(".cl-mobile-homepage > :is(header.cl-header-ng,form[role=search],.cl-category-picker)",nodes =>
+        nodes.map(node => {
+          const {y,width,height} = node.getBoundingClientRect()
+          return [Math.round(y),Math.round(width),Math.round(height)]
+        }))).toEqual([[40,390,45],[90,382,33],[129,390,724]])
+      expect(await page.$$('form[role=search] input[name=q][aria-label="Search"]')).toHaveLength(1)
+      expect(await page.$('form[role=search] .with-magnifier .bd-posit-box > .cl-magnifier + input[placeholder="search craigslist"]')).toBeTruthy()
+      expect(await page.$eval(picker,el => el.getAttribute("data-story"))).toBe(bindings.get("search"))
+      expect(await page.$$(picker + ' .level-section > button[role=tab]')).toHaveLength(7)
+      expect(await page.$eval(tab("jobs"),el => {
+        const {y,width,height} = el.getBoundingClientRect()
+        return [el.getAttribute("aria-selected"),el.getAttribute("aria-controls"),Math.round(y),Math.round(width),Math.round(height)]
+      })).toEqual(["true",await page.$eval(panel,el => el.id),350,102,44])
+      expect(await page.$eval(panel,el => el.scrollHeight > el.clientHeight)).toBe(true)
+      expect(await page.$$eval("header.cl-header-ng button.cl-goto-location-picker > span",spans => spans.map(s=>s.textContent))).toEqual(["location","SF bay area"])
+      expect(await page.$$eval(picker+" .level-section > button .label",nodes => nodes.map(n=>n.textContent)))
+        .toEqual(["autos","community","for sale","gigs","housing","jobs","services"])
+      expect(await page.$$eval(panel+" > a.bd-anchor:not(.bd-hidden)",nodes => nodes.map(n=>n.querySelector(".label")?.textContent)))
+        .toEqual(["ALL JOBS","admin/office","business","customer service","education","engineering","etcetera","finance","food/bev/hosp","general labor","government","healthcare","human resource","legal","manufacturing","marketing","media","nonprofit","real estate","retail/wholesale","sales","salon/spa/fitness","science","security","skilled trades","software","systems/networking","tech support","transport","tv video radio","web design","writing","RESUMES"])
+      await page.click("header.cl-header-ng button.cl-goto-location-picker")
+      await page.waitForSelector("#cl-cities:popover-open")
+      await page.keyboard.press("Escape")
+      expect(await page.$("#cl-cities:popover-open")).toBeNull()
+      for (const [name,first,last] of [["autos","ALL AUTOS","trailers"],["community","ALL COMMUNITY","volunteers"],
+        ["for sale","ALL FOR SALE","wanted"],["gigs","ALL GIGS","writing gigs"],["housing","ALL HOUSING","wanted: sublet/temp"],
+        ["jobs","ALL JOBS","RESUMES"],["services","ALL SERVICES","write/edit/trans"]]) {
+        await page.tap(tab(name))
+        expect(await page.$$eval(panel+" > a.bd-anchor:not(.bd-hidden)",nodes =>
+          nodes.filter(el => getComputedStyle(el).display !== "none").map(el => el.querySelector(".label")?.textContent))).toEqual(expect.arrayContaining([first,last]))
+      }
+      await page.click(tab("for sale"))
+      expect(await selected()).toEqual(["for sale",true])
+      await page.keyboard.press("ArrowDown")
+      expect(await selected()).toEqual(["gigs",true])
+      expect(await page.$(panel + ' ::-p-aria([role="link"][name="bikes"])')).toBeNull()
+      await page.keyboard.press("ArrowUp")
+      await page.keyboard.press("ArrowRight")
+      expect(await page.$eval(panel,el => el.querySelector("a.first-visible") === document.activeElement)).toBe(true)
+      await page.keyboard.press("ArrowLeft")
+      expect(await selected()).toEqual(["for sale",true])
+      expect(await state()).toEqual(snapshot)
+      const mobileBikes = await page.$(panel + ' ::-p-aria([role="link"][name="bikes"])')
+      expect(await mobileBikes!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-query")]))
+        .toEqual([bindings.get("search"),"search","bicycle"])
+      const [searched] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),mobileBikes!.tap()])
+      expect(searched?.status()).toBe(200)
+      expect(await state()).toMatchObject({query:"bicycle",results:[{id:"bike"}]})
+      expect(await body()).toContain("City bicycle, 54 cm")
+      await home()
+      await fill("q","bicycle")
+      expect(await step("Search","search")).toMatchObject({query:"bicycle",results:[{id:"bike"}]})
+      await home()
+      await page.setViewport({width:320,height:760,hasTouch:true})
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await page.click('.cl-header-main-menu ::-p-aria([role="link"][name="acct"])')
+      expect(await page.$("#cl-account:target [data-action=signOut]")).toBeTruthy()
+      await page.click('.cl-header-main-menu ::-p-aria([role="link"][name="faves"])')
+      expect(await page.$eval("#cl-saved:target",el => el.textContent)).toContain("No favorites yet")
+      await fill("q","bicycle")
+      for (const width of [768,970,1152,1440]) {
+        await page.setViewport({width,height:844,hasTouch:true})
+        await page.waitForSelector("body.en.desktop > .cl-desktop-homepage .content form[role=search]")
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect(await page.$$eval('form[role=search] input[name=q]',fields => fields.map(field => field.value))).toEqual(["bicycle"])
+        expect(await page.$$eval(".categories .cl-link-table > .link-container > .column > a.cl-app-anchor",links => links.length)).toBe(184)
+        expect(await page.$('#cl-directory ::-p-aria([role="link"][name="admin / office"])')).toBeTruthy()
+      }
+      await page.goto(root)
+      await page.setViewport(desktop)
     }
     if (id === "spotify") {
       expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()

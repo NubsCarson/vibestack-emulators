@@ -1,0 +1,182 @@
+{
+  "source": "c8a7975638e3988fa68cf3bedca5575cae343e29c606674de08bf2ad0d1309fa",
+  "location": "https://sfbay.craigslist.org",
+  "at": "2026-12-15T04:09:55.420Z",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 1,
+    "isMobile": true,
+    "hasTouch": true
+  },
+  "sections": [
+    [
+      "autos",
+      [
+        ["atv / utv / sno", "atvs/utvs/snow"],
+        ["auto parts", "auto parts"],
+        ["wheels + tires", "auto wheels & tires"],
+        ["aviation", "aviation"],
+        ["boat parts", "boat parts"],
+        ["boats", "boats"],
+        ["cars + trucks", "cars+trucks"],
+        ["heavy equip", "heavy equipment"],
+        ["motorcycle parts", "motorcycle parts"],
+        ["motorcycles", "motorcycles"],
+        ["rvs + camp", "RVs"],
+        ["trailers", "trailers"]
+      ]
+    ],
+    [
+      "community",
+      [
+        ["activities", "activity partners"],
+        ["artists", "artists"],
+        ["childcare", "childcare"],
+        ["classes", "classes"],
+        ["events", "events"],
+        ["general", "general"],
+        ["groups", "groups"],
+        ["local news", "local news and views"],
+        ["lost + found", "lost & found"],
+        ["missed connections", "missed connections"],
+        ["musicians", "musicians"],
+        ["pets", "pets"],
+        ["politics", "politics"],
+        ["rants & raves", "rants & raves"],
+        ["rideshare", "rideshare"],
+        ["volunteers", "volunteers"]
+      ]
+    ],
+    [
+      "for sale",
+      [
+        ["antiques", "antiques"],
+        ["appliances", "appliances"],
+        ["arts + crafts", "arts+crafts"],
+        ["baby + kid", "baby+kids"],
+        ["barter", "barter"],
+        ["beauty + hlth", "beauty+hlth"],
+        ["bike parts", "bike parts"],
+        ["bikes", "bikes"],
+        ["books", "books"],
+        ["business", "business"],
+        ["cds / dvd / vhs", "cds/dvd/vhs"],
+        ["cell phones", "cell phones"],
+        ["clothes + acc", "clothes+acc"],
+        ["collectibles", "collectibles"],
+        ["computer parts", "computer parts"],
+        ["computers", "computers"],
+        ["electronics", "electronics"],
+        ["farm + garden", "farm+garden"],
+        ["free", "free stuff"],
+        ["furniture", "furniture"],
+        ["garage sale", "garage sales"],
+        ["general", "general"],
+        ["household", "household"],
+        ["jewelry", "jewelry"],
+        ["materials", "materials"],
+        ["music instr", "music instr"],
+        ["photo + video", "photo+video"],
+        ["sporting", "sporting"],
+        ["tickets", "tickets"],
+        ["tools", "tools"],
+        ["toys + games", "toys+games"],
+        ["video gaming", "video gaming"],
+        ["wanted", "wanted"]
+      ]
+    ],
+    [
+      "gigs",
+      [
+        ["computer", "computer gigs"],
+        ["creative", "creative gigs"],
+        ["crew", "crew gigs"],
+        ["domestic", "domestic gigs"],
+        ["event", "event gigs"],
+        ["labor", "labor gigs"],
+        ["talent", "talent gigs"],
+        ["writing", "writing gigs"]
+      ]
+    ],
+    [
+      "housing",
+      [
+        ["apts / housing", "apartments / housing for rent"],
+        ["housing swap", "housing swap"],
+        ["office / commercial", "office & commercial"],
+        ["parking / storage", "parking & storage"],
+        ["real estate for sale", "real estate for sale"],
+        ["rooms / shared", "rooms & shares"],
+        ["sublets / temporary", "sublets & temporary"],
+        ["vacation rentals", "vacation rentals"],
+        ["wanted: apts", "wanted: apts"],
+        ["wanted: real estate", "wanted: real estate"],
+        ["rooms wanted", "wanted: room/share"],
+        ["wanted: sublet / temp", "wanted: sublet/temp"]
+      ]
+    ],
+    [
+      "jobs",
+      [
+        ["admin / office", "admin/office"],
+        ["business / mgmt", "business"],
+        ["customer service", "customer service"],
+        ["education", "education"],
+        ["arch / engineering", "engineering"],
+        ["etc / misc", "etcetera"],
+        ["accounting + finance", "finance"],
+        ["food / bev / hosp", "food/bev/hosp"],
+        ["general labor", "general labor"],
+        ["government", "government"],
+        ["medical / health", "healthcare"],
+        ["human resources", "human resource"],
+        ["legal / paralegal", "legal"],
+        ["manufacturing", "manufacturing"],
+        ["marketing / pr / ad", "marketing"],
+        ["art / media / design", "media"],
+        ["nonprofit sector", "nonprofit"],
+        ["real estate", "real estate"],
+        ["retail / wholesale", "retail/wholesale"],
+        ["sales / biz dev", "sales"],
+        ["salon / spa / fitness", "salon/spa/fitness"],
+        ["biotech / science", "science"],
+        ["security", "security"],
+        ["skilled trade / craft", "skilled trades"],
+        ["software / qa / dba", "software"],
+        ["systems / network", "systems/networking"],
+        ["technical support", "tech support"],
+        ["transport", "transport"],
+        ["tv / film / video", "tv video radio"],
+        ["web / info design", "web design"],
+        ["writing / editing", "writing"]
+      ]
+    ],
+    [
+      "services",
+      [
+        ["automotive", "automotive services"],
+        ["beauty", "beauty services"],
+        ["cell / mobile", "cell phone / mobile services"],
+        ["computer", "computer services"],
+        ["creative", "creative services"],
+        ["cycle", "cycle services"],
+        ["event", "event services"],
+        ["farm + garden", "farm & garden services"],
+        ["financial", "financial services"],
+        ["health / well", "health/wellness"],
+        ["household", "household services"],
+        ["labor / move", "labor & moving"],
+        ["legal", "legal services"],
+        ["lessons", "lessons & tutoring"],
+        ["marine", "marine services"],
+        ["pet", "pet services"],
+        ["real estate", "real estate services"],
+        ["skilled trade", "skilled trade services"],
+        ["sm biz ads", "small biz ads"],
+        ["travel / vac", "travel/vacation"],
+        ["write / ed / tran", "write/edit/trans"]
+      ]
+    ]
+  ]
+}
