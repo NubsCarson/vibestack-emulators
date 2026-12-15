@@ -3510,6 +3510,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           for (const width of [320,390,768,970,1152,1440]) {
             await page.setViewport({...viewport,width})
             expect(await page.evaluate(() => document.documentElement.scrollWidth),id + " profile at " + width).toBe(width)
+            if (id === "instagram") {
+              const phone = width <= 640
+              const portrait = phone ? '.ig-portrait ::-p-aria([role="button"][name="View profile story"])' : '.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])'
+              await page.waitForSelector(portrait)
+              expect(await page.$eval(portrait,el => {
+                const {width,height} = el.getBoundingClientRect()
+                return [el.localName,el.getAttribute("data-photo"),el.getAttribute("tabindex"),width,height]
+              }),"Instagram portrait at " + width).toEqual(phone ? ["div","portrait","0",77,77] : ["a","portrait","0",150,150])
+            }
             expect(await page.$eval(photo,link => {
               link.scrollIntoView({block:"center",inline:"nearest"})
               const box = link.getBoundingClientRect()
@@ -3824,11 +3833,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.click("#tab-0")
           expect(await page.$('.ig-album a svg[aria-label=Carousel]')).toBeTruthy()
           expect(await page.$$('.ig-album a svg[aria-label=Clip]')).toHaveLength(2)
+          const portrait = '.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])'
+          const story = '.ig-portrait ::-p-aria([role="button"][name="View profile story"])'
+          const badge = '.ig-bio ::-p-aria([role="link"][name="maya_chen"])'
+          const desktopPortrait = profile + ' > header > section.ig-portrait > div > div > a[role=link][data-photo=portrait][href="#photo"][tabindex="0"]'
+          const phonePortrait = profile + ' > header > section.ig-portrait > div.x6s0dn4.x78zum5.xdt5ytf.x1iyjqo2.x2lah0s.xl56j7k.x1n2onr6 > div[role=button][aria-label="View profile story"][data-photo=portrait][tabindex="0"]'
+          await page.focus(portrait)
+          expect(await page.$(desktopPortrait + ":focus > img")).toBeTruthy()
           await page.setViewport({width:390,height:844})
+          await page.waitForSelector(phonePortrait + ":focus")
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
           await page.evaluate(() => window.scrollTo(0,0))
           const top = await page.evaluate(() => document.body.getBoundingClientRect().top + parseFloat(getComputedStyle(document.body).paddingTop))
-          expect(await page.$eval("header.bar",el => [el.getBoundingClientRect().top,el.textContent?.includes("Local simulation")])).toEqual([0,true])
+          expect(top).toBe(40)
+          expect(await page.$eval("header.bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.textContent?.includes("Local simulation")])).toEqual([0,40,true])
           const place = async (selector: string) => {
             const control = await page.$(selector)
             if (!control) throw new Error("Missing Instagram mobile control " + selector)
@@ -3839,17 +3857,34 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             },top)
           }
           expect(await place('::-p-aria([role="link"][name="Instagram"])')).toEqual([20,13,103,34,true])
-          expect(await place('.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])')).toEqual([15.5,76,77,77,true])
+          expect(await page.$eval('::-p-aria([role="link"][name="Instagram"])',el => [
+            el.matches('._acup > div > a.x1i10hfl._a6hd[role=link][tabindex="0"]'),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("href")
+          ])).toEqual([true,bindings.get("search"),"search","/sites/instagram/search?q=&run=" + run])
+          expect(await place(story)).toEqual([15.5,76,77,77,true])
+          expect(await page.$eval(story,(el,path) => [
+            el.matches(path + ".x1i10hfl.xjbqb8w.xjqpnuy.x1fmog5m.x6s0dn4.xamitd3.x1lliihq.xl56j7k.x1n2onr6"),
+            el.querySelector("img")?.alt,el.querySelector("a,button,[tabindex]") === null
+          ],phonePortrait)).toEqual([true,row.author,true])
+          expect(await page.$$(".ig-portrait [data-photo]")).toHaveLength(1)
+          expect(await page.$(portrait)).toBeNull()
           const verified = await place("header.xrvj5dj svg[aria-label=Verified]")
           const [menuX,...menu] = await place('::-p-aria([role="button"][name="Options"])')
-          expect(menu).toEqual([76,48,48,true])
+          expect(menu).toEqual([76.5,48,48,true])
+          expect(Number(menuX)).toBeCloseTo(191.40625,0)
           expect(Number(menuX)).toBeCloseTo(Number(verified[0]) + Number(verified[2]) + 4,0)
-          expect((await place('[data-ig-open="threads"]')).filter((_,i) => i !== 2)).toEqual([16,201,26,true])
+          expect(await page.$eval(badge,el => el.matches('.ig-bio > div > div > div > a.x1i10hfl.x1bjonze[data-ig-open=threads][href="#threads"][tabindex="0"]'))).toBe(true)
+          expect(await place(badge)).toEqual([16,201,59.5,26,true])
           expect(await place('button[data-ig-open="links"]')).toEqual([16,251,358,22,true])
-          for (const [count,center] of [["384 followers",97.5],["78 following",292.5]] as const) {
-            const [x,y,width,height,hit] = await place(`::-p-aria([role="link"][name="${count}"])`)
+          for (const [count,region,center,left,size] of [["384 followers","followers",97.5,64.96875,64.84375],["78 following","following",292.5,260.03125,64.75]] as const) {
+            const selector = `::-p-aria([role="link"][name="${count}"])`
+            const [x,y,width,height,hit] = await place(selector)
             expect([y,height,hit]).toEqual([416,40,true])
+            expect(Number(x)).toBeCloseTo(left,0)
+            expect(Number(width)).toBeCloseTo(size,0)
             expect(Number(x) + Number(width) / 2).toBeCloseTo(center,0)
+            expect(await page.$eval(selector,el => [
+              el.matches('header > section > ul > li > div > a.x1i10hfl.x5n08af.x9n4tj2._a6hd[tabindex="0"]'),el.getAttribute("data-ig-open"),el.getAttribute("href")
+            ])).toEqual([true,region,"#" + region])
           }
           const look = async (selector: string) => {
             const control = await page.$(selector)
@@ -3861,9 +3896,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           }
           const clear = "rgba(0, 0, 0, 0)"
           expect(await look('::-p-aria([role="link"][name="Instagram"])')).toEqual(["block","14px","400","18px","rgb(112, 141, 255)",clear,"0px"])
+          expect(await look(story)).toEqual(["block","14px","400","18px","rgb(245, 245, 245)",clear,"0px"])
           expect(await look('::-p-aria([role="button"][name="Options"])')).toEqual(["flex","14px","400","18px","rgb(245, 245, 245)",clear,"0px"])
           for (const count of ["384 followers","78 following"])
-            expect((await look(`::-p-aria([role="link"][name="${count}"])`)).slice(1,6)).toEqual(["14px","400","18px","rgb(245, 245, 245)",clear])
+            expect(await look(`::-p-aria([role="link"][name="${count}"])`)).toEqual(["inline","14px","400","18px","rgb(245, 245, 245)",clear,"0px"])
           expect(await look('[data-ig-open="threads"]')).toEqual(["flex","14px","400","18px","rgb(112, 141, 255)","rgb(54, 54, 54)","100px"])
           expect(await look('button[data-ig-open="links"]')).toEqual(["block","14px","600","18px","rgb(112, 141, 255)",clear,"0px"])
           expect(await page.$eval('[data-ig-open="threads"]',el => el.getBoundingClientRect().width)).toBeLessThan(120)
@@ -3878,8 +3914,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             const [,y,,height,hit] = await place(`.ig-profile .profile-actions ::-p-aria([role="button"][name="${name}"])`)
             expect([y,height,hit]).toEqual([124,28,true])
           }
-          const reachable = ['::-p-aria([role="link"][name="Instagram"])','.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])','::-p-aria([role="button"][name="Options"])',
-            '::-p-aria([role="link"][name="384 followers"])','::-p-aria([role="link"][name="78 following"])','[data-ig-open="threads"]','[data-ig-open="about"]','button[data-ig-open="links"]',
+          const reachable = ['::-p-aria([role="link"][name="Instagram"])',story,'::-p-aria([role="button"][name="Options"])',
+            '::-p-aria([role="link"][name="384 followers"])','::-p-aria([role="link"][name="78 following"])',badge,'[data-ig-open="about"]','button[data-ig-open="links"]',
             '.ig-profile .profile-actions ::-p-aria([role="button"][name="Follow"])','.ig-profile .profile-actions ::-p-aria([role="button"][name="Message"])']
           for (const width of [320,390]) {
             await page.setViewport({width,height:844})
@@ -3897,12 +3933,50 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           }
           await page.evaluate(() => window.scrollTo(0,0))
           const options = await page.$('::-p-aria([role="button"][name="Options"])')
+          expect(await options!.evaluate(el => el.matches('.profile-menu > div.x1i10hfl.x14snt5h[aria-controls="profile-options"][tabindex="0"]'))).toBe(true)
           await options!.click()
           expect(await options!.evaluate(el => [el.getAttribute("aria-expanded"),document.getElementById("profile-options")!.hidden])).toEqual(["true",false])
           await page.keyboard.press("Escape")
           expect(await options!.evaluate(el => [el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
-          await page.click(".ig-album a")
           const viewer = "dialog.ig-viewer[open]"
+          await page.keyboard.down("Shift")
+          await page.keyboard.press("Tab")
+          await page.keyboard.up("Shift")
+          expect(await page.$eval(story,el => document.activeElement === el)).toBe(true)
+          await page.keyboard.down("Space")
+          expect(await page.$("dialog[open]")).toBeNull()
+          await page.keyboard.up("Space")
+          expect(await page.$eval(viewer + " .ig-stage img",el => [el.getAttribute("alt"),el.getAttribute("src")]))
+            .toEqual([row.author,await page.$eval(phonePortrait + " img",el => el.getAttribute("src"))])
+          expect(await page.$(viewer + " .ig-skip:not([hidden])")).toBeNull()
+          await page.keyboard.press("Escape")
+          expect(await page.$(phonePortrait + ":focus")).toBeTruthy()
+          await page.keyboard.press("Enter")
+          expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.author)
+          await page.setViewport({width:768,height:844})
+          await page.waitForSelector(desktopPortrait)
+          expect(await page.$(story)).toBeNull()
+          expect(await page.$eval(".ig-profile h2",el => el.textContent)).toBe("maya_chen")
+          await page.keyboard.press("Escape")
+          await page.waitForSelector(desktopPortrait + ":focus")
+          await page.keyboard.press("Enter")
+          expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.author)
+          await page.keyboard.press("Escape")
+          await page.setViewport({width:390,height:844})
+          await page.waitForSelector(phonePortrait + ":focus")
+          await page.click(story)
+          expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.author)
+          await page.click(viewer + " .ig-close")
+          expect(await page.$(phonePortrait + ":focus")).toBeTruthy()
+          for (const [selector,region] of [[badge,"threads"],['::-p-aria([role="link"][name="384 followers"])',"followers"],['::-p-aria([role="link"][name="78 following"])',"following"]]) {
+            await page.focus(selector)
+            await page.keyboard.press("Enter")
+            expect(await page.$("dialog#" + region + "[open]")).toBeTruthy()
+            await page.keyboard.press("Escape")
+            expect(await page.$eval(selector,el => document.activeElement === el)).toBe(true)
+          }
+          expect(await state()).toEqual(original)
+          await page.click(".ig-album a")
           expect(await page.$eval(viewer + " [aria-live]",el => el.textContent)).toBe(row.title)
           await page.click(viewer + ' [aria-label="Next photo"]')
           await page.$eval("dialog[open] video",el => (el as HTMLVideoElement).play())
@@ -4089,10 +4163,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           .toEqual(['spec/index.md, "Story: Find and select"',"search"])
         await Promise.all([page.waitForNavigation({waitUntil:"load"}),homeLink!.click()])
         expect((await state()).view).toBe("home")
+        await page.setViewport({width:390,height:844,hasTouch:true})
         await page.goto(root)
         await open(row)
         await step(row.author,"profile")
-        await page.setViewport({width:390,height:844})
+        const story = '.ig-portrait ::-p-aria([role="button"][name="View profile story"])'
+        expect(await page.$eval(story,el => el.getAttribute("data-photo"))).toBe("portrait")
+        await page.tap(story)
+        expect(await page.$eval("dialog.ig-viewer[open] .ig-stage img",el => el.getAttribute("alt"))).toBe(row.author)
+        await page.tap('dialog.ig-viewer[open] ::-p-aria([role="button"][name="Close"])')
+        expect(await page.$("dialog[open]")).toBeNull()
+        expect(await page.$eval(story,el => document.activeElement === el)).toBe(true)
         const tabs = await page.$$eval('._acum nav[aria-label=Workspace] button,._acum form:not(.search) button',controls => controls.map(el => {
           const {x,y,width,height} = el.getBoundingClientRect()
           return [el.getAttribute("aria-label"),Math.round(y + height / 2),el.contains(document.elementFromPoint(x + width / 2,y + height / 2))]

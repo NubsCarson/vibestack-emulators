@@ -73,6 +73,73 @@ function attachProfileMenu(root) {
   })
 }
 
+function attachInstagramHeader(root,show) {
+  const phone = matchMedia("(max-width:640px)")
+  const link = root.querySelector('.ig-portrait a[data-photo="portrait"]')
+  const frame = link.parentElement
+  const image = link.querySelector("img")
+  const heading = root.querySelector(".ig-profile h2")
+  const threads = root.querySelector("[data-ig-open=threads]")
+  const handle = heading.textContent
+  const shortName = handle.split("_")[0]
+  const labels = [[heading,heading.firstElementChild],[threads,threads.querySelector("span>span")]]
+  const linkClass = "x1i10hfl xjbqb8w x1ejq31n x18oe1m7 x1sy0etr xstzfhl x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1ypdohk xt0psk2 x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x16tdsg8 x1hl2dhg xggy1nq x1a2a7pz"
+  const statClass = linkClass + " x5n08af x9n4tj2 _a6hd"
+  const portraitClass = frame.className
+  const mobileClasses = [
+    [root.querySelector("._acup a"),linkClass + " _a6hd"],
+    [root.querySelector(".profile-menu [aria-controls]"),"x1i10hfl x972fbf x10w94by x1qhh985 x14e42zd x9f619 x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak x16tdsg8 x1hl2dhg xggy1nq x1a2a7pz x6s0dn4 xjbqb8w x1ejq31n x18oe1m7 x1sy0etr xstzfhl x1ypdohk x78zum5 xl56j7k x1y1aw1k xf159sx xwib8y2 xmzvs34 x1epzrsm x4gyw5p x1jplu5e x1o7uuvo x14snt5h"],
+    [root.querySelector("[data-ig-open=followers]"),statClass],
+    [root.querySelector("[data-ig-open=following]"),statClass],
+    [threads,"x1i10hfl xjqpnuy xc5r6h4 xqeqjp1 x1phubyo x13fuv20 x18b5jzi x1q0q8m5 x1t7ytsu x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1ypdohk xdl72j9 x2lah0s x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak x2lwn1j xeuugli xexx8yu x18d9i69 x1n2onr6 x16tdsg8 x1hl2dhg xggy1nq x1ja2u2z x1t137rt x1q0g3np x87ps6o x1lku1pv x1a2a7pz x6s0dn4 x1hmx34t x1ekkm8c x1143rjc xum4auv xj21bgg x78zum5 xd7y6wv x1pixwil x1bjonze"]
+  ]
+  function layout() {
+    const focused = frame.contains(document.activeElement)
+    for (const [control,classes] of mobileClasses) {
+      if (phone.matches) control.className = classes
+      else control.removeAttribute("class")
+    }
+    for (const [control,label] of labels) {
+      label.textContent = phone.matches ? shortName : handle
+      if (phone.matches) control.setAttribute("aria-label",handle)
+      else control.removeAttribute("aria-label")
+    }
+    if (phone.matches) {
+      frame.replaceChildren(image)
+      frame.className = "x1i10hfl xjbqb8w xjqpnuy xc5r6h4 xqeqjp1 x1phubyo x13fuv20 x18b5jzi x1q0q8m5 x1t7ytsu x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1ypdohk xdl72j9 x2lah0s x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak x2lwn1j xeuugli xexx8yu xyri2b x18d9i69 x1c1uobl x16tdsg8 x1hl2dhg xggy1nq x1ja2u2z x1t137rt x1fmog5m xu25z0z x140muxe xo1y3bh x1q0g3np x87ps6o x1lku1pv x1a2a7pz " + portraitClass
+      frame.setAttribute("role","button")
+      frame.setAttribute("aria-label","View profile story")
+      frame.tabIndex = 0
+      frame.dataset.photo = link.dataset.photo
+    } else {
+      frame.className = portraitClass
+      for (const attr of ["role","aria-label","tabindex","data-photo"]) frame.removeAttribute(attr)
+      link.append(image)
+      frame.replaceChildren(link)
+    }
+    if (focused) (phone.matches ? frame : link).focus({preventScroll:true})
+  }
+  if (phone.matches) layout()
+  phone.addEventListener("change",layout)
+  frame.addEventListener("click",() => {
+    if (phone.matches) show(frame)
+  })
+  let spaceDown = false
+  frame.addEventListener("keydown",event => {
+    if (event.target !== frame || !["Enter"," "].includes(event.key)) return
+    event.preventDefault()
+    if (event.repeat) return
+    if (event.key === "Enter") frame.click()
+    else spaceDown = true
+  })
+  frame.addEventListener("keyup",event => {
+    if (!spaceDown || event.key !== " ") return
+    spaceDown = false
+    frame.click()
+  })
+  frame.addEventListener("blur",() => { spaceDown = false })
+}
+
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Participate on a site"
 function attachInstagramMedia(root) {
@@ -134,6 +201,7 @@ function attachInstagramMedia(root) {
   const primary = viewer.querySelector(".ig-primary")
   const previous = viewer.querySelector('[data-skip="-1"]')
   const next = viewer.querySelector('[data-skip="1"]')
+  let restorePortrait = false
   let group = []
   let index = 0
   const stop = () => {
@@ -144,7 +212,11 @@ function attachInstagramMedia(root) {
   }
   function show(link) {
     stop()
-    group = posts.filter(post => post.dataset.photo === link.dataset.photo)
+    restorePortrait = link.dataset.photo === "portrait"
+    if (restorePortrait) {
+      group = [link]
+      link.focus({preventScroll:true})
+    } else group = posts.filter(post => post.dataset.photo === link.dataset.photo)
     index = group.indexOf(link)
     previous.hidden = index === 0
     next.hidden = index === group.length-1
@@ -168,11 +240,17 @@ function attachInstagramMedia(root) {
     if (target) show(target)
   }
   for (const link of posts) activate(link,() => show(link))
+  attachInstagramHeader(root,show)
   previous.addEventListener("click",() => move(-1))
   next.addEventListener("click",() => move(1))
   viewer.addEventListener("cancel",stop)
   viewer.addEventListener("close",() => {
-    if (!viewer.open) stop()
+    if (viewer.open) return
+    stop()
+    const active = document.activeElement
+    if (restorePortrait && (active === document.body || viewer.contains(active) || active?.closest(".ig-portrait")))
+      root.querySelector(".ig-portrait [data-photo]").focus({preventScroll:true})
+    restorePortrait = false
   })
   viewer.addEventListener("keydown",event => {
     if (event.target.matches("video,input,textarea") || event.altKey || event.metaKey) return
