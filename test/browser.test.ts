@@ -259,7 +259,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const main = server.origin + "/sites/wikipedia/wiki/Main_Page?run=" + run
       expect(await english?.evaluate(el => [(el as HTMLAnchorElement).href,el.getAttribute("data-story"),el.getAttribute("data-quint"),(el as HTMLAnchorElement).innerText.startsWith("English")]))
         .toEqual([main,bindings.get("search"),"search",true])
-      await Promise.all([page.waitForNavigation({waitUntil:"load"}),english!.press("Enter")])
+      await english!.focus()
+      expect(await english!.evaluate(el => document.activeElement === el)).toBe(true)
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
       expect(page.url()).toBe(main)
       expect(await page.$("#p-search > .vector-typeahead-search-container form#searchform[role=search] input#searchInput[name=search]")).toBeTruthy()
       const columns = "main#content > #bodyContent > #mw-content-text > .mw-parser-output > section > #mp-upper"
@@ -310,6 +312,37 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await Promise.all(["#vector-main-menu-dropdown-checkbox","a.mw-logo img.mw-logo-wordmark","#p-search > button.search-toggle","#vector-user-links-dropdown-checkbox"].map(box)))
           .toEqual([[4,5,32,44],[53,16,140,22],[282,5,44,44],[326,5,60,44]])
         expect([(await box("#centralNotice"))[1],(await box("#mp-topbanner"))[1]]).toEqual([56,161])
+        const type = (selector: string) => page.$eval(selector,el => {
+          const {display,fontFamily,fontSize,fontWeight,lineHeight,color} = getComputedStyle(el)
+          const center = el.getBoundingClientRect()
+          return [el.tagName,display,fontFamily.startsWith("-apple-system,") && fontFamily.endsWith("Helvetica, Arial, sans-serif") ? "minerva" : fontFamily,
+            fontSize,fontWeight,lineHeight,color,center.top + center.height / 2 + scrollY - 40]
+        })
+        const welcome = ['#mp-welcome ::-p-aria([role="link"][name="Wikipedia"])','#mp-free ::-p-aria([role="link"][name="free"])',
+          '#mp-free ::-p-aria([role="link"][name="anyone can edit"])','#articlecount ::-p-aria([role="link"][name="English"])']
+        const header = ["#vector-main-menu-dropdown-checkbox","a.mw-logo","#p-search > button.search-toggle","#vector-user-links-dropdown-checkbox"]
+        const measured = await Promise.all([...header,...welcome].map(type))
+        expect(measured.map(row => row.slice(0,7))).toEqual([
+          ["INPUT","block","Arial","13.3333px","400","normal","rgb(0, 0, 0)"],
+          ["A","block","minerva","16px","400","22.4px","rgb(32, 33, 34)"],
+          ["BUTTON","flex","minerva","16px","700","normal","rgb(64, 66, 68)"],
+          ["INPUT","block","Arial","13.3333px","400","normal","rgb(0, 0, 0)"],
+          ["A","inline","minerva","25.92px","400","35.64px","rgb(51, 102, 204)"],
+          ["A","inline","minerva","15.2px","400","25.08px","rgb(51, 102, 204)"],
+          ["A","inline","minerva","15.2px","400","25.08px","rgb(51, 102, 204)"],
+          ["A","inline","minerva","13.6px","400","22.44px","rgb(51, 102, 204)"]])
+        expect(measured.slice(4).map((row,i) => Math.abs(Number(row[7]) - [191.97,228.31,228.31,274.81][i]) < 1)).toEqual([true,true,true,true])
+        expect(await page.$$eval("#mp-welcome, #mp-free",els => els.map(el => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          const {left,right} = range.getBoundingClientRect()
+          return Math.abs((left + right) / 2 - 195) < 1 && left >= 16 && right <= 374
+        }))).toEqual([true,true])
+        expect(await page.$$eval("#articlecount > ul > li",list=>list.map(el=>el.textContent))).toEqual(["0 local edits","3 example articles in English"])
+        expect(await page.$eval('#articlecount a[href="#history"]',el => el.getAttribute('href'))).toBe("#history")
+        await page.click('#articlecount ::-p-aria([role="link"][name="English"])')
+        expect(await page.$eval("#mp-lang",el => [location.hash,el.getBoundingClientRect().top >= 0,el.getBoundingClientRect().top < innerHeight])).toEqual(["#mp-lang",true,true])
+        await page.evaluate(() => scrollTo(0,0))
         expect(await page.$eval("#mp-tfa-img img",img => {
           const frame = img.getBoundingClientRect(), column = img.closest("#mp-tfa")!.getBoundingClientRect()
           return [(img as HTMLImageElement).naturalWidth > 0,Math.round(frame.width),Math.abs(frame.left + frame.width / 2 - (column.left + column.width / 2)) < 1]
