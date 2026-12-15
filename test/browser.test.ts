@@ -1603,6 +1603,38 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           return el.contains(document.elementFromPoint(x + width/2,y + height/2))
         }))).toEqual([true,true,true,true])
       }
+      const openMenu = '::-p-aria([role="button"][name="Open side menu"])'
+      const inDrawer = "#bill-drawer:popover-open"
+      expect(await page.$(openMenu)).toBeNull()
+      for (const width of [320,390]) {
+        await page.setViewport({width,height:844,hasTouch:true})
+        const trigger = await page.$(openMenu)
+        expect(await trigger!.evaluate(el => {
+          const {x,y,width,height} = el.getBoundingClientRect()
+          const top = document.querySelector(".bar")!.getBoundingClientRect().bottom
+          return [el.matches("header .dxzVzG > .yhrpbtf4xfda0c > button.impkxb"),el.getAttribute("popovertarget"),x,y-top,width,height,el.contains(document.elementFromPoint(x+1,y+1))]
+        })).toEqual([true,"bill-drawer",16,52.375,24,29,true])
+        await trigger!.press("Enter")
+        expect(await page.$(inDrawer + " button:focus")).toBeTruthy()
+        await page.keyboard.press("Escape")
+        expect(await page.$(inDrawer)).toBeNull()
+        expect(await trigger!.evaluate(el => document.activeElement === el)).toBe(true)
+        await trigger!.tap()
+        await page.tap(inDrawer+' ::-p-aria([role="button"][name="Close side menu"])')
+        expect(await page.$(inDrawer)).toBeNull()
+        for (const [label,target] of [["Go to bills","bill-main"],["Available balance","bill-balance"],["Payment activity","payment-activity"],["Payment activity","payment-activity"],["Search payees","payee-search-input-box"]]) {
+          await page.tap(openMenu)
+          expect(await page.$eval(inDrawer,node => (node as HTMLElement).innerText)).toContain("No real payments")
+          const [jump] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(inDrawer+' ::-p-aria([role="link"][name="'+label+'"])')])
+          expect(jump?.status()).toBe(200)
+          expect(await page.$("script,iframe")).toBeNull()
+          expect(await page.$(inDrawer)).toBeNull()
+          expect(await page.evaluate(() => [document.activeElement?.id,location.hash])).toEqual([target,"#"+target])
+        }
+        expect(await state()).toEqual(active)
+        await page.goto(root)
+      }
+      await page.setViewport({width:1440,height:844,hasTouch:false})
       const skip = await page.$('::-p-aria([role="link"][name="Skip to main content"])')
       expect(await skip!.evaluate(el => el.matches(".foundation_theme > .cKJAcg:nth-child(7) > a.emqwLN:first-child"))).toBe(true)
       expect(await page.$$eval(".billdesk a[accesskey]",links => links.map(link => [link.getAttribute("accesskey"),link.getAttribute("href")]))).toEqual([
