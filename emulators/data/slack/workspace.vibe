@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http"
 import { type ParsedRequest, asBoolean, asNumber, asRecord, asString, asStringArray, escapeHtml, ownGet, paginateSlice, sendJson } from "vibestack/emulate"
+import { stableUuid } from "../../services/webhooks.vibe"
 
 export interface Actor {
   readonly userId: string
@@ -61,7 +62,7 @@ interface SlackReaction {
   count: number
 }
 
-interface SlackMessage {
+export interface SlackMessage {
   readonly type: "message"
   readonly subtype?: string
   readonly ts: string
@@ -79,6 +80,8 @@ interface SlackMessage {
   latest_reply?: string
   reactions: SlackReaction[]
   edited?: { readonly user: string; readonly ts: string }
+  readonly files?: readonly Record<string, unknown>[]
+  readonly upload?: boolean
 }
 
 interface About {
@@ -87,7 +90,7 @@ interface About {
   readonly last_set: number
 }
 
-interface SlackChannel {
+export interface SlackChannel {
   readonly id: string
   readonly name: string
   readonly is_channel: boolean
@@ -113,6 +116,52 @@ interface SlackWorkspace {
   readonly users: Record<string, SlackUser>
   readonly channels: Record<string, SlackChannel>
 }
+
+export interface App {
+  readonly id: string
+  readonly clientId: string
+  readonly name: string
+  readonly handle: string
+  readonly botId: string
+  readonly botUser: string
+  readonly rotation: boolean
+  readonly secret: string
+  readonly redirects?: readonly string[]
+  readonly appToken: string
+  readonly signingSecret: string
+  readonly verification: string
+  readonly requestUrl?: string
+  readonly socketMode: boolean
+  readonly events?: readonly string[]
+}
+
+export interface SlackFile {
+  readonly id: string
+  readonly name: string
+  readonly title: string
+  readonly mimetype: string
+  readonly length: number
+  readonly user: string
+  readonly created: number
+  readonly key: string
+  readonly altTxt?: string
+  bytes?: Uint8Array
+  readonly shares: { readonly channel: string; readonly ts: string }[]
+}
+
+export interface Envelope {
+  readonly appId: string
+  readonly id: string
+  readonly payload: Record<string, unknown>
+  attempts: number
+  readonly reason?: string
+}
+
+export type Publish = (channel: SlackChannel, event: Record<string, unknown>) => void
+
+const builtin = (clientId: string, id: string, name: string, handle: string, botId: string, botUser: string, rotation: boolean): App =>
+  ({ id, clientId, name, handle, botId, botUser, rotation, secret: "demo-only", appToken: `xapp-1-${id}-demo-only`,
+    signingSecret: "demo-only", verification: "demo-only", socketMode: true })
 
 const generalId = "C01GENERAL"
 const sizes = [24, 32, 48, 72, 192, 512] as const
@@ -338,7 +387,7 @@ function compareTs(a: string, b: string): number {
   return a.localeCompare(b)
 }
 
-function canAccessChannel(channel: SlackChannel, userId: string): boolean {
+export function canAccessChannel(channel: SlackChannel, userId: string): boolean {
   return !channel.is_private || channel.members.includes(userId)
 }
 
@@ -364,8 +413,25 @@ const required: Record<string, string | readonly string[]> = {
   "/api/chat.delete": "chat:write",
   "/api/reactions.add": "reactions:write",
   "/api/reactions.remove": "reactions:write",
+  "/api/conversations.join": "channels:join,channels:write",
+  "/api/files.getUploadURLExternal": "files:write",
+  "/api/files.completeUploadExternal": "files:write",
+  "/api/files.info": "files:read",
 }
 const kindOf = (channel: SlackChannel) => channel.is_im ? 2 : channel.is_mpim ? 3 : channel.is_private ? 1 : 0
+export const channelType = (channel: SlackChannel) => ["channel", "group", "im", "mpim"][kindOf(channel)] ?? "channel"
+export const textLimit = 40_000
+
+export function permalink(origin: string, channel: SlackChannel, message: { readonly ts: string; readonly thread_ts?: string }) {
+  const base = `${origin}/archives/${channel.id}/p${message.ts.replace(".", "")}`
+  return message.thread_ts && message.thread_ts !== message.ts ? `${base}?thread_ts=${message.thread_ts}&cid=${channel.id}` : base
+}
+
+export function messageEvent(channel: SlackChannel, message: SlackMessage): Record<string, unknown> {
+  const fields = ["type", "subtype", "user", "bot_id", "app_id", "text", "blocks", "attachments", "files", "upload", "ts", "thread_ts", "edited"] as const
+  const picked = Object.fromEntries(fields.flatMap(key => message[key] === undefined ? [] : [[key, structuredClone(message[key])]]))
+  return { ...picked, channel: channel.id, channel_type: channelType(channel), event_ts: message.ts }
+}
 
 function scoped(res: ServerResponse, actor: Actor, needed: string | undefined) {
   const { scopes } = actor
@@ -377,6 +443,17 @@ function scoped(res: ServerResponse, actor: Actor, needed: string | undefined) {
 function canPost(channel: SlackChannel, actor: Actor): boolean {
   return channel.members.includes(actor.userId) ||
     (actor.bot !== undefined && !channel.is_private && granted(actor, "chat:write.public"))
+}
+
+export function allowed(res: ServerResponse, actor: Actor, pathname: string) {
+  const need = ownGet(required, pathname)
+  return typeof need !== "string" || scoped(res, actor, need)
+}
+
+export function reachable(state: Session, actor: Actor, id: string): SlackChannel | string {
+  const channel = ownGet(state.workspace.channels, id)
+  if (!channel || !canAccessChannel(channel, actor.userId)) return "channel_not_found"
+  return canPost(channel, actor) ? channel : "not_in_channel"
 }
 
 function fail(res: ServerResponse, error: string) {
@@ -420,12 +497,20 @@ function computeChannelSummary(channel: SlackChannel, ownerId: string): Record<s
 
 export function createSession() {
   const workspace = createWorkspace()
+  const apps: Record<string, App> = {
+    "1000000001.2000000001": builtin("1000000001.2000000001", "A01LOCAL", "Local App", "local-app", "B01LOCAL", "U06LOCALAPP", false),
+    "1000000001.2000000002": builtin("1000000001.2000000002", "A02ROTATE", "Rotating App", "rotating-app", "B02ROTATE", "U07ROTATEAPP", true),
+  }
   return {
-    workspace, userId: workspace.ownerId, tsCounter: 0,
+    workspace, userId: workspace.ownerId, tsCounter: 0, apps,
     posts: new Map<string, SlackMessage>(),
     codes: new Map<string, Code>(),
     tokens: new Map<string, Grant>(),
     refresh: new Map<string, Grant>(),
+    files: new Map<string, SlackFile>(),
+    envelopes: new Map<string, Envelope>(),
+    failed: new Map<string, Envelope>(),
+    deliveries: [] as { event_id: string, app_id: string, transport: "http" | "socket", status: number | null, attempt: number }[],
   }
 }
 
@@ -645,7 +730,7 @@ function containsPhrase(text: readonly string[], phrase: readonly string[]): boo
   }))
 }
 
-function handleSearchMessages(req: ParsedRequest, res: ServerResponse, state: Session, userId: string): void {
+function handleSearchMessages(req: ParsedRequest, res: ServerResponse, state: Session, userId: string, origin: string): void {
   const rawQuery = (asString(req.params.query) ?? "").trim()
   const tokens = rawQuery.match(/"[^"]*"|\S+/g) ?? []
   let channelFilter: string | undefined
@@ -703,13 +788,17 @@ function handleSearchMessages(req: ParsedRequest, res: ServerResponse, state: Se
       }
       const text = words(msg.text).map(word => word.replace(/\*$/, ""))
       if (!phrases.every((phrase) => containsPhrase(text, phrase))) continue
+      const { id, name, is_channel, is_group, is_im, is_mpim, is_private } = channel
       matches.push({
+        iid: stableUuid(state.workspace.id + channel.id + msg.ts),
+        team: state.workspace.id,
         type: "message",
         ts: msg.ts,
         user: msg.user,
         username: author?.name ?? msg.user,
         text: msg.text,
-        channel: { id: channel.id, name: channel.name },
+        permalink: permalink(origin, channel, msg),
+        channel: { id, name, is_channel, is_group, is_im, is_mpim, is_private, is_shared: false, is_org_shared: false, is_ext_shared: false, is_pending_ext_shared: false },
         ...(msg.thread_ts ? { thread_ts: msg.thread_ts } : {}),
       })
     }
@@ -719,16 +808,18 @@ function handleSearchMessages(req: ParsedRequest, res: ServerResponse, state: Se
   const page = Math.max(1, asNumber(req.params.page) ?? 1)
   const start = (page - 1) * count
   const sliced = matches.slice(start, start + count)
+  const pages = Math.max(1, Math.ceil(matches.length / count))
   sendJson(res, 200, {
     ok: true,
     query: rawQuery,
     messages: {
       total: matches.length,
+      paging: { count, total: matches.length, page, pages },
       pagination: {
         total_count: matches.length,
         page,
         per_page: count,
-        page_count: Math.max(1, Math.ceil(matches.length / count)),
+        page_count: pages,
       },
       matches: sliced,
     },
@@ -761,7 +852,7 @@ function content(req: ParsedRequest, res: ServerResponse) {
   return { text, blocks, attachments }
 }
 
-function append(state: Session, channel: SlackChannel, actor: Actor, text: string, extra?: Partial<SlackMessage>) {
+export function append(state: Session, channel: SlackChannel, actor: Actor, text: string, extra?: Partial<SlackMessage>) {
   if (state.tsCounter >= 500) return undefined
   const message = makeMessage(nextSlackTs(state), actor.userId, text,
     { ...(actor.bot ? { bot_id: actor.bot.id, app_id: actor.bot.appId } : {}), ...extra })
@@ -769,7 +860,16 @@ function append(state: Session, channel: SlackChannel, actor: Actor, text: strin
   return message
 }
 
-function post(req: ParsedRequest, res: ServerResponse, state: Session, channel: SlackChannel, actor: Actor) {
+export function thread(channel: SlackChannel, ts: string | undefined) {
+  return ts === undefined || channel.messages.some(m => m.ts === ts && !m.thread_ts)
+}
+
+export function settle(channel: SlackChannel, message: SlackMessage, publish: Publish) {
+  if (message.thread_ts) recomputeThreadStats(channel, message.thread_ts)
+  publish(channel, messageEvent(channel, message))
+}
+
+function post(req: ParsedRequest, res: ServerResponse, state: Session, channel: SlackChannel, actor: Actor, publish: Publish) {
   const body = content(req, res)
   if (!body) return
   const key = asString(req.params.client_msg_id) ?? req.headers["idempotency-key"]
@@ -779,43 +879,48 @@ function post(req: ParsedRequest, res: ServerResponse, state: Session, channel: 
   const cached = scoped ? state.posts.get(scoped) : undefined
   if (cached) return sendJson(res, 200, { ok: true, channel: channel.id, ts: cached.ts, message: cached })
   if (!canPost(channel, actor)) return fail(res, "not_in_channel")
-  const thread = asString(req.params.thread_ts)
-  if (thread && !channel.messages.some(m => m.ts === thread && !m.thread_ts))
-    return fail(res, "thread_not_found")
-  const message = append(state, channel, actor, body.text ?? "", {
+  const parent = asString(req.params.thread_ts)
+  if (!thread(channel, parent)) return fail(res, "thread_not_found")
+  const message = append(state, channel, actor, [...body.text ?? ""].slice(0, textLimit).join(""), {
     blocks: body.blocks, attachments: body.attachments,
-    thread_ts: thread, reply_broadcast: thread && asBoolean(req.params.reply_broadcast) ? true : undefined,
+    thread_ts: parent, reply_broadcast: parent && asBoolean(req.params.reply_broadcast) ? true : undefined,
   })
   if (!message) return fail(res, "fixture_full")
-  if (thread) recomputeThreadStats(channel, thread)
-  else channel.last_read = message.ts
+  if (!parent) channel.last_read = message.ts
+  settle(channel, message, publish)
   if (scoped) state.posts.set(scoped, structuredClone(message))
   sendJson(res, 200, { ok: true, channel: channel.id, ts: message.ts, message })
 }
 
-function modify(req: ParsedRequest, res: ServerResponse, state: Session, channel: SlackChannel, userId: string) {
+function modify(req: ParsedRequest, res: ServerResponse, state: Session, channel: SlackChannel, userId: string, publish: Publish) {
   const index = channel.messages.findIndex(m => m.ts === req.params.ts)
   if (index < 0) return fail(res, "message_not_found")
   const message = channel.messages[index]
   const update = req.pathname === "/api/chat.update"
   if (message.user !== userId)
     return fail(res, update ? "cant_update_message" : "cant_delete_message")
+  const previous = messageEvent(channel, message)
+  const changed = (subtype: string, extra: Record<string, unknown>, ts: string) =>
+    publish(channel, { type: "message", subtype, hidden: true, channel: channel.id, channel_type: channelType(channel), ts, event_ts: ts, previous_message: previous, ...extra })
   if (update) {
     const body = content(req, res)
     if (!body) return
+    if (body.text !== undefined && [...body.text].length > textLimit) return fail(res, "msg_too_long")
     if (body.text !== undefined) message.text = body.text
     if (body.blocks) message.blocks = body.blocks
     if (body.attachments) message.attachments = body.attachments
     message.edited = { user: userId, ts: nextSlackTs(state) }
-    return sendJson(res, 200, { ok: true, channel: channel.id, ts: message.ts, text: message.text, message })
+    sendJson(res, 200, { ok: true, channel: channel.id, ts: message.ts, text: message.text, message })
+    return changed("message_changed", { message: messageEvent(channel, message) }, message.edited.ts)
   }
   if (message.reply_count) return fail(res, "cant_delete_message")
   channel.messages.splice(index, 1)
   if (message.thread_ts) recomputeThreadStats(channel, message.thread_ts)
   sendJson(res, 200, { ok: true, channel: channel.id, ts: message.ts })
+  changed("message_deleted", { deleted_ts: message.ts }, nextSlackTs(state))
 }
 
-function setTopic(req: ParsedRequest, res: ServerResponse, state: Session, channel: SlackChannel, actor: Actor) {
+function setTopic(req: ParsedRequest, res: ServerResponse, state: Session, channel: SlackChannel, actor: Actor, publish: Publish) {
   const topic = asString(req.params.topic)
   if (topic === undefined) return fail(res, "invalid_arguments")
   if (channel.is_archived) return fail(res, "is_archived")
@@ -826,6 +931,26 @@ function setTopic(req: ParsedRequest, res: ServerResponse, state: Session, chann
   if (!message) return fail(res, "fixture_full")
   channel.topic = { value: topic, creator: actor.userId, last_set: Number(message.ts.split(".")[0]) }
   sendJson(res, 200, { ok: true, channel: computeChannelSummary(channel, actor.userId) })
+  settle(channel, message, publish)
+}
+
+function join(res: ServerResponse, state: Session, channel: SlackChannel, actor: Actor, publish: Publish) {
+  if (channel.is_private) return fail(res, "method_not_supported_for_channel_type")
+  if (channel.is_archived) return fail(res, "is_archived")
+  if (channel.members.includes(actor.userId)) {
+    const warning = "already_in_channel"
+    return sendJson(res, 200, { ok: true, channel: computeChannelSummary(channel, actor.userId), warning, response_metadata: { warnings: [warning] } })
+  }
+  channel.members.push(actor.userId)
+  const message = append(state, channel, actor, `<@${actor.userId}> has joined the channel`, { subtype: "channel_join" })
+  sendJson(res, 200, { ok: true, channel: computeChannelSummary(channel, actor.userId) })
+  if (message) settle(channel, message, publish)
+}
+
+function link(req: ParsedRequest, res: ServerResponse, channel: SlackChannel, origin: string) {
+  const message = channel.messages.find(m => m.ts === req.params.message_ts)
+  if (!message) return fail(res, "message_not_found")
+  sendJson(res, 200, { ok: true, channel: channel.id, permalink: permalink(origin, channel, message) })
 }
 
 function leave(res: ServerResponse, channel: SlackChannel, userId: string) {
@@ -838,7 +963,7 @@ function leave(res: ServerResponse, channel: SlackChannel, userId: string) {
   sendJson(res, 200, { ok: true })
 }
 
-export function workspaceRequest(req: ParsedRequest, res: ServerResponse, state: Session, actor: Actor, origin: string) {
+export function workspaceRequest(req: ParsedRequest, res: ServerResponse, state: Session, actor: Actor, origin: string, publish: Publish) {
   const { workspace } = state
   const { userId } = actor
   const { params, pathname } = req
@@ -869,7 +994,7 @@ export function workspaceRequest(req: ParsedRequest, res: ServerResponse, state:
     case "/api/conversations.open":
       return handleConversationsOpen(req, res, state, userId)
     case "/api/search.messages":
-      return handleSearchMessages(req, res, state, userId)
+      return handleSearchMessages(req, res, state, userId, origin)
   }
   const channel = requireChannel(req, res, state, userId)
   if (!channel || !scoped(res, actor, typeof need === "string" ? undefined : need?.[kindOf(channel)])) return
@@ -888,23 +1013,29 @@ export function workspaceRequest(req: ParsedRequest, res: ServerResponse, state:
       return sendJson(res, 200, { ok: true })
     }
     case "/api/conversations.setTopic":
-      return setTopic(req, res, state, channel, actor)
+      return setTopic(req, res, state, channel, actor, publish)
+    case "/api/conversations.join":
+      return join(res, state, channel, actor, publish)
+    case "/api/chat.getPermalink":
+      return link(req, res, channel, origin)
     case "/api/conversations.leave":
       return leave(res, channel, userId)
     case "/api/chat.postMessage":
-      return post(req, res, state, channel, actor)
+      return post(req, res, state, channel, actor, publish)
     case "/api/chat.meMessage": {
       const text = asString(params.text)
       if (!text?.trim()) return fail(res, "no_text")
       if (!canPost(channel, actor)) return fail(res, "not_in_channel")
+      if ([...text].length > textLimit) return fail(res, "msg_too_long")
       const message = append(state, channel, actor, text, { subtype: "me_message" })
       if (!message) return fail(res, "fixture_full")
       channel.last_read = message.ts
-      return sendJson(res, 200, { ok: true, channel: channel.id, ts: message.ts })
+      sendJson(res, 200, { ok: true, channel: channel.id, ts: message.ts })
+      return settle(channel, message, publish)
     }
     case "/api/chat.update":
     case "/api/chat.delete":
-      return modify(req, res, state, channel, userId)
+      return modify(req, res, state, channel, userId, publish)
     case "/api/reactions.add":
     case "/api/reactions.remove": {
       const ts = asString(params.timestamp)
@@ -915,8 +1046,14 @@ export function workspaceRequest(req: ParsedRequest, res: ServerResponse, state:
       const target = channel.messages.find(m => m.ts === ts)
       if (mode === "add" && target && target.reactions.length >= 50)
         return fail(res, "too_many_reactions")
-      return sendJson(res, 200, mutateReaction(channel, ts, name, userId, mode))
+      const result = mutateReaction(channel, ts, name, userId, mode)
+      sendJson(res, 200, result)
+      if (result.ok && target) publish(channel, {
+        type: mode === "add" ? "reaction_added" : "reaction_removed", user: userId, reaction: name,
+        item: { type: "message", channel: channel.id, ts }, item_user: target.user, event_ts: nextSlackTs(state),
+      })
+      return
     }
   }
-  sendJson(res, 404, { ok: false, error: "unknown_method" })
+  fail(res, "unknown_method")
 }

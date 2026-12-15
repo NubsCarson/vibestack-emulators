@@ -132,6 +132,7 @@ export function socket(url: string, headers?: Record<string, string>) {
     opened,
     closed,
     next: () => inbox.length ? Promise.resolve(inbox.shift() as string) : new Promise<string>(resolve => waiting.push(resolve)),
+    pending: () => inbox.length,
     send: (data: string | Uint8Array<ArrayBuffer>) => ws.send(data),
     close: () => ws.close()
   }

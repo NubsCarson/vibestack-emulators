@@ -91,10 +91,15 @@ export async function verifySlack(origin) {
   await call("users.list",{},"get",403,{origin:"https://outside.invalid"})
   await call("users.list",{},"get",403,{cookie:"test=hidden"})
   await refused("invalid_arguments","chat.postMessage",{...body,token:"denied-marker"})
-  await refused("invalid_arguments","chat.postMessage",{channel,text:"token=denied-marker"})
-  await call("chat.postMessage",{channel,text:"a".repeat(18000)},"json",413)
-  for (const method of ["files.getUploadURLExternal","unsupported/denied-marker"])
-    await call(method,{},"form",404)
+  for (const text of ["token=denied-marker","a".repeat(18000)]) {
+    const prose = await call("chat.postMessage",{channel,text},"json")
+    assert.equal(prose.message.text,text)
+    assert.equal((await call("chat.delete",{channel,ts:prose.ts})).ok,true)
+  }
+  await call("chat.postMessage",{channel,text:"a".repeat(1100000)},"json",413)
+  for (const method of ["unsupported.method","unsupported/denied-marker"])
+    await refused("unknown_method",method,{},"form")
+  await refused("invalid_arguments","files.getUploadURLExternal",{})
   const blocks = [{type:"section",text:{type:"mrkdwn",text:"*Block fixture*"}}]
   const extras = {unfurl_links:false,unfurl_media:false,mrkdwn:true,parse:"none",link_names:true,icon_emoji:":robot_face:",
     username:"Fixture",metadata:{event_type:"fixture",event_payload:{id:1}}}
@@ -106,7 +111,9 @@ export async function verifySlack(origin) {
   for (const invalid of ["not json",JSON.stringify([{text:"untyped"}])])
     assert.equal((await call("chat.postMessage",{channel,blocks:invalid})).error,"invalid_blocks")
   assert.equal((await call("chat.postMessage",{channel,blocks:"[]"})).error,"no_text")
-  await refused("invalid_arguments","chat.postMessage",{channel,text:"x",username:"password=denied-marker"})
+  const named = await call("chat.postMessage",{channel,text:"x",username:"password=denied-marker"})
+  assert.equal((await call("chat.delete",{channel,ts:named.ts})).ok,true)
+  await refused("invalid_arguments","chat.postMessage",{channel,text:"x",username:"u".repeat(12001)})
   await refused("invalid_arg_name","chat.postMessage",{channel,text:"x","bad-name":"1"})
   const words = async query => (await search(query)).total
   assert.deepEqual(await Promise.all(["COFFEE","coffe","coff*","\"grabbing coffee\"","\"coffee grabbing\"","benchmark"].map(words)),[1,0,1,1,0,0])
@@ -204,8 +211,8 @@ async function verifySlackOAuth(origin,call,control) {
     authed_user:{id:"U01OWNER",scope:"search:read,users:read,users:read.email",token_type:"user",access_token:undefined}})
   const bot = install.access_token
   const user = install.authed_user.access_token
-  assert.match(bot,/^local_xoxb_/)
-  assert.match(user,/^local_xoxp_/)
+  assert.match(bot,/^xoxb-0000000000-\d{13}-[A-Za-z0-9]{24}$/)
+  assert.match(user,/^xoxp-0000000000-\d{10}-\d{13}-[0-9a-f]{32}$/)
   assert.deepEqual(await as(bot,"auth.test"),{ok:true,url:origin+"/",team:"Local Team",user:"local-app",team_id:"T01LOCAL",
     user_id:"U06LOCALAPP",bot_id:"B01LOCAL",is_enterprise_install:false})
   assert.equal((await as(user,"auth.test")).user_id,"U01OWNER")
@@ -219,7 +226,7 @@ async function verifySlackOAuth(origin,call,control) {
   assert.equal((await as(bot,"chat.postMessage",{channel:"G01LAUNCH",text:"Bot fixture"})).error,"channel_not_found")
   assert.deepEqual(await as(bot,"conversations.history",{channel:"C01GENERAL"}),
     {ok:false,error:"missing_scope",needed:"channels:history",provided:"chat:write,chat:write.public,users:read"})
-  assert.equal((await as("local_xoxb_unknown","auth.test")).error,"invalid_auth")
+  assert.equal((await as("xoxb-0000000000-0000000000000-unknown","auth.test")).error,"invalid_auth")
   assert.equal((await as(bot,"auth.test")).ok,true)
   assert.deepEqual(await as(bot,"auth.revoke",{test:true}),{ok:true,revoked:false})
   assert.deepEqual(await as(user,"auth.revoke"),{ok:true,revoked:true})
@@ -232,8 +239,10 @@ async function verifySlackOAuth(origin,call,control) {
   assert.equal((await access({code:pkceCode,client_id:rotating,code_verifier:"x".repeat(43)})).error,"invalid_code_verifier")
   const rotated = await access({code:pkceCode,client_id:rotating,code_verifier:verifier})
   assert.deepEqual([rotated.app_id,rotated.expires_in,rotated.authed_user.expires_in,rotated.bot_user_id],["A02ROTATE",43200,43200,"U07ROTATEAPP"])
-  assert.match(rotated.refresh_token,/^local_xoxe_/)
-  assert.match(rotated.authed_user.refresh_token,/^local_xoxe_/)
+  assert.match(rotated.refresh_token,/^xoxe-1-[A-Za-z0-9]+$/)
+  assert.match(rotated.authed_user.refresh_token,/^xoxe-1-[A-Za-z0-9]+$/)
+  assert.match(rotated.access_token,/^xoxe\.xoxb-1-/)
+  assert.match(rotated.authed_user.access_token,/^xoxe\.xoxp-1-/)
   const basic = {authorization:"Basic "+Buffer.from(rotating+":demo-only").toString("base64")}
   assert.equal((await access({grant_type:"client_credentials"},basic)).error,"invalid_grant_type")
   const refreshed = await access({grant_type:"refresh_token",refresh_token:rotated.refresh_token},basic)

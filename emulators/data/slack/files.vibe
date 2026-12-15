@@ -1,0 +1,145 @@
+import type { IncomingMessage, ServerResponse } from "node:http"
+import { type ParsedRequest, asNumber, asRecord, asString, ownGet, sendBytes, sendJson, sendRedirect } from "vibestack/emulate"
+import { isLoopbackAuthority, parseJson, readMultipart } from "../../services/shared.vibe"
+import { randomText } from "../../services/shared.host.ts"
+import { filePart, listenUploads, readLimited, refuseLarge, sendText as text } from "./files.host.ts"
+import { alnum } from "./oauth.vibe"
+import { type Actor, type Publish, type Session, type SlackFile, allowed, append, canAccessChannel, channelType, reachable, settle, thread } from "./workspace.vibe"
+
+const fail = (res: ServerResponse, error: string) => sendJson(res, 200, { ok: false, error })
+const types: Record<string, readonly [string, string, string]> = {
+  txt: ["text/plain", "text", "Plain Text"], md: ["text/markdown", "markdown", "Markdown (raw)"], csv: ["text/csv", "csv", "CSV"],
+  json: ["application/json", "json", "JSON"], pdf: ["application/pdf", "pdf", "PDF"], png: ["image/png", "png", "PNG"],
+  jpg: ["image/jpeg", "jpg", "JPEG"], jpeg: ["image/jpeg", "jpg", "JPEG"], gif: ["image/gif", "gif", "GIF"], zip: ["application/zip", "zip", "Zip"],
+}
+const fileLimit = 64
+const multipartSlack = 64 * 1024
+const storeLimit = 64 * 1024 * 1024
+
+function kind(name: string) {
+  return ownGet(types, /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase()) ?? ["application/octet-stream", "binary", "Binary"]
+}
+
+function stored(state: Session) {
+  return [...state.files.values()].reduce((sum, file) => sum + (file.bytes?.length ?? 0), 0)
+}
+
+export function fileView(state: Session, file: SlackFile, origin: string) {
+  const team = state.workspace.id
+  const [mimetype, filetype, pretty] = kind(file.name)
+  const shares: Record<"public" | "private", Record<string, Record<string, unknown>[]>> = { public: {}, private: {} }
+  const lists: Record<"channels" | "groups" | "ims", string[]> = { channels: [], groups: [], ims: [] }
+  for (const share of file.shares) {
+    const channel = ownGet(state.workspace.channels, share.channel)
+    if (!channel) continue
+    const scope = channel.is_private ? shares.private : shares.public
+    ;(scope[channel.id] ??= []).push({ ts: share.ts, channel_name: channel.name, team_id: team, share_user_id: file.user, reply_users: [], reply_users_count: 0, reply_count: 0 })
+    const list = channelType(channel) === "channel" ? lists.channels : channel.is_im ? lists.ims : lists.groups
+    if (!list.includes(channel.id)) list.push(channel.id)
+  }
+  const path = `${team}-${file.id}/${encodeURIComponent(file.name)}`
+  return {
+    id: file.id, created: file.created, timestamp: file.created, name: file.name, title: file.title, mimetype, filetype, pretty_type: pretty,
+    user: file.user, user_team: team, editable: false, size: file.bytes?.length ?? file.length, mode: "hosted", is_external: false,
+    external_type: "", is_public: lists.channels.length > 0, public_url_shared: false, display_as_bot: false, username: "",
+    url_private: `${origin}/files-pri/${path}`, url_private_download: `${origin}/files-pri/${team}-${file.id}/download/${encodeURIComponent(file.name)}`,
+    permalink: `${origin}/files/${file.user}/${file.id}/${encodeURIComponent(file.name)}`, ...(file.altTxt === undefined ? {} : { alt_txt: file.altTxt }),
+    comments_count: 0, has_rich_preview: false, file_access: "visible", ...lists, shares: Object.fromEntries(Object.entries(shares).filter(([, map]) => Object.keys(map).length)),
+  }
+}
+
+export function uploadUrl(req: ParsedRequest, res: ServerResponse, state: Session, actor: Actor, origin: string) {
+  if (!allowed(res, actor, req.pathname)) return
+  const name = asString(req.params.filename)?.trim()
+  const length = asNumber(req.params.length)
+  if (!name || length === undefined || !Number.isInteger(length) || length < 1) return fail(res, "invalid_arguments")
+  if (length > storeLimit) return fail(res, "file_upload_size_restricted")
+  if (state.files.size >= fileLimit) return fail(res, "fixture_full")
+  const id = "F" + alnum(10, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+  const key = randomText(24, "base64url")
+  const altTxt = asString(req.params.alt_txt) ?? asString(req.params.alt_text)
+  state.files.set(id, { id, name, title: name, mimetype: kind(name)[0], length, user: actor.userId, created: Math.floor(Date.now() / 1000), key, altTxt, shares: [] })
+  sendJson(res, 200, { ok: true, upload_url: `${origin}/upload/v1/${key}`, file_id: id })
+}
+
+async function receive(req: IncomingMessage, res: ServerResponse, states: () => Session[]) {
+  const key = /^\/upload\/v1\/([A-Za-z0-9_-]{32})$/.exec(new URL(req.url ?? "/", "http://127.0.0.1").pathname)?.[1]
+  if (!isLoopbackAuthority(req.headers.host, req.socket.localPort)) return text(res, 403, "Forbidden")
+  if (req.method !== "POST" && req.method !== "PUT") return text(res, 405, "Method Not Allowed")
+  const state = states().find(item => [...item.files.values()].some(file => file.key === key && file.bytes === undefined))
+  const file = state && [...state.files.values()].find(item => item.key === key && item.bytes === undefined)
+  if (!state || !file) return text(res, 404, "Not Found")
+  const raw = await readLimited(req, file.length + multipartSlack)
+  if (!raw) return refuseLarge(req, res)
+  const form = await readMultipart({ headers: { "content-type": req.headers["content-type"] ?? "" }, rawBytes: raw })
+  const bytes = await filePart(form) ?? raw
+  if (bytes.length > file.length || stored(state) + bytes.length > storeLimit) return refuseLarge(req, res)
+  file.bytes = bytes
+  text(res, 200, "OK - " + String(bytes.length))
+}
+
+export function createUploads(states: () => Session[]) {
+  return listenUploads((req, res) => receive(req, res, states))
+}
+
+function entries(value: unknown) {
+  const parsed = typeof value === "string" ? parseJson(value) : value
+  return Array.isArray(parsed) && parsed.length > 0 && parsed.length <= 10
+    ? parsed.map(item => asRecord(item)).filter(item => typeof item?.id === "string") as { id: string; title?: unknown }[]
+    : undefined
+}
+
+export function complete(req: ParsedRequest, res: ServerResponse, state: Session, actor: Actor, origin: string, publish: Publish) {
+  if (!allowed(res, actor, req.pathname)) return
+  const list = entries(req.params.files)
+  if (!list || list.length === 0) return fail(res, "invalid_arguments")
+  const files = list.map(entry => state.files.get(entry.id))
+  if (files.some(file => !file || file.user !== actor.userId || file.bytes === undefined || file.shares.length)) return fail(res, "file_not_found")
+  const ids = (asString(req.params.channel_id) ?? asString(req.params.channels) ?? "").split(",").map(id => id.trim()).filter(Boolean)
+  const channels = ids.map(id => reachable(state, actor, id))
+  const refused = channels.find(channel => typeof channel === "string")
+  if (typeof refused === "string") return fail(res, refused)
+  const parent = asString(req.params.thread_ts)
+  if (parent !== undefined && (channels.length !== 1 || channels.some(channel => typeof channel !== "string" && !thread(channel, parent)))) return fail(res, "invalid_thread_ts")
+  const ready = files.flatMap((file, index) => {
+    if (!file) return []
+    const title = asString(list[index]?.title)
+    const named = title ? { ...file, title } : file
+    state.files.set(file.id, named)
+    return [named]
+  })
+  for (const channel of channels) {
+    if (typeof channel === "string") continue
+    const message = append(state, channel, actor, asString(req.params.initial_comment) ?? "", { subtype: "file_share", upload: true, thread_ts: parent })
+    if (!message) return fail(res, "fixture_full")
+    for (const file of ready) file.shares.push({ channel: channel.id, ts: message.ts })
+    Object.assign(message, { files: ready.map(file => fileView(state, file, origin)) })
+    settle(channel, message, publish)
+  }
+  sendJson(res, 200, { ok: true, files: ready.map(file => fileView(state, file, origin)) })
+}
+
+function visible(state: Session, file: SlackFile, actor: Actor) {
+  return file.user === actor.userId || file.shares.some(share => {
+    const channel = ownGet(state.workspace.channels, share.channel)
+    return channel !== undefined && canAccessChannel(channel, actor.userId)
+  })
+}
+
+export function info(req: ParsedRequest, res: ServerResponse, state: Session, actor: Actor, origin: string) {
+  if (!allowed(res, actor, req.pathname)) return
+  const file = state.files.get(asString(req.params.file) ?? "")
+  if (!file || file.bytes === undefined || !visible(state, file, actor)) return fail(res, "file_not_found")
+  sendJson(res, 200, { ok: true, file: fileView(state, file, origin), comments: [], response_metadata: { next_cursor: "" } })
+}
+
+export function download(req: ParsedRequest, res: ServerResponse, state: Session, actor: Actor | string, origin: string) {
+  const match = /^\/files-pri\/([A-Z0-9]+)-([A-Z0-9]+)\/(download\/)?[^/]+$/.exec(req.pathname)
+  if (req.method !== "GET" && req.method !== "HEAD") return text(res, 405, "Method Not Allowed")
+  if (typeof actor === "string") return sendRedirect(res, `${origin}/?redir=${encodeURIComponent(req.pathname)}`)
+  const file = match?.[1] === state.workspace.id ? state.files.get(match[2] ?? "") : undefined
+  if (!file?.bytes || !visible(state, file, actor)) return text(res, 404, "Not Found")
+  const fallback = file.name.replace(/[^\x20-\x7e]|["\\]/g, "_")
+  sendBytes(res, 200, file.bytes, kind(file.name)[0],
+    match?.[3] ? { "content-disposition": `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())}` } : {})
+}
