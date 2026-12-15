@@ -227,6 +227,19 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .x .x-composer::backdrop { background:#5b70837a; }
 .x .x-composer>button { color:var(--ink); background:none; padding:8px; }
 .x .x-composer #social-editor { border:none; }
+.x .social .x-search-summary { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 16px; color:var(--ink); overflow-wrap:anywhere; }
+.x .social .x-search-summary > button { display:grid; place-items:center; padding:8px; border-radius:50%; background:transparent; color:var(--muted); }
+.x .social button[data-local-address]:is(:hover,:focus-visible) { color:var(--accent); background:#1d9bf01a; }
+.social dialog#social-link { border:none; padding:22px; width:min(400px,92vw); border-radius:14px; background:var(--surface); color:var(--ink); }
+.social #social-link::backdrop { background:#20364a88; }
+.social #social-link > div { display:flex; align-items:center; justify-content:space-between; }
+.social #social-link h2 { margin:0; font-size:20px; }
+.social #social-link button { position:static; }
+.social #social-link [aria-label=Close] { display:grid; place-items:center; padding:8px; border-radius:50%; color:inherit; background:none; }
+.social #social-link [aria-label=Close] .icon { margin:0; }
+.social #social-link p { margin:10px 0; padding:0; font-size:14px; line-height:20px; }
+.social #social-link input { width:100%; color:inherit; background:transparent; font-size:16px; }
+.social #social-link [data-select-link] { display:block; margin:18px 0 0 auto; color:white; background:var(--accent); border-radius:24px; }
 @media (min-width:946px) {
  .x .social>header { padding:12px 8px; gap:8px; }
  .x .social>header nav { width:100%; gap:0; }
@@ -476,8 +489,14 @@ body.linkedin:has(.viewing-profile) { background:white; }
 .ln-profile .top-card-layout__card { position:relative; padding:24px; }
 .ln-profile .top-card-layout__entity-image-container { height:46px; position:relative; }
 .ln-profile .top-card-layout__entity-image-container img { position:absolute; top:-100px; width:128px; height:128px; padding:8px; background:white; box-shadow:0 4px 12px #0003; }
-.ln-profile .profile-menu { position:absolute; right:16px; top:4px; }
-.ln-profile .profile-menu button[aria-controls] { width:42px; height:40px; }
+.ln-profile .ellipsis-menu { position:absolute; right:16px; top:4px; }
+.ln-profile .ellipsis-menu__trigger { width:42px; height:40px; display:grid; place-items:center; padding:0; border-radius:50%; color:#191919; background:none; }
+.ln-profile .ellipsis-menu__trigger:hover { background:#f3f3f3; }
+.ln-profile .ellipsis-menu__trigger-icon .icon { width:24px; height:24px; stroke-width:4px; display:block; }
+.ln-profile .ellipsis-menu #profile-options { width:min(240px,80vw); }
+.ln-profile .ellipsis-menu [role=menuitem],.ln-profile .ellipsis-menu form { width:100%; }
+.ln-profile .ellipsis-menu #profile-options [role=menuitem] { display:flex; align-items:center; gap:8px; padding:10px; font:600 14px/20px system-ui; color:#191919; border-radius:4px; text-decoration:none; }
+.ln-profile .ellipsis-menu #profile-options [role=menuitem]:is(:hover,:focus-visible) { background:#eaeaea; }
 .ln-profile h1 { font-size:24px; font-weight:700; letter-spacing:-.02em; line-height:36px; }
 .ln-profile .top-card-layout__headline,.ln-profile .top-card-layout__first-subline { font-size:16px; font-weight:400; line-height:24px; }
 .ln-profile .top-card-layout__first-subline { color:#666; }
@@ -517,7 +536,7 @@ body.linkedin:has(.viewing-profile) { background:white; }
 .linkedin .ln-public .ln-workspace button:hover { color:var(--accent); background:#eef3f8; }
 .ln-public .ln-profile { margin:16px auto; }
 .ln-profile figure.cover-img { margin:0; }
-.ln-profile .top-card-layout__entity-info-container { display:grid; grid-template-columns:minmax(0,1fr) 288px; gap:24px; }
+.ln-profile .top-card-layout__entity-info-container { display:grid; align-items:start; grid-template-columns:minmax(0,1fr) 288px; gap:24px; }
 .ln-profile .top-card-layout__entity-info { min-width:0; }
 .ln-profile .top-card-layout__entity-info .ln-employer { font-size:24px; line-height:36px; font-weight:600; }
 .ln-public .ln-profile .top-card-layout__second-subline { min-height:42px; margin-top:4px; }

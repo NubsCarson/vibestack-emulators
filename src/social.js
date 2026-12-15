@@ -30,9 +30,14 @@ for (const list of document.querySelectorAll('.social [role="tablist"][aria-labe
 function attachProfileMenu(root) {
   const menu = root.querySelector('[aria-controls="profile-options"]')
   const options = root.querySelector("#profile-options")
+  const items = [...options.querySelectorAll('[role="menuitem"]')]
   const toggle = open => {
     options.hidden = !open
     menu.setAttribute("aria-expanded",String(open))
+    if (items.length) {
+      options.classList.toggle("hidden",!open)
+      if (open) items[0].focus()
+    }
   }
   menu.addEventListener("click",() => toggle(options.hidden))
   menu.addEventListener("keydown",event => {
@@ -41,8 +46,26 @@ function attachProfileMenu(root) {
     toggle(options.hidden)
   })
   document.addEventListener("click",event => {
-    if (!event.target.closest(".profile-menu")) toggle(false)
+    if (!event.target.closest(".profile-menu,.ellipsis-menu")) toggle(false)
   })
+  if (items.length) {
+    menu.addEventListener("keydown",event => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+      event.preventDefault()
+      toggle(true)
+      if (event.key === "ArrowUp") items.at(-1).focus()
+    })
+    options.addEventListener("keydown",event => {
+      if (!["ArrowUp","ArrowDown","Home","End"].includes(event.key)) return
+      event.preventDefault()
+      const step = event.key === "ArrowUp" ? -1 : 1
+      const index = (items.indexOf(document.activeElement) + step + items.length) % items.length
+      items[event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : index].focus()
+    })
+    document.addEventListener("focusin",event => {
+      if (!options.hidden && !options.contains(event.target) && event.target !== menu) toggle(false)
+    })
+  }
   document.addEventListener("keydown",event => {
     if (event.key !== "Escape" || options.hidden) return
     toggle(false)
@@ -227,6 +250,21 @@ function attachProfile(root) {
 for (const root of document.querySelectorAll(".viewing-profile, .x-profile")) attachProfile(root)
 
 function attachXMenus(root) {
+  const route = new URL(location.href)
+  if (/^\/sites\/x\/(?:search|[a-z0-9_-]+\/status\/[a-z0-9_-]+)\/?$/.test(route.pathname)) {
+    const run = route.searchParams.get("run") ?? "default"
+    const canonical = new URL("/sites/x/",route.origin)
+    canonical.searchParams.set("run",run)
+    for (const form of root.querySelectorAll('form[method="post"]')) {
+      if (form.action === canonical.href) form.action = route.pathname + route.search
+    }
+  }
+  const search = root.querySelector("[data-testid=SearchBox_Search_Input]")
+  document.addEventListener("keydown",event => {
+    if (event.target !== document.body || event.key !== "/" || event.altKey || event.metaKey || event.ctrlKey) return
+    event.preventDefault()
+    search?.focus()
+  })
   let open
   function close(restore = false) {
     if (!open) return
@@ -285,6 +323,32 @@ function attachXMenus(root) {
   })
 }
 for (const root of document.querySelectorAll(".x .social")) attachXMenus(root)
+
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+for (const dialog of document.querySelectorAll("dialog#social-link")) {
+  const input = dialog.querySelector("input")
+  const select = () => {
+    input.focus()
+    input.select()
+  }
+  dialog.querySelector("[data-select-link]").addEventListener("click",select)
+  dialog.querySelector("[aria-label=Close]").addEventListener("click",() => dialog.close())
+  for (const trigger of document.querySelectorAll("[data-local-address]")) {
+    trigger.addEventListener("click",event => {
+      event.preventDefault()
+      const address = new URL(trigger.dataset.localAddress,location.origin)
+      if (address.hostname !== "localhost") address.hostname = "127.0.0.1"
+      input.value = address.href
+      dialog.querySelector("h2").textContent = trigger.getAttribute("aria-label") || trigger.textContent.trim()
+      const menu = trigger.closest("#profile-options")
+      const opener = menu ? document.querySelector('[aria-controls="profile-options"]') : trigger
+      if (menu && !menu.hidden) opener.click()
+      opener.focus({preventScroll:true})
+      dialog.showModal()
+      select()
+    })
+  }
+}
 
 // spec/index.md, "Story: Find and select"
 for (const company of document.querySelectorAll(".ln-public")) {

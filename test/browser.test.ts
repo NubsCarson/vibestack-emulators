@@ -111,6 +111,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       return current
     }
     const home = () => step(id === "gmail" ? "Inbox" : "Home","search")
+    // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+    let sharedAddress = ""
+    const selectedLink = async (label:string,expected:string) => {
+      const dialog = "dialog#social-link[open]"
+      expect(await page.$eval(dialog + " h2",el => el.textContent)).toBe(label)
+      const input = dialog + ' input[aria-label="Local link"]'
+      expect(await page.$eval(input,el => document.activeElement === el)).toBe(true)
+      expect(await page.$$eval(dialog + " button",buttons => buttons.map(el => {
+        const box = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))
+      }))).toEqual([true,true])
+      await page.keyboard.press("End")
+      await page.click(dialog + ' ::-p-aria([role="button"][name="Select link"])')
+      const address = await page.$eval(input,el => {
+        const field = el as HTMLInputElement
+        return [field.readOnly,field.value,field.selectionStart,field.selectionEnd] as const
+      })
+      expect(address).toEqual([true,expected,0,expected.length])
+      if (label === "Share profile") await page.click(dialog + ' button[aria-label=Close]')
+      else await page.keyboard.press("Escape")
+      expect(await page.$(dialog)).toBeNull()
+      return address[1]
+    }
     const open = async (row: State["results"][number]) => {
       const next = await step(row.title, id === "gmail" ? "readMessage" : "selectItem")
       expect(next.selected).toBe(row.id)
@@ -277,14 +300,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const address = await page.$(tweet + ' ::-p-aria([role="link"][name="Post link"])')
       expect(await address?.evaluate(el => [el.tagName,el.getAttribute("href"),el.getAttribute("data-story"),el.getAttribute("data-quint")]))
         .toEqual(["A","/sites/x/maya_chen/status/launch?run=" + run,bindings.get("selectItem"),"selectItem"])
+      const share = await page.$(tweet + ' ::-p-aria([role="button"][name="Share post"])')
+      const beforeShare = await state()
+      await share!.press("Enter")
+      sharedAddress = await selectedLink("Share post",server.origin + "/sites/x/maya_chen/status/launch?run=" + run)
+      expect(await share?.evaluate(el => document.activeElement === el)).toBe(true)
+      expect(await state()).toEqual(beforeShare)
       const [thread] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),address!.click()])
       expect(thread?.status()).toBe(200)
       expect(await state()).toMatchObject({selected:"launch",view:"item",history:active.history})
       expect(await page.$eval('article[data-post-id="launch"] h2',el => el.textContent)).toBe("Lantern is live")
+      expect(await page.$eval('button[data-testid=like]',el => (el as HTMLButtonElement).form?.action)).toBe(sharedAddress)
+      expect((await home()).view).toBe("home")
       const found = await page.goto(server.origin + "/sites/x/search?q=strawberries&run=" + run)
       expect(found?.status()).toBe(200)
       expect(await state()).toMatchObject({query:"strawberries",view:"home",history:active.history})
       expect(await page.$$eval('article[data-testid="tweet"]',els => els.map(el => el.getAttribute("data-post-id")))).toEqual(["market"])
+      const desktop = page.viewport()
+      await page.setViewport({width:390,height:844})
+      await page.keyboard.press("/")
+      expect(await page.$eval("[data-testid=SearchBox_Search_Input]",el => document.activeElement === el)).toBe(true)
+      await page.click('::-p-aria([role="button"][name="Share search"])')
+      const resultsLink = await selectedLink("Share search",server.origin + "/sites/x/search?q=strawberries&run=" + run)
+      await page.setViewport(desktop)
+      await home()
+      expect((await page.goto(resultsLink))?.status()).toBe(200)
+      expect(await state()).toMatchObject({query:"strawberries",view:"home",history:active.history})
       expect((await page.goto(server.origin + "/sites/x/sam_rivera/status/launch?run=" + run))?.status()).toBe(404)
       await page.goto(root)
       await home()
@@ -1144,6 +1185,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await trigger.press("Enter")
         expect(await trigger.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
         expect(await page.$eval("#profile-options",el => el.hasAttribute("hidden"))).toBe(false)
+        if (id === "linkedin") {
+          const share = '.ellipsis-menu > .collapsible-dropdown > ul[role=menu] > li[role=presentation] > a[role=menuitem]'
+          expect(await page.$eval(share,el => [el.textContent?.trim(),document.activeElement === el])).toEqual(["Share profile",true])
+          await page.keyboard.press("End")
+          expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Go to inbox")
+          await page.keyboard.press("ArrowDown")
+          expect(await page.$eval(share,el => document.activeElement === el)).toBe(true)
+          await page.keyboard.press("Enter")
+          sharedAddress = await selectedLink("Share profile",server.origin + "/sites/linkedin/in/maya-chen/?run=" + run)
+          expect(await trigger.evaluate(el => [el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
+          await trigger.press("ArrowUp")
+          expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Go to inbox")
+        }
         await page.keyboard.press("Escape")
         expect(await trigger.evaluate(el => el.getAttribute("aria-expanded"))).toBe("false")
         await page.focus("#tab-0")
@@ -1313,7 +1367,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await open(row)
         await step(row.author,"profile")
       }
-      if (id === "x" || id === "instagram" || id === "tiktok") {
+      if (id === "x" || id === "instagram" || id === "tiktok" || id === "linkedin") {
+        if (id === "linkedin") await page.setViewport({width:1440,height:900})
         if (id === "x") expect(await page.$('button[role=button][data-testid=sendDMFromProfile]')).toBeTruthy()
         expect((await step("Message","compose")).view).toBe("compose")
         expect(await page.$eval('[name=item]',el => (el as HTMLSelectElement).value)).toBe(row.author)
@@ -1791,6 +1846,36 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     expect(reset).toMatchObject({phase:"guest",query:"",history:[],cart:[]})
     await verifyTask(false)
     expect([...covered].sort()).toEqual(active.actions.toSorted())
+    if (id === "x" || id === "linkedin") {
+      // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+      const response = await fetch(server.origin + "/api/policy?run=" + run,{
+        method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({readOnlySites:[id]})
+      })
+      expect(response.status).toBe(200)
+      await step("Sign in","signIn")
+      await step("Approve","verify")
+      const second = await browser.createBrowserContext()
+      try {
+        const fresh = await second.newPage()
+        const issues = await instrument(fresh,server.origin)
+        expect((await fresh.goto(sharedAddress))?.status()).toBe(200)
+        expect(fresh.url()).toBe(sharedAddress)
+        expect(await fresh.$eval(".bar strong",el => el.textContent)).toBe("Local simulation")
+        if (id === "x") expect(await fresh.$eval('article[data-post-id="launch"] h2',el => el.textContent)).toBe("Lantern is live")
+        else expect(await fresh.$eval(".ln-profile h1",el => el.textContent)).toBe("Maya Chen")
+        expect(await fresh.$('[data-action="follow"], [data-action="like"], [data-action="friend"], [data-action="compose"], [data-action="post"]')).toBeNull()
+        const viewed = await state()
+        expect(viewed).toMatchObject({run,view:id === "x" ? "item" : "profile",history:[]})
+        await fresh.setExtraHTTPHeaders({"x-vibestack-namespace":"different-run"})
+        expect((await fresh.goto(sharedAddress))?.status()).toBe(400)
+        expect(await state()).toEqual(viewed)
+        expect(issues).toEqual([])
+      } finally {
+        await second.close()
+      }
+      await page.goto(root)
+      expect((await step("Reset run","reset")).phase).toBe("guest")
+    }
     if (id === "craigslist") {
       await step("Sign in","signIn")
       await step("Approve","verify")
