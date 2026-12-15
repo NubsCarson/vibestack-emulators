@@ -29,9 +29,12 @@ const input = (label: string, name: string, type = "text", value = "", required 
   `<label>${label}<input name="${name}" type="${type}"${required ? " required" : ""} maxlength="160" value="${esc(value)}"></label>`
 const textArea = (label: string, text = "") => `<label>${label}<textarea name="text" required maxlength="1500" rows="3">${esc(text)}</textarea></label>`
 const actionId = (item: string) => hidden("item", item)
-export const documentPage = (title: string, run: string, content: string, id = "directory", task = "", bodyId = "") =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
-  <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}">${id === "gmail-product" ? '<div id="root" class="base_main">' : ""}<header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}${id === "gmail-product" ? "</div>" : ""}</body></html>`
+export const documentPage = (title: string, run: string, content: string | ((bar: string) => string), id = "directory", task = "", bodyId = "") => {
+  const bar = `<header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>`
+  const body = typeof content === "string" ? bar + content : content(bar)
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
+  <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}">${id === "gmail-product" ? '<div id="root" class="base_main">' : ""}${body}${id === "gmail-product" ? "</div>" : ""}</body></html>`
+}
 
 const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
@@ -123,6 +126,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const flash = error ? `<p role="alert">${icon("alert")}${esc(error)}</p>` : ""
   const controls = s.phase === "Active" && ["facebook","craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber","wikipedia"].includes(site.id)
     ? '<script src="/controls.js" defer></script>' : ""
+  const siteFirst = (body: string) => (bar: string) => body + controls + bar
   const shell = (body: string, alert = flash) => documentPage(site.title, run, `${controls}<main>${alert}${body}</main>`, site.id, task)
   const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}`
   const reset = iconize(form("reset","Reset run"),"Reset run","restore")
@@ -529,7 +533,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     return documentPage(site.title,run,controls + flash + taskMarket(nav,search,shortcuts(),workspace),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {
     const classes = site.id === "craigslist" ? "craigslist en desktop" : site.id
-    return documentPage(site.title,run,`${controls}${flash}${mast}<main>${workspace}</main>`,classes,task)
+    const layout = `${flash}${mast}<main>${workspace}</main>`
+    return documentPage(site.title,run,site.id === "craigslist" ? siteFirst(layout) : controls+layout,classes,task)
   }
   return shell(mast + workspace)
 }

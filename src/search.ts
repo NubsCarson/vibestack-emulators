@@ -200,8 +200,7 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
       <div><span aria-hidden="true" class="icon icom-" data-icon="${glyph}"></span><span class="cl-label">${text}</span></div></a>`
   }
   const mast = `<div class="cl-homepage-top-banner"><div><div class="location">
-    ${citySwitcher(base,city,run)}
-    <div class="cl-subareas">${city.areas.map(name=>region(name)).join("")}</div>
+    ${citySwitcher(base,city,run,`<div class="cl-subareas">${city.areas.map(name=>region(name)).join("")}</div>`)}
     </div><div class="action-buttons">
     ${post ? ribbon("faves","favorites","⭐","#cl-saved")+ribbon("post","post","✍",posting) : ""}
     ${ribbon("acct","account","👤","#cl-account")}</div></div></div>`

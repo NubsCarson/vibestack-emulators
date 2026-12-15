@@ -39,10 +39,10 @@ export function listing(entry: Entry): Listing {
 }
 
 // spec/index.md, "Story: Find and select"
-export function citySwitcher(base: string, current: City, run: string) {
+export function citySwitcher(base: string, current: City, run: string, areas = "") {
   const story = `data-story='spec/index.md, "Story: Find and select"'`
   const links = cities.map(c => `<a href="${esc(cityPath(base,c.id))}?run=${run}" ${story}${c.id === current.id ? ' aria-current="page"' : ""}>${esc(c.name)}</a>`)
-  return `<button tabindex="0" class="bd-button cl-goto-location-picker link-like" type="button" popovertarget="cl-cities" ${story}><span aria-hidden="true" class="icon icom-"></span><span class="label">${esc(current.name)}</span></button>
+  return `<button tabindex="0" class="bd-button cl-goto-location-picker link-like" type="button" popovertarget="cl-cities" ${story}><span aria-hidden="true" class="icon icom-"></span><span class="label">${esc(current.name)}</span></button>${areas}
     <nav id="cl-cities" class="cl-cities" popover aria-label="Cities">${links.join("")}</nav>`
 }
 

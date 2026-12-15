@@ -30,6 +30,8 @@ a { color:var(--accent); }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .bar,nav,.inline,.search,.mast { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-3); }
 .bar { position:relative; z-index:30; flex-wrap:nowrap; gap:var(--space-3); padding:var(--space-1) 4vw; min-height:2.5rem; background:var(--chrome); color:var(--on-chrome); font:var(--text-sm)/1.4 var(--font); }
+body:has(> .bar:last-child:not(:first-child)) { padding-top:2.5rem; }
+body > .bar:last-child:not(:first-child) { position:absolute; inset:0 0 auto; }
 .bar a { display:inline-flex; color:var(--on-chrome); text-decoration:none; }
 .bar b { display:inline-grid; place-items:center; width:1.6rem; height:1.6rem; background:var(--chrome-accent); color:var(--chrome); border-radius:var(--radius-sm); font-weight:800; }
 .bar strong { display:inline-flex; align-items:center; gap:.35rem; color:var(--chrome-accent); font-weight:600; white-space:nowrap; }
