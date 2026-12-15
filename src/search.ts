@@ -26,7 +26,7 @@ type Control = (action: string,label: string) => string
 
 // spec/index.md, "Story: Find and select"
 export function searchIcon(button: string, name: string) {
-  const symbol = name === "youtube-find" ? `<span class="ytIconWrapperHost"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${graphic(name)}</div></span></span>` : graphic(name)
+  const symbol = name === "youtube-find" ? `<span class="ytIconWrapperHost"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${graphic(name)}</div></span></span>` : name === "taskrabbit-find" ? `<div class="mui-1dysunn">${graphic(name)}</div>` : graphic(name)
   return button.replace("Search</button>",() => `<span class="only-at">Search</span>${symbol}</button>`)
 }
 
@@ -101,9 +101,9 @@ export function googleLayout(nav: string, search: string, form: Form, home: bool
   const advanced = form("search","Advanced Search",`<input type="hidden" name="q">
     <label>all these words<input id="as_q" type="text" required maxlength="160"></label>
     <label>site or domain<input id="as_sitesearch" type="text" placeholder="lantern.test" maxlength="100"></label>`,"stack")
-  return `<section class="mast plsC5e RqyYHe ${home ? "google-landing" : "google-results"}">
+  return `<div class="plsC5e RqyYHe mast ${home ? "google-landing" : "google-results"}">
     ${googleHeader(nav,run)}${brand}<div class="acUsEb Q6KTif KEY6ib">${finder}</div><div hidden>${go}</div>
-    ${home ? googleFooter(run) : ""}</section>
+    ${home ? googleFooter(run) : ""}</div>
     ${dialog("voice","Search by voice",example("Lantern Observatory"),'<span class="google-art">' + graphic("google-voice") + '</span>')}
     ${dialog("lens","Search by image",example("Solar System"),'<span class="google-art">' + graphic("google-image") + '</span>')}
     ${dialog("store","Store",`<p>Try shopping with the local demo catalog.</p><a href="/sites/instacart/?run=${run}">Open Instacart</a>`)}

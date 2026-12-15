@@ -152,6 +152,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="' + queryName + '"]')).toBeTruthy()
     }
     if (id === "craigslist") {
+      expect(await page.$("body.en.desktop > div.cl-desktop-homepage > .content > div.left .cl-goto-post")).toBeTruthy()
+      expect(await page.$("body > .cl-desktop-homepage > footer.cl-footer")).toBeTruthy()
       const count = await page.$$(".cl-content ol.cl-static-search-results > li.cl-static-search-result > a > .title + .details > .price + .location")
       expect(count).toHaveLength(active.results.length)
       await page.click(".cl-goto-favorites")
@@ -644,16 +646,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await expanded()).toBe("false")
     }
     if (id === "google") {
+      expect(await page.$("body > div.plsC5e.RqyYHe > div.acUsEb.Q6KTif > form[role=search] textarea.gLFyf")).toBeTruthy()
+      expect(await page.$("body > div.plsC5e.RqyYHe > #sI1XGe")).toBeTruthy()
       const initial = await state()
       expect(await page.$$eval(".CoM3Df a.w5hRs,.gb_R .gb_da,.Ij8KCd a.eQtdDf",nodes => nodes.map(el => el.textContent))).toEqual([
         "About","Store","Gmail","Images","Advertising","Business","How Search works",
         "Build, create, and do more with AI tools from Google","Privacy","Terms"
       ])
       const focusedText = () => page.evaluate(() => document.activeElement?.textContent?.trim())
+      expect(await page.$$eval("#google-apps[hidden] img",images => images.map(img => {
+        const icon = img as HTMLImageElement
+        return icon.complete && icon.naturalWidth > 0
+      }))).toEqual([true,true,true,true])
       const apps = await page.$('::-p-aria([role="button"][name="Google apps"])')
       expect(apps).toBeTruthy()
-      expect(await page.$$eval("#google-apps[hidden] img",nodes => nodes.map(node =>
-        node instanceof HTMLImageElement && node.complete && node.naturalWidth > 0))).toEqual([true,true,true,true])
       await apps!.press("Enter")
       expect(await apps!.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
       expect(await focusedText()).toBe("Search")
@@ -749,7 +755,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('header ::-p-aria([role="link"][name="Services"])')
       await page.waitForSelector("#tr-services:target")
       const directory = '[data-testid="categories-icon-container"]'
-      const group = '#tr-services section[id^=task-services]:not([hidden])'
+      const taskPage = "body > div#__next > div.mui-14r34si"
+      expect(await page.$(taskPage+" > header.mui-1qazpq6")).toBeTruthy()
+      expect(await page.$(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b #tr-hero-b-search-slot .MuiFormControl-root > button[data-testid=searchButton] > div.mui-1dysunn > svg")).toBeTruthy()
+      const group = '#tr-services > div[role=region][data-testid="category-button-row"][id^=task-services]:not([hidden])'
+      const poster = 'div.mui-z0wxjd > div.mui-1k0avvz:not([hidden]) > div[data-testid=category-copy-and-photo-container]'
       const titles = ["Assembly","Mounting","Moving","Cleaning","Outdoor Help","Home Repairs","Painting","Trending"]
       const sizes = [6,7,8,6,7,10,6,12]
       const labels = new Set<string>()
@@ -760,9 +770,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         if (i % 2) await button!.press("Enter")
         else await button!.click()
         expect(await button!.evaluate(el => el.getAttribute("aria-pressed"))).toBe("true")
-        expect(await page.$$eval(group+" h6",nodes=>nodes.map(n=>n.textContent))).toEqual([name])
-        expect(await page.$eval(group+" img",el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-        const choices = await page.$$eval(group+' [data-testid="category-button-row"] a',links=>links.map(el=>({
+        expect(await page.$$eval(group,els => els.map(el => el.getAttribute("aria-label")))).toEqual([name])
+        expect(await button!.evaluate(el=>el.getAttribute("aria-controls"))).toBe("task-services-"+i+" task-example-"+i)
+        expect(await page.$$eval(poster+" h6",nodes=>nodes.map(n=>n.textContent))).toEqual([name])
+        expect(await page.$eval(poster+" img",el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+        const choices = await page.$$eval(group+' a',links=>links.map(el=>({
           text:el.textContent!,query:el.getAttribute("data-query"),story:el.getAttribute("data-story"),quint:el.getAttribute("data-quint")
         })))
         expect(choices).toHaveLength(sizes[i])
@@ -784,7 +796,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await body()).toContain("$130.00")
       expect(await step("Cancel","selectItem")).toMatchObject({view:"item",pending:""})
       await home()
-      const projects = '[data-testid="popular-projects-section"]'
+      const projects = taskPage+' > main > div.mui-z0wxjd > div[data-testid="popular-projects-section"]'
       expect(await page.$$eval(projects+" a img",images=>images.filter(img=>(img as HTMLImageElement).naturalWidth>0).length)).toBe(8)
       const cleaning = await page.$(projects+' ::-p-aria([role="link"][name="Home & Apartment Cleaning From $39/hr"])')
       expect(await cleaning?.evaluate(el=>el.getAttribute("data-quint"))).toBe("search")
@@ -1108,6 +1120,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$(viewer + " .ig-primary[hidden]")).toBeTruthy()
           await page.keyboard.press("Escape")
           expect(await page.$(".ig-viewer video[src]")).toBeNull()
+          expect(await page.$(viewer)).toBeNull()
+          expect(await page.$eval(".ig-viewer video",el => (el as HTMLVideoElement).paused)).toBe(true)
           await page.setViewport({width:1280,height:850})
         }
         if (id === "facebook") {

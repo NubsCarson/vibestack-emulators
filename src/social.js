@@ -143,7 +143,12 @@ function attachInstagramMedia(root) {
   for (const link of posts) activate(link,() => show(link))
   previous.addEventListener("click",() => move(-1))
   next.addEventListener("click",() => move(1))
-  viewer.addEventListener("close",stop)
+  viewer.addEventListener("beforetoggle",event => {
+    if (event.newState === "closed") stop()
+  })
+  viewer.addEventListener("close",() => {
+    if (!viewer.open) stop()
+  })
   viewer.addEventListener("keydown",event => {
     if (event.target.matches("video,input,textarea") || event.altKey || event.metaKey) return
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return

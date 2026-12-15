@@ -32,7 +32,7 @@ function serviceDirectory() {
   const search = (title:string) => `href="#tr-home" data-submit="tr-home" data-query="${esc(title)}" data-action="search" data-quint="search" data-story='spec/index.md, "Story: Find and select"'`
   const families = taskFamilies.map(({label},index) => {
     const active = index === 0
-    return `<button type="button" class="${active ? "selected" : "unselected"} mui-13cj24" aria-pressed="${active}" aria-controls="task-services-${index}">
+    return `<button type="button" class="${active ? "selected" : "unselected"} mui-13cj24" aria-pressed="${active}" aria-controls="task-services-${index} task-example-${index}">
       <div class="mui-7o2r7f">${graphic("task-glow")}${graphic("task-family-"+index)}</div>
       <label class="MuiTypography-root MuiTypography-label${active ? 1 : 2} categoryFamilyElementChild TRTypography-Root ${active ? "mui-1u1vimm" : "mui-19ig82x"}">${esc(label)}</label>
       <hr class="SmallLine ${active ? "mui-1gijoy8" : "mui-pv9qux"}"></button>`
@@ -41,13 +41,14 @@ function serviceDirectory() {
     const choices = links.map(title => `<div class="MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"><div class="mui-9n8416">
       <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1wlbmj5" tabindex="0" ${search(title)}>${esc(title)}</a>
       </div></div>`)
-    return `<section id="task-services-${index}" aria-label="${esc(label)}"${index ? " hidden" : ""}>
-      <div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row MuiGrid-spacing-md-3 MuiGrid-spacing-xs-2 mui-lcxevf" data-testid="category-button-row">${choices.join("")}</div>
-      <div class="mui-1k0avvz"><div class="MuiContainer-root MuiContainer-maxWidthLg MuiContainer-disableGutters mui-uedlbd" data-testid="category-copy-and-photo-container">
+    const hidden = index ? " hidden" : ""
+    const buttons = `<div role="region" id="task-services-${index}" aria-label="${esc(label)}"${hidden} class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row MuiGrid-spacing-md-3 MuiGrid-spacing-xs-2 mui-lcxevf" data-testid="category-button-row">${choices.join("")}</div>`
+    const example = `<div id="task-example-${index}"${hidden} class="mui-1k0avvz"><div class="MuiContainer-root MuiContainer-maxWidthLg MuiContainer-disableGutters mui-uedlbd" data-testid="category-copy-and-photo-container">
         <section class="mui-oqs8pe"><div class="mui-1xougxi"><h6 class="MuiTypography-root MuiTypography-subtitle1 TRTypography-Root mui-d5tpsh">${esc(label)}</h6>
         <div class="MuiStack-root mui-1xhj18k">${icon("check")}<p class="MuiTypography-root MuiTypography-body1 TRTypography-Root mui-1hg3x5y">${esc(intro)}</p></div></div>
         <section class="mui-1galalz"><img alt="${esc(alt)}" src="/art/taskrabbit-${10+index}.jpg"></section></section>
-      </div></div></section>`
+      </div></div>`
+    return {buttons,example}
   })
   const popular = taskProjects.map(([label,query,rate],index) => `<li class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-owqlqu">
     <a class="mui-1e4lft6" ${search(query)}><div class="mui-1mf8085"><div class="mui-my12qz"><img alt="" src="/art/taskrabbit-${20+index}.jpg"></div>
@@ -55,10 +56,11 @@ function serviceDirectory() {
       <p class="MuiTypography-root MuiTypography-body3 TRTypography-Root mui-om7dj4">From $${rate}/hr</p></div></div></a></li>`)
   return `<div id="tr-services" tabindex="-1" class="MuiContainer-root MuiContainer-maxWidthLg mui-l1rzt7" data-story='spec/index.md, "Story: Find and select"'>
     <div class="mui-9n8416"><div class="MuiStack-root mui-1j8q7ww" data-testid="categories-icon-container">${families.join("")}</div></div>
-    <hr class="MuiDivider-root MuiDivider-fullWidth mui-9bey03">${lists.join("")}
+    <hr class="MuiDivider-root MuiDivider-fullWidth mui-9bey03">${lists.map(list => list.buttons).join("")}</div>
+    ${lists.map(list => list.example).join("")}
     <div class="MuiContainer-root MuiContainer-maxWidthLg mui-1xhhtv6" data-testid="popular-projects-section">
       <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-18ka8ct">Popular Projects</h2>
-      <ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1p5618s">${popular.join("")}</ul></div></div>`
+      <ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1p5618s">${popular.join("")}</ul></div>`
 }
 
 function serviceHeader(brand:string,nav:string) {
@@ -74,17 +76,18 @@ function serviceHeader(brand:string,nav:string) {
     <div class="task-actions">${linkHome(nav,"tr")}</div>`
 }
 
-export function taskMarket(nav:string,search:string,shortcuts:string,landing:boolean) {
+export function taskMarket(nav:string,search:string,shortcuts:string,workspace = "") {
   const artwork = ["tl","tr","bl","br"].map((pos,i) => `<img class="tr-hero-b__art tr-hero-b__art--${pos}" alt="" src="/art/taskrabbit-${i+2}.png">`)
   const brand = siteLogo("tr",files.get("/art/taskrabbit-0.svg")!.body.toString())
-  const header = landing ? serviceHeader(brand,nav) : `<div class="task-nav"><h1>${brand}</h1>${linkHome(nav,"tr")}</div>`
-  return `<section class="mast task-market">${header}${landing ? `
+  if (!workspace) return `<section class="mast task-market"><div class="task-nav"><h1>${brand}</h1>${linkHome(nav,"tr")}</div><div class="tr-compact">${search}</div></section>`
+  return `<div id="__next"><div class="mui-14r34si task-market">${serviceHeader(brand,nav)}
+    <main><div class="mui-z0wxjd mast">
     <section class="tr-hero-b" aria-labelledby="tr-hero-b-title">
       <div class="tr-hero-b__clip">${artwork.join("")}</div>
       <h1 class="tr-hero-b__title" id="tr-hero-b-title">Bring the holiday magic with a little help at home.</h1>
       <div id="tr-hero-b-search-slot" class="tr-hero-b__search">${search}</div>
       <div class="tr-hero-b__tasks"><p class="tr-hero-b__label" id="tr-hero-b-label">Popular holiday tasks</p>${shortcuts}</div>
-    </section>${serviceDirectory()}` : `<div class="tr-compact">${search}</div>`}</section>`
+    </section>${serviceDirectory()}</div>${workspace}</main></div></div>`
 }
 
 const browse = (query:string) => `href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}"`
