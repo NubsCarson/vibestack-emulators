@@ -55,6 +55,7 @@ try {
   else assert.doesNotMatch(registry,/pnpm gtm:provider /)
   const launch = JSON.parse(await get("/api/emulators"))
   assert.deepEqual(launch.baseUrlAliases["google-places"],["GOOGLE_PLACES_API_URL"])
+  assert.deepEqual(launch.baseUrlAliases.plc,["BLUESKY_API_BASE_URL"])
   assert.deepEqual(launch.baseUrlPaths["webhook-sink"],{SLACK_WEBHOOK_URL:"/slack"})
   assert.equal(launch.baseUrlPaths.discovery.ATS_GREENHOUSE_BASE_URL,"/ats/greenhouse")
   assert.equal(launch.baseUrlPaths.discovery.INDEED_MCP_URL,"/mcp/jobs")
@@ -217,6 +218,15 @@ for (const id of Object.keys(providers)) {
       const document = await fetch(provider.origin+"/"+did,{headers,redirect:"error"})
       assert.equal(document.status,200)
       assert.equal((await document.json()).service[0].serviceEndpoint,provider.origin)
+      const posts = await fetch(provider.origin+"/xrpc/app.bsky.feed.getAuthorFeed?actor="+did+"&limit=20&filter=posts_no_replies",{headers,redirect:"error"})
+      assert.equal(posts.status,200)
+      const [{post}] = (await posts.json()).feed
+      assert.equal(post.author.did,did)
+      const replies = await fetch(provider.origin+"/xrpc/app.bsky.feed.getPostThread?uri="+encodeURIComponent(post.uri)+"&depth=1&parentHeight=0",{headers,redirect:"error"})
+      assert.equal(replies.status,200)
+      const {thread} = await replies.json()
+      assert.deepEqual(thread.post,post)
+      assert.deepEqual(thread.replies[0].post.record.reply.parent,{uri:post.uri,cid:post.cid})
     }
     if (id === "railway") {
       const query = async (query,variables) => {

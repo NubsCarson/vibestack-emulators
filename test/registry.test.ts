@@ -113,6 +113,7 @@ test("the directory and API identify public sources and keep owner checkout list
     }
     expect(launch.baseUrlAliases).toEqual({
       jev:["TYPESAFE_API_BASE_URL"],
+      plc:["BLUESKY_API_BASE_URL"],
       "google-places":["GOOGLE_PLACES_API_URL"],"connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
       google:["VITE_GOOGLE_API_BASE_URL"],grocery:["INSTACART_BASE_URL"],
       "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],reddit:["REDDIT_URL"],s3:["AWS_ENDPOINT_URL_S3"],kms:["AWS_ENDPOINT_URL_KMS"],video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"]
