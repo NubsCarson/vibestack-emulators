@@ -3405,7 +3405,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const desktop = page.viewport()
       await page.setViewport({width:1440,height:900})
       const initial = await state()
-      const app = 'body.tiktok > div#app > div.e1cqelin0'
+      const app = 'body.tiktok > div#app > div.short-app.e1cqelin0'
+      const rail = app + ' > div.e1jzny4a0:first-child > div.edu2wnl0'
+      const navigation = rail + ' > div.edu2wnl3:nth-child(3) > div[role=navigation]:first-child'
       const explore = app + ' > div#main-content-explore_page[role=main] > div.e1m8gkva1'
       const searchBox = 'body.tiktok > div#app > div#app-header > div > div.ehs3vh70 > div.e17qpoe50 > form.search-input[data-e2e=search-box]'
       const finder = searchBox + ' > input[type=search][role=combobox][data-e2e=search-user-input]'
@@ -3413,15 +3415,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         .toEqual(["q","Search","Search"])
       expect(await page.$eval(searchBox + ' > button[data-e2e=search-box-button]',el =>
         [el.getAttribute("aria-label"),el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual(["Search",bindings.get("search"),"search"])
-      expect(await page.$(app + ' > div.e1jzny4a0 > div.edu2wnl0 > div.edu2wnl3 > div[role=navigation] > div > a[data-e2e=nav-explore] > button[aria-label=Explore]')).toBeTruthy()
+      expect(await page.$(navigation + ' > div:nth-child(3) > a[data-e2e=nav-explore] > button[aria-label=Explore]')).toBeTruthy()
       expect(await page.$(explore + ' > div.e1ruc2q31 > div#explore-item-list > div > div#grid-item-container-0 > div[data-e2e=explore-item]')).toBeTruthy()
-      expect(await page.$$eval(app + ' > div.e1jzny4a0 > div.edu2wnl0 > div.edu2wnl3 > div[role=navigation] > *',items =>
+      expect(await page.$$eval(navigation + ' > *',items =>
         items.slice(0,4).map(el => el.querySelector("button")?.getAttribute("aria-label")))).toEqual(["Home","Messages","Explore","Following"])
-      expect(await page.$$eval('body.tiktok > div#app > link[rel=preload][as=image]',links => links.map(el => new URL((el as HTMLLinkElement).href).pathname)))
-        .toEqual(await page.$$eval('#explore-item-list img',images => images.slice(0,2).map(el => new URL((el as HTMLImageElement).src).pathname)))
-      expect(await page.$eval('body.tiktok > div#app',el => [...el.children].slice(0,5).map(child => child.matches(".short-app") ? "short-app" : child.id || child.localName + (child.getAttribute("rel") ?? ""))))
-        .toEqual(["section","app-header","linkpreload","linkpreload","short-app"])
-      const navigation = app + ' > div.e1jzny4a0 > div.edu2wnl0 > div.edu2wnl3 > div[role=navigation]'
+      const shell = (count:number) => page.$eval('body.tiktok > div#app',(el,count) => [...el.children].slice(0,count).map(child =>
+        child.matches(".short-app") ? "short-app" : child.id || child.localName + (child.getAttribute("rel") ?? "")),count)
+      expect(await shell(5)).toEqual(["section","app-header","linkpreload","linkpreload","short-app"])
+      expect(await page.$$eval('body.tiktok > div#app > link[rel=preload][as=image]',links => links.map(el => (el as HTMLLinkElement).href)))
+        .toEqual(await page.$$eval('#explore-item-list img',images => images.slice(0,2).map(el => (el as HTMLImageElement).src)))
       expect(await page.$eval(navigation + ' > div.eymxom41 > a.link-a11y-focus[data-e2e=nav-foryou] > button.eymxom40[aria-label=Home]',el =>
         [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-submit"),el.closest("[role=navigation]")?.firstElementChild?.contains(el)]))
         .toEqual([bindings.get("search"),"search","video-home",true])
@@ -3499,7 +3501,6 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await step("Unlike Night sky in 15 seconds","unlike")).history.at(-1)?.target).toBe("sky")
       // spec/index.md, "Story: Find and select"
       // spec/index.md, "Story: Exchange messages"
-      const rail = app + ' > div.e1jzny4a0 > div.edu2wnl0'
       const reachable = (names: string[],narrow: boolean) => page.$$eval(names.map(name => `${rail} [aria-label="${name}"]`).join(","),(nodes,narrow) => Object.fromEntries(nodes.map(el => {
         el.scrollIntoView({block:"center",inline:"nearest"})
         const {x,y,width,height} = el.getBoundingClientRect()
@@ -3574,12 +3575,50 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.type("sky")
       expect((await step("Search","search")).results.map(r => r.id)).toContain("sky")
       expect((await state()).query).toBe("sky")
-      expect(await page.$eval(forYou,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.getAttribute("data-submit")]))
-        .toEqual([bindings.get("search"),"search","search","video-home"])
-      const [returned] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(forYou)])
-      expect(returned?.status()).toBe(200)
-      expect(await state()).toMatchObject({view:"home",query:"",selected:"",results:beforeTabs.results,history:beforeTabs.history})
-      expect(await page.$$("[data-tt-index]:not([hidden])")).toHaveLength(6)
+      const returnToFeed = async (control:string) => {
+        expect(await page.$eval(control,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.getAttribute("data-submit")]))
+          .toEqual([bindings.get("search"),"search","search","video-home"])
+        const [returned] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(control)])
+        expect(returned?.status()).toBe(200)
+        expect(await state()).toMatchObject({view:"home",query:"",selected:"",results:beforeTabs.results,history:beforeTabs.history})
+        expect(await page.$(explore)).toBeTruthy()
+        expect(await page.$$("[data-tt-index]:not([hidden])")).toHaveLength(6)
+      }
+      await returnToFeed(forYou)
+      const firstVideo = beforeTabs.results[0]
+      const profile = app + ':nth-child(3) > div#tt-profile.e4ufjqt0[role=main]:nth-child(2) > div#main-content-others_homepage[data-e2e=user-page]:first-child'
+      const profileLink = navigation + feedLink + '[data-e2e=nav-foryou]'
+      const profileForYou = profileLink + ' ::-p-aria([name="For You"])'
+      const logo = rail + ' > div.e1jzny4a1 > div.e1jzny4a2 ::-p-aria([role="link"][name="Go to TikTok For You feed"])'
+      const visitCreator = async () => {
+        expect(await step(firstVideo.author,"profile")).toMatchObject({view:"profile",selected:firstVideo.id})
+        expect(await page.$eval(profile + ' h1[data-e2e=user-title]',el => el.textContent)).toBe(firstVideo.author)
+      }
+      await visitCreator()
+      await page.focus(profileForYou)
+      for (const width of [1440,1152,970,768,320,390]) {
+        await page.setViewport({width,height:width === 1440 ? 900 : 844,hasTouch:true})
+        const narrow = width <= 900
+        const name = narrow ? "For You" : "Home"
+        await page.waitForSelector(profileLink + ` > button[aria-label="${name}"]`,{visible:true})
+        expect(await shell(3)).toEqual(["section","app-header","short-app"])
+        expect(await page.$(profile + ' > div.e1m8gkva1:first-child > div.e13pz9ha4:nth-child(2) > div.e10obkj28:first-child [data-e2e=videos-tab]')).toBeTruthy()
+        expect(await page.$$eval(navigation + ' [data-e2e=nav-foryou] > button',buttons => buttons.map(el => [
+          el === document.activeElement,el.closest("[role=navigation]")?.firstElementChild?.contains(el),
+          el.getAttribute("aria-label"),el.getAttribute("role"),el.querySelector(".TUXButton-content > span")?.textContent
+        ])),"tiktok profile at " + width).toEqual([[true,true,name,narrow ? "listitem" : null,name]])
+        expect(await reachable([name,"Explore","Following"],narrow)).toEqual({[name]:true,Explore:true,Following:true})
+      }
+      await page.evaluate(() => scrollTo(0,0))
+      expect(await page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([0,40,"Local simulation"])
+      expect(await page.$eval(profileForYou,el => [el.matches('a > button[type=button][role=listitem][aria-label="For You"]'),el.className,getComputedStyle(el).display]))
+        .toEqual([true,navClass(false),"inline-flex"])
+      expect(await mobileWorkspaceTarget(page,profileForYou)).toMatchObject({x:15.5,y:116,width:40,height:40,font:["16px","500","21px"],hit:true})
+      await returnToFeed(profileForYou)
+      await visitCreator()
+      expect(await page.$eval(logo,el => el.matches('a[data-e2e=tiktok-logo][href="#video-home"]'))).toBe(true)
+      expect(await mobileWorkspaceTarget(page,logo)).toMatchObject({x:22.5,y:20,width:26,height:28,hit:true})
+      await returnToFeed(logo)
       expect((await step("Messages","messages")).view).toBe("messages")
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       expect((await home()).view).toBe("home")
