@@ -1285,6 +1285,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.focus('div[role=button][aria-label="Collapse sidebar"]')
       await page.keyboard.press("Enter")
       expect(await page.$('.short-app.tt-compact [aria-label="Expand sidebar"]')).toBeTruthy()
+      expect(await page.$eval('::-p-aria([role="log"][name="Notifications"])',el=>el.textContent)).toBe("Sidebar collapsed")
       await page.keyboard.press("Space")
       expect(await page.$(".short-app.tt-compact")).toBeNull()
       await page.keyboard.down("Alt")
@@ -1765,6 +1766,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       await step(id === "youtube" ? "Play (k)" : "Play","play")
       expect(await body()).toContain("Now playing")
+      if (id === "tiktok") {
+        expect(await page.$$eval('::-p-aria([role="status"])',nodes=>nodes.map(el=>el.textContent))).toEqual(["Now playing"])
+        expect(await page.$eval('::-p-aria([role="log"][name="Notifications"])',el=>el.textContent)).toBe("No new notifications")
+      }
       const element = id === "spotify" ? "audio" : "video"
       await page.waitForFunction(tag => {
         const el = document.querySelector<HTMLMediaElement>(tag)

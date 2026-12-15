@@ -458,7 +458,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     })
     if (site.id === "youtube") return documentPage(site.title,run,controls + flash + layout,site.id,task)
     const notifications = `<section tabindex="-1" aria-label="Notifications alt+T" aria-keyshortcuts="Alt+T">
-      ${flash}<output aria-live="polite">No new notifications</output>
+      ${flash}<output role="log" aria-label="Notifications" aria-live="polite">No new notifications</output>
     </section>`
     return documentPage(site.title,run,`<div id="app">${notifications}${layout}</div>${controls}`,site.id,task)
   }
