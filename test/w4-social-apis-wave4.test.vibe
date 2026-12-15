@@ -163,6 +163,9 @@ it.live("X API uploads photos, GIFs and video through v2 and v1.1 media endpoint
   try assert(try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "FINALIZE", media_id: legacy })),
     (actual) => expect(actual).toMatchObject({ status: 201, body: { media_id_string: legacy, size: png.length, image: { image_type: "image/png", w: 1, h: 1 } } }))
   try assert(try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "FINALIZE", media_id: "1" })), (actual) => expect(actual.body.errors[0].code).toBe(324))
+  try assert(try x("GET", "/1.1/media/upload.json?command=STATUS&media_id=" + legacy),
+    (actual) => expect(actual).toMatchObject({ status: 200, body: { media_id_string: legacy } }))
+  try assert(try x("GET", "/1.1/media/upload.json?command=STATUS&media_id=1"), (actual) => expect(actual.body.errors[0].code).toBe(324))
   const simple = try x("POST", "/1.1/media/upload.json", new URLSearchParams({ media_data: base64(png) }))
   try Effect.try(() => expect(simple.body.media_key).toBe("3_" + simple.body.media_id_string))
 }), 60000)

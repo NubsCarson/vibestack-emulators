@@ -717,7 +717,6 @@ export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText 
         return { body: try userPage(o, people) };
       }
       if (path === "/2/media/upload") return try uploads(method, url, input, false);
-      return undefined;
     }
     if (path === "/1.1/media/upload.json" && (method === "GET" || method === "POST")) return try legacyUploads(method, url, input);
     if (method === "POST" && path === "/2/tweets") return { status: 201, body: try create(input, hooks) };
