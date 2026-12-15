@@ -65,6 +65,19 @@ if (dnsGuide) {
     if (!query) previous.clear()
     empty.hidden = rows.some(row => !row.hidden)
   })
+  const phone = window.matchMedia("(max-width:600px)")
+  const dashboard = dnsGuide.querySelector("#header-login-button")
+  const actions = dnsGuide.querySelector("[data-nb-page-actions]")
+  const setup = actions.querySelector("[data-nb-page-actions-agent]")
+  function placeMenuLinks() {
+    if (phone.matches) nav.querySelector(".bg-background").after(dashboard,setup)
+    else {
+      mobile.before(dashboard)
+      actions.append(setup)
+    }
+  }
+  if (phone.matches) placeMenuLinks()
+  phone.addEventListener("change",placeMenuLinks)
   function mobileMenu(open) {
     nav.classList.toggle("mobile-open",open)
     mobile.setAttribute("aria-expanded",String(open))
@@ -75,7 +88,9 @@ if (dnsGuide) {
   mobileMenu(false)
   mobile.addEventListener("click",() => mobileMenu(!nav.classList.contains("mobile-open")))
   nav.addEventListener("click",event => {
-    if (event.target.closest("a")) mobileMenu(false)
+    if (!event.target.closest("a")) return
+    mobileMenu(false)
+    if (phone.matches) mobile.focus()
   })
   function results() {
     const terms = field.value.toLowerCase().trim().split(/\s+/)
@@ -89,6 +104,7 @@ if (dnsGuide) {
   }
   function openSearch() {
     mobileMenu(false)
+    if (phone.matches) opener.focus()
     field.value = ""
     results()
     search.showModal()

@@ -156,10 +156,28 @@
     & h1 { font-size:30px; }
     & .docs-content > .group:not(.feature) { gap:14px; }
   }
-  @media(max-width:405px) {
-    & [data-header-actions] > button[data-nb-theme-toggle] { display:none; }
+  @media(max-width:600px) {
+    & a[aria-label="Cloudflare Docs"] img { width:44px; }
+    & a[aria-label="Cloudflare Docs"] span { display:none; }
+    & [data-header-actions] > [data-nb-theme-toggle] svg { width:18px; height:18px; }
+    & [data-header-actions] > [data-menu-btn] { border-radius:8px; }
+    & #desktop-sidebar nav > a { display:inline-flex; align-items:center; gap:6px; margin-left:16px; padding:8px; min-height:40px; font-weight:500; border-radius:8px; }
+    & #desktop-sidebar nav > a:hover { background:var(--hover); }
+    & #desktop-sidebar nav > a svg { width:14px; height:14px; }
+    & dialog input { min-width:0; }
+    & .docs-content { overflow-wrap:anywhere; }
+    & #_top > div:first-child { margin-top:32px; }
+    & h1 { font-size:35px; line-height:40px; }
+    & [data-nb-page-actions] { display:flex; align-items:center; margin-top:8px; line-height:1.5; }
+    & [data-nb-page-actions] > [data-nb-page-actions-copy] + span[aria-hidden] { display:inline; }
+    & #_top > div:has(> [data-nb-mobile-toc]) { margin:12px -16px 0; padding:8px 16px; border-block:1px solid var(--line); }
+    & [data-nb-mobile-toc] { position:relative; margin:0; }
+    & [data-nb-mobile-toc] select { appearance:none; height:42px; padding:10px 36px 10px 12px; border:1px solid var(--line); border-radius:6px; background:var(--paper); color:inherit; font:500 14px/20px "CF Inter",sans-serif; }
+    & [data-nb-mobile-toc] svg { display:block; position:absolute; right:12px; top:50%; transform:translateY(-50%); width:16px; height:16px; color:var(--muted); pointer-events:none; }
+    & #_top > div[role="none"] { background:none; }
   }
   @media(max-width:350px) {
-    & a[aria-label="Cloudflare Docs"] span { display:none; }
+    & [data-nb-page-actions] { margin-left:-4px; font-size:12px; flex-wrap:nowrap; white-space:nowrap; }
+    & [data-nb-page-actions] > :is(button,a) { gap:4px; padding-inline:4px; font-size:12px; }
   }
 }

@@ -1326,6 +1326,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("#desktop-sidebar.mobile-open")).toBeNull()
       await page.select('select[aria-label="Jump to section"]',"related-products")
       await page.waitForSelector("#related-products:target")
+      await page.click(`.dns-guide[data-story='spec/index.md, "Story: Find and select"'][data-quint="search"] header ::-p-aria([role="button"][name="Open navigation"])`)
+      expect(await page.$("#desktop-sidebar.mobile-open #header-login-button")).toBeTruthy()
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click('#header-login-button')])
       expect(page.url()).toBe(root)
       expect(await state()).toEqual(original)
@@ -3283,6 +3285,93 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     }
     expect(problems, problems.join(", ")).toEqual([])
     Object.assign(journey.meta,{website:{id,browser:await browser.version(),actions:active.actions,covered:[...covered].sort(),steps}})
+  } finally {
+    await context.close()
+  }
+})
+
+test.for([390,320])("Cloudflare DNS phone navigation, theme and search at %i px", {timeout:60000}, async width => {
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,server.origin)
+    const run = "browser-dns-phone-"+String(width)
+    const root = server.origin+"/sites/cloudflare/?run="+run
+    await page.setViewport({width,height:844,hasTouch:true})
+    await page.goto(root)
+    for (const [name,action] of [["Sign in","signIn"],["Approve","verify"]]) {
+      const control = await page.$(`::-p-aria([role="button"][name="${name}"])`)
+      expect(await control!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get(action),action])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),control!.tap()])
+    }
+    await page.goto(server.origin+"/sites/cloudflare/dns/?run="+run)
+    await page.evaluate(async () => { await document.fonts.ready })
+    const docs = `.dns-guide[data-story='spec/index.md, "Story: Find and select"'][data-quint="search"]`
+    const named = (scope:string,name:string,role="button") => `${docs} ${scope} ::-p-aria([role="${role}"][name="${name}"])`
+    const focused = (selector:string) => page.$eval(selector,el => el === document.activeElement)
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+    const search = named("header","Search")
+    const menu = named("header","Open navigation")
+    const themeName = await page.$eval(docs+" [data-nb-theme-toggle]",el => el.getAttribute("aria-label"))
+    expect(themeName).toMatch(/theme/i)
+    const theme = named("header",themeName!)
+    expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
+    expect(await page.$eval(docs+" > header > .relative",el => el.getBoundingClientRect().height)).toBe(56)
+    expect(await page.$eval(named("header","Cloudflare Docs","link"),el => {
+      const {x,width,height} = el.getBoundingClientRect()
+      return [x,width,height]
+    })).toEqual([16,44,20])
+    for (const [index,selector] of [search,theme,menu].entries()) {
+      expect(await page.$eval(selector,el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [x+width/2,y+height/2,el.contains(document.elementFromPoint(x+width/2,y+height/2))]
+      })).toEqual([width-118+42*index,68,true])
+    }
+    const markdown = await page.$$eval(docs+" [data-nb-page-actions] > :is(button,a)",nodes =>
+      nodes.map(el => ({name:(el as HTMLElement).innerText.trim(),top:el.getBoundingClientRect().top})))
+    expect(markdown.map(link => link.name)).toEqual(["Copy as Markdown","View as Markdown"])
+    expect(markdown[0].top).toBe(markdown[1].top)
+    const overview = await page.$eval(named("main","Jump to section","combobox"),el => {
+      const {x,y,width,height} = el.getBoundingClientRect()
+      return {x,y,width,height}
+    })
+    expect(overview).toMatchObject({x:16,width:width-32,height:42})
+    if (width === 390) expect(Math.abs(overview.y-273)).toBeLessThan(2)
+    expect(await fits()).toBe(true)
+    await page.tap(theme)
+    expect(await page.$eval(docs,el => el.getAttribute("data-theme"))).toBe("light")
+    await page.tap(named("header","Theme: light. Activate to switch to dark."))
+    expect(await page.$eval(docs,el => el.getAttribute("data-theme"))).toBe("dark")
+    await page.tap(menu)
+    const sidebar = "#desktop-sidebar.mobile-open"
+    expect(await focused(named(sidebar,"Filter navigation","searchbox"))).toBe(true)
+    for (const name of ["Dashboard","Setup your agent to build on Cloudflare"]) {
+      expect(await page.$eval(named(sidebar,name,"link"),el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(x+width/2,y+height/2))
+      })).toBe(true)
+    }
+    expect(await fits()).toBe(true)
+    await page.keyboard.press("Escape")
+    expect(await page.$(sidebar)).toBeNull()
+    expect(await focused(menu)).toBe(true)
+    await page.tap(search)
+    const dialog = "dialog#docs-search[open]"
+    const field = named(dialog,"Search documentation","searchbox")
+    expect(await focused(field)).toBe(true)
+    await page.keyboard.type("no-match-docs")
+    expect(await page.$eval(dialog+" [role=status]",el => el.textContent)).toBe("No matching documentation")
+    await page.locator(field).fill("cname flattening")
+    await page.keyboard.press("ArrowDown")
+    expect(await focused(named(dialog,"CNAME flattening","link"))).toBe(true)
+    expect(await fits()).toBe(true)
+    await page.keyboard.press("Escape")
+    expect(await page.$(dialog)).toBeNull()
+    expect(await focused(search)).toBe(true)
+    await page.tap(menu)
+    await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(named(sidebar,"Dashboard","link"))])
+    expect(page.url()).toBe(root)
+    expect(problems).toEqual([])
   } finally {
     await context.close()
   }
