@@ -2459,7 +2459,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval(book,el => {
           const box = el.getBoundingClientRect()
           return [box.width,box.height,Math.round(box.x+box.width/2),el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))]
-        })).toEqual([128,43,width/2,true])
+        })).toEqual([width < 900 ? 128.25 : 127.296875,43,width/2,true])
         if (width === 1440 || width === 390) {
           expect(await placed(heroTitle)).toEqual(width === 1440 ? [368,234,704,144] : [16,178,358,96])
           expect((await placed(crumbs))[0]).toBe(width === 1440 ? 184 : 16)
@@ -2468,9 +2468,14 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       const list = 'main ::-p-aria([role="tablist"][name="All Furniture Assembly Services"])'
       const tab = (name:string) => list + ' ::-p-aria([role="tab"][name="' + name + '"])'
-      const serviceLink = (name:string) => '#tr-choices ::-p-aria([role="link"][name="' + name + '"])'
-      const shown = () => page.$$eval("#tr-choices li:not([hidden]) h3",titles=>titles.map(title=>title.textContent))
+      const serviceLink = (name:string) => '#_R_hilmH1_-panel-all-services ::-p-aria([role="link"][name="' + name + '"])'
+      const shown = () => page.$$eval("#_R_hilmH1_-panel-all-services li:not([hidden]) h3",titles=>titles.map(title=>title.textContent))
       const servicesShown = ["Bed Assembly","Bookshelf Assembly","Chair Assembly","Couch Assembly","Desk Assembly","Dresser Assembly","Furniture Disassembly","Wardrobe Assembly","Table Assembly","Patio Furniture Assembly"]
+      const more = (count:number) => 'main ::-p-aria([role="button"][name="Show ' + String(count) + ' more services"])'
+      expect(await shown()).toEqual(servicesShown.slice(0,4))
+      expect(await page.$eval(more(6),el=>[el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["false","_R_hilmH1_-panel-all-services"])
+      await page.tap(more(6))
+      expect(await page.$eval('main ::-p-aria([role="button"][name="Show fewer services"])',el=>el.getAttribute("aria-expanded"))).toBe("true")
       expect(await shown()).toEqual(servicesShown)
       await page.tap(tab("Assembly"))
       expect(await page.$eval(tab("Assembly"),el=>[el.getAttribute("aria-selected"),document.activeElement===el])).toEqual(["true",true])
@@ -2478,11 +2483,16 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("ArrowLeft")
       expect(await page.$eval(tab("All services"),el=>[el.getAttribute("aria-selected"),document.activeElement===el])).toEqual(["true",true])
       expect(await shown()).toEqual(servicesShown)
+      await page.tap('main ::-p-aria([role="button"][name="Show fewer services"])')
+      expect(await shown()).toEqual(servicesShown.slice(0,4))
+      await page.tap(tab("Assembly"))
+      expect(await page.$(more(5))).toBeTruthy()
+      await page.tap(tab("All services"))
       await page.tap(serviceLink("See more Bed Assembly"))
       expect(await page.$eval(serviceLink("See less Bed Assembly"),el=>[el.getAttribute("aria-expanded"),document.getElementById(el.getAttribute("aria-controls")!)!.hidden])).toEqual(["true",false])
       await page.tap(serviceLink("See less Bed Assembly"))
       expect(await page.$eval(serviceLink("See more Bed Assembly"),el=>el.getAttribute("aria-expanded"))).toBe("false")
-      expect(await page.$$eval("#tr-choices li img",pictures=>pictures.map(img=>(img as HTMLImageElement).naturalWidth > 0))).toEqual(servicesShown.map(()=>true))
+      expect(await page.$$eval("#_R_hilmH1_-panel-all-services li img",pictures=>pictures.map(img=>(img as HTMLImageElement).naturalWidth > 0))).toEqual(servicesShown.map(()=>true))
       expect(await state()).toEqual(furniture)
       await page.tap(book)
       await page.waitForSelector("#results:target")

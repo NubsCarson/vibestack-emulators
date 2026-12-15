@@ -26162,5 +26162,1869 @@
         361
       ]
     ]
+  },
+  "tr-furniture": {
+    "sha256": "4c7303e0f401ed77d36d4834efcddcf1cea306125d819b9ed054d32b2aefc9c3",
+    "records": [
+      {
+        "node": 0,
+        "par": -1,
+        "ordinal": 0,
+        "tag": "html",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 125,
+        "par": 0,
+        "ordinal": 1,
+        "tag": "body",
+        "attributes": {
+          "class": "__variable_369652 __variable_632f97"
+        },
+        "visible": false
+      },
+      {
+        "node": 126,
+        "par": 125,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "id": "__next"
+        },
+        "visible": false
+      },
+      {
+        "node": 127,
+        "par": 126,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "mui-14r34si"
+        },
+        "visible": false
+      },
+      {
+        "node": 128,
+        "par": 127,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "class": "mui-1qazpq6"
+        },
+        "visible": true
+      },
+      {
+        "node": 129,
+        "par": 128,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "header__container"
+        },
+        "visible": false
+      },
+      {
+        "node": 141,
+        "par": 129,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "header__navigation-container u-hidden--sm u-hidden--md js-header-navigation--desktop"
+        },
+        "visible": false
+      },
+      {
+        "node": 142,
+        "par": 141,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "header__navigation-link header__navigation-active"
+        },
+        "visible": true,
+        "size": [
+          66.671875,
+          36
+        ],
+        "label": "Services"
+      },
+      {
+        "node": 144,
+        "par": 141,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedSecondary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorSecondary MuiButton-disableElevation TRButtonSecondary-Root TRButton-Root mui-159a0b3",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          180.328125,
+          43
+        ],
+        "label": "Become a Tasker"
+      },
+      {
+        "node": 153,
+        "par": 127,
+        "ordinal": 2,
+        "tag": "main",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 154,
+        "par": 153,
+        "ordinal": 0,
+        "tag": "section",
+        "attributes": {
+          "class": "MuiBox-root mui-1p20ayf",
+          "data-testid": "hero"
+        },
+        "visible": false
+      },
+      {
+        "node": 155,
+        "par": 154,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-12ah5ds"
+        },
+        "visible": false
+      },
+      {
+        "node": 156,
+        "par": 155,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-psbvhc"
+        },
+        "visible": false
+      },
+      {
+        "node": 157,
+        "par": 156,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-md-8 MuiGrid-grid-xs-12 mui-1y8z7bz"
+        },
+        "visible": false
+      },
+      {
+        "node": 158,
+        "par": 157,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1ufor5v"
+        },
+        "visible": false
+      },
+      {
+        "node": 162,
+        "par": 158,
+        "ordinal": 1,
+        "tag": "h1",
+        "attributes": {
+          "class": "MuiTypography-root MuiTypography-h1Trailblazer TRTypography-Root mui-1en9s86"
+        },
+        "visible": true,
+        "size": [
+          703.984375,
+          143.625
+        ],
+        "label": "Furniture Assembly Services"
+      },
+      {
+        "node": 164,
+        "par": 158,
+        "ordinal": 3,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now"
+      },
+      {
+        "node": 165,
+        "par": 153,
+        "ordinal": 1,
+        "tag": "section",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 166,
+        "par": 165,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-13oanzh"
+        },
+        "visible": false
+      },
+      {
+        "node": 167,
+        "par": 166,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"
+        },
+        "visible": false
+      },
+      {
+        "node": 168,
+        "par": 167,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-12 MuiGrid-grid-md-12 MuiGrid-grid-sm-12 MuiGrid-grid-xl-12 MuiGrid-grid-xs-12 mui-19g8rkl"
+        },
+        "visible": false
+      },
+      {
+        "node": 169,
+        "par": 168,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "MuiTypography-root MuiTypography-body1 MuiBreadcrumbs-root TRBreadcrumbs-Root mui-hentuc",
+          "aria-label": "breadcrumb"
+        },
+        "visible": true,
+        "size": [
+          1072,
+          25.59375
+        ],
+        "label": "breadcrumb"
+      },
+      {
+        "node": 170,
+        "par": 169,
+        "ordinal": 0,
+        "tag": "ol",
+        "attributes": {
+          "class": "MuiBreadcrumbs-ol mui-51eq8m"
+        },
+        "visible": false
+      },
+      {
+        "node": 171,
+        "par": 170,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiBreadcrumbs-li"
+        },
+        "visible": false
+      },
+      {
+        "node": 172,
+        "par": 171,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-40gvcv"
+        },
+        "visible": true,
+        "size": [
+          45.0625,
+          20
+        ],
+        "label": "Home"
+      },
+      {
+        "node": 174,
+        "par": 170,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiBreadcrumbs-li"
+        },
+        "visible": false
+      },
+      {
+        "node": 175,
+        "par": 174,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "mui-40gvcv"
+        },
+        "visible": true,
+        "size": [
+          66.671875,
+          20
+        ],
+        "label": "Services"
+      },
+      {
+        "node": 179,
+        "par": 153,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "class": "MuiBox-root mui-0"
+        },
+        "visible": false
+      },
+      {
+        "node": 180,
+        "par": 179,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1n6fpjr"
+        },
+        "visible": false
+      },
+      {
+        "node": 181,
+        "par": 180,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"
+        },
+        "visible": false
+      },
+      {
+        "node": 182,
+        "par": 181,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row mui-15jsltm"
+        },
+        "visible": false
+      },
+      {
+        "node": 183,
+        "par": 182,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-pxv1c1"
+        },
+        "visible": false
+      },
+      {
+        "node": 184,
+        "par": 183,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "id": "_R_hilm_",
+          "class": "MuiTypography-root MuiTypography-h2 TRTypography-Root mui-arqsxn"
+        },
+        "visible": true,
+        "size": [
+          704.046875,
+          42
+        ],
+        "label": "All Furniture Assembly Services"
+      },
+      {
+        "node": 186,
+        "par": 180,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"
+        },
+        "visible": false
+      },
+      {
+        "node": 187,
+        "par": 186,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row mui-15jsltm"
+        },
+        "visible": false
+      },
+      {
+        "node": 188,
+        "par": 187,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-148fasc",
+          "role": "tablist",
+          "aria-label": "All Furniture Assembly Services"
+        },
+        "visible": true,
+        "size": [
+          282.375,
+          47
+        ],
+        "label": "All Furniture Assembly Services"
+      },
+      {
+        "node": 189,
+        "par": 188,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "id": "_R_hilmH1_-tab-all-services",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation trsb-active TRButtonChoice-Root TRButton-Root mui-1xi7p38",
+          "type": "button",
+          "role": "tab",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          140.625,
+          43
+        ],
+        "label": "All services"
+      },
+      {
+        "node": 191,
+        "par": 188,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1xi7p38",
+          "type": "button",
+          "role": "tab",
+          "tabindex": "-1"
+        },
+        "visible": true,
+        "size": [
+          125.75,
+          43
+        ],
+        "label": "Assembly"
+      },
+      {
+        "node": 193,
+        "par": 180,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "id": "_R_hilmH1_-panel-all-services",
+          "class": "MuiBox-root mui-0",
+          "role": "tabpanel",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          1072,
+          1075.609375
+        ]
+      },
+      {
+        "node": 194,
+        "par": 193,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-u7q0r7"
+        },
+        "visible": false
+      },
+      {
+        "node": 195,
+        "par": 194,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-6 MuiGrid-grid-xl-3 MuiGrid-grid-xs-12 mui-ptqqgk"
+        },
+        "visible": false
+      },
+      {
+        "node": 196,
+        "par": 195,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 197,
+        "par": 196,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 198,
+        "par": 197,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 199,
+        "par": 196,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 200,
+        "par": 199,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 202,
+        "par": 200,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 207,
+        "par": 202,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 208,
+        "par": 207,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Bed Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Bed Assembly"
+      },
+      {
+        "node": 209,
+        "par": 199,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 210,
+        "par": 209,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Bed Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Bed Assembly"
+      },
+      {
+        "node": 211,
+        "par": 194,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-6 MuiGrid-grid-xl-3 MuiGrid-grid-xs-12 mui-ptqqgk"
+        },
+        "visible": false
+      },
+      {
+        "node": 212,
+        "par": 211,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 213,
+        "par": 212,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 214,
+        "par": 213,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 215,
+        "par": 212,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 216,
+        "par": 215,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 218,
+        "par": 216,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 223,
+        "par": 218,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 224,
+        "par": 223,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Bookshelf Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Bookshelf Assembly"
+      },
+      {
+        "node": 225,
+        "par": 215,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 226,
+        "par": 225,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Bookshelf Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Bookshelf Assembly"
+      },
+      {
+        "node": 227,
+        "par": 194,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-6 MuiGrid-grid-xl-3 MuiGrid-grid-xs-12 mui-ptqqgk"
+        },
+        "visible": false
+      },
+      {
+        "node": 228,
+        "par": 227,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 229,
+        "par": 228,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 230,
+        "par": 229,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 231,
+        "par": 228,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 232,
+        "par": 231,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 234,
+        "par": 232,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 239,
+        "par": 234,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 240,
+        "par": 239,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Chair Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Chair Assembly"
+      },
+      {
+        "node": 241,
+        "par": 231,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 242,
+        "par": 241,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Chair Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Chair Assembly"
+      },
+      {
+        "node": 243,
+        "par": 194,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-6 MuiGrid-grid-xl-3 MuiGrid-grid-xs-12 mui-ptqqgk"
+        },
+        "visible": false
+      },
+      {
+        "node": 244,
+        "par": 243,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 245,
+        "par": 244,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 246,
+        "par": 245,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 247,
+        "par": 244,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 248,
+        "par": 247,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 250,
+        "par": 248,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 255,
+        "par": 250,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 256,
+        "par": 255,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Couch Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Couch Assembly"
+      },
+      {
+        "node": 257,
+        "par": 247,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 258,
+        "par": 257,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Couch Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Couch Assembly"
+      },
+      {
+        "node": 259,
+        "par": 194,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-6 MuiGrid-grid-xl-3 MuiGrid-grid-xs-0 mui-1auvtpx"
+        },
+        "visible": false
+      },
+      {
+        "node": 260,
+        "par": 259,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 261,
+        "par": 260,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 262,
+        "par": 261,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 263,
+        "par": 260,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 264,
+        "par": 263,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 266,
+        "par": 264,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 271,
+        "par": 266,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 272,
+        "par": 271,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Desk Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Desk Assembly"
+      },
+      {
+        "node": 273,
+        "par": 263,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 274,
+        "par": 273,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Desk Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Desk Assembly"
+      },
+      {
+        "node": 275,
+        "par": 194,
+        "ordinal": 5,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-6 MuiGrid-grid-xl-3 MuiGrid-grid-xs-0 mui-1auvtpx"
+        },
+        "visible": false
+      },
+      {
+        "node": 276,
+        "par": 275,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 277,
+        "par": 276,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 278,
+        "par": 277,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 279,
+        "par": 276,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 280,
+        "par": 279,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 282,
+        "par": 280,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 287,
+        "par": 282,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 288,
+        "par": 287,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Dresser Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Dresser Assembly"
+      },
+      {
+        "node": 289,
+        "par": 279,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 290,
+        "par": 289,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Dresser Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Dresser Assembly"
+      },
+      {
+        "node": 291,
+        "par": 194,
+        "ordinal": 6,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-0 MuiGrid-grid-xl-3 MuiGrid-grid-xs-0 mui-1b33q2z"
+        },
+        "visible": false
+      },
+      {
+        "node": 292,
+        "par": 291,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 293,
+        "par": 292,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 294,
+        "par": 293,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 295,
+        "par": 292,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 296,
+        "par": 295,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 298,
+        "par": 296,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 303,
+        "par": 298,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 304,
+        "par": 303,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Furniture Disassembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Furniture Disassembly"
+      },
+      {
+        "node": 305,
+        "par": 295,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 306,
+        "par": 305,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Furniture Disassembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Furniture Disassembly"
+      },
+      {
+        "node": 307,
+        "par": 194,
+        "ordinal": 7,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-0 MuiGrid-grid-xl-3 MuiGrid-grid-xs-0 mui-1b33q2z"
+        },
+        "visible": false
+      },
+      {
+        "node": 308,
+        "par": 307,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 309,
+        "par": 308,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 310,
+        "par": 309,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 311,
+        "par": 308,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 312,
+        "par": 311,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 314,
+        "par": 312,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 319,
+        "par": 314,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 320,
+        "par": 319,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Wardrobe Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Wardrobe Assembly"
+      },
+      {
+        "node": 321,
+        "par": 311,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 322,
+        "par": 321,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Wardrobe Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Wardrobe Assembly"
+      },
+      {
+        "node": 323,
+        "par": 194,
+        "ordinal": 8,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-0 MuiGrid-grid-xl-3 MuiGrid-grid-xs-0 mui-1b33q2z"
+        },
+        "visible": false
+      },
+      {
+        "node": 324,
+        "par": 323,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 325,
+        "par": 324,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 326,
+        "par": 325,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 327,
+        "par": 324,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 328,
+        "par": 327,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 330,
+        "par": 328,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 335,
+        "par": 330,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 336,
+        "par": 335,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Table Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Table Assembly"
+      },
+      {
+        "node": 337,
+        "par": 327,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 338,
+        "par": 337,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Table Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Table Assembly"
+      },
+      {
+        "node": 339,
+        "par": 194,
+        "ordinal": 9,
+        "tag": "li",
+        "attributes": {
+          "class": "MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-3 MuiGrid-grid-sm-0 MuiGrid-grid-xl-3 MuiGrid-grid-xs-0 mui-1b33q2z"
+        },
+        "visible": false
+      },
+      {
+        "node": 340,
+        "par": 339,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-uf6rms"
+        },
+        "visible": false
+      },
+      {
+        "node": 341,
+        "par": 340,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1j21oc7"
+        },
+        "visible": false
+      },
+      {
+        "node": 342,
+        "par": 341,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "mui-1uboaha"
+        },
+        "visible": true,
+        "size": [
+          242,
+          161.328125
+        ]
+      },
+      {
+        "node": 343,
+        "par": 340,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-1ge9mdu"
+        },
+        "visible": false
+      },
+      {
+        "node": 344,
+        "par": 343,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiStack-root mui-1821gv5"
+        },
+        "visible": false
+      },
+      {
+        "node": 346,
+        "par": 344,
+        "ordinal": 1,
+        "tag": "p",
+        "attributes": {
+          "class": "mui-1baout1"
+        },
+        "visible": false
+      },
+      {
+        "node": 351,
+        "par": 346,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 352,
+        "par": 351,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7",
+          "aria-label": "See more Patio Furniture Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Patio Furniture Assembly"
+      },
+      {
+        "node": 353,
+        "par": 343,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "MuiBox-root mui-t7uv1d"
+        },
+        "visible": false
+      },
+      {
+        "node": 354,
+        "par": 353,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "aria-label": "Book Now Patio Furniture Assembly",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Patio Furniture Assembly"
+      }
+    ],
+    "observed": [
+      [
+        142
+      ],
+      [
+        144
+      ],
+      [
+        162
+      ],
+      [
+        164
+      ],
+      [
+        169
+      ],
+      [
+        172
+      ],
+      [
+        175
+      ],
+      [
+        184,
+        368
+      ],
+      [
+        188
+      ],
+      [
+        189
+      ],
+      [
+        191
+      ],
+      [
+        193
+      ],
+      [
+        198
+      ],
+      [
+        208
+      ],
+      [
+        210
+      ],
+      [
+        214
+      ],
+      [
+        224
+      ],
+      [
+        226
+      ],
+      [
+        230
+      ],
+      [
+        240
+      ],
+      [
+        242
+      ],
+      [
+        246
+      ],
+      [
+        256
+      ],
+      [
+        258
+      ],
+      [
+        262
+      ],
+      [
+        272
+      ],
+      [
+        274
+      ],
+      [
+        278
+      ],
+      [
+        288
+      ],
+      [
+        290
+      ],
+      [
+        294
+      ],
+      [
+        304
+      ],
+      [
+        306
+      ],
+      [
+        310
+      ],
+      [
+        320
+      ],
+      [
+        322
+      ],
+      [
+        326
+      ],
+      [
+        336
+      ],
+      [
+        338
+      ],
+      [
+        342
+      ],
+      [
+        352
+      ],
+      [
+        354
+      ]
+    ]
   }
 }

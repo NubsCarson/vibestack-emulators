@@ -262,9 +262,30 @@ if (taskDirectory) {
   info.querySelector("button").addEventListener("click",()=>info.close())
 }
 
-const services = document.getElementById("tr-choices")
+const services = document.getElementById("_R_hilmH1_-panel-all-services")
 if (services) {
-  const tabs = [...document.querySelectorAll('[role=tab][aria-controls="tr-choices"]')]
+  const tabs = [...document.querySelectorAll('[role=tab][aria-controls="_R_hilmH1_-panel-all-services"]')]
+  const mobile = matchMedia("(width < 900px)")
+  const more = document.getElementById("tr-expand")
+  const items = [...services.querySelectorAll("ul > li")]
+  const render = () => {
+    const compact = mobile.matches
+    const filter = services.getAttribute("aria-labelledby") === "tr-assembly-only"
+    const expanded = more.getAttribute("aria-expanded") === "true"
+    const matches = items.filter(item=>!filter || !item.hasAttribute("data-disassembly"))
+    for (const item of items) {
+      const index = matches.indexOf(item)
+      item.hidden = index < 0 || compact && !expanded && index >= 4
+    }
+    more.hidden = !compact || matches.length <= 4
+    more.querySelector("span").textContent = expanded ? "Show fewer services" : "Show " + (matches.length - 4) + " more services"
+  }
+  more.addEventListener("click",()=>{
+    more.setAttribute("aria-expanded",String(more.getAttribute("aria-expanded") !== "true"))
+    render()
+  })
+  mobile.addEventListener("change",render)
+  render()
   const activate = selected => {
     for (const tab of tabs) {
       tab.tabIndex = tab === selected ? 0 : -1
@@ -272,7 +293,7 @@ if (services) {
       tab.setAttribute("aria-selected",String(tab === selected))
     }
     services.setAttribute("aria-labelledby",selected.id)
-    for (const card of services.querySelectorAll("[data-disassembly]")) card.hidden = selected.id === "tr-assembly-only"
+    render()
     selected.focus({preventScroll:true})
   }
   for (const [index,tab] of tabs.entries()) {

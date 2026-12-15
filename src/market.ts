@@ -213,11 +213,12 @@ function assemblyDirectory(path:string,run:string) {
   })
   return `<div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"><div class="MuiGrid-root MuiGrid-direction-xs-row mui-15jsltm">
     <div class="MuiBox-root mui-148fasc" role="tablist" aria-label="All Furniture Assembly Services">
-      <button type="button" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation trsb-active TRButtonChoice-Root TRButton-Root mui-1xi7p38" id="tr-all-services" role="tab" aria-controls="tr-choices" aria-selected="true" tabindex="0"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">All services</span></button>
-      <button type="button" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1xi7p38" id="tr-assembly-only" role="tab" aria-controls="tr-choices" aria-selected="false" tabindex="-1"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">Assembly</span></button>
+      <button type="button" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation trsb-active TRButtonChoice-Root TRButton-Root mui-1xi7p38" id="_R_hilmH1_-tab-all-services" role="tab" aria-controls="_R_hilmH1_-panel-all-services" aria-selected="true" tabindex="0"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">All services</span></button>
+      <button type="button" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1xi7p38" id="tr-assembly-only" role="tab" aria-controls="_R_hilmH1_-panel-all-services" aria-selected="false" tabindex="-1"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">Assembly</span></button>
     </div>
   </div></div>
-  <div class="MuiBox-root mui-0" id="tr-choices" role="tabpanel" tabindex="0" aria-labelledby="tr-all-services"><ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-u7q0r7">${cards.join("")}</ul></div>`
+  <div class="MuiBox-root mui-0" id="_R_hilmH1_-panel-all-services" role="tabpanel" tabindex="0" aria-labelledby="_R_hilmH1_-tab-all-services"><ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-u7q0r7">${cards.join("")}</ul></div>
+  <button type="button" id="tr-expand" hidden aria-controls="_R_hilmH1_-panel-all-services" aria-expanded="false"><span></span>${icon("arrow")}</button>`
 }
 
 export function assemblyServices(nav:string,path:string,run:string,workspace:string) {
@@ -231,6 +232,7 @@ export function assemblyServices(nav:string,path:string,run:string,workspace:str
     <main>
       <section class="tr-assembly-hero MuiBox-root mui-1p20ayf" data-testid="hero" aria-labelledby="assembly-title" data-story='spec/index.md, "Story: Find and select"'>
         <div class="MuiStack-root mui-12ah5ds"><div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-psbvhc"><div class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-md-8 MuiGrid-grid-xs-12 mui-1y8z7bz"><div class="MuiStack-root mui-1ufor5v">
+          <div class="MuiBox-root mui-15mgaj8"><a href="#_R_hilm_">Browse ${assemblyTasks.length} services</a></div>
           <h1 class="MuiTypography-root MuiTypography-h1Trailblazer TRTypography-Root mui-1en9s86" id="assembly-title">Furniture Assembly Services</h1>
           <p class="MuiTypography-root MuiTypography-body1 TRTypography-Root mui-8au7m4">Find a Tasker to assemble a desk for your home office, bookcases for the living room or a new bed for your bedroom.</p>
           <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic" href="#results" tabindex="0">Book Now</a>
@@ -245,9 +247,9 @@ export function assemblyServices(nav:string,path:string,run:string,workspace:str
           <li class="MuiBreadcrumbs-li" aria-current="page"><span class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-u4jtg9">Furniture Assembly Services</span></li>
         </ol></nav>
       </div></div></div></section>
-      <section class="MuiBox-root mui-0" aria-labelledby="assembly-services">
+      <section class="MuiBox-root mui-0" aria-labelledby="_R_hilm_">
         <div class="MuiStack-root mui-1n6fpjr"><div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1vf5l8v"><div class="MuiGrid-root MuiGrid-direction-xs-row mui-15jsltm"><div class="MuiStack-root mui-pxv1c1">
-          <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-arqsxn" id="assembly-services">All Furniture Assembly Services</h2>
+          <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-arqsxn" id="_R_hilm_">All Furniture Assembly Services</h2>
           <p class="MuiTypography-root MuiTypography-body1 TRTypography-Root mui-1i0jprb">Select a service to see the Tasker’s rate and choose a time.</p>
         </div></div></div>
         ${assemblyDirectory(path,run)}

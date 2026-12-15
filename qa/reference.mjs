@@ -27,7 +27,8 @@ const allowed = extended ? new Map([
   ["yt-public","www.youtube.com"],["yt-search","www.youtube.com"],["yt-watch","www.youtube.com"],
   ["tt-public","www.tiktok.com"],["ig-public","www.instagram.com"],["fb-public","www.facebook.com"],
   ["ln-public","www.linkedin.com"],["calendar-widget","calendar.google.com"],["wiki-solar","en.wikipedia.org"],
-  ["cf-public","developers.cloudflare.com"],["sp-search","open.spotify.com"]
+  ["cf-public","developers.cloudflare.com"],["sp-search","open.spotify.com"],
+  ["tr-furniture","www.taskrabbit.com"]
 ]) : new Map()
 const targets = requested.length ? [...new Set(requested)] : pages.map(s => s.id)
 if (targets.some(id => extended ? !allowed.has(id) || !pages.some(p => p.id === id) : !Object.hasOwn(approved,id))) throw new Error("Choose IDs from the public website catalog.")

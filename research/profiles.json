@@ -8425,6 +8425,755 @@
           240,
           163
         ]
+      },
+      {
+        "stage": "results",
+        "slot": "desktop services",
+        "selector": "header .header__navigation-container a.header__navigation-link:first-child",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 142,
+        "tag": "a",
+        "size": [
+          66.671875,
+          36
+        ],
+        "label": "Services"
+      },
+      {
+        "stage": "results",
+        "slot": "tasker information",
+        "selector": "header .header__navigation-container a.TRButtonSecondary-Root",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 144,
+        "tag": "a",
+        "size": [
+          180.328125,
+          43
+        ],
+        "label": "Become a Tasker"
+      },
+      {
+        "stage": "results",
+        "slot": "directory title",
+        "selector": "section[data-testid=hero] h1",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 162,
+        "tag": "h1",
+        "size": [
+          703.984375,
+          143.625
+        ],
+        "label": "Furniture Assembly Services",
+        "attrs": {
+          "class": "MuiTypography-root MuiTypography-h1Trailblazer TRTypography-Root mui-1en9s86"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "book from hero",
+        "selector": "section[data-testid=hero] a.TRButtonPrimary-Root",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 164,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now",
+        "attrs": {
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "service breadcrumbs",
+        "selector": "nav[aria-label=breadcrumb]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 169,
+        "tag": "nav",
+        "size": [
+          1072,
+          25.59375
+        ],
+        "label": "breadcrumb",
+        "attrs": {
+          "class": "MuiTypography-root MuiTypography-body1 MuiBreadcrumbs-root TRBreadcrumbs-Root mui-hentuc",
+          "aria-label": "breadcrumb"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "service home",
+        "selector": "nav[aria-label=breadcrumb] li:first-child > a",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 172,
+        "tag": "a",
+        "size": [
+          45.0625,
+          20
+        ],
+        "label": "Home",
+        "attrs": {
+          "class": "mui-40gvcv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "all services directory",
+        "selector": "nav[aria-label=breadcrumb] li:nth-child(3) > a",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 175,
+        "tag": "a",
+        "size": [
+          66.671875,
+          20
+        ],
+        "label": "Services",
+        "attrs": {
+          "class": "mui-40gvcv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "assembly heading",
+        "selector": "h2.mui-arqsxn",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 184,
+        "tag": "h2",
+        "size": [
+          704.046875,
+          42
+        ],
+        "label": "All Furniture Assembly Services",
+        "attrs": {
+          "class": "MuiTypography-root MuiTypography-h2 TRTypography-Root mui-arqsxn"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "assembly filters",
+        "selector": "[role=tablist][aria-label=\"All Furniture Assembly Services\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 188,
+        "tag": "div",
+        "size": [
+          282.375,
+          47
+        ],
+        "label": "All Furniture Assembly Services",
+        "attrs": {
+          "role": "tablist",
+          "aria-label": "All Furniture Assembly Services",
+          "class": "MuiBox-root mui-148fasc"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "all assembly services",
+        "selector": "div.mui-148fasc > button[role=tab]:first-child",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 189,
+        "tag": "button",
+        "size": [
+          140.625,
+          43
+        ],
+        "label": "All services",
+        "attrs": {
+          "role": "tab",
+          "type": "button",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation trsb-active TRButtonChoice-Root TRButton-Root mui-1xi7p38"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "assembly only",
+        "selector": "div.mui-148fasc > button[role=tab]:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 191,
+        "tag": "button",
+        "size": [
+          125.75,
+          43
+        ],
+        "label": "Assembly",
+        "attrs": {
+          "role": "tab",
+          "type": "button",
+          "tabindex": "-1",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-1xi7p38"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "assembly options",
+        "selector": "div[role=tabpanel].mui-0",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 193,
+        "tag": "div",
+        "size": [
+          1072,
+          1075.609375
+        ],
+        "attrs": {
+          "role": "tabpanel",
+          "class": "MuiBox-root mui-0",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Bed Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(1) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 198,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Bed Assembly details",
+        "selector": "a[aria-label=\"See more Bed Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 208,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Bed Assembly",
+        "attrs": {
+          "aria-label": "See more Bed Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Bed Assembly booking",
+        "selector": "a[aria-label=\"Book Now Bed Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 210,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Bed Assembly",
+        "attrs": {
+          "aria-label": "Book Now Bed Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Bookshelf Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(2) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 214,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Bookshelf Assembly details",
+        "selector": "a[aria-label=\"See more Bookshelf Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 224,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Bookshelf Assembly",
+        "attrs": {
+          "aria-label": "See more Bookshelf Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Bookshelf Assembly booking",
+        "selector": "a[aria-label=\"Book Now Bookshelf Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 226,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Bookshelf Assembly",
+        "attrs": {
+          "aria-label": "Book Now Bookshelf Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Chair Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(3) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 230,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Chair Assembly details",
+        "selector": "a[aria-label=\"See more Chair Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 240,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Chair Assembly",
+        "attrs": {
+          "aria-label": "See more Chair Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Chair Assembly booking",
+        "selector": "a[aria-label=\"Book Now Chair Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 242,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Chair Assembly",
+        "attrs": {
+          "aria-label": "Book Now Chair Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Couch Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(4) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 246,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Couch Assembly details",
+        "selector": "a[aria-label=\"See more Couch Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 256,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Couch Assembly",
+        "attrs": {
+          "aria-label": "See more Couch Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Couch Assembly booking",
+        "selector": "a[aria-label=\"Book Now Couch Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 258,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Couch Assembly",
+        "attrs": {
+          "aria-label": "Book Now Couch Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Desk Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(5) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 262,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Desk Assembly details",
+        "selector": "a[aria-label=\"See more Desk Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 272,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Desk Assembly",
+        "attrs": {
+          "aria-label": "See more Desk Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Desk Assembly booking",
+        "selector": "a[aria-label=\"Book Now Desk Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 274,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Desk Assembly",
+        "attrs": {
+          "aria-label": "Book Now Desk Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Dresser Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(6) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 278,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Dresser Assembly details",
+        "selector": "a[aria-label=\"See more Dresser Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 288,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Dresser Assembly",
+        "attrs": {
+          "aria-label": "See more Dresser Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Dresser Assembly booking",
+        "selector": "a[aria-label=\"Book Now Dresser Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 290,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Dresser Assembly",
+        "attrs": {
+          "aria-label": "Book Now Dresser Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Furniture Disassembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(7) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 294,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Furniture Disassembly details",
+        "selector": "a[aria-label=\"See more Furniture Disassembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 304,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Furniture Disassembly",
+        "attrs": {
+          "aria-label": "See more Furniture Disassembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Furniture Disassembly booking",
+        "selector": "a[aria-label=\"Book Now Furniture Disassembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 306,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Furniture Disassembly",
+        "attrs": {
+          "aria-label": "Book Now Furniture Disassembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Wardrobe Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(8) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 310,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Wardrobe Assembly details",
+        "selector": "a[aria-label=\"See more Wardrobe Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 320,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Wardrobe Assembly",
+        "attrs": {
+          "aria-label": "See more Wardrobe Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Wardrobe Assembly booking",
+        "selector": "a[aria-label=\"Book Now Wardrobe Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 322,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Wardrobe Assembly",
+        "attrs": {
+          "aria-label": "Book Now Wardrobe Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Table Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(9) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 326,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Table Assembly details",
+        "selector": "a[aria-label=\"See more Table Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 336,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Table Assembly",
+        "attrs": {
+          "aria-label": "See more Table Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Table Assembly booking",
+        "selector": "a[aria-label=\"Book Now Table Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 338,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Table Assembly",
+        "attrs": {
+          "aria-label": "Book Now Table Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Patio Furniture Assembly image",
+        "selector": "[role=tabpanel] ul.mui-u7q0r7 > li:nth-child(10) img.mui-1uboaha",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 342,
+        "tag": "img",
+        "size": [
+          242,
+          161.328125
+        ],
+        "attrs": {
+          "class": "mui-1uboaha"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Patio Furniture Assembly details",
+        "selector": "a[aria-label=\"See more Patio Furniture Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 352,
+        "tag": "a",
+        "size": [
+          64.96875,
+          22.40625
+        ],
+        "label": "See more Patio Furniture Assembly",
+        "attrs": {
+          "aria-label": "See more Patio Furniture Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-text MuiButton-textPrimary MuiButton-sizeMedium MuiButton-textSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRTextButtonPrimary-Root TRButton-Root mui-jbyoa7"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "Patio Furniture Assembly booking",
+        "selector": "a[aria-label=\"Book Now Patio Furniture Assembly\"]",
+        "source": "Anonymous Chrome",
+        "capture": "tr-furniture",
+        "node": 354,
+        "tag": "a",
+        "size": [
+          127.296875,
+          43
+        ],
+        "label": "Book Now Patio Furniture Assembly",
+        "attrs": {
+          "aria-label": "Book Now Patio Furniture Assembly",
+          "tabindex": "0",
+          "class": "MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-13x42ic"
+        }
       }
     ],
     "google": [
@@ -13396,6 +14145,21 @@
         900
       ],
       "entry": "spotify"
+    },
+    "tr-furniture": {
+      "site": "taskrabbit",
+      "url": "https://www.taskrabbit.com/services/furniture-assembly",
+      "at": "2026-12-15T07:41:52.911Z",
+      "browser": "Chrome/159.0.8154.59",
+      "status": 200,
+      "sha256": "4c7303e0f401ed77d36d4834efcddcf1cea306125d819b9ed054d32b2aefc9c3",
+      "nodes": 1059,
+      "screen": "1c622f93d1c9cd2ad2e1af25bc8ab4fb63ccc0251b87518601f4bee5354383b1",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "tr-furniture"
     }
   }
 }
