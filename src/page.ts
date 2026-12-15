@@ -118,7 +118,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const owner = `<form id="${searchOwner}" method="post" action="${url}" hidden>${state}</form>`
       return `<div ${region} role="search">${content.replace("<button ",`<button id="${searchOwner}-submit" form="${searchOwner}" `)}${owner}</div>`
     }
-    const searchFirst = style === "search" && (site.id === "wikipedia" || site.id === "x" && s.view === "profile")
+    const searchFirst = style === "search" && (site.id === "wikipedia" || site.id === "google" || site.id === "x" && s.view === "profile")
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
       ${searchFirst ? content + state : state + content}</form>`
   }

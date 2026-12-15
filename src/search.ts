@@ -38,28 +38,38 @@ export function googleControls(input: string, control: string, select: string) {
   const find = control.slice(0,split).replace("Search</button>",() =>
     `<span class="Ty0Rrc z1asCe">${graphic("google-find")}</span></button>`)
   const submit = control.slice(split)
-  const lucky = select.replace('<button type="submit"',`<input id="gbqfbb" class="RNmpXc" type="submit" role="button" tabindex="0" value="I'm Feeling Lucky" name="btnI" aria-label="I'm Feeling Lucky" data-first-match=""`)
+  const lucky = select.replace('<button type="submit"',`<input id="gbqfbb" class="RNmpXc" type="submit" role="button" tabindex="0" value="I'm Feeling Lucky" name="btnI" aria-label="I'm Feeling Lucky" aria-describedby="lucky-help" data-first-match=""`)
     .replace("Lucky</button>","")
-  const tools = `<div class="dRYYxd"><div class="ywK6Rd">
-    <div class="fzj3ad" role="button" tabindex="0" data-local-dialog="voice" aria-label="Search by voice">${graphic("google-voice")}</div>
-    <div class="etxtjc" role="button" tabindex="0" data-local-dialog="lens" aria-label="Search by image">${graphic("google-image")}</div>
+  const tools = `<div class="dRYYxd">
+    <button type="button" class="icon-btn google-clear" hidden${tip("Clear")}>${icon("close")}</button>
+    <div class="ywK6Rd">
+      <span id="voice-hint" role="tooltip">Use a sample phrase</span>
+      <div class="fzj3ad" role="button" tabindex="0" data-local-dialog="voice" aria-label="Search by voice" aria-haspopup="dialog" aria-controls="voice" aria-describedby="voice-hint">${graphic("google-voice")}</div>
+      <span id="lens-hint" role="tooltip">Choose a sample image</span>
+      <div class="etxtjc" role="button" tabindex="0" data-local-dialog="lens" aria-label="Search by image" aria-haspopup="dialog" aria-controls="lens" aria-describedby="lens-hint">${graphic("google-image")}</div>
     </div></div>`
   const query = input.replace('<div class="SDkEP">',() => `<div class="SDkEP"><div class="iblpc"><div class="hvhmMe">${find}</div></div>`)
-    .replace("<textarea ",'<textarea placeholder="" ')
+    .replace('<div class="svBvU"></div>', `<span class="sr-only" role="status" id="suggestion-status"></span>
+      <div class="svBvU" id="query-help">Use the arrow keys to browse suggestions. Enter accepts a suggestion. Escape closes the list.</div>`)
+    .replace("<textarea ",'<textarea placeholder="" enterkeyhint="search" aria-keyshortcuts="/" aria-describedby="query-help" ')
     .replace("</textarea></div>",() => "</textarea></div>" + tools)
-  return `<div><div class="A8SBwf">${query}<div class="FPdoLc T14B5e"><center>${submit}${lucky}</center></div></div></div>`
+    .replace('data-suggestions=""','class="UUbT9 EyBRub" data-suggestions=""')
+  return `<div><div class="A8SBwf">
+    <span hidden id="lucky-help">Open the first match, or the first local page if nothing matches.</span>
+    ${query}<div class="FPdoLc T14B5e"><center>${submit}${lucky}</center></div></div></div>`
 }
 
-function googleHeader(nav: string, run: string) {
+function googleHeader(nav: string, run: string, store: string) {
   const apps = [["google","Search","png"],["youtube","YouTube","png"],["gmail","Gmail","svg"],["gcal","Calendar","svg"]]
   const tiles = apps.map(([site,title,extension]) => `<a href="/sites/${site}/?run=${run}"><img src="/marks/${site}.${extension}" alt="">${title}</a>`)
   const dots = [6,12,18].map(y => [6,12,18].map(x => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join("")).join("")
-  return `<div class="acUsEb Qi40Vc CoM3Df" role="navigation">
+  return `<div class="acUsEb Qi40Vc CoM3Df" role="navigation" aria-label="Google services">
+    ${store}
     <a class="w5hRs" href="/guide?run=${run}">About</a><a class="w5hRs" href="#store" data-local-dialog="store">Store</a>
     <div class="AorTac"><div><header class="gb_y gb_2d" id="gb" role="none">
       <div class="gb_R gb_fa gb_dg gb_kg">
         <div class="gb_ea gb_fa"><a class="gb_da" aria-label="Gmail " href="/sites/gmail/?run=${run}">Gmail</a></div>
-        <div class="gb_ea gb_fa"><a class="gb_da" aria-label="Search for Images " href="#lens" data-local-dialog="lens">Images</a></div>
+        <div class="gb_ea gb_fa"><a class="gb_da" aria-label="Search for Images " href="#lens" data-local-dialog="lens" aria-haspopup="dialog" aria-controls="lens">Images</a></div>
       </div>
       <div class="gb_L gb_Td gb_fa" id="gbwa"><div class="gb_D">
         <a class="gb_C" aria-label="Google apps" aria-expanded="false" role="button" tabindex="0" aria-controls="google-apps" data-google-popup>
@@ -69,17 +79,21 @@ function googleHeader(nav: string, run: string) {
     </header></div></div></div>`
 }
 
-function googleFooter(run: string) {
+function googleFooter(run: string, settings: string) {
   const link = (id: string, label: string) => `<a class="eQtdDf" href="#${id}" data-local-dialog="${id}">${label}</a>`
   const item = (content: string) => `<g-menu-item class="EpPYLd GZnQqe" role="none"><div class="YpcDnf OSrXXb HG1dvd" role="none">${content}</div></g-menu-item>`
   const entries = [["preferences","Search settings"],["advanced","Advanced search"],["data","Your data in Search"],["history","Search history"],["help","Search help"]]
   const menu = entries.map(([key,name]) => item(`<a role="menuitem" tabindex="-1" href="#${key}" data-local-dialog="${key}">${name}</a>`))
-  return `<div class="acUsEb gwogMd"></div><div class="acUsEb"><div class="Ij8KCd" role="contentinfo"><div class="g55egf xQQEXb">
+  return `<div class="acUsEb"><div class="Ij8KCd" role="contentinfo" aria-labelledby="google-footer">
+    <h2 class="sr-only" id="google-footer">Search links and settings</h2>
+    <div class="g55egf xQQEXb">
     <div class="g55egf osh6F">${link("advertising","Advertising")}${link("business","Business")}${link("how","How Search works")}</div>
     <div class="g55egf Z849od"><a class="eQtdDf" href="/guide?run=${run}#apps"><span class="ozYJF">Build, create, and do more with AI tools from Google</span></a></div>
     <div class="g55egf rWLVme">${link("privacy","Privacy")}${link("terms","Terms")}
-      <span><span><g-popup>
-        <div class="CcNe6e" aria-expanded="false" aria-haspopup="true" role="button" tabindex="0" aria-controls="google-settings" data-google-popup><div class="JQmN7b eQtdDf" aria-controls="google-settings" aria-haspopup="true">Settings</div></div>
+      <span><span class="sr-only" id="google-theme-status" role="status">Dark theme: Off</span>
+        <span><span id="settings-help" hidden>Use the arrow keys to move through the menu and Escape to close it.</span>
+        <g-popup>
+        <div class="CcNe6e" aria-expanded="false" aria-haspopup="true" role="button" tabindex="0" aria-controls="google-settings" aria-describedby="settings-help" data-google-popup><div class="JQmN7b eQtdDf" aria-controls="google-settings" aria-haspopup="true">Settings</div></div>
         <div class="UjBGL pkWBse iRQHZe google-popup" id="google-settings" hidden>
           <g-menu class="EfFKwc yTik0 PBn44e iQXTJe wplJBd" role="menu" aria-label="Settings" tabindex="-1">
             ${menu.join("")}${item('<span role="menuitem" tabindex="-1" data-local-dialog="feedback">Send feedback</span>')}
@@ -88,40 +102,51 @@ function googleFooter(run: string) {
           </g-menu>
         </div>
       </g-popup></span></span>
-    </div></div></div></div>`
+    </div></div><div>${settings}</div></div></div>`
 }
 
 // spec/index.md, "Story: Find and select"
 export function googleLayout(nav: string, search: string, form: Form, home: boolean, run: string) {
   const dialog = (id: string,title: string,body: string,art = "") =>
-    `<dialog id="${id}" aria-label="${title}">${art}<h2>${title}</h2>${body}
+    `<dialog id="${id}"${id === "voice" ? ' class="H8C8bb"' : ""} aria-label="${title}">${art}<h2>${title}</h2>${body}
       <button type="button" data-close-dialog="" class="icon-btn"${tip("Cancel")}>${icon("close")}</button></dialog>`
-  const example = (words: string) => `<button type="button" class="secondary" data-example="${words}">Use “${words}”</button>`
+  const example = (words: string, image = "") => `<button type="button" class="secondary" data-example="${words}">${image ? `<img src="/previews/${image}.svg" width="160" height="100" alt="">` : ""}Use “${words}”</button>`
   const go = form("selectItem","Open first matching result",'<input type="hidden" name="item">',"first-hit")
-  const brand = `<div id="sI1XGe" class="acUsEb lGdWHf L2xtTc sI1XGe"><div class="naW5gc uZekje">${graphic("google")}</div></div>`
+  const store = dialog("store","Store",`<p>Try shopping with the local demo catalog.</p><a href="/sites/instacart/?run=${run}">Open Instacart</a>`)
+  const shortcuts = `<div id="ZnpjSd">
+    <a href="#ti6dpd">Skip to search</a>
+    ${home ? '<a href="#results">Skip to results</a>' : ""}
+    </div>`
+  const brand = `<div id="sI1XGe" class="acUsEb lGdWHf L2xtTc sI1XGe">
+    ${home ? dialog("how","How Search works","<p>Search matches the title, domain and summary on each local page.</p>" + example("garden")) : ""}
+    <div class="naW5gc uZekje" role="heading" aria-level="1"><span class="sr-only">Search with </span>${graphic("google")}</div></div>`
+  const lens = dialog("lens","Search by image",`<p>Choose a local image to fill the search box.</p>
+    <div class="lens-examples">${example("Solar System","solar")}${example("Community garden","garden")}</div>`,
+    '<span class="google-art">' + graphic("google-image") + '</span>')
+  const voice = dialog("voice","Search by voice","<p>Try a sample phrase without using a microphone.</p>" + example("Lantern Observatory"),
+    '<span class="google-art">' + graphic("google-voice") + '</span>')
   const finder = search.replace('role="search"','role="search" autocomplete="off"')
   const advanced = form("search","Advanced Search",`<input type="hidden" name="q">
     <label>all these words<input id="as_q" type="text" required maxlength="160"></label>
     <label>site or domain<input id="as_sitesearch" type="text" placeholder="lantern.test" maxlength="100"></label>`,"stack")
   return `<div class="plsC5e RqyYHe mast ${home ? "google-landing" : "google-results"}">
-    ${googleHeader(nav,run)}${brand}<div class="acUsEb Q6KTif KEY6ib">${finder}</div><div hidden>${go}</div>
-    ${home ? googleFooter(run) : ""}</div>
-    ${dialog("voice","Search by voice",example("Lantern Observatory"),'<span class="google-art">' + graphic("google-voice") + '</span>')}
-    ${dialog("lens","Search by image",example("Solar System"),'<span class="google-art">' + graphic("google-image") + '</span>')}
-    ${dialog("store","Store",`<p>Try shopping with the local demo catalog.</p><a href="/sites/instacart/?run=${run}">Open Instacart</a>`)}
-    ${home ? [
-      dialog("advertising","Advertising","<p>This simulation shows only local search results. No ads are placed.</p>"),
-      dialog("business","Business","<p>Find a sample business by name or domain.</p>" + example("bakery.test")),
-      dialog("how","How Search works","<p>Search matches the title, domain and summary on each local page.</p>" + example("garden")),
-      dialog("privacy","Privacy","<p>Your demo query stays in this local run. Reset the run to clear it.</p>"),
-      dialog("terms","Terms","<p>This is a local website simulation. Use only synthetic data.</p>"),
+    ${home ? dialog("help","Search help","<p>Press / to focus search. Use the arrow keys to choose a suggestion. Press Enter to accept it, then Enter again to search.</p>" + example("visitor")) +
+      dialog("history","Search history","<p>This simulation keeps only your current search. There are no earlier searches to show.</p>") : ""}
+    ${shortcuts}${googleHeader(nav,run,store)}${brand}
+    <div class="acUsEb Q6KTif KEY6ib">${lens}${voice}${finder}</div>
+    ${home ? `<div class="acUsEb gwogMd">
+      ${dialog("advertising","Advertising","<p>This simulation shows only local search results. No ads are placed.</p>")}
+      ${dialog("business","Business","<p>Find a sample business by name or domain.</p>" + example("bakery.test"))}
+      ${dialog("privacy","Privacy","<p>Your demo query stays in this local run. Reset the run to clear it.</p>")}
+      ${dialog("terms","Terms","<p>This is a local website simulation. Use only synthetic data.</p>")}
+    </div>` : ""}
+    <div hidden>${go}</div>
+    ${home ? googleFooter(run,[
       dialog("preferences","Search settings",'<button type="button" data-google-theme>Dark theme: Off</button>'),
       dialog("advanced","Advanced search",advanced),
       dialog("data","Your data in Search",`<p>Local run ${esc(run)}</p><a href="/api/google/state?run=${run}">View the current search state</a>`),
-      dialog("history","Search history","<p>This simulation keeps only your current search. There are no earlier searches to show.</p>"),
-      dialog("help","Search help","<p>Use the arrow keys to choose a suggestion. Press Enter to accept it, then Enter again to search.</p>" + example("visitor")),
       dialog("feedback","Send feedback",'<div class="stack"><label>Local feedback preview<textarea autocomplete="off" maxlength="500"></textarea></label><p>Nothing is sent or saved.</p><button type="button" data-close-dialog>Discard</button></div>')
-    ].join("") : ""}`
+    ].join("")) : ""}</div>`
 }
 
 // spec/index.md, "Story: Find and select"

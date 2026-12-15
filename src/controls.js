@@ -3,11 +3,6 @@
 // spec/index.md, "Story: Participate on a site"
 function activateControl(event) {
   if (!(event.target instanceof Element)) return
-  if (event.type === "keydown" && event.key === "Enter" && !event.shiftKey && !event.isComposing && event.target.matches("textarea.gLFyf")) {
-    event.preventDefault()
-    event.target.form.requestSubmit()
-    return
-  }
   if (event.type === "click" && event.target.closest('[data-focus="search"]')) {
     document.querySelector('form[role="search"] input[name=q]')?.focus()
     return
@@ -287,11 +282,39 @@ document.addEventListener("keydown",event => {
 
 // spec/index.md, "Story: Find and select"
 if (document.querySelector(".google .mast")) {
+  const query = document.querySelector("form.search textarea.gLFyf")
+  const clear = query.form.querySelector(".google-clear")
+  const notice = document.getElementById("suggestion-status")
+  clear.hidden = !query.value
+  query.form.addEventListener("input",() => {
+    clear.hidden = !query.value
+    notice.textContent = query.value.trim() && query.getAttribute("aria-expanded") === "false" ? "No suggestions. Press Enter to search." : ""
+  })
+  clear.addEventListener("click",() => {
+    query.value = ""
+    query.dispatchEvent(new Event("input",{bubbles:true}))
+    query.focus()
+  })
+  const results = document.getElementById("results")
+  if (results) results.tabIndex = -1
+  document.addEventListener("keydown",event => {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (event.target === document.body && event.key === "/") {
+      event.preventDefault()
+      query.focus()
+    } else if (event.target === query && event.key === "Enter") {
+      event.preventDefault()
+      if (!event.repeat) query.form.requestSubmit()
+    }
+  })
   const themeKey = "google-theme:" + new URL(location.href).searchParams.get("run")
   const themes = document.querySelectorAll("[data-google-theme]")
+  const status = document.getElementById("google-theme-status")
   const displayTheme = dark => {
     document.body.dataset.theme = dark ? "dark" : "light"
-    for (const control of themes) control.textContent = "Dark theme: " + (dark ? "On" : "Off")
+    const label = "Dark theme: " + (dark ? "On" : "Off")
+    for (const control of themes) control.textContent = label
+    if (status) status.textContent = label
   }
   displayTheme(sessionStorage.getItem(themeKey) === "dark")
   for (const theme of themes) theme.addEventListener("click",() => {
