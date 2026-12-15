@@ -12647,6 +12647,364 @@
           32,
           32
         ]
+      },
+      {
+        "slot": "product header",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 195,
+        "selector": "gws-header > header.TemplateHeader_header",
+        "tag": "header",
+        "attrs": {
+          "class": "TemplateHeader_header"
+        },
+        "size": [
+          1440,
+          64
+        ]
+      },
+      {
+        "slot": "Workspace wordmark",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 426,
+        "selector": "a.TemplateHeader_headerLogo",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateHeader_headerLogo",
+          "aria-label": "Open the Google Workspace page"
+        },
+        "label": "Open the Google Workspace page",
+        "size": [
+          190.625,
+          24
+        ]
+      },
+      {
+        "slot": "product navigation",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 435,
+        "selector": "nav.TemplateHeader_headerNav",
+        "tag": "nav",
+        "attrs": {
+          "class": "TemplateHeader_headerNav"
+        },
+        "size": [
+          698.140625,
+          44
+        ]
+      },
+      {
+        "slot": "AI",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 724,
+        "selector": "nav .TemplateHeader_headerNavGroup:nth-child(5) > a",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateHeader_headerNavGroupButton",
+          "aria-label": "Open the AI page"
+        },
+        "label": "Open the AI page",
+        "size": [
+          12.90625,
+          44
+        ]
+      },
+      {
+        "slot": "Pricing",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 726,
+        "selector": "nav .TemplateHeader_headerNavGroup:nth-child(6) > a",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateHeader_headerNavGroupButton",
+          "aria-label": "Open the Pricing page"
+        },
+        "label": "Open the Pricing page",
+        "size": [
+          45.171875,
+          44
+        ]
+      },
+      {
+        "slot": "open public search",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 820,
+        "selector": "gws-search-header-trigger > button.AiSearchTrigger_searchTriggerButton",
+        "tag": "button",
+        "attrs": {
+          "class": "AiSearchTrigger_searchTriggerButton",
+          "aria-label": "Open search",
+          "aria-expanded": "false"
+        },
+        "label": "Open search",
+        "size": [
+          36,
+          36
+        ]
+      },
+      {
+        "slot": "admin console",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 861,
+        "selector": ".TemplateHeader_headerAsideSecondaryButton .gws-button > a",
+        "tag": "a",
+        "attrs": {
+          "class": "button button--small button--low",
+          "aria-label": "Visit the admin console "
+        },
+        "label": "Visit the admin console ",
+        "size": [
+          132.6875,
+          36
+        ]
+      },
+      {
+        "slot": "contact sales",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 864,
+        "selector": ".TemplateHeader_headerAside > .gws-button > a.button--medium",
+        "tag": "a",
+        "attrs": {
+          "class": "button button--small button--medium",
+          "aria-label": "Contact the sales team at Google Workspace"
+        },
+        "label": "Contact the sales team at Google Workspace",
+        "size": [
+          125.140625,
+          36
+        ]
+      },
+      {
+        "slot": "header get started",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 867,
+        "selector": ".TemplateHeader_headerAside > .gws-button > a.button--small:not(.button--medium)",
+        "tag": "a",
+        "attrs": {
+          "class": "button button--small",
+          "aria-label": "Get started with Google Workspace"
+        },
+        "label": "Get started with Google Workspace",
+        "size": [
+          111.40625,
+          36
+        ]
+      },
+      {
+        "slot": "Gmail wordmark",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1279,
+        "selector": "img.Template5050Hero_eyebrowImage",
+        "tag": "img",
+        "attrs": {
+          "class": "Template5050Hero_eyebrowImage Template5050Hero_productLockupEyebrow",
+          "alt": "Gmail product logo lockup"
+        },
+        "size": [
+          128.265625,
+          35.984375
+        ]
+      },
+      {
+        "slot": "main heading",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1281,
+        "selector": ".Template5050Hero_heading > h1",
+        "tag": "h1",
+        "attrs": {
+          "class": "Heading_heading heading Heading_size:h1"
+        },
+        "label": "#1 email used worldwide",
+        "size": [
+          530,
+          128
+        ]
+      },
+      {
+        "slot": "get started",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1286,
+        "selector": ".Template5050Hero_body .gws-button > a",
+        "tag": "a",
+        "attrs": {
+          "class": "button",
+          "aria-label": "Get started with Google Workspace"
+        },
+        "label": "Get started with Google Workspace",
+        "size": [
+          138.140625,
+          48
+        ]
+      },
+      {
+        "slot": "inbox illustration",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1295,
+        "selector": ".Template5050Hero_featureImage picture > img",
+        "tag": "img",
+        "attrs": {
+          "alt": "Gemini in Gmail suggests a reply to an email."
+        },
+        "size": [
+          566,
+          487
+        ]
+      },
+      {
+        "slot": "navigate to Gemini in Gmail",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1313,
+        "selector": ".TemplateJumplinks_links > div:nth-child(1) > a",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateJumplinks_link active",
+          "role": "option",
+          "aria-label": "Navigate to the Gemini in Gmail section of the page"
+        },
+        "label": "Navigate to the Gemini in Gmail section of the page",
+        "size": [
+          162.796875,
+          44
+        ]
+      },
+      {
+        "slot": "navigate to Grow your business",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1316,
+        "selector": ".TemplateJumplinks_links > div:nth-child(2) > a",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Navigate to the Grow your business section of the page"
+        },
+        "label": "Navigate to the Grow your business section of the page",
+        "size": [
+          187.984375,
+          44
+        ]
+      },
+      {
+        "slot": "navigate to Security",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1319,
+        "selector": ".TemplateJumplinks_links > div:nth-child(3) > a",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Navigate to the Security section of the page"
+        },
+        "label": "Navigate to the Security section of the page",
+        "size": [
+          104.34375,
+          44
+        ]
+      },
+      {
+        "slot": "navigate to Compare plans",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1322,
+        "selector": ".TemplateJumplinks_links > div:nth-child(4) > a",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Navigate to the Plans section of the page"
+        },
+        "label": "Navigate to the Plans section of the page",
+        "size": [
+          154.90625,
+          44
+        ]
+      },
+      {
+        "slot": "navigate to Customers",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1325,
+        "selector": ".TemplateJumplinks_links > div:nth-child(5) > a",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Jump to the customers section of the page"
+        },
+        "label": "Jump to the customers section of the page",
+        "size": [
+          122.90625,
+          44
+        ]
+      },
+      {
+        "slot": "navigate to FAQs",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1328,
+        "selector": ".TemplateJumplinks_links > div:nth-child(6) > a",
+        "tag": "a",
+        "attrs": {
+          "class": "TemplateJumplinks_link",
+          "role": "option",
+          "aria-label": "Navigate to the FAQs section of the page"
+        },
+        "label": "Navigate to the FAQs section of the page",
+        "size": [
+          82.375,
+          44
+        ]
+      },
+      {
+        "slot": "Gemini heading",
+        "stage": "product",
+        "capture": "home-gmail",
+        "source": "Public product page • https://workspace.google.com/products/gmail/",
+        "node": 1339,
+        "selector": "#gemini-in-gmail h2",
+        "tag": "h2",
+        "attrs": {
+          "class": "Heading_heading heading Heading_size:h3"
+        },
+        "label": "Gemini in Gmail",
+        "size": [
+          285.5,
+          50
+        ]
       }
     ],
     "chase": [

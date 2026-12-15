@@ -1,12 +1,65 @@
 // spec/index.md, "Story: Find and select"
 const dnsMenu = document.querySelector(".cf-reference #desktop-sidebar nav")
 if (dnsMenu) {
+  const jump = document.querySelector(".cf-reference [data-nb-mobile-toc-select]")
+  const sections = [...dnsMenu.querySelectorAll('a[href^="#"]'),...document.querySelectorAll(".cf-toc nav a")]
+  const current = () => {
+    const target = sections.find(link => link.hash === location.hash)?.hash ?? "#_top"
+    jump.value = target.slice(1)
+    for (const link of sections) link.setAttribute("aria-current",String(target===link.hash))
+  }
+  jump.addEventListener("change",()=>{
+    location.hash = jump.value
+    const part = document.getElementById(jump.value)
+    part.tabIndex = -1
+    part.focus()
+  })
+  window.addEventListener("hashchange",current)
+  current()
   const filter = dnsMenu.querySelector("input")
   const links = [...dnsMenu.querySelectorAll("li")]
   filter.addEventListener("input", () => {
     const term = filter.value.trim().toLowerCase()
     for (const link of links) link.hidden = !link.textContent.toLowerCase().includes(term)
     dnsMenu.querySelector("[role=status]").hidden = links.some(link => !link.hidden)
+  })
+
+  const zone = document.querySelector(".cf-reference .zone-search")
+  const toggle = zone.querySelector('button[aria-controls="nav-action-buttons"]')
+  const shortcuts = [...zone.querySelectorAll("#nav-action-buttons > a")]
+  const focusSearch = zone.querySelector('button[data-focus="search"]')
+  const query = zone.querySelector('form[role="search"] input[name=q]')
+  focusSearch.setAttribute("aria-keyshortcuts","/")
+  function showLinks(open) {
+    toggle.setAttribute("aria-expanded",String(open))
+    for (const link of shortcuts) link.hidden = !open
+  }
+  toggle.addEventListener("click",() => showLinks(shortcuts[0].hidden))
+  function dismiss(event) {
+    if (!shortcuts[0].hidden && !toggle.contains(event.target) && !shortcuts.includes(event.target)) showLinks(false)
+  }
+  document.addEventListener("focusin",dismiss)
+  document.addEventListener("pointerdown",dismiss)
+  zone.addEventListener("keydown",event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const index = shortcuts.indexOf(event.target)
+    if (event.key === "Escape" && event.target === query) {
+      event.preventDefault()
+      focusSearch.focus()
+      return
+    }
+    if (index < 0 && event.target !== toggle) return
+    if (event.key === "Escape") {
+      showLinks(false)
+      toggle.focus()
+      event.preventDefault()
+    }
+    const keys = {Home:0,End:-1,ArrowDown:(index + 1) % shortcuts.length,ArrowUp:index > 0 ? index - 1 : -1}
+    if (Object.hasOwn(keys,event.key)) {
+      event.preventDefault()
+      showLinks(true)
+      shortcuts.at(keys[event.key]).focus()
+    }
   })
 
   const trigger = document.querySelector('cfdocs-search > button[aria-controls="docs-search"]')
@@ -44,6 +97,12 @@ if (dnsMenu) {
   dialog.querySelector("button").addEventListener("click",() => dialog.close())
   input.addEventListener("input",findDocs)
   document.addEventListener("keydown",event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey) return
+    if (event.key === "/" && !dialog.open && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+        !event.target.closest("input,textarea,select,[contenteditable]")) {
+      event.preventDefault()
+      focusSearch.click()
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault()
       openDocs()
@@ -92,6 +151,46 @@ if (appearancePanel) {
   }
 }
 
+for (const input of document.querySelectorAll("#vector-main-menu-dropdown-checkbox,#vector-page-titlebar-toc-checkbox")) {
+  const dropdown = input.closest(".vector-dropdown")
+  const container = dropdown.querySelector(".vector-dropdown-content")
+  const menu = container.querySelector("#vector-main-menu")
+  const pin = menu?.querySelector("[data-menu-pin]")
+  const dock = document.getElementById("vector-main-menu-pinned-container")
+  function moveMenu(pinned) {
+    const parent = pinned ? dock : container
+    parent.append(menu)
+    pin.textContent = pinned ? "Hide" : "Move to sidebar"
+    pin.setAttribute("aria-pressed",String(pinned))
+  }
+  function setMenu(open) {
+    if (open && pin && dock.contains(menu)) moveMenu(false)
+    input.checked = open
+    input.setAttribute("aria-expanded",String(open))
+  }
+  if (pin) pin.addEventListener("click",() => {
+    const pinned = !dock.contains(menu)
+    moveMenu(pinned)
+    setMenu(!pinned)
+    pin.focus()
+  })
+  setMenu(false)
+  input.addEventListener("change",() => setMenu(input.checked))
+  dropdown.addEventListener("keydown",event => {
+    if (event.key === "Enter" && event.target === input) {
+      event.preventDefault()
+      setMenu(!input.checked)
+    }
+    if (event.key === "Escape") {
+      setMenu(false)
+      input.focus()
+    }
+  })
+  document.addEventListener("click",event => {
+    if (!dropdown.contains(event.target) || event.target.closest("a")) setMenu(false)
+  })
+}
+
 const wikiList = document.getElementById("mw-panel-toc-list")
 if (wikiList) {
   const header = wikiList.previousElementSibling
@@ -127,12 +226,22 @@ if (wikiList) {
   }
   window.addEventListener("hashchange",currentSection)
   currentSection()
-  const image = document.querySelector("#mwEQ .mw-file-description")
   const viewer = document.querySelector("#mw-image-viewer")
-  image.addEventListener("click",event => {
-    event.preventDefault()
-    viewer.showModal()
-  })
+  const title = viewer.querySelector("#image-title")
+  const caption = viewer.querySelector("footer")
+  const full = viewer.querySelector("img")
+  const original = {title:title.textContent,credit:caption.firstChild.textContent}
+  for (const image of document.querySelectorAll(".mw-parser-output a.mw-file-description")) {
+    image.addEventListener("click",event => {
+      event.preventDefault()
+      const alt = image.querySelector("img").alt
+      full.src = image.href
+      full.alt = alt
+      title.textContent = image.dataset.imageCredit ? alt : original.title
+      caption.firstChild.textContent = image.dataset.imageCredit ? image.dataset.imageCredit + " · " : original.credit
+      viewer.showModal()
+    })
+  }
   const language = document.getElementById("p-lang-btn-checkbox")
   const selector = language.parentElement
   function showLanguages(open) {

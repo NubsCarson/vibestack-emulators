@@ -6,6 +6,7 @@ import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs"
 import { dataServices } from "../emulators/data/index.ts"
 import { verifySlack } from "./slack.mjs"
 import { verifyDecisions } from "./decisions.mjs"
+import { exampleServices, verifyExample } from "./examples.mjs"
 import { verifyRequestLog } from "./request-log.mjs"
 import { runDataSmoke } from "./data.mjs"
 import { runPlatformSmoke } from "./platform.mjs"
@@ -16,7 +17,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 74 : 64)
+assert.equal(services.length,full ? 85 : 75)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
@@ -54,6 +55,7 @@ try {
   else assert.doesNotMatch(registry,/pnpm gtm:provider /)
   const launch = JSON.parse(await get("/api/emulators"))
   assert.deepEqual(launch.baseUrlAliases["google-places"],["GOOGLE_PLACES_API_URL"])
+  assert.deepEqual(launch.baseUrlPaths["webhook-sink"],{SLACK_WEBHOOK_URL:"/slack"})
   assert.equal(launch.baseUrlPaths.discovery.ATS_GREENHOUSE_BASE_URL,"/ats/greenhouse")
   assert.equal(launch.baseUrlPaths.discovery.INDEED_MCP_URL,"/mcp/jobs")
   for (const [key,path] of Object.entries(launch.baseUrlPaths.discovery)) {
@@ -112,14 +114,74 @@ try {
   await blocked.body?.cancel()
 } finally { await server.close() }
 
+for (const id of exampleServices) assert.ok(Object.hasOwn(providers,id),id)
 for (const id of Object.keys(providers)) {
   const provider = await startProvider(id)
   try {
     assert.match(provider.origin,/^http:\/\/127\.0\.0\.1:\d+$/)
     if (!Object.hasOwn(dataServices,id)) await verifyRequestLog(provider.origin)
     const headers = { "x-vibestack-namespace":"archive" }
+    if (id === "appstore" || id === "play") {
+      const request = async (path,method="GET",payload,status=200) => {
+        const response = await fetch(provider.origin+path,{method,redirect:"error",headers:{...headers,"content-type":"application/json"},body:JSON.stringify(payload)})
+        assert.equal(response.status,status,path)
+        return response.json()
+      }
+      if (id === "appstore") {
+        const app = (await request("/v1/apps?filter[bundleId]=test.example.orbit")).data[0]
+        const build = (await request("/v1/builds?filter[app]="+app.id+"&filter[version]=2")).data[0]
+        const created = await request("/v1/appStoreVersions","POST",{data:{type:"appStoreVersions",attributes:{platform:"IOS",versionString:"1.1.0"},
+          relationships:{app:{data:{type:"apps",id:app.id}},build:{data:{type:"builds",id:build.id}}}}},201)
+        assert.equal((await request("/v1/appStoreVersions/"+created.data.id+"/build")).data.id,build.id)
+      } else {
+        const base = "/androidpublisher/v3/applications/test.example.orbit/edits"
+        const edit = base+"/"+(await request(base,"POST",{})).id
+        const track = {track:"internal",releases:[{status:"completed",versionCodes:["1"]}]}
+        await request(edit+"/tracks/internal","PUT",track)
+        await request(edit+":commit","POST")
+        const next = base+"/"+(await request(base,"POST",{})).id
+        assert.deepEqual(await request(next+"/tracks/internal"),track)
+      }
+    }
+    if (exampleServices.includes(id)) await verifyExample(id,provider.origin)
     if (id === "slack") await verifySlack(provider.origin)
     if (id === "jev") await verifyDecisions(provider.origin)
+    if (id === "cloudflare") {
+      const request = async (path,method="GET",body,extra={},status=200) => {
+        const response = await fetch(provider.origin+"/client/v4"+path,{method,redirect:"error",body:JSON.stringify(body),
+          headers:{...headers,authorization:"Bearer sim-cloudflare-api-token","content-type":"application/json",...extra}})
+        assert.equal(response.status,status,path)
+        const result = await response.json()
+        assert.equal(result.success,status===200)
+        return result
+      }
+      const base = "/accounts/"+(await request("/accounts")).result[0].id+"/r2/buckets"
+      const created = await request(base,"POST",{name:"archive-logs",locationHint:"oc"})
+      assert.equal(created.result.location,"oc")
+      assert.deepEqual((await request(base)).result.buckets,[created.result])
+      const item = base+"/archive-logs"
+      await request(item,"PATCH",undefined,{"cf-r2-storage-class":"InfrequentAccess"})
+      assert.equal((await request(item)).result.storage_class,"InfrequentAccess")
+      await request(item,"DELETE")
+      assert.equal((await request(item,"GET",undefined,{},404)).errors[0].code,10006)
+    }
+    if (id === "webhook-sink") {
+      const deliver = (path,body) => fetch(provider.origin+path,{method:body ? "POST" : "GET",redirect:"error",
+        headers:{...headers,"content-type":"application/json"},body:JSON.stringify(body)})
+      const override = await deliver("/__control/response",{path:"/slack",status:503,retryAfter:0})
+      assert.equal(override.status,200)
+      await override.body?.cancel()
+      const payload = {text:"demo: backup complete",extra:"omitted-field"}
+      const first = await deliver("/slack",payload)
+      assert.equal(first.status,503)
+      assert.equal(first.headers.get("retry-after"),"0")
+      assert.equal(await first.text(),"temporarily_unavailable")
+      assert.equal(await (await deliver("/slack",payload)).text(),"ok")
+      const {events} = await (await deliver("/events")).json()
+      assert.deepEqual(events.map(e => [e.status,e.accepted]),[[503,false],[200,true]])
+      assert.deepEqual(events[1].previews,[payload.text])
+      assert.doesNotMatch(JSON.stringify(events),/omitted-field/)
+    }
     if (id === "signal") {
       const call = async (path,body,expected) => {
         const reply = await fetch(provider.origin+path,{method:body ? "POST" : "GET",redirect:"error",
@@ -146,6 +208,30 @@ for (const id of Object.keys(providers)) {
       const barred = await fetch(url,{headers:{...headers,"x-goog-api-key":"invalid","x-goog-fieldmask":"*"},redirect:"error"})
       assert.equal(barred.status,403)
       await barred.body?.cancel()
+    }
+    if (id === "plc") {
+      const resolve = await fetch(provider.origin+"/xrpc/com.atproto.identity.resolveHandle?handle=operator.example.com",{headers,redirect:"error"})
+      assert.equal(resolve.status,200)
+      const {did} = await resolve.json()
+      assert.equal(did,"did:plc:abcdefghijklmnopqrstuvwx")
+      const document = await fetch(provider.origin+"/"+did,{headers,redirect:"error"})
+      assert.equal(document.status,200)
+      assert.equal((await document.json()).service[0].serviceEndpoint,provider.origin)
+    }
+    if (id === "railway") {
+      const query = async (query,variables) => {
+        const reply = await fetch(provider.origin+"/graphql/v2",{method:"POST",redirect:"error",
+          headers:{...headers,"content-type":"application/json",authorization:"Bearer sim-railway-api-token"},
+          body:JSON.stringify({query,variables})})
+        assert.equal(reply.status,200)
+        const payload = await reply.json()
+        assert.equal(payload.errors,undefined)
+        return payload.data
+      }
+      const {projectCreate} = await query('mutation { projectCreate(input:{name:"Garden"}) { id } }')
+      const {project} = await query("query Lookup($id:String!){ project(id:$id){name environments{edges{node{name}}}} }",{id:projectCreate.id})
+      assert.equal(project.name,"Garden")
+      assert.equal(project.environments.edges[0].node.name,"production")
     }
     const state = await fetch(provider.origin+"/__control/state",{headers,redirect:"error"})
     assert.equal(state.status,200,id)

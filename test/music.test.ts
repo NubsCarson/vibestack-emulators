@@ -2,6 +2,7 @@
 // spec/index.md, "Story: Participate on a site"
 import { expect, test } from "vitest"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "../qa/close-browser.ts"
 import { startTwins } from "../src/server.ts"
 
 test("Spotify plays the selected preview, browses the queue and reopens a saved playlist", async () => {
@@ -55,6 +56,7 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     expect(skip).toBeTruthy()
     await skip!.press("Enter")
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("results")
+    expect(await page.$eval('#results [data-testid="home-page"] > .e-101111-visually-hidden > h1',node => node.textContent)).toBe("Home")
     await page.goto(root)
     const search = '[data-testid="search-input"]'
     const clear = '[data-testid="clear-button"]'
@@ -127,6 +129,20 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     expect(await page.$eval("#sp-now-panel:not([hidden]) .sp-track button",node => node.textContent)).toBe("Moonlit Avenue")
     await (await find("Hide Now Playing view")).click()
     expect(await page.$eval("#sp-now-panel",node => node.hasAttribute("hidden"))).toBe(true)
+    await (await find("Show Now Playing view")).click()
+    const upNext = async () => page.$eval('#sp-now-panel [data-testid="next-in-queue"]',node => [node.getAttribute("data-track"),node.querySelector(".sp-up-title")?.textContent])
+    expect(await upNext()).toEqual(["summer","Summer Drive"])
+    const openQueue = await find("Open queue")
+    expect(await openQueue.evaluate(node => [node.getAttribute("data-view"),node.getAttribute("aria-controls")])).toEqual(["queue","sp-queue"])
+    await openQueue.press("Enter")
+    expect(await page.$eval("#sp-queue",node => [document.activeElement === node,node.hasAttribute("hidden")])).toEqual([true,false])
+    expect(await openQueue.evaluate(node => node.getAttribute("aria-pressed"))).toBe("true")
+    await openQueue.press("Enter")
+    expect(await page.$eval("#sp-queue",node => node.hasAttribute("hidden"))).toBe(true)
+    await openQueue.focus()
+    await page.keyboard.press("Escape")
+    expect(await page.$eval("#sp-now-panel",node => node.hasAttribute("hidden"))).toBe(true)
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Show Now Playing view")
     expect(await state()).toEqual(started)
     await page.waitForFunction(() => {
       const audio = document.querySelector("audio")
@@ -161,6 +177,7 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     await (await find("Queue")).click()
     expect(await page.$$eval('[aria-label="Play queue"] [role=row]',rows => rows.map(row => row.getAttribute("data-song"))))
       .toEqual(["moon","blue","summer"])
+    expect(await upNext()).toEqual(["blue","Harbor Blues"])
     expect(await state()).toEqual(paused)
     expect((await submit("Next","play")).history.at(-1)?.target).toBe("blue")
     expect(await (await find("Disable shuffle")).evaluate(node => node.getAttribute("aria-pressed"))).toBe("true")
@@ -225,10 +242,11 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
     await page.keyboard.type("Harbor")
     expect((await submit("Search","search")).query).toBe("Harbor")
     expect(await page.$eval('#sp-discover [role=row]',row => row.getAttribute("data-song"))).toBe("blue")
+    expect(await page.$eval('[data-testid="home-page"] h1',node => node.textContent)).toBe("Search")
     expect(await page.$("audio")).toBeNull()
     expect(errors).toEqual([])
   } finally {
-    await browser.close()
+    await closeBrowser(browser)
     await server.close()
   }
 },300000)

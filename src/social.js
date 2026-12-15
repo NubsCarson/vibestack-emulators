@@ -196,7 +196,9 @@ function attachProfile(root) {
       const active = item === tab
       item.setAttribute(item.matches('[role=tab]') ? "aria-selected" : "aria-current",String(active))
       if (item.matches('[role=tab]')) item.tabIndex = active || root.closest(".facebook") ? 0 : -1
-      document.getElementById(item.getAttribute("aria-controls")).hidden = !active
+      const panel = document.getElementById(item.getAttribute("aria-controls"))
+      panel.hidden = !active
+      for (const id of panel.getAttribute("aria-owns")?.split(" ") ?? []) document.getElementById(id).hidden = !active
     }
     tab.focus()
   }
@@ -221,6 +223,31 @@ function attachProfile(root) {
   if (story) {
     const prev = root.querySelector('[aria-label=Previous]')
     const next = root.querySelector('[aria-label=Next]')
+    const highlights = [...story.querySelectorAll("[data-photo]")]
+    for (const canvas of story.querySelectorAll("canvas")) {
+      const ring = canvas.getContext("2d")
+      if (!ring) continue
+      const gradient = ring.createLinearGradient(0,canvas.height,canvas.width,0)
+      gradient.addColorStop(0,"#ffcf40")
+      gradient.addColorStop(.5,"#ff3347")
+      gradient.addColorStop(1,"#cb00b9")
+      ring.strokeStyle = gradient
+      ring.lineWidth = 4
+      ring.arc(87,87,85,0,2*Math.PI)
+      ring.stroke()
+    }
+    story.addEventListener("keydown",event => {
+      const link = event.target.closest("[data-photo]")
+      if (!link || event.altKey || event.metaKey || event.ctrlKey) return
+      if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return
+      event.preventDefault()
+      const step = event.key === "ArrowLeft" ? -1 : 1
+      const target = event.key === "Home" ? highlights[0] : event.key === "End" ? highlights.at(-1) :
+        highlights[highlights.indexOf(link) + step]
+      if (!target) return
+      target.focus({preventScroll:true})
+      target.scrollIntoView({block:"nearest",inline:"nearest"})
+    })
     function update() {
       prev.hidden = story.scrollLeft <= 1
       next.hidden = Math.ceil(story.scrollLeft + story.clientWidth) >= story.scrollWidth
@@ -312,7 +339,7 @@ function attachXMenus(root) {
       if (event.key === "Enter" && event.target === post) link.click()
     })
     post.addEventListener("click",event => {
-      if (!event.target.closest("a,button,form,textarea,.x-menu") && !window.getSelection()?.toString()) link.click()
+      if (!event.target.closest("a,button,form,textarea,video,.x-menu") && !window.getSelection()?.toString()) link.click()
     })
   }
   const dialog = root.querySelector("dialog.x-composer")

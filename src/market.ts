@@ -20,6 +20,10 @@ for (const item of JSON.parse(index.toString()) as Asset[]) {
     throw new Error("Expected a static graphic.")
   files.set("/art/" + item.file,{type:types[type],body})
 }
+for (const sheet of ["ride-navigation","ride-planner"]) {
+  const body = readFileSync(new URL(sheet+".css",base))
+  files.set("/art/"+sheet+".css",{body,type:"text/css"})
+}
 export const marketAsset = (path:string) => files.get(path)
 
 type Control = (action: string,label: string) => string
@@ -50,17 +54,55 @@ function serviceDirectory() {
       </div></div>`
     return {buttons,example}
   })
-  const popular = taskProjects.map(([label,query,rate],index) => `<li class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-owqlqu">
+  const quick = [
+    ["General Mounting"],["TV Mounting"],["Furniture Assembly","Furniture assembly"],["IKEA Furniture Assembly","IKEA Assembly"],
+    ["Help Moving"],["House Cleaning","Home cleaning"],["Yardwork","Yard Work"],
+    ["Furniture Removal","Trash & Furniture Removal"],["Lawn Care"],["Hang Pictures","Hang Art, Mirror & Decor"],
+    ["In Home Furniture Movers","Rearrange Furniture"],["Shelf Mounting","Install Shelves, Rods & Hooks"],
+    ["Light Installation","Outdoor Light Installation"],["Plumbing","Plumbing Help"]
+  ].map(([label,query = label]) => `<div class="MuiGrid-root MuiGrid-direction-xs-row mui-ggseyr"><div>
+    <a class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedChoice MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorChoice MuiButton-disableElevation TRButtonChoice-Root TRButton-Root mui-ywnqps" tabindex="0" ${search(query)}>${esc(label)}</a></div></div>`)
+  const popular = taskProjects.map(([label,query,rate],index) => `<li class="MuiGrid-root MuiGrid-direction-xs-row MuiGrid-grid-lg-3 MuiGrid-grid-md-4 MuiGrid-grid-sm-6 MuiGrid-grid-xs-12 mui-gw3aq2">
     <a class="mui-1e4lft6" ${search(query)}><div class="mui-1mf8085"><div class="mui-my12qz"><img alt="" src="/art/taskrabbit-${20+index}.jpg"></div>
     <div class="mui-kbpdf9"><p class="MuiTypography-root MuiTypography-subtitle4 TRTypography-Root mui-1gyudcn">${esc(label)}</p>
       <p class="MuiTypography-root MuiTypography-body3 TRTypography-Root mui-om7dj4">From $${rate}/hr</p></div></div></a></li>`)
   return `<div id="tr-services" tabindex="-1" class="MuiContainer-root MuiContainer-maxWidthLg mui-l1rzt7" data-story='spec/index.md, "Story: Find and select"'>
-    <div class="mui-9n8416"><div class="MuiStack-root mui-1j8q7ww" data-testid="categories-icon-container">${families.join("")}</div></div>
+    <div class="mui-9n8416"><div class="MuiStack-root mui-1j8q7ww" data-testid="categories-icon-container" role="group" aria-label="Task categories" aria-describedby="category-instructions">${families.join("")}</div></div>
+    <div class="mui-s67bxx sr-only" id="category-instructions">Use arrow keys to choose a category. Press Enter to show its services.</div>
     <hr class="MuiDivider-root MuiDivider-fullWidth mui-9bey03">${lists.map(list => list.buttons).join("")}</div>
-    ${lists.map(list => list.example).join("")}
+    ${lists[0].example}<div class="mui-hbsnkx" id="task-examples" hidden>${lists.slice(1).map(list => list.example).join("")}</div>
+    <div class="MuiContainer-root MuiContainer-disableGutters mui-13hl94x"><div class="task-steps">
+      <div><h6>1. Choose a service</h6><p>Compare jobs and hourly rates.</p></div>
+      <div><h6>2. Pick a time</h6><p>Set a start time and the hours you need.</p></div>
+      <div><h6>3. Review the price</h6><p>Check the total before you confirm your booking.</p></div>
+    </div></div>
     <div class="MuiContainer-root MuiContainer-maxWidthLg mui-1xhhtv6" data-testid="popular-projects-section">
       <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-18ka8ct">Popular Projects</h2>
-      <ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1p5618s">${popular.join("")}</ul></div>`
+      <ul class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row mui-1p5618s">${popular.join("")}</ul></div>
+    <div class="MuiContainer-root MuiContainer-maxWidthLg mui-1xhhtv6" data-testid="get-help-today-container">
+      <h2 class="MuiTypography-root MuiTypography-h2 TRTypography-Root mui-1m4brjn">Get help Today</h2>
+      <div class="MuiGrid-root MuiGrid-container MuiGrid-direction-xs-row MuiGrid-spacing-xs-3 mui-3ikm2v">${quick.join("")}</div>
+      <div class="MuiBox-root mui-1llakhy"><a href="#tr-services" class="mui-v8f8s6">See All Services
+        <svg class="mui-1isemmb TRIconBase-Root" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></g></svg>
+      </a></div>
+    </div>`
+}
+
+function taskHelp() {
+  return `<div class="mui-j873eh">
+    <button type="button" tabindex="0" class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation TRButtonPrimary-Root TRButton-Root mui-xaxodt"
+      aria-haspopup="dialog" aria-controls="task-help" data-local-dialog="task-help">
+      <svg class="mui-1vdo5pe TRIconBase-Root" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+        <g><g><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2M12 16v2" stroke-width="2" fill="none" stroke="currentColor"/></g></g>
+      </svg>Help</button>
+    <dialog id="task-help" aria-labelledby="task-help-title">
+      <h2 id="task-help-title">Help</h2>
+      <details><summary>How do I find a Tasker?</summary><p>Search for a job, or browse services to compare available tasks and hourly rates.</p>
+        <a href="#home-search-bar">Search tasks</a> <a href="#tr-services">Browse services</a></details>
+      <details><summary>How do I review a booking?</summary><p>Choose a task, a time and the number of hours. Review booking shows the total before you confirm.</p></details>
+      <details><summary>What happens when I confirm?</summary><p>A booking appears in your local activity. No Tasker is contacted and no payment is taken.</p></details>
+      <button type="button" data-close-dialog="">Close</button>
+    </dialog></div>`
 }
 
 function serviceHeader(brand:string,nav:string) {
@@ -70,24 +112,35 @@ function serviceHeader(brand:string,nav:string) {
     <div class="MuiStack-root mui-2ct2ru">${brand}</div>
     <div class="header__navigation-container u-hidden--sm u-hidden--md js-header-navigation--desktop">${browse}</div>
     <button type="button" aria-label="Menu" class="header__menu-toggle mui-4ys73a" aria-expanded="false" aria-controls="task-menu">${graphic("task-menu")}</button></div></header>
-    <div id="task-menu" hidden>${browse}</div>
+    <div class="mui-10mfc8x"><div id="task-menu" hidden>${browse}</div>
     <dialog aria-label="Become a Tasker" id="task-info"><h2>Become a Tasker</h2><p>Explore the local task categories and the rates for each service. Registration is unavailable in this simulation.</p>
     <button type="button">Close</button></dialog>
-    <div class="task-actions">${linkHome(nav,"tr")}</div>`
+    <div class="task-actions">${linkHome(nav,"tr")}</div></div>`
 }
 
 export function taskMarket(nav:string,search:string,shortcuts:string,workspace = "") {
   const artwork = ["tl","tr","bl","br"].map((pos,i) => `<img class="tr-hero-b__art tr-hero-b__art--${pos}" alt="" src="/art/taskrabbit-${i+2}.png">`)
-  const brand = siteLogo("tr",files.get("/art/taskrabbit-0.svg")!.body.toString())
+  const wordmark = files.get("/art/taskrabbit-0.svg")!.body.toString()
+  const brand = siteLogo("tr",workspace ? ["mui-j73sw2","mui-4hk6rs","mui-1k5dv8"]
+    .map(size => wordmark.replace("mui-1k5dv8",size)).join("") : wordmark)
   if (!workspace) return `<section class="mast task-market"><div class="task-nav"><h1>${brand}</h1>${linkHome(nav,"tr")}</div><div class="tr-compact">${search}</div></section>`
-  return `<div id="__next"><div class="mui-14r34si task-market">${serviceHeader(brand,nav)}
+  const preload = [2,3,4,5].map(i => `<link rel="preload" href="/art/taskrabbit-${i}.png" as="image">`)
+  return `${preload.join("")}<div id="__next"><div class="mui-14r34si task-market">${serviceHeader(brand,nav)}
     <main><div class="mui-z0wxjd mast">
+    <span class="mui-15lammf"><a href="#home-search-bar">Skip to search</a></span>
+    <div class="MuiContainer-root MuiContainer-maxWidthLg mui-1tnnhhm"><div class="MuiBox-root mui-f4q3jh">
+      <a href="#tr-services">Skip to service categories</a>
+    </div></div>
     <section class="tr-hero-b" aria-labelledby="tr-hero-b-title">
       <div class="tr-hero-b__clip">${artwork.join("")}</div>
       <h1 class="tr-hero-b__title" id="tr-hero-b-title">Bring the holiday magic with a little help at home.</h1>
-      <div id="tr-hero-b-search-slot" class="tr-hero-b__search">${search}</div>
+      ${search}
       <div class="tr-hero-b__tasks"><p class="tr-hero-b__label" id="tr-hero-b-label">Popular holiday tasks</p>${shortcuts}</div>
-    </section>${serviceDirectory()}</div>${workspace}</main></div></div>`
+    </section>
+    <div class="MuiContainer-root MuiContainer-maxWidthLg MuiContainer-disableGutters mui-1tgksyl"><div class="MuiStack-root mui-xfp7vu">
+      <h2 class="MuiTypography-root MuiTypography-h1 TRTypography-Root mui-nt17x">Book trusted help</h2>
+      <p class="MuiTypography-root MuiTypography-h1 TRTypography-Root mui-nt17x">for ${new Set(taskFamilies.flatMap(({links}) => links)).size} home services</p>
+    </div></div>${serviceDirectory()}</div>${taskHelp()}${workspace}</main></div></div>`
 }
 
 const browse = (query:string) => `href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}"`
@@ -125,8 +178,9 @@ const storeFilters = [
   ["wholesale","Wholesale"],["retail","Retail"]
 ]
 
+const deals = ["Costco","Food Bazaar","Target","Brooklyn Fare","ALDI","Lincoln Market","The Food Emporium","Sephora","Dollar Tree"]
+
 function retailerCarousel() {
-  const deals = ["Costco","Food Bazaar","Target","Brooklyn Fare","ALDI","Lincoln Market","The Food Emporium","Sephora","Dollar Tree"]
   const rank = (name:string) => deals.includes(name) ? deals.indexOf(name) : deals.length
   const rows = [...retailerList].sort((a,b) => rank(a.name) - rank(b.name))
   const cells = rows.map(({name,logo,delivery,tags}) => `<li><div class="e-32zw88"><div class="e-eimyo4">
@@ -161,9 +215,9 @@ function nearbyRetailers() {
   return `<div class="e-1bxjgk2" id="ic-retailers"><div class="e-1jqfhxt">
     <h2 class="e-1l4zrf6">All stores in <span class="e-1fazlne" role="button" aria-haspopup="dialog" tabindex="0" aria-controls="ic-area">NYC</span></h2>
     <div class="e-1gtreah"><section class="e-1jke4yk" aria-label="Retailer filters"><span class="sr-only">Filter stores</span><ul class="e-ulr121">${choices.join("")}</ul></section></div>
-    <div class="e-nrnnfn"><ul class="e-2p72iv">${rows.join("")}</ul><p role="status" class="sr-only"></p>
+    <div class="e-nrnnfn"><ul class="e-2p72iv">${rows.join("")}</ul>
       <button class="e-hvcrjm" type="button" tabindex="0" aria-expanded="false">Show all</button>
-    </div>
+    </div><p role="status" class="sr-only"></p>
     <dialog closedby="any" id="ic-area" aria-labelledby="ic-area-heading"><div><button type="button" aria-label="Close location" value="cancel">${icon("close")}</button>
       <h2 id="ic-area-heading">Choose your location</h2>${["NYC","Brooklyn","Manhattan"].map(area => `<button type="button" value="${area}">${area}</button>`).join("")}
     </div></dialog>
@@ -172,18 +226,27 @@ function nearbyRetailers() {
 
 const groceryLogo = (style:string) => siteLogo("ic",`<img width="150" height="24" alt="Instacart home" class="${style}" src="/art/instacart-0.svg">`)
 
+function groceryFooter() {
+  const links = ["Produce","Dairy","Bakery","Pantry"].map(name => `<li class="e-11wclh1"><a ${browse(name)}>${name}</a></li>`)
+  return `<footer><div><div class="e-jfggi0"><div class="e-1bg0zd2"><div class="e-1olo608"><div class="e-g3vxz6"><div><div class="e-m442z6">
+    <h2 class="e-jh1ewx" id="ic-top-departments">Top departments</h2>
+    <div id="aria-Topdepartments" class="e-1rf06g9"><ul class="e-6b3e9e" aria-labelledby="ic-top-departments">${links.join("")}</ul></div>
+  </div><hr class="e-1bbnrwx"></div></div></div></div></div></div></footer>`
+}
+
 // spec/index.md, "Story: Find and select"
 export function groceryDirectory(search:string,alert:string,shop:string) {
   const open = (style:string,id:string) => `<button class="${style}" aria-label="Open main menu" data-testid="${id}" aria-controls="ic-drawer" aria-expanded="false">${icon("menu")}</button>`
   const menu = ["Grocery","Retail","Offers","Express",...retailerList.map(store => store.name)].map(name =>
     `<li class="e-1c2ffv"><a class="e-ytumd6" ${browse(name)}><div class="e-6gq4e8">${esc(name)}</div></a></li>`)
-  const box = search.replace('class="search e-1jachf5"','class="e-1jachf5"')
-  return `<div id="react-root"><header class="e-nwkped">
+  const preload = ["instacart-0.svg","grocery-1.png",...deals.slice(0,3).map(name => "store-" + (retailerList.find(row => row.name === name)?.logo ?? ""))]
+    .map(file => `<link rel="preload" as="image" href="/art/${file}">`)
+  return `<div id="react-root">${preload.join("")}<header class="e-nwkped">
     <div class="e-11qtavt"><dialog closedby="any" class="e-1txeit4" role="dialog" aria-label="Main menu" id="ic-drawer"><div class="e-l4tmde"><button class="e-15fokgg" aria-label="Close main menu" data-testid="close-button">${icon("close")}</button></div><ul>${menu.join("")}</ul></dialog></div>
     <div class="e-1vx2uvz"><nav class="e-28p837">
       ${open("e-lq1nu5","menu-button")}<div class="e-1505q65">${groceryLogo("e-fr1yqu")}</div>
       <div class="e-hpnlv5">${open("e-1cqjyen","hamburger-button")}
-        <div class="e-v0y5ct">${groceryLogo("e-1uj57i3")}</div><div class="e-1ljb8t7"><div class="e-pbxmm7">${box}</div></div></div>
+        <div class="e-v0y5ct">${groceryLogo("e-1uj57i3")}</div><div class="e-1ljb8t7"><div class="e-pbxmm7">${search}</div></div></div>
       <div class="e-5ax1kt"><a href="#js-app">Your stores</a><a ${browse("Grocery")}>Shop grocery</a></div>
     </nav></div>
   </header><main class="e-i67yg1">${alert}
@@ -195,7 +258,7 @@ export function groceryDirectory(search:string,alert:string,shop:string) {
       <div class="e-ycb71i" id="homepage-hero-image"><img class="e-798uwr" src="/art/grocery-1.png" width="640" height="182" alt="Fresh produce and groceries"></div>
     </div></div>
     ${retailerCarousel()}${nearbyRetailers()}<div class="ic-shop">${shop}</div>
-  </main></div>`
+  </main>${groceryFooter()}</div>`
 }
 
 function shelf(heading:string,rows:Store[]) {
@@ -243,10 +306,17 @@ export function groceries(nav:string,search:string,landing:boolean,cart:string[]
 
 
 function rideMap() {
-  return `<svg class="route-map" role="img" aria-label="Route to Penn Station" viewBox="0 0 576 576">
+  const zoom = (direction:"in"|"out") => `<button class="${direction === "in" ? "css-jjcffN" : "css-jHXGgd"}" name="maps-sdk-map-controls-zoom-${direction}" type="button" aria-label="Zoom ${direction}" aria-controls="deckgl-wrapper">
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><title>Zoom ${direction}</title>
+      <path d="M2 9H16${direction === "in" ? "M9 2V16" : ""}" stroke="currentColor" stroke-width="2"/></svg></button>`
+  return `<div class="css-ekWnRJ"><div class="css-PKJb"><div class="css-eENBEE"><div class="css-kpjDOI">
+    <div class="css-gISFFS" role="region" aria-label="Map"><div class="css-wZxNE">
+    <div id="deckgl-wrapper" tabindex="0" role="group" aria-label="Route map" aria-describedby="route-map-keys">
+    <span class="sr-only" id="route-map-keys">Drag or use the arrow keys to pan. Use plus and minus to zoom. Home resets the map.</span>
+    <svg class="route-map" role="img" aria-label="Route to Penn Station" viewBox="0 0 576 576">
     <defs><pattern id="blocks" width="77" height="27" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)">
     <rect width="77" height="27" fill="#fff"/><rect x="4" y="2" width="70" height="23" rx="3" fill="#eae7e1"/></pattern></defs>
-    <rect width="576" height="576" fill="#a8d6eb"/>
+    <rect x="-72" y="-72" width="720" height="720" fill="#a8d6eb"/>
     <path d="M0 276L190 576H0M0 0H576V192L512 230L536 284L523 334L576 456V576H317L0 29Z" fill="url(#blocks)"/>
     <path d="M326 0H421L478 99L393 142Z" fill="#b6dcb5"/>
     <path d="M26 128L258 576M173 0L471 576M456 0L576 233M152 343L576 126M280 562L576 412" stroke="#fff" stroke-width="9" fill="none"/>
@@ -260,23 +330,57 @@ function rideMap() {
       <g class="ride-stop"><rect x="366" y="100" width="18" height="18"/>
       <rect x="307" y="56" height="36" width="136" fill="white" rx="6"/><text x="375" y="79">Penn Station</text></g>
     </g>
-  </svg>`
+    </svg></div>
+    <div class="css-olPEc"><div class="css-PWMTc">${zoom("in")}<div class="css-jYOEMa"></div>${zoom("out")}</div></div>
+  </div></div></div></div></div></div>`
+}
+
+function rideBlock(content:string,planner = false) {
+  const hero = planner ? '<div class="css-jNewcm" data-testid="08c78272-4ba2-4a15-b0b2-cec2f28d79c3-desktop">' : ""
+  return `<div tabindex="-1" class="mast ride-mast${planner ? " ride-planner" : ""}">
+    <div class="css-dmafOG" data-testid="responsive.visibility.wrapper">${hero}<div><div class="css-beegqO">
+      ${content}</div></div>${planner ? "</div>" : ""}</div></div>`
+}
+
+const rideInfo = [
+  ["Earn","The local ride service includes passenger trips. Driver earnings and onboarding are unavailable."],
+  ["Travel","Set the date and time, choose an airport or local landmark, and check the route before you request a trip."],
+  ["Hotels","Select Home, Lantern Observatory or Harbor Market as a pickup point. Hotel bookings are unavailable in this run."],
+  ["Business","The passenger account uses local fares and receipts for this run. No corporate account is connected."],
+  ["Uber Eats","For grocery orders, use the Instacart site in the same local run."],
+  ["Help","Enter a pickup point and a destination. For a future pickup, choose a date and time. Select See prices and a destination, then review the ride."],
+  ["Change city","New York City, US is the available city in this run. Your device location is never requested."],
+  ["Explore ride options","UberX is the base fare. Comfort adds $4.50 and UberXL adds $9.50. Choose the ride type after selecting a destination."],
+  ["About","This is a local ride simulation. All prices, bookings and messages stay on this machine."]
+]
+const modal = (i:number) => `href="#ride-info-${i}" data-local-dialog="ride-info-${i}"`
+const rideDialogs = (shown:number[]) => shown.map(i => `<dialog id="ride-info-${i}" aria-label="${rideInfo[i][0]}"><h2>${rideInfo[i][0]}</h2><p>${rideInfo[i][1]}</p>
+    <button type="button" data-close-dialog="">${i===6?"New York City, US":"Close"}</button></dialog>`).join("")
+
+// spec/index.md, "Story: Find and select"
+function rideProducts() {
+  const banner = `<div class="ride-promo"><div class="css-jyRUHV" data-testid="responsive.visibility.wrapper"><div><section class="css-gqcHgx"><div class="css-hazmlH"><div class="css-ofGld">
+    <div class="container-inner css-fVLpfI"><div class="css-bVFrLX" data-testid="block-container"><div class="css-HXvWP">
+      <a class="css-iQPCjA" data-testid="banner-strip.container" ${modal(7)}><div class="css-lajpXb">
+        <div class="css-gutcal" data-testid="banner-strip.cta-text">Compare UberX, Comfort and UberXL fares before you request</div>${icon("arrow").replace('class="icon"','class="css-ezzxVj"')}
+      </div></a>
+    </div></div></div></div></div></section></div></div></div>`
+  const products = ([["RIDES","Ride",'href="#rv-pudo-select-pickup"',"pin"],["UBER_RESERVE","Reserve",'href="#ride-date"',"calendar"],
+    ["TRAVEL","Travel",modal(1),"globe"],["HOTEL","Hotels",modal(2),"home"],["GROCERY","Grocery",modal(4),"cart"]] as const)
+    .map(([type,name,action,symbol]) => `<div class="NAVIGATION_ITEM_TYPE_${type} css-fPlnpH"><a class="css-eFIGBr" ${action}>
+      <div class="product-image-placeholder css-hFvFkb" data-testid="product-suggestion-image">${icon(symbol)}</div>
+      <div class="product-name-placeholder css-cSQhjo" data-testid="product-suggestion-primary-text">${name}</div></a></div>`)
+  const tiles = `<div class="ride-products"><div class="css-iWZoKr" data-testid="responsive.visibility.wrapper"><div><section class="css-gqcHgx"><div class="css-hazmlH"><div class="css-ofGld">
+    <div class="container-inner css-iNdgri"><div class="css-bVFrLX" data-testid="block-container"><div class="css-HXvWP"><div class="product-suggestions-container css-csxZAr">
+      <div class="css-hynFvL"><div class="css-kFqiBR product-suggestions-tiles"><div class="css-EqSYC" data-testid="product-suggestions-carousel">
+        <div class="css-iqeyze"><div class="css-bkAlpp">${products.join("")}</div></div>
+      </div></div></div>
+    </div></div></div></div></div></div></section></div></div></div>`
+  return banner + tiles
 }
 
 // spec/index.md, "Story: Find and select"
 function rideHeader(nav:string) {
-  const info = [
-    ["Earn","The local ride service includes passenger trips. Driver earnings and onboarding are unavailable."],
-    ["Travel","Set the date and time, choose an airport or local landmark, and check the route before you request a trip."],
-    ["Hotels","Select Home, Lantern Observatory or Harbor Market as a pickup point. Hotel bookings are unavailable in this run."],
-    ["Business","The passenger account uses local fares and receipts for this run. No corporate account is connected."],
-    ["Uber Eats","For grocery orders, use the Instacart site in the same local run."],
-    ["Help","Enter a pickup point and a destination. For a future pickup, choose a date and time. Select See prices and a destination, then review the ride."],
-    ["Change city","New York City, US is the available city in this run. Your device location is never requested."],
-    ["Explore ride options","UberX is the base fare. Comfort adds $4.50 and UberXL adds $9.50. Choose the ride type after selecting a destination."],
-    ["About","This is a local ride simulation. All prices, bookings and messages stay on this machine."]
-  ]
-  const modal = (i:number) => `href="#ride-info-${i}" data-local-dialog="ride-info-${i}"`
   const links = ["Ride","Earn","Travel","Hotels","Business","Uber Eats"].map((name,index)=>
     `<li class="css-iJiqqk"><a class="css-MDldu" aria-label="${["Ride — Request a ride","      Earn ","Travel","Hotels on Uber","Business","Uber Eats"][index]}"
       ${index===0 ? 'href="#rv-pudo-select-pickup"' : modal(index-1)}>${name}</a></li>`)
@@ -287,8 +391,10 @@ function rideHeader(nav:string) {
       aria-label="${index ? name.toLowerCase() : name}">${name}</a></li>`
   })
   const logo = siteLogo("ride","Uber").replace("<a ",'<a class="css-bLZDAV" aria-label="Uber homepage" data-testid="wcb3-navigation-logo" ')
-  return `<div class="ride-header"><nav class="css-zFBBL" role="navigation"><div class="css-jpTJNR"><div class="css-hWkSKL">
-    ${logo}<ul class="css-ceakVg">${links.join("")}
+  const primary = `<div class="css-hNYSyH" data-testid="responsive-desktop-nav">
+    <span id="ride-menu-keys">Use the arrow keys to move through the menu, and Escape to close it.</span>
+    <nav class="css-zFBBL" role="navigation"><div class="css-jpTJNR"><div class="css-hWkSKL" data-testid="nav-grid">
+    ${logo}<ul class="css-ceakVg" id="ride-drawer">${links.join("")}
       <li class="css-iJiqqk"><button type="button" class="css-MDldu" aria-label="About" aria-expanded="false" aria-haspopup="menu" popovertarget="ride-about">About<div class="css-cDENyl">${graphic("ride-about")}</div></button>
         <div popover id="ride-about" role="menu" aria-label="About"><a role="menuitem" ${modal(8)}>About Uber</a><a role="menuitem" ${modal(5)}>Help</a></div></li>
     </ul><ul class="css-eOLFUs">
@@ -296,12 +402,17 @@ function rideHeader(nav:string) {
         <div popover id="ride-language" role="menu" aria-label="Language"><button type="button" role="menuitemradio" aria-checked="true" popovertarget="ride-language" popovertargetaction="hide">English</button></div></li>
       <li class="css-iJiqqk"><a class="css-MDldu" aria-label="Help" ${modal(5)}>Help</a></li>
     </ul>
-  </div></div></nav>${linkHome(nav,"ride")}</div>
-  <div class="css-beegqO"><nav class="css-cavnMF" role="navigation"><div class="css-cbKgus">
+      <ul class="css-jaByka"><li class="css-bolAuU">
+        <button type="button" class="css-jVXhVQ" aria-label="Menu" data-testid="wcb3-navigation-hamburger" aria-expanded="false" aria-controls="ride-drawer" aria-describedby="ride-menu-keys">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 7H21M3 17H21" stroke="currentColor" stroke-width="2"/></svg></button>
+      </li></ul>
+    </div></div>
+  </nav></div>${linkHome(nav,"ride")}`
+  const secondary = `<nav class="css-cavnMF" role="navigation"><div class="css-cbKgus">
     <ul class="css-dqHqAB"><li class="css-kYBTWw"><div class="css-jryyGq"><button type="button" class="css-hYoMTs" data-ride-toggle="" aria-expanded="true" aria-controls="ride-menu"><span class="css-hrQeEu">Ride</span></button></div></li></ul>
     <ul class="css-hGSPxe" id="ride-menu"><div class="css-ktrqKr">${sections.join("")}</div></ul>
-  </div></nav></div>${info.map(([title,description],i)=>`<dialog id="ride-info-${i}" aria-label="${title}"><h2>${title}</h2><p>${description}</p>
-    <button type="button" data-close-dialog="">${i===6?"New York City, US":"Close"}</button></dialog>`).join("")}`
+  </div></nav>`
+  return `<div>${rideDialogs([0,1,2,3,4,5,8])}</div>${rideBlock(primary)}${rideBlock(secondary)}`
 }
 
 // spec/index.md, "Story: Review and confirm"
@@ -315,9 +426,10 @@ function rideSchedule() {
         <div class="css-cYTjpz"><div class="css-einzdw"><div class="css-cMcMrO">
           <input aria-label="Date" autocomplete="on" id="${date}" name="" placeholder="Today" type="text"
             data-testid="dotcom-ui.date-picker.input" class="css-htDago" ${binding}
-            role="combobox" aria-controls="ride-days" aria-expanded="false" aria-haspopup="listbox" aria-describedby="uid1">
+            role="combobox" aria-controls="ride-days" aria-expanded="false" aria-haspopup="listbox" aria-describedby="uid1 ride-date-start">
         </div></div></div>
         <p class="sr-only" id="uid1">Use YYYY-MM-DD or press the down arrow to choose a date. Escape closes the list.</p>
+        <p class="sr-only" id="ride-date-start">Pickup dates start ${rideToday} and run for 31 days.</p>
         <div class="css-fCLXtX">${graphic("ride-calendar")}</div>
         <div id="ride-days" role="listbox" aria-label="Pickup dates" hidden></div>
       </div>
@@ -358,8 +470,8 @@ function rideSuggestions(destinations:Item[],control:Control) {
 }
 
 // spec/index.md, "Story: Find and select"
-export function rides(nav:string,search:string,landing:boolean,control:Control,destinations:Item[]) {
-  const top = landing ? rideHeader(nav) : `<div class="ride-header"><h1>Uber</h1>${nav}</div>`
+export function rides(nav:string,search:string,control:Control,destinations:Item[],workspace = "") {
+  if (!workspace) return `<section class="mast ride-mast"><div class="ride-header"><h1>Uber</h1>${nav}</div><div class="route-search">${search}</div></section>`
   const locate = graphic("ride-locate").replace("<svg ",'<svg data-home="" tabindex="0" ')
   const pickup = `<div class="css-bunVky" data-pickup=""><div>
     <label class="css-hGwzUd" for="rv-pudo-select-pickup"><p class="css-bCQvnA">Pickup location</p></label>
@@ -376,30 +488,38 @@ export function rides(nav:string,search:string,landing:boolean,control:Control,d
       ${routes.map((place,i) => `<div id="origin-${i}" role="option" aria-selected="false" data-search="${place}">${place}</div>`).join("")}
     </div><p class="pickup-error" role="alert" hidden>Choose a pickup location from the list.</p></div>`
   const see = control("search","See prices").replace('<button type="submit"','<a href="#ride-search" data-submit="ride-search" aria-label="See prices" class="css-grlaxc" data-testid="button"').replace("</button>","</a>")
-  const destination = search.replace("<form ",'<form id="ride-search" ')
+  const destination = search
     .replace('<div class="css-ShtPf">',() => `<div class="css-ShtPf"><div class="css-bDKbOd">${graphic("dropoff")}</div>`)
     .replace(">Enter destination</label>",">Dropoff location</label>")
-  const planner = `<section class="ride-planner">
-    <div class="css-ivZeHe">
+  const planner = `<span id="ride-planner-note">Choose a pickup and a dropoff, then select See prices. Nothing is booked until you review the ride.</span>
+    <div class="css-PKJb"><section class="css-gqcHgx" aria-labelledby="ride-title" aria-describedby="ride-planner-note">
+    <div class="css-hazmlH"><div class="css-dpHrtI"><div class="container-inner css-lpinv">
+    <div class="css-bVFrLX" data-testid="block-container"><div class="css-egGXdK"><div class="css-ivZeHe">
       <div class="css-bYqxpw"><div class="css-gjrQew">${graphic("ride-marker")}<div class="css-fxraOV">New York City, US</div>
         <button class="css-cSELXz" type="button" aria-label="Change city" data-local-dialog="ride-info-6">Change city</button></div></div>
-      <div class="css-cYTjpz"><div class="css-PKJb"><div class="css-etjCRc"><div class="css-hPnljU">
-        <h1 class="css-bIdYaZ" data-testid="heading.base">Request a ride</h1>
+      <div class="css-cYTjpz" data-testid="content-group-dynamic"><div class="css-PKJb"><div class="css-etjCRc"><div class="css-hPnljU" data-testid="dotcom-ui.heading">
+        <h1 class="css-bIdYaZ" data-testid="heading.base" id="ride-title">Request a ride</h1>
       </div></div></div><div class="css-PKJb"></div></div>
       <div class="css-cdsowV" data-testid="child-content-desktop"><div class="css-cInfKi"><div>
         <div data-testid="cro-map-hero.ride.form-and-cta-container" class="css-bgjXJM">
           <div class="css-eqICon">
-            <div class="css-UtXZf ride-fields">${pickup}${destination}<div class="css-eyJExJ"></div></div>
+            <div class="css-UtXZf">${pickup}${destination}<div class="css-eyJExJ" data-testid="pudo-connector-line"></div></div>
             ${rideSchedule()}
+            <p class="schedule-error" role="alert" hidden></p>
           </div>
           <span role="status" class="css-hfZbnK"></span>
-          <p class="schedule-error" role="alert" hidden></p>
           ${rideSuggestions(destinations,control)}
           <div data-testid="content-group-dynamic" class="css-cYTjpz"><div class="css-PKJb">
             <div data-testid="cta-group-container" class="css-MloVC" id="ride-prices">${see}</div>
           </div></div>
         </div>
       </div></div></div>
-    </div>${rideMap()}</section>`
-  return `<section class="mast ride-mast">${top}${landing ? planner : `<div class="route-search">${search}</div>`}</section>`
+    </div>${rideMap()}</div></div></div></div></div></section></div>`
+  return `<div id="root"><div class="uwa-capture"><div class="css-bzyevI">
+    <link rel="stylesheet" href="/art/ride-navigation.css">
+    <link rel="stylesheet" href="/art/ride-planner.css">
+    <div class="css-PKJb">
+    <a class="css-jcwfVM" href="#main">Skip to main content</a>${rideHeader(nav)}
+    <main id="main" tabindex="-1">${rideProducts()}<div><div class="css-dmafOG" data-testid="responsive.visibility.wrapper"><div>${rideDialogs([6,7])}</div></div></div>${rideBlock(planner,true)}${workspace}</main>
+  </div></div></div></div>`
 }

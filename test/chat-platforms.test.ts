@@ -675,3 +675,157 @@ test("the Signal bridge rejects invalid recipients, foreign threads and external
     expect(audit).not.toContain("outside.invalid")
   } finally { await stop() }
 })
+
+test("the webhook sink accepts Slack blocks and JSON alerts, filters previews and reports every retry", {timeout:60000}, async () => {
+  const {origin,stop} = await startProvider("webhook-sink")
+  const receive = (path:string, body?:object, ns = "ops", extra:Record<string,string> = {}) =>
+    fetch(origin+path,{method:body ? "POST" : "GET",redirect:"manual",body:JSON.stringify(body),
+      headers:{"content-type":"application/json","x-vibestack-namespace":ns,...extra}})
+  const json = async (path:string, body?:object, status = 200, ns = "ops") => {
+    const res = await receive(path,body,ns)
+    expect(res.status,path).toBe(status)
+    expect(res.headers.get("location")).toBeNull()
+    return await res.json() as Json
+  }
+  try {
+    const slack = {
+      text:"demo: backup complete",blocks:[
+        {type:"section",text:{type:"plain_text",text:"test: archive ready"}},
+        {type:"section",text:{type:"mrkdwn",text:"demo: secret private-value"}}
+      ],attachments:[{text:"fixture: run one",image_url:"https://outside.invalid/hidden-media"}],
+      credentials:{key:"do-not-record"},token:"do-not-record",webhook:"https://outside.invalid/hidden-url"
+    }
+    await json("/__control/response",{path:"/slack",status:429,error:"rate_limited",count:2,retryAfter:0})
+    expect(await json("/alerts",{event:"unmarked event",message:"demo: database ready",secret:"do-not-record"})).toEqual({ok:true,id:1})
+    const empty = await receive("/slack",{text:" "})
+    expect(empty.status).toBe(400)
+    expect(await empty.text()).toBe("invalid_payload")
+    for (const status of [429,429,200]) {
+      const response = await receive("/slack?token=hidden-query",slack,"ops",{
+        authorization:"Bearer hidden-header",cookie:"session=hidden-cookie","x-api-key":"hidden-marker"
+      })
+      expect(response.status).toBe(status)
+      expect(response.headers.get("content-type")).toContain("text/plain")
+      expect(response.headers.get("retry-after")).toBe(status === 429 ? "0" : null)
+      expect(await response.text()).toBe(status === 429 ? "rate_limited" : "ok")
+    }
+    const form = await fetch(origin+"/slack?run=ops",{method:"POST",redirect:"error",
+      body:new URLSearchParams({payload:JSON.stringify({blocks:[{type:"header",text:{type:"plain_text",text:"demo: inform the team"}}]})})})
+    expect(await form.text()).toBe("ok")
+    expect(await json("/",{text:"no public preview",details:{message:"hidden-details"}})).toEqual({ok:true,id:6})
+    const first = await json("/events?limit=2")
+    expect(first).toMatchObject({cursor:2,more:true,dropped:0,events:[
+      {id:1,path:"/alerts",status:200,accepted:true,previews:["demo: database ready"]},
+      {id:2,path:"/slack",status:429,accepted:false,blocks:2,attachments:1,previews:["demo: backup complete","test: archive ready","fixture: run one"]}
+    ]})
+    const rest = await json("/events?after=2")
+    expect(rest.events.map((r:Json) => [r.id,r.status,r.accepted])).toEqual([[3,429,false],[4,200,true],[5,200,true],[6,200,true]])
+    expect(rest.events[2].previews).toEqual(["demo: inform the team"])
+    expect(rest.events[3].previews).toEqual([])
+    expect(await json("/__control/response")).toEqual({ok:true,armed:[]})
+    const snapshot = await json("/__control/state")
+    expect(snapshot.state.events).toEqual([...first.events,...rest.events])
+    const log = await json("/__control/requests")
+    for (const entry of log.requests) {
+      expect(entry).toMatchObject({headers:{},query:{},namespace:"ops"})
+      expect(entry).not.toHaveProperty("body")
+    }
+    expect(JSON.stringify({snapshot,log})).not.toMatch(/hidden-|do-not-record|private-value|unmarked event|no public preview|outside\.invalid/)
+    expect((await json("/events",undefined,200,"other")).events).toEqual([])
+    await json("/__control/reset",{})
+    expect((await json("/__control/requests")).requests).toEqual([])
+    expect(await json("/events")).toEqual({events:[],cursor:0,more:false,dropped:0})
+  } finally { await stop() }
+})
+
+test("the webhook sink refuses redirects across control aliases, caps readback and keeps resets in one namespace", {timeout:60000}, async () => {
+  const {origin,stop} = await startProvider("webhook-sink")
+  const post = (path:string,body:object,ns = "a",extra:Record<string,string>={}) => fetch(origin+path,{
+    method:"POST",redirect:"manual",headers:{"x-vibestack-namespace":ns,"content-type":"application/json",...extra},body:JSON.stringify(body)
+  })
+  const read = async (path:string,ns = "a",expected = 200) => {
+    const response = await fetch(origin+path,{headers:{"x-vibestack-namespace":ns},redirect:"error"})
+    expect(response.status,path).toBe(expected)
+    if (expected === 403) { await response.body?.cancel(); return null }
+    return await response.json() as Json
+  }
+  try {
+    for (const path of ["/__control/response","/__control/fault"]) {
+      for (const body of [{status:302},{status:307,headers:{location:"https://outside.invalid"}},{status:500,body:"hidden"},
+        {status:503,error:"unlisted"}, {status:200,error:"invalid_payload"},{status:429,retryAfter:61},
+        {status:200,retryAfter:0},{status:400,count:11},{status:500,count:0},{status:429,namespace:"b"}]) {
+        const invalid = await post(path,body)
+        expect(invalid.status).toBe(400)
+        expect(invalid.headers.get("location")).toBeNull()
+        expect(await invalid.json()).toEqual({ok:false,error:"invalid_override"})
+      }
+    }
+    expect(await read("/__control/fault")).toEqual({ok:true,armed:[]})
+    await (await post("/__control/response",{status:403,error:"action_prohibited"})).body?.cancel()
+    const refused = await post("/slack",{text:"demo: read only"})
+    expect(refused.status).toBe(403)
+    expect(await refused.text()).toBe("action_prohibited")
+    await (await post("/__control/reset",{})).body?.cancel()
+    for (const [path,status] of [["/alerts?run=b",403],["/alerts?run=a&run=a",403],["/services/hidden-path",403]] as const) {
+      const rejected = await post(path,{event:"demo: rejected"})
+      expect(rejected.status).toBe(status)
+      await rejected.body?.cancel()
+    }
+    const denied = await post("/alerts",{event:"demo: rejected"},"a",{origin:"https://outside.invalid"})
+    expect(denied.status).toBe(403)
+    await denied.body?.cancel()
+    const oversized = await post("/alerts",{text:"a".repeat(33000)})
+    expect(oversized.status).toBe(413)
+    await oversized.body?.cancel()
+    for (const path of ["/events?after=-1","/events?limit=0","/events?limit=65","/events?after=1"]) await read(path,"a",400)
+    await read("/__control/state?all=1","a",403)
+    await read("/__control/requests?namespace=b","a",403)
+    expect(await (await post("/__control/reset",{all:true})).json()).toMatchObject({ok:false})
+    expect((await read("/events")).events).toEqual([])
+    expect(await (await post("/__control/response",{status:204},"b")).json()).toMatchObject({ok:true})
+    for (let i = 1; i <= 67; i++) {
+      expect(await (await post("/alerts",{text:"demo: attempt "+String(i)})).json()).toEqual({ok:true,id:i})
+    }
+    const page = await read("/events?limit=64")
+    expect(page).toMatchObject({dropped:3,cursor:67,more:false})
+    expect(page.events).toHaveLength(64)
+    expect(page.events[0]).toMatchObject({id:4,previews:["demo: attempt 4"]})
+    expect(await (await post("/__control/reset",{})).json()).toEqual({ok:true,namespace:"a",reset:true})
+    expect((await read("/events")).events).toEqual([])
+    const empty = await post("/alerts",{text:"demo: separate run"},"b")
+    expect(empty.status).toBe(204)
+    expect(await empty.text()).toBe("")
+    expect((await read("/events","b")).events).toMatchObject([{id:1,status:204,accepted:true}])
+    await (await post("/__control/response",{status:503})).body?.cancel()
+    const clear = await fetch(origin+"/__control/response?run=a",{method:"DELETE",redirect:"error"})
+    expect(await clear.json()).toEqual({ok:true,armed:[]})
+  } finally { await stop() }
+})
+
+test("a failed Telegram webhook is retried over loopback HTTP and leaves a single accepted alert", {timeout:60000}, async () => {
+  const sink = await startProvider("webhook-sink")
+  const bot = await startProvider("telegram")
+  try {
+    const post = async (url:string,body:object) => {
+      const response = await fetch(url,{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+      expect(response.status).toBe(200)
+      return await response.json() as Json
+    }
+    const target = sink.origin+"/alerts?run=telegram"
+    const base = bot.origin+"/bot"+TELEGRAM_TOKEN+"/"
+    await post(sink.origin+"/__control/response?run=telegram",{status:503,error:"temporarily_unavailable",retryAfter:0})
+    expect((await post(base+"setWebhook",{url:target,drop_pending_updates:true})).ok).toBe(true)
+    const queued = await post(bot.origin+"/__control/message",{text:"demo: task completed"})
+    expect(queued.deliveries).toEqual([{update_id:queued.update.update_id,status:503}])
+    expect((await post(base+"getWebhookInfo",{})).result.pending_update_count).toBe(1)
+    const retried = await post(bot.origin+"/__control/deliver",{})
+    expect(retried.deliveries).toEqual([{update_id:queued.update.update_id,status:200}])
+    expect(retried.webhook.pending_update_count).toBe(0)
+    expect((await post(bot.origin+"/__control/deliver",{})).deliveries).toEqual([])
+    const data = await (await fetch(sink.origin+"/events?run=telegram",{redirect:"error"})).json() as Json
+    expect(data.events).toMatchObject([
+      {id:1,status:503,accepted:false,previews:["demo: task completed"]},
+      {id:2,status:200,accepted:true,previews:["demo: task completed"]}
+    ])
+  } finally { await bot.stop(); await sink.stop() }
+})

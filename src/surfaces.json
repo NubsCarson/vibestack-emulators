@@ -164,6 +164,24 @@
     },
     "evidence": "public Chrome with signed-in profile observation"
   },
+  "tiktok": {
+    "tag": "input",
+    "attrs": {
+      "class": "css-vy1t2g-7937d88b--InputElement e1edf5rd3",
+      "role": "combobox",
+      "type": "search",
+      "name": "q",
+      "data-e2e": "search-user-input",
+      "aria-label": "Search",
+      "aria-expanded": "false",
+      "placeholder": "Search"
+    },
+    "wrappers": [],
+    "form": {
+      "class": "search-input css-151zxxf-7937d88b--FormElement e1edf5rd0"
+    },
+    "evidence": "public Chrome"
+  },
   "youtube": {
     "tag": "input",
     "attrs": {

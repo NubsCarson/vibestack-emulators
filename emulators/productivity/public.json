@@ -1,0 +1,85 @@
+{
+  "source": "https://workspace.google.com/products/gmail/",
+  "at": "2026-12-15T01:49:38.385Z",
+  "browser": "Chrome/159.0.8154.59",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 1
+  },
+  "assets": [
+    {
+      "filename": "gmail-hero.webp",
+      "source": "https://lh3.googleusercontent.com/tx12SdAX6i5aU9ZOHsvLVjromgLbGqU77Ez0SQLv2mXChARSFDkwYIIm1sXNau7JvQMFIfbYYOk0ipvSwugp_3AP6tiRDJu9a-ro=e365-pa-nu-rw-w566",
+      "bytes": 86158,
+      "sha256": "afa5bada0956ef9c36230cf8d3a7dbbb0a19aaeb5064ca3550d1270a385975db",
+      "box": [
+        732,
+        112,
+        566,
+        487
+      ]
+    },
+    {
+      "filename": "gmail-assist.webp",
+      "source": "https://lh3.googleusercontent.com/YRXiH5YS6T2mgIIfAirJFcFFoAFy-g33VNaAepVS_LeJzszTPsW1YAXBKatqTILSruO5s_vLjPys5KcIX_PjOSjr3NxlQYuu_4I=e365-pa-nu-rw-w684",
+      "bytes": 84860,
+      "sha256": "58642f6a802e35bf1e2c7bf070f3bb8d26ef4faf5fb3e16d70f93320ccd50b94",
+      "box": [
+        614,
+        917,
+        684,
+        500
+      ]
+    },
+    {
+      "filename": "gmail-lockup.webp",
+      "source": "https://lh3.googleusercontent.com/dxK0mYAC_am-kMSqhtBavYkTDl2qvZLW0pEYmsTEv6RrXmobm64Vv9e-dFWmTOIbdxaEnEXhIPT6Tn408nJ-PGXLP4UjAgVo3kkFMQ=e365-pa-nu-rw-w966",
+      "bytes": 21856,
+      "sha256": "aa9d55ac3a3c3f44821cd266f2d3851536ca4bceb158ad40f0e07cabe84fc0eb",
+      "box": [
+        142,
+        197,
+        128,
+        36
+      ]
+    },
+    {
+      "filename": "workspace.svg",
+      "source": "header .TemplateHeader_headerLogo svg",
+      "bytes": 13022,
+      "sha256": "6b7422973f6bf6f77bc7822766e37346efe02889987d075b8039bf701dd6356a",
+      "box": [
+        24,
+        20,
+        191,
+        24
+      ]
+    },
+    {
+      "filename": "gmail-mobile.webp",
+      "source": "https://lh3.googleusercontent.com/JKqo121JFmLKBiGwQ9qNTA7nBzMqKlhiL87N4vD7NPKGxcGKpGN_Cvefn86VPodSJtMvvDBxXGqLVebI5cxraNJyFP3OY8xnTWw=e365-pa-nu-rw-w528",
+      "bytes": 47608,
+      "sha256": "15a512cbd32b4006c957471fceaf105c0b5515d401a71c60300387741669f235",
+      "box": [
+        16,
+        430,
+        358,
+        249
+      ],
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "at": "2026-12-15T02:00:57.607Z"
+    },
+    {
+      "filename": "google-sans.woff2",
+      "source": "https://fonts.gstatic.com/s/googlesans/v77/4UasrENHsxJlGDuGo1OIlJfC6l_24rlCK1Yo_Iqcsih3SAyH6cAwhX9RPjIUvbQoi-E.woff2",
+      "bytes": 35700,
+      "sha256": "1bd65d8b86a12809807804ac47f2b0c6d4a5e71eb9cbc7f056ae2ca1ad0ecd88",
+      "license": "OFL.txt"
+    }
+  ]
+}

@@ -1,9 +1,93 @@
 // spec/index.md, "Story: Enter a simulation"; spec/index.md, "Story: Find and select"
+import { spawn } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
+import { createHash, X509Certificate } from "node:crypto";
+import { request } from "node:https";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
-import { rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
+import { closeBrowser } from "../qa/close-browser.ts";
+import { startDeviceTwins } from "../qa/device.mjs";
+import { practiceAgentCommand, rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
+import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+test("HTTPS device sessions use one transient loopback issuer and reject provider hosts",async () => {
+  await expect(startDeviceTwins(443)).rejects.toThrow("port");
+  const service = await startDeviceTwins(0);
+  const {caFile,caSha256,origin} = service;
+  const ca = readFileSync(caFile);
+  const local = (path, options = {}) => new Promise((resolve,reject) => {
+    const req = request(origin+path,{ca,...options},response => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data",chunk => { body += chunk; });
+      response.on("end",() => resolve({status:response.statusCode,body}));
+    });
+    req.on("error",reject);
+    req.end(options.data);
+  });
+  try {
+    expect(new URL(origin).hostname).toBe("127.0.0.1");
+    expect(new URL(origin).protocol).toBe("https:");
+    expect(readdirSync(dirname(caFile))).toEqual(["ca.pem"]);
+    expect(createHash("sha256").update(ca).digest("hex")).toBe(service.caFileSha256);
+    expect(createHash("sha256").update(new X509Certificate(ca).raw).digest("hex")).toBe(caSha256);
+    await expect(local("/health",{ca:undefined})).rejects.toThrow();
+    const guide = (await local("/guide")).body;
+    expect(guide).toContain("This HTTPS session is for your test browser.");
+    expect(guide).toContain("export VIBESTACK_TWINS_URL=http://127.0.0.1:4319");
+    expect(guide).toContain("caFileSha256");
+    const response = await local("/api/catalog");
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body).sites).toHaveLength(17);
+    const host = "www.google.com:" + new URL(origin).port;
+    expect((await local("/",{headers:{host},servername:"localhost"})).status).toBe(403);
+    expect((await local("/",{servername:"localhost",headers:{host:"localhost:" + new URL(origin).port}})).status).toBe(200);
+    const perform = (data,from=origin) => local("/api/gmail/actions?run=handheld",{
+      method:"POST",headers:{"content-type":"application/json",origin:from},data:JSON.stringify(data),
+    });
+    expect((await perform({action:"signIn"},origin.replace("https:","http:"))).status).toBe(403);
+    expect(JSON.parse((await perform({action:"signIn"})).body).phase).toBe("challenge");
+    expect(JSON.parse((await perform({action:"verify",approved:true})).body).phase).toBe("active");
+    expect((await local("/sites/gmail/?run=handheld")).body).toContain("Compose");
+    expect(JSON.parse((await local("/api/gmail/state?run=elsewhere")).body).phase).toBe("guest");
+  } finally { await service.close(); }
+  expect(existsSync(caFile)).toBe(false);
+  await expect(local("/health")).rejects.toThrow();
+},60_000);
+
+test("a live diagnostics writer does not hold the runner open after browser exit", async () => {
+  const child = spawn(process.execPath, ["-e", [
+    'const { spawn } = require("node:child_process")',
+    'spawn(process.execPath, ["-e", "process.stdin.resume()"], { stdio: [3, "ignore", "inherit"] }).unref()',
+    'process.stdin.resume()',
+  ].join("\n")], { stdio: ["pipe", "ignore", "pipe", "pipe"] });
+  const pipes = () => process.getActiveResourcesInfo().filter(kind => kind === "PipeWrap").length;
+  const exited = once(child, "exit");
+  const drained = once(child.stderr, "close");
+  let before;
+  try {
+    await closeBrowser({
+      process: () => child,
+      async close() {
+        child.stdin.end();
+        expect(await exited).toEqual([0, null]);
+        before = pipes();
+      },
+    });
+    expect(child.stderr.closed).toBe(false);
+    expect(pipes()).toBe(before - 1);
+  } finally {
+    child.stdio[3].end();
+    await drained;
+  }
+});
 
 test("agent handoffs include named prompts and enforce read-only research in both JSON and text", async () => {
   const server = await startTwins({ port: 0 });
@@ -30,13 +114,153 @@ test("agent handoffs include named prompts and enforce read-only research in bot
     expect(restricted.lines.join("\n")).toContain(mail.prompt);
     expect(JSON.stringify(restricted)).not.toContain(listing.instruction);
     expect(restricted.data).not.toHaveProperty("verified");
+    const browser = await puppeteer.launch({
+      ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel:"chrome" }), timeout:150_000, protocolTimeout:150_000,
+    });
+    const folder = mkdtempSync(join(tmpdir(),"vibestack-handoff-"));
+    try {
+      const context = await browser.createBrowserContext();
+      await context.setPermission(server.origin,{ permission:{name:"clipboard-write"}, state:"denied" });
+      const client = await browser.target().createCDPSession();
+      await client.send("Browser.setDownloadBehavior",{
+        browserContextId:context.id, behavior:"allow", downloadPath:folder, eventsEnabled:true,
+      });
+      const page = await context.newPage();
+      const failures = [];
+      page.on("pageerror",e => failures.push(e.message));
+      page.on("request",r => { if (!r.url().startsWith(server.origin + "/") && !r.url().startsWith("data:")) failures.push(r.url()); });
+      await page.setViewport({width:390,height:844});
+      await page.goto(server.origin + "/guide?run=training#practice");
+      const instructions = await page.$eval("#practice", section => section.innerText);
+      expect(instructions).toContain("68940d2");
+      expect(instructions).toContain("The attached run stays unchanged.");
+      expect(instructions).toContain("data.practice.results");
+      expect(instructions).toContain("Craigslist stays read-only.");
+      expect(await page.$$eval("#practice pre code", blocks => blocks.map(el => el.textContent))).toEqual([
+        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli emulate twins gmail --run app-demo --browse --json",
+        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s --filter @elizaos/os qa:twins gmail --run app-demo --browse --json",
+        'VIBESTACK_TWINS_PRACTICE=read-only pnpm -s gtm twins \'{"sites":["gmail"],"run":"app-demo","browse":true}\'',
+      ]);
+      await page.goto(server.origin + "/?run=training");
+      const guide = await (await fetch(server.origin + "/guide")).text();
+      expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=read-only");
+      expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=approve-local");
+      expect(guide).toContain("Restricted sites stay read-only.");
+      expect(guide).toContain("pnpm reference:pages --mobile");
+      expect(guide).toContain("results[].links.item");
+      expect(guide).toContain("export VIBESTACK_TWINS_URL=" + server.origin);
+      expect(guide).not.toContain("This HTTPS session is for your test browser.");
+      const catalog = await websiteAgentCommand({ baseUrl:server.origin, run:"training" });
+      const tasks = [...catalog.data.tasks, ...catalog.data.readOnly];
+      expect(tasks).toHaveLength(17);
+      expect(await page.$eval(".directory-filter [role=status]",e => e.textContent)).toBe("17 websites");
+      const menu = ".directory-tools details";
+      await page.click(menu + " summary");
+      for (const [name,path] of [
+        ["Agent tasks","/api/tasks?run=training"],["JSON catalog","/api/catalog?run=training"],
+        ["Source index JSON","/api/upstream"],["Public sources and asset hashes","/marks/index.json"]
+      ]) {
+        const link = await page.$(menu + ' ::-p-aria([role="link"][name="' + name + '"])');
+        const href = await link.evaluate(el => el.href);
+        expect(href).toBe(server.origin + path);
+        expect((await fetch(href)).status).toBe(200);
+      }
+      await page.click(menu + " summary");
+      const cards = await page.$$eval(".service-card",nodes => nodes.map(node => ({
+        prompt:node.querySelector("textarea").value, url:node.querySelector("a.tile").href,
+        state:node.querySelector(".brief-tools a:last-child").href,
+      })));
+      expect(cards).toHaveLength(17);
+      for (const {id,prompt,url} of tasks) {
+        expect(cards.find(card => card.url === url)).toEqual({ prompt,url,state:server.origin+"/api/"+id+"/state?run=training" });
+      }
+      const input = page.locator('::-p-aria([name="Filter websites"])');
+      await input.fill("nothing matches this");
+      expect(await page.$eval(".directory-filter [role=status]",e => e.textContent)).toBe("0 websites");
+      await page.click("button[data-clear-filter]");
+      expect(await page.evaluate(() => document.activeElement.getAttribute("aria-controls"))).toBe("sites");
+      await input.fill("craigslist");
+      expect(await page.$$eval(".service-card:not([hidden])",nodes => nodes.map(n => n.querySelector("h2").textContent))).toEqual(["craigslist"]);
+      await page.focus('[aria-label="Agent task for craigslist"]');
+      await page.keyboard.press("Enter");
+      const brief = "dialog[open]#task-craigslist";
+      await page.waitForSelector(brief);
+      expect(await page.$eval(brief+" textarea",field => field.value)).toBe(research.prompt);
+      expect(await page.$eval(brief,e => e.textContent)).not.toContain(listing.instruction);
+      expect(await page.evaluate(async () => (await navigator.permissions.query({name:"clipboard-write"})).state)).toBe("denied");
+      await page.click(brief+" button[data-copy-prompt]");
+      await page.waitForFunction(() => document.activeElement instanceof HTMLTextAreaElement);
+      expect(await page.$eval(brief+" textarea",field => field.value.slice(field.selectionStart,field.selectionEnd))).toBe(research.prompt);
+      const download = new Promise(resolve => client.on("Browser.downloadProgress",event => {
+        if (event.state !== "inProgress") resolve(event.state);
+      }));
+      await page.click(brief+" a[download]");
+      expect(await download).toBe("completed");
+      expect(JSON.parse(readFileSync(join(folder,"craigslist-task.json"),"utf8"))).toEqual({
+        version:1,origin:server.origin,run:"training",id:"craigslist",url:listing.url,prompt:research.prompt,
+        stateUrl:server.origin+"/api/craigslist/state?run=training",requiresConfirmation:false,readOnly:true,
+      });
+      await page.keyboard.press("Escape");
+      expect(await page.evaluate(() => document.activeElement.getAttribute("aria-controls"))).toBe("task-craigslist");
+      await page.setViewport({width:1440,height:900});
+      await input.fill("gmail reply");
+      await page.locator('::-p-aria([name="Agent task for Gmail"])').click();
+      expect(await page.$eval("dialog[open] textarea",field => field.value)).toBe(mail.prompt);
+      expect(await page.$eval("dialog[open] .brief-status",e => e.textContent)).toContain("Approval required");
+      await page.click("dialog[open] [data-close-dialog]");
+      await page.locator('::-p-aria([name="Run name"])').fill("my-team");
+      await Promise.all([page.waitForNavigation(),page.locator('::-p-aria([name="Open run"])').click()]);
+      expect(page.url()).toBe(server.origin+"/?run=my-team");
+      expect(await page.$eval("a.tile.craigslist",link => link.href)).toBe(server.origin+"/sites/craigslist/?run=my-team");
+      expect(await page.$eval("#task-craigslist textarea",field => field.value)).toContain(listing.instruction);
+      const registry = await page.goto(server.origin + "/registry?run=registry");
+      expect(registry.headers()["content-security-policy"].split("; ")).toEqual(expect.arrayContaining([
+        "default-src 'none'", "connect-src 'self'", "form-action 'self'", "frame-ancestors 'none'",
+      ]));
+      const examples = await page.evaluate(async () => {
+        const run = location.search;
+        const { sites } = await (await fetch("/api/catalog" + run)).json();
+        const { routes } = await (await fetch("/api/providers" + run)).json();
+        const rows = document.querySelectorAll("#routes tbody tr");
+        return Promise.all(routes.map(async ({id,example,scope}, index) => {
+          const site = sites.find(site => site.id === id);
+          const link = rows[index].querySelector("td:last-child a");
+          const expected = new URL(example,location.origin);
+          expected.searchParams.set("run",new URLSearchParams(run).get("run"));
+          if (!site || link.origin !== location.origin || link.textContent !== scope || link.pathname !== expected.pathname ||
+              new URL(link.href).searchParams.toString() !== expected.searchParams.toString())
+            throw new Error("Invalid provider link for " + id);
+          const send = async data => {
+            const response = await fetch(site.apiPath + "/actions" + run,{
+              method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data),
+            });
+            return (await response.json()).phase;
+          };
+          const guest = await fetch(link.href);
+          const challenge = await send({action:"signIn"});
+          const active = await send({action:"verify",approved:true});
+          const result = await fetch(link.href);
+          const content = await result.json();
+          return {id, before:guest.status, challenge, active, after:result.status, fields:Object.keys(content).length};
+        }));
+      });
+      expect(examples.map(row => row.id).sort()).toEqual(tasks.map(row => row.id).sort());
+      for (const row of examples) {
+        expect(row).toMatchObject({before:403,challenge:"challenge",active:"active",after:200});
+        expect(row.fields).toBeGreaterThan(0);
+      }
+      expect(failures).toEqual([]);
+    } finally {
+      await closeBrowser(browser);
+      rmSync(folder,{recursive:true,force:true});
+    }
     for (const site of restricted.data.sites) {
       expect(await (await fetch(site.stateUrl)).json()).toMatchObject({ run: "training", phase: "guest", query: "" });
     }
   } finally {
     await server.close();
   }
-});
+}, 180_000);
 
 test("an older catalog gives an actionable error before launching a browser", async () => {
   const server = createServer((request, response) => {
@@ -111,3 +335,85 @@ test("an agent only sees a local task and its browser result must match the isol
     await server.close();
   }
 });
+
+// spec/index.md, "Story: Exchange messages"; spec/index.md, "Story: Review and confirm"
+test("practice gates local writes and isolates each run from read-only and existing sites", async () => {
+  const sites = ["gmail"];
+  await expect(practiceWebsiteTasks({ sites })).rejects.toThrow(/Approval callback required/);
+  for (const extra of [{ baseUrl: "https://example.invalid" }, { run: "existing" }]) {
+    await expect(practiceWebsiteTasks({ ...extra, sites })).rejects.toThrow(/isolated loopback/);
+  }
+  for (const selection of [["gmail", "gmail"], ["../gmail"], ["constructor"]]) {
+    await expect(practiceWebsiteTasks({ sites: selection })).rejects.toThrow(/Invalid practice site/);
+  }
+  const decisions = [];
+  await expect(practiceWebsiteTasks({
+    sites,
+    approve: request => { decisions.push(request); return "yes"; },
+  })).rejects.toThrow(/Local approval declined for reply/);
+  const { results, run, driver } = await practiceWebsiteTasks({
+    sites: ["gmail", "craigslist"], readOnlySites: ["craigslist"],
+    approve: request => { decisions.push(request); return request.id === "gmail" && request.operation === "reply"; },
+  });
+  expect(driver).toBe("puppeteer");
+  expect(decisions).toHaveLength(2);
+  expect(decisions[0].run).not.toBe(run);
+  expect(decisions[1]).toEqual({ ...decisions[0], run });
+  expect(results).toMatchObject([
+    { id: "gmail", completed: true, readOnly: false, approved: "reply", applied: ["signIn", "verify", "search", "readMessage", "reply"] },
+    { id: "craigslist", completed: true, readOnly: true, approved: null, applied: ["signIn", "verify", "search"] },
+  ]);
+}, 180_000);
+
+// spec/index.md, "Story: Exchange messages"; spec/index.md, "Story: Participate on a site"
+test("app practice only reads the attached catalog and confines approvals to fresh local tasks", async () => {
+  const server = await startTwins({ port: 0 });
+  const options = { baseUrl: server.origin, run: "pending", sites: ["gmail", "x", "craigslist"] };
+  const previous = process.env.VIBESTACK_TWINS_PRACTICE;
+  const requests = [];
+  const replies = channel("http.server.response.finish");
+  function observe({ request }) {
+    if (request.headers.host === new URL(server.origin).host) requests.push([request.method, request.url]);
+  }
+  try {
+    delete process.env.VIBESTACK_TWINS_PRACTICE;
+    await expect(practiceAgentCommand(options)).rejects.toThrow(/read-only or approve-local/);
+    const initial = await websiteAgentCommand({ ...options, readOnlySites: ["x"] });
+    const [gmail] = initial.data.sites;
+    const enter = await fetch(gmail.actionsUrl, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "signIn" }),
+    });
+    expect(enter.status).toBe(200);
+    const pending = await (await fetch(gmail.stateUrl)).json();
+    expect(pending.phase).toBe("challenge");
+    replies.subscribe(observe);
+    process.env.VIBESTACK_TWINS_PRACTICE = "true";
+    await expect(practiceAgentCommand(options)).rejects.toThrow(/read-only or approve-local/);
+    process.env.VIBESTACK_TWINS_PRACTICE = "approve-local";
+    await expect(websiteAgentCommand(options)).rejects.toThrow(/--browse/);
+    await expect(practiceAgentCommand({ ...options, baseUrl: "https://example.invalid" })).rejects.toThrow(/loopback/);
+    await expect(practiceAgentCommand({ ...options, sites: ["../gmail"] })).rejects.toThrow(/Invalid website ID/);
+    const approved = await practiceAgentCommand({ ...options, readOnlySites: ["craigslist"] });
+    expect(approved.lines[0]).toContain("The attached run was unchanged.");
+    expect(approved.data.practice.results).toMatchObject([
+      { id: "gmail", completed: true, approved: "reply", readOnly: false },
+      { id: "x", completed: true, approved: null, readOnly: true, applied: ["signIn", "verify", "search"] },
+      { id: "craigslist", completed: true, approved: null, readOnly: true, applied: ["signIn", "verify", "search"] },
+    ]);
+    process.env.VIBESTACK_TWINS_PRACTICE = "read-only";
+    const research = await practiceAgentCommand({ ...options, sites: ["gmail"] });
+    expect(research.data.practice.results).toMatchObject([
+      { id: "gmail", completed: true, approved: null, readOnly: true, applied: ["signIn", "verify", "search"] },
+    ]);
+    expect(new Set([options.run, research.data.practice.run, approved.data.practice.run]).size).toBe(3);
+    expect(requests).toEqual([["GET", "/api/catalog"], ["GET", "/api/catalog"]]);
+    expect(await (await fetch(gmail.stateUrl)).json()).toEqual(pending);
+    delete process.env.VIBESTACK_TWINS_PRACTICE;
+    expect(await websiteAgentCommand(options)).toEqual(initial);
+  } finally {
+    replies.unsubscribe(observe);
+    if (previous === undefined) delete process.env.VIBESTACK_TWINS_PRACTICE;
+    else process.env.VIBESTACK_TWINS_PRACTICE = previous;
+    await server.close();
+  }
+}, 180_000);

@@ -1,0 +1,35 @@
+.uber .css-zFBBL ul.css-jaByka { display:none; }
+.uber .mast .css-zFBBL,.uber .mast .css-cavnMF { display:block; min-height:64px; width:100%; }
+.uber .css-jpTJNR,.uber .css-cbKgus { width:min(1280px,92vw); margin:auto; }
+.uber .css-hWkSKL,.uber .css-cbKgus { display:flex; min-height:64px; gap:24px; align-items:center; justify-content:space-between; }
+.uber :is(.css-zFBBL,.css-cavnMF) ul { margin:0; padding:0; display:flex; gap:4px; list-style:none; }
+.uber .css-ktrqKr { display:flex; align-items:center; gap:24px; }
+.uber .css-cbKgus .css-hGSPxe[hidden] { display:none; }
+.uber .css-zFBBL .css-bLZDAV { display:flex; align-items:center; width:50.765625px; height:40px; font:500 24px/1 system-ui,sans-serif; letter-spacing:-1.2px; text-decoration:none; color:white; }
+.uber .css-zFBBL .css-MDldu { display:flex; align-items:center; gap:8px; padding:10px 12px; color:white; border-radius:22px; background:#111; font:500 14px/16px system-ui,sans-serif; white-space:nowrap; text-decoration:none; }
+.uber .css-MDldu:hover { background:#333; }
+.uber .css-MDldu svg { display:block; }
+.uber .css-zFBBL .css-eOLFUs { margin-left:auto; margin-right:231px; }
+.uber .ride-mast .css-beegqO > nav[aria-label] { position:absolute; top:12px; right:max(4vw,calc(50% - 640px)); gap:0; }
+.uber .css-cavnMF .css-hYoMTs { padding:0; width:49.203125px; height:52px; color:black; font:700 24px/28px system-ui; letter-spacing:-.9px; }
+.uber .css-cavnMF .css-hHgtjY { color:#666; text-decoration:none; display:block; font:400 14px/16px system-ui; }
+.uber .css-cavnMF .css-hHgtjY:hover { color:black; }
+.uber :is(.ride-mast [popover],#root dialog[id^=ride-info]) { width:min(92vw,390px); padding:24px; border:0; box-shadow:0 4px 22px #0002; border-radius:14px; color:#111; background:white; }
+.uber #root dialog[id^=ride-info]::backdrop { background:#0006; }
+.uber .ride-mast [popover] { width:min(92vw,235px); }
+.uber .ride-mast [popover] :is(a,button) { display:block; font-size:16px; color:#111; text-decoration:none; padding:10px; }
+.uber .ride-mast [popover] :is(a,button):hover { background:#f6f6f6; }
+.uber #root dialog[id^=ride-info] button { background:#111; color:white; font-size:16px; }
+.uber #root dialog[id^=ride-info] h2 { font-size:24px; }
+.uber :is(.ride-mast,#root dialog[id^=ride-info],#main) :focus-visible { outline:2px solid #3472db; outline-offset:2px; }
+.uber :is(#ride-menu-keys,#ride-planner-note) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.uber .css-iQPCjA { display:block; background:#f3f3f3; color:#111; text-decoration:none; }
+.uber .css-lajpXb { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:8px 4vw; font:500 14px/20px system-ui,sans-serif; text-align:center; }
+.uber .css-iQPCjA:hover .css-gutcal { text-decoration:underline; }
+.uber .css-ezzxVj { flex:none; width:16px; height:16px; }
+.uber .product-suggestions-container { width:min(1152px,91vw); margin:24px auto 0; }
+.uber .css-bkAlpp { display:flex; gap:12px; overflow-x:auto; padding:2px; scrollbar-width:none; }
+.uber .css-fPlnpH { flex:none; }
+.uber .css-eFIGBr { display:flex; flex-direction:column; align-items:center; gap:6px; width:88px; padding:12px 0 10px; border-radius:12px; background:#f3f3f3; color:#111; text-decoration:none; font:500 14px/18px system-ui,sans-serif; }
+.uber .css-eFIGBr:hover { background:#e8e8e8; }
+.uber .css-hFvFkb .icon { display:block; width:24px; height:24px; margin:0; }

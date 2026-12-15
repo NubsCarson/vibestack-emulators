@@ -66,6 +66,161 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
 :host(gws-ai-search-input) [role=option] { padding:11px 20px; cursor:pointer; }
 :host(gws-ai-search-input) :is([aria-selected=true],[role=option]:hover,.close-button:hover) { background:#e9eef6; }
 .gmail .productivity .mailbox tr.zA { cursor:pointer; }
+
+@font-face { font-family:"Workspace Sans"; font-style:normal; font-weight:400 700; font-display:swap; src:url("/marks/product/google-sans.woff2") format("woff2"); }
+.gmail-product { background:white; color:#202124; font:16px/1.5 "Workspace Sans",Arial,sans-serif; }
+.gmail-product #root { min-height:100vh; }
+.gmail-product .bar { position:sticky; top:0; }
+.gmail-product :is(gws-header,gws-jumplinks,picture,img) { display:block; }
+.gmail-product :is(main,header.TemplateHeader_header) { max-width:none; padding:0; margin:0; }
+.gmail-product :is(main,.TemplateHeader_header) a { text-decoration:none; }
+.gmail-product :is(h1,h2,h3,p,details,section) { margin:0; letter-spacing:normal; }
+.gmail-product .TemplateHeader_header { position:relative; z-index:6; color:#5f6368; background:white; box-shadow:0 1px 3px #3c404326,0 3px 6px #3c404320; }
+.gmail-product .TemplateHeader_headerContent { display:flex; gap:16px; align-items:center; min-height:64px; padding:0 24px; font:14px/22px "Workspace Sans",Arial,sans-serif; }
+.gmail-product .TemplateHeader_headerLogos { flex:none; margin-right:18px; }
+.gmail-product .TemplateHeader_headerLogo { display:block; width:190.625px; }
+.gmail-product .TemplateHeader_headerLogo img { width:100%; height:auto; }
+.gmail-product .TemplateHeader_hamburgerWrapper,.gmail-product .gws-button.breakpoints--mobile,.gmail-product gws-jump-action-button { display:none; }
+.gmail-product .TemplateHeader_headerNav { display:flex; margin:0; padding:0; align-items:center; flex-wrap:nowrap; flex:1; gap:36px; }
+.gmail-product .TemplateHeader_headerNavGroup { position:relative; width:auto; border:0; padding:0; }
+.gmail-product .TemplateHeader_headerNavGroupButton { display:flex; height:44px; align-items:center; color:#5f6368; font-weight:400; cursor:pointer; list-style:none; }
+.gmail-product .TemplateHeader_headerNavGroupButton::-webkit-details-marker { display:none; }
+.gmail-product .TemplateHeader_headerNavGroupButton:is(.--active,:hover),.gmail-product details[open] .TemplateHeader_headerNavGroupButton { color:#202124; }
+.gmail-product .TemplateHeader_headerNavGroupButton.--active:after { content:""; position:absolute; bottom:3px; left:calc(50% - 3px); width:6px; height:6px; transform:rotate(45deg); border:solid currentColor; border-width:0 1.5px 1.5px 0; }
+.gmail-product .TemplateHeader_headerNavGroup > div { position:absolute; z-index:8; top:100%; left:-18px; background:white; width:232px; padding:8px; border-radius:14px; box-shadow:0 3px 12px #20212438; }
+.gmail-product .TemplateHeader_navItem { display:block; padding:10px 12px; color:#202124; border-radius:10px; }
+.gmail-product .TemplateHeader_navItem:hover { background:#f1f4fa; }
+.gmail-product .TemplateHeader_headerAside { display:flex; gap:16px; align-items:center; height:44px; }
+.gmail-product .TemplateHeader_headerSkipDesktop { top:10px; }
+.gmail-product .AiSearchTrigger_searchTriggerButton { display:grid; place-items:center; width:36px; height:36px; background:linear-gradient(white,white) padding-box,conic-gradient(#ea4335,#fbbc04,#34a853,#4285f4,#ea4335) border-box; border:1px solid transparent; padding:0; border-radius:50%; color:#5f6368; }
+.gmail-product .AiSearchTrigger_searchTriggerButton svg { margin:0; width:16px; height:16px; }
+:host(gws-search-header-trigger[data-product]) .search-overlay { position:fixed; inset:52px auto auto 50%; transform:translateX(-50%); z-index:25; width:min(678px,96vw); font:16px/1.5 Arial,sans-serif; }
+:host(gws-search-header-trigger[data-product]) .search-overlay:not([hidden]) { display:block; }
+:host(gws-search-header-trigger[data-product]) .search-container { max-height:calc(100dvh - 68px); overflow:auto; border-radius:inherit; }
+:host(gws-ai-search-input) form { margin:0; }
+.gmail-product .gws-button { display:inline-flex; }
+.gmail-product .gws-button .button { display:inline-flex; justify-content:center; align-items:center; border:1px solid transparent; font-size:16px; line-height:24px; font-weight:500; border-radius:32px; background:#1a73e8; color:white; min-width:138.140625px; min-height:48px; padding:0 22px; white-space:nowrap; }
+.gmail-product .gws-button .button:hover { background:#185abc; box-shadow:0 1px 4px #20212433; }
+.gmail-product .gws-button .button--small { font-size:14px; min-height:36px; line-height:22px; min-width:111.40625px; padding:0 14px; }
+.gmail-product .gws-button .button--medium,.gmail-product .gws-button .button--low { min-width:125.140625px; color:#1a73e8; border-color:#dadce0; background:white; }
+.gmail-product .gws-button .button--low { min-width:132.6875px; border-color:transparent; }
+.gmail-product .gws-button :is(.button--medium,.button--low):hover { background:#f2f7ff; }
+.gmail-product #m1 { height:48px; }
+.gmail-product #m2 { padding:0 24px 120px; }
+.gmail-product .Template5050Hero_wrapper { display:grid; max-width:1156px; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; gap:24px; margin:auto; }
+.gmail-product .Template5050Hero_content { padding-right:36px; }
+.gmail-product .Template5050Hero_eyebrowImage { width:128.265625px; height:35.984375px; object-fit:contain; margin-bottom:14px; }
+.gmail-product .Template5050Hero_heading h1 { display:block; font:700 54px/64px "Workspace Sans",Arial,sans-serif; letter-spacing:-1px; text-wrap:balance; color:#202124; }
+.gmail-product .Template5050Hero_body { margin-top:16px; }
+.gmail-product .Template5050Hero_body p { font-size:18px; line-height:28px; color:#5f6368; }
+.gmail-product .ButtonGroup_buttonGroup { display:flex; margin-top:18px; }
+.gmail-product .Template5050Hero_featureImage img,.gmail-product .gws-section img { max-width:100%; height:auto; margin:auto; }
+.gmail-product .TemplateJumplinks_container { display:flex; justify-content:center; margin:0 20px; }
+.gmail-product .TemplateJumplinks_jumplinks { padding:4px clamp(6px,4vw,60px); box-shadow:0 1px 4px #3c404355; border-radius:40px; min-width:0; background:white; }
+.gmail-product .TemplateJumplinks_links { display:flex; overflow-x:auto; scroll-padding:0 8px; scrollbar-width:none; }
+.gmail-product .TemplateJumplinks_link { display:flex; align-items:center; justify-content:center; flex:none; color:#5f6368; min-width:max-content; padding:0 20px; height:44px; font-size:16px; font-weight:400; line-height:20px; white-space:nowrap; border-radius:24px; }
+.gmail-product .TemplateJumplinks_link:hover { background:#f3f6fb; }
+.gmail-product .TemplateJumplinks_link:focus-visible { outline-offset:-3px; }
+.gmail-product .TemplateJumplinks_link.active { color:#202124; font-weight:500; }
+.gmail-product .TemplateJumplinks_links > div:nth-child(1) .TemplateJumplinks_link { min-width:162.796875px; }
+.gmail-product .TemplateJumplinks_links > div:nth-child(2) .TemplateJumplinks_link { min-width:187.984375px; }
+.gmail-product .TemplateJumplinks_links > div:nth-child(3) .TemplateJumplinks_link { min-width:104.34375px; }
+.gmail-product .TemplateJumplinks_links > div:nth-child(4) .TemplateJumplinks_link { min-width:154.90625px; }
+.gmail-product .TemplateJumplinks_links > div:nth-child(5) .TemplateJumplinks_link { min-width:122.90625px; }
+.gmail-product .TemplateJumplinks_links > div:nth-child(6) .TemplateJumplinks_link { min-width:82.375px; }
+.gmail-product .gws-space { height:60px; }
+.gmail-product :is(section,main,#contact) { scroll-margin:64px; }
+.gmail-product .gws-section { margin:0 auto 60px; padding:0 24px; width:min(100%,1000px); text-align:center; }
+.gmail-product .TemplateSectionBreak_copyGroup { display:inline-flex; }
+.gmail-product .gws-section h2 { font:500 40px/50px "Workspace Sans",Arial,sans-serif; margin-bottom:36px; letter-spacing:-.9px; }
+.gmail-product #gemini-in-gmail h2 { min-width:min(285.5px,84vw); }
+.gmail-product .gws-section p { max-width:636px; margin:16px auto; color:#5f6368; font-size:18px; line-height:28px; }
+.gmail-product .gws-section h3 { margin:28px auto 16px; font-size:22px; }
+.gmail-product .gws-section > a,.gmail-product .help-topics summary,.gmail #gmail-help > a { color:#1a73e8; font-weight:500; }
+.gmail #gmail-help > a { display:inline-block; padding:12px 4px 0; }
+.gmail-product .help-topics { max-width:684px; margin:auto; text-align:left; }
+.gmail-product .help-topics details { padding:12px 0; border-bottom:1px solid #ddd; }
+.gmail-product .help-topics summary { padding:6px; cursor:pointer; }
+.gmail-product #gemini-in-gmail { margin-bottom:0; }
+.gmail-product #m7 { padding:0 24px 60px; }
+.gmail-product .Template5050Accordion_container { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:48px; align-items:center; max-width:1156px; margin:auto; }
+.gmail-product gws-accordion-item { display:block; }
+.gmail-product .AccordionItem_heading { font:500 22px/28px "Workspace Sans",Arial,sans-serif; color:#202124; }
+.gmail-product .AccordionItem_body p { margin-top:8px; color:#5f6368; font-size:18px; line-height:28px; }
+.gmail-product .gws-button .button--inline { display:inline; min-width:0; min-height:0; padding:0; color:#1a73e8; background:none; border:0; border-radius:0; font-size:inherit; white-space:normal; }
+.gmail-product .gws-button .button--inline:hover { background:none; box-shadow:none; text-decoration:underline; }
+.gmail-product .Template5050Accordion_laptopImage { max-width:100%; height:auto; margin:auto; }
+:host(gws-accordion-item) details { margin:0; padding:0 0 0 24px; border-left:2px solid #dadce0; }
+:host(gws-accordion-item) details[open] { border-left-color:#1a73e8; }
+:host(gws-accordion-item) summary { display:block; padding:16px 0; cursor:pointer; list-style:none; }
+:host(gws-accordion-item) summary::-webkit-details-marker { display:none; }
+:host(gws-accordion-item) summary:focus-visible { outline:2px solid #1a73e8; outline-offset:2px; border-radius:4px; }
+:host(gws-accordion-item) details[open] summary { padding-bottom:0; }
+:host(gws-accordion-item) .item.body { padding-bottom:16px; }
+@media (min-width:1370px) {
+  .gmail-product .TemplateHeader_headerNavGroup:nth-child(5) a { width:12.90625px; }
+  .gmail-product .TemplateHeader_headerNavGroup:nth-child(6) a { width:45.171875px; }
+}
+@media (max-width:1369px) {
+  .gmail-product .TemplateHeader_headerContent { gap:24px; }
+  .gmail-product .TemplateHeader_headerLogos { margin-right:0; }
+  .gmail-product .TemplateHeader_headerNav { gap:20px; }
+  .gmail-product .TemplateHeader_headerAsideSecondaryButton { display:none; }
+}
+@media (max-width:1130px) {
+  .gmail-product .TemplateHeader_headerAside .gws-button:has(.button--medium) { display:none; }
+  .gmail-product .TemplateHeader_headerNav { gap:16px; }
+}
+@media (max-width:975px) {
+  .gmail-product .TemplateHeader_headerContent { gap:0; min-height:56px; padding:0 12px 0 0; }
+  .gmail-product .TemplateHeader_headerAside { margin-left:auto; }
+  .gmail-product .TemplateHeader_hamburgerWrapper { display:block; flex:none; }
+  .gmail-product .TemplateHeader_hamburgerButton:not([hidden]) { display:grid; place-items:center; color:#5f6368; width:48px; height:48px; background:white; padding:0; }
+  .gmail-product .TemplateHeader_hamburgerWrapper svg { margin:0; }
+  .gmail-product .TemplateHeader_headerNav { display:none; }
+  .gmail-product .TemplateHeader_headerNav.open { position:absolute; z-index:9; top:100%; left:0; background:white; box-shadow:0 5px 10px #0002; display:block; padding:12px 20px; width:min(320px,100%); max-height:calc(100dvh - 104px); overflow:auto; }
+  .gmail-product .TemplateHeader_headerNavGroup > div { position:static; padding:0; box-shadow:none; width:100%; background:#f3f6fb; }
+  .gmail-product .TemplateHeader_headerNavGroupButton.--active:after { display:none; }
+  .gmail-product .Template5050Hero_content { padding:0; }
+  .gmail-product .Template5050Hero_heading h1 { font-size:42px; line-height:1.1; }
+  .gmail-product #m2 { padding-bottom:48px; }
+}
+@media (max-width:740px) {
+  .gmail-product .Template5050Hero_heading h1 { font-size:36px; line-height:44px; }
+  .gmail-product .Template5050Hero_body p { font-size:16px; line-height:24px; }
+  .gmail-product .Template5050Hero_eyebrowImage { margin-bottom:16px; }
+  .gmail-product #m1 { height:24px; }
+  .gmail-product #m2 { padding:30px 16px 0; }
+  .gmail-product #m3,.gmail-product .gws-space { display:none; }
+  .gmail-product .gws-section h2 { margin-bottom:36px; }
+  .gmail-product .gws-button.breakpoints--mobile { display:inline-flex; }
+  .gmail-product .ButtonGroup_buttonGroup .button { min-height:46px; min-width:127px; font:500 14px/22px "Workspace Sans",Arial,sans-serif; }
+  .gmail-product .ButtonGroup_buttonGroup .button--low { min-width:141px; }
+  .gmail-product gws-jump-action-button { display:grid; place-items:center; height:92px; }
+  .gmail-product gws-jump-action-button a { display:grid; place-items:center; width:44px; height:44px; color:#1a73e8; border:1px solid #dadce0; border-radius:50%; }
+  .gmail-product gws-jump-action-button svg { transform:rotate(90deg); margin:0; }
+  .gmail-product .Template5050Hero_wrapper { display:flex; flex-direction:column; text-align:center; gap:54px; }
+  .gmail-product .Template5050Hero_content { max-width:540px; }
+  .gmail-product .Template5050Hero_content img { margin-inline:auto; }
+  .gmail-product .ButtonGroup_buttonGroup { margin-top:16px; gap:clamp(8px,5vw,24px); justify-content:center; flex-wrap:wrap; }
+  .gmail-product .gws-section h2 { font-size:28px; line-height:36px; }
+  .gmail-product .gws-section p { font-size:16px; }
+  .gmail-product .AccordionItem_body p { font-size:16px; line-height:24px; }
+  .gmail-product #m7 { padding:0 16px 48px; }
+  .gmail-product .Template5050Accordion_container { grid-template-columns:minmax(0,1fr); gap:32px; }
+  .gmail-product .AccordionItem_heading { font-size:18px; line-height:24px; }
+  .gmail-product .TemplateHeader_headerLogo,.gmail-product .TemplateHeader_headerLogo img { max-width:min(151px,42vw); }
+}
+@media (max-width:510px) {
+  .gmail-product .TemplateHeader_headerAside .gws-button { display:none; }
+  .gmail-product .TemplateHeader_headerLogo,.gmail-product .TemplateHeader_headerLogo img { max-width:min(151px,55vw); }
+}
+
+@media (min-width:741px) and (max-width:1000px) {
+  .gmail-product .TemplateJumplinks_links { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .gmail-product .TemplateJumplinks_jumplinks { width:100%; }
+}
+
 .gmail .productivity .mailbox tr.zA:focus-within { box-shadow:inset 3px 0 #0b57d0; background:#edf3ff; }
 .gmail .productivity .compose .compose-header { display:flex; align-items:center; gap:8px; margin:0 -20px; padding:8px 8px 8px 16px; background:#404040; color:white; }
 .gmail .productivity .compose .compose-title { flex:1; font-size:14px; line-height:20px; font-weight:500; margin:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }

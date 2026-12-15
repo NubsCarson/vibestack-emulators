@@ -1,0 +1,37 @@
+const open = (query, title, action = "selectItem") => [["search",query],["click",title,action]];
+const connect = (query, title, name) => [...open(query, title),["click","Maya Chen","profile"],["click",name,"friend"]];
+const comment = (query, title) => [...open(query,title),["fill",'form:has([data-action="comment"]) textarea[name="text"]',"Wonderful!"],["click","Comment","comment"]];
+const book = (query, title, review, confirm) => [...open(query,title),["click",review,"review"],["click",confirm,"checkout"]];
+
+export const journeys = {
+  craigslist: [
+    ["link","a.cl-app-anchor.cl-goto-post"],
+    ["select",'select[name="category"]',"community"],
+    ["fill",'input[name="compensation"]',"145"],
+    ["fill",'input[name="detail"]',"Community garden"],
+    ["fill",'textarea[name="text"]',"Join us this weekend!"],
+    ["click","Post listing","post"]
+  ],
+  linkedin: connect("designer","Hiring a product designer","Connect"),
+  x: comment("sky","Lantern is live"),
+  tiktok: [...open("sky","Night sky in 15 seconds"),["click","Play","play"],["click","Pause","pause"]],
+  instagram: comment("sunrise","Sunrise over the bay"),
+  facebook: connect("picnic","Neighborhood picnic","Add friend"),
+  chase: book("electric","Lantern Electric","Review payment","Schedule payment"),
+  youtube: comment("solar","Tour of the Solar System"),
+  spotify: [...open("moonlit","Moonlit Avenue"),["fill",'input[name="text"][list="sp-names"]',"Late night"],["click","Add to playlist","playlist"]],
+  instacart: [...open("apples","Honeycrisp apples"),["click","Add to cart","addToCart"],["click","Check out","review"],["click","Place order","checkout"]],
+  uber: book("penn","Penn Station","Review ride","Request ride"),
+  taskrabbit: book("assembly","Furniture assembly","Review booking","Confirm booking"),
+  wikipedia: [...open("solar","Solar System"),["link","#ca-viewsource a"],["fill",'form:has([data-action="editArticle"]) textarea[name="text"]',"An edited planetary system."],["click","Publish changes","editArticle"]],
+  google: open("visitor","Lantern Observatory | Visitor information"),
+  cloudflare: [...open("lantern","lantern.test"),["fill",'input[name="text"]',"docs"],["click","Add record","addRecord"]],
+  gmail: [...open("observatory","Observatory open night","readMessage"),["fill",'textarea[name="text"]',"Friday works for me."],["click","Reply","reply"]],
+  gcal: [...open("planning","Planning meeting"),["click","Yes","respond"]]
+};
+
+export const approvals = {
+  craigslist:"post", linkedin:"friend", x:"comment", instagram:"comment", facebook:"friend",
+  chase:"checkout", youtube:"comment", instacart:"checkout", uber:"checkout", taskrabbit:"checkout",
+  wikipedia:"editArticle", cloudflare:"addRecord", gmail:"reply", gcal:"respond"
+};

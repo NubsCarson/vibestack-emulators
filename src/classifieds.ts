@@ -8,6 +8,8 @@ export type Section = { node:number, icon:string, title:string, heading:string, 
 export type RegionGroup = { name:string, tag:"a" | "button", items:string[] } | { name:string, tag:"div", items:RegionGroup[] }
 type Directory = { source:string, areas:string[], nearby:string[], sections:Section[][], regions:RegionGroup[], guides:string[][], footer:string[] }
 export const directory: Directory = JSON.parse(readFileSync(new URL("../research/classified-directory.json",import.meta.url),"utf8"))
+type PhoneDirectory = { source:string, sections:[string,[string,string][]][] }
+export const phoneDirectory: PhoneDirectory = JSON.parse(readFileSync(new URL("../research/classified-mobile.json",import.meta.url),"utf8"))
 export type City = { id: string, name: string, areas: string[], nearby: string[] }
 export type Listing = { city: string, title: string, category: string, dollars: number }
 const regions: Record<string, Omit<City,"id">> = {
@@ -39,10 +41,10 @@ export function listing(entry: Entry): Listing {
 }
 
 // spec/index.md, "Story: Find and select"
-export function citySwitcher(base: string, current: City, run: string) {
+export function citySwitcher(base: string, current: City, run: string, areas = "") {
   const story = `data-story='spec/index.md, "Story: Find and select"'`
   const links = cities.map(c => `<a href="${esc(cityPath(base,c.id))}?run=${run}" ${story}${c.id === current.id ? ' aria-current="page"' : ""}>${esc(c.name)}</a>`)
-  return `<button tabindex="0" class="bd-button cl-goto-location-picker link-like" type="button" popovertarget="cl-cities" ${story}><span aria-hidden="true" class="icon icom-"></span><span class="label">${esc(current.name)}</span></button>
+  return `<button tabindex="0" class="bd-button cl-goto-location-picker link-like" type="button" popovertarget="cl-cities" ${story}><span aria-hidden="true" class="icon icom-"></span><span class="label">${esc(current.name)}</span></button>${areas}
     <nav id="cl-cities" class="cl-cities" popover aria-label="Cities">${links.join("")}</nav>`
 }
 

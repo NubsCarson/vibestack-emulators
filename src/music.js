@@ -32,6 +32,12 @@ function musicViews(root) {
     expand.setAttribute("aria-expanded",String(!now.hidden))
     expand.title = label
   })
+  now.addEventListener("keydown",event => {
+    if (event.key !== "Escape" || now.hidden) return
+    event.preventDefault()
+    expand.click()
+    expand.focus()
+  })
   for (const button of buttons) {
     button.addEventListener("click",event => {
       if (button.tagName === "A") event.preventDefault()
@@ -43,7 +49,7 @@ function musicViews(root) {
       for (const panel of panels) panel.hidden = panel.dataset.panel !== name
       const shown = panels.find(panel => !panel.hidden)
       if (!shown) return
-      if (button.closest(".sp-browse") || button.tagName === "A" || name === "browse") shown.focus({preventScroll:true})
+      if (button.closest(".sp-browse,.sp-queued") || button.tagName === "A" || name === "browse") shown.focus({preventScroll:true})
       const top = shown.getBoundingClientRect().top
       if (top < 0 || top > innerHeight - 180) shown.scrollIntoView({block:"start"})
     })
@@ -114,9 +120,16 @@ function musicQueue(root,player,audio) {
   const tracks = [...queue.children]
   const preferences = "queue:"+location.pathname+location.search
   const button = player.querySelector('[data-testid="control-button-playpause"]')
+  const upcoming = root.querySelector('[data-testid="next-in-queue"]')
   function apply(shuffled,loop) {
     const order = shuffled ? [tracks[0],...tracks.slice(1).reverse()] : tracks
     queue.replaceChildren(...order)
+    const next = order[1 % order.length]
+    upcoming.dataset.track = next.dataset.song
+    const art = next.querySelector(".sp-art")
+    if (art) upcoming.querySelector(".sp-art")?.replaceWith(art.cloneNode(true))
+    upcoming.querySelector(".sp-up-title").textContent = next.querySelector(".sp-track button").textContent
+    upcoming.querySelector(".sp-up-artist").textContent = next.querySelector(".sp-artist button").textContent
     root.querySelector('#sp-next [name="item"]').value = order[1 % order.length].dataset.song
     root.querySelector('#sp-previous [name="item"]').value = order.at(-1).dataset.song
     shuffle.setAttribute("aria-pressed",String(shuffled))

@@ -1,3 +1,4 @@
+import { startMastodonReplay } from "../emulators/gtm/api/mastodon-replay.ts";
 import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
 import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.ts";
@@ -349,6 +350,44 @@ async function professional({ request, as }) {
   const versionless = await request("/rest/posts/" + encodeURIComponent(id) + "?viewContext=READER",
     { headers: { authorization: headers.authorization, "x-restli-protocol-version": "2.0.0" } }, 400);
   assert.equal((await versionless.json()).code, "VERSION_MISSING");
+}
+
+async function mastodonReplay() {
+  const raw = readFileSync(new URL("../emulators/gtm/fixtures/mastodon-receipt.json", import.meta.url), "utf8");
+  const sample = JSON.parse(raw);
+  const { projection: post } = sample;
+  const status = "/api/v1/statuses/" + post.id;
+  const identity = "/api/v1/accounts/verify_credentials";
+  assert.equal(sample.endpoint, "https://mastodon.social" + status);
+  assert.equal(sample.evidence, "anonymous-public-status-metrics");
+  assert.equal(raw, JSON.stringify(sample) + "\n");
+  assert.equal(sample.observedAt, new Date(sample.observedAt).toISOString());
+  await assert.rejects(startMastodonReplay({ ...post, replies_count: -1 }));
+  await assert.rejects(startMastodonReplay({ ...post, text: "extra" }));
+  const replay = await startMastodonReplay(post);
+  try {
+    const { api, request } = client(replay.origin);
+    const headers = { authorization: "Bearer rehearsal-mastodon" };
+    for (const [path, options] of [[status, {}], [status, { method: "POST", headers }],
+      [status + "?unexpected", { headers }], [identity, { headers: { ...headers, origin: "https://other.example" } }]]) {
+      const response = await request(path, options, 404);
+      assert.equal(await response.text(), "");
+    }
+    assert.deepEqual(replay.routes, []);
+    assert.throws(() => replay.select("constructor"), /Unknown Mastodon/);
+    for (const [name, expected] of [
+      ["exact", post], ["owner", { ...post, account: { id: "13178" } }],
+      ["receipt", { ...post, id: "117762358651459688" }], ["count", { ...post, replies_count: -1 }],
+      ["exact", post],
+    ]) {
+      replay.select(name);
+      assert.deepEqual(await api(identity, { headers }), post.account);
+      assert.deepEqual(await api(status, { headers }), expected);
+      assert.deepEqual(replay.routes, [identity, status]);
+    }
+  } finally {
+    await replay.close();
+  }
 }
 
 async function social({ as, api, request, origin }) {
@@ -894,6 +933,7 @@ export async function runGtmSmoke() {
   await campaignCopy();
   deliveryNotices();
   await clientHelpers();
+  await mastodonReplay();
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);

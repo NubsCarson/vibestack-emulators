@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest"
 import { readFileSync } from "node:fs"
 import puppeteer, { type Browser, type Page } from "puppeteer-core"
+import { closeBrowser } from "../qa/close-browser.ts"
 import { startTwins } from "../src/server.ts"
 
 type Observation = { id: string, observed: string[], searchControl?: string }
@@ -17,7 +18,7 @@ let browser: Browser
 let server: Awaited<ReturnType<typeof startTwins>>
 type State = {
   site: string, run: string, phase: string, query: string, history: { kind: string, target: string, text: string, detail: string }[],
-  selected: string, results: { id: string, author: string, title: string, body: string }[], cart: string[], totalCents?: number,
+  selected: string, results: { id: string, author: string, title: string, body: string, links?: { item:string, profile?:string } }[], cart: string[], totalCents?: number,
   messages: { id: string, title: string }[], actions: string[], view: string, pending: string,
   receipts: { title: string, description: string, total: number }[]
   address?: string, jobs?: { id: string, title: string, applied: boolean, path: string }[], people?: { handle: string, name: string, path: string }[]
@@ -35,7 +36,7 @@ beforeAll(async () => {
   browser = await puppeteer.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" })
 }, 120000)
 afterAll(async () => {
-  await browser?.close()
+  await closeBrowser(browser)
   await server?.close()
 }, 60000)
 
@@ -101,6 +102,41 @@ test("a browser reads a synthetic Signal thread, replays its receipt and receive
   }
 })
 
+// spec/index.md, "Story: Exchange messages"
+test("a browser retries a synthetic Slack alert and reads only its run's filtered deliveries", {timeout:60000}, async () => {
+  const { startProvider } = await import("../emulators/providers.ts")
+  const inbox = await startProvider("webhook-sink")
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    const problems = await instrument(page,inbox.origin)
+    await page.goto(inbox.origin+"/events?run=preview")
+    const proof = await page.evaluate(async () => {
+      const post = (path:string,body:object) => fetch(path+"?run=preview",{method:"POST",redirect:"error",
+        headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+      const arm = await post("/__control/response",{status:503,path:"/slack",retryAfter:0})
+      if (!arm.ok) throw new Error("Could not set a synthetic failure")
+      const payload = {text:"demo: deployment ready",extra:"hidden-alert-value"}
+      const first = await post("/slack",payload)
+      const retry = await post("/slack",payload)
+      const {events} = await (await fetch("/events?run=preview")).json()
+      const other = await (await fetch("/events?run=other")).json()
+      await post("/__control/reset",{})
+      const reset = await (await fetch("/events?run=preview")).json()
+      return {statuses:[first.status,retry.status],retryAfter:first.headers.get("retry-after"),ack:await retry.text(),
+        events,other:other.events,reset:reset.events}
+    })
+    expect(proof).toEqual({statuses:[503,200],retryAfter:"0",ack:"ok",events:[
+      {id:1,path:"/slack",status:503,accepted:false,blocks:0,attachments:0,previews:["demo: deployment ready"]},
+      {id:2,path:"/slack",status:200,accepted:true,blocks:0,attachments:0,previews:["demo: deployment ready"]}
+    ],other:[],reset:[]})
+    expect(problems).toEqual([])
+  } finally {
+    await context.close()
+    await inbox.stop()
+  }
+})
+
 test.for(scenarios)("exercise every advertised control on %s", {timeout:240000}, async ([id,term],{task:journey}) => {
   const context = await browser.createBrowserContext()
   try {
@@ -129,7 +165,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(response.status).toBe(200)
       return response.json()
     }
-    const body = () => page.$eval('main,body.facebook .fb-profile[role=main],body.youtube ytd-page-manager > [role=main]', el => (el as HTMLElement).innerText)
+    const body = () => page.$eval('main,body.facebook .fb-profile[role=main],body.tiktok > #app > .short-app > .tt-main[role=main],body.youtube ytd-page-manager > [role=main]', el => (el as HTMLElement).innerText)
     const covered = new Set<string>()
     const steps: { action:string, control:string, tag:string, quint:string, story:string, status:number, phase:string, view:string }[] = []
     const fill = async (name: string, value: string) => {
@@ -210,19 +246,37 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     expect(active.phase).toBe("active")
     if (id === "wikipedia") {
       expect(await page.$('form#search-form[role="search"] input#searchInput[name="search"]')).toBeTruthy()
+      const desktop = page.viewport()
+      try {
+        await page.setViewport({width:320,height:760})
+        await page.focus("#searchLanguage")
+        await page.click("#searchInput")
+        expect(await page.evaluate(() => document.activeElement?.id)).toBe("searchInput")
+      } finally { await page.setViewport(desktop) }
       const width = await page.$eval('img[src*="Wikipedia-logo"]',img => (img as HTMLImageElement).naturalWidth)
       expect(width).toBeGreaterThan(0)
     }
     const queryName = id === "wikipedia" || id === "taskrabbit" ? "search" : id === "youtube" ? "search_query" : "q"
     const queryLabel = id === "wikipedia" ? "Search Wikipedia" : id === "uber" ? "Dropoff location needs to be filled in"
       : id === "spotify" ? "What do you want to play?" : id === "x" ? "Search query" : "Search"
-    const nativeSearch = await page.$('form[role="search"] [name="' + queryName + '"]')
+    const searchScope = id === "uber" ? "div.css-ldbowJ[role=search]" : id === "taskrabbit" ? "div#tr-hero-b-search-slot[role=search]" : "form[role=search]"
+    const nativeSearch = await page.$(searchScope + ' [name="' + queryName + '"]')
+    if (id === "uber" || id === "taskrabbit") {
+      expect(await nativeSearch?.evaluate(node => {
+        const field = node as HTMLInputElement
+        const owner = field.form!
+        const submit = field.closest("[role=search]")!.querySelector<HTMLButtonElement>("button[data-action=search]")!
+        return [owner.id,owner.method,owner.action,owner.elements.namedItem(field.name) === field,
+          field.closest("form"),submit.closest("form"),submit.form === owner,new FormData(owner).get("operation"),
+          submit.id === owner.id+"-submit",document.querySelectorAll("#"+CSS.escape(submit.id)).length]
+      })).toEqual([id === "uber" ? "ride-search" : "tr-search","post",root,true,null,null,true,"search",true,1])
+    }
     expect(await nativeSearch?.evaluate(el => el.getAttribute("aria-label"))).toBe(queryLabel)
     const observed = observations.sites.find(site => site.id === id)
     expect(observed).toBeDefined()
     if (observed?.searchControl) {
       expect(observed.observed).toContain(observed.searchControl)
-      expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="' + queryName + '"]')).toBeTruthy()
+      expect(await page.$(searchScope + ' ' + observed.searchControl + '[name="' + queryName + '"]')).toBeTruthy()
     }
     if (id === "craigslist") {
       expect(await page.$("body.en.desktop > div.cl-desktop-homepage > .content > div.left .cl-goto-post")).toBeTruthy()
@@ -243,6 +297,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await bikes!.evaluate(el => [el.tagName,el.className,el.getAttribute("data-story"),el.getAttribute("data-quint")]))
         .toEqual(["A","cl-app-anchor text-only",'spec/index.md, "Story: Find and select"',"search"])
       expect(await page.$$(".categories .cl-link-table > .link-container > .column > a.cl-app-anchor")).toHaveLength(184)
+      expect(await page.$("body > div.cl-desktop-homepage:first-child .location > button.cl-goto-location-picker + div.cl-subareas")).toBeTruthy()
+      expect(await page.$eval(".bar",el=>[el.getBoundingClientRect().top,el.querySelector("strong")?.innerText])).toEqual([0,"Local simulation"])
+      expect(await page.$eval(".cl-desktop-homepage",el=>el.getBoundingClientRect().top>=document.querySelector(".bar")!.getBoundingClientRect().bottom)).toBe(true)
       expect(await page.$$(".cl-date-picker tr.week > td")).toHaveLength(35)
       expect(await page.$$("#nearby a")).toHaveLength(18)
       await page.click('button[aria-controls="nearby"]')
@@ -311,6 +368,85 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
       expect(await page.$("dialog[open]")).toBeNull()
       expect(await state()).toEqual(snapshot)
+      const desktop = page.viewport()
+      await page.goto(root)
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      const picker = ".cl-mobile-homepage > .cl-category-picker"
+      await page.waitForSelector(picker)
+      const tab = (name:string) => picker + ` .level-section ::-p-aria([role="tab"][name="${name}"])`
+      const panel = picker + ' > .level-category[role=tabpanel]'
+      const selected = () => page.$eval(picker + ' [role=tab][aria-selected=true]',el =>
+        [el.querySelector(".label")?.textContent,el === document.activeElement])
+      expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
+      expect(await page.$$eval(".cl-mobile-homepage > :is(header.cl-header-ng,form[role=search],.cl-category-picker)",nodes =>
+        nodes.map(node => {
+          const {y,width,height} = node.getBoundingClientRect()
+          return [Math.round(y),Math.round(width),Math.round(height)]
+        }))).toEqual([[40,390,45],[90,382,33],[129,390,724]])
+      expect(await page.$$('form[role=search] input[name=q][aria-label="Search"]')).toHaveLength(1)
+      expect(await page.$('form[role=search] .with-magnifier .bd-posit-box > .cl-magnifier + input[placeholder="search craigslist"]')).toBeTruthy()
+      expect(await page.$eval(picker,el => el.getAttribute("data-story"))).toBe(bindings.get("search"))
+      expect(await page.$$(picker + ' .level-section > button[role=tab]')).toHaveLength(7)
+      expect(await page.$eval(tab("jobs"),el => {
+        const {y,width,height} = el.getBoundingClientRect()
+        return [el.getAttribute("aria-selected"),el.getAttribute("aria-controls"),Math.round(y),Math.round(width),Math.round(height)]
+      })).toEqual(["true",await page.$eval(panel,el => el.id),350,102,44])
+      expect(await page.$eval(panel,el => el.scrollHeight > el.clientHeight)).toBe(true)
+      expect(await page.$$eval("header.cl-header-ng button.cl-goto-location-picker > span",spans => spans.map(s=>s.textContent))).toEqual(["location","SF bay area"])
+      expect(await page.$$eval(picker+" .level-section > button .label",nodes => nodes.map(n=>n.textContent)))
+        .toEqual(["autos","community","for sale","gigs","housing","jobs","services"])
+      expect(await page.$$eval(panel+" > a.bd-anchor:not(.bd-hidden)",nodes => nodes.map(n=>n.querySelector(".label")?.textContent)))
+        .toEqual(["ALL JOBS","admin/office","business","customer service","education","engineering","etcetera","finance","food/bev/hosp","general labor","government","healthcare","human resource","legal","manufacturing","marketing","media","nonprofit","real estate","retail/wholesale","sales","salon/spa/fitness","science","security","skilled trades","software","systems/networking","tech support","transport","tv video radio","web design","writing","RESUMES"])
+      await page.click("header.cl-header-ng button.cl-goto-location-picker")
+      await page.waitForSelector("#cl-cities:popover-open")
+      await page.keyboard.press("Escape")
+      expect(await page.$("#cl-cities:popover-open")).toBeNull()
+      for (const [name,first,last] of [["autos","ALL AUTOS","trailers"],["community","ALL COMMUNITY","volunteers"],
+        ["for sale","ALL FOR SALE","wanted"],["gigs","ALL GIGS","writing gigs"],["housing","ALL HOUSING","wanted: sublet/temp"],
+        ["jobs","ALL JOBS","RESUMES"],["services","ALL SERVICES","write/edit/trans"]]) {
+        await page.tap(tab(name))
+        expect(await page.$$eval(panel+" > a.bd-anchor:not(.bd-hidden)",nodes =>
+          nodes.filter(el => getComputedStyle(el).display !== "none").map(el => el.querySelector(".label")?.textContent))).toEqual(expect.arrayContaining([first,last]))
+      }
+      await page.click(tab("for sale"))
+      expect(await selected()).toEqual(["for sale",true])
+      await page.keyboard.press("ArrowDown")
+      expect(await selected()).toEqual(["gigs",true])
+      expect(await page.$(panel + ' ::-p-aria([role="link"][name="bikes"])')).toBeNull()
+      await page.keyboard.press("ArrowUp")
+      await page.keyboard.press("ArrowRight")
+      expect(await page.$eval(panel,el => el.querySelector("a.first-visible") === document.activeElement)).toBe(true)
+      await page.keyboard.press("ArrowLeft")
+      expect(await selected()).toEqual(["for sale",true])
+      expect(await state()).toEqual(snapshot)
+      const mobileBikes = await page.$(panel + ' ::-p-aria([role="link"][name="bikes"])')
+      expect(await mobileBikes!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-query")]))
+        .toEqual([bindings.get("search"),"search","bicycle"])
+      const [searched] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),mobileBikes!.tap()])
+      expect(searched?.status()).toBe(200)
+      expect(await state()).toMatchObject({query:"bicycle",results:[{id:"bike"}]})
+      expect(await body()).toContain("City bicycle, 54 cm")
+      await home()
+      await fill("q","bicycle")
+      expect(await step("Search","search")).toMatchObject({query:"bicycle",results:[{id:"bike"}]})
+      await home()
+      await page.setViewport({width:320,height:760,hasTouch:true})
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await page.click('.cl-header-main-menu ::-p-aria([role="link"][name="acct"])')
+      expect(await page.$("#cl-account:target [data-action=signOut]")).toBeTruthy()
+      await page.click('.cl-header-main-menu ::-p-aria([role="link"][name="faves"])')
+      expect(await page.$eval("#cl-saved:target",el => el.textContent)).toContain("No favorites yet")
+      await fill("q","bicycle")
+      for (const width of [768,970,1152,1440]) {
+        await page.setViewport({width,height:844,hasTouch:true})
+        await page.waitForSelector("body.en.desktop > .cl-desktop-homepage .content form[role=search]")
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect(await page.$$eval('form[role=search] input[name=q]',fields => fields.map(field => field.value))).toEqual(["bicycle"])
+        expect(await page.$$eval(".categories .cl-link-table > .link-container > .column > a.cl-app-anchor",links => links.length)).toBe(184)
+        expect(await page.$('#cl-directory ::-p-aria([role="link"][name="admin / office"])')).toBeTruthy()
+      }
+      await page.goto(root)
+      await page.setViewport(desktop)
     }
     if (id === "spotify") {
       expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
@@ -441,6 +577,76 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('#gmail-help [aria-label="Close help"]')
       expect(await page.$eval("#searchInput",el=>(el as HTMLInputElement).value)).toBe("")
       expect(await state()).toEqual(before)
+      const returnToMail = page.url()
+      const desktop = page.viewport()
+      await page.setViewport({width:1440,height:900})
+      await page.click('::-p-aria([role="button"][name="Support"])')
+      const about = await page.$('#gmail-help ::-p-aria([role="link"][name="About Gmail"])')
+      expect(await about?.evaluate(el=>el.getAttribute("href"))).toBe("/sites/gmail/products/gmail/?run="+run)
+      const [product] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),about!.press("Enter")])
+      expect(product?.status()).toBe(200)
+      expect(await page.$eval(".bar strong",node=>node.innerText)).toBe("Local simulation")
+      expect(await page.$eval('#root > gws-header + main#main .Template5050Hero_heading h1',node=>node.innerText)).toContain("worldwide")
+      expect(await page.$eval(".Template5050Hero_featureImage img",node=>(node as HTMLImageElement).naturalWidth)).toBe(566)
+      await page.focus('.TemplateHeader_headerSkipDesktop')
+      await page.keyboard.press("Enter")
+      await page.waitForSelector("#main:target")
+      expect(await page.$eval("#main",node=>node===document.activeElement)).toBe(true)
+      await page.focus("#gws-nav details:nth-child(3) > summary")
+      await page.keyboard.press("Enter")
+      expect(await page.$eval('details[open] a[aria-label="Open the Calendar page"]',node=>node.getAttribute("href"))).toBe("/sites/gcal/?run="+run)
+      await page.keyboard.press("Escape")
+      expect(await page.$("#gws-nav details[open]")).toBeNull()
+      await page.click(trigger)
+      expect(await page.$eval(field,node=>[node.getAttribute("aria-expanded"),node.getRootNode() instanceof ShadowRoot])).toEqual(["false",true])
+      await page.locator(field).fill("archive")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("Enter")
+      await page.waitForSelector(".help-topics details[open]")
+      expect(await page.$eval('.help-topics details[open] summary',el=>[el.textContent,el===document.activeElement])).toEqual(["Archive and star",true])
+      await page.focus('.TemplateJumplinks_link[aria-selected="true"]')
+      await page.keyboard.press("End")
+      await page.keyboard.press("Enter")
+      await page.waitForFunction(()=>location.hash==="#faqs")
+      expect(await page.$eval('.TemplateJumplinks_link[aria-selected="true"]',el=>el.textContent)).toBe("FAQs")
+      const features = "#gemini-in-gmail + section#m7 > gws-accordion-5050-container .Template5050Accordion_inner > gws-accordion-item"
+      const opened = ()=>page.$$eval(features,items=>items.map(item=>item.shadowRoot?.querySelector<HTMLDetailsElement>("details.accordion-item")?.open))
+      expect(await page.$$eval(features+" h3.AccordionItem_heading",els=>els.map(el=>el.textContent))).toEqual(["Draft replies with help","Search your sample mailbox","Keep threads organized"])
+      expect(await opened()).toEqual([true,false,false])
+      const sampleInbox = features+':nth-child(2) .AccordionItem_body a.button--inline'
+      expect(await page.$eval(sampleInbox,el=>[el.getAttribute("href"),el.checkVisibility()])).toEqual(["/sites/gmail/?run="+run,false])
+      await page.focus(features+":nth-child(2) >>> summary.accordion-item__summary")
+      await page.keyboard.press("Enter")
+      expect(await opened()).toEqual([true,true,false])
+      expect(await page.$eval(sampleInbox,el=>el.checkVisibility())).toBe(true)
+      expect(await page.$eval('::-p-aria([role="link"][name="Open the sample inbox"])',el => el.getAttribute("href"))).toBe("/sites/gmail/?run="+run)
+      await page.keyboard.press("Space")
+      expect(await opened()).toEqual([true,false,false])
+      await page.click(features+":nth-child(3) >>> summary.accordion-item__summary")
+      expect(await opened()).toEqual([true,false,true])
+      try {
+        for (const width of [390,320]) {
+          await page.setViewport({width,height:844})
+          await page.waitForFunction(()=>{
+            const image = document.querySelector<HTMLImageElement>(".Template5050Hero_featureImage img")
+            return image?.currentSrc.endsWith("/gmail-mobile.webp") && image.complete && image.naturalWidth > 0
+          })
+          expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
+          await page.click('::-p-aria([name="Open menu"][role="button"])')
+          expect(await page.$eval('.TemplateHeader_hamburgerOpen',el=>el.getAttribute("aria-expanded"))).toBe("true")
+          await page.click('::-p-aria([name="Close menu"][role="button"])')
+          expect(await page.$eval('#gws-nav',el=>el.getBoundingClientRect().width)).toBe(0)
+          await page.click(trigger)
+          await page.locator(field).fill("Unlisted suggestion")
+          expect(await page.$eval(root+"[role=status]",el=>el.textContent)).toContain("No help topics")
+          await page.keyboard.press("Escape")
+          expect(await page.$eval(trigger,el=>el===document.activeElement)).toBe(true)
+        }
+      } finally { if (desktop) await page.setViewport(desktop) }
+      await page.waitForFunction(()=>document.querySelector<HTMLImageElement>(".Template5050Hero_featureImage img")?.naturalWidth===566)
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click('.Template5050Hero_body .button[aria-label="Get started with Google Workspace"]')])
+      expect(page.url()).toBe(returnToMail)
+      expect(await state()).toEqual(before)
       await page.focus('[data-testid=email-item-1] [data-action=readMessage]')
       for (const [key,index] of [["End",active.results.length],["Home",1],["j",2],["k",1],["ArrowDown",2],["ArrowUp",1]] as const) {
         await page.keyboard.press(key)
@@ -453,6 +659,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     }
     if (id === "gcal") {
       expect(await page.$eval("c-wiz main#YPCqFe .RAaXne[role=grid]",el => el.getAttribute("aria-label"))).toBe("December 2026")
+      const frame = 'body#yDmH0d > c-wiz:first-child > .ymR7fe'
+      expect(await page.$(frame+' > header:nth-child(2) .BXgjid > .x5FT4e:nth-child(3) > .wnocYb:nth-child(2)')).toBeTruthy()
+      expect(await page.$(frame+' > footer:nth-child(4) > div.NsFz3b:nth-child(2)')).toBeTruthy()
+      const summary = () => page.$eval("#calendar-announcement",el=>el.textContent)
+      const announcement = await summary()
+      expect(announcement).toMatch(/^December 2026, \d+ events?$/)
+      await page.click('button[aria-label="Next month"]')
+      expect(await summary()).toBe("January 2027, 0 events")
+      await page.click('button[aria-label="Previous month"]')
+      expect(await summary()).toBe(announcement)
+      const chip = '.kbf0gd div.qLWd9c[role=gridcell][data-date="2026-12-14"] div.KF4T6b[role=button][data-eventid=planning][data-quint]'
+      expect(await page.$(chip+' > span.XjoK4b.svQ7mf:nth-child(3)')).toBeTruthy()
+      const day = () => page.evaluate(() => [document.activeElement?.getAttribute("data-date"),document.activeElement?.getAttribute("tabindex")])
+      await page.focus(chip)
+      await page.keyboard.press("ArrowRight")
+      expect(await day()).toEqual(["2026-12-15","0"])
+      await page.keyboard.press("ArrowLeft")
+      expect(await day()).toEqual(["2026-12-14","0"])
       await page.click('button[aria-controls="calendar-views"]')
       await page.click('li[data-display="schedule"]')
       expect(await page.$("#results:not([hidden])")).toBeTruthy()
@@ -462,11 +686,89 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (id === "uber") {
       const pickup = "#rv-pudo-select-pickup"
       await page.setViewport({width:1440,height:900})
+      const app = "body.uber > div#root > div.uwa-capture > div.css-bzyevI > div.css-PKJb"
+      const block = ' > div[tabindex="-1"] > div.css-dmafOG[data-testid="responsive.visibility.wrapper"]'
+      const mast = app + block + ' > div > div.css-beegqO'
+      await page.waitForSelector(mast + ' > div[data-testid=responsive-desktop-nav]',{visible:true})
+      expect(await page.$(mast + ' > div[data-testid=responsive-desktop-nav] > nav.css-zFBBL[role=navigation]')).toBeTruthy()
+      expect(await page.$(mast + ' > nav.css-cavnMF[role=navigation]')).toBeTruthy()
+      const section = app + ' > main#main[tabindex="-1"]' + block + ' > div.css-jNewcm > div > div.css-beegqO > div.css-PKJb > section.css-gqcHgx'
+      const hero = section + ' > div.css-hazmlH > div.css-dpHrtI > div.container-inner.css-lpinv > div[data-testid=block-container] > div.css-egGXdK'
       const planner = 'div[data-testid="cro-map-hero.ride.form-and-cta-container"]'
+      const path = hero + ' > div.css-ivZeHe > div[data-testid=child-content-desktop] > div.css-cInfKi > div > ' + planner
+      const pair = path + ' > div.css-eqICon > div.css-UtXZf'
+      for (const [side,field] of [["css-bunVky",pickup],["css-ldbowJ","#rv-pudo-select-drop0"]]) {
+        const route = pair + ' > div.' + side + ' > div > div > div[data-testid=pudo-select-v2] > div.css-ShtPf > div.css-fTxkwt > div.css-iHtoGj'
+        expect(await page.$(route + ' > input' + field + '[role=combobox]')).toBeTruthy()
+      }
+      const skip = await page.$('::-p-aria([role="link"][name="Skip to main content"])')
+      await skip!.press("Enter")
+      expect(await page.$eval("main#main",el => document.activeElement === el)).toBe(true)
       const date = planner+' ::-p-aria([role="combobox"][name="Date"])'
       const time = planner+' ::-p-aria([role="combobox"][name="Time"])'
       const ride = '.css-beegqO > nav.css-cavnMF[role=navigation] ::-p-aria([role="button"][name="Ride"])'
       const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      const mobile = mast + ' > div[data-testid=responsive-mobile-nav] > nav.css-zFBBL'
+      const hamburger = mobile + ' [data-testid=wcb3-navigation-hamburger][aria-label=Menu]'
+      const outlined = (selector:string) => page.$eval(selector,el => {
+        const style = getComputedStyle(el)
+        return el.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0
+      })
+      await page.setViewport({width:320,height:760})
+      await page.waitForSelector(hamburger,{visible:true})
+      expect(await page.$eval(hamburger,el => [el.tagName,el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["BUTTON","false","ride-drawer"])
+      await page.click(mobile + ' ::-p-aria([role="button"][name="Menu"])')
+      expect(await focused()).toBe("Ride — Request a ride")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("ArrowDown")
+      expect(await focused()).toBe("Travel")
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+      expect(await page.$$eval("#ride-drawer > li > :is(a,button)",nodes => nodes.map(el => {
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width/2,rect.y + rect.height/2))
+      }))).toEqual(Array(7).fill(true))
+      await page.keyboard.press("End")
+      expect(await focused()).toBe("Help")
+      await page.keyboard.press("ArrowUp")
+      expect(await focused()).toBe("EN - Change language")
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(hamburger,el=>[el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
+      expect(await outlined(hamburger)).toBe(true)
+      await page.click(hamburger)
+      await page.click('#ride-drawer ::-p-aria([role="link"][name="Travel"])')
+      expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Travel")
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(hamburger,el=>el.getAttribute("aria-expanded"))).toBe("false")
+      const region = hero + ' .css-gISFFS[role=region][aria-label=Map] > div.css-wZxNE'
+      const map = region + ' > div#deckgl-wrapper'
+      const bounds = () => page.$eval(map + ' > svg.route-map',el=>el.getAttribute("viewBox")!.split(" ").map(Number))
+      const zoom = (name:string) => region + ' ::-p-aria([role="button"][name="Zoom ' + name + '"])'
+      expect(await bounds()).toEqual([0,0,576,576])
+      for (const direction of ["in","out"]) {
+        expect(await page.$eval(zoom(direction),el=>{
+          el.scrollIntoView({block:"center"})
+          const rect = el.getBoundingClientRect()
+          return [el.getAttribute("name"),el.getAttribute("aria-controls"),rect.width,rect.height,el.contains(document.elementFromPoint(rect.x+20,rect.y+20))]
+        })).toEqual(["maps-sdk-map-controls-zoom-"+direction,"deckgl-wrapper",40,40,true])
+        await page.click(zoom(direction))
+        expect((await bounds())[2]).toBe(direction === "in" ? 460.8 : 576)
+      }
+      await page.focus(map)
+      await page.keyboard.press("=")
+      await page.keyboard.press("ArrowRight")
+      const panned = await bounds()
+      expect(panned[0]).toBeGreaterThan(panned[1])
+      const viewport = await (await page.$(map))!.boundingBox()
+      await page.mouse.move(viewport!.x+80,viewport!.y+80)
+      await page.mouse.down()
+      await page.mouse.move(viewport!.x+120,viewport!.y+80)
+      await page.mouse.up()
+      expect((await bounds())[0]).toBeLessThan(panned[0])
+      await page.keyboard.press("Home")
+      expect(await bounds()).toEqual([0,0,576,576])
+      expect(await state()).toEqual(active)
+      await page.setViewport({width:1440,height:900})
+      await page.waitForSelector(mast + ' > div[data-testid=responsive-desktop-nav]',{visible:true})
       await page.click(ride)
       expect(await page.$eval("#ride-menu",el => el.hasAttribute("hidden"))).toBe(true)
       await page.keyboard.press("ArrowDown")
@@ -510,6 +812,14 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('::-p-aria([role="link"][name="explore ride options"])')
       expect(await page.$eval("dialog[open]",el=>el.textContent)).toContain("UberXL")
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
+      await page.click('main#main > div a[data-testid="banner-strip.container"]')
+      expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Explore ride options")
+      await page.keyboard.press("Escape")
+      await page.click('[data-testid=product-suggestions-carousel] ::-p-aria([role="link"][name="Hotels"])')
+      expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Hotels")
+      await page.keyboard.press("Escape")
+      expect(await page.$("dialog[open]")).toBeNull()
+      expect((await state()).query).toBe("")
       await page.click('::-p-aria([role="link"][name="reserve a ride"])')
       expect(await page.$eval(date,el=>el.getAttribute("aria-expanded"))).toBe("true")
       await page.keyboard.press("ArrowDown")
@@ -555,11 +865,54 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await home()
       expect(await page.$eval(date,el=>(el as HTMLInputElement).value)).toBe("")
       await page.setViewport({width:390,height:844})
+      await page.waitForSelector(hamburger,{visible:true})
+      const box = (selector:string) => page.$eval(selector,el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [x,y + scrollY,width,height].map(Math.round)
+      })
+      expect(await page.$eval(".bar strong",el => el.innerText)).toBe("Local simulation")
+      expect(await box(".bar")).toEqual([0,0,390,40])
+      expect(await box(mobile)).toEqual([0,40,390,64])
+      const logo = mobile + ' ::-p-aria([role="link"][name="Uber homepage"])'
+      expect((await box(logo)).slice(0,2)).toEqual([24,52])
+      for (const selector of [logo,'#ride-home ::-p-aria([role="button"][name="Home"])']) {
+        expect(await page.$eval(selector,el => {
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.contains(document.elementFromPoint(x+width/2,y+height/2))]
+        })).toEqual([bindings.get("search"),"search",true])
+      }
+      expect(await box(mast + " > nav.css-cavnMF")).toEqual([0,104,390,64])
+      expect(await page.$eval(ride,el => [el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["false","ride-menu"])
+      expect(await page.$("#ride-menu[hidden]")).toBeTruthy()
+      expect(await box('::-p-aria([role="heading"][name="Request a ride"])')).toEqual([24,220,342,44])
+      expect(await box(pair + " .css-bunVky .css-ShtPf")).toEqual([24,296,342,56])
+      expect(await box(pair + " .css-ldbowJ .css-ShtPf")).toEqual([24,368,342,56])
+      expect(await box("#ride-date .css-Qbhli:has([aria-label=Date])")).toEqual([24,460,168,48])
+      expect(await box("#ride-date .css-Qbhli:has([aria-label=Time])")).toEqual([198,460,168,48])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+      await page.click(ride)
+      await page.keyboard.press("ArrowDown")
+      expect(await focused()).toBe("Request a ride")
+      await page.keyboard.press("Escape")
+      expect(await outlined(ride)).toBe(true)
+      expect(await page.$("#ride-menu[hidden]")).toBeTruthy()
+      await page.goto(root)
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      expect(await page.$eval(ride,el => el.getAttribute("aria-expanded"))).toBe("false")
+      await page.tap('[data-testid=product-suggestions-carousel] ::-p-aria([role="link"][name="Grocery"])')
+      await page.waitForSelector("dialog[open]",{visible:true})
+      expect(await page.$eval("dialog[open] h2",el => el.textContent)).toBe("Uber Eats")
+      await page.keyboard.press("Escape")
+      await page.tap('.ride-promo ::-p-aria([role="link"][name="Compare UberX, Comfort and UberXL fares before you request"])')
+      await page.waitForSelector("dialog[open]",{visible:true})
+      expect(await page.$eval("dialog[open] h2",el => el.textContent)).toBe("Explore ride options")
+      await page.keyboard.press("Escape")
       const locate = await page.$('::-p-aria([role="button"][name="Auto-fill my location"])')
       expect(await locate?.evaluate(el=>el.localName)).toBe("svg")
       await page.focus(pickup)
       await page.keyboard.press("Tab")
       expect(await locate!.evaluate(el=>document.activeElement===el)).toBe(true)
+      expect(await outlined("[data-home]")).toBe(true)
       await page.keyboard.press("Enter")
       expect(await page.$eval("input#rv-pudo-select-pickup",el=>el.value)).toBe("Home")
       await page.click("[data-home]")
@@ -569,6 +922,26 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await station.click()
       expect(await station.evaluate(el => el.getAttribute("aria-pressed"))).toBe("true")
       expect(await page.$eval("input#rv-pudo-select-drop0",el => el.value)).toBe("Penn Station")
+      for (const field of [date,time]) {
+        expect(await page.$eval(field,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+          .toEqual([bindings.get("review"),"review"])
+      }
+      await page.tap(date)
+      await page.waitForSelector("#ride-days",{visible:true})
+      await page.tap('#ride-days ::-p-aria([role="option"][name="Tomorrow"])')
+      expect(await page.$eval(date,el => (el as HTMLInputElement).value)).toBe("2026-12-15")
+      const mobilePrices = '#ride-prices ::-p-aria([role="link"][name="See prices"])'
+      expect(await page.$eval(mobilePrices,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual([bindings.get("search"),"search"])
+      await page.tap(mobilePrices)
+      await page.waitForSelector(".schedule-error",{visible:true})
+      expect(await page.$eval(".schedule-error:not([hidden])",el => el.textContent)).toContain("HH:mm")
+      expect(await focused()).toBe("Time")
+      expect(await state()).toEqual(draft)
+      await page.tap(time)
+      await page.waitForSelector("#ride-times",{visible:true})
+      await page.tap('#ride-times ::-p-aria([role="option"][name="9:30 AM"])')
+      expect(await page.$eval(time,el => (el as HTMLInputElement).value)).toBe("09:30")
       await page.click('::-p-aria([role="button"][name="Clear dropoff location"])')
       expect(await page.$eval("input#rv-pudo-select-drop0",el => [el.value,document.activeElement === el])).toEqual(["",true])
       expect(await station.evaluate(el => el.getAttribute("aria-pressed"))).toBe("false")
@@ -576,18 +949,34 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.locator('input#rv-pudo-select-drop0').fill("airport")
       await page.keyboard.press("Escape")
       expect(await page.$eval(".route-map",el=>el.getAttribute("aria-label"))).toBe("Route from Home to JFK Airport")
+      await page.tap(ride)
+      await page.waitForSelector("#ride-menu",{visible:true})
+      expect(await page.$eval(ride,el => el.getAttribute("aria-expanded"))).toBe("true")
       const airport = await page.$('::-p-aria([role="link"][name="airport rides"])')
       expect(await airport?.evaluate(el=>[el.getAttribute("data-story"),el.getAttribute("data-quint")]))
         .toEqual(['spec/index.md, "Story: Find and select"',"search"])
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),airport!.click()])
       expect((await state()).results.map(item=>item.id)).toEqual(["airport"])
+      await open((await state()).results[0])
+      expect(await scheduled()).toEqual(["2026-12-15","09:30"])
+      await page.goto(root)
       await page.setViewport({width:800,height:600})
       await home()
     }
     if (id === "instacart") {
       await page.setViewport({width:1440,height:900})
       // spec/index.md, "Story: Find and select"
-      expect(await page.$("body.store-brand-instacart > #react-root > header.e-nwkped + main.e-i67yg1")).toBeTruthy()
+      expect(await page.$("body.store-brand-instacart > #react-root > header.e-nwkped + main.e-i67yg1 + footer")).toBeTruthy()
+      expect(await page.$eval("#react-root > header form.e-1jachf5[role=search]",form => [
+        form.firstElementChild?.matches("button.e-1u55v2j[type=submit][aria-label=Search]"),
+        form.querySelector("#search-bar-input")?.getAttribute("aria-describedby"),new FormData(form as HTMLFormElement).get("operation")
+      ])).toEqual([true,"search-term-accessibility-navigation","search"])
+      const department = await page.$('#react-root > footer ::-p-aria([role="link"][name="Pantry"])')
+      expect(await department?.evaluate(el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual(["A",bindings.get("search"),"search","search"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),department!.press("Enter")])
+      expect((await state()).query).toBe("Pantry")
+      await home()
       expect(await page.$eval("#homepage-hero-image > img",img=>[(img as HTMLImageElement).naturalWidth,(img as HTMLImageElement).naturalHeight])).toEqual([640,182])
       const drawer = 'button[data-testid=hamburger-button][aria-label="Open main menu"]'
       await page.click(drawer)
@@ -703,6 +1092,28 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click(menu)
       expect(await choose("Offers")).toEqual(["apples","coffee","notebook","dogtoy"])
       await home()
+      expect(await page.$eval("#react-root > header nav.e-28p837",nav => {
+        const bar = nav.getBoundingClientRect()
+        const field = nav.querySelector("form[role=search] #search-bar-input")!.getBoundingClientRect()
+        return [bar.height,field.width > 0 && field.top >= bar.top && field.bottom <= bar.bottom]
+      })).toEqual([64,true])
+      expect(await page.$eval(location,el=>el.textContent)).toBe("NYC")
+      expect(await page.$eval("#ic-retailers",nearby => nearby.getBoundingClientRect().top < document.querySelector(".e-idhp7a")!.getBoundingClientRect().top)).toBe(true)
+      const chips = 'section[aria-label="Retailer filters"] ul'
+      expect(await page.$eval(chips,list => [list.scrollWidth > list.clientWidth,list.scrollLeft])).toEqual([true,0])
+      const retail = 'section[aria-label="Retailer filters"] button[data-testid=list-filter-button-retail]'
+      await page.focus(retail)
+      expect(await page.$eval(chips,list => list.scrollLeft)).toBeGreaterThan(0)
+      await page.keyboard.press("Enter")
+      expect(await page.$eval(retail,el=>[el.textContent,el.getAttribute("aria-current")])).toEqual(["Retail","true"])
+      expect(await visibleStores()).toHaveLength(9)
+      const nearbyCard = await page.$('#ic-retailers .e-2p72iv > li:not([hidden]) a[data-query="Target"][data-action=search][data-quint=search]')
+      expect(await nearbyCard?.evaluate(el => [el.getAttribute("data-story"),el.querySelector(".e-1legwu9")?.textContent,el.getBoundingClientRect().width > 0]))
+        .toEqual([bindings.get("search"),"Target",true])
+      const [nearbyResponse] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),nearbyCard!.click()])
+      expect(nearbyResponse?.status()).toBe(200)
+      expect((await state()).query).toBe("Target")
+      await home()
       expect(await choose("Costco")).toEqual(["apples","milk","bananas","eggs","coffee","charger"])
       await home()
       await fill(queryName,"Wegm")
@@ -721,6 +1132,71 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const original = await state()
       const trigger = 'cfdocs-search#search > button.search-button[type=button][aria-label=Search]'
       const reference = "body > div.cf-reference > header > div"
+      const zone = 'cfdocs-search#search + div.zone-search[role=group][aria-label="Website search"]'
+      const toggle = zone + ' > button[type=button][aria-label="DNS quick links"]'
+      const actions = zone + ' > div#nav-action-buttons[role=navigation][aria-label=Cloudflare]:nth-child(3)'
+      const focus = actions + ' > button.search-button[type=button][aria-label="Search Cloudflare"][data-focus=search]:nth-child(6)'
+      const form = focus + ' + form[role=search]'
+      const query = form + ' > input[type=text][name=q][aria-label=Search]'
+      const guide = server.origin+"/sites/cloudflare/dns/?run="+run
+      expect(await page.$(".cf-reference > header:first-child > div.absolute + div.relative")).toBeTruthy()
+      expect(await page.$("div#_top > article:nth-child(5)")).toBeTruthy()
+      expect(await page.$$('button[aria-label="Search Cloudflare"]')).toHaveLength(1)
+      expect(await page.$eval(zone,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+      expect(await page.$eval(form+' > button[type=submit][data-action=search]',el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+      await page.focus("body > a.skip-dns")
+      await page.keyboard.press("Enter")
+      await page.waitForSelector("#main-content:target")
+      expect(await page.evaluate(()=>document.activeElement?.id)).toBe("main-content")
+      const initialWidth = page.viewport()!
+      try {
+        await page.setViewport({width:390,height:844})
+        const select = '.cf-reference select[aria-label="Jump to section"]'
+        await page.select(select,"reference")
+        await page.waitForSelector("#reference:target")
+        expect(await page.evaluate(()=>document.activeElement?.id)).toBe("reference")
+        expect(await page.$eval('.cf-toc a[aria-current="true"]',el=>el.getAttribute("href"))).toBe("#reference")
+        await page.goBack()
+        await page.waitForSelector("#main-content:target")
+        await page.waitForFunction(()=>document.querySelector<HTMLSelectElement>(".cf-reference select")?.value==="_top")
+        await page.goto(root)
+        await page.click(toggle)
+        expect(await page.$$eval(actions+" > a:not([hidden])",links => links.map(link => (link as HTMLAnchorElement).href)))
+          .toEqual([root+"#dns-records",root+"#reference",guide,guide+"#features",guide+"#related-products"])
+        for (const width of [320,390,768,970,1152,1440]) {
+          await page.setViewport({width,height:844})
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+          expect(await page.$$eval([toggle,actions+" > a",focus,query,form+" > button[type=submit]",trigger].join(","),nodes => nodes.map(el => {
+            const box = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))
+          }))).toEqual(Array(10).fill(true))
+          expect(await page.$eval(focus,el => [el.getBoundingClientRect().width,el.getBoundingClientRect().height])).toEqual([38,38])
+        }
+        await page.keyboard.press("ArrowUp")
+        expect(await page.$(actions+' > a[href$="#related-products"]:focus')).toBeTruthy()
+        await page.keyboard.press("ArrowDown")
+        expect(await page.$(actions+' > a[href="#dns-records"]:focus')).toBeTruthy()
+        await page.keyboard.press("Escape")
+        expect(await page.$(toggle+'[aria-expanded=false]:focus')).toBeTruthy()
+        await page.keyboard.press("/")
+        expect(await page.$(query+":focus")).toBeTruthy()
+        await page.keyboard.type("lan/tern")
+        await page.keyboard.press("Escape")
+        expect(await page.$(focus+":focus")).toBeTruthy()
+        expect(await page.$eval(query,el => (el as HTMLInputElement).value)).toBe("lan/tern")
+        await page.click(toggle)
+        await page.click(actions+' > a[href="#reference"]')
+        await page.waitForSelector("section#reference:target:focus")
+        expect(await page.$(toggle+'[aria-expanded=false]')).toBeTruthy()
+        await page.focus(toggle)
+        await page.keyboard.press("End")
+        await page.keyboard.press("ArrowUp")
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+        expect(page.url()).toBe(guide+"#features")
+        expect(await page.$("article.docs-content h2#features:target")).toBeTruthy()
+        await page.goto(root)
+        expect(await state()).toEqual(original)
+      } finally { await page.setViewport(initialWidth) }
       expect(await page.$(reference + " > div > " + trigger)).toBeTruthy()
       expect(await page.$eval(reference + ' > div > a[aria-label="Cloudflare Docs"] > img',img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
       expect(await page.$(reference + ' > div > nav[aria-label="Sections"]')).toBeTruthy()
@@ -830,6 +1306,46 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       forms:[...document.forms].every(form => form.action === location.href && form.method === "post")
     }))
     expect(screen).toEqual({overflow:false,unlabeled:0,forms:true})
+    if (id === "chase") {
+      const menu = 'nav[aria-label="Customer service"] > ul.jjaBcm[role=menubar][aria-label=Shortcuts]'
+      const items = menu + ' > li[role=none] [role=menuitem]'
+      for (const width of [320,390,768,970,1152,1440]) {
+        await page.setViewport({width,height:844})
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect(await page.$$eval(items,nodes => nodes.map(el => {
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return el.contains(document.elementFromPoint(x + width/2,y + height/2))
+        }))).toEqual([true,true,true,true])
+      }
+      const skip = await page.$('::-p-aria([role="link"][name="Skip to main content"])')
+      expect(await skip!.evaluate(el => el.matches(".foundation_theme > .cKJAcg:nth-child(7) > a.emqwLN:first-child"))).toBe(true)
+      expect(await page.$$eval(".billdesk a[accesskey]",links => links.map(link => [link.getAttribute("accesskey"),link.getAttribute("href")]))).toEqual([
+        ["1","#bill-main"],["2","#bill-balance"],["3","#payment-activity"],["4","#payee-search-input-box"]
+      ])
+      await skip!.press("Enter")
+      const focused = () => page.evaluate(() => document.activeElement?.id)
+      expect(await focused()).toBe("bill-main")
+      const shortcut = (name:string) => page.$(menu + ` ::-p-aria([role="menuitem"][name="${name}"])`)
+      const balance = await shortcut("Balance")
+      await balance!.click()
+      expect(await focused()).toBe("bill-balance")
+      const help = await shortcut("Keyboard help")
+      await help!.press("Enter")
+      expect(await page.$('#bill-keys[role=region]:popover-open button:focus')).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$("#bill-keys:popover-open")).toBeNull()
+      expect(await help!.evaluate(el => document.activeElement === el)).toBe(true)
+      const activity = await shortcut("Activity")
+      await page.keyboard.press("Tab")
+      expect(await activity!.evaluate(el => document.activeElement === el)).toBe(true)
+      await page.keyboard.press("Enter")
+      expect(await focused()).toBe("payment-activity")
+      const find = await shortcut("Search")
+      expect(await find!.evaluate(el => el.matches('li[role=none]:nth-child(4) > a.fASFND[type=link]'))).toBe(true)
+      await find!.click()
+      expect(await focused()).toBe("payee-search-input-box")
+      expect(await state()).toEqual(active)
+    }
     await page.setViewport({width:1280,height:850})
     const supports = (a: string) => active.actions.includes(a)
     const search = async (q: string) => {
@@ -840,14 +1356,14 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       return response
     }
     if (["x","google","youtube","spotify","instacart","taskrabbit","uber"].includes(id)) {
-      const chooser = `form[role=search] [name="${queryName}"]`
+      const chooser = `${searchScope} [name="${queryName}"]`
       const list = await page.$eval(chooser,input => input.getAttribute("aria-controls"))
       expect(list).toBeTruthy()
       const popup = "#" + list
       const expanded = () => page.$eval(chooser,input => input.getAttribute("aria-expanded"))
       const typed = () => page.$eval(chooser,input => (input as HTMLInputElement).value)
       if (id === "taskrabbit") {
-        const trigger = 'form[role=search] button.TRButton-Root[data-testid="searchButton"]'
+        const trigger = searchScope + ' button.TRButton-Root[form=tr-search][data-testid="searchButton"]'
         const control = await page.$(trigger)
         expect(await page.$$(trigger)).toHaveLength(1)
         expect(await control!.evaluate(el => [el.getAttribute("type"),el.getAttribute("data-story"),el.getAttribute("data-quint")]))
@@ -909,7 +1425,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     if (id === "google") {
       expect(await page.$("body > div.plsC5e.RqyYHe > div.acUsEb.Q6KTif > form[role=search] textarea.gLFyf")).toBeTruthy()
       expect(await page.$("body > div.plsC5e.RqyYHe > #sI1XGe")).toBeTruthy()
+      expect(await page.$(".Q6KTif > dialog#voice + form[role=search] > div > .A8SBwf > .RNNXgb + #Alh6id.UUbT9.EyBRub[role=listbox] + .FPdoLc.T14B5e")).toBeTruthy()
       const initial = await state()
+      const draft = () => page.$eval('textarea#ti6dpd[role=combobox][aria-label=Search]',el =>
+        [(el as HTMLTextAreaElement).value,document.activeElement === el,el.getAttribute("aria-expanded")])
+      const clear = 'form[role=search] ::-p-aria([role="button"][name="Clear"])'
+      const notice = () => page.$eval('#suggestion-status[role=status]',el => el.textContent)
+      expect(await notice()).toBe("No suggestions. Press Enter to search.")
+      await page.click(clear)
+      expect(await draft()).toEqual(["",true,"false"])
+      expect(await notice()).toBe("")
+      expect(await page.$(clear)).toBeNull()
+      await page.keyboard.press("/")
+      await page.keyboard.down("Shift")
+      await page.keyboard.press("Enter")
+      await page.keyboard.up("Shift")
+      expect(await draft()).toEqual(["/\n",true,"false"])
+      await page.focus('#ZnpjSd a[href="#results"]')
+      await page.keyboard.press("Enter")
+      expect(await page.$("#results:focus")).toBeTruthy()
+      await page.focus('#ZnpjSd a[href="#ti6dpd"]')
+      await page.keyboard.press("Enter")
+      expect(await draft()).toEqual(["/\n",true,"false"])
+      expect(await state()).toEqual(initial)
       expect(await page.$$eval(".CoM3Df a.w5hRs,.gb_R .gb_da,.Ij8KCd a.eQtdDf",nodes => nodes.map(el => el.textContent))).toEqual([
         "About","Store","Gmail","Images","Advertising","Business","How Search works",
         "Build, create, and do more with AI tools from Google","Privacy","Terms"
@@ -950,6 +1488,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await focusedText()).toBe("Dark theme: Off")
       await page.keyboard.press("Enter")
       expect(await page.$("body[data-theme=dark]")).toBeTruthy()
+      expect(await page.$eval("#google-theme-status",el => el.textContent)).toBe("Dark theme: On")
       expect(await settings!.evaluate(el => document.activeElement === el && el.getAttribute("aria-expanded"))).toBe("false")
       await settings!.click()
       await page.click('#google-settings [data-local-dialog=preferences]')
@@ -964,6 +1503,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         if (name === "feedback") {
           expect(await page.$eval("#feedback textarea",el => (el as HTMLTextAreaElement).value)).toBe("")
           await page.locator("#feedback textarea").fill("Local example")
+          await page.keyboard.press("/")
+          expect(await page.$eval("#feedback textarea:focus",el => (el as HTMLTextAreaElement).value)).toContain("/")
           await page.click("#feedback .stack button")
         } else await page.keyboard.press("Escape")
       }
@@ -977,6 +1518,31 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const advanced = await step("Advanced Search","search")
       expect(advanced.query).toBe("visitor lantern.test")
       expect(advanced.results.map(r => r.title)).toEqual(["Lantern Observatory | Visitor information"])
+      await home()
+      await page.keyboard.press("/")
+      expect(await draft()).toEqual(["",true,"false"])
+      await page.keyboard.type("solar")
+      expect(await draft()).toEqual(["solar",true,"true"])
+      await page.click(".ywK6Rd > .etxtjc")
+      expect(await page.$$eval("#lens[open] [data-example] img",images =>
+        images.map(image => (image as HTMLImageElement).naturalWidth > 0))).toEqual([true,true])
+      await page.keyboard.press("Escape")
+      expect(await page.$(".etxtjc:focus")).toBeTruthy()
+      expect(await draft()).toEqual(["solar",false,"false"])
+      await page.keyboard.press("Space")
+      await page.click('#lens[open] [data-example="Community garden"] img')
+      expect(await draft()).toEqual(["Community garden",true,"true"])
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("Enter")
+      expect(await draft()).toEqual(["Lantern community garden",true,"false"])
+      expect((await state()).query).toBe("")
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+      expect(await state()).toMatchObject({query:"Lantern community garden",results:[{id:"garden"}]})
+      expect(await body()).toContain("Lantern community garden")
+      await page.focus(clear)
+      await page.keyboard.press("Enter")
+      expect(await draft()).toEqual(["",true,"false"])
+      expect((await state()).query).toBe("Lantern community garden")
       await home()
       for (const [id,label,example] of [["lens","Search by image","Solar System"],["voice","Search by voice","Lantern Observatory"]]) {
         const trigger = await page.$(`::-p-aria([role="button"][name="${label}"])`)
@@ -1001,23 +1567,73 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.goto(root)
     }
     if (id === "taskrabbit") {
-      expect(await page.$('form[role=search] button[data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
+      expect(await page.$(searchScope + ' button[form=tr-search][data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
       await page.setViewport({width:390,height:844})
       const menu = '::-p-aria([role="button"][name="Menu"])'
       await page.click(menu)
       expect(await page.$eval(menu,el => el.getAttribute("aria-expanded"))).toBe("true")
+      await page.keyboard.press("ArrowDown")
+      expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Services")
+      await page.keyboard.press("End")
+      expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Become a Tasker")
       await page.keyboard.press("Escape")
       expect(await page.$eval("#task-menu",el=>el.hasAttribute("hidden"))).toBe(true)
+      expect(await page.$eval(menu,el => document.activeElement === el)).toBe(true)
       await page.click(menu)
       await page.click('#task-menu ::-p-aria([role="link"][name="Become a Tasker"])')
       expect(await page.$eval("dialog[open] h2",el=>el.textContent)).toBe("Become a Tasker")
       await page.click('dialog[open] ::-p-aria([role="button"][name="Close"])')
+      const familyRow = '[data-testid="categories-icon-container"]'
+      const pressed = () => page.$$eval(familyRow + ' button[aria-pressed=true]',nodes=>nodes.map(el=>[el.textContent!.trim(),el===document.activeElement]))
+      const startingState = await state()
+      await page.setViewport({width:320,height:760})
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+      await page.$eval(familyRow,el => el.scrollIntoView({block:"center"}))
+      expect(await page.$$eval(familyRow + ' button',nodes => nodes.map(el=>{
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width/2,rect.y + rect.height/2))
+      }))).toEqual(Array(8).fill(true))
+      await page.click(familyRow+' ::-p-aria([role="button"][name="Mounting"])')
+      await page.keyboard.press("ArrowDown")
+      expect(await pressed()).toEqual([["Home Repairs",true]])
+      await page.keyboard.press("ArrowDown")
+      expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Door, Cabinet, & Furniture Repair")
+      await page.keyboard.press("Escape")
+      expect(await pressed()).toEqual([["Home Repairs",true]])
+      await page.keyboard.press("ArrowRight")
+      expect(await pressed()).toEqual([["Painting",true]])
+      await page.keyboard.press("End")
+      expect(await pressed()).toEqual([["Trending",true]])
+      await page.keyboard.press("Home")
+      expect(await pressed()).toEqual([["Assembly",true]])
+      const help = 'main > div.mui-j873eh ::-p-aria([role="button"][name="Help"])'
+      await page.click(help)
+      expect(await page.$eval("dialog#task-help[open] h2",el=>el.textContent)).toBe("Help")
+      await page.click('#task-help summary')
+      await page.click('#task-help ::-p-aria([role="link"][name="Search tasks"])')
+      expect(await page.$("dialog[open]")).toBeNull()
+      expect(await page.$eval("#home-search-bar",el=>document.activeElement === el)).toBe(true)
+      await page.keyboard.press("Escape")
+      expect(await state()).toEqual(startingState)
       await page.setViewport({width:1440,height:900})
+      const widget = await page.$(help)
+      expect(await widget?.evaluate(el=>{
+        const rect=el.getBoundingClientRect()
+        return [rect.left,innerHeight-rect.bottom,rect.width,rect.height,el.getAttribute("aria-controls")]
+      })).toEqual([16,16,111.09375,43,"task-help"])
+      await widget!.press("Enter")
+      await page.keyboard.press("Escape")
+      expect(await widget!.evaluate(el=>document.activeElement===el)).toBe(true)
       await page.click('header ::-p-aria([role="link"][name="Services"])')
       await page.waitForSelector("#tr-services:target")
-      const directory = '[data-testid="categories-icon-container"]'
+      const directory = familyRow
       const taskPage = "body > div#__next > div.mui-14r34si"
-      expect(await page.$(taskPage+" > header.mui-1qazpq6")).toBeTruthy()
+      expect(await page.$(taskPage+" > header.mui-1qazpq6 + div.mui-10mfc8x > #task-menu")).toBeTruthy()
+      expect(await page.$eval(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b + div.mui-1tgksyl + #tr-services",el=>el.previousElementSibling!.textContent!.replace(/\s+/g," ").trim()))
+        .toBe("Book trusted help for 55 home services")
+      const taskForm = taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b > div#tr-hero-b-search-slot > div.mui-12r0gna > div.MuiFormControl-root"
+      expect(await page.$(taskForm + ' > div.TRSearchBar-Root > input#home-search-bar[name=search][form=tr-search]')).toBeTruthy()
+      expect(await page.$(taskForm + ' > button.TRButton-Root[form=tr-search] > div > svg')).toBeTruthy()
       expect(await page.$(taskPage+" > main > div.mui-z0wxjd > section.tr-hero-b #tr-hero-b-search-slot .MuiFormControl-root > button[data-testid=searchButton] > div.mui-1dysunn > svg")).toBeTruthy()
       const group = '#tr-services > div[role=region][data-testid="category-button-row"][id^=task-services]:not([hidden])'
       const poster = 'div.mui-z0wxjd > div.mui-1k0avvz:not([hidden]) > div[data-testid=category-copy-and-photo-container]'
@@ -1064,6 +1680,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),cleaning!.click()])
       expect((await state()).results.map(row=>row.id)).toEqual(["clean"])
       await home()
+      const today = taskPage+' > main > div.mui-z0wxjd > div[data-testid="get-help-today-container"]'
+      expect(await page.$eval(today+" > h2",el=>el.textContent)).toBe("Get help Today")
+      const quick = today + " > div.MuiGrid-container > div.MuiGrid-root > div"
+      const expectedServices = [
+        ["General Mounting","General Mounting"],["TV Mounting","TV Mounting"],["Furniture Assembly","Furniture assembly"],
+        ["IKEA Furniture Assembly","IKEA Assembly"],["Help Moving","Help moving","Help Moving"],["House Cleaning","Home cleaning"],
+        ["Yardwork","Yard Work"],["Furniture Removal","Trash & Furniture Removal"],["Lawn Care","Lawn Care"],
+        ["Hang Pictures","Hang Art, Mirror & Decor"],["In Home Furniture Movers","Rearrange Furniture"],
+        ["Shelf Mounting","Install Shelves, Rods & Hooks"],["Light Installation","Outdoor Light Installation"],["Plumbing","Plumbing Help"]
+      ]
+      expect(await page.$$(quick + ' > a.TRButtonChoice-Root[data-submit=tr-home]')).toHaveLength(expectedServices.length)
+      for (const [label,title,query = title] of expectedServices) {
+        const choice = await page.$(quick + ' ::-p-aria([role="link"][name="'+label+'"])')
+        expect(await choice?.evaluate(el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+          .toEqual(["A",bindings.get("search"),"search","search"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),choice!.press("Enter")])
+        const selectedService = await state()
+        expect(selectedService.query).toBe(query)
+        expect(selectedService.results.map(row=>row.title)).toEqual([title])
+        await home()
+      }
+      await page.click(today + ' ::-p-aria([role="link"][name="See All Services"])')
+      expect(await page.$eval("#tr-services:target",el=>el===document.activeElement)).toBe(true)
       await page.setViewport({width:800,height:600})
       const services = ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"]
       expect(await page.$$eval("ul.tr-hero-b__pills a",links => links.map(el => el.textContent))).toEqual(services)
@@ -1093,13 +1732,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const manager = app + " > ytd-page-manager#page-manager"
       const searchBox = header + " > div#center > yt-searchbox > .ytSearchboxComponentInputWrapper > .ytSearchboxComponentInputContainer"
       expect(await page.$(searchBox + " > .ytSearchboxComponentInputBox > form.ytSearchboxComponentSearchForm > input[role=combobox][name=search_query]")).toBeTruthy()
+      expect(await page.$eval("form#yt-search",el => {
+        const data = new FormData(el as HTMLFormElement)
+        return [el.firstElementChild?.getAttribute("name"),data.get("operation"),data.has("version")]
+      })).toEqual(["search_query","search",true])
+      await page.focus('::-p-aria([role="link"][name="Skip to page content"])')
+      await page.keyboard.press("Enter")
+      expect(await page.$("ytd-page-manager#page-manager:focus")).toBeTruthy()
+      await page.focus('::-p-aria([role="link"][name="Skip to workspace controls"])')
+      await page.keyboard.press("Enter")
+      expect(await page.$("nav#guide button[data-action=search]:focus")).toBeTruthy()
+      await page.focus("[data-skip-search]")
+      await page.keyboard.press("Enter")
+      expect(await page.$("#yt-search input[name=search_query]:focus")).toBeTruthy()
       expect(await page.$(header + " > #start > ytd-topbar-logo-renderer > a#logo > div > ytd-logo > yt-icon#logo-icon")).toBeTruthy()
       expect(await page.$$(manager + " > ytd-search[role=main] > #container > ytd-two-column-search-results-renderer > #primary > ytd-section-list-renderer > #contents > ytd-item-section-renderer > #contents > ytd-video-renderer")).toHaveLength(6)
       await page.click("[data-video-guide]")
       expect(await page.$eval("[data-video-guide]",el => el.getAttribute("aria-expanded"))).toBe("true")
       expect(await page.$("nav#guide button[data-action=search]:focus")).toBeTruthy()
+      await page.click("tp-yt-app-drawer .yt-shortcuts summary")
+      expect(await page.$eval("tp-yt-app-drawer .yt-shortcuts",el => (el as HTMLElement).innerText)).toContain("Play or pause")
       await page.keyboard.press("Escape")
       expect(await page.$('[data-video-guide][aria-expanded=false]:focus')).toBeTruthy()
+      expect(await page.$(header + " > #end > nav#guide")).toBeTruthy()
       await page.click("[data-video-guide]")
       await page.click("[data-video-guide]")
       const initial = await state()
@@ -1123,6 +1778,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(found?.status()).toBe(200)
       expect((await state()).query).toBe("solar")
       expect(await page.$('ytd-video-renderer #video-title[href="#film-solar"]')).toBeTruthy()
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click('ytd-video-renderer #video-title[href="#film-solar"]')])
+      expect((await state()).selected).toBe("solar")
+      expect((await step("Back to videos","search")).query).toBe("solar")
       await page.click(clear)
       expect((await step("Search","search")).query).toBe("")
       expect(await page.$$eval("#chips [role=tab]",els => els.every(el => {
@@ -1137,7 +1795,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("#menu-film-sky:popover-open")).toBeNull()
       await page.click(actionMenu)
       expect((await step("Save to Watch later","save")).history.at(-1)?.target).toBe("sky")
+      await page.click("[data-video-guide]")
+      expect(await page.$$eval("tp-yt-app-drawer yt-playlist-manager b",els => els.map(el => el.textContent))).toEqual(["1","0"])
+      await page.keyboard.press("Escape")
       await page.click('[data-filter=save]')
+      expect(await page.$eval("ytd-search [data-video-count]",el => el.textContent)).toBe("1 video")
       expect(await page.$$eval('ytd-video-renderer:not([hidden]) #video-title',els => els.map(el => el.getAttribute("href")))).toEqual(["#film-sky"])
       await page.click(actionMenu)
       expect((await step("Remove from Watch later","unsave")).history.at(-1)?.target).toBe("sky")
@@ -1148,6 +1810,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const channel = await state()
       expect(channel.view).toBe("profile")
       expect(await page.$eval("yt-page-header-view-model h1",el => el.textContent)).toBe("Maya Chen")
+      await page.click('button[aria-label="About Maya Chen"]')
+      expect(await page.$eval("#about-channel:popover-open",el => el.textContent)).toContain("0 of 2 videos watched")
+      await page.keyboard.press("Escape")
+      expect(await page.$("#about-channel:popover-open")).toBeNull()
       const channelGrid = manager + " > ytd-browse[role=main] > ytd-two-column-browse-results-renderer > #primary > ytd-rich-grid-renderer"
       const visible = () => page.$$eval(channelGrid + " #contents > ytd-rich-item-renderer:not([hidden]) a.ytLockupMetadataViewModelTitle",els => els.map(el => el.getAttribute("href")))
       const tabs = "#tabs > #tabsContainer > #tabsContent > yt-tab-group-shape > .tabGroupShapeTabs[role=tablist]"
@@ -1169,6 +1835,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await visible()).toEqual(["#film-meteor"])
       await page.keyboard.type(" unmatched")
       expect(await visible()).toEqual([])
+      expect(await page.$eval("ytd-browse [data-video-count]",el => el.textContent)).toBe("0 videos")
       expect(await page.$("[data-filter-empty]:not([hidden])")).toBeTruthy()
       await page.keyboard.press("Escape")
       expect(await page.$(trigger + "[aria-expanded=false]:focus")).toBeTruthy()
@@ -1179,6 +1846,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await videos()).toEqual(["#film-solar","#film-meteor"])
       await page.click('chip-shape button[role=tab][aria-label=Oldest]')
       expect(await videos()).toEqual(["#film-meteor","#film-solar"])
+      expect(await page.$eval(channelGrid + " [data-sort-status]",el => el.textContent)).toBe("Sorted by Oldest")
       await page.keyboard.press("ArrowLeft")
       expect(await page.$eval('chip-shape [aria-selected=true]',el => el.textContent?.trim())).toBe("Popular")
       await page.keyboard.press("Home")
@@ -1192,6 +1860,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const watch = manager + " > ytd-watch-flexy[role=main] > #columns"
       expect(await page.$(watch + " > #primary > #primary-inner > #below > .box > ytd-watch-metadata > #above-the-fold > #title-row > #title > h1")).toBeTruthy()
       expect(await page.$(watch + " > #secondary > #secondary-inner > #related > ytd-watch-next-secondary-results-renderer > #items > ytd-item-section-renderer > #contents > yt-lockup-view-model")).toBeTruthy()
+      await page.setViewport({width:320,height:740})
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      const reachable = () => page.$$eval("#movie_player .ytp-large-play-button,#movie_player .ytp-progress-bar,#movie_player .ytp-chrome-controls button",els => els.map(el => {
+        const box = el.getBoundingClientRect()
+        const hit = el.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))
+        return hit && el.getAttribute("aria-label")
+      }))
+      expect(await reachable()).toEqual(["Play","Seek slider","Play (k)","Unmute (m)","More controls",false,false,"Settings","Theater mode (t)","Full screen (f)"])
+      const expand = "#movie_player .ytp-right-controls-left > button.ytp-expand-right-bottom-section-button"
+      const cued = await state()
+      await page.click(expand + '[aria-label="More controls"][aria-expanded=false]')
+      expect(await page.$eval(expand,el => el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await reachable()).toEqual(["Play","Seek slider","Play (k)","Unmute (m)","More controls","Autoplay","Subtitles/closed captions (c)","Settings","Theater mode (t)","Full screen (f)"])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(expand,el => [el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
+      expect(await state()).toEqual(cued)
+      await page.setViewport(desktop)
       await step("Play","play")
       await step("Pause (k)","pause")
       const next = await page.$('#secondary .ytLockupViewModelHorizontal a.ytLockupViewModelContentImage[href="#film-solar"]')
@@ -1202,6 +1888,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click('#owner button[data-action=profile]')])
       await page.click('chip-shape button[aria-label=Popular]')
       expect(await videos()).toEqual(["#film-meteor","#film-solar"])
+      const credit = await page.$('yt-attribution-view-model a[href="#film-solar"]')
+      expect(await credit?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual([bindings.get("selectItem"),"selectItem","selectItem"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),credit!.press("Enter")])
+      expect((await state()).selected).toBe("solar")
       await home()
       const afterPlayback = await state()
       await page.click('button[aria-label="Search filters"]')
@@ -1215,6 +1906,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.click('#yt-filters [data-sort=Relevance]')
       expect(await page.$eval("ytd-video-renderer #video-title",el => el.getAttribute("href"))).toBe("#film-solar")
       expect(await state()).toEqual(afterPlayback)
+      await page.click("[data-video-guide]")
+      expect((await step("Reopen How to watch the Perseids","selectItem")).selected).toBe("meteor")
+      const autonav = '#movie_player .ytp-right-controls-left > button.ytp-autonav-toggle[role=switch][aria-label="Autoplay"]'
+      expect(await page.$eval(autonav,el => [el.getAttribute("aria-checked"),el.getAttribute("title")])).toEqual(["false","Autoplay is off"])
+      await page.click(autonav)
+      expect(await page.$eval(autonav,el => [el.getAttribute("aria-checked"),el.getAttribute("title")])).toEqual(["true","Autoplay is on"])
+      const recommendation = await page.$eval('#related yt-lockup-view-model a.ytLockupMetadataViewModelTitle',el => [el.getAttribute("href"),el.getAttribute("data-quint"),el.getAttribute("data-story")])
+      expect(recommendation).toEqual([expect.stringMatching(/^#film-[a-z]+$/),"selectItem",'spec/index.md, "Story: Find and select"'])
+      const upNext = recommendation[0]!.slice("#film-".length)
+      expect(upNext).not.toBe("meteor")
+      await step("Play","play")
+      expect(await page.$eval(autonav,el => el.getAttribute("aria-checked"))).toBe("true")
+      await page.waitForFunction(() => {
+        const clip = document.querySelector<HTMLVideoElement>("#movie_player video")
+        return clip && clip.readyState >= 2 && !clip.paused && !clip.loop
+      },{timeout:30000})
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.$eval("#movie_player video",el => {
+        const clip = el as HTMLVideoElement
+        clip.currentTime = clip.duration - 0.2
+      })])
+      expect((await state()).selected).toBe(upNext)
+      expect(await page.$eval("ytd-watch-metadata #title h1",el => el.innerText)).toBe(active.results.find(r => r.id === upNext)?.title)
+      expect(await page.$eval(autonav,el => el.getAttribute("aria-checked"))).toBe("true")
+      await page.click(autonav)
+      expect(await page.$eval(autonav,el => el.getAttribute("aria-checked"))).toBe("false")
+      await home()
       for (const [selector,selected] of [["#film-aurora","aurora"],["#film-lunar","lunar"],["#film-meteor","meteor"]]) {
         const link = await page.$('a#video-title[href="' + selector + '"]')
         expect(await link?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("title")]))
@@ -1229,11 +1946,58 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const desktop = page.viewport()
       await page.setViewport({width:1440,height:900})
       const initial = await state()
+      const app = 'body.tiktok > div#app > div.e1cqelin0'
+      const explore = app + ' > div#main-content-explore_page[role=main] > div.e1m8gkva1'
+      const searchBox = 'body.tiktok > div#app > div#app-header > div > div.ehs3vh70 > div.e17qpoe50 > form.search-input[data-e2e=search-box]'
+      const finder = searchBox + ' > input[type=search][role=combobox][data-e2e=search-user-input]'
+      expect(await page.$eval(finder,el => [el.getAttribute("name"),el.getAttribute("placeholder"),el.getAttribute("aria-label")]))
+        .toEqual(["q","Search","Search"])
+      expect(await page.$eval(searchBox + ' > button[data-e2e=search-box-button]',el =>
+        [el.getAttribute("aria-label"),el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual(["Search",bindings.get("search"),"search"])
+      expect(await page.$(app + ' > div.e1jzny4a0 > div.edu2wnl0 > div.edu2wnl3 > div[role=navigation] > div > a[data-e2e=nav-explore] > button[aria-label=Explore]')).toBeTruthy()
+      expect(await page.$(explore + ' > div.e1ruc2q31 > div#explore-item-list > div > div#grid-item-container-0 > div[data-e2e=explore-item]')).toBeTruthy()
+      expect(await page.$$eval(app + ' > div.e1jzny4a0 > div.edu2wnl0 > div.edu2wnl3 > div[role=navigation] > *',items =>
+        items.slice(0,4).map(el => el.querySelector("button")?.getAttribute("aria-label")))).toEqual(["Home","Messages","Explore","Following"])
+      expect(await page.$$eval('body.tiktok > div#app > link[rel=preload][as=image]',links => links.map(el => new URL((el as HTMLLinkElement).href).pathname)))
+        .toEqual(await page.$$eval('#explore-item-list img',images => images.slice(0,2).map(el => new URL((el as HTMLImageElement).src).pathname)))
+      expect(await page.$eval('#grid-item-container-0 a.e4o3exi4',el => {
+        const [canvas,player] = [...el.children]
+        const box = el.getBoundingClientRect()
+        return [canvas.localName,canvas.getAttribute("aria-hidden"),player.className.includes("e4o3exi5"),Math.round(canvas.getBoundingClientRect().height) === Math.round(box.height)]
+      })).toEqual(["canvas","true",true,true])
+      const topics = explore + ' > div.e2e1ltm1 > div#category-list-container > div[role=group] > div[data-e2e=explore-category-chip]'
+      const education = await page.$(topics + ' ::-p-aria([role="button"][name="Education"])')
+      expect(await education?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),(el as HTMLButtonElement).form?.id]))
+        .toEqual([bindings.get("search"),"search","tt-topic-1"])
+      await education!.press("ArrowLeft")
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("All")
+      await page.keyboard.press("End")
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Science")
       await page.focus('div[role=button][aria-label="Collapse sidebar"]')
       await page.keyboard.press("Enter")
       expect(await page.$('.short-app.tt-compact [aria-label="Expand sidebar"]')).toBeTruthy()
+      expect(await page.$eval('::-p-aria([role="log"][name="Notifications"])',el=>el.textContent)).toBe("Sidebar collapsed")
       await page.keyboard.press("Space")
       expect(await page.$(".short-app.tt-compact")).toBeNull()
+      await page.keyboard.down("Alt")
+      await page.keyboard.press("t")
+      await page.keyboard.up("Alt")
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Notifications alt+T")
+      expect(await page.$eval('#app > section:focus output',el => el.textContent)).toBe("Sidebar expanded")
+      await page.keyboard.press("Escape")
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("main-content-explore_page")
+      await page.focus(".tt-skip")
+      await page.keyboard.press("Enter")
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("main-content-explore_page")
+      await page.keyboard.press("/")
+      expect(await page.$eval(finder,el => document.activeElement === el)).toBe(true)
+      await page.keyboard.type("north star")
+      await page.keyboard.press("ArrowDown")
+      expect(await page.$eval(finder,el => el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await page.$eval('#results-tiktok [aria-selected=true]',el => el.textContent)).toBe("Night sky in 15 seconds")
+      await page.keyboard.press("Enter")
+      expect(await page.$eval(finder,el => [(el as HTMLInputElement).value,el.getAttribute("aria-expanded")]))
+        .toEqual(["Night sky in 15 seconds","false"])
       await page.focus('#grid-item-container-0 [data-e2e=explore-item]')
       await page.keyboard.press("ArrowRight")
       expect(await page.evaluate(() => document.activeElement?.getAttribute("data-submit"))).toBe("clip-eclipse")
@@ -1267,6 +2031,44 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await step("Like Night sky in 15 seconds","like")).history.at(-1)?.target).toBe("sky")
       expect(await page.$eval("#grid-item-container-0 .tt-quick-like button",el => el.getAttribute("aria-pressed"))).toBe("true")
       expect((await step("Unlike Night sky in 15 seconds","unlike")).history.at(-1)?.target).toBe("sky")
+      // spec/index.md, "Story: Find and select"
+      // spec/index.md, "Story: Exchange messages"
+      const rail = app + ' > div.e1jzny4a0 > div.edu2wnl0'
+      const compact = ["Search","Home","Messages","Explore","Following","Saved","Upload","Compose","Sign out","Reset run"]
+      const reachable = (narrow: boolean) => page.$$eval(compact.map(name => `${rail} [aria-label="${name}"]`).join(","),(nodes,narrow) => Object.fromEntries(nodes.map(el => {
+        el.scrollIntoView({block:"center",inline:"nearest"})
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [el.getAttribute("aria-label"),el.contains(document.elementFromPoint(x + width/2,y + height/2)) && (!narrow || x + width <= 72)]
+      })),narrow)
+      const everywhere = Object.fromEntries(compact.map(name => [name,true]))
+      for (const width of [320,390,768,970,1152,1440]) {
+        await page.setViewport({width,height:844})
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"tiktok at " + width).toBe(true)
+        expect(await reachable(width < 900),"tiktok rail at " + width).toEqual(everywhere)
+      }
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      await page.evaluate(() => scrollTo(0,0))
+      expect(await page.$eval(rail + ' a[data-e2e=tiktok-logo]',el => {
+        const box = el.getBoundingClientRect()
+        return [el.getAttribute("data-quint"),box.right <= 72,box.width < 40,el.querySelector("svg path") !== null]
+      })).toEqual(["search",true,true,true])
+      expect(await page.$$eval('#explore-item-list [data-e2e=explore-item]',tiles => tiles.slice(0,2).map(el => el.getBoundingClientRect())
+        .map((box,i,[first]) => [box.left >= 72,Math.round(box.top) === Math.round(first.top),box.right <= innerWidth,i === 0 || box.left > first.right])))
+        .toEqual([[true,true,true,true],[true,true,true,true]])
+      expect(await page.$eval('#category-list-container .chips',el => el.getBoundingClientRect().top < document.querySelector('#explore-item-list')!.getBoundingClientRect().top)).toBe(true)
+      expect(await page.$eval(finder,el => el.getBoundingClientRect().width > 0)).toBe(true)
+      expect(await page.$eval(finder,el => getComputedStyle(el).visibility)).toBe("hidden")
+      await page.keyboard.press("/")
+      expect(await page.$eval(finder,el => document.activeElement === el)).toBe(true)
+      await page.$eval(finder,el => { if (el instanceof HTMLInputElement) el.blur() })
+      expect(await page.$eval(finder,el => getComputedStyle(el).visibility)).toBe("hidden")
+      await page.tap(rail + ' button[role=searchbox][data-e2e=nav-search][aria-label=Search]')
+      expect(await page.$eval(finder,el => document.activeElement === el && el.getBoundingClientRect().width > 150)).toBe(true)
+      await page.keyboard.type("sky")
+      expect((await step("Search","search")).results.map(r => r.id)).toContain("sky")
+      expect((await step("Messages","messages")).view).toBe("messages")
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect((await home()).view).toBe("home")
       await page.setViewport(desktop)
       await page.click('button[role=searchbox][data-e2e=nav-search]')
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")
@@ -1277,6 +2079,11 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await step("Nature","search")).results.map(r => r.id)).toEqual(["aurora","meteor"])
       expect((await step("Science","search")).results.map(r => r.id)).toEqual(["lunar"])
       expect((await step("All","search")).query).toBe("")
+      await page.locator(finder).fill("north star")
+      await page.click('#results-tiktok [role=option]:not([hidden])')
+      expect((await step("Search","search")).query).toBe("Night sky in 15 seconds")
+      expect(await page.$$eval('[data-e2e=explore-item]',rows => rows.map(el => el.getAttribute("data-submit")))).toEqual(["clip-sky"])
+      await home()
     }
     expect((await search("unmatched123xyz")).results).toHaveLength(0)
     const found = await search(term)
@@ -1301,6 +2108,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect((await step(row.author,"profile")).view).toBe("profile")
       if (id === "x") {
         const before = await state()
+        const column = "body.x > #react-root > div > div > div > main > div > div > div > [data-testid=primaryColumn]"
+        const cards = column + " [data-testid=cellInnerDiv] > div > div > article[data-testid=tweet]"
+        expect(await page.$$eval(cards,items=>items.map(card=>card.getAttribute("data-post-id")))).toEqual(["launch","star-party","polaris"])
+        expect(await page.$eval(cards+' a[aria-label="View photo post"] [data-testid=tweetPhoto] img',node=>node.getAttribute("alt"))).toBe("Lantern night sky preview")
+        const sky = cards+' [data-testid=videoPlayer] [data-testid=videoComponent] video'
+        expect(await page.$eval(sky,async node=>{
+          const player = node as HTMLVideoElement
+          await player.play()
+          const active = !player.paused && player.videoWidth>0 && player.controls
+          player.pause()
+          return active && player.paused
+        })).toBe(true)
         const actions = 'button[data-testid="userActions"][aria-label="More"]'
         await page.click(actions)
         expect(await page.$eval(actions,el=>el.getAttribute("aria-expanded"))).toBe("true")
@@ -1317,14 +2136,40 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval("[data-testid=UserName]",el=>el.textContent)).toContain(row.author)
         expect(await page.$eval("[data-testid=UserDescription]",el=>el.textContent)).toContain("Lantern")
         expect(await state()).toEqual(before)
+        const back = await step("Back","search")
+        expect(back).toMatchObject({view:"home",query:before.query,history:before.history})
+        await step(row.author,"profile")
+        expect((await step("Like","like")).history.at(-1)?.target).toBe("launch")
+        expect((await step("Unlike","unlike")).history.at(-1)?.target).toBe("launch")
       }
       if (["instagram","linkedin","facebook"].includes(id)) {
         const original = await state()
+        if (id === "facebook" || id === "instagram") {
+          const viewport = page.viewport()!
+          const photo = id === "facebook" ? '.fb-cover a[aria-label="View profile cover photo"]' : '#ig-highlights a[aria-label="View Recent highlight"]'
+          for (const width of [320,390,768,970,1152,1440]) {
+            await page.setViewport({...viewport,width})
+            expect(await page.evaluate(() => document.documentElement.scrollWidth),id + " profile at " + width).toBe(width)
+            expect(await page.$eval(photo,link => {
+              link.scrollIntoView({block:"center",inline:"nearest"})
+              const box = link.getBoundingClientRect()
+              return link.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))
+            }),id + " photo at " + width).toBe(true)
+          }
+          await page.setViewport(viewport)
+          await page.focus('a.profile-skip[href="#profile-content"]')
+          await page.keyboard.press("Enter")
+          await page.waitForSelector("#profile-content:focus")
+        }
         if (id === "facebook") {
           const main = 'body.facebook > div > div > div > div.social.viewing-profile > div > div > div > div > div > div > div[role=main]'
           expect(await page.$eval(main + ' .fb-feed span > div > div > h2.html-h2',el => el.textContent)).toBe("Intro")
           expect(await page.$$eval(main + ' [role=tablist] a[role=tab]',tabs => tabs.map(tab => (tab as HTMLElement).tabIndex))).toEqual([0,0,0])
           expect(await page.$(main + ' .fb-feed div[role=article] .fb-action-bar div[role=button]')).toBeTruthy()
+          await page.focus('a.profile-skip[href="#fb-posts"]')
+          await page.keyboard.press("Enter")
+          await page.waitForSelector("#fb-posts:focus")
+          expect(await page.$eval('#fb-posts .fb-action-bar button[data-action=selectItem]',el => el.textContent)).toBe("0 comments")
           const cover = await page.$('::-p-aria([role=link][name="View profile cover photo"])')
           await cover!.press("Enter")
           expect(await page.$eval('dialog[open] img',img => img.getAttribute("alt"))).toBe("Cover photo")
@@ -1359,6 +2204,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval("#panel-0",el => el.hasAttribute("hidden"))).toBe(true)
         if (id === "linkedin") {
           expect(await body()).toContain("Hiring a product designer")
+          expect(await page.$("body.linkedin > header.base-detail-page__header > nav.nav > ul:nth-child(2)")).toBeTruthy()
+          expect(await page.$("body.linkedin > main.main > section.core-rail > div.details > section#employees-at[hidden]")).toBeTruthy()
+          expect(await page.$$eval(".ln-sections > section",nodes=>nodes.map(el=>el.hasAttribute("hidden")))).toEqual([true,true,true,true])
           expect(await page.$eval(".ln-sections .tab-selected",el => el.textContent)).toBe("Jobs")
           await page.click("a[href='#learning']")
           expect(await page.$eval(".ln-sections .tab-selected",el => el.textContent)).toBe("Life")
@@ -1366,6 +2214,16 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.click("a[href='#updates']")
           expect(await page.$eval(".ln-sections .tab-selected",el => el.textContent)).toBe("Overview")
           expect(await page.evaluate(() => document.activeElement?.id)).toBe("updates")
+          expect(await page.$$eval(".ln-sections > section",nodes=>nodes.map(el=>el.hasAttribute("hidden")))).toEqual([false,false,false,false])
+          const employees = '#employees-at ul > li > a[data-quint="profile"]'
+          expect(await page.$$eval(employees,links=>links.map(link=>link.getAttribute("data-story")))).toEqual(
+            Array(3).fill('spec/index.md, "Story: Find and select"'))
+          const seeAll = await page.$('::-p-aria([role="link"][name="See all employees"])')
+          await seeAll!.press("Enter")
+          expect(await page.$eval("dialog#people[open] input",el=>document.activeElement===el)).toBe(true)
+          await page.keyboard.press("Escape")
+          await page.waitForSelector("dialog#people:not([open])")
+          expect(await seeAll!.evaluate(el=>document.activeElement===el)).toBe(true)
           expect(await page.$("figure.cover-img > div.cover-img__image-frame img.cover-img__image")).toBeTruthy()
           expect(await page.$$eval("[data-test-id=about-us] dl dt",nodes => nodes.map(el => el.textContent)))
             .toEqual(["Website","Industry","Company size","Headquarters","Type","Specialties"])
@@ -1398,11 +2256,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.setViewport({width:390,height:844})
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
           expect(await page.$('nav[aria-label=Primary] .nav__logo-link[data-quint=search]')).toBeTruthy()
+          const logos = () => page.$$eval("nav[aria-label=Primary] .nav__logo-link > icon > svg",items => items.map(item => {
+            const {width,height} = item.getBoundingClientRect()
+            return [item.getAttribute("viewBox"),width,height]
+          }))
+          expect(await logos()).toEqual([["0 0 27 27",26,26],["0 0 84 21",0,0]])
+          expect(await page.$('.nav__logo-link > icon.nav-logo--inbug > svg > g > path')).toBeTruthy()
           await page.click('a[href="#people"]')
           expect(await page.$$eval("#people li:not([hidden])",els => els.length)).toBe(3)
           await page.click("dialog[open] button[aria-label=Dismiss]")
           expect(await page.$("dialog[open]")).toBeNull()
           await page.setViewport({width:1280,height:850})
+          expect(await logos()).toEqual([["0 0 27 27",0,0],["0 0 84 21",102,25.5]])
+          expect(await page.$$('.nav__logo-link > icon[data-test-id=nav-logo] > svg > g.linkedin-text > polygon')).toHaveLength(2)
           await page.click("#tab-0")
           await page.click("a.top-card-layout__cta")
           expect(await page.$eval("nav[data-test-id=nav-tabs] [aria-current=true]",el => el.textContent)).toBe("Jobs")
@@ -1420,6 +2286,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.waitForSelector('button[aria-label="Previous"]',{visible:true})
           await page.click('button[aria-label="Previous"]')
           expect(await page.$eval("#ig-highlights ul",el => el.scrollLeft)).toBe(0)
+          await page.focus('#ig-highlights a[aria-label="View Recent highlight"]')
+          const highlight = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+          await page.keyboard.press("End")
+          expect(await highlight()).toBe("View Films highlight")
+          await page.keyboard.press("ArrowRight")
+          expect(await highlight()).toBe("View Films highlight")
+          await page.keyboard.press("Home")
+          expect(await highlight()).toBe("View Recent highlight")
+          await page.keyboard.press("ArrowRight")
+          await page.keyboard.press("Space")
+          expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe("Orbit")
+          await page.keyboard.press("Escape")
+          expect(await highlight()).toBe("View Orbit highlight")
           expect(await page.$('._acup a[role=link] svg[aria-label=Instagram]')).toBeTruthy()
           expect(await page.$('header.xrvj5dj h2')).toBeTruthy()
           expect(await page.$('header.xrvj5dj svg[aria-label=Verified]')).toBeTruthy()
@@ -1540,13 +2419,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       if (id === "youtube" || id === "tiktok") {
         await page.focus('[role=tab][data-filter=all]')
         await page.keyboard.press("ArrowRight")
+        if (id === "tiktok") {
+          expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Reposts")
+          const shared = await page.$('[data-tt-repost]:not([hidden]) ::-p-aria([role="button"][name="A passing eclipse"])')
+          expect(await shared?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+            .toEqual([bindings.get("selectItem"),"selectItem"])
+          expect(await page.$eval("[data-filter-empty]",el => el.hasAttribute("hidden"))).toBe(true)
+          await page.keyboard.press("ArrowRight")
+        }
         expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Liked")
         expect(await page.$eval("[data-filter-empty]",el => el.hasAttribute("hidden"))).toBe(false)
         await page.keyboard.press("ArrowLeft")
+        if (id === "tiktok") {
+          expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Reposts")
+          await page.keyboard.press("ArrowLeft")
+        }
         expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Videos")
       }
       if (id === "tiktok") {
         const beforeControls = await state()
+        const creator = 'body.tiktok > div#app > div.e1cqelin0 > div.e4ufjqt0[role=main] > div#main-content-others_homepage'
+        expect(await page.$(creator + ' > div.e1m8gkva1 > div.tt-profile-header > div.tt-profile > div[data-e2e=user-avatar]')).toBeTruthy()
+        expect(await page.$$eval(creator + " .e3lvid54 a",links => links.map(el => el.getAttribute("aria-label"))))
+          .toEqual(["Education playlist, 1 post","Nature playlist, 1 post"])
         for (const tag of ["nav-search","message-button","followers-count","likes-count","follow-button"]) {
           expect(await page.$eval('[data-e2e="' + tag + '"]',el => el.parentElement?.localName)).toBe("div")
         }
@@ -1576,6 +2471,14 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect((await step("Save latest video","save")).history.at(-1)?.target).toBe("sky")
         await page.click('button[data-e2e=user-more][aria-label=Actions]')
         expect((await step("Unsave latest video","unsave")).history.at(-1)?.target).toBe("sky")
+        const playlist = await page.$(creator + ' ::-p-aria([role="link"][name="Education playlist, 1 post"])')
+        expect(await playlist?.evaluate(el => [el.getAttribute("href"),el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+          .toEqual(["#clip-sky",bindings.get("selectItem"),"selectItem"])
+        const [opened] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),playlist!.press("Enter")])
+        expect(opened?.status()).toBe(200)
+        expect(await state()).toMatchObject({view:"item",selected:"sky"})
+        expect(await page.$('.tt-main[role=main] > [data-e2e=browse-video]')).toBeTruthy()
+        expect((await step(row.author,"profile")).view).toBe("profile")
       }
       if (supports("follow")) {
         if (id === "tiktok") expect(await page.$eval("[data-e2e=follow-button]",el => el.textContent)).toBe("Follow")
@@ -1584,10 +2487,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await home()
           await page.click('[role=tab][aria-selected=false]')
           const shown = await page.$$eval('[role=tabpanel] article',rows => rows.filter(el => el.offsetWidth > 0).map(el => el.dataset.postId))
-          expect(shown).toEqual([row.id])
+          expect(shown).toEqual([row.id,"star-party","polaris"])
           await step(row.author,"profile")
         }
         await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : id === "x" ? "Unfollow @maya_chen" : "Unfollow","unfollow")
+        if (id === "x") {
+          await home()
+          await page.click('[role=tab][aria-selected=false]')
+          expect(await page.$$eval('[role=tabpanel] article',rows => rows.filter(el => el.offsetWidth > 0).map(el=>el.dataset.postId))).toEqual([])
+          expect(await body()).toContain("No posts")
+          await page.keyboard.press("ArrowLeft")
+          expect(await page.$eval('[role=tab][aria-selected=true]',el=>el.textContent)).toBe("For you")
+          await step(row.author,"profile")
+        }
         if (id === "tiktok") {
           const following = await page.$('a[data-e2e=nav-following] > button[aria-label=Following]')
           expect(await following?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
@@ -1640,9 +2552,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval("#owner-sub-count",el => el.textContent)).toBe("No subscribers")
         const initial = await state()
         const slider = '.ytp-progress-bar[role=slider][aria-label="Seek slider"]'
+        await page.click("ytd-watch-flexy #panels details summary")
+        for (const [name,seconds] of [["0:00 Start","0"],["0:05 Middle","5"],["0:10 Final five seconds","10"]])
+          expect(await page.$eval(`ytd-watch-flexy #panels ::-p-aria([role="button"][name="${name}"])`,el => el.getAttribute("data-seek"))).toBe(seconds)
+        const chapter = await page.$('ytd-watch-flexy #panels ::-p-aria([role="button"][name="0:10 Final five seconds"])')
+        expect(await chapter?.evaluate(el=>el.getAttribute("aria-controls"))).toBe("seek-slider")
+        await chapter!.press("Enter")
+        expect(await page.$eval(slider,el => [document.activeElement === el,el.getAttribute("aria-valuenow")])).toEqual([true,"10"])
+        expect(await page.$eval("[data-seek-status]",el=>el.textContent)).toBe("Jumped to 0:10 Final five seconds")
+        await page.keyboard.press("Home")
         await page.focus(slider)
         await page.keyboard.press("ArrowRight")
         expect(await page.$eval(slider,el => el.getAttribute("aria-valuetext"))).toBe("0:05 of 0:15")
+        expect(await page.$eval(".ytp-unified-seek-text",el => el.textContent)).toBe("0:05")
+        expect(await page.$eval(slider,el => el.querySelector(".ytp-play-progress")!.getBoundingClientRect().width / el.getBoundingClientRect().width)).toBeCloseTo(1 / 3,2)
         await page.keyboard.press("Home")
         await page.click('button.ytp-size-button[aria-label="Theater mode (t)"]')
         expect(await page.$("ytd-watch-flexy[theater]")).toBeTruthy()
@@ -1652,6 +2575,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       await step(id === "youtube" ? "Play (k)" : "Play","play")
       expect(await body()).toContain("Now playing")
+      if (id === "tiktok") {
+        expect(await page.$$eval('::-p-aria([role="status"])',nodes=>nodes.map(el=>el.textContent))).toEqual(["Now playing"])
+        expect(await page.$eval('::-p-aria([role="log"][name="Notifications"])',el=>el.textContent)).toBe("No new notifications")
+      }
       const element = id === "spotify" ? "audio" : "video"
       await page.waitForFunction(tag => {
         const el = document.querySelector<HTMLMediaElement>(tag)
@@ -1666,9 +2593,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       if (element === "video") {
         const current = await state()
         if (id === "youtube") {
+          const unmute = "#movie_player > button.ytp-unmute.ytp-popup.ytp-button"
+          expect(await page.$eval(unmute,el => [el.hasAttribute("hidden"),el.getAttribute("aria-label")])).toEqual([false,"Unmute"])
           await page.click('button.ytp-volume-icon[aria-label="Unmute (m)"]')
           expect(await page.$eval("video",el => el.muted)).toBe(false)
+          expect(await page.$eval(".ytp-volume-tooltip",el => el.textContent)).toBe("100%")
+          expect(await page.$eval(unmute,el => el.hasAttribute("hidden"))).toBe(true)
           await page.keyboard.press("m")
+          expect(await page.$eval("video",el => el.muted)).toBe(true)
+          expect(await page.$eval(".ytp-volume-tooltip",el => el.textContent)).toBe("Muted")
+          expect(await page.$eval(unmute,el => el.hasAttribute("hidden"))).toBe(false)
+          await page.click(unmute)
+          expect(await page.$eval("video",el => el.muted)).toBe(false)
+          expect(await page.$eval(unmute,el => el.hasAttribute("hidden"))).toBe(true)
+          await page.click('button.ytp-volume-icon[aria-label="Mute (m)"]')
           expect(await page.$eval("video",el => el.muted)).toBe(true)
           await page.click('button.ytp-settings-button[aria-label=Settings]')
           expect(await page.$eval(".ytp-settings-button",el => el.getAttribute("aria-expanded"))).toBe("true")
@@ -1680,6 +2618,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.keyboard.press("Escape")
           expect(await page.$eval(".ytp-settings-menu",el => el.hasAttribute("hidden"))).toBe(true)
           expect(await page.$eval(".ytp-settings-button",el => el.getAttribute("aria-expanded"))).toBe("false")
+          expect(await page.$eval("#yt-speed",el => el.textContent)).toBe("Playback speed 0.5×")
         }
         await page.focus('input[aria-label=Seek]')
         await page.keyboard.press("Home")
@@ -1690,6 +2629,44 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           input.dispatchEvent(new Event("input",{bubbles:true}))
         })
         await page.waitForFunction(() => document.querySelector("video")!.currentTime >= 6)
+        if (id === "tiktok") {
+          const clock = await page.$('::-p-aria([role="textbox"][name="Elapsed time"])')
+          const sample = await clock!.evaluate(async el => {
+            const input = el as HTMLInputElement
+            const player = input.closest("#player")!
+            const video = player.querySelector("video")!
+            const start = Math.floor(video.currentTime)
+            let changes = 0
+            const observer = new MutationObserver(records => { changes += records.length })
+            observer.observe(player,{subtree:true,childList:true,attributes:true,characterData:true})
+            await new Promise<void>(resolve => {
+              function tick() {
+                if (Math.floor(video.currentTime) === start) return
+                video.removeEventListener("timeupdate",tick)
+                resolve()
+              }
+              video.addEventListener("timeupdate",tick)
+            })
+            changes += observer.takeRecords().length
+            observer.disconnect()
+            const pause = player.querySelector<HTMLButtonElement>('button[data-action="pause"]')!
+            const box = pause.getBoundingClientRect()
+            const hit = document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2)
+            return {changes,clock:input.value,second:Math.floor(video.currentTime),readOnly:input.readOnly,
+              outsideForm:!input.form,tab:input.tabIndex,visible:input.clientWidth > 0 && input.scrollWidth <= input.clientWidth,clickable:pause.contains(hit)}
+          })
+          expect(sample).toMatchObject({changes:0,clock:"0:" + String(sample.second).padStart(2,"0"),
+            readOnly:true,outsideForm:true,tab:-1,visible:true,clickable:true})
+        }
+        if (id === "youtube") {
+          const cc = '#movie_player .ytp-right-controls-left > button.ytp-subtitles-button[aria-label="Subtitles/closed captions (c)"]'
+          await page.click(cc)
+          expect(await page.$eval(cc,el => el.getAttribute("aria-pressed"))).toBe("true")
+          await page.waitForFunction(text => document.querySelector("#ytp-caption-window-container:not([hidden]) > .ytp-caption-segment")?.textContent === text,{},row.body)
+          await page.keyboard.press("c")
+          expect(await page.$eval(cc,el => el.getAttribute("aria-pressed"))).toBe("false")
+          expect(await page.$eval("#ytp-caption-window-container",el => [el.hasAttribute("hidden"),el.textContent])).toEqual([true,""])
+        }
         expect(await state()).toEqual(current)
       }
       if (id === "youtube") expect(await page.$eval("button.ytp-play-button",el => el.textContent)).toBe("Pause")
@@ -1724,6 +2701,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.locator('::-p-aria([name="Add a comment"])').setTimeout(30000).fill("Wonderful!")
       expect((await step("Comment","comment")).history.at(-1)?.text).toBe("Wonderful!")
       expect(await body()).toContain("Wonderful!")
+      if (id === "facebook") {
+        await step(row.author,"profile")
+        const reactions = () => page.$eval("#fb-posts .fb-action-bar > .x1n2onr6 span",el => el.textContent)
+        expect(await reactions()).toBe("0 likes")
+        expect((await step("Like","like",200,undefined,"Space")).history.at(-1)?.target).toBe(row.id)
+        expect(await reactions()).toBe("You like this")
+        await step("Unlike","unlike",200,undefined,"click")
+        expect(await reactions()).toBe("0 likes")
+        expect((await step("1 comment","selectItem")).selected).toBe(row.id)
+        expect(await page.$eval(".fb-comments-list .comment",el => el.textContent)).toContain("Wonderful!")
+      }
     }
     if (id === "spotify") {
       await fill("text","Late night")
@@ -1767,6 +2755,41 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Escape")
       await page.waitForSelector("#mw-image-viewer[open]",{hidden:true})
       const wikiPage = "body.page-Solar_System > .mw-page-container > .mw-page-container-inner"
+      expect(await page.$$eval(".mw-parser-output > section#overview > *",nodes=>nodes.slice(0,7).map(n=>n.localName)))
+        .toEqual(["div","span","span","div","p","span","table"])
+      const beforeMenu = await state()
+      await page.focus("#vector-main-menu-dropdown-checkbox")
+      await page.keyboard.press("Enter")
+      const dock = "#vector-main-menu-pinned-container"
+      await page.locator('::-p-aria([role="button"][name="Move to sidebar"])').click()
+      expect(await page.$(dock+" > #vector-main-menu > [data-menu-pin]:focus")).toBeTruthy()
+      await page.keyboard.press("Enter")
+      expect(await page.$("#vector-main-menu-dropdown #vector-main-menu [data-menu-pin]:focus")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$("#vector-main-menu-dropdown-checkbox:focus[aria-expanded=false]")).toBeTruthy()
+      for (const [picture,credit,width,height] of [
+        ["#mwAcA","Clementine",250,175],["#mwBNk","Budassi",250,250],["#mwCNw","Carter",960,408]
+      ] as const) {
+        await page.focus(picture)
+        await page.keyboard.press("Enter")
+        await page.waitForSelector("#mw-image-viewer[open]",{visible:true})
+        expect(await page.$eval("#mw-image-viewer footer",el=>el.textContent)).toContain(credit)
+        expect(await page.$eval("#mw-image-viewer img",async node=>{
+          const img = node as HTMLImageElement
+          await img.decode()
+          return [img.naturalWidth,img.naturalHeight]
+        })).toEqual([width,height])
+        await page.keyboard.press("Escape")
+        await page.waitForSelector("#mw-image-viewer[open]",{hidden:true})
+        expect(await page.$eval(picture,link => link === document.activeElement)).toBe(true)
+      }
+      await page.click(".vector-page-tools-landmark summary")
+      for (const [title,href] of [["Page source","#source"],["Revision history","#history"],["Cite this page","#cite-page"],["Image information","/portal/NOTICE"]])
+        expect(await page.$eval(`.vector-page-tools-landmark ::-p-aria([role="link"][name="${title}"])`,el => el.getAttribute("href"))).toBe(href)
+      await page.click('.vector-page-tools-landmark a[href="#cite-page"]')
+      expect(await page.$("#cite-page:target")).toBeTruthy()
+      expect(await state()).toEqual(beforeMenu)
+      await page.click(".vector-page-tools-landmark summary")
       expect(await page.$(wikiPage + " > .vector-column-start > .vector-sticky-pinned-container > #mw-panel-toc")).toBeTruthy()
       const appearance = wikiPage + " > .mw-content-container > main#content > .vector-column-end > .vector-sticky-pinned-container > nav > #vector-appearance-pinned-container > #vector-appearance"
       await page.locator('::-p-aria([name="Hide Appearance"])').click()
@@ -1942,14 +2965,49 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
     }
     if (supports("messages")) {
+      const social = ["x","instagram","linkedin","facebook"].includes(id)
       const inbox = await step(id === "gmail" ? "All mail" : "Messages","messages")
       const message = inbox.messages[0]
+      if (id === "linkedin" || id === "x") {
+        const picker = `.chat-direct select[name=toHandle][aria-label="${id === "linkedin" ? "Recipient handle" : "To handle"}"]`
+        await page.focus(picker)
+        await page.keyboard.type("Sam")
+        expect(await page.$eval(picker,el => el instanceof HTMLSelectElement && [el.selectedOptions[0].label,el.value]))
+          .toEqual(["Sam Rivera","sam_rivera"])
+      }
       expect((await step(message.title,"readMessage")).selected).toBe(message.id)
+      if (social) {
+        const reply = '.chat-thread textarea[name=text][aria-label="Your reply"]'
+        await page.waitForSelector(reply + ":focus")
+        await page.keyboard.press("Tab")
+        expect(await page.$('.chat-thread button[data-action=reply]:focus')).toBeTruthy()
+        await page.keyboard.press("Enter")
+        expect(await page.$eval(reply,el => el instanceof HTMLTextAreaElement && el.validity.valueMissing && el === document.activeElement)).toBe(true)
+        expect((await state()).history.at(-1)).toMatchObject({kind:"readMessage",target:message.id})
+      }
       await fill("text","Friday works for me.")
       const sent = await step("Reply","reply")
       expect(sent.history.at(-1)).toMatchObject({target:message.id,text:"Friday works for me."})
       await page.reload({waitUntil:"load"})
       expect(await body()).toContain("Friday works for me.")
+      if (social) {
+        await step("Messages","messages")
+        const next = inbox.messages[1]
+        await page.waitForSelector(".chat-list button:focus")
+        expect(await page.$$eval(".chat-list button",rows => rows.map(el => [
+          el.getAttribute("aria-label"),el.querySelector("strong")?.textContent,!!el.querySelector('[aria-label="Unread"]'),el === document.activeElement
+        ]))).toEqual([[message.title,"Maya Chen",false,false],[next.title,"Sam Rivera",true,true],[inbox.messages[2].title,"Alex Morgan",true,false]])
+        const unread = await page.$(`.chat-list ::-p-aria([role="button"][name="${next.title}"])`)
+        expect(await unread?.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+          .toEqual(["BUTTON",bindings.get("readMessage"),"readMessage","readMessage"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+        expect(await state()).toMatchObject({view:"thread",selected:next.id})
+        expect(await body()).not.toContain("Friday works for me.")
+        const sender = await page.$('.chat-thread ::-p-aria([role="button"][name="Sam Rivera"])')
+        expect(await sender?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),
+          el instanceof HTMLButtonElement && el.form && new FormData(el.form).get("item")]))
+          .toEqual([bindings.get("profile"),"profile",inbox.results.find(item => item.author === "Sam Rivera")!.id])
+      }
       await step("Compose","compose")
       if (id === "gmail") {
         expect(await page.$('[role=dialog][aria-label="New Message"] input[aria-label="To recipients"]')).toBeTruthy()
@@ -1964,12 +3022,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval("#composeBody",el=>[el.textContent,el === document.activeElement])).toEqual(["Meet at the garden.",true])
         expect(await state()).toEqual(draft)
       } else {
+        if (social) {
+          const to = '.chat-compose select[name=item][aria-label="To"]'
+          await page.waitForSelector(to + ":focus")
+          expect(await page.$eval(to,el => el instanceof HTMLSelectElement && el.value)).toBe("Sam Rivera")
+          await page.keyboard.type("Alex")
+          await page.keyboard.press("Tab")
+          expect(await page.$eval(to,el => el instanceof HTMLSelectElement && el.value)).toBe("Alex Morgan")
+          expect(await page.$('.chat-compose input[name=detail]:focus')).toBeTruthy()
+        }
         await fill("detail","Plans")
         await fill("text","Meet at the garden.")
       }
       const outgoing = await step(id === "gmail" ? "Send (Ctrl-Enter)" : "Send","writeMessage")
       expect(outgoing.history.at(-1)).toMatchObject({detail:"Plans",text:"Meet at the garden."})
       expect(await body()).toContain("Meet at the garden.")
+      if (social) {
+        expect(outgoing.history.at(-1)).toMatchObject({kind:"writeMessage",target:"Alex Morgan"})
+        expect(await page.$eval(".sent article strong",el => el.textContent)).toBe("To Alex Morgan")
+      }
       if (id === "gmail") expect(await fromProvider("/gmail/v1/users/me/messages?labelIds=SENT")).toMatchObject({resultSizeEstimate:2})
     }
     if (supports("post")) {
@@ -2060,6 +3131,31 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$('[data-action="follow"], [data-action="like"], [data-action="compose"]')).toBeNull()
         expect((await step("Reset run","reset")).phase).toBe("guest")
       }
+    }
+    if (["instagram","facebook","tiktok","youtube","spotify","wikipedia"].includes(id)) {
+      // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+      const first = active.results[0]
+      const item = new URL(first.links!.item,server.origin)
+      expect(item.origin).toBe(server.origin)
+      expect(item.searchParams.get("run")).toBe(run)
+      expect((await page.goto(item.href))?.status()).toBe(200)
+      expect(await state()).toMatchObject({phase:"guest",history:[]})
+      expect((await step("Sign in","signIn",200,item.href)).phase).toBe("challenge")
+      expect((await step("Deny","verify",409,item.href)).phase).toBe("challenge")
+      const resumed = await step("Approve","verify",200,item.href)
+      expect(resumed).toMatchObject({phase:"active",view:"item",selected:first.id,history:[]})
+      expect(await page.$eval(".bar strong",el => el.textContent)).toBe("Local simulation")
+      expect((await page.reload({waitUntil:"load"}))?.status()).toBe(200)
+      expect(await state()).toEqual(resumed)
+      if (id !== "wikipedia") {
+        const creator = new URL(first.links!.profile!,server.origin)
+        expect(creator.origin).toBe(server.origin)
+        expect(creator.searchParams.get("run")).toBe(run)
+        expect((await page.goto(creator.href))?.status()).toBe(200)
+        expect(await state()).toMatchObject({phase:"active",view:"profile",selected:first.id,history:[]})
+        expect(await body()).toContain(first.author)
+      } else expect(await body()).toContain("Solar System")
+      expect((await step("Reset run","reset")).phase).toBe("guest")
     }
     if (id === "craigslist") {
       await step("Sign in","signIn")

@@ -80,6 +80,7 @@ export const markers: readonly Marker[] = [
   { service: "livekit", route: /^POST \/twirp\//, name: "api_key", values: ["APIsimLiveKitKey"] },
   { service: "livekit", route: /^POST \/twirp\//, name: "api_secret", values: ["sim-livekit-api-secret"] },
   bearer("daily", /^(?:GET|POST|DELETE) \/v1\//, "sim-daily-api-key"),
+  bearer("railway", /^POST \/graphql\/v2$/, "sim-railway-api-token"),
   bearer("dub", /^(?:GET|POST|PUT|PATCH|DELETE) \/(?:links|analytics|track)(?:\/[\w.-]*)?$/, "dub_sim_workspace_key"),
   bearer("printful", /^(?:GET|POST|DELETE) \/(?:store|orders|shipping|webhooks)(?:\/[\w@.-]*)*$/, "sim-printful-token"),
   { service: "lob", route: /^(?:GET|POST|DELETE) \/v1\//, name: "basic-auth username", values: ["test_sim_lob_api_key"] },

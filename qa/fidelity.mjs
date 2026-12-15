@@ -6,7 +6,9 @@ import assert from "node:assert/strict"
 import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "./close-browser.ts"
 import { startTwins } from "../src/server.ts"
+import { inspectProfile } from "./profile-dom.mjs"
 import { annotate, renderComparisons, structuralCounts, verifyComparisonPage } from "./fidelity-report.mjs"
 
 const read = name => JSON.parse(readFileSync(new URL("../research/" + name + ".json",import.meta.url),"utf8"))
@@ -33,9 +35,14 @@ function fieldContract(id) {
   const item = original.get(id)
   return fieldCheck(item) ?? profiles.fields[id]
 }
-async function measure(page,selector,levels,keyboardOnly = false) {
-  return page.evaluate(({selector,levels,keyboardOnly}) => {
-    const nodes = [...document.querySelectorAll(selector)].filter(el => {
+async function measure(page,selector,levels,keyboardOnly = false,hosts = []) {
+  return page.evaluate(({selector,levels,keyboardOnly,hosts}) => {
+    let scope = document
+    for (const tag of hosts) {
+      scope = scope.querySelector(tag)?.shadowRoot
+      if (!scope) throw new Error("Expected an open shadow root on "+tag)
+    }
+    const nodes = [...scope.querySelectorAll(selector)].filter(el => {
       const {width,height} = el.getBoundingClientRect()
       return width > 0 && height > 0 && getComputedStyle(el).visibility !== "hidden"
     })
@@ -50,9 +57,14 @@ async function measure(page,selector,levels,keyboardOnly = false) {
     let next = el.parentElement
     for (let n=0;n<levels && next;n++,next=next.parentElement) ancestors.push(element(next))
     const path = []
-    for (let node=el;node;node=node.parentElement) {
-      const ordinal = node.parentElement ? Array.prototype.indexOf.call(node.parentElement.children,node) : 0
+    for (let node=el;node;) {
+      const parent = node.parentNode
+      const ordinal = parent?.children ? Array.prototype.indexOf.call(parent.children,node) : 0
       path.push({tag:node.localName,ordinal,...node.id && {id:node.id},...node.hasAttribute("role") && {role:node.getAttribute("role")}})
+      if (parent instanceof ShadowRoot) {
+        path.push({tag:"#open-shadow-root",ordinal:parent.host.children.length})
+        node = parent.host
+      } else node = node.parentElement
     }
     const box = el.getBoundingClientRect()
     const css = getComputedStyle(el)
@@ -76,14 +88,16 @@ async function measure(page,selector,levels,keyboardOnly = false) {
       }
       node.scrollIntoView({behavior:"instant",block:"center",inline:"center"})
       const {x,y,width,height} = node.getBoundingClientRect()
-      const target = document.elementFromPoint(x + width/2,y + height/2)
+      let target = document.elementFromPoint(x + width/2,y + height/2)
+      for (let i=0;i<hosts.length && target?.shadowRoot;i++)
+        target = target.shadowRoot.elementFromPoint(x + width/2,y + height/2)
       if (!node.contains(target)) failed.push({index,reason:"covered",hit:target?.localName,id:target?.id})
     }
     for (const [parent,[left,top]] of positions) parent.scrollTo({behavior:"instant",left,top})
     return {count:nodes.length,...element(el),ancestors,path,interaction:{method:keyboardOnly ? "keyboard" : "pointer",tested:targets.length,failed},controlText:el.localName === "button" ? el.innerText.trim() : undefined,
       label:el.getAttribute("aria-label") || el.innerText?.trim() || el.getAttribute("placeholder"),
       size:[box.width,box.height],fontSize:css.fontSize,lineHeight:css.lineHeight}
-  },{selector,levels,keyboardOnly})
+  },{selector,levels,keyboardOnly,hosts})
 }
 function compare(row,slot,actual,reference) {
   const failures = []
@@ -236,6 +250,32 @@ async function inspect(page,site,origin) {
   const state = await action({action:"verify",approved:true})
   await show()
   await checks("home")
+  if (id === "gmail") {
+    const response = await page.goto(origin + site.path + "products/gmail/" + route,{waitUntil:"load"})
+    assert.equal(response.status(),200)
+    assert.equal(await page.$eval(".bar strong",node=>node.innerText),"Local simulation")
+    assert.equal(await page.$("input[type=password],input[autocomplete=one-time-code]"),null)
+    await page.evaluate(async()=>{await document.fonts.ready})
+    await checks("product")
+    const archived = row.controls.filter(c=>c.capture === "home-gmail" && c.stage === "home")
+    assert.equal(archived.length,3)
+    row.inboxControls = archived
+    row.controls = row.controls.filter(c=>!archived.includes(c))
+    const panel = profiles.controls.gmail.filter(c=>c.capture === "home-gmail" && c.stage === "home")
+    const skip = panel.find(c=>c.keyboardOnly)
+    compare(row,skip.slot,await measure(page,skip.selector,0,true),skip)
+    await page.click("gws-search-header-trigger > button")
+    const hosts = ["gws-search-header-trigger","gws-ai-search-input"]
+    await page.waitForSelector(hosts.join(" >>> ")+" >>> input[role=combobox]",{visible:true})
+    await page.waitForFunction(()=>{
+      const host = document.querySelector("gws-search-header-trigger")
+      return [host.shadowRoot,host.shadowRoot.querySelector("gws-ai-search-input").shadowRoot]
+        .every(root=>root.querySelector('link[rel=stylesheet]')?.sheet)
+    })
+    for (const anchor of panel.filter(c=>!c.keyboardOnly))
+      compare(row,anchor.slot,await measure(page,anchor.selector,0,false,hosts),anchor)
+    await show()
+  }
   if (id === "craigslist") await inspectClassifieds(page,row)
   if (id === "gcal") {
     await page.click('a[aria-label="Expand calendar"]')
@@ -270,21 +310,41 @@ async function inspect(page,site,origin) {
       await action({action:"search",q:"solar"})
       await show()
     }
-    const selector = 'form[role="search"] ' + measured.tag + ':not([type="hidden"]):not([type="submit"])'
+    const selector = id === "uber" ? '.css-ldbowJ[role=search] input#rv-pudo-select-drop0[form=ride-search]'
+      : id === "taskrabbit" ? '#tr-hero-b-search-slot[role=search] input#home-search-bar[form=tr-search]'
+      : 'form[role="search"] ' + measured.tag + ':not([type="hidden"]):not([type="submit"])'
+    if (id === "uber" || id === "taskrabbit") {
+      assert.ok(await page.$eval(selector,field => field.form?.method === "post" &&
+        field.form.action === location.href && field.form.elements.namedItem(field.name) === field &&
+        field.closest("[role=search]").querySelector("button[data-action=search]")?.form === field.form))
+    }
     const actual = await measure(page,selector,measured.ancestors.length)
     compare(row,"search field",actual,{...measured,selector,stage:"search"})
     await checks("search")
+  }
+  const sharedNavigation = async (stage,capture,count) => {
+    const view = {id,controls:[]}
+    for (const anchor of profiles.controls[id].filter(c=>c.stage === "home" && c.capture === capture)) {
+      const actual = await measure(page,anchor.selector,0,anchor.keyboardOnly)
+      compare(view,anchor.slot,actual,{...anchor,stage})
+    }
+    assert.equal(view.controls.length,count,capture)
+    for (const control of view.controls) assert.ok(control.archived?.sameOrdinals,capture+" "+control.slot)
+    row.sharedNavigation = view.controls
   }
   if (profiles.controls[id]?.some(c => c.stage === "results")) {
     await action({action:"search", q:"solar system"})
     await show()
     await checks("results")
+    if (id === "youtube") await sharedNavigation("results","yt-search",4)
   }
   for (const [stage,actionName] of [["item","selectItem"],["play","play"],["profile","profile"]]) {
     if (!profiles.controls[id]?.some(c => c.stage === stage)) continue
     await action({action:actionName,item:state.results[0].id})
     await show()
     await checks(stage)
+    if (id === "tiktok" && stage === "profile") await sharedNavigation(stage,"tt-public",15)
+    if (id === "x" && stage === "profile") row.visibleProfile = await inspectProfile(page)
   }
   await action({action:"reset"})
   process.stdout.write(id + " · " + row.controls.length + " public control checks · whole page unverified\n")
@@ -335,8 +395,12 @@ try {
   const controls = report.flatMap(row => row.controls)
   const expanded = report.find(row => row.id === "gcal").expandedCalendar
   const documentation = report.find(row => row.id === "cloudflare").documentation
-  const counts = {sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
+  const visibleProfile = report.find(row => row.id === "x").visibleProfile
+  const counts = {profileChecks:visibleProfile.checks.length,profileTags:visibleProfile.tags,profilePositions:visibleProfile.ordinal,profileAttributes:visibleProfile.attributes,
+    sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
     controls:controls.length,archivedNodes:seen.size,
+    navigationChecks:report.flatMap(row=>row.sharedNavigation ?? []).length,
+    inboxChecks:report.find(row=>row.id==="gmail").inboxControls.length,
     documentationChecks:documentation.length,documentationDifferences:documentation.filter(c => c.differences.length > 0).length,
     expandedCalendarChecks:expanded.length,expandedCalendarDifferences:expanded.filter(c => c.differences.length > 0).length,
     pointerTargets:controls.reduce((n,c) => n + (c.actual.interaction?.method === "pointer" ? c.actual.interaction.tested : 0),0),
@@ -351,6 +415,9 @@ try {
   assert.deepEqual(errors,[])
   assert.deepEqual(issues,[])
   assert.equal(counts.documentedAdaptations,1)
+  assert.equal(counts.profileChecks,29)
+  for (const key of ["profileTags","profilePositions","profileAttributes"])
+    assert.equal(counts[key],counts.profileChecks,JSON.stringify(visibleProfile.checks.filter(c=>!c.ordinal || c.fields.length)))
   assert.equal(controls.filter(c => c.capture === "cf-public").length,107)
   assert.equal(counts.documentationChecks,12)
   assert.equal(controls.filter(c => c.capture === "wiki-solar").length,99)
@@ -359,26 +426,57 @@ try {
   assert.equal(controls.filter(c => c.capture === "ln-public").length,33)
   assert.equal(controls.filter(c => c.capture === "calendar-widget").length,30)
   assert.equal(counts.expandedCalendarChecks,30)
+  for (const layout of [controls.filter(c => c.capture === "calendar-widget"),expanded]) {
+    const positions = layout.filter(c=>c.slot !== "event action")
+    assert.equal(positions.length,29)
+    assert.ok(positions.every(c=>c.archived.sameOrdinals))
+  }
   for (const [capture,count] of [["yt-search",29],["yt-watch",18],["yt-idle",6],["yt-public",19],["tt-public",52],["home-tiktok",4],["sp-search",27],["home-spotify",26]])
     assert.equal(controls.filter(c => c.capture === capture).length,count)
   assert.equal(controls.filter(c => c.source === "Public X profile controls observed in Chrome").length,21)
   assert.equal(controls.filter(c => c.source === "Public store controls observed in Chrome").length,14)
-  assert.equal(controls.filter(c => c.capture === "home-gmail").length,3)
+  const gmail = controls.filter(c => c.capture === "home-gmail")
+  assert.equal(gmail.filter(c => c.stage === "home").length,3)
+  assert.equal(gmail.filter(c => c.stage === "product").length,20)
+  assert.equal(counts.inboxChecks,3)
+  assert.equal(counts.navigationChecks,19)
+  assert.equal(gmail.filter(c => c.archived.sameOrdinals).length,23)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)
   assert.equal(controls.filter(c => c.capture === "home-craigslist").length,45)
   assert.equal(controls.filter(c => c.capture === "home-instacart").length,31)
   assert.equal(controls.filter(c => c.capture === "home-uber").length,35)
   assert.equal(controls.filter(c => c.capture === "home-taskrabbit").length,61)
   assert.equal(controls.filter(c => c.capture === "home-google").length,17)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 776)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 796)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 721)
+  assert.ok(controls.filter(c => c.capture).length >= 741)
+  assert.equal(structure.matchingParent,structure.recorded)
+  assert.equal(structure.matchingTagPath,structure.recorded)
+  assert.equal(controls.filter(c => c.capture === "home-google" && c.archived.sameOrdinals).length,17)
+  assert.equal(controls.filter(c => c.capture === "home-wikipedia" && c.archived.sameOrdinals).length,1)
+  assert.equal(controls.filter(c => c.capture === "wiki-solar" && c.archived.sameOrdinals).length,99)
+  assert.equal(controls.filter(c => c.capture === "sp-search" && c.archived.sameOrdinals).length,27)
+  assert.equal(controls.filter(c => c.capture === "home-chase" && c.archived.sameOrdinals).length,2)
+  assert.equal(controls.filter(c => c.capture === "home-youtube" && c.archived.sameOrdinals).length,2)
+  assert.equal(controls.filter(c => c.capture === "yt-search" && c.archived.sameOrdinals).length,25)
+  assert.equal(controls.filter(c => c.capture === "yt-watch" && c.archived.sameOrdinals).length,12)
+  assert.equal(controls.filter(c => c.capture === "yt-public" && c.archived.sameOrdinals).length,19)
+  assert.equal(controls.filter(c => c.capture === "home-tiktok" && c.archived.sameOrdinals).length,4)
+  assert.equal(controls.filter(c => c.capture === "tt-public" && c.archived.sameOrdinals).length,37)
+  assert.equal(controls.filter(c => c.capture === "home-instacart" && c.archived.sameOrdinals).length,31)
+  assert.equal(controls.filter(c => c.capture === "home-uber" && c.archived.sameOrdinals).length,35)
+  assert.equal(controls.filter(c => c.capture === "home-taskrabbit" && c.archived.sameOrdinals).length,61)
+  assert.equal(controls.filter(c => c.capture === "fb-public" && c.archived.sameOrdinals).length,39)
+  assert.equal(controls.filter(c => c.capture === "ig-public" && c.archived.sameOrdinals).length,34)
+  assert.equal(controls.filter(c => c.capture === "home-craigslist" && c.archived.sameOrdinals).length,45)
+  assert.equal(controls.filter(c => c.capture === "cf-public" && c.archived.sameOrdinals).length,107)
+  assert.equal(controls.filter(c => c.capture === "ln-public" && c.archived.sameOrdinals).length,33)
   assert.equal(controls.length,counts.fields + Object.values(profiles.controls).flat().length)
   const html = renderComparisons(source,profiles,paths)
   await verifyComparisonPage(browser,html,counts)
   writeFileSync(resolve(root,"fidelity.html"),html+"\n")
   process.stdout.write(JSON.stringify(structure)+"\nDOM comparison · dist/fidelity.html\n")
 } finally {
-  await browser?.close()
+  await closeBrowser(browser)
   await server.close()
 }

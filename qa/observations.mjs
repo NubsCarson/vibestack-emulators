@@ -23,6 +23,15 @@ const sources = [...primary,...examples]
 const hash = data => createHash("sha256").update(data).digest("hex")
 export const selectorDigest = checks => hash(JSON.stringify(checks))
 
+export function referenceViewport(argv) {
+  const mobile = argv.includes("--mobile")
+  return {
+    screen:mobile ? {width:390,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true}
+      : {width:1440,height:900,deviceScaleFactor:1},
+    args:argv.filter(value => value !== "--mobile")
+  }
+}
+
 export function compareProfileGraphics(icons) {
   const root = document.querySelector("._acum")?.closest("section")
   const geometry = ["d","fill","points","stroke","stroke-width","stroke-linejoin","fill-rule","stroke-linecap","clip-rule","x","y","width","height","cx","cy","r","rx","ry","x1","x2","y1","y2","transform"]
@@ -132,7 +141,7 @@ export function summarize(folder) {
     assert.equal(trace.id,id)
     assert.equal(trace.url,url)
     const { at,browser,status,httpStatus,document:documentDigest,outline,sanitizedMarkup,screenshot } = trace
-    const summary = {id,url,at,browser,status,httpStatus,documentDigest,outline,sanitizedMarkup,screenshot}
+    const summary = {id,url,at,browser,status,httpStatus,documentDigest,outline,sanitizedMarkup,screenshot,screen:trace.screen}
     let preview = ""
     if (outline) {
       const raw = gunzipSync(read("elements.json.gz"))
@@ -148,7 +157,8 @@ export function summarize(folder) {
         stylesheets:resources.filter(r => r.type === "stylesheet" && r.sha256).length,
         field:fieldFrom(nodes,id)
       })
-      preview = `<a href="${id}/screen.png"><img loading="lazy" alt="Public ${id} page in Chrome" src="${id}/screen.png"></a>
+      const size = trace.screen ? `${trace.screen.isMobile ? "Touch" : "Desktop"} · ${esc(trace.screen.width)} × ${esc(trace.screen.height)} · ` : ""
+      preview = `<p>${size}Layout viewport ${esc(viewport.join(" × "))}</p><a href="${id}/screen.png"><img loading="lazy" alt="Public ${id} page in Chrome" src="${id}/screen.png"></a>
         <p>${summary.elements} elements · ${summary.controls} visible controls · ${summary.scripts} script hashes</p>
         <p class="links"><a href="${id}/rendered.html.txt">Sanitized HTML</a><a href="${id}/resources.json">Asset hashes</a><a href="${id}/elements.json.gz">DOM data</a></p>`
     }

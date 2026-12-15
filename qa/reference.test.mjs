@@ -4,16 +4,23 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
+import { closeBrowser } from "./close-browser.ts"
+import { comparePaths, controls as profileControls, inspectProfile } from "./profile-dom.mjs"
 import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
-import { compareControls, compareProfileGraphics, coverage, examples, primary, selectorDigest, summarize } from "./observations.mjs"
+import { compareControls, compareProfileGraphics, coverage, examples, primary, referenceViewport, selectorDigest, summarize } from "./observations.mjs"
 
 const profiles = JSON.parse(readFileSync(new URL("../research/profiles.json",import.meta.url),"utf8"))
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
 
 test("the 17 primary pages only compare controls recorded at their own entry and URL", () => {
   expect(new Set(primary.map(page => page.id)).size).toBe(17)
+  expect(referenceViewport(["youtube"])).toEqual({screen:{width:1440,height:900,deviceScaleFactor:1},args:["youtube"]})
+  expect(referenceViewport(["--examples","--mobile","yt-public"])).toEqual({
+    screen:{width:390,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true},args:["--examples","yt-public"]
+  })
+  expect(referenceViewport(["--mobile","unexpected","wikipedia"]).args).toEqual(["unexpected","wikipedia"])
   const owners = [...primary,...examples]
   for (const [key,capture] of Object.entries(profiles.captures)) {
     const pages = owners.filter(page => page.selectors.some(check => check.capture === key))
@@ -40,6 +47,18 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
     const requests = []
     await page.setRequestInterception(true)
     page.on("request",request => { requests.push(request.resourceType()); return request.abort() })
+    const viewport = page.viewport()
+    const partial = await inspectProfile(page)
+    expect(page.viewport()).toEqual(viewport)
+    expect(partial).toMatchObject({attributes:0,tags:0,ordinal:0,sample:{url:"https://x.com/NASA",nodes:154}})
+    const altered = structuredClone(profileControls)
+    altered[0].path[1].tag = "section"
+    altered[1].path[0].ordinal += 1
+    altered[2].attributes.class = "changed"
+    const moved = comparePaths(altered)
+    expect(moved).toMatchObject({tags:28,ordinal:27,attributes:28})
+    expect(moved.checks[2].fields).toEqual(["class"])
+    expect(()=>comparePaths(altered.slice(1))).toThrow()
     const landing = primary.find(p => p.id === "wikipedia")
     await page.setContent('<form id="searchform"><button type="button" class="cdx-button cdx-search-input__end-button">Go</button></form>' +
       '<button hidden>Hidden</button><input type="email" disabled><div id="movie_player"><button class="ytp-play-button" aria-label="Play (k)">Play</button></div>')
@@ -91,13 +110,15 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
     try {
       const dir = join(root,landing.id)
       mkdirSync(dir,{mode:0o700})
-      const trace = {id:landing.id,url:landing.url,status:"public",httpStatus:200,comparison:rows,
+      const trace = {id:landing.id,url:landing.url,screen:page.viewport(),status:"public",httpStatus:200,comparison:rows,
         selectorDigest:selectorDigest(landing.selectors),outline:hash(frame),sanitizedMarkup:hash(markup),screenshot:hash(screenshot)}
       for (const [name,data] of Object.entries({"observation.json":JSON.stringify(trace),"resources.json":"[]",
         "elements.json.gz":gzipSync(frame),"screen.png":screenshot,"rendered.html.txt":markup})) {
         writeFileSync(join(dir,name),data,{mode:0o600})
       }
       expect(summarize(root)[0].selectorCoverage).toMatchObject({status:"compared",matched:1})
+      expect(summarize(root)[0].screen).toEqual(page.viewport())
+      expect(readFileSync(join(root,"index.html"),"utf8")).toContain("Layout viewport " + JSON.parse(frame).viewport.join(" × "))
       expect(readFileSync(join(root,"index.html"),"utf8")).toContain("1 of " + rows.length + " recorded selectors match")
       expect(readFileSync(join(root,"observations.json"),"utf8")).toContain("home-wikipedia")
     } finally { rmSync(root,{recursive:true,force:true}) }
@@ -160,5 +181,5 @@ test("fresh Chrome comparisons report visible tag and attribute matches, drift, 
     const drift = await page.evaluate(compareProfileGraphics,icons)
     expect(drift.filter(row => row.status !== "matched")).toEqual([{label:"Instagram",status:"changed"},{label:"Clip",status:"missing"}])
     expect(requests).toEqual([])
-  } finally { await browser.close() }
+  } finally { await closeBrowser(browser) }
 },150000)

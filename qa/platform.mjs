@@ -43,6 +43,14 @@ async function repository({ origin, api, request }, service) {
     const graph = await api("/graphql",query,200,auth)
     assert.equal(graph.data.viewer.login,"fixture")
     assert.equal(graph.data.repository.name,"books")
+    const selected = await api("/graphql",{
+      operationName:"Find",
+      query:'query Skip { viewer { login } } query Find($owner: String!, $show: Boolean = true) { book: repository(name:"books",owner:$owner) { ...Details @include(if:$show) } } fragment Details on Repository { name }',
+      variables:{owner:"fixture"}
+    },200,auth)
+    assert.deepEqual(selected,{data:{book:{name:"books"}}})
+    assert.match((await api("/graphql",{query:"query { viewer {"},200,auth)).errors[0].message,/Parse error/)
+    assert.equal((await api("/graphql",{query:"mutation { owner }"},200,auth)).errors[0].extensions.code,"unsupportedOperation")
     const repo = await api("/repos/fixture/books")
     assert.equal(repo.full_name,"fixture/books")
     assert.equal((await api("/repos/fixture/books/pulls/1")).title,"Index the library")

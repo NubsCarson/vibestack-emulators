@@ -3,13 +3,13 @@
 // spec/index.md, "Story: Participate on a site"
 function activateControl(event) {
   if (!(event.target instanceof Element)) return
-  if (event.type === "keydown" && event.key === "Enter" && !event.shiftKey && !event.isComposing && event.target.matches("textarea.gLFyf")) {
-    event.preventDefault()
-    event.target.form.requestSubmit()
-    return
-  }
   if (event.type === "click" && event.target.closest('[data-focus="search"]')) {
-    document.querySelector('form[role="search"] input[name=q]')?.focus()
+    const query = document.querySelector('form[role="search"] input[name=q]')
+    if (query) {
+      query.setAttribute("data-opening","")
+      query.focus()
+      query.removeAttribute("data-opening")
+    }
     return
   }
   const element = event.target.closest("[data-submit][data-story][data-quint]")
@@ -25,6 +25,138 @@ function activateControl(event) {
 }
 document.addEventListener("click",activateControl)
 document.addEventListener("keydown",activateControl)
+
+const classifiedMobile = document.getElementById("cl-mobile")
+if (classifiedMobile) {
+  const home = classifiedMobile.parentElement
+  const compact = matchMedia("(max-width:580px)")
+  const parts = [...classifiedMobile.content.children]
+  const [header,picker,,footer] = parts
+  const directory = home.querySelector("#cl-directory")
+  const search = home.querySelector("form[role=search]")
+  const tabs = [...picker.querySelectorAll("[role=tab]")]
+  const panel = picker.querySelector(".level-category")
+  const labels = new Map()
+  const groups = tabs.map(tab => {
+    const [section,...related] = tab.dataset.sections.split(" ")
+    const entries = key => [...directory.querySelectorAll(`[data-section="${key}"] a`)]
+    const [title,...items] = entries(section)
+    const byName = new Map(items.map(link => [link.querySelector(".label").textContent,link]))
+    labels.set(title,"ALL " + tab.querySelector(".label").textContent.toUpperCase())
+    const links = JSON.parse(tab.dataset.categories).map(([desktop,mobile]) => {
+      const link = byName.get(desktop)
+      labels.set(link,mobile)
+      return link
+    })
+    const extra = related.flatMap(entries)
+    if (extra.length === 1) labels.set(extra[0],extra[0].querySelector(".label").textContent.toUpperCase())
+    return [title,...links,...extra]
+  })
+  const restore = []
+  function move(node,parent,classes = node.className,before = null) {
+    const {parentNode,nextSibling,className} = node
+    restore.push(() => {
+      parentNode.insertBefore(node,nextSibling)
+      node.className = className
+    })
+    node.className = classes
+    parent.insertBefore(node,before)
+  }
+  function scrollHint() {
+    picker.classList.toggle("content-scrolled-off-bottom",panel.scrollHeight - panel.scrollTop > panel.clientHeight + 1)
+  }
+  function selectCategory(index) {
+    tabs.forEach((tab,i) => {
+      tab.tabIndex = i === index ? 0 : -1
+      tab.setAttribute("aria-selected",String(i === index))
+      tab.classList.toggle("selected",i === index)
+      tab.classList.toggle("previous-to-selected",i === index-1)
+      tab.classList.toggle("subsequent-to-selected",i === index+1)
+      for (const link of groups[i]) link.classList.toggle("bd-hidden",i !== index)
+      groups[i][0].classList.toggle("first-visible",i === index)
+      groups[i].at(-1).classList.toggle("last-visible",i === index)
+    })
+    panel.setAttribute("aria-labelledby",tabs[index].id)
+    panel.scrollTop = 0
+    scrollHint()
+  }
+  tabs[0].classList.add("first-visible")
+  tabs.at(-1).classList.add("last-visible")
+  tabs.forEach((tab,i) => tab.addEventListener("click",() => selectCategory(i)))
+  panel.addEventListener("scroll",scrollHint)
+  picker.addEventListener("keydown",event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const index = tabs.indexOf(event.target)
+    if (index < 0) {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault()
+        picker.querySelector('[aria-selected="true"]').focus()
+      }
+      return
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault()
+      groups[index][0].focus()
+      return
+    }
+    const next = {Home:0,End:tabs.length-1,ArrowDown:index+1,ArrowUp:index-1}[event.key]
+    if (typeof next !== "number") return
+    event.preventDefault()
+    const target = (next + tabs.length) % tabs.length
+    selectCategory(target)
+    tabs[target].focus()
+  })
+  function layout() {
+    if (compact.matches === home.classList.contains("cl-mobile-homepage")) return
+    home.classList.toggle("cl-mobile-homepage",compact.matches)
+    if (!compact.matches) {
+      while (restore.length) restore.pop()()
+      picker.removeAttribute("id")
+      directory.id = "cl-directory"
+      classifiedMobile.content.append(...parts)
+      return
+    }
+    if (document.body.classList.replace("desktop","mobile")) restore.push(() => document.body.classList.replace("mobile","desktop"))
+    home.prepend(...parts)
+    directory.removeAttribute("id")
+    picker.id = "cl-directory"
+    const city = home.querySelector(".cl-goto-location-picker")
+    move(city,header.querySelector(".cl-left-group"),"bd-button two-line-dropdown-button location-button cl-goto-location-picker")
+    const label = document.createElement("span")
+    label.textContent = "location"
+    move(city.querySelector(".icon"),label,"icom-")
+    city.prepend(label)
+    restore.push(() => label.remove())
+    move(home.querySelector(".action-buttons"),header,"cl-header-main-menu")
+    move(search,home,search.className,picker)
+    const combo = search.querySelector(".cl-home-search-query-ng")
+    if (combo && !combo.classList.contains("with-magnifier")) {
+      combo.classList.add("with-magnifier")
+      restore.push(() => combo.classList.remove("with-magnifier"))
+    }
+    const field = search.querySelector("input[name=q]")
+    for (const [name,value] of [["placeholder","search craigslist"],["tabindex","0"],["enterkeyhint","search"]]) {
+      const previous = field.getAttribute(name)
+      if (previous === value) continue
+      field.setAttribute(name,value)
+      restore.push(() => previous === null ? field.removeAttribute(name) : field.setAttribute(name,previous))
+    }
+    move(home.querySelector(".cl-footer .copyright"),footer)
+    for (const link of [...home.querySelectorAll(".cl-footer a")].slice(0,5)) move(link,footer)
+    for (const link of groups.flat()) {
+      move(link,panel,"bd-anchor text-only")
+      const name = link.querySelector(".label")
+      const original = name.textContent
+      if (labels.has(link) && original !== labels.get(link)) {
+        name.textContent = labels.get(link)
+        restore.push(() => { name.textContent = original })
+      }
+    }
+    selectCategory(tabs.findIndex(tab => tab.getAttribute("aria-selected") === "true"))
+  }
+  layout()
+  compact.addEventListener("change",layout)
+}
 
 // spec/index.md, "Story: Find and select"
 const taskDirectory = document.getElementById("tr-services")
@@ -43,10 +175,42 @@ if (taskDirectory) {
         label.classList.toggle("mui-1u1vimm",active)
         label.classList.toggle("mui-19ig82x",!active)
         item.querySelector("hr").className = active ? "SmallLine mui-1gijoy8" : "SmallLine mui-pv9qux"
-        for (const id of item.getAttribute("aria-controls").split(" ")) document.getElementById(id).hidden = !active
+        const [choices,example] = item.getAttribute("aria-controls").split(" ").map(id=>document.getElementById(id))
+        choices.hidden = !active
+        example.hidden = !active
+        if (active) taskDirectory.after(example)
+        else document.getElementById("task-examples").append(example)
       }
     })
   }
+  taskDirectory.addEventListener("keydown",event=>{
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+    const index = families.indexOf(event.target)
+    if (index < 0) {
+      if (event.key === "Escape" && event.target.closest("[data-testid=category-button-row]")) {
+        event.preventDefault()
+        taskDirectory.querySelector('button[aria-pressed="true"]').focus()
+      }
+      return
+    }
+    const columns = getComputedStyle(event.target.parentElement).gridTemplateColumns.split(" ").length
+    if (event.key === "ArrowDown" && index+columns >= families.length) {
+      event.preventDefault()
+      event.target.click()
+      taskDirectory.querySelector('[data-testid=category-button-row]:not([hidden]) a').focus()
+      return
+    }
+    const next = {Home:0,End:families.length-1,ArrowRight:index+1,ArrowLeft:index-1,ArrowDown:index+columns,ArrowUp:index-columns}[event.key]
+    if (typeof next !== "number") return
+    event.preventDefault()
+    const family = families[(next+families.length) % families.length]
+    family.focus()
+    family.click()
+  })
+  const help = document.getElementById("task-help")
+  help.addEventListener("click",event=>{
+    if (event.target.closest("a")) help.close()
+  })
   const info = document.getElementById("task-info")
   const trigger = document.querySelector(".header__menu-toggle")
   const menu = document.getElementById("task-menu")
@@ -55,12 +219,28 @@ if (taskDirectory) {
     menu.hidden = !open
   }
   trigger.addEventListener("click",()=>toggle(menu.hidden))
-  menu.addEventListener("click",()=>toggle(false))
+  const entries = [...menu.querySelectorAll("a")]
+  menu.addEventListener("click",()=>{
+    toggle(false)
+    trigger.focus()
+  })
+  matchMedia("(max-width:1030px)").addEventListener("change",()=>toggle(false))
+  for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
+    if (!menu.hidden && !menu.contains(event.target) && !trigger.contains(event.target)) toggle(false)
+  })
   document.addEventListener("keydown",event=>{
     if (event.key === "Escape" && !menu.hidden) {
       toggle(false)
       trigger.focus()
+      return
     }
+    const index = entries.indexOf(event.target)
+    if (index < 0 && event.target !== trigger || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const next = {Home:0,End:entries.length-1,ArrowDown:index+1,ArrowUp:Math.max(index,0)-1}[event.key]
+    if (typeof next !== "number") return
+    event.preventDefault()
+    toggle(true)
+    entries[(next+entries.length) % entries.length].focus()
   })
   for (const link of document.querySelectorAll("[data-task-info]")) link.addEventListener("click",event=>{
     event.preventDefault()
@@ -239,11 +419,39 @@ document.addEventListener("keydown",event => {
 
 // spec/index.md, "Story: Find and select"
 if (document.querySelector(".google .mast")) {
+  const query = document.querySelector("form.search textarea.gLFyf")
+  const clear = query.form.querySelector(".google-clear")
+  const notice = document.getElementById("suggestion-status")
+  clear.hidden = !query.value
+  query.form.addEventListener("input",() => {
+    clear.hidden = !query.value
+    notice.textContent = query.value.trim() && query.getAttribute("aria-expanded") === "false" ? "No suggestions. Press Enter to search." : ""
+  })
+  clear.addEventListener("click",() => {
+    query.value = ""
+    query.dispatchEvent(new Event("input",{bubbles:true}))
+    query.focus()
+  })
+  const results = document.getElementById("results")
+  if (results) results.tabIndex = -1
+  document.addEventListener("keydown",event => {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (event.target === document.body && event.key === "/") {
+      event.preventDefault()
+      query.focus()
+    } else if (event.target === query && event.key === "Enter") {
+      event.preventDefault()
+      if (!event.repeat) query.form.requestSubmit()
+    }
+  })
   const themeKey = "google-theme:" + new URL(location.href).searchParams.get("run")
   const themes = document.querySelectorAll("[data-google-theme]")
+  const status = document.getElementById("google-theme-status")
   const displayTheme = dark => {
     document.body.dataset.theme = dark ? "dark" : "light"
-    for (const control of themes) control.textContent = "Dark theme: " + (dark ? "On" : "Off")
+    const label = "Dark theme: " + (dark ? "On" : "Off")
+    for (const control of themes) control.textContent = label
+    if (status) status.textContent = label
   }
   displayTheme(sessionStorage.getItem(themeKey) === "dark")
   for (const theme of themes) theme.addEventListener("click",() => {

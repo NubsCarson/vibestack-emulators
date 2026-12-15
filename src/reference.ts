@@ -1,4 +1,4 @@
-import { docsBrand } from "./cloudflare.ts"
+import { docsBrand, docsSections } from "./cloudflare.ts"
 import { illustration, languages, lead, solarContents, solarSections, summaries, viewer } from "./solar.ts"
 import type { Item } from "./catalog.ts"
 import { glyph, icon, iconize, tip } from "./ui.ts"
@@ -31,6 +31,18 @@ function choices(title: string, key: string, entries: string[][], checked: strin
 }
 
 const appearance = `<div class="vector-column-end no-font-mode-scale"><div class="vector-sticky-pinned-container">
+  <nav class="vector-page-tools-landmark" aria-label="Page tools">
+    <div class="vector-pinned-container" id="vector-page-tools-pinned-container">
+      <details class="vector-menu"><summary>Tools</summary>
+        <ul class="vector-menu-content-list">
+          <li><a href="#source" aria-label="Page source">Page source</a></li>
+          <li><a href="#history" aria-label="Revision history">Revision history</a></li>
+          <li><a href="#cite-page" aria-label="Cite this page">Cite this page</a></li>
+          <li><a href="/portal/NOTICE" aria-label="Image information">Image information</a></li>
+        </ul>
+      </details>
+    </div>
+  </nav>
   <nav class="vector-appearance-landmark" aria-label="Appearance">
   <div class="vector-pinned-container" id="vector-appearance-pinned-container">
   <div class="vector-appearance vector-pinnable-element" id="vector-appearance">
@@ -45,7 +57,7 @@ const appearance = `<div class="vector-column-end no-font-mode-scale"><div class
   </div></div></nav>
 </div></div>`
 
-function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "session">, links: string) {
+function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "session">, links: string, pinnable = false) {
   return `<div id="mw-aria-live-region" class="mw-aria-live-region" aria-live="polite"></div>
   <a href="#content" class="mw-jump-link">Jump to content</a>
   <div class="vector-header-container">
@@ -55,7 +67,10 @@ function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "se
           <div class="vector-dropdown vector-main-menu-dropdown" id="vector-main-menu-dropdown" title="Main menu">
             <input class="vector-dropdown-checkbox" type="checkbox" aria-label="Main menu" id="vector-main-menu-dropdown-checkbox">
             <label class="vector-dropdown-label cdx-button" for="vector-main-menu-dropdown-checkbox" aria-hidden="true">☰</label>
-            <div class="vector-dropdown-content"><ul>${links}</ul></div>
+            <div class="vector-dropdown-content"><div id="vector-main-menu" class="vector-pinnable-element">
+              ${pinnable ? '<button type="button" class="vector-pinnable-header-toggle-button" aria-controls="vector-main-menu-pinned-container" data-menu-pin>Move to sidebar</button>' : ""}
+              <ul>${links}</ul>
+            </div></div>
           </div></nav>
         <a class="mw-logo" href="#content">
           <img class="mw-logo-icon" src="/portal/enwiki-25.svg" width="50" height="50" alt="" hidden>
@@ -67,6 +82,8 @@ function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "se
       </div>
       <div class="vector-header-end">
         <div class="vector-search-box-vue vector-search-box-collapses vector-search-box-show-thumbnail vector-search-box-auto-expand-width" id="p-search" role="search">
+          <a class="cdx-button cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--weight-quiet cdx-button--icon-only search-toggle" href="#searchInput" title="Search Wikipedia [ctrl-option-f]" accesskey="f">
+            <span class="vector-icon mw-ui-icon-search mw-ui-icon-wikimedia-search cdx-button__icon">${icon("search")}</span><span class="sr-only">Jump to search</span></a>
           <div class="vector-typeahead-search-container"><div class="cdx-typeahead-search cdx-typeahead-search--show-thumbnail cdx-typeahead-search--auto-expand-width">${search}</div></div>
         </div>
         <nav class="vector-user-links vector-user-links-wide" aria-label="Personal tools">${iconize(home,"Home","home")}${session}</nav>
@@ -131,9 +148,22 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
     <tr><th scope="row">Topic</th><td>${esc(row.author)}</td></tr>
     <tr><th scope="row">Revisions</th><td><a href="#history">${revisions.length}</a></td></tr>
   </tbody></table>`
-  return `${vectorHeader({search,home,session},links)}
+  const compact = `<nav class="vector-toc-landmark" aria-label="On this page">
+    <div id="vector-page-titlebar-toc" class="vector-dropdown vector-page-titlebar-toc vector-button-flush-left" title="Table of Contents">
+      <input class="vector-dropdown-checkbox" type="checkbox" role="button" aria-label="Table of Contents" aria-expanded="false" id="vector-page-titlebar-toc-checkbox">
+      <label class="vector-dropdown-label cdx-button cdx-button--fake-button cdx-button--icon-only" for="vector-page-titlebar-toc-checkbox" aria-hidden="true">${icon("list")}</label>
+      <div class="vector-dropdown-content"><div class="vector-unpinned-container" id="vector-page-titlebar-toc-unpinned-container"><ul>${links}</ul></div></div>
+    </div></nav>`
+  const reference = `<div class="shortdescription nomobile noexcerpt noprint searchaux" id="mwAg" hidden>Planetary system of the Sun</div>
+    <span class="mw-empty-elt" id="article-start"></span><span class="mw-empty-elt" id="mwAw"></span>`
+  return `${vectorHeader({search,home,session},links,true)}
   <div class="mw-page-container"><div class="mw-page-container-inner">
-    <div class="vector-column-start"><div class="vector-sticky-pinned-container">
+    <div class="vector-sitenotice-container"><div id="siteNotice" class="notheme">${flash}</div></div>
+    <div class="vector-column-start">
+      <div class="vector-main-menu-container"><div id="mw-navigation"><nav id="mw-panel" class="vector-main-menu-landmark" aria-label="Main menu">
+        <div class="vector-pinned-container" id="vector-main-menu-pinned-container"></div>
+      </nav></div></div>
+      <div class="vector-sticky-pinned-container">
       <nav class="mw-table-of-contents-container vector-toc-landmark" id="mw-panel-toc" aria-label="Contents">
         <div id="vector-toc-pinned-container" class="vector-pinned-container">
           <div id="vector-toc" class="vector-toc vector-pinnable-element">
@@ -143,8 +173,9 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
       </nav>
     </div></div>
     <div class="mw-content-container">
-      <main class="mw-body" id="content">${flash}
+      <main class="mw-body" id="content" tabindex="-1">
         <header class="mw-body-header vector-page-titlebar no-font-mode-scale">
+          ${compact}
           <h1 class="firstHeading mw-first-heading" id="firstHeading"><span class="mw-page-title-main">${title}</span></h1>${solar ? languages : ""}
         </header>
         <div class="vector-page-toolbar"><div class="vector-page-toolbar-container">
@@ -153,11 +184,14 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
         </div></div>
         ${appearance}
         <div class="vector-body ve-init-mw-desktopArticleTarget-targetContainer" id="bodyContent">
-          <div class="vector-body-before-content"><div class="noprint" id="siteSub">From Wikipedia, the free encyclopedia</div></div>
+          <div class="vector-body-before-content"><div class="mw-indicators"><span class="sr-only">${revisions.length} local revision${revisions.length === 1 ? "" : "s"}</span></div>
+            <div class="noprint" id="siteSub">From Wikipedia, the free encyclopedia</div></div>
           <div class="mw-body-content" id="mw-content-text">
             <div class="mw-content-ltr mw-parser-output">
-              <section id="overview">
+              <section id="overview"${solar ? ' aria-describedby="mwAg"' : ""}>
+                ${solar ? reference : ""}
                 <div${solar ? ' id="mwBA"' : ""} class="hatnote navigation-not-searchable" role="note">For related articles, visit <a href="#${solar ? "See_also" : "see-also"}">See also</a>.</div>
+                ${solar && revisions.length === 1 ? '<p class="mw-empty-elt" id="mwBQ" hidden></p><span class="mw-empty-elt" id="mwEA"></span>' : ""}
                 ${table}<p lang="en">${opening}</p>
                 ${solar ? summaries + lead + viewer : `<h2 id="see-also">See also</h2>${related}`}
               </section>
@@ -170,6 +204,11 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
         </div>
       </main>
     </div>
+    <div class="mw-footer-container"><footer class="mw-footer" id="footer">
+      <section id="cite-page" tabindex="-1"><h2>Cite this page</h2>
+        <p>“${title}”. Local simulation, revision ${revisions.length}. Sample text for browser testing.</p>
+        <a href="/portal/NOTICE">Sources and image credits</a> · <a href="#content">Back to the top</a></section>
+    </footer></div>
   </div></div>`
 }
 
@@ -182,19 +221,25 @@ type Dns = Shared & {
 export function dnsDocs({run,row,zones,query,records,readOnly,search,home,session,flash,esc,button}: Dns) {
   const sections = [["dns-records",row ? "DNS records" : "Websites"],["reference","Reference"]]
   const links = sections.map(([id,label]) => `<li><a href="#${id}">${label}</a></li>`).join("")
+  const guide = `/sites/cloudflare/dns/?run=${run}`
+  const shortcuts = [
+    ["#dns-records",row ? "View DNS records" : "Browse websites"],["#reference","API reference"],
+    [guide,"DNS overview"],[guide+"#features","DNS features"],[guide+"#related-products","Related products"]
+  ]
   const title = row ? esc(row.title) : "Cloudflare DNS"
   const body = row ? records : `<h2>Websites</h2>${query}
     ${zones.length ? `<div class="scroll"><table aria-label="Websites">
       <thead><tr><th>Website</th><th>Status</th><th>www</th></tr></thead>
       <tbody>${zones.map(zone => `<tr><td>${button("selectItem",zone.title,zone.id)}</td><td><span class="zone-state">${esc(zone.author)}</span></td><td><code>${esc(zone.body.split(" · ").at(-1) ?? "")}</code></td></tr>`).join("")}</tbody>
     </table></div>` : `<p class="empty">${icon("search")}No matches</p>`}`
-  return `<div class="cf-reference flex min-h-screen flex-col">
-    <a class="skip-dns" href="#main-content">Skip to content</a>
+  return `<a class="skip-dns" href="#main-content">Skip to content</a>
+  <div class="cf-reference flex min-h-screen flex-col">
     <header class="border-border sticky top-0 z-30 border-b">
+      <div aria-hidden="true" class="bg-card/80 pointer-events-none absolute inset-0 backdrop-blur-lg"></div>
       <div class="relative mx-auto flex h-14 items-center justify-between px-4 lg:px-6">
         <div class="flex items-center gap-3">${docsBrand.replace("__RUN__",run)}
           <nav class="border-border ml-4 hidden h-6 items-center gap-1 border-l pl-4 md:flex" aria-label="Sections">
-            <a href="#dns-records">${row ? "DNS records" : "Websites"}</a><a href="#reference">Reference</a><a href="/sites/cloudflare/dns/?run=${run}">Documentation</a>
+            <a href="#dns-records">${row ? "DNS records" : "Websites"}</a><a href="#reference">Reference</a><a href="${guide}">Documentation</a>
           </nav>
         </div>
         <div class="flex items-center gap-2"><cfdocs-search id="search">
@@ -207,22 +252,30 @@ export function dnsDocs({run,row,zones,query,records,readOnly,search,home,sessio
             <p role="status" aria-live="polite"></p><ul>${links}</ul>
           </dialog>
         </cfdocs-search>
-        <div class="zone-search" role="group" aria-label="Website search"><div id="nav-action-buttons">${search}</div></div>
+        <div class="zone-search" role="group" aria-label="Website search" data-story='spec/index.md, "Story: Find and select"' data-quint="search">
+          <button type="button" class="icon-btn" aria-expanded="false" aria-controls="nav-action-buttons"${tip("DNS quick links")}>${icon("menu")}</button>
+          <kbd aria-hidden="true">/</kbd>
+          <div id="nav-action-buttons" class="pointer-events-none flex items-center justify-end gap-1 transition-[filter] duration-200 ease-out" role="navigation" aria-label="Cloudflare">
+            ${shortcuts.map(([href,label]) => `<a href="${href}" hidden>${label}</a>`).join("")}
+            ${search}
+          </div>
+        </div>
         <nav aria-label="Account">${session}</nav></div>
       </div>
     </header>
     <div class="mx-auto flex w-full flex-1 flex-col">
     <div class="cf-doc-layout flex flex-1 lg:grid lg:grid-cols-[var(--nb-sidebar-width)_minmax(0,1fr)]">
       <div class="flex min-w-0 flex-1 flex-col lg:col-start-2 lg:row-start-1"><div class="flex min-w-0 flex-1">
-      <main class="min-w-0 flex-1" id="main-content"><div class="mx-auto px-4 pt-6 pb-12 lg:px-6 max-w-(--nb-content-max)">
+      <main class="min-w-0 flex-1" id="main-content" tabindex="-1"><div class="mx-auto px-4 pt-6 pb-12 lg:px-6 max-w-(--nb-content-max)">
         <nav class="min-w-0 text-xs font-medium pb-2" aria-label="Breadcrumb">${home}<span>/</span><a href="#_top">DNS</a></nav>
         <div id="_top">${flash}
           <div class="mt-6 flex flex-wrap items-center gap-3"><h1 class="text-foreground mb-0 leading-tight">${title}</h1>${readOnly ? glyph("eye","Read-only") : ""}</div>
           <nav class="not-prose -ml-2 flex flex-wrap items-center gap-y-1 text-[0.8125rem] mt-3" aria-label="Page actions">
             <a href="#dns-records">${row ? "Manage DNS" : "View websites"}</a><a href="#reference">API</a>
           </nav>
-          <article class="docs-content max-w-none"><section id="dns-records">${body}</section>
-            <section id="reference"><h2>Reference</h2>
+          ${docsSections(sections)}
+          <article class="docs-content max-w-none"><section id="dns-records" tabindex="-1">${body}</section>
+            <section id="reference" tabindex="-1"><h2>Reference</h2>
               <p>An A record maps a host name to an IPv4 address.</p>
               <code class="cf-endpoint">GET /client/v4/zones${row ? "/" + esc(row.id) + "/dns_records" : ""}</code>
             </section>

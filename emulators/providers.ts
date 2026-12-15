@@ -36,10 +36,15 @@ import { createCloudflareEmulator } from "./services/cloudflare.ts"
 import { createTurnstileEmulator } from "./services/turnstile.ts"
 import { createS3Emulator } from "./services/s3.ts"
 import { createKmsEmulator } from "./services/kms.ts"
+import { createAppStoreEmulator } from "./services/appstore.ts"
+import { createPlayEmulator } from "./services/play.ts"
+import { createWebhookSink } from "./services/webhook-sink.ts"
 import { createApnsEmulator, createFcmEmulator } from "./services/push.ts"
 import { createLiveKitEmulator } from "./services/livekit.ts"
 import { createDailyEmulator } from "./services/daily.ts"
 import { createGoogleDnsEmulator } from "./services/google-dns.ts"
+import { createPlcEmulator } from "./services/plc.ts"
+import { createRailwayEmulator } from "./services/railway.ts"
 import { createDubEmulator } from "./services/dub.ts"
 import { createPrintfulEmulator } from "./services/printful.ts"
 import { createLobEmulator } from "./services/lob.ts"
@@ -50,10 +55,12 @@ import { createTikTokAdsEmulator } from "./services/tiktok-ads.ts"
 import { createRedditAdsEmulator } from "./services/reddit-ads.ts"
 import { createXAdsEmulator } from "./services/x-ads.ts"
 import { createElevenLabsEmulator } from "./services/elevenlabs.ts"
+import { exampleProviders } from "./services/examples.ts"
 import { createVideoEmulator } from "./services/video.ts"
 
 export const providers = {
   ...dataProviders,
+  ...exampleProviders,
   jev: createDecisionServer,
   slack: createSlackServer,
   google: createGoogleEmulator,
@@ -92,11 +99,16 @@ export const providers = {
   turnstile: createTurnstileEmulator,
   s3: createS3Emulator,
   kms: createKmsEmulator,
+  appstore: createAppStoreEmulator,
+  play: createPlayEmulator,
+  "webhook-sink": createWebhookSink,
   apns: createApnsEmulator,
   fcm: createFcmEmulator,
   livekit: createLiveKitEmulator,
   daily: createDailyEmulator,
   "google-dns": createGoogleDnsEmulator,
+  plc: createPlcEmulator,
+  railway: createRailwayEmulator,
   dub: createDubEmulator,
   printful: createPrintfulEmulator,
   lob: createLobEmulator,

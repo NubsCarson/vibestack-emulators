@@ -1,5 +1,7 @@
 @font-face { font-family:"CF Inter"; font-weight:100 900; font-display:swap; src:url("/sites/cloudflare/dns/inter.woff2") format("woff2"); }
 @font-face { font-family:"CF Mono"; font-weight:100 800; font-display:swap; src:url("/sites/cloudflare/dns/mono.woff2") format("woff2"); }
+.cloudflare > .skip-docs:not(:focus),.cloudflare > .skip-dns:not(:focus) { position:absolute; width:1px; height:1px; clip-path:inset(100%); overflow:hidden; }
+.cloudflare > :is(.skip-docs,.skip-dns):focus { position:relative; z-index:25; display:inline-block; padding:6px 12px; color:white; background:#185abb; }
 .dns-guide {
   --paper:#141414; --panel:#101010; --line:#2b2b2b; --ink:#eee5e0; --muted:#a3a3a3; --subtle:#d8cec8; --hover:#262626; --accent:#ff641e; --info:#71b9ff; --mono:"CF Mono",monospace;
   -webkit-font-smoothing:antialiased; background:var(--paper); color:var(--ink); font:14px/1.5 "CF Inter",sans-serif;
@@ -11,7 +13,6 @@
   & svg { display:block; flex:none; }
   & button { font:inherit; cursor:pointer; }
   & [hidden], & [data-nb-state="closed"][data-nb-collapsible-content], & [data-nb-page-actions-check-icon], & [data-nb-toc-rail], & [data-nb-mobile-toc], & [data-menu-btn] { display:none; }
-  & .skip-docs:not(:focus) { position:absolute; width:1px; height:1px; clip-path:inset(100%); overflow:hidden; }
   & :is(h2,#_top,main) { scroll-margin-top:68px; }
   & > header { position:sticky; top:0; z-index:10; background:var(--panel); border-bottom:1px solid var(--line); }
   & > header > .relative { height:56px; display:flex; align-items:center; justify-content:space-between; padding-inline:24px; }

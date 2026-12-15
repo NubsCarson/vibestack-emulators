@@ -142,6 +142,7 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
     tracks.map((row,i) => '<details class="sp-episode"><summary>Episode '+(i+1)+' · '+esc(row.title)+'</summary>'+
       '<p>'+esc(row.author)+' said, “'+esc(notes[row.id] ?? row.body)+'”</p><div class="sp-actions">'+play(row)+artist(row)+'</div></details>').join("")
   const index = tracks.indexOf(current)
+  const upcoming = tracks[(index+1)%tracks.length]
   const commands: Record<string,string> = {}
   function command(markup: string, key: string, classes: string) {
     const button = markup.slice(markup.indexOf("<button"),markup.indexOf("</button>")+9)
@@ -200,8 +201,14 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
     '<div class="wijdPZdlH8uUjO8AZ3w3"><div class="Kx94YQtiJNrpz28E0OS4 fLOjuMB2sHh2HkGuyMdG" aria-hidden="true"></div>'+
     '<div class="zWzxvh50CPFKsFBEe6uX" id="sp-now-panel" hidden><div class="IZcjIS3GveeQ1JB2E7EF">'+
     '<aside id="Desktop_PanelContainer_Id" class="SwoI_U_X4O3wXD7db3su eOpL_ILvv_x_fGyC9AqU" aria-label="Now playing view" tabindex="-1">'+
-    '<h2>Now Playing</h2>'+cover(current)+title(current)+'<p>'+esc(current.body)+'</p>'+
-    '<div class="sp-actions">'+play(current)+saved(current)+'</div></aside></div></div>'+
+    '<div class="hMmF6IL0WDN29KL01IzB"><div class="JNMDRcYDbp_BHuq042n5"><h2 class="e-101111-text encore-text-title-small encore-internal-color-text-base CVUEuWSU8yNeXkVIAEDQ">Now Playing</h2></div>'+
+    cover(current)+title(current)+'<p>'+esc(current.body)+'</p>'+
+    '<div class="sp-actions">'+play(current)+saved(current)+'</div>'+
+    '<section class="sp-queued" aria-labelledby="sp-queued-heading"><div class="sp-queued-head"><h3 id="sp-queued-heading">Next in queue</h3>'+
+    '<button type="button" data-view="queue" aria-controls="sp-queue">Open queue</button></div>'+
+    '<div class="sp-up" data-testid="next-in-queue" data-track="'+esc(upcoming.id)+'">'+cover(upcoming)+
+    '<div><span class="sp-up-title">'+esc(upcoming.title)+'</span><span class="sp-up-artist">'+esc(upcoming.author)+'</span></div></div></section>'+
+    '</div></aside></div></div>'+
     '<div class="L7axY6UmnjtUGsVK5bn0"><button class="'+small+' gz2Z792hnG7ePaRqAWsb" type="button" aria-controls="sp-now-panel" aria-expanded="false"'+tip("Show Now Playing view")+'>'+
     wrap(svg("back"," e-101111-icon--auto-mirror"))+'</button></div></div></div></div>'
   const trailing = '<div class="e-101111-form-input-icon__icon e-101111-form-input-icon__icon--trailing">'+
@@ -228,9 +235,13 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
     '<div id="main-view" class="BPRPH_jrStQIw2m2qfDl"><div class="main-view-container">'+
     '<div class="before-scroll-node"></div><div class="main-view-container__scroll-node A7zNIB2sDpjiE8bNH0K5"><div tabindex="-1"><div class="main-view-container__scroll-node-child">'+
     '<main class="TKq2Yidc5rgHzpJFRFYW" tabindex="-1" id="results"'+(s.query ? ' aria-label="Search for Songs, Artists, Podcasts, Audiobooks | Spotify"' : "")+'>'+
-    flash+(active ? '<p class="sr-only">Now playing '+esc(current.title)+'</p>' : "")+filters+(selected || playlist ? "" : query)+
+    '<div>'+flash+(active ? '<p class="sr-only">Now playing '+esc(current.title)+'</p>' : "")+
+    '<div class="w2WpffC3sNc7GAWa4JVW"><div class="K5kmZpxDCmwqY5GkuwE2 x104WQVxlPcf8tZPnAQS contentSpacing">'+filters+'</div></div>'+
+    '<section class="TqXh0jBhlpBzSoQK269L zu6VAYAL7KGtQA8itdmO" data-testid="home-page">'+
+    (selected ? "" : '<span class="e-101111-visually-hidden"><h1 class="e-101111-text">'+esc(playlist ? s.query : s.query ? "Search" : "Home")+'</h1></span>')+
+    '<div class="YQm_wsx7Ts5zBY4GiBdK contentSpacing">'+(selected || playlist ? "" : query)+
     panel("discover",discover)+panel("liked",heading("Liked Songs")+(liked.length ? rows(liked,"Liked Songs") : '<p class="empty">'+icon("heart")+'No liked songs</p>'))+
     panel("queue",heading("Queue")+rows(tracks.slice(index).concat(tracks.slice(0,index)),"Play queue"))+
     (selected ? "" : panel("songs",heading("Songs")+rows(results,"Songs"))+panel("artists",heading("Artists")+artists))+
-    panel("browse",browse)+panel("podcasts",podcasts)+'</main></div></div></div></div></div>'+side+dialog+'</div></div></div>'
+    panel("browse",browse)+panel("podcasts",podcasts)+'</div></section></div></main></div></div></div></div></div>'+side+dialog+'</div></div></div>'
 }

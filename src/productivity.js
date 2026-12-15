@@ -14,6 +14,192 @@ closeSearch?.addEventListener("click",() => {
 })
 
 // spec/index.md, "Story: Find and select"
+function workspaceHelp(help,app) {
+  const landing = !app
+  const behind = help.querySelectorAll(landing
+    ? 'main,.TemplateHeader_headerContent > :not(.TemplateHeader_headerAside),.TemplateHeader_headerAside > :not(gws-search-header-trigger),button[aria-label="Open search"]'
+    : '.help-topics,button[aria-label="Close help"],button[aria-label="Open search"],a[href]')
+  const host = help.querySelector("gws-search-header-trigger")
+  if (landing) host.setAttribute("data-product","")
+  const open = host.querySelector("button")
+  const overlay = host.shadowRoot.querySelector(".search-overlay")
+  const search = overlay.querySelector("gws-ai-search-input").shadowRoot
+  const input = search.querySelector("input")
+  const suggestions = search.querySelector("[role=listbox]")
+  const headings = [...search.querySelectorAll("[role=option]")]
+  const articles = [...help.querySelectorAll(".help-topics details")]
+  const status = search.querySelector("[role=status]")
+  let index = -1
+  function highlight(next) {
+    index = next
+    headings.forEach((heading,i) => heading.setAttribute("aria-selected",String(i === index)))
+    if (index < 0) input.removeAttribute("aria-activedescendant")
+    else input.setAttribute("aria-activedescendant",headings[index].id)
+  }
+  function find() {
+    const terms = input.value.trim().toLowerCase().split(/\s+/)
+    const visible = []
+    headings.forEach((heading,i) => {
+      heading.hidden = !terms.every(term => articles[i].textContent.toLowerCase().includes(term))
+      if (!heading.hidden) visible.push(i)
+    })
+    suggestions.hidden = !visible.length
+    status.className = visible.length ? "sr-only" : "no-results"
+    status.textContent = visible.length ? visible.length + " topics" : "No help topics match your search"
+    input.setAttribute("aria-expanded",String(!suggestions.hidden))
+    highlight(-1)
+    return visible
+  }
+  function close() {
+    for (const control of behind) control.inert = false
+    overlay.hidden = true
+    suggestions.hidden = true
+    open.setAttribute("aria-expanded","false")
+    input.setAttribute("aria-expanded","false")
+    input.value = ""
+    highlight(-1)
+  }
+  function select(selected) {
+    if (!articles[selected]) return
+    close()
+    articles.forEach((article,i) => { article.open = i === selected })
+    articles[selected].querySelector("summary").focus()
+  }
+  app?.querySelector('[aria-controls="gmail-help"]').addEventListener("click",() => help.showModal())
+  help.querySelector('[aria-label="Close help"]')?.addEventListener("click",() => help.close())
+  if (app) help.addEventListener("close",close)
+  help.addEventListener("cancel",event => {
+    if (!overlay.hidden) {
+      event.preventDefault()
+      close()
+      open.focus()
+    }
+  })
+  open.addEventListener("click",() => {
+    if (!overlay.hidden) return close()
+    for (const root of [host.shadowRoot,search]) {
+      if (root.querySelector("link")) continue
+      const link = document.createElement("link")
+      link.rel = "stylesheet"
+      link.href = "/styles.css"
+      root.append(link)
+    }
+    for (const control of behind) control.inert = true
+    overlay.hidden = false
+    open.setAttribute("aria-expanded","true")
+    if (landing) {
+      suggestions.hidden = true
+      status.textContent = ""
+      status.className = "sr-only"
+      help.querySelectorAll("details[open]").forEach(details=>{details.open=false})
+    } else find()
+    input.focus()
+  })
+  input.addEventListener("input",find)
+  input.addEventListener("keydown",event => {
+    if (event.isComposing) return
+    if (event.key === "Escape") {
+      event.stopPropagation()
+      event.preventDefault()
+      close()
+      open.focus()
+    }
+    if (!["ArrowDown","ArrowUp"].includes(event.key)) return
+    event.preventDefault()
+    if (suggestions.hidden && !input.value) find()
+    const visible = headings.flatMap((heading,i) => heading.hidden ? [] : [i])
+    if (!visible.length) return
+    const current = visible.indexOf(index)
+    const next = event.key === "ArrowDown" ? current+1 : current < 0 ? visible.length-1 : current-1
+    highlight(visible[(next + visible.length) % visible.length])
+  })
+  search.querySelector("form").addEventListener("submit",event => {
+    event.preventDefault()
+    if (landing && !input.value.trim() && index < 0) return
+    select(index < 0 ? headings.findIndex(heading => !heading.hidden) : index)
+  })
+  search.querySelector(".close-button").addEventListener("click",() => {
+    close()
+    open.focus()
+  })
+  headings.forEach((heading,i) => heading.addEventListener("click",() => select(i)))
+  if (landing) {
+    document.addEventListener("click",event=>{
+      if (!overlay.hidden && !event.composedPath().includes(host)) close()
+    })
+    document.addEventListener("keydown",event=>{
+      if (event.key !== "Escape" || overlay.hidden) return
+      close()
+      open.focus()
+    })
+  }
+}
+
+const gmailProductRoot = document.querySelector(".gmail-product > #root")
+if (gmailProductRoot) {
+  workspaceHelp(gmailProductRoot,null)
+  const toggle = gmailProductRoot.querySelector(".TemplateHeader_hamburgerOpen")
+  const dismiss = gmailProductRoot.querySelector(".TemplateHeader_hamburgerClose")
+  const nav = gmailProductRoot.querySelector("#gws-nav")
+  const skip = nav.querySelector(".TemplateHeader_headerSkipDesktop")
+  skip.addEventListener("click",()=>gmailProductRoot.querySelector("#main").focus())
+  function collapse(restore) {
+    const menu = nav.querySelector("details[open]")
+    if (menu) {
+      menu.open = false
+      if (restore) {
+        menu.querySelector("summary").focus()
+        return
+      }
+    }
+    const expanded = toggle.getAttribute("aria-expanded") === "true"
+    toggle.setAttribute("aria-expanded","false")
+    toggle.hidden = false
+    dismiss.hidden = true
+    nav.classList.remove("open")
+    if (restore && expanded) toggle.focus()
+  }
+  dismiss.addEventListener("click",()=>collapse(true))
+  toggle.addEventListener("click",()=>{
+    if (nav.classList.contains("open")) return collapse(true)
+    nav.classList.add("open")
+    toggle.setAttribute("aria-expanded","true")
+    toggle.hidden = true
+    dismiss.hidden = false
+    dismiss.focus()
+  })
+  document.addEventListener("click",event=>{
+    if (!dismiss.contains(event.target) && !toggle.contains(event.target) && (!nav.contains(event.target) || event.target.closest("a"))) collapse(false)
+  })
+  document.addEventListener("keydown",event=>{
+    if (event.key==="Escape") collapse(true)
+  })
+  const jumps = [...gmailProductRoot.querySelectorAll(".TemplateJumplinks_link")]
+  function selectJump(item) {
+    for (const el of jumps) {
+      const active = item===el
+      el.classList.toggle("active",active)
+      el.setAttribute("aria-selected",String(active))
+      el.tabIndex = active ? 0 : -1
+    }
+  }
+  for (const [index,link] of jumps.entries()) {
+    link.addEventListener("click",()=>selectJump(link))
+    link.addEventListener("keydown",event=>{
+      if (!["ArrowLeft","ArrowRight","Home","End"," "].includes(event.key)) return
+      event.preventDefault()
+      if (event.key===" ") return link.click()
+      const next = event.key==="Home" ? jumps[0] : event.key==="End" ? jumps.at(-1) :
+        jumps[(index+(event.key==="ArrowLeft" ? -1 : 1)+jumps.length)%jumps.length]
+      selectJump(next)
+      next.focus()
+    })
+  }
+  const route = ()=>selectJump(jumps.find(item=>item.hash===location.hash) ?? jumps[0])
+  window.addEventListener("hashchange",route)
+  route()
+}
+
 const gmailApp = document.querySelector("body.gmail .productivity")
 if (gmailApp) {
   const query = gmailApp.querySelector("#searchInput")
@@ -64,102 +250,7 @@ if (gmailApp) {
   })
 
   const help = gmailApp.querySelector("#gmail-help")
-  const behind = help.querySelectorAll('.help-topics, button[aria-label="Close help"], button[aria-label="Open search"]')
-  const host = help.querySelector("gws-search-header-trigger")
-  const open = host.querySelector("button")
-  const overlay = host.shadowRoot.querySelector(".search-overlay")
-  const search = overlay.querySelector("gws-ai-search-input").shadowRoot
-  const input = search.querySelector("input")
-  const suggestions = search.querySelector("[role=listbox]")
-  const headings = [...search.querySelectorAll("[role=option]")]
-  const articles = [...help.querySelectorAll("details")]
-  const status = search.querySelector("[role=status]")
-  let index = -1
-  function highlight(next) {
-    index = next
-    headings.forEach((heading,i) => heading.setAttribute("aria-selected",String(i === index)))
-    if (index < 0) input.removeAttribute("aria-activedescendant")
-    else input.setAttribute("aria-activedescendant",headings[index].id)
-  }
-  function find() {
-    const terms = input.value.trim().toLowerCase().split(/\s+/)
-    const visible = []
-    headings.forEach((heading,i) => {
-      heading.hidden = !terms.every(term => articles[i].textContent.toLowerCase().includes(term))
-      if (!heading.hidden) visible.push(i)
-    })
-    suggestions.hidden = !visible.length
-    status.className = visible.length ? "sr-only" : "no-results"
-    status.textContent = visible.length ? visible.length + " topics" : "No help topics match your search"
-    input.setAttribute("aria-expanded",String(!suggestions.hidden))
-    highlight(-1)
-    return visible
-  }
-  function close() {
-    for (const control of behind) control.inert = false
-    overlay.hidden = true
-    suggestions.hidden = true
-    open.setAttribute("aria-expanded","false")
-    input.setAttribute("aria-expanded","false")
-    input.value = ""
-    highlight(-1)
-  }
-  function select(selected) {
-    if (!articles[selected]) return
-    close()
-    articles.forEach((article,i) => { article.open = i === selected })
-    articles[selected].querySelector("summary").focus()
-  }
-  gmailApp.querySelector('[aria-controls="gmail-help"]').addEventListener("click",() => help.showModal())
-  help.querySelector('[aria-label="Close help"]').addEventListener("click",() => help.close())
-  help.addEventListener("close",close)
-  help.addEventListener("cancel",event => {
-    if (!overlay.hidden) {
-      event.preventDefault()
-      close()
-      open.focus()
-    }
-  })
-  open.addEventListener("click",() => {
-    if (!overlay.hidden) return close()
-    for (const root of [host.shadowRoot,search]) {
-      if (root.querySelector("link")) continue
-      const link = document.createElement("link")
-      link.rel = "stylesheet"
-      link.href = "/styles.css"
-      root.prepend(link)
-    }
-    for (const control of behind) control.inert = true
-    overlay.hidden = false
-    open.setAttribute("aria-expanded","true")
-    find()
-    input.focus()
-  })
-  input.addEventListener("input",find)
-  input.addEventListener("keydown",event => {
-    if (event.isComposing) return
-    if (event.key === "Escape") {
-      event.preventDefault()
-      close()
-      open.focus()
-    }
-    if (!["ArrowDown","ArrowUp"].includes(event.key)) return
-    event.preventDefault()
-    const visible = headings.flatMap((heading,i) => heading.hidden ? [] : [i])
-    if (!visible.length) return
-    const current = visible.indexOf(index)
-    const next = event.key === "ArrowDown" ? current+1 : current < 0 ? visible.length-1 : current-1
-    highlight(visible[(next + visible.length) % visible.length])
-  })
-  search.querySelector("form").addEventListener("submit",event => {
-    event.preventDefault()
-    select(index < 0 ? headings.findIndex(heading => !heading.hidden) : index)
-  })
-  search.querySelector(".close-button").addEventListener("click",() => {
-    close()
-    open.focus()
-  })
-  headings.forEach((heading,i) => heading.addEventListener("click",() => select(i)))
+  workspaceHelp(help,gmailApp)
 
   // spec/index.md, "Story: Exchange messages"
   const rows = [...gmailApp.querySelectorAll(".mailbox .email-content [data-action=readMessage]")]

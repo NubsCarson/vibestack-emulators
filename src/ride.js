@@ -1,4 +1,108 @@
 // spec/index.md, "Story: Find and select"
+function rideDrawer(narrow) {
+  const toggle = document.querySelector('[data-testid="wcb3-navigation-hamburger"]')
+  const drawer = document.getElementById(toggle.getAttribute("aria-controls"))
+  const nav = toggle.closest("nav")
+  const grid = toggle.closest('[data-testid="nav-grid"]')
+  const compact = matchMedia("(max-width:1060px)")
+  const links = [...drawer.querySelectorAll(":scope > li > :is(a,button)")]
+  const tools = [...nav.querySelectorAll(".css-eOLFUs > li > :is(a,button)")]
+  const open = () => toggle.getAttribute("aria-expanded") === "true"
+  function show(expanded) {
+    toggle.setAttribute("aria-expanded",String(expanded))
+    if (expanded) links[0].focus()
+  }
+  function resize() {
+    show(false)
+    nav.parentElement.dataset.testid = compact.matches ? "responsive-mobile-nav" : "responsive-desktop-nav"
+    nav.parentElement.className = compact.matches ? "css-UsIex" : "css-hNYSyH"
+    grid.className = compact.matches ? "css-bjVkCt" : "css-hWkSKL"
+  }
+  compact.addEventListener("change",resize)
+  resize()
+  toggle.addEventListener("click",()=>show(!open()))
+  nav.addEventListener("keydown",event=>{
+    if (!compact.matches || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || nav.querySelector(":popover-open")) return
+    if (event.key === "Escape" && open()) {
+      event.preventDefault()
+      show(false)
+      toggle.focus()
+      return
+    }
+    const items = narrow.matches ? links.concat(tools) : links
+    const index = items.indexOf(event.target)
+    if (index < 0 && event.target !== toggle) return
+    const next = {Home:0,End:items.length-1,ArrowDown:index+1,ArrowUp:Math.max(index,0)-1}[event.key]
+    if (typeof next !== "number") return
+    event.preventDefault()
+    if (!open()) show(true)
+    items[(next + items.length) % items.length].focus()
+  })
+  nav.addEventListener("click",event=>{
+    if (!open() || !event.target.closest("#ride-drawer a,.css-eOLFUs a")) return
+    show(false)
+    toggle.focus()
+  })
+  function closeOutside(event) {
+    if (open() && !nav.contains(event.target)) show(false)
+  }
+  document.addEventListener("click",closeOutside)
+  for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
+    if (!narrow.matches) closeOutside(event)
+  })
+}
+
+// spec/index.md, "Story: Find and select"
+function routeMapControls(map) {
+  const frame = map.parentElement
+  const closer = document.querySelector('button[name="maps-sdk-map-controls-zoom-in"]')
+  const wider = document.querySelector('button[name="maps-sdk-map-controls-zoom-out"]')
+  let level = 0
+  let x = 288
+  let y = 288
+  const size = () => 576 / (1.25 ** level)
+  function move(cx,cy,zoom = level) {
+    level = Math.min(4,Math.max(-1,zoom))
+    const width = size()
+    const bound = n => Math.max(-72 + width/2,Math.min(648 - width/2,n))
+    x = bound(cx)
+    y = bound(cy)
+    map.setAttribute("viewBox",[x-width/2,y-width/2,width,width].join(" "))
+    closer.disabled = level === 4
+    wider.disabled = level === -1
+  }
+  closer.addEventListener("click",()=>move(x,y,level+1))
+  wider.addEventListener("click",()=>move(x,y,level-1))
+  frame.addEventListener("keydown",event=>{
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const step = size()/8
+    switch (event.key) {
+      case "=": case "+": move(x,y,level+1); break
+      case "-": move(x,y,level-1); break
+      case "ArrowLeft": move(x-step,y); break
+      case "ArrowRight": move(x+step,y); break
+      case "ArrowUp": move(x,y-step); break
+      case "ArrowDown": move(x,y+step); break
+      case "Home": move(288,288,0); break
+      default: return
+    }
+    event.preventDefault()
+  })
+  let drag
+  map.addEventListener("pointerdown",event=>{
+    if (!event.isPrimary || event.button !== 0) return
+    frame.focus({preventScroll:true})
+    map.setPointerCapture(event.pointerId)
+    drag = {left:event.clientX,top:event.clientY,x,y,scale:size()/map.getBoundingClientRect().width}
+  })
+  map.addEventListener("pointermove",event=>{
+    if (!drag || !map.hasPointerCapture(event.pointerId)) return
+    move(drag.x+(drag.left-event.clientX)*drag.scale,drag.y+(drag.top-event.clientY)*drag.scale)
+  })
+  map.addEventListener("lostpointercapture",()=>{drag = undefined})
+}
+
+// spec/index.md, "Story: Find and select"
 function rideNavigation() {
   const toggle = document.querySelector("[data-ride-toggle]")
   const menu = document.getElementById("ride-menu")
@@ -8,6 +112,17 @@ function rideNavigation() {
     menu.hidden = !open
     toggle.setAttribute("aria-expanded",String(open))
   }
+  const narrow = matchMedia("(max-width:520px)")
+  const planner = document.querySelector(".ride-planner")
+  const products = document.querySelector(".ride-products")
+  const promo = document.querySelector(".ride-promo")
+  function layout() {
+    expand(!narrow.matches)
+    if (narrow.matches) planner.after(products,promo)
+    else planner.parentElement.prepend(promo,products)
+  }
+  narrow.addEventListener("change",layout)
+  if (narrow.matches) layout()
   toggle.addEventListener("click",() => expand(menu.hidden))
   const links = [...menu.querySelectorAll("a")]
   menu.closest(".css-beegqO").addEventListener("keydown",event => {
@@ -34,7 +149,9 @@ function rideNavigation() {
     })
     popup.addEventListener("click",() => popup.hidePopover())
   }
+  rideDrawer(narrow)
   const map = document.querySelector(".route-map")
+  routeMapControls(map)
   const origin = document.getElementById("rv-pudo-select-pickup")
   const choices = [...document.querySelectorAll("[data-ride-place]")]
   const clear = document.querySelector(".ride-places .css-jUdoY button")
@@ -85,7 +202,7 @@ function rideNavigation() {
     destination.value = "airport"
     destination.form.requestSubmit()
   })
-  for (const field of document.querySelectorAll(".ride-fields .css-ShtPf")) {
+  for (const field of document.querySelectorAll(".css-UtXZf .css-ShtPf")) {
     field.addEventListener("click",event=>{
       if (!event.target.closest("[data-home]")) field.querySelector("input").focus()
     })

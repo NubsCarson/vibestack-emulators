@@ -7,6 +7,13 @@ const shell = read("dns.html")
 const brand = shell.match(/<a aria-label="Cloudflare Docs"[^>]*>[\s\S]*?<\/a>/)?.[0]
 if (!brand) throw new Error("Missing documentation home link")
 export const docsBrand = brand.replace('href="/?run=__RUN__"','href="/sites/cloudflare/dns/?run=__RUN__"')
+const mobile = shell.match(/<div class="border-border bg-background\/95 [^>]*><nav data-nb-mobile-toc=[\s\S]*?role="none"><\/div>/)?.[0]
+if (!mobile) throw new Error("Missing documentation table of contents")
+const jump = mobile
+export function docsSections(sections:string[][]) {
+  const options = sections.map(([id,label])=>`<option value="${esc(id)}">${esc(label)}</option>`).join("")
+  return jump.replace(/<option value="features">[\s\S]*?(?=<\/select>)/,()=>options)
+}
 const topics = JSON.parse(read("topics.json")) as Record<string,[path:string,title:string,description:string]>
 const text = read("overview.txt").trim()
 const assets = new Map(["logo.svg","inter.woff2","mono.woff2"].map(name => [
@@ -33,9 +40,8 @@ const search = `<dialog id="docs-search" aria-label="Search documentation">
 // spec/index.md, "Story: Find and select"
 export function dnsOverview(run: string) {
   const dashboard = "/sites/cloudflare/?run="+run
-  return `<script src="/controls.js" defer></script>
+  return `<a class="skip-docs" href="#main-content">Skip to content</a>
   <div class="dns-guide" data-story='spec/index.md, "Story: Find and select"' data-quint="search">
-  <a class="skip-docs" href="#main-content">Skip to content</a>
   ${shell.replaceAll("__RUN__",run).replace("__SEARCH__",() => search)}
   <dialog id="doc-summary" aria-labelledby="summary-title">
     <div><h2 id="summary-title"></h2><button data-doc-close type="button" aria-label="Close preview">Esc</button></div>
@@ -46,5 +52,5 @@ export function dnsOverview(run: string) {
     <textarea readonly rows="18" aria-label="Page as Markdown">${esc(text)}</textarea>
   </dialog>
   <footer>Adapted from Cloudflare Docs · developers.cloudflare.com/dns/ · CC BY 4.0 · Local navigation and summaries</footer>
-  </div>`
+  </div><script src="/controls.js" defer></script>`
 }

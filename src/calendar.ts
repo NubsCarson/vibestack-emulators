@@ -23,8 +23,9 @@ const dateNav = `<nav class="HZmwP FcxZKb" aria-label="Date navigation">
     ${shift("Previous month",-1)}${shift("Next month",1)}
   </div>
   <div class="mrYXIc zmjlge"><div class="Hk3pOd"><div class="tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd"><div>
-    <button class="nUt0vb BXgjid" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="month-picker" popovertarget="month-picker">
-      <span class="UTNHae"></span><div class="x5FT4e kkUTBb"><div class="wnocYb"><div class="gTMcsb"><div class="UyW9db">December 2026</div></div>${graphic("gcal-picker")}</div></div>
+    <button class="nUt0vb BXgjid" type="button" aria-describedby="picker-hint" aria-haspopup="menu" aria-expanded="false" aria-controls="month-picker" popovertarget="month-picker">
+      <span class="UTNHae"></span><span class="XjoK4b SIr0ye" aria-hidden="true"></span>
+      <div class="x5FT4e kkUTBb"><span class="XuJrye" id="picker-hint" aria-hidden="true">Go to month</span><div class="wnocYb"><div class="gTMcsb"><div class="UyW9db">December 2026</div></div>${graphic("gcal-picker")}</div></div>
     </button>
     <div id="month-picker" popover><label>Go to month<input type="month" required min="0001-01" max="9999-12"></label>
       <button type="button">Go</button></div>
@@ -68,6 +69,7 @@ export function calendarWidget({query,agenda,canAdd}: Workspace) {
   const heading = weekdays.map((day,i) => `<div class="w6FdBf ChfiMc${i === 1 ? " UIuf6e" : ""}" role="columnheader" aria-label="${day}">
       <span class="XuJrye">${day}</span><span class="EeuFAf" aria-hidden="true">${day.slice(0,3)}</span></div>`).join("")
   return `<c-wiz id="calendar-widget" data-testid="main-content"><div class="ymR7fe" id="mainContent" tabindex="-1">
+    <div class="ErQSec-qNpTzb-MkD1Ye aMOxm" aria-live="polite" aria-atomic="true"><div class="XuJrye" id="calendar-announcement"></div></div>
     <header class="XO0AXd"><div class="oQzrCd">
       <div class="tzd7ee ZO1Jif">${dateNav}</div>
       ${views}
@@ -84,8 +86,8 @@ export function calendarWidget({query,agenda,canAdd}: Workspace) {
     <footer class="RWN8Nc">
       <div class="d7sTbf"><div class="qBEX"><span>Riley Park</span></div>
         <div class="xJa3ge"><span class="MhsGvc">Events shown in local time</span></div>${add}</div>
-      <a class="calendar-back" href="#mainContent">Back to calendar</a>
       <div class="NsFz3b"><img class="ERCTV" role="presentation" src="${logo}" alt="" width="60" height="24">Calendar</div>
+      <a class="calendar-back" href="#mainContent">Back to calendar</a>
     </footer>
     <dialog id="calendar-feedback" aria-labelledby="feedback-title">
       <h2 id="feedback-title">Calendar feedback</h2><p>Local simulation. Nothing is sent to Google.</p>

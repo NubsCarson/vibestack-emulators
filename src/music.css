@@ -52,7 +52,7 @@ html:has(.sp-app),body.spotify:has(.sp-app) { color-scheme:dark; background:#000
 @media(min-width:1000px) {
   #global-nav-bar form:hover input:placeholder-shown:not(:focus) + .CcxhaSX4EOlYeP9zrYHt { opacity:1; }
 }
-#global-nav-bar .e-101111-visually-hidden,.sp-app .hidden-visually { position:absolute; display:block; height:1px; width:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.sp-app .e-101111-visually-hidden,.sp-app .hidden-visually { position:absolute; display:block; height:1px; width:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 #search-dropdown { position:absolute; z-index:4; top:100%; inset-inline:0; margin-top:8px; padding:8px; border-radius:8px; background:#282828; box-shadow:0 8px 24px #0008; max-height:17rem; overflow:auto; }
 #search-dropdown [role=option] { padding:10px 18px; border-radius:4px; cursor:pointer; }
 #search-dropdown [role=option]:is(:hover,[aria-selected=true]) { background:#ffffff18; }
@@ -106,6 +106,16 @@ html:has(.sp-app),body.spotify:has(.sp-app) { color-scheme:dark; background:#000
 .wijdPZdlH8uUjO8AZ3w3:has([aria-controls=sp-now-panel][aria-expanded=true]) { align-items:start; justify-content:flex-start; padding:16px 16px 24px 0; }
 #sp-now-panel h2 { line-height:32px; font-size:18px; }
 #sp-now-panel .sp-art { aspect-ratio:1; width:100%; border-radius:8px; object-fit:cover; margin-block:12px; }
+.sp-queued { margin-top:24px; padding:16px; border-radius:8px; background:#1f1f1f; }
+.sp-queued-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+.sp-queued h3 { margin:0; font-size:16px; }
+.sp-app .sp-queued-head button { font-size:13px; color:var(--gray); }
+.sp-app .sp-queued-head button:is(:hover,[aria-pressed=true]) { color:white; text-decoration:underline; }
+.sp-up { display:flex; align-items:center; gap:12px; font-size:14px; }
+.sp-up > div { min-width:0; }
+.sp-up span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sp-up .sp-up-artist { color:var(--gray); font-size:13px; }
+#sp-now-panel .sp-up .sp-art { width:48px; height:48px; max-width:none; margin:0; flex:none; border-radius:4px; }
 .sp-app .sp-library-items button,.sp-followed { max-width:100%; justify-content:flex-start; gap:12px; font-weight:600; padding:8px; border-radius:6px; }
 .sp-app .sp-library-items button { width:100%; }
 .sp-library-items button:hover,.sp-library-items button[aria-pressed=true] { background:#292929; }

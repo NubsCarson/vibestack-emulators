@@ -107,12 +107,55 @@ export const lead = `<p>The four ${link("Inner_planets","inner planets")} have r
   <p>Earth travels once around the Sun in a year. Farther out, ${link("Orbits","orbits")} take longer. Neptune needs almost 165 Earth years for a single circuit. Even spacecraft moving at tens of kilometres per second take decades to cross the ${link("Edge_of_the_heliosphere","outer edge of the solar wind")}.</p>
   <p>From far beyond the planets, the Sun would look like just one star in the ${link("Galactic_position","Milky Way")}. Its nearest stellar neighbour, ${link("Celestial_neighborhood","Proxima Centauri")}, is more than four light-years away.</p>`
 
+type Figure = readonly [string,string,string,string,string,string,number,number,string,string,string]
+const figures: Record<string,Figure> = {
+  General_characteristics:["mwAb8","mwAcA","mwAcE","mwAcI","","Plane_of_Ecliptic.jpg",250,175,
+    "The Moon, Saturn, Mars and Mercury in the plane of the ecliptic",
+    "The planets cluster along the ecliptic in this view from the Clementine spacecraft.","The Clementine Project · NASA"],
+  Asteroids:["mwBNg","mwBNk","mwBNo","mwBNs"," mw-halign-right","Inner_solar_system_objects_top_view_for_wiki.png",250,250,
+    "Groups of asteroids viewed from above the inner Solar System",
+    "The main belt follows orbits between Mars and Jupiter. Two other groups travel ahead of and behind Jupiter.","Pablo Carlos Budassi · CC BY-SA 4.0"],
+  Boundary_region_and_uncertainties:["mwCNs","mwCNw","mwCN0","mwCN4"," mw-halign-center","Interstellar_medium_annotated.jpg",630,268,
+    "The Solar System in the surrounding interstellar medium on a logarithmic scale",
+    "A logarithmic scale shows how the heliosphere fits inside the surrounding cloud of interstellar material.","Charles Carter · Keck Institute for Space Studies"]
+}
+
+function figure(id:string) {
+  const [frame,button,image,caption,position,file,width,height,alt,note,credit] = figures[id]
+  const src = "/portal/" + file
+  return `<figure id="${frame}" class="mw-default-size${position}">
+    <a href="${src}" id="${button}" class="mw-file-description" aria-haspopup="dialog" data-image-credit="${credit}">
+      <img class="mw-file-element${width === 630 ? " mw-file-upright" : ""}" id="${image}" src="${src}" width="${width}" height="${height}" alt="${alt}"></a>
+    <figcaption id="${caption}">${note}</figcaption>
+  </figure>`
+}
+
+function sectionBody(id:string,summary:string) {
+  if (id === "Formation_and_evolution")
+    return `<span class="mw-empty-elt" id="mw9w"></span><div id="mw-A" class="hatnote navigation-not-searchable" role="note">${summary} ${link("Past","See how the planets formed")}.</div>`
+  if (id === "General_characteristics") return figure(id) + `<p id="mwAco">${summary}</p>`
+  if (id === "Asteroids")
+    return `<span class="mw-empty-elt" id="mwBNY"></span><div id="mwBNc" class="hatnote navigation-not-searchable" role="note">See also ${link("Meteoroids,_meteors_and_dust","meteoroids")}.</div>
+      ${figure(id)}<p id="mwBNw">${summary}</p><ul id="mwBO8">
+        <li>Near-Earth asteroids can approach Earth's orbit.</li>
+        <li>Most known asteroids orbit in the ${link("Asteroid_belt","main belt")}.</li>
+        <li>Trojan asteroids share a planet's orbit.</li>
+      </ul>`
+  if (id === "Boundary_region_and_uncertainties")
+    return `<span class="mw-empty-elt" id="mwCNk"></span><div id="mwCNo" class="hatnote navigation-not-searchable" role="note">For the more distant reservoir of comets, see ${link("Oort_cloud","Oort cloud")}.</div>
+      ${figure(id)}<p id="mwCOE">${summary}</p><p id="mwCOo">The solar wind slows as it meets gas between the stars. The shape of the heliosphere changes as conditions in the solar wind vary.</p>
+      <p id="mwCPo">Gravity acts far beyond the wind's reach. Passing stars and the Milky Way influence the paths of distant comets.</p>`
+  return `<p>${summary}</p>`
+}
+
 export function solarSections(related:string, entries:readonly Topic[]=sections, level=2):string {
   return entries.map(([title,description,children]) => {
     const id = anchor(title)
     const body = title === "See also" ? related : title === "External links"
       ? `<ul><li><a href="/portal/NOTICE">Illustration, sources and licensing</a></li><li>${link("mw-content-text","Back to the top")}</li></ul>`
-      : `<p>${description}</p>`
-    return `<section><div class="mw-heading mw-heading${level}"><h${level} id="${id}">${title}</h${level}></div>${body}${children ? solarSections(related,children,level+1) : ""}</section>`
+      : sectionBody(id,description)
+    const child = children ? solarSections(related,children,level+1) : ""
+    const text = id === "Gravitationally_unstable_populations" || id === "References" ? child + body : body + child
+    return `<section><div class="mw-heading mw-heading${level}"><h${level} id="${id}">${title}</h${level}></div>${text}</section>`
   }).join("")
 }

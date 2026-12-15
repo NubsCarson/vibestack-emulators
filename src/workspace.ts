@@ -58,19 +58,46 @@ export const people = (site: Site) => [...new Set(site.items.map(row => row.auth
   ({ handle: slug(name), name, headline: headlines[name] ?? "", path: `${site.path}in/${slug(name)}/` }))
 export const jobResults = (site: Site, s: Session) =>
   jobs(site).filter(job => matching(s.query,[job.title,job.author,job.body]))
+function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
+  const user = authorHandle(row.author)
+  switch (site.id) {
+    case "x": return {item:`${user}/status/${row.id}`,profile:user}
+    case "tiktok": return {item:`@${user}/video/${row.id}`,profile:"@"+user}
+    case "instagram": return {item:"p/"+row.id+"/",profile:user+"/"}
+    case "facebook": return {item:`${user}/posts/${row.id}`,profile:user}
+    case "youtube": return {item:"watch?v="+row.id,profile:"@"+user}
+    case "spotify": return {item:"track/"+row.id,profile:"artist/"+user}
+    case "wikipedia": return {item:"wiki/"+row.title.replaceAll(" ","_")}
+    default: return {}
+  }
+}
+
+function linkedResult(site: Site, row: Item, run: string) {
+  const {item,profile} = rowPaths(site,row)
+  const url = (path:string) => site.path + path + (path.includes("?") ? "&" : "?") + "run=" + run
+  return item ? {...row,links:{item:url(item),...(profile ? {profile:url(profile)} : {})}} : row
+}
+
 export function address(site: Site, s: Session, sub: string, query = ""): { sub: string, event?: Event } {
   const parts = sub.split("/").filter(Boolean)
   if (!parts.length) return { sub: "" }
   const canonical = parts.join("/") + "/"
   const active = s.phase === "Active"
-  if (canonical === "search/") {
+  if (canonical === "search/" || site.id === "youtube" && canonical === "results/") {
     const q = query.trim()
     if (q.length > 1600 || q.includes("\u0000")) throw new Refusal("Invalid field length.")
     return { sub: "", ...(active && !showsSearch(s,q) ? { event: { type: "search", q } } : {}) }
   }
-  const post = site.id === "x" && parts.length === 3 && parts[1] === "status"
-    ? records(site,s).find(row => row.id === parts[2] && authorHandle(row.author) === parts[0]) : undefined
+  const target = site.id === "youtube" && canonical === "watch/" ? "watch?v=" + query : parts.join("/")
+  const rows = records(site,s)
+  const matches = (path?: string) => path?.replace(/\/$/,"") === target
+  const post = rows.find(row => matches(rowPaths(site,row).item))
   if (post) return { sub: "", ...(active && !shows(s,post.id,"item") ? { event: { type: "selectItem", refId: post.id } } : {}) }
+  const creator = rows.find(row => matches(rowPaths(site,row).profile))
+  if (creator) {
+    const open = rows.some(row => row.author === creator.author && shows(s,row.id,"profile"))
+    return { sub: "", ...(active && !open ? { event: { type: "profile", refId: creator.id } } : {}) }
+  }
   if (jobs(site).length && canonical === "jobs/") return { sub: canonical, ...(active && !showsList(s) ? { event: { type: "search", q: s.query } } : {}) }
   const job = jobs(site).length && parts.length === 3 && parts[0] === "jobs" && parts[1] === "view" ? jobOf(site,parts[2]) : undefined
   if (job) return { sub: canonical, ...(active && !shows(s,job.id,"item") ? { event: { type: "selectItem", refId: job.id } } : {}) }
@@ -340,7 +367,7 @@ export class Workspaces {
 export function snapshot(site: Site, run: string, w: Workspace, place = "sfbay") {
   const s = w.state.phase === "Active" ? w.state : { ...w.state, history:[] }
   return { site: site.id, run, version: w.version, ...s, phase: s.phase.toLowerCase(),
-    results: s.phase === "Active" ? results(site, s, place) : [],
+    results: s.phase === "Active" ? results(site, s, place).map(row => linkedResult(site,row,run)) : [],
     messages: s.phase === "Active" ? site.messages : [],
     actions: site.actions, readOnly: site.readOnly, receipts: receipts(s).map(quote),
     ...(site.id === "instacart" ? { totalCents: cartTotal(site, s) } : {}),

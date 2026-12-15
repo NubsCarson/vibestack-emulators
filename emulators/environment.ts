@@ -18,6 +18,7 @@ export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:st
 
 export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>>>> = {
   slack:{ SLACK_API_URL:"/api/" },
+  "webhook-sink":{ SLACK_WEBHOOK_URL:"/slack" },
   "cloudflare-ai":{ CLOUDFLARE_API_BASE_URL:"/client/v4" },
   rxnav:{ RXNORM_API_URL:"/REST" },
   openfreemap:{ MAP_STYLE_URL:"/styles/liberty", OPENMAPTILES_TILEJSON_URL:"/planet" },
@@ -34,6 +35,7 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   fcm:{ GOOGLE_OAUTH_TOKEN_URL:"/token" },
   daily:{ DAILY_API_URL:"/v1" },
   "google-dns":{ DOH_RESOLVE_URL:"/resolve" },
+  railway:{ RAILWAY_GRAPHQL_URL:"/graphql/v2" },
   lob:{ LOB_API_URL:"/v1" },
   "tiktok-ads":{ TIKTOK_BUSINESS_API_URL:"/open_api/v1.3" },
   "reddit-ads":{ REDDIT_ADS_API_URL:"/api/v3" },

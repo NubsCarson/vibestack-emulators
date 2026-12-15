@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { createServer as secureServer } from "node:https"
 import { readFileSync } from "node:fs"
 import { once } from "node:events"
 import { sites, catalog, scopedSite, type Site } from "./catalog.ts"
@@ -11,6 +12,7 @@ import { serveMedia } from "./media.ts"
 import { apiRoutes, providerRoute } from "./bridge.ts"
 import { taskFor } from "./tasks.ts"
 import { directory, documentPage, page } from "./page.ts"
+import { gmailProduct } from "./productivity.ts"
 import { dnsOverview, docsAsset } from "./cloudflare.ts"
 import { cityPath } from "./classifieds.ts"
 import { listingCities, servesHost } from "../gen/index.ts"
@@ -21,7 +23,7 @@ import { registry, serviceCatalog, upstream } from "./registry.ts"
 const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./video.css","./market.css","./productivity.css","./reference.css","./cloudflare.css","./billdesk.css","./calendar.css"].map(file => readFileSync(new URL(file, import.meta.url))))
 const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./video.js","./ride.js","./productivity.js","./reference.js","./cloudflare.js","./calendar.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
 const loopback = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
-const addressed = /^\/(?!(?:sites|api|guide|registry|references|health)(?:\/|$))(?:[a-z0-9_-]+\/)*[a-z0-9_-]*$/
+const addressed = /^\/(?!(?:sites|api|guide|registry|references|health)(?:\/|$))(?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*$/
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume"])
 async function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
@@ -75,23 +77,24 @@ function send(res: ServerResponse, status: number, data: unknown, type = "applic
 }
 
 // spec/index.md, "Story: Enter a simulation"
-export async function startTwins({ port = 4319 }: { port?: number } = {}) {
+export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {cert:Buffer, key:Buffer} } = {}) {
   const runs = new Workspaces()
   const restrictions = new Map<string, Set<string>>()
-  const server = createServer(async (req, res) => {
+  const protocol = tls ? "https:" : "http:"
+  const serve = async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Cache-Control", "no-store")
     res.setHeader("X-Content-Type-Options", "nosniff")
     res.setHeader("Referrer-Policy", "same-origin")
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
-    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     try {
       // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
       const host = (req.headers.host ?? "").toLowerCase()
       const [, name = "", port = ""] = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host) ?? []
-      const mapped = sites.find(site => site.hosts.includes(name))
+      const mapped = tls ? undefined : sites.find(site => site.hosts.includes(name))
       if (!servesHost(name, port, String(req.socket.localPort), !!mapped, loopback.has(req.socket.remoteAddress ?? "")))
         throw new Refusal("Loopback host required.", 403)
-      const base = "http://" + host
+      const base = protocol + "//" + host
       const url = new URL(req.url ?? "/", base)
       if (url.origin !== base || (req.headers.origin && req.headers.origin !== base) ||
           (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
@@ -131,6 +134,8 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         }
         if (path === "/guide") return send(res, 200, guide(run,base,available(),id => runs.read(id + ":" + run)), "text/html")
         if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
+        if (path === "/sites/gmail/products/gmail/")
+          return send(res,200,documentPage("Gmail · Google Workspace",run,gmailProduct(run),"gmail-product"),"text/html")
         if (path === "/sites/cloudflare/dns/") {
           if (runs.read("cloudflare:"+run).state.phase !== "Active") {
             res.writeHead(303,{location:"/sites/cloudflare/?run="+run})
@@ -158,17 +163,18 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         if (path === "/controls.js") return send(res, 200, controls, "text/javascript")
         if (path === "/styles.css") return send(res, 200, css, "text/css")
         if (path === "/favicon.ico") return send(res, 204, "")
-        if (path === "/") return send(res, 200, directory(run,available()), "text/html")
+        if (path === "/") return send(res, 200, directory(run,base,available(),id => runs.read(id + ":" + run)), "text/html")
       }
       const provider = apiRoutes.find(r => path === r.base || path.startsWith(r.base + "/"))
       if (provider) {
         const body = req.method === "POST" ? jsonObject(await requestText(req,false)) : {}
         if (req.method !== "GET" && restrictions.get(run)?.has(provider.id))
           throw new Refusal("This site is read-only in this run.",403)
-        const {status,body:response} = providerRoute(url,req.method ?? "",run,runs,body)
+        const {status,body:response,restliId} = providerRoute(url,req.method ?? "",run,runs,body)
+        if (restliId) res.setHeader("x-restli-id",restliId)
         return send(res,status,response)
       }
-      const match = /^\/(?:sites\/([a-z]+)(?:\/((?:[a-z0-9_-]+\/)*[a-z0-9_-]*))?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
+      const match = /^\/(?:sites\/([a-z]+)(?:\/((?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*))?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
       const html = !!match?.[1]
       const target = sites.find(s => s.id === (match?.[1] || match?.[3]))
       if (!match || !target) throw new Refusal("Unknown site.", 404)
@@ -188,10 +194,13 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
       const before = current().state
       const part = match[2] ?? ""
-      const q = url.searchParams.get("q") ?? ""
+      const field = site.id === "youtube" && /^watch\/?$/.test(part) ? "v" :
+        site.id === "youtube" && /^results\/?$/.test(part) ? "search_query" : /^search\/?$/.test(part) ? "q" : ""
+      if (field && url.searchParams.getAll(field).length > 1) throw new Refusal("Ambiguous address.")
+      const q = field ? url.searchParams.get(field) ?? "" : ""
       const {sub,event} = html && !classified ? address(site, before, part, q) : {sub:""}
       const resume = !classified && part && !sub && before.phase !== "Active"
-        ? site.path + part + "?" + new URLSearchParams(/^search\/?$/.test(part) ? {q:q.trim(),run} : {run}) : undefined
+        ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
       const place = { city, posting, sub, resume }
       if (req.method === "GET" && html) {
         if (event) runs.dispatch(key, event)
@@ -215,13 +224,14 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
       if (error instanceof Refusal) return send(res, error.status, { error: error.message })
       send(res, 500, { error: "Internal error." })
     }
-  })
+  }
+  const server = tls ? secureServer(tls, serve) : createServer(serve)
   server.listen(port, "127.0.0.1")
   await once(server, "listening")
   const bound = server.address()
   if (!bound || typeof bound === "string") throw new Error("Expected a loopback port.")
   return {
-    origin: "http://127.0.0.1:" + bound.port,
+    origin: protocol + "//127.0.0.1:" + bound.port,
     close: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve())
       server.closeAllConnections()

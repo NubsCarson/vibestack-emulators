@@ -11,13 +11,14 @@ import { videoLayout } from "./video.ts"
 import { article, dnsDocs, wikiResults } from "./reference.ts"
 import { calendarWidget } from "./calendar.ts"
 import { taskFor } from "./tasks.ts"
+import { agentPrompt } from "./prompt.ts"
 import { billDesk } from "./billdesk.ts"
 import { social, socialSite } from "./social.ts"
 import { conversations } from "./conversations.ts"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.ts"
-import { sites, surfaces, type Site, type Item } from "./catalog.ts"
+import { surfaces, type Site, type Item } from "./catalog.ts"
 import { records, byId, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.ts"
-import { esc, icon, tip, glyph, iconLink, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.ts"
+import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.ts"
 
 const buttons = new Map(readFileSync(new URL("./buttons.html", import.meta.url),"utf8").trim().split(/\r?\n/)
   .map(markup => [markup.match(/data-quint="([^"]+)"/)![1], markup]))
@@ -29,23 +30,69 @@ const input = (label: string, name: string, type = "text", value = "", required 
   `<label>${label}<input name="${name}" type="${type}"${required ? " required" : ""} maxlength="160" value="${esc(value)}"></label>`
 const textArea = (label: string, text = "") => `<label>${label}<textarea name="text" required maxlength="1500" rows="3">${esc(text)}</textarea></label>`
 const actionId = (item: string) => hidden("item", item)
-export const documentPage = (title: string, run: string, content: string, id = "directory", task = "", bodyId = "") =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
-  <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
+export const documentPage = (title: string, run: string, content: string | ((bar: string) => string), id = "directory", task = "", bodyId = "") => {
+  const bar = `<header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>`
+  const body = typeof content === "string" ? bar + content : content(bar)
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
+  <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}">${id === "gmail-product" ? '<div id="root" class="base_main">' : ""}${body}${id === "gmail-product" ? "</div>" : ""}</body></html>`
+}
 
 const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
 // spec/index.md, "Story: Enter a simulation"
-export function directory(run: string, available = sites) {
-  const tools = ([["/guide?run=" + run,"Setup and coverage","book"],["/references?run=" + run,"Public references","code"],
-    ["/registry?run=" + run,"API servers and sources","server"],["/api/tasks?run=" + run,"Agent tasks","target"],
-    ["/api/catalog?run=" + run,"JSON catalog","braces"],["/api/upstream","Source index JSON","list"],
-    ["/marks/index.json","Public sources and asset hashes","image"]] as const).map(([href,label,name]) => iconLink(href,label,name)).join("")
+export function directory(run: string, origin: string, available: Site[], current: (id:string) => Workspace) {
+  const tools = ([["/guide?run=" + run,"Setup and coverage","book"],["/registry?run=" + run,"API servers and sources","server"],
+    ["/references?run=" + run,"Public references","code"]] as const)
+    .map(([href,label,name]) => `<a href="${href}">${icon(name)}${label}</a>`).join("")
+  const sources = ([["/api/tasks?run=" + run,"Agent tasks","target"],["/api/catalog?run=" + run,"JSON catalog","braces"],
+    ["/api/upstream","Source index JSON","list"],["/marks/index.json","Public sources and asset hashes","image"]] as const)
+    .map(([href,label,name]) => `<a href="${href}" aria-label="${esc(label)}">${icon(name)}${label}</a>`).join("")
+  const cards = available.map(site => {
+    const task = taskFor(site,run,current(site.id).state)
+    const url = origin + task.startPath
+    const stateUrl = origin + site.apiPath + "/state?run=" + run
+    const prompt = agentPrompt(origin,url,task,site.readOnly)
+    const file = {version:1,origin,run,id:site.id,url,stateUrl,prompt,requiresConfirmation:task.requiresConfirmation,readOnly:!!site.readOnly}
+    const taskId = "task-"+site.id
+    const outcome = task.completed ? "Completed" : site.readOnly ? "Research" : "Agent task"
+    const taskName = "Agent task for " + site.title
+    const area = site.category.toLowerCase()
+    return `<div class="service-card cat-${area}" data-directory-site="${esc([site.title,site.id,site.category,...site.actions].join(" "))}">
+      <a class="tile ${site.id} cat-${area}" href="${task.startPath}" aria-label="${esc(site.title)}">
+        ${directoryMark(site.id)}<h2>${esc(site.title)}</h2>
+        <span class="tile-meta">${glyph(categories[site.category] ?? "globe",site.category)}${site.readOnly ? glyph("eye","Read-only") : ""}</span></a>
+      <button type="button" class="task-open${task.completed ? " done" : ""}" aria-label="${esc(taskName)}" aria-haspopup="dialog" aria-controls="${taskId}" data-local-dialog="${taskId}">
+        ${icon(task.completed ? "check" : "target")}${outcome}</button>
+      <dialog class="task-brief" id="${taskId}" aria-labelledby="${taskId}-title">
+        <div class="brief-head">${directoryMark(site.id)}<h2 id="${taskId}-title">${esc(taskName)}</h2>
+          <button type="button" class="icon-btn" data-close-dialog=""${tip("Close task")}>${icon("close")}</button></div>
+        <p class="brief-status">${site.readOnly ? icon("eye")+"Read-only" : task.requiresConfirmation ? icon("lock")+"Approval required for the final action" : icon("shield")+"Local simulation"}
+          ${task.completed ? "<strong>Completed</strong>" : ""}</p>
+        <p>${esc(task.instruction)}</p>
+        <label>Browser agent prompt<textarea readonly spellcheck="false" rows="6">${esc(prompt)}</textarea></label>
+        <p class="brief-note">Links work on this machine while the simulator runs. The task file includes the prompt and local links. Run activity stays here.</p>
+        <div class="brief-tools">
+          <button type="button" data-copy-prompt>${icon("link")}Copy prompt</button>
+          <a download="${site.id}-task.json" href="data:application/json;charset=utf-8,${esc(encodeURIComponent(JSON.stringify(file,null,2)))}">${icon("file")}Save JSON</a>
+          <a href="${task.startPath}">${icon("external")}Open site</a>
+          <a href="${esc(stateUrl)}">${icon("braces")}Inspect state</a>
+        </div>
+        <span role="status"></span>
+      </dialog>
+    </div>`
+  }).join("")
   return documentPage("Website directory", run, `<main>
-  <div class="welcome"><h1>Websites</h1><nav class="directory-tools" aria-label="Developer tools">${tools}</nav>
-  <form class="run" action="/"><input required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"${tip("Run name")}><button class="icon-btn"${tip("Open run")}>${icon("arrow")}</button></form></div>
-  <nav class="cards" aria-label="Simulations">${available.map(site => `<a class="tile ${site.id} cat-${site.category.toLowerCase()}" href="${site.path}?run=${run}">
-    ${directoryMark(site.id)}<h2>${site.title}</h2><span class="tile-meta">${glyph(categories[site.category] ?? "globe",site.category)}${site.readOnly ? glyph("eye","Read-only") : ""}</span></a>`).join("")}</nav></main>`)
+    <header class="welcome"><div><p>Vibestack emulators</p><h1>Websites</h1></div>
+      <form class="run" action="/"><label for="workspace-run">Run</label><input id="workspace-run" required name="run" value="${run}" pattern="[a-zA-Z0-9_\\-]{1,64}"${tip("Run name")}><button class="icon-btn"${tip("Open run")}>${icon("arrow")}</button></form></header>
+    <nav class="directory-tools" aria-label="Developer tools">${tools}
+      <details><summary>${icon("braces")}JSON</summary><div>${sources}</div></details>
+    </nav>
+    <div class="directory-filter"><label>${icon("search")}<input type="search" placeholder="Filter by site, category or action" aria-label="Filter websites" aria-controls="sites" autocomplete="off"></label>
+      <span role="status">${available.length} websites</span></div>
+    <nav class="cards" aria-label="Simulations" id="sites">${cards}</nav>
+    <p class="empty" hidden>No matching websites. <button type="button" data-clear-filter>Clear filter</button></p>
+    <p class="brief-note">A run shares practice data between the browser and API on this machine. Use a new run name for a fresh start.</p>
+  </main><script src="/controls.js" defer></script>`)
 }
 
 export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string } = { city:"sfbay", posting:false }) {
@@ -53,6 +100,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
   const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : cityPath(site.path, here.id, place.posting)) + "?run=" + run
+  const landing = !s.query && s.view === "home" && !place.posting
+  const searchOwner = !landing ? "" : site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" : ""
   function localControl(action: string, label: string) {
     const template = buttons.get(action) ?? buttons.get("participate")!
     const control = template.replace("{action}", action).replace("{label}", () => esc(label))
@@ -76,7 +125,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     if (site.id === "x") {
       const ids: Record<string,string> = { like:"like",unlike:"unlike",save:"bookmark",unsave:"removeBookmark",comment:"reply" }
       const id = action === "compose" && label === "Message" ? "sendDMFromProfile" : ids[action]
-      if (id) return observed(`type="button" role="button" class="css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l" data-testid="${id}" aria-label="${esc(label)}" data-submit=""`)
+      if (id) return observed(`${action === "comment" ? 'type="submit"' : 'type="button" data-submit=""'} role="button" class="css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l" data-testid="${id}" aria-label="${esc(label)}"`)
     }
     if (site.id === "tiktok" && action === "compose" && label === "Message")
       return observed('type="button" class="tux-button__element__ZBq38f_v1_8_0" data-e2e="message-button" data-testid="tux-web-button" data-submit=""')
@@ -93,18 +142,29 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const control = localControl(action,label)
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
     const youtube = style === "search" && site.id === "youtube"
-    const classes = [youtube ? "" : style,formAttrs?.class].filter(Boolean).join(" ")
+    const grocerySearch = style === "search" && site.id === "instacart" && landing
+    const classes = [youtube || grocerySearch ? "" : style,formAttrs?.class].filter(Boolean).join(" ")
     const identity = youtube ? 'id="yt-search"' : formAttrs?.id ? `id="${esc(formAttrs.id)}"` : formAttrs?.["aria-label"] ? `aria-label="${esc(formAttrs["aria-label"])}"` : ""
     const submit = style === "search" && ["instacart","taskrabbit"].includes(site.id)
       ? searchIcon(control,site.id + "-find") : control
+    const state = hidden("version",w.version) + hidden("operation",action)
+    if (grocerySearch) return `<form method="post" action="${url}" class="${classes}" ${identity} role="search">${submit}
+      <p id="search-term-accessibility-navigation" role="presentation">Use the up and down arrow keys to review suggestions, then press Enter to choose one.</p>
+      <p role="presentation">${state}</p>${fields}</form>`
     const content = youtube ? fields : style === "search" && ["gmail","gcal"].includes(site.id)
       ? productivitySearch(site.id === "gmail", fields, control) : style !== "search" ? fields + control : site.id === "spotify"
       ? '<div class="e-101111-form-input-icon__icon e-101111-form-input-icon__icon--leading">' + control + "</div>" + fields : site.id === "google"
       ? googleControls(fields,control,localControl("selectItem","Lucky")) : site.id === "instacart"
         ? submit + fields : site.id === "taskrabbit"
           ? fields.replace("</div></div></div>",() => "</div>" + submit + "</div></div>") : fields + submit
+    if (style === "search" && searchOwner) {
+      const region = site.id === "uber" ? 'class="css-ldbowJ search"' : 'id="tr-hero-b-search-slot" class="tr-hero-b__search search"'
+      const owner = `<form id="${searchOwner}" method="post" action="${url}" hidden>${state}</form>`
+      return `<div ${region} role="search">${content.replace("<button ",`<button id="${searchOwner}-submit" form="${searchOwner}" `)}${owner}</div>`
+    }
+    const searchFirst = style === "search" && (site.id === "wikipedia" || site.id === "google" || site.id === "x" && s.view === "profile")
     return `<form method="post" action="${url}" class="${classes}" ${identity} ${style === "search" ? 'role="search"' : ""}>
-      ${hidden("version",w.version)}${hidden("operation",action)}${content}</form>`
+      ${searchFirst ? content + state : state + content}</form>`
   }
   const button = (action: string, label: string, item: string) => form(action, label, actionId(item))
   const mission = taskFor(site, run, s)
@@ -114,6 +174,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const flash = error ? `<p role="alert">${icon("alert")}${esc(error)}</p>` : ""
   const controls = s.phase === "Active" && ["facebook","craigslist","instagram","linkedin","x","taskrabbit","tiktok","google","cloudflare","gmail","gcal","youtube","spotify","instacart","uber","wikipedia"].includes(site.id)
     ? '<script src="/controls.js" defer></script>' : ""
+  const siteFirst = (body: string) => (bar: string) => body + controls + bar
   const shell = (body: string, alert = flash) => documentPage(site.title, run, `${controls}<main>${alert}${body}</main>`, site.id, task)
   const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}`
   const reset = iconize(form("reset","Reset run"),"Reset run","restore")
@@ -133,6 +194,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     ...(suggestions ? {"aria-controls":suggestions,"aria-expanded":"false"} : {}),
     ...(surface?.tag === "textarea" ? {} : {type:["gmail","gcal"].includes(site.id) ? "search" : "text"}),
     ...(surface ? surface.attrs : {placeholder:site.prompt}),
+    ...(site.id === "instacart" && landing ? {"aria-describedby":"search-term-accessibility-navigation"} : {}),
+    ...(searchOwner ? {form:searchOwner} : {}),
     name:site.search.field,"aria-label":site.search.label
   }
   let inputMarkup = surface?.tag === "textarea"
@@ -147,7 +210,14 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       inputMarkup += '<label for="rv-pudo-select-drop0" data-testid="dotcom-ui.pickup-destination.placeholder.destination.drop0" class="css-haBitS">Enter destination</label>'
     }
   }
-  if (site.id === "uber") inputMarkup = `<div class="css-ldbowJ"><div><label class="css-hGwzUd" for="rv-pudo-select-drop0"><p class="css-bCQvnA">Dropoff location</p></label><div><div data-testid="pudo-select-v2" class="css-gpyJyz">${inputMarkup}</div></div></div></div>`
+  if (site.id === "x" && s.view === "profile") {
+    const query = inputMarkup.replace('data-testid="SearchBox_Search_Input_label">',() => `data-testid="SearchBox_Search_Input_label"><span class="sr-only">Search query</span>`)
+    inputMarkup = `<div class="x-search-input"><div><div><div>${query}</div></div></div></div>`
+  }
+  if (site.id === "uber") {
+    inputMarkup = `<div><label class="css-hGwzUd" for="rv-pudo-select-drop0"><p class="css-bCQvnA">Dropoff location</p></label><div><div data-testid="pudo-select-v2" class="css-gpyJyz">${inputMarkup}</div></div></div>`
+    if (!searchOwner) inputMarkup = `<div class="css-ldbowJ">${inputMarkup}</div>`
+  }
   if (suggestions) {
     const rows = records(site,s)
     const options = (site.id === "taskrabbit" ? rows : rows.slice(0,24)).map((row,i) => {
@@ -169,10 +239,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     ${iconize(form("compose","Compose"),"Compose","compose")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}${reset}</nav>`
   const portal = site.id === "wikipedia" && !s.query && s.view === "home"
     ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
-  const landing = !s.query && s.view === "home" && !place.posting
   const mast = site.id === "google" ? googleLayout(nav,search,form,landing,run)
     : site.id === "taskrabbit" ? landing ? "" : taskMarket(nav,search,"")
-    : site.id === "uber" ? rides(nav,search,landing,localControl,site.items)
+    : site.id === "uber" ? landing ? "" : rides(nav,search,localControl,site.items)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
     : `<section class="mast">${portal ? "" : heading + (site.id === "craigslist" ? `<div class="cl-city">${citySwitcher(site.path,here,run)}${supports("post") ? postLink(site.path,here,run) : ""}</div>` : "") + search}${nav}</section>${portal}`
@@ -391,15 +460,30 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   }
   function shortcuts() {
     if (site.id === "tiktok") {
-      return `<section class="chips" aria-label="Explore categories">${["All","Education","Daily Life","Nature","Science"].map(name => {
+      const topics = ["All","Education","Daily Life","Nature","Science"].map((name,index) => {
+        const id = "tt-topic-" + index
         const value = name === "All" ? "" : name
+        const selected = value === s.query ? " tux-chip--selected__AuYpMJ_v1_8_0" : ""
         const text = `<div class="tux-web-canary tux-chip__text-container__btJBnF_v1_8_0 P1-Semibold" data-testid="tux-web-text">${name}</div>`
         const chip = localControl("search",name)
-          .replace('<button type="submit"',`<button type="button" class="tux-chip__element__O_AW1u_v1_8_0" data-submit="" aria-pressed="${value === s.query}"`)
+          .replace('<button type="submit"',`<button type="button" class="tux-chip__element__O_AW1u_v1_8_0" form="${id}" data-submit="${id}" aria-pressed="${value === s.query}"`)
           .replace(">" + name + "</button>",() => ">" + text + "</button>")
-        return `<form method="post" action="${url}">${hidden("version",w.version)}${hidden("operation","search")}${hidden("q",value)}
-          <div data-e2e="explore-category-chip"><div data-testid="tux-web-interaction-container">${chip}</div></div></form>`
-      }).join("")}</section>`
+        const classes = "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-chip__vCXLGx_v1_8_0" + selected + " tux-chip--quiet__ruZWac_v1_8_0"
+        return {
+          item:`<div data-e2e="explore-category-chip"><div class="${classes}" data-testid="tux-web-interaction-container">${chip}</div></div>`,
+          target:`<form id="${id}" hidden method="post" action="${url}">${hidden("version",w.version)}${hidden("operation","search")}${hidden("q",value)}</form>`
+        }
+      })
+      return `<div class="css-1lx7195-7937d88b--DivCategoryListWrapper e2e1ltm1">
+        <div id="category-list-container" class="css-1b9hxai-7937d88b--DivCategoryListContainer e2e1ltm2">
+          <div class="css-rnz0g7-7937d88b--DivArrowContainer e2e1ltm8" data-e2e="horizontal-scroll-arrow" hidden>
+            <div class="css-11te3fq-7937d88b--DivArrowIconContainer e2e1ltm9" role="button" tabindex="0" aria-label="More categories" data-e2e="horizontal-scroll-arrow-control"><div class="css-1p46z9e-7937d88b--DivChevron e2e1ltm10">
+              <svg class="flip-rtl" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="2" d="m6 2 6 6-6 6"/></svg>
+            </div></div>
+          </div>
+          <div class="chips css-o7ky9f-7937d88b--DivCategoryList e2e1ltm0" role="group" aria-label="Explore categories">${topics.map(t => t.item).join("")}</div>
+          ${topics.map(t => t.target).join("")}
+        </div></div>`
     }
     if (site.id === "taskrabbit") {
       const links = landing ? ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"] : ["Furniture Assembly","Moving","Cleaning"]
@@ -440,14 +524,27 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const layout = videoLayout(site,s,{
       esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,all,matches,query,search,nav
     })
-    return site.id === "youtube" ? documentPage(site.title,run,controls + flash + layout,site.id,task) : shell(layout)
+    if (site.id === "youtube") {
+      const previews = landing ? all.map(row => illustration(site,row)).filter(Boolean).slice(0,2)
+        .map(src => `<link rel="preload" as="image" href="${src}">`).join("") : ""
+      const player = landing || s.view === "item"
+      return documentPage(site.title,run,player ? previews + controls + flash + layout : flash + layout + controls,site.id,task)
+    }
+    const notifications = `<section tabindex="-1" aria-label="Notifications alt+T" aria-keyshortcuts="Alt+T">
+      ${flash}<output role="log" aria-label="Notifications" aria-live="polite">No new notifications</output>
+    </section>`
+    return documentPage(site.title,run,`<div id="app">${notifications}${layout}</div>${controls}`,site.id,task)
   }
   if (socialSite(site.id)) {
     const body = social(site,s,{
       esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden,run
     })
+    if (site.id === "x" && s.view === "profile" && site.items.some(row => row.id === s.selected))
+      return documentPage(site.title,run,`<div id="react-root"><div><div>${controls}<a class="x-skip" href="#profile-column">Skip to content</a>${flash}${body}</div></div></div>`,site.id,task)
+    if (site.id === "linkedin" && s.view === "profile" && site.items.some(row => row.id === s.selected))
+      return documentPage(site.title,run,controls+flash+body,"linkedin social viewing-profile ln-public",task)
     if ((site.id === "facebook" || site.id === "instagram") && s.view === "profile" && site.items.some(row => row.id === s.selected))
-      return documentPage(site.title,run,controls+flash+body,site.id,task)
+      return documentPage(site.title,run,site.id === "instagram" ? siteFirst(flash+body) : flash+body+controls,site.id,task)
     return shell(body)
   }
   if (site.id === "gmail" || site.id === "gcal") {
@@ -459,8 +556,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       : site.id === "gmail" && s.view === "profile" ? mailContact(chosen,withIcon(form("compose","Message"),"Message","compose"),chat.mailbox(all.filter(r => r.author === chosen.author),empty)) : area()
     const body = draft ? `<div inert aria-hidden="true">${chat.mailbox(matches,empty)}</div>` : planner ? calendar() : content
     const overlay = draft ? `<div id="composeModal" class="compose-modal-overlay">${area()}</div>` : planner && supports("createEvent") ? eventEditor() : ""
-    const layout = productivity({site,state:s,matches,search,home,body,overlay,flash,form,hidden})
-    return planner ? documentPage(site.title,run,controls + layout,"gcal yDmH0d EIlDfe GrxScd",task,"yDmH0d")
+    const layout = productivity({site,run,state:s,matches,search,home,body,overlay,flash,form,hidden})
+    return planner ? documentPage(site.title,run,siteFirst(layout),"gcal yDmH0d EIlDfe GrxScd",task,"yDmH0d")
       : documentPage(site.title,run,controls + layout,site.id,task)
   }
   const selected = s.view === "item" ? pick(s.selected) : undefined
@@ -472,28 +569,31 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const revisions = [initial,...s.history.filter(e => e.target === selected.id && e.kind === "editArticle").map(e => e.text)]
       const body = article({...shared,row:selected,tools:socialTools(selected),topics:all,revisions,
         discussion:supports("comment"),editable:supports("editArticle")})
-      return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide" + (selected.id === "solar" ? " page-Solar_System rootpage-Solar_System" : ""),task)
+      return documentPage(site.title,run,siteFirst(body),"wikipedia mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide" + (selected.id === "solar" ? " page-Solar_System rootpage-Solar_System" : ""),task)
     }
     const body = dnsDocs({...shared,run,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
-    return documentPage(site.title,run,controls + body,site.id,task)
+    return documentPage(site.title,run,body + controls,site.id,task)
   }
   const saved = all.filter(r => has("save",r.id))
   if (site.id === "wikipedia" && !portal) {
     const session = iconize(form("signOut","Sign out"),"Sign out","signOut") + reset
     const html = wikiResults({search,home,session,flash,esc,button},query,matches,saved,empty)
-    return documentPage(site.title,run,controls + html,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns--1 page-Special_Search skin--responsive skin-vector",task)
+    return documentPage(site.title,run,siteFirst(html),"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns--1 page-Special_Search skin--responsive skin-vector",task)
   }
   const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`
   const workspace = `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`
   if (site.id === "instacart" && landing)
-    return documentPage(site.title,run,controls + groceryDirectory(search,flash,mast + workspace),site.id,task)
+    return documentPage(site.title,run,siteFirst(groceryDirectory(search,flash,mast + workspace)),site.id,task)
+  if (site.id === "uber" && landing)
+    return documentPage(site.title,run,siteFirst(flash + rides(nav,search,localControl,site.items,workspace)),site.id,task)
   if (site.id === "taskrabbit" && landing)
-    return documentPage(site.title,run,controls + flash + taskMarket(nav,search,shortcuts(),workspace),site.id,task)
+    return documentPage(site.title,run,siteFirst(flash + taskMarket(nav,search,shortcuts(),workspace)),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {
     const classes = site.id === "craigslist" ? "craigslist en desktop" : site.id
-    return documentPage(site.title,run,`${controls}${flash}${mast}<main>${workspace}</main>`,classes,task)
+    const layout = `${flash}${mast}<main>${workspace}</main>`
+    return documentPage(site.title,run,site.id === "craigslist" ? siteFirst(layout) : controls+layout,classes,task)
   }
   return shell(mast + workspace)
 }

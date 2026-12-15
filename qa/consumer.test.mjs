@@ -1,7 +1,11 @@
+import { execFile } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { discoverWebsiteTwins as discoverFromVibestack } from "vibestack/emulate/twins";
 import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { expect, test } from "vitest";
 import { startTwins } from "../src/server.ts";
 import { discoverWebsiteTwins, websiteCommand } from "./consumer.mjs";
@@ -59,6 +63,59 @@ test("a consumer can hand the same scoped website and API to a browser agent", a
     await close();
   }
 });
+
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Review and confirm"
+test("portable practice requires explicit browsing and only reads the attached catalog", async () => {
+  const server = await startTwins({ port: 0 });
+  const options = { baseUrl: server.origin, run: "held", sites: ["gmail", "gcal"] };
+  const previous = process.env.VIBESTACK_TWINS_PRACTICE;
+  const requests = [];
+  const replies = channel("http.server.response.finish");
+  function observe({ request }) {
+    if (request.headers.host === new URL(server.origin).host) requests.push([request.method, request.url]);
+  }
+  try {
+    const catalog = await discoverWebsiteTwins({ ...options, readOnlySites: ["gmail"] });
+    const states = () => Promise.all(catalog.sites.map(async site => (await fetch(site.stateUrl)).json()));
+    const before = await states();
+    replies.subscribe(observe);
+    process.env.VIBESTACK_TWINS_PRACTICE = "approve-local";
+    await expect(websiteCommand(options)).rejects.toThrow(/--browse/);
+    await expect(websiteCommand({ ...options, browse: true, tasks: true })).rejects.toThrow(/--tasks/);
+    await expect(websiteCommand({ ...options, browse: true, baseUrl: "https://example.invalid" })).rejects.toThrow(/loopback/);
+    process.env.VIBESTACK_TWINS_PRACTICE = "yes";
+    await expect(websiteCommand({ ...options, browse: true })).rejects.toThrow(/read-only or approve-local/);
+    expect(requests).toEqual([]);
+    process.env.VIBESTACK_TWINS_PRACTICE = "approve-local";
+    const script = fileURLToPath(new URL("./consumer.mjs", import.meta.url));
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      script, ...options.sites, "--url", server.origin, "--run", options.run, "--browse", "--json",
+    ]);
+    const { practice } = JSON.parse(stdout);
+    const research = { completed: true, readOnly: true, approved: null, applied: ["signIn", "verify", "search"] };
+    expect(practice).toMatchObject({ mode: "approve-local", driver: "puppeteer", results: [
+      { id: "gmail", ...research },
+      { id: "gcal", completed: true, readOnly: false, approved: "respond", applied: ["signIn", "verify", "search", "selectItem", "respond"] },
+    ] });
+    const restricted = await websiteCommand({ ...options, sites: ["gcal"], readOnlySites: ["gcal"], browse: true });
+    expect(restricted.data.practice.results).toMatchObject([{ id: "gcal", ...research }]);
+    expect(new Set([options.run, practice.run, restricted.data.practice.run]).size).toBe(3);
+    expect(requests).toEqual([["GET", "/api/catalog"], ["GET", "/api/catalog"]]);
+    expect(await states()).toEqual(before);
+    delete process.env.VIBESTACK_TWINS_PRACTICE;
+    const ordinary = await websiteCommand({ ...options, tasks: true, browse: true });
+    expect(ordinary.data).toMatchObject({ ...catalog, verified: options.sites });
+    expect(ordinary.data.tasks.map(task => task.id)).toEqual(options.sites);
+    expect(ordinary.data).not.toHaveProperty("practice");
+  } finally {
+    replies.unsubscribe(observe);
+    if (previous === undefined) delete process.env.VIBESTACK_TWINS_PRACTICE;
+    else process.env.VIBESTACK_TWINS_PRACTICE = previous;
+    await server.close();
+  }
+}, 180_000);
 
 // spec/index.md, "Story: Enter a simulation"
 test("discovery refuses remote hosts, credentials and paths before sending requests", async () => {
