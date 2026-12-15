@@ -278,3 +278,86 @@ function attachXMenus(root) {
   })
 }
 for (const root of document.querySelectorAll(".x .social")) attachXMenus(root)
+
+// spec/index.md, "Story: Find and select"
+for (const company of document.querySelectorAll(".ln-public")) {
+  const tabs = [...company.querySelectorAll("nav.tabs .tab__link")]
+  const syncTabs = () => {
+    for (const tab of tabs) tab.classList.toggle("tab-selected",tab.getAttribute("aria-current") === "true")
+  }
+  company.addEventListener("click",syncTabs)
+  company.addEventListener("keydown",syncTabs)
+  for (const [target,index] of [["updates",0],["learning",2]]) {
+    company.querySelector('a[href="#' + target + '"]').addEventListener("click",event => {
+      event.preventDefault()
+      tabs[index].click()
+      const heading = document.getElementById(target)
+      heading.tabIndex = -1
+      heading.focus()
+      heading.scrollIntoView({block:"center"})
+    })
+  }
+  for (const button of company.querySelectorAll(".show-more-less__button")) {
+    const list = document.getElementById(button.getAttribute("aria-controls"))
+    const text = button.querySelector("span")
+    const label = text.textContent
+    button.addEventListener("click",() => {
+      const expand = button.getAttribute("aria-expanded") === "false"
+      button.setAttribute("aria-expanded",String(expand))
+      for (const item of list.querySelectorAll("[data-collapsed]")) item.hidden = !expand
+      text.textContent = expand ? label.replace("Show more","Show fewer") : label
+    })
+  }
+  const people = company.querySelector("#people")
+  const search = people.querySelector("input")
+  for (const link of company.querySelectorAll('a[href="#people"]')) {
+    link.addEventListener("click",event => {
+      event.preventDefault()
+      link.focus({preventScroll:true})
+      people.showModal()
+      search.focus()
+    })
+  }
+  const filter = () => {
+    const list = [...people.querySelectorAll("li")]
+    const term = search.value.toLowerCase().trim()
+    for (const person of list) person.hidden = !person.textContent.toLowerCase().includes(term)
+    people.querySelector("[role=status]").hidden = list.some(person => !person.hidden)
+  }
+  search.addEventListener("input",filter)
+  search.addEventListener("keydown",event => {
+    if (event.key !== "Escape" || event.isComposing) return
+    event.preventDefault()
+    people.close()
+  })
+  people.addEventListener("close",() => {
+    search.value = ""
+    filter()
+  })
+}
+
+for (const filters of document.querySelectorAll(".ln-jobs .filters")) {
+  const listing = filters.closest(".jobs-list")
+  const inputs = [...filters.querySelectorAll("[data-job-filter]")]
+  const reset = filters.querySelector(".filters__reset")
+  const refresh = () => {
+    const selected = inputs.filter(field => field.value)
+    let count = 0
+    for (const card of listing.querySelectorAll(".job-search-card")) {
+      const visible = selected.every(field => card.dataset[field.dataset.jobFilter] === field.value)
+      card.closest("li").hidden = !visible
+      if (visible) count++
+    }
+    reset.disabled = !selected.length
+    listing.querySelector(".count b").textContent = String(count)
+    listing.querySelector(".jobs-search__results-list").hidden = !count
+    listing.querySelector(".jobs-empty").hidden = count > 0
+  }
+  for (const input of inputs) input.addEventListener("change",refresh)
+  reset.addEventListener("click",() => {
+    for (const input of inputs) input.value = ""
+    refresh()
+    inputs[0].focus()
+  })
+  refresh()
+}
