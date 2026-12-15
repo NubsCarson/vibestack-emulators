@@ -8,15 +8,19 @@ import { deliver, foreignHost, logged, loopbackUrl, stableHex, type Delivery } f
 
 interface Chat {
   readonly id: string;
+  readonly channel: string;
   readonly identifier: string;
   readonly contactId: string;
   readonly created: number;
   lastMessageAt: number;
+  typing?: { state: "started" | "stopped"; at: number };
+  readAt?: number;
 }
 
 interface Message {
   readonly id: string;
   readonly chatId: string;
+  readonly channel: string;
   readonly direction: "inbound" | "outbound";
   readonly text: string | null;
   readonly attachments: readonly string[];
@@ -41,6 +45,7 @@ export interface BlooioEmulatorState {
   chats: Chat[];
   messages: Message[];
   webhooks: Webhook[];
+  settings: Record<string, Record<string, boolean>>;
   idempotency: Record<string, { readonly fingerprint: string; readonly messageId: string }>;
   deliveries: Delivery[];
 }
@@ -48,36 +53,74 @@ export interface BlooioEmulatorState {
 type Effect = () => Promise<void>;
 
 export const blooioSigningSecret = "sim-blooio-webhook-secret";
-const CHANNEL = { id: "ch_" + stableHex("blooio:channel", 20), address: "+12065550142" };
+interface Line { readonly id: string; readonly address: string; readonly type: "blooio" | "sms"; readonly capabilities: Record<string, string[]>; readonly settings: readonly string[] }
+const CHANNEL: Line = {
+  id: "ch_" + stableHex("blooio:channel", 20), address: "+12065550142", type: "blooio", settings: ["auto_mark_read", "auto_share_contact", "imessage_only"],
+  capabilities: { protocols: ["imessage", "sms", "rcs"], content: ["text", "media"], actions: ["typing", "read", "reactions"], interactive: [], gates: [] },
+};
+export const blooioSmsChannel: Line = {
+  id: "ch_" + stableHex("blooio:sms-channel", 20), address: "+12065550143", type: "sms", settings: [],
+  capabilities: { protocols: ["sms"], content: ["text", "media"], actions: [], interactive: [], gates: [] },
+};
+const LINES = [CHANNEL, blooioSmsChannel];
+const SEEDED = Date.parse("2026-01-05T09:00:00Z");
 const ORGANIZATION = "org_" + stableHex("blooio:organization", 20);
 const VERSIONS = ["2026-10-01", "2026-09-01"];
+const RELEASES = [
+  { version: "2026-10-01", latest: true, released_at: "2026-10-01", summary: "Removes fields left over from v2 payloads and chat_guid, and reports message errors by their public code.",
+    changes: ["Removed chat_guid. Use chat_id and group.group_id to tell conversations apart.", "error.code on message events is one of the public error codes, the same code the REST API returns."] },
+  { version: "2026-09-01", latest: false, released_at: "2026-09-01", summary: "Baseline: the payload every subscription received before versioning.", changes: [] },
+];
+const lineOf = (raw: unknown) => (typeof raw === "string" ? LINES.find((l) => l.id === raw || l.address === raw) : undefined);
+const decoded = (raw: string) => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+const lineById = (id: string) => LINES.find((l) => l.id === id) ?? CHANNEL;
 const handle = /^(?:\+[1-9]\d{6,14}|[^@\s]+@[^@\s]+\.[^@\s]+)$/;
 const next: Readonly<Record<string, string>> = { queued: "sent", sent: "delivered" };
-const protocolFor = (to: string) => (to.includes("@") || Number(to.at(-1)) % 2 === 0 ? "imessage" : "sms");
+const protocolFor = (to: string, line: Line) => (line.type === "sms" ? "sms" : to.includes("@") || Number(to.at(-1)) % 2 === 0 ? "imessage" : "sms");
 
 const problem = (res: ServerResponse, status: number, code: string, message: string, details: Record<string, unknown> = {}) =>
   sendJson(res, status, { error: { code, message, details } });
 
 function chatJson(c: Chat) {
   return {
-    id: c.id, channel_id: CHANNEL.id, channel_type: "blooio", contact_id: c.contactId, identity_id: null, group_id: null,
+    id: c.id, channel_id: c.channel, channel_type: lineById(c.channel).type, contact_id: c.contactId, identity_id: null, group_id: null,
     contact: { contact_id: c.contactId, identifier: c.identifier, name: null }, group: null, state: "open", capabilities: { amb_capability_list: [] },
     supported_interactive_kinds: [], window_expires_at: null, last_message_at: c.lastMessageAt, created_at: c.created,
   };
 }
 
 function messageJson(m: Message, dryRun = false) {
+  const line = lineById(m.channel);
   return {
-    id: m.id, chat_id: m.chatId, channel_id: CHANNEL.id, channel_type: "blooio", protocol: m.protocol, from: m.from, direction: m.direction,
+    id: m.id, chat_id: m.chatId, channel_id: line.id, channel_type: line.type, protocol: m.protocol, from: m.from, direction: m.direction,
     type: m.attachments.length ? "media" : "text", status: m.status, group_id: null, to: m.to, text: m.text, attachments: m.attachments,
     dry_run: dryRun, would_send: true, preview: null, downgraded_from: null, error: m.error ?? { code: null, message: null },
     fallback: { recommended: false, reason: null },
-    routing: { mode: "automatic", channel_type: "blooio", number: CHANNEL.address, alias: null, priority_id: null, priority: null, source: "default", fallthrough: [], transition: null, opener: null },
+    routing: { mode: "automatic", channel_type: line.type, number: line.address, alias: null, priority_id: null, priority: null, source: "default", fallthrough: [], transition: null, opener: null },
     created_at: m.created, updated_at: m.updated,
   };
 }
 
 const statusJson = (m: Message) => ({ data: { id: m.id, status: m.status, protocol: m.protocol, error: m.error, created_at: m.created, updated_at: m.updated } });
+
+function settingsJson(state: BlooioEmulatorState, line: Line) {
+  const stored = state.settings[line.id] ?? {};
+  return Object.fromEntries(line.settings.map((key) => [key, stored[key] ?? false]));
+}
+
+function channelJson(state: BlooioEmulatorState, line: Line) {
+  const settings = settingsJson(state, line);
+  return {
+    id: line.id, type: line.type, address: line.address, status: "active", capabilities: line.capabilities,
+    ...(line.settings.length ? { settings: { ...settings, ...Object.fromEntries(line.settings.map((key) => [`can_${key}`, true])) } } : {}), created_at: SEEDED,
+  };
+}
 
 function webhookJson(w: Webhook) {
   return {
@@ -89,7 +132,7 @@ function webhookJson(w: Webhook) {
 export async function createBlooioEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<BlooioEmulatorState>> {
   return createFixtureServer<BlooioEmulatorState>({
     options,
-    createInitial: () => ({ seq: 0, chats: [], messages: [], webhooks: [], idempotency: {}, deliveries: [] }),
+    createInitial: () => ({ seq: 0, chats: [], messages: [], webhooks: [], settings: {}, idempotency: {}, deliveries: [] }),
     onControl: async (req, res, ctx) => {
       if (req.method !== "POST" || !["/__control/advance", "/__control/inbound"].includes(req.pathname)) return false;
       if (foreignHost(req, res)) return true;
@@ -103,9 +146,10 @@ export async function createBlooioEmulator(options: EmulatorOptions = {}): Promi
       if (req.pathname === "/__control/inbound") {
         const from = asString(body.from);
         const text = asString(body.text) ?? null;
-        if (!from || !handle.test(from) || text === null) return reply(400, { ok: false, error: "Send from (+E.164 or email) and text" });
-        const message = run.message(from, "inbound", text, [], "received");
-        message.protocol = "imessage";
+        const line = body.to === undefined ? CHANNEL : lineOf(body.to);
+        if (!from || !handle.test(from) || text === null || !line) return reply(400, { ok: false, error: "Send from (+E.164 or email), text and optionally to (a channel address or id)" });
+        const message = run.message(line, from, "inbound", text, [], "received");
+        message.protocol = line.type === "sms" ? "sms" : "imessage";
         await settle(run.emit(message, "message.received"));
         return reply(200, { ok: true, message: messageJson(message), deliveries: run.made });
       }
@@ -134,11 +178,12 @@ export async function createBlooioEmulator(options: EmulatorOptions = {}): Promi
         const page = paginateSlice(items, req.query.cursor, limit);
         return sendJson(res, 200, { data: page.items, has_more: page.hasMore, next_cursor: page.hasMore ? page.nextCursor : null });
       };
-      const send = (chat: Chat | undefined) => {
+      const send = (chat: Chat | undefined, fixed?: Line) => {
         const to = chat?.identifier ?? body.to;
         if (Array.isArray(to)) return problem(res, 422, "invalid_recipient", "The emulator sends to one recipient per request");
         if (typeof to !== "string" || !handle.test(to)) return problem(res, 422, "invalid_recipient", "to must be a phone number in E.164 format or an email address");
-        if (body.from !== undefined && body.from !== CHANNEL.address && body.from !== CHANNEL.id) {
+        const line = fixed ?? (chat ? lineById(chat.channel) : body.from === undefined ? CHANNEL : lineOf(body.from));
+        if (!line || (chat && body.from !== undefined && lineOf(body.from) !== line)) {
           return problem(res, 422, "no_reachable_channel", `No channel on this account matches from ${String(body.from)}`, { attempts: [] });
         }
         if (body.text !== undefined && typeof body.text !== "string") return problem(res, 422, "invalid_content", "text must be a string");
@@ -154,29 +199,78 @@ export async function createBlooioEmulator(options: EmulatorOptions = {}): Promi
         if (prior) {
           const original = state.messages.find((m) => m.id === prior.messageId);
           if (prior.fingerprint !== fingerprint) return problem(res, 409, "idempotency_key_reused", "Idempotency-Key was already used with a different request body");
-          if (original) return sendJson(res, 201, messageJson(original));
+          if (original) return sendJson(res, 200, messageJson(original));
         }
         if (body.dry_run === true) {
-          return sendJson(res, 200, { ...messageJson({ id: "", chatId: chat?.id ?? "", direction: "outbound", text, attachments: attachments as string[], to, from: CHANNEL.address, status: "queued", protocol: "pending", error: null, created: Date.now(), updated: Date.now() }, true), id: null });
+          return sendJson(res, 200, { ...messageJson({ id: "", chatId: chat?.id ?? "", channel: line.id, direction: "outbound", text, attachments: attachments as string[], to, from: CHANNEL.address, status: "queued", protocol: "pending", error: null, created: Date.now(), updated: Date.now() }, true), id: null });
         }
-        const message = run.message(to, "outbound", text, attachments as string[], "queued");
+        const message = run.message(line, to, "outbound", text, attachments as string[], "queued");
         if (key !== undefined) state.idempotency[key] = { fingerprint, messageId: message.id };
         return sendJson(res, 201, messageJson(message));
       };
       if (req.pathname === "/v4/messages" && req.method === "POST") return send(undefined);
       if (req.pathname === "/v4/chats" && req.method === "GET") {
         const chats = state.chats.filter((c) => (!req.query.contact_id || c.contactId === req.query.contact_id) &&
-          (!req.query.channel_id || req.query.channel_id === CHANNEL.id) && (!req.query.state || req.query.state === "open") &&
-          (!req.query.type || req.query.type === "blooio"));
+          (!req.query.channel_id || req.query.channel_id === c.channel) && (!req.query.state || req.query.state === "open") &&
+          (!req.query.type || req.query.type === lineById(c.channel).type));
         return list([...chats].sort((a, b) => b.lastMessageAt - a.lastMessageAt || state.chats.indexOf(b) - state.chats.indexOf(a)).map(chatJson));
       }
-      const chatRoute = /^\/v4\/chats\/([^/]+)(?:\/messages(?:\/([^/]+)(\/status)?)?)?$/.exec(req.pathname);
+      if (req.pathname === "/v4/me" && req.method === "GET") {
+        return sendJson(res, 200, { data: {
+          organization_id: ORGANIZATION, organization_name: "Example Messaging Co", api_key: { valid: true, name: "Emulator key" },
+          numbers: LINES.map((l) => l.address), devices: [], usage: { messages_sent: state.messages.filter((m) => m.direction === "outbound").length, messages_received: state.messages.filter((m) => m.direction === "inbound").length },
+        } });
+      }
+      if (req.pathname === "/v4/me/numbers" && req.method === "GET") {
+        return sendJson(res, 200, { data: LINES.map((l) => ({
+          phone_number: l.address, is_active: true, banned: false, suspended: false, status: "active",
+          last_active: state.messages.filter((m) => m.channel === l.id).at(-1)?.updated ?? null, plan_kind: "dedicated",
+        })) });
+      }
+      if (req.pathname === "/v4/webhooks/versions" && req.method === "GET") return sendJson(res, 200, { data: RELEASES });
+      if (req.pathname === "/v4/channels" && req.method === "GET") {
+        return list(LINES.filter((l) => (!req.query.type || req.query.type === l.type) && (!req.query.status || req.query.status === "active")).map((l) => channelJson(state, l)));
+      }
+      const channelRoute = /^\/v4\/channels\/([^/]+)(\/capabilities|\/settings|\/messages)?$/.exec(req.pathname);
+      if (channelRoute) {
+        const [, raw = "", tail] = channelRoute;
+        const line = lineOf(decoded(raw));
+        if (!line) return problem(res, 404, "not_found", "Channel not found");
+        if (tail === undefined && req.method === "GET") return sendJson(res, 200, { data: channelJson(state, line) });
+        if (tail === "/capabilities" && req.method === "GET") return sendJson(res, 200, { data: { channel_id: line.id, type: line.type, capabilities: line.capabilities } });
+        if (tail === "/messages" && req.method === "POST") return send(undefined, line);
+        const envelope = () => ({ data: { channel_id: line.id, type: line.type, settings: settingsJson(state, line), available: Object.fromEntries(line.settings.map((key) => [key, true])) } });
+        if (tail === "/settings" && req.method === "GET") return sendJson(res, 200, envelope());
+        if (tail === "/settings" && req.method === "PATCH") {
+          const unknown = Object.keys(body).find((key) => !line.settings.includes(key));
+          if (unknown !== undefined) return problem(res, 422, "invalid_parameter", `${unknown} is not a setting of a ${line.type} channel`, { supported_settings: line.settings });
+          const wrong = Object.entries(body).find(([, value]) => typeof value !== "boolean");
+          if (wrong) return problem(res, 422, "invalid_parameter", `${wrong[0]} must be a boolean`);
+          state.settings[line.id] = { ...state.settings[line.id], ...(body as Record<string, boolean>) };
+          return sendJson(res, 200, envelope());
+        }
+        return problem(res, 404, "not_found", "Route not found");
+      }
+      const chatRoute = /^\/v4\/chats\/([^/]+)(?:\/(typing|read)|\/messages(?:\/([^/]+)(\/status)?)?)?$/.exec(req.pathname);
       if (chatRoute) {
-        const [, chatId, messageId, status] = chatRoute;
+        const [, chatId = "", action, messageId, status] = chatRoute;
         const chat = state.chats.find((c) => c.id === chatId);
+        const tail = req.pathname.slice(`/v4/chats/${chatId}`.length);
         if (!chat) return problem(res, 404, "not_found", "Chat not found");
-        const tail = req.pathname.slice(`/v4/chats/${chat.id}`.length);
         if (tail === "") return req.method === "GET" ? sendJson(res, 200, { data: chatJson(chat) }) : problem(res, 404, "not_found", "Route not found");
+        if (action !== undefined) {
+          const now = Date.now();
+          if (action === "read" && req.method === "POST") {
+            chat.readAt = now;
+            return sendJson(res, 200, { data: { chat_id: chat.id, read: true, at: now } });
+          }
+          if (action !== "typing" || !["POST", "DELETE"].includes(req.method)) return problem(res, 404, "not_found", "Route not found");
+          const wanted = req.method === "DELETE" ? "stopped" : body.state ?? "started";
+          if (wanted !== "started" && wanted !== "stopped") return problem(res, 422, "invalid_parameter", "state must be started or stopped");
+          if (!lineById(chat.channel).capabilities.actions?.includes("typing")) return problem(res, 409, "unsupported_action", `A ${lineById(chat.channel).type} channel cannot show a typing indicator`);
+          chat.typing = { state: wanted, at: now };
+          return sendJson(res, 200, { data: { chat_id: chat.id, state: wanted, at: now } });
+        }
         if (tail === "/messages") {
           if (req.method === "POST") return send(chat);
           return req.method === "GET" ? list(state.messages.filter((m) => m.chatId === chat.id).reverse().map((m) => messageJson(m))) : problem(res, 404, "not_found", "Route not found");
@@ -223,22 +317,23 @@ async function settle(effects: readonly Effect[]) {
 
 function runner(state: BlooioEmulatorState, namespace: string) {
   const made: Delivery[] = [];
-  const chatFor = (identifier: string, now: number) => {
-    const existing = state.chats.find((c) => c.identifier === identifier);
+  const chatFor = (line: Line, identifier: string, now: number) => {
+    const existing = state.chats.find((c) => c.identifier === identifier && c.channel === line.id);
     if (existing) {
       existing.lastMessageAt = now;
       return existing;
     }
-    const chat: Chat = { id: "chat_" + stableHex(`${namespace}:chat:${identifier}`, 20), identifier, contactId: "ct_" + stableHex(`${namespace}:contact:${identifier}`, 20), created: now, lastMessageAt: now };
+    const seed = line === CHANNEL ? `${namespace}:chat:${identifier}` : `${namespace}:chat:${line.id}:${identifier}`;
+    const chat: Chat = { id: "chat_" + stableHex(seed, 20), channel: line.id, identifier, contactId: "ct_" + stableHex(`${namespace}:contact:${identifier}`, 20), created: now, lastMessageAt: now };
     state.chats.push(chat);
     return chat;
   };
-  const message = (party: string, direction: Message["direction"], text: string | null, attachments: readonly string[], status: string): Message => {
+  const message = (line: Line, party: string, direction: Message["direction"], text: string | null, attachments: readonly string[], status: string): Message => {
     const now = Date.now();
     state.seq += 1;
     const created: Message = {
-      id: "msg_" + stableHex(`${namespace}:msg:${String(state.seq)}`, 24), chatId: chatFor(party, now).id, direction, text, attachments,
-      to: direction === "outbound" ? party : CHANNEL.address, from: direction === "outbound" ? CHANNEL.address : party,
+      id: "msg_" + stableHex(`${namespace}:msg:${String(state.seq)}`, 24), chatId: chatFor(line, party, now).id, channel: line.id, direction, text, attachments,
+      to: direction === "outbound" ? party : line.address, from: direction === "outbound" ? line.address : party,
       status, protocol: "pending", error: null, created: now, updated: now,
     };
     state.messages.push(created);
@@ -247,15 +342,16 @@ function runner(state: BlooioEmulatorState, namespace: string) {
   const emit = (m: Message, type: string): Effect[] => {
     const chat = state.chats.find((c) => c.id === m.chatId);
     const party = m.direction === "outbound" ? m.to : m.from;
+    const line = lineById(m.channel);
     return state.webhooks.map((webhook) => {
       state.seq += 1;
       const id = "evt_" + stableHex(`${namespace}:evt:${String(state.seq)}`, 24);
       const delivery = "dlv_" + stableHex(`${namespace}:dlv:${String(state.seq)}`, 24);
       const data = {
-        message_id: m.id, chat_id: m.chatId, channel_id: CHANNEL.id, channel_type: "blooio", kind: m.status, direction: m.direction, text: m.text,
+        message_id: m.id, chat_id: m.chatId, channel_id: line.id, channel_type: line.type, kind: m.status, direction: m.direction, text: m.text,
         status: m.status, protocol: m.protocol, message_type: m.attachments.length ? "media" : "text", reply_to_message_id: null,
         sender: m.from, recipient: m.to, contact: { contact_id: chat?.contactId ?? null, identifier: party, name: null }, group: null,
-        channel_address: CHANNEL.address, attachments: m.attachments.map((url) => ({ url, media_type: null, caption: null })),
+        channel_address: line.address, attachments: m.attachments.map((url) => ({ url, media_type: null, caption: null })),
         ...(m.error ? { error: m.error } : {}),
       };
       return async () => {
@@ -274,7 +370,7 @@ function runner(state: BlooioEmulatorState, namespace: string) {
   };
   const status = (m: Message, value: string): Effect[] => {
     [m.status, m.updated] = [value, Date.now()];
-    if (value === "sent") m.protocol = protocolFor(m.to);
+    if (value === "sent") m.protocol = protocolFor(m.to, lineById(m.channel));
     if (value === "failed") m.error = { code: "undeliverable", message: "The recipient could not be reached" };
     return value === "read" ? [] : emit(m, `message.${value}`);
   };

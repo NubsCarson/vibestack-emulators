@@ -25,6 +25,7 @@ export interface TelegramEmulatorState extends FixtureClock {
   webhook: Webhook | undefined;
   callbacks: Record<string, { from: TUser; chat: number; message_id: number; data: string; answer?: Json }>;
   files: Record<string, Stored>;
+  topics: Record<string, Record<string, { name: string; icon_color: number }>>;
   deliveries: Json[];
 }
 
@@ -32,6 +33,8 @@ const BOT: TUser = { id: 7000000001, is_bot: true, first_name: "Sim Relay", user
 const AVERY: TUser = { id: 5000000001, is_bot: false, first_name: "Avery", last_name: "Example", username: "avery_example", language_code: "en" };
 const JORDAN: TUser = { id: 5000000002, is_bot: false, first_name: "Jordan", last_name: "Sample", username: "jordan_sample", language_code: "en" };
 const GROUP: Chat = { id: -1001000000001, type: "supergroup", title: "Example Workshop", username: "example_workshop", is_forum: false };
+const FORUM: Chat = { id: -1001000000002, type: "supergroup", title: "Example Builders", username: "example_builders", is_forum: true };
+const TOPIC_COLORS = [7322096, 16766590, 13338331, 9367192, 16749490, 16478047];
 const JSON_FIELDS = ["reply_markup", "entities", "caption_entities", "reply_parameters", "allowed_updates", "link_preview_options"];
 const UPDATE_TYPES = ["message", "edited_message", "channel_post", "edited_channel_post", "callback_query", "inline_query", "chosen_inline_result", "my_chat_member", "chat_member"];
 
@@ -47,9 +50,14 @@ function seed(): TelegramEmulatorState {
   return {
     clockOffsetMs: 0, nextUpdateId: 100000001,
     users: Object.fromEntries([AVERY, JORDAN].map((u) => [String(u.id), u])),
-    chats: { [String(AVERY.id)]: privateChat(AVERY), [String(GROUP.id)]: GROUP },
-    members: { [String(GROUP.id)]: [AVERY.id, JORDAN.id, BOT.id] },
-    messages: {}, lastMessageId: {}, updates: [], allowedUpdates: undefined, webhook: undefined, callbacks: {}, files: {}, deliveries: [],
+    chats: { [String(AVERY.id)]: privateChat(AVERY), [String(GROUP.id)]: GROUP, [String(FORUM.id)]: FORUM },
+    members: { [String(GROUP.id)]: [AVERY.id, JORDAN.id, BOT.id], [String(FORUM.id)]: [AVERY.id, JORDAN.id, BOT.id] },
+    messages: {
+      [`${String(FORUM.id)}:2`]: { message_id: 2, message_thread_id: 2, from: short(AVERY), chat: FORUM, date: 1767603600, is_topic_message: true,
+        forum_topic_created: { name: "Announcements", icon_color: 7322096 } },
+    },
+    lastMessageId: { [String(FORUM.id)]: 2 }, updates: [], allowedUpdates: undefined, webhook: undefined, callbacks: {}, files: {},
+    topics: { [String(FORUM.id)]: { "2": { name: "Announcements", icon_color: 7322096 } } }, deliveries: [],
   };
 }
 
@@ -187,8 +195,10 @@ effect function inlineKeyboard(markup: unknown): (Json | undefined)!Refusal {
 }
 
 interface Call { state: TelegramEmulatorState; now: number; params: Json; files: Map<string, File>; namespace: string }
+interface Poll { res: ServerResponse; c: Call; deadline: number }
 
 export async function createTelegramEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<TelegramEmulatorState>> {
+  const polls = new Map<string, Poll>();
   const seconds = (c: Call) => Math.floor(c.now / 1000);
 
   effect function chatOf(c: Call, required = true): Chat!Refusal {
@@ -221,10 +231,24 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
     throw bad("message to be replied not found");
   }
 
+  function topicOf(state: TelegramEmulatorState, chat: Chat, raw: unknown): Json | undefined {
+    if (raw === undefined || raw === "") return {};
+    const thread = asNumber(raw);
+    if (thread === undefined || !chat.is_forum || !state.topics[String(chat.id)]?.[String(thread)]) return undefined;
+    return { message_thread_id: thread, is_topic_message: true };
+  }
+
+  effect function threadOf(state: TelegramEmulatorState, chat: Chat, raw: unknown): Json!Refusal {
+    const thread = topicOf(state, chat, raw);
+    if (!thread) throw bad("message thread not found");
+    return thread;
+  }
+
   effect function send(c: Call, fields: Json): TMessage!Refusal {
     const chat = try chatOf(c);
+    const thread = try threadOf(c.state, chat, c.params.message_thread_id);
     const markup = try inlineKeyboard(c.params.reply_markup);
-    return record(c, chat, BOT, { ...(try replyOf(c, chat)), ...fields, ...(markup ? { reply_markup: markup } : {}) });
+    return record(c, chat, BOT, { ...thread, ...(try replyOf(c, chat)), ...fields, ...(markup ? { reply_markup: markup } : {}) });
   }
 
   effect function caption(c: Call): Json!Refusal {
@@ -367,6 +391,19 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
     },
     deletewebhook,
     getwebhookinfo: effect (c) => webhookInfo(c.state),
+    createforumtopic: effect (c) => {
+      const chat = try chatOf(c);
+      if (!chat.is_forum) throw bad("the chat is not a forum");
+      const name = asString(c.params.name) ?? "";
+      if (!name.trim()) throw bad("TOPIC_TITLE_EMPTY");
+      if (name.length > 128) throw bad("TOPIC_TITLE_TOO_LONG");
+      const color = asNumber(c.params.icon_color) ?? TOPIC_COLORS[0] ?? 0;
+      if (!TOPIC_COLORS.includes(color)) throw bad("TOPIC_ICON_COLOR_INVALID");
+      const created = record(c, chat, BOT, { forum_topic_created: { name, icon_color: color }, is_topic_message: true });
+      created.message_thread_id = created.message_id;
+      (c.state.topics[String(chat.id)] ??= {})[String(created.message_id)] = { name, icon_color: color };
+      return { message_thread_id: created.message_id, name, icon_color: color };
+    },
     answercallbackquery: effect (c) => {
       const query = c.state.callbacks[String(c.params.callback_query_id)];
       if (!query || query.answer) throw bad("query is too old and response timeout expired or query ID is invalid");
@@ -420,6 +457,22 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
     return results;
   }
 
+  function settle(namespace: string, outcome: Refusal) {
+    const poll = polls.get(namespace);
+    if (!poll) return;
+    polls.delete(namespace);
+    sendJson(poll.res, outcome.status, outcome.body);
+  }
+
+  async function wake(namespace: string, state: TelegramEmulatorState) {
+    const poll = polls.get(namespace);
+    if (!poll) return;
+    const now = fixtureTime(state);
+    const outcome = await invoke({ ...poll.c, state, now }, "getUpdates");
+    const result = outcome.body.result;
+    if (outcome.status !== 200 || !Array.isArray(result) || result.length || now >= poll.deadline) settle(namespace, outcome);
+  }
+
   function enqueue(state: TelegramEmulatorState, update: Json) {
     const entry = { update_id: state.nextUpdateId, ...update };
     state.nextUpdateId += 1;
@@ -428,7 +481,7 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
   }
 
   async function control(req: ParsedRequest, res: ServerResponse, namespace: string, state: TelegramEmulatorState): Promise<boolean> {
-    if (handleClockControl(req, res, state)) return true;
+    if (handleClockControl(req, res, state)) return (await wake(namespace, state), true);
     if (req.method !== "POST" || !["/__control/message", "/__control/callback_query", "/__control/deliver"].includes(req.pathname)) return false;
     const body = asRecord(req.body) ?? {};
     const c: Call = { state, now: fixtureTime(state), params: body, files: new Map(), namespace };
@@ -451,6 +504,7 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
       const id = sha256Uint64(`${namespace}:${String(state.nextUpdateId)}`).toString().slice(0, 19);
       state.callbacks[id] = { from, chat: chat.id, message_id: msg.message_id, data: body.data };
       const update = enqueue(state, { callback_query: { id, from, message: msg, chat_instance: String(BigInt(chat.id) * -7n + 12345n), data: body.data } });
+      await wake(namespace, state);
       return (sendJson(res, 200, { ok: true, update, deliveries: await deliver(state, namespace) }), true);
     }
     const text = asString(body.text) ?? "";
@@ -459,10 +513,13 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
     const target = reply === undefined ? undefined : state.messages[key(chat.id, reply)];
     if (reply !== undefined && !target) return fail("reply_to_message_id not found");
     const entities = detect(text, []);
-    const msg = record(c, chat, from, { text, ...(entities.length ? { entities } : {}), ...(target ? { reply_to_message: target } : {}) });
+    const thread = topicOf(state, chat, body.message_thread_id);
+    if (!thread) return fail("message_thread_id must name a topic of this forum");
+    const msg = record(c, chat, from, { ...thread, text, ...(entities.length ? { entities } : {}), ...(target ? { reply_to_message: target } : {}) });
     const addressed = chat.type === "private" || entities.some((e) => e.type === "bot_command" && (!text.slice(e.offset, e.offset + e.length).includes("@") || text.slice(e.offset, e.offset + e.length).endsWith(`@${BOT.username ?? ""}`)))
       || text.includes(`@${BOT.username ?? ""}`) || target?.from?.id === BOT.id;
     const update = addressed ? enqueue(state, { message: msg }) : undefined;
+    await wake(namespace, state);
     sendJson(res, 200, { ok: true, message: msg, update: update ?? null, deliveries: update ? await deliver(state, namespace) : [] });
     return true;
   }
@@ -474,6 +531,9 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
       ...state, files: Object.fromEntries(Object.entries(state.files).map(([id, f]) => [id, Object.fromEntries(Object.entries(f).filter(([field]) => field !== "data"))])),
       webhook: state.webhook ? { ...state.webhook, secret_token: state.webhook.secret_token ? "set" : undefined } : undefined,
     }),
+    onReset: (params, ctx) => {
+      for (const namespace of [...polls.keys()]) if (params.all === true || params.all === "true" || namespace === ctx.namespace) settle(namespace, new Refusal(200, { ok: true, result: [] }));
+    },
     onControl: (req, res, ctx) => control(req, res, ctx.namespace, ctx.getState()),
     onRequest: async (req, res, ctx) => {
       const reply = (r: Refusal) => sendJson(res, r.status, r.body);
@@ -509,7 +569,22 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
           return reply(bad(`can't parse ${field} JSON object`));
         }
       }
-      reply(await invoke({ state, now: fixtureTime(state), params, files, namespace: ctx.namespace }, rest));
+      await wake(ctx.namespace, state);
+      const name = rest.toLowerCase();
+      if (name === "getupdates") settle(ctx.namespace, bad("Conflict: terminated by other getUpdates request; make sure that only one bot instance is running", 409));
+      const c: Call = { state, now: fixtureTime(state), params, files, namespace: ctx.namespace };
+      const outcome = await invoke(c, rest);
+      if (name === "setwebhook" && outcome.status === 200 && state.webhook) settle(ctx.namespace, bad("Conflict: terminated by setWebhook request", 409));
+      const timeout = asNumber(params.timeout) ?? 0;
+      const result = outcome.body.result;
+      if (name === "getupdates" && outcome.status === 200 && Array.isArray(result) && !result.length && timeout > 0) {
+        polls.set(ctx.namespace, { res, c, deadline: c.now + timeout * 1000 });
+        res.on("close", () => {
+          if (polls.get(ctx.namespace)?.res === res) polls.delete(ctx.namespace);
+        });
+        return;
+      }
+      reply(outcome);
     },
   });
   redactRequestPaths(server, (path) => path.replace(/^\/(file\/)?bot[^/]*/, "/$1bot"));

@@ -337,9 +337,11 @@ it.live("a Telegram bot polls and receives webhooks, formats, edits and deletes 
     try assert(try http(origin + "/file/bot7000000001:forged/" + file.result.file_path), (actual) => expect(actual.status).toBe(401))
     try assert(try call("getFile", { file_id: "missing" }), (actual) => expect(actual.description).toBe("Bad Request: invalid file_id"))
 
-    try assert(try call("getUpdates", { timeout: 30 }), (actual) => expect(actual.result).toEqual([]))
+    const parked = fork call("getUpdates", { timeout: 30 })
+    try yieldNow
     const start = try control("message", { text: "/start" })
     try Effect.try(() => expect(start.update).toMatchObject({ update_id: 100000001, message: { text: "/start", from: { id: CHAT }, entities: [{ type: "bot_command", offset: 0, length: 6 }] } }))
+    try assert(join parked, (actual) => expect(actual.result).toEqual([start.update]))
     const polled = try call("getUpdates", { timeout: 30 })
     try Effect.try(() => expect(polled.result).toEqual([start.update]))
     try assert(try call("getUpdates", { offset: start.update.update_id + 1 }), (actual) => expect(actual.result).toEqual([]))

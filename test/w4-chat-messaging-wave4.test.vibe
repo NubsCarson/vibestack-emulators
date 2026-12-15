@@ -1,0 +1,353 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, connect, http, listen, readJson } from "./journeys.vibe"
+import { toText } from "./journeys.host.ts"
+import { note } from "./messaging-voice.host.ts"
+import { baseUrlPaths } from "../emulators/environment.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+import { createBlooioEmulator } from "../emulators/services/blooio.vibe"
+import { createTelegramEmulator } from "../emulators/services/telegram.vibe"
+
+type Json = Awaited<ReturnType<Response["json"]>>
+
+const started = <A extends { stop: () => Promise<void> }>(start: () => Promise<A>) => acquireRelease(tryPromise(start), (running) => promise(() => running.stop()))
+
+effect function gateway(url: string) {
+  const ws = try connect(url)
+  const until = effect (t: string) => {
+    for (;;) {
+      const frame = try ws.next()
+      if (frame.t === t) return frame
+    }
+  }
+  return { ...ws, until }
+}
+
+it.live("twilio-node reaches Lookup and Verify through the per-host base URLs the launch publishes", () => effect {
+  const twilio = try started(() => startProvider("twilio"))
+  const sid = note("twilio", /basic auth: (AC[0-9a-f]{32}):/)
+  const token = note("twilio", /basic auth: AC[0-9a-f]{32}:([\w-]+)/)
+  const lookups = twilio.origin + (baseUrlPaths.twilio?.TWILIO_LOOKUPS_BASE_URL ?? "")
+  const verify = twilio.origin + (baseUrlPaths.twilio?.TWILIO_VERIFY_BASE_URL ?? "")
+  const auth = { authorization: "Basic " + toText(sid + ":" + token, "base64") }
+  const form = (body: Record<string, string>) => ({ method: "POST", headers: { ...auth, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() })
+  const json = effect (url: string, init?: RequestInit) => {
+    const response = try http(url, init)
+    return { status: response.status, body: (try readJson(response)) as Json }
+  }
+
+  try assert(try json(lookups + "/v2/PhoneNumbers/%2B14155550123?Fields=line_type_intelligence", { headers: auth }), (actual) => expect(actual).toMatchObject({ status: 200,
+    body: { phone_number: "+14155550123", valid: true, line_type_intelligence: { type: "mobile" }, url: lookups + "/v2/PhoneNumbers/%2B14155550123" } }))
+  try assert(try json(lookups + "/v2/PhoneNumbers/%2B14155550123"), (actual) => expect(actual).toMatchObject({ status: 401, body: { code: 20003 } }))
+  try assert(try json(lookups + "/v2/PhoneNumbers/%2B14155550123?Fields=credit_score", { headers: auth }), (actual) => expect(actual.body.code).toBe(60200))
+  try assert(try http(lookups + "/v2/Services", form({ FriendlyName: "Wrong host" })), (actual) => expect(actual.status).toBe(401))
+
+  const service = try json(verify + "/v2/Services", form({ FriendlyName: "Example Sign In" }))
+  try Effect.try(() => {
+    expect(service.status).toBe(201)
+    expect(service.body.url).toBe(verify + "/v2/Services/" + service.body.sid)
+  })
+  const verification = try json(verify + "/v2/Services/" + service.body.sid + "/Verifications", form({ To: "+14155550123", Channel: "sms" }))
+  try assert(verification.body, (actual) => expect(actual).toMatchObject({ status: "pending", url: verify + "/v2/Services/" + service.body.sid + "/Verifications/" + actual.sid }))
+  try assert(try json(verify + "/v2/Services/" + service.body.sid + "/VerificationCheck", form({ To: "+14155550123", Code: "000000" })), (actual) => expect(actual.body).toMatchObject({ status: "pending", valid: false }))
+  try assert(try json(verify + "/v2/Services/" + service.body.sid + "/VerificationCheck", form({ To: "+14155550123", Code: "123456" })), (actual) => expect(actual.body).toMatchObject({ status: "approved", valid: true }))
+  try assert(try http(verify + "/v2/Services/VA00000000000000000000000000000000", { headers: auth }), (actual) => expect(actual.status).toBe(404))
+  try assert(try http(twilio.origin + "/v2/PhoneNumbers/%2B14155550123", { headers: auth }), (actual) => expect(actual.status).toBe(200))
+}, 60000)
+
+it.live("a Blooio client reads its account and channels, verifies the SMS line, shows typing and replays a send", () => effect {
+  const blooio = try started(() => createBlooioEmulator({ host: "127.0.0.1", port: 0 }))
+  const api = effect (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const response = try http(blooio.origin + "/v4" + path, {
+      method, headers: { authorization: "Bearer sim-blooio-api-key", "x-vibestack-namespace": "line", ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    })
+    return { status: response.status, body: (response.status === 204 ? undefined : (try readJson(response))) as Json }
+  }
+  const smsId = note("blooio", /channel_id (ch_[0-9a-f]+), channel_type sms/)
+  const chatPath = (raw: string) => Effect.try(() => "/chats/" + encodeURIComponent(raw))
+  try assert(smsId, (actual) => expect(actual).toMatch(/^ch_/))
+
+  try assert(try api("GET", "/me", undefined, { authorization: "Bearer nope" }), (actual) => expect(actual.status).toBe(401))
+  try assert(try api("GET", "/me"), (actual) => expect(actual.body.data).toMatchObject({ organization_id: expect.stringMatching(/^org_/), api_key: { valid: true }, numbers: ["+12065550142", "+12065550143"] }))
+  try assert(try api("GET", "/me/numbers"), (actual) => expect(actual.body.data).toEqual([
+    expect.objectContaining({ phone_number: "+12065550142", is_active: true, status: "active" }),
+    expect.objectContaining({ phone_number: "+12065550143", is_active: true, status: "active" })
+  ]))
+  const channels = try api("GET", "/channels?limit=200")
+  try Effect.try(() => {
+    expect(channels.body).toMatchObject({ has_more: false, next_cursor: null })
+    expect(channels.body.data.map((c: Json) => [c.type, c.address])).toEqual([["blooio", "+12065550142"], ["sms", "+12065550143"]])
+  })
+  const imessage = channels.body.data[0]
+  try assert(try api("GET", "/channels?type=sms"), (actual) => expect(actual.body.data.map((c: Json) => c.id)).toEqual([smsId]))
+  try assert(try api("GET", "/channels?limit=500"), (actual) => expect(actual.status).toBe(422))
+
+  try assert(try api("GET", "/channels/%2B12065550142/settings"), (actual) => expect(actual.body.data).toEqual({ channel_id: imessage.id, type: "blooio",
+    settings: { auto_mark_read: false, auto_share_contact: false, imessage_only: false }, available: { auto_mark_read: true, auto_share_contact: true, imessage_only: true } }))
+  try assert(try api("GET", "/channels/" + smsId + "/settings"), (actual) => expect(actual.body.data).toEqual({ channel_id: smsId, type: "sms", settings: {}, available: {} }))
+  try assert(try api("PATCH", "/channels/" + imessage.id + "/settings", { auto_mark_read: true }), (actual) => expect(actual.body.data.settings.auto_mark_read).toBe(true))
+  try assert(try api("PATCH", "/channels/" + imessage.id + "/settings", { auto_mark_read: "yes" }), (actual) => expect(actual.body.error.code).toBe("invalid_parameter"))
+  try assert(try api("PATCH", "/channels/" + smsId + "/settings", { imessage_only: true }), (actual) => expect(actual.status).toBe(422))
+  try assert(try api("GET", "/channels/%2B19995550000/settings"), (actual) => expect(actual.body).toEqual({ error: { code: "not_found", message: "Channel not found", details: {} } }))
+  try assert(try api("GET", "/channels/" + smsId + "/capabilities"), (actual) => expect(actual.body.data).toEqual({ channel_id: smsId, type: "sms", capabilities: expect.objectContaining({ protocols: ["sms"] }) }))
+  try assert(try api("GET", "/webhooks/versions"), (actual) => expect(actual.body.data.map((v: Json) => [v.version, v.latest])).toEqual([["2026-10-01", true], ["2026-09-01", false]]))
+
+  const code = try api("POST", "/messages", { to: "+15555550131", from: "+12065550143", text: "Your sign-in code is 482913" })
+  try assert(code, (actual) => expect(actual).toMatchObject({ status: 201, body: { channel_id: smsId, channel_type: "sms", routing: { channel_type: "sms", number: "+12065550143" } } }))
+  try assert(try api("GET", `/chats/${code.body.chat_id}/messages/${code.body.id}/status`), (actual) => expect(actual.body.data).toMatchObject({ status: "sent", protocol: "sms" }))
+  try assert(try api("POST", "/channels/" + smsId + "/messages", { to: "+15555550131", text: "Code expires in 10 minutes" }), (actual) => expect(actual.body).toMatchObject({ channel_type: "sms", chat_id: code.body.chat_id }))
+  try assert(try api("POST", "/messages", { to: "+15555550131", from: "+19995550000", text: "x" }), (actual) => expect(actual.body.error.code).toBe("no_reachable_channel"))
+
+  const sent = try api("POST", "/messages", { to: "+15555550124", text: "See you Friday" }, { "idempotency-key": "friday-1" })
+  try assert(sent, (actual) => expect(actual).toMatchObject({ status: 201, body: { channel_type: "blooio" } }))
+  try assert(try api("POST", "/messages", { to: "+15555550124", text: "See you Friday" }, { "idempotency-key": "friday-1" }), (actual) => expect(actual).toMatchObject({ status: 200, body: { id: sent.body.id } }))
+  try assert(try api("POST", "/messages", { to: "+15555550124", text: "Changed" }, { "idempotency-key": "friday-1" }), (actual) => expect(actual.status).toBe(409))
+
+  try assert(try api("GET", `/chats/${sent.body.chat_id}/messages/${sent.body.id}/status`), (actual) => expect(actual.body.data).toMatchObject({ id: sent.body.id, status: "sent", protocol: "imessage" }))
+  try assert(try api("GET", (try chatPath("+15555550124")) + `/messages/${sent.body.id}/status`), (actual) => expect(actual).toEqual({ status: 404, body: { error: { code: "not_found", message: "Chat not found", details: {} } } }))
+  try assert(try api("POST", (try chatPath("friend@example.test")) + "/messages", { text: "Hello" }), (actual) => expect(actual.status).toBe(404))
+
+  try assert(try api("POST", `/chats/${sent.body.chat_id}/typing`), (actual) => expect(actual.body.data).toMatchObject({ chat_id: sent.body.chat_id, state: "started", at: expect.any(Number) }))
+  try assert(try api("DELETE", `/chats/${sent.body.chat_id}/typing`), (actual) => expect(actual.body.data).toMatchObject({ state: "stopped" }))
+  try assert(try api("POST", `/chats/${sent.body.chat_id}/typing`, { state: "paused" }), (actual) => expect(actual.status).toBe(422))
+  try assert(try api("POST", `/chats/${code.body.chat_id}/typing`), (actual) => expect(actual.status).toBe(409))
+  try assert(try api("POST", "/chats/chat_missing/typing"), (actual) => expect(actual.status).toBe(404))
+  try assert(try api("POST", `/chats/${sent.body.chat_id}/read`), (actual) => expect(actual.body.data).toMatchObject({ chat_id: sent.body.chat_id, read: true }))
+  try assert(blooio, (running) => {
+    const state = running.getState("line")
+    expect(state.chats.find(c => c.id === sent.body.chat_id)).toMatchObject({ typing: { state: "stopped" }, readAt: expect.any(Number) })
+    expect(state.settings[imessage.id]).toEqual({ auto_mark_read: true })
+  })
+}, 60000)
+
+it.live("a discord.js bot receives DMs with their channel type and manages threads, roles, channels, overwrites, members, bans and invites", () => effect {
+  const discord = try started(() => startProvider("discord"))
+  const GUILD = "1100000000000000100"
+  const GENERAL = "1100000000000000201"
+  const PROJECTS = "1100000000000000204"
+  const AVERY = "1100000000000000010"
+  const JORDAN = "1100000000000000011"
+  const ROLE = { member: "1100000000000000110", admin: "1100000000000000112" }
+  const TOKEN = "MTEwMDAwMDAwMDAwMDAwMDAwMQ.GsimDc.sim-discord-bot-token-000000000000000000"
+  const bot = try gateway(discord.origin.replace(/^http/, "ws") + "/run/mod")
+  const call = effect (path: string, init: { method?: string, body?: unknown, headers?: Record<string, string> } = {}) => {
+    const response = try http(discord.origin + "/api/v10" + path, {
+      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      headers: { "x-vibestack-namespace": "mod", authorization: "Bot " + TOKEN, ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) })
+    })
+    return { status: response.status, body: (response.status === 204 ? undefined : (try readJson(response))) as Json }
+  }
+  const control = effect (path: string, body: object) => try readJson(try http(discord.origin + "/__control/" + path, {
+    method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "mod" }, body: JSON.stringify(body)
+  }))
+  const event = effect (t: string) => (try bot.until(t)).d as Json
+  const iso = (ms: number) => Effect.try(() => new Date(ms).toISOString())
+
+  try assert(try bot.next(), (actual) => expect(actual.op).toBe(10))
+  try bot.send({ op: 2, d: { token: TOKEN, intents: 1 | 2 | 4 | (1 << 6) | (1 << 9) | (1 << 12) | (1 << 15), properties: {} } })
+  try bot.until("READY")
+  try assert(try event("GUILD_CREATE"), (guild) => {
+    expect(guild.roles.map((r: Json) => [r.name, r.position])).toEqual([["@everyone", 0], ["Member", 1], ["Sim Relay", 2], ["Admin", 3]])
+    expect(guild.roles[1]).toMatchObject({ color: 3447003, colors: { primary_color: 3447003, secondary_color: null, tertiary_color: null } })
+    expect(guild.members.find((m: Json) => m.user.id === JORDAN).roles).toEqual([ROLE.member])
+  })
+
+  try control("message", { dm: true, author_id: JORDAN, content: "Can you help me?" })
+  const dm = try event("MESSAGE_CREATE")
+  try assert(dm, (actual) => {
+    expect(actual).toMatchObject({ channel_type: 1, content: "Can you help me?", author: { id: JORDAN } })
+    expect(actual).not.toHaveProperty("guild_id")
+  })
+  try control("message", { channel_id: GENERAL, author_id: JORDAN, content: "hello all" })
+  try assert(try event("MESSAGE_CREATE"), (actual) => expect(actual).toMatchObject({ channel_type: 0, guild_id: GUILD }))
+  try assert(try call("/channels/" + dm.channel_id + "/messages/" + dm.id, { method: "DELETE" }), (actual) => expect(actual.body.code).toBe(50003))
+
+  try assert(try call("/guilds/" + GUILD + "/channels", { body: { name: "Build Logs", type: 3 } }), (actual) => expect(actual.body.errors.type._errors[0].code).toBe("BASE_TYPE_CHOICES"))
+  try assert(try call("/guilds/" + GUILD + "/channels", { body: { name: "Build Logs", parent_id: GENERAL } }), (actual) => expect(actual.body.errors.parent_id._errors[0].code).toBe("CHANNEL_PARENT_INVALID_TYPE"))
+  const made = try call("/guilds/" + GUILD + "/channels", { body: { name: "Build Logs", parent_id: PROJECTS, topic: "Nightly" } })
+  try assert(made, (actual) => expect(actual).toMatchObject({ status: 201, body: { name: "build-logs", type: 0, guild_id: GUILD, parent_id: PROJECTS, topic: "Nightly" } }))
+  try assert(try event("CHANNEL_CREATE"), (actual) => expect(actual).toMatchObject({ id: made.body.id, name: "build-logs" }))
+  try assert(try call("/channels/" + made.body.id, { method: "PATCH", body: { topic: "Every night", rate_limit_per_user: 30 } }), (actual) => expect(actual.body).toMatchObject({ topic: "Every night", rate_limit_per_user: 30 }))
+  try assert(try event("CHANNEL_UPDATE"), (actual) => expect(actual).toMatchObject({ id: made.body.id, topic: "Every night" }))
+  try assert(try call("/channels/" + dm.channel_id, { method: "PATCH", body: { name: "x" } }), (actual) => expect(actual.body.code).toBe(50003))
+  try assert(try call("/channels/" + made.body.id, { method: "PATCH", body: { nsfw: { a: 1 } } }), (actual) => expect(actual).toEqual({ status: 400,
+    body: { message: "Invalid Form Body", code: 50035, errors: { nsfw: { _errors: [{ code: "BASE_TYPE_BOOLEAN", message: "Must be either true or false." }] } } } }))
+  try assert(try call("/channels/" + made.body.id, { method: "PATCH", body: { position: "zz" } }), (actual) => expect(actual.body.errors.position._errors[0].code).toBe("NUMBER_TYPE_COERCE"))
+  try assert(try call("/channels/1100000000000000203", { method: "PATCH", body: { bitrate: 1000 } }), (actual) => expect(actual.body.errors.bitrate._errors[0].code).toBe("NUMBER_TYPE_MIN"))
+  try assert(try call("/channels/1100000000000000203", { method: "PATCH", body: { user_limit: 100 } }), (actual) => expect(actual.body.errors.user_limit._errors[0].code).toBe("NUMBER_TYPE_MAX"))
+  try assert(try call("/channels/" + made.body.id), (actual) => expect(actual.body).toMatchObject({ nsfw: false, position: made.body.position }))
+  try assert(try call("/channels/1100000000000000203", { method: "PATCH", body: { bitrate: 96000, user_limit: 12 } }), (actual) => expect(actual.body).toMatchObject({ bitrate: 96000, user_limit: 12 }))
+  try assert(try event("CHANNEL_UPDATE"), (actual) => expect(actual).toMatchObject({ id: "1100000000000000203", bitrate: 96000 }))
+
+  const overwrite = "/channels/" + made.body.id + "/permissions/"
+  try assert(try call(overwrite + ROLE.member, { method: "PUT", body: { type: 0, allow: "1024", deny: "2048" } }), (actual) => expect(actual.status).toBe(204))
+  try assert(try event("CHANNEL_UPDATE"), (actual) => expect(actual.permission_overwrites).toEqual([{ id: ROLE.member, type: 0, allow: "1024", deny: "2048" }]))
+  try assert(try call(overwrite + ROLE.member, { method: "PUT", body: { type: 0, allow: "8" } }), (actual) => expect(actual.body).toEqual({ message: "Missing Permissions", code: 50013 }))
+  try assert(try call(overwrite + "1100000000000009999", { method: "PUT", body: { type: 0, allow: "1024" } }), (actual) => expect(actual.body).toEqual({ message: "Unknown Role", code: 10011 }))
+  try assert(try call(overwrite + ROLE.member, { method: "PUT", body: { type: 0, allow: "abc" } }), (actual) => expect(actual).toEqual({ status: 400,
+    body: { message: "Invalid Form Body", code: 50035, errors: { allow: { _errors: [{ code: "NUMBER_TYPE_COERCE", message: 'Value "abc" is not snowflake.' }] } } } }))
+  try assert(try call(overwrite + ROLE.member, { method: "PUT", body: { type: 0, deny: 1.5 } }), (actual) => expect(actual.body.errors.deny._errors[0].code).toBe("NUMBER_TYPE_COERCE"))
+  try assert(try call("/channels/" + made.body.id, { method: "PATCH", body: { permission_overwrites: [{ id: ROLE.member, type: 0, allow: "x" }] } }), (actual) => expect(actual.body.errors.permission_overwrites[0].allow._errors[0].code).toBe("NUMBER_TYPE_COERCE"))
+  try assert(try call(overwrite + ROLE.member, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+  try assert(try call(overwrite + ROLE.member, { method: "DELETE" }), (actual) => expect(actual.body).toEqual({ message: "Unknown Overwrite", code: 10009 }))
+
+  const thread = try call("/channels/" + GENERAL + "/threads", { body: { name: "Build night", type: 11, auto_archive_duration: 1440 } })
+  try assert(thread, (actual) => expect(actual).toMatchObject({ status: 201, body: { type: 11, parent_id: GENERAL, guild_id: GUILD, owner_id: "1100000000000000001", thread_metadata: { archived: false, auto_archive_duration: 1440 } } }))
+  try assert(try event("THREAD_CREATE"), (actual) => expect(actual).toMatchObject({ id: thread.body.id, newly_created: true }))
+  try assert(try call("/channels/" + thread.body.id + "/messages", { body: { content: "Bring clamps" } }), (actual) => expect(actual.status).toBe(200))
+  try assert(try event("MESSAGE_CREATE"), (actual) => expect(actual).toMatchObject({ channel_id: thread.body.id, channel_type: 11, guild_id: GUILD }))
+  try assert(try call("/channels/" + thread.body.id), (actual) => expect(actual.body).toMatchObject({ message_count: 1 }))
+  const fromMessage = try call("/channels/" + GENERAL + "/messages/1100000000000000500/threads", { body: { name: "Welcome chat" } })
+  try assert(fromMessage, (actual) => expect(actual.body).toMatchObject({ id: "1100000000000000500", type: 11, parent_id: GENERAL }))
+  try assert(try call("/channels/" + GENERAL + "/messages/1100000000000000500/threads", { body: { name: "Again" } }), (actual) => expect(actual.body.code).toBe(160004))
+  try assert(try call("/channels/" + GENERAL + "/messages/1100000000000000500"), (actual) => expect(actual.body.flags & 32).toBe(32))
+  try assert(try call("/channels/1100000000000000203/threads", { body: { name: "Voice" } }), (actual) => expect(actual.body).toEqual({ message: "Cannot execute action on this channel type", code: 50024 }))
+  try assert(try call("/channels/" + GENERAL + "/threads", { body: { name: "" } }), (actual) => expect(actual.body.code).toBe(50035))
+  try assert(try call("/guilds/" + GUILD + "/threads/active"), (actual) => expect(actual.body.threads.map((t: Json) => t.id)).toEqual([thread.body.id, fromMessage.body.id]))
+  try assert(try call("/channels/" + thread.body.id + "/thread-members/" + JORDAN, { method: "PUT" }), (actual) => expect(actual.status).toBe(204))
+  try assert(try call("/channels/" + thread.body.id + "/thread-members"), (actual) => expect(actual.body.map((m: Json) => m.user_id)).toEqual(["1100000000000000001", JORDAN]))
+  try assert(try call("/channels/" + thread.body.id, { method: "PATCH", body: { archived: true, locked: true } }), (actual) => expect(actual.body.thread_metadata).toMatchObject({ archived: true, locked: true }))
+  try assert(try event("THREAD_UPDATE"), (actual) => expect(actual.id).toBe(thread.body.id))
+
+  try assert(try call("/guilds/" + GUILD + "/roles", { body: { name: "Root", permissions: "8" } }), (actual) => expect(actual.body).toEqual({ message: "Missing Permissions", code: 50013 }))
+  const helpers = try call("/guilds/" + GUILD + "/roles", { body: { name: "Helpers", permissions: "1024", mentionable: true } })
+  try assert(helpers, (actual) => expect(actual.body).toMatchObject({ name: "Helpers", position: 1, permissions: "1024", mentionable: true }))
+  try assert(try event("GUILD_ROLE_CREATE"), (actual) => expect(actual).toMatchObject({ guild_id: GUILD, role: { id: helpers.body.id } }))
+  try assert(try call("/guilds/" + GUILD + "/roles"), (actual) => expect(actual.body.map((r: Json) => [r.name, r.position])).toEqual([["@everyone", 0], ["Member", 2], ["Sim Relay", 3], ["Admin", 4], ["Helpers", 1]]))
+  try assert(try call("/guilds/" + GUILD + "/roles/" + ROLE.admin, { method: "PATCH", body: { name: "Owners" } }), (actual) => expect(actual.body.code).toBe(50013))
+  try assert(try call("/guilds/" + GUILD + "/roles/" + helpers.body.id, { method: "PATCH", body: { color: 3066993 } }), (actual) => expect(actual.body).toMatchObject({ color: 3066993, colors: { primary_color: 3066993 } }))
+  try assert(try event("GUILD_ROLE_UPDATE"), (actual) => expect(actual.role.color).toBe(3066993))
+  try assert(try call("/guilds/" + GUILD + "/roles/" + helpers.body.id, { method: "PATCH", body: { colors: { primary_color: 65280, secondary_color: null, tertiary_color: null } } }), (actual) => expect(actual.body).toMatchObject({ color: 65280, colors: { primary_color: 65280, secondary_color: null, tertiary_color: null } }))
+  try assert(try event("GUILD_ROLE_UPDATE"), (actual) => expect(actual.role).toMatchObject({ color: 65280, colors: { primary_color: 65280 } }))
+  const tinted = try call("/guilds/" + GUILD + "/roles", { body: { name: "Tinted", colors: { primary_color: 255 } } })
+  try assert(tinted, (actual) => expect(actual.body).toMatchObject({ color: 255, colors: { primary_color: 255, secondary_color: null } }))
+  try bot.until("GUILD_ROLE_CREATE")
+  try assert(try call("/guilds/" + GUILD + "/roles/" + tinted.body.id, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+  try bot.until("GUILD_ROLE_DELETE")
+  const roleRefusal = effect (body: object) => Object.keys((try call("/guilds/" + GUILD + "/roles/" + helpers.body.id, { method: "PATCH", body })).body.errors)
+  try assert(try call("/guilds/" + GUILD + "/roles", { body: { color: "red" } }), (actual) => expect(actual).toEqual({ status: 400,
+    body: { message: "Invalid Form Body", code: 50035, errors: { color: { _errors: [{ code: "NUMBER_TYPE_COERCE", message: 'Value "red" is not int.' }] } } } }))
+  try assert(try roleRefusal({ color: 0x1000000 }), (actual) => expect(actual).toEqual(["color"]))
+  try assert(try roleRefusal({ colors: { primary_color: -1 } }), (actual) => expect(actual).toEqual(["colors"]))
+  try assert(try roleRefusal({ hoist: "yes" }), (actual) => expect(actual).toEqual(["hoist"]))
+  try assert(try roleRefusal({ mentionable: 1 }), (actual) => expect(actual).toEqual(["mentionable"]))
+  try assert(try roleRefusal({ unicode_emoji: 7 }), (actual) => expect(actual).toEqual(["unicode_emoji"]))
+  try assert(try call("/guilds/" + GUILD + "/roles/" + helpers.body.id), (actual) => expect(actual.body).toMatchObject({ color: 65280, hoist: false, mentionable: true }))
+  try assert(try call("/guilds/" + GUILD + "/roles", { method: "PATCH", body: [{ id: ROLE.member, position: -50 }] }), (actual) => expect(actual.body.errors[0].position._errors[0].code).toBe("NUMBER_TYPE_MIN"))
+  try assert(try call("/guilds/" + GUILD + "/roles", { method: "PATCH", body: [{ id: helpers.body.id, position: 2 }] }), (actual) => expect(actual.body.map((r: Json) => r.name)).toEqual(["@everyone", "Member", "Helpers", "Sim Relay", "Admin"]))
+  try assert(try call("/guilds/" + GUILD + "/roles", { method: "PATCH", body: [{ id: helpers.body.id, position: 4 }] }), (actual) => expect(actual.body.code).toBe(50013))
+
+  const memberRole = (role: string, method: string) => call("/guilds/" + GUILD + "/members/" + JORDAN + "/roles/" + role, { method })
+  try assert(try memberRole(helpers.body.id, "PUT"), (actual) => expect(actual.status).toBe(204))
+  try assert(try event("GUILD_MEMBER_UPDATE"), (actual) => expect(actual).toMatchObject({ guild_id: GUILD, user: { id: JORDAN }, roles: [ROLE.member, helpers.body.id] }))
+  try assert(try memberRole(ROLE.admin, "PUT"), (actual) => expect(actual.body.code).toBe(50013))
+  try assert(try memberRole("1100000000000009999", "PUT"), (actual) => expect(actual.body.code).toBe(10011))
+  try assert(try memberRole(helpers.body.id, "DELETE"), (actual) => expect(actual.status).toBe(204))
+  try assert(try call("/guilds/" + GUILD + "/members/" + JORDAN), (actual) => expect(actual.body.roles).toEqual([ROLE.member]))
+  try assert(try call("/guilds/" + GUILD + "/roles/" + helpers.body.id, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+  try assert(try event("GUILD_ROLE_DELETE"), (actual) => expect(actual).toEqual({ guild_id: GUILD, role_id: helpers.body.id }))
+  try assert(try call("/guilds/" + GUILD + "/roles/" + helpers.body.id), (actual) => expect(actual.body).toEqual({ message: "Unknown Role", code: 10011 }))
+  try assert(try call("/guilds/" + GUILD + "/roles/" + GUILD, { method: "DELETE" }), (actual) => expect(actual.body.code).toBe(50028))
+
+  const until = try iso(Date.now() + 3_600_000)
+  const timedOut = try call("/guilds/" + GUILD + "/members/" + JORDAN, { method: "PATCH", body: { communication_disabled_until: until } })
+  try assert(timedOut, (actual) => expect(actual.body.communication_disabled_until).toBe(until.replace("Z", "000+00:00")))
+  try assert(try event("GUILD_MEMBER_UPDATE"), (actual) => expect(actual.communication_disabled_until).toBe(timedOut.body.communication_disabled_until))
+  try assert(try call("/guilds/" + GUILD + "/members/" + JORDAN, { method: "PATCH", body: { communication_disabled_until: try iso(Date.now() + 29 * 86_400_000) } }), (actual) => expect(actual.body.code).toBe(50035))
+  try assert(try call("/guilds/" + GUILD + "/members/" + AVERY, { method: "PATCH", body: { communication_disabled_until: until } }), (actual) => expect(actual.body.code).toBe(50013))
+  try assert(try call("/guilds/" + GUILD + "/members/@me", { method: "PATCH", body: { nick: "Relay" } }), (actual) => expect(actual.body.nick).toBe("Relay"))
+
+  const invite = try call("/channels/" + GENERAL + "/invites", { body: { max_age: 3600, max_uses: 5 } })
+  try assert(invite, (actual) => expect(actual.body).toMatchObject({ code: expect.any(String), channel: { id: GENERAL, name: "general" }, guild: { id: GUILD }, max_age: 3600, max_uses: 5, uses: 0 }))
+  try assert(try event("INVITE_CREATE"), (actual) => expect(actual).toMatchObject({ code: invite.body.code, channel_id: GENERAL }))
+  try assert(try call("/channels/" + GENERAL + "/invites", { body: { max_age: 3600, max_uses: 5 } }), (actual) => expect(actual.body.code).toBe(invite.body.code))
+  try assert(try call("/invites/" + invite.body.code + "?with_counts=true"), (actual) => expect(actual.body).toMatchObject({ code: invite.body.code, approximate_member_count: 3 }))
+  try assert(try call("/channels/" + PROJECTS + "/invites", { body: {} }), (actual) => expect(actual.body.code).toBe(50024))
+  const brief = try call("/channels/" + GENERAL + "/invites", { body: { max_age: 60, unique: true } })
+  try assert(brief, (actual) => expect(actual.body.code).not.toBe(invite.body.code))
+  try control("clock", { advance_ms: 61_000 })
+  try assert(try call("/invites/" + brief.body.code), (actual) => expect(actual.body).toEqual({ message: "Unknown Invite", code: 10006 }))
+  try assert(try call("/invites/" + invite.body.code, { method: "DELETE" }), (actual) => expect(actual.body.code).toBe(invite.body.code))
+  try assert(try event("INVITE_DELETE"), (actual) => expect(actual).toEqual({ channel_id: GENERAL, guild_id: GUILD, code: invite.body.code }))
+
+  try assert(try call("/guilds/" + GUILD + "/members/" + AVERY, { method: "DELETE" }), (actual) => expect(actual.body.code).toBe(50013))
+  try assert(try call("/guilds/" + GUILD + "/members/" + JORDAN, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+  try assert(try event("GUILD_MEMBER_REMOVE"), (actual) => expect(actual).toMatchObject({ guild_id: GUILD, user: { id: JORDAN } }))
+  try assert(try call("/guilds/" + GUILD + "/members/" + JORDAN), (actual) => expect(actual.body.code).toBe(10007))
+  try assert(try call("/guilds/" + GUILD + "/bans/" + JORDAN, { method: "PUT", body: { delete_message_seconds: 3600 }, headers: { "x-audit-log-reason": "Spam%20links" } }), (actual) => expect(actual.status).toBe(204))
+  try assert(try event("GUILD_BAN_ADD"), (actual) => expect(actual).toMatchObject({ guild_id: GUILD, user: { id: JORDAN } }))
+  try assert(try call("/guilds/" + GUILD + "/bans/" + JORDAN), (actual) => expect(actual.body).toMatchObject({ reason: "Spam links", user: { id: JORDAN } }))
+  try assert(try call("/channels/" + GENERAL + "/messages"), (actual) => expect(actual.body.some((m: Json) => m.author.id === JORDAN)).toBe(false))
+  try assert(try call("/guilds/" + GUILD + "/bans/" + AVERY, { method: "PUT", body: {} }), (actual) => expect(actual.body.code).toBe(50013))
+  try assert(try call("/guilds/" + GUILD + "/bans/" + JORDAN, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+  try assert(try event("GUILD_BAN_REMOVE"), (actual) => expect(actual).toMatchObject({ user: { id: JORDAN } }))
+  try assert(try call("/guilds/" + GUILD + "/bans/" + JORDAN, { method: "DELETE" }), (actual) => expect(actual.body).toEqual({ message: "Unknown Ban", code: 10026 }))
+
+  try assert(try call("/channels/" + made.body.id, { method: "DELETE" }), (actual) => expect(actual.body).toMatchObject({ id: made.body.id, name: "build-logs" }))
+  try assert(try event("CHANNEL_DELETE"), (actual) => expect(actual.id).toBe(made.body.id))
+  try assert(try call("/channels/" + made.body.id), (actual) => expect(actual.body.code).toBe(10003))
+  try bot.close()
+}, 60000)
+
+it.live("a telegraf poller long-polls getUpdates on the emulator clock and posts only into real forum topics", () => effect {
+  const telegram = try started(() => createTelegramEmulator({ host: "127.0.0.1", port: 0 }))
+  const hook = try listen(() => ({ status: 200, headers: { "content-type": "application/json" }, body: "{}" }))
+  const TOKEN = "7000000001:AAEsimTelegramBotToken-Example12345"
+  const call = effect (method: string, params: object = {}) => {
+    const response = try http(telegram.origin + "/bot" + TOKEN + "/" + method, {
+      method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "poll" }, body: JSON.stringify(params)
+    })
+    return { status: response.status, ...(try readJson(response)) as Json } as Json
+  }
+  const control = effect (path: string, body: object) => try readJson(try http(telegram.origin + "/__control/" + path, {
+    method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "poll" }, body: JSON.stringify(body)
+  }))
+  const park = effect (params: object) => {
+    const fiber = fork call("getUpdates", params)
+    try yieldNow
+    return fiber
+  }
+
+  try assert(try call("deleteWebhook", { drop_pending_updates: false }), (actual) => expect(actual.ok).toBe(true))
+  const idle = try park({ timeout: 50 })
+  try assert(try call("getMe"), (actual) => expect(actual.result.username).toBe("sim_relay_bot"))
+  try assert(idle.pollUnsafe(), (actual) => expect(actual).toBeUndefined())
+  try assert(telegram, (running) => expect(running.requests.list({ namespace: "poll" }).filter(r => r.path.endsWith("/getUpdates"))).toHaveLength(1))
+  try control("clock", { advance_ms: 49_000 })
+  try assert(idle.pollUnsafe(), (actual) => expect(actual).toBeUndefined())
+  try control("clock", { advance_ms: 1_000 })
+  try assert(join idle, (actual) => expect(actual).toEqual({ status: 200, ok: true, result: [] }))
+
+  const waiting = try park({ timeout: 50 })
+  const hello = try control("message", { text: "hello bot" })
+  try assert(join waiting, (actual) => expect(actual).toEqual({ status: 200, ok: true, result: [hello.update] }))
+
+  const first = try park({ offset: hello.update.update_id + 1, timeout: 50 })
+  const second = try call("getUpdates", { offset: hello.update.update_id + 1, timeout: 0 })
+  try assert(join first, (actual) => expect(actual).toEqual({ status: 409, ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request; make sure that only one bot instance is running" }))
+  try assert(second.result, (actual) => expect(actual).toEqual([]))
+
+  const held = try park({ offset: hello.update.update_id + 1, timeout: 50 })
+  try assert(try call("setWebhook", { url: hook.url("/hook") }), (actual) => expect(actual.ok).toBe(true))
+  try assert(join held, (actual) => expect(actual).toMatchObject({ status: 409, description: "Conflict: terminated by setWebhook request" }))
+  try assert(try call("getUpdates", { timeout: 50 }), (actual) => expect(actual.status).toBe(409))
+  try assert(try call("deleteWebhook"), (actual) => expect(actual.ok).toBe(true))
+
+  const PRIVATE = 5000000001
+  const GROUP = -1001000000001
+  const FORUM = -1001000000002
+  try assert(try call("sendMessage", { chat_id: PRIVATE, text: "hi", message_thread_id: 5 }), (actual) => expect(actual).toMatchObject({ status: 400, description: "Bad Request: message thread not found" }))
+  try assert(try call("sendMessage", { chat_id: GROUP, text: "hi", message_thread_id: 2 }), (actual) => expect(actual.description).toBe("Bad Request: message thread not found"))
+  try assert(try call("sendMessage", { chat_id: FORUM, text: "hi", message_thread_id: 99 }), (actual) => expect(actual.description).toBe("Bad Request: message thread not found"))
+  try assert(try call("sendMessage", { chat_id: FORUM, text: "Build night is Friday", message_thread_id: 2 }), (actual) => expect(actual.result).toMatchObject({ chat: { id: FORUM, is_forum: true }, message_thread_id: 2, is_topic_message: true }))
+  try assert(try call("createForumTopic", { chat_id: GROUP, name: "Help" }), (actual) => expect(actual.description).toBe("Bad Request: the chat is not a forum"))
+  try assert(try call("createForumTopic", { chat_id: FORUM, name: "" }), (actual) => expect(actual.description).toBe("Bad Request: TOPIC_TITLE_EMPTY"))
+  const topic = try call("createForumTopic", { chat_id: FORUM, name: "Help desk" })
+  try assert(topic.result, (actual) => expect(actual).toEqual({ message_thread_id: expect.any(Number), name: "Help desk", icon_color: 7322096 }))
+  const thread = topic.result.message_thread_id
+  try assert(try call("sendDocument", { chat_id: FORUM, document: "https://example.com/agenda.pdf", message_thread_id: thread }), (actual) => expect(actual.result).toMatchObject({ message_thread_id: thread, document: { file_id: expect.any(String) } }))
+  try assert(try control("message", { chat_id: FORUM, from_id: 5000000002, text: "@sim_relay_bot where is the glue?", message_thread_id: thread }), (actual) => expect(actual.update.message).toMatchObject({ message_thread_id: thread, is_topic_message: true }))
+  try assert(try control("message", { chat_id: FORUM, from_id: 5000000002, text: "hi", message_thread_id: 77 }), (actual) => expect(actual.ok).toBe(false))
+}, 60000)
