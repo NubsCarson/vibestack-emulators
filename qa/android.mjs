@@ -4,7 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statfsSync } from "node:fs";
-import { get } from "node:https";
+import { request } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -41,9 +41,11 @@ export function deviceSession(file) {
   return { origin: url.origin, port: url.port, pem, cert };
 }
 
-async function checkServer({ origin, pem }, run) {
+async function localJson({ origin, pem }, path, body) {
   const response = await new Promise((accept, reject) => {
-    get(origin + "/api/catalog?run=" + run, { ca: pem, agent: false, signal: AbortSignal.timeout(10000) }, accept).on("error",reject);
+    const method = body ? { method:"POST",headers:{"content-type":"application/json"} } : {};
+    request(origin + path, { ca:pem, agent:false, signal:AbortSignal.timeout(10000), ...method }, accept)
+      .on("error",reject).end(body && JSON.stringify(body));
   });
   assert.equal(response.statusCode, 200);
   let text = "";
@@ -52,10 +54,23 @@ async function checkServer({ origin, pem }, run) {
     text += chunk;
     assert.ok(text.length <= 1048576);
   }
-  const { sites } = JSON.parse(text);
-  assert.deepEqual(sites.map(site => site.id).sort(), Object.keys(journeys).sort());
-  for (const { id, path } of sites) assert.equal(path, "/sites/" + id + "/");
-  return sites.map(({ id, path, title }) => ({ id, name: title, url: origin + path + "?run=" + run }));
+  return JSON.parse(text);
+}
+
+async function checkServer(session, run, research) {
+  const ids = Object.keys(journeys);
+  if (research) {
+    const policy = await localJson(session,"/api/policy?run=" + run,{ readOnlySites:ids });
+    assert.deepEqual(policy,{ version:1, run, readOnlySites:ids });
+  }
+  const { sites } = await localJson(session,"/api/catalog?run=" + run);
+  assert.deepEqual(sites.map(site => site.id).sort(), ids.sort());
+  for (const { id, path, search, readOnly } of sites) {
+    assert.equal(path, "/sites/" + id + "/");
+    assert.ok(["q","search","search_query"].includes(search.field));
+    if (research) assert.equal(readOnly,true);
+  }
+  return sites.map(({ id, path, title, search }) => ({ id, name:title, search, url:session.origin + path + "?run=" + run }));
 }
 
 function readApk(sdk, apk, app, session) {
@@ -163,17 +178,21 @@ async function page(port, expected, signal) {
     assert.equal(exceptionDetails,undefined);
     return result.value;
   };
-  const tap = async (selector, name = "", destination) => {
+  const tap = async (selector, name = "", destination, action) => {
     let count = 0;
     const at = await until(async () => {
       const point = await evaluate("(() => {" +
         "const list = Array.from(document.querySelectorAll(" + JSON.stringify(selector) + "));" +
-        "const matches = list.filter(e => !"+ JSON.stringify(name) +" || (e.getAttribute('aria-label') || e.innerText.trim()) === " + JSON.stringify(name) + ");" +
+        "const matches = list.filter(e => e.getClientRects().length && e.checkVisibility({visibilityProperty:true})).filter(e => !"+ JSON.stringify(name) +" || (e.getAttribute('aria-label') || e.innerText.trim()) === " + JSON.stringify(name) + ");" +
         "if(matches.length !== 1)return matches.length;const e = matches[0];" +
+        "const action=" + JSON.stringify(action) + ";" +
+        "if(action && !(" + validControl + ")(e,action)) return false;" +
+        "const destination=" + JSON.stringify(destination) + ";if(destination && e.href !== destination)return false;" +
         "const center = () => {const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;" +
         "return e.isConnected && e.contains(document.elementFromPoint(x,y)) ? {x,y} : null};" +
         "if(!center()) e.scrollIntoView({block:'center',behavior:'instant'});" +
         "return new Promise(done => requestAnimationFrame(() => done(center() || 1)))})()");
+      assert.notEqual(point,false,"Unexpected form target or binding");
       if (Number.isSafeInteger(point)) { count = point; return; }
       return point;
     },signal,() => "the " + (name || selector) + " touch target (" + count + " matching controls)");
@@ -181,14 +200,14 @@ async function page(port, expected, signal) {
     try {
       await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
     } catch (error) {
-      if (!destination || !lost.signal.aborted || signal.aborted) throw error;
+      if (!(destination || action) || !lost.signal.aborted || signal.aborted) throw error;
     }
     if (destination) {
       const opened = await webView(port,destination,signal,target);
       process.stderr.write("Local navigation confirmed. Replaced target=" + (opened.id !== target.id) + "\n");
     }
   };
-  return { evaluate,tap,send,close:() => ws.close() };
+  return { evaluate,tap,send,signal,close:() => ws.close() };
 }
 
 async function graceInternet(port, entry, signal) {
@@ -235,8 +254,90 @@ async function graceInternet(port, entry, signal) {
   }
 }
 
-async function tour(port, entry, sites, signal) {
-  const visit = async (url, read) => {
+function validControl(node, action) {
+  const form = node.form ?? node.ownerDocument.getElementById(node.dataset.submit);
+  if (!form || form.method !== "post" || form.action !== node.ownerDocument.location.href ||
+    node.disabled || node.hasAttribute("formaction") || node.hasAttribute("formmethod") ||
+    node.hasAttribute("formtarget") || node.target || form.target ||
+    (node.tagName === "A" && node.getAttribute("href") !== "#" + form.id)) return false;
+  return node.dataset.story === 'spec/index.md, "Story: ' + action.story + '"' &&
+    node.dataset.quint === action.id && node.dataset.action === action.id &&
+    form.elements.namedItem("operation")?.value === action.id && form.elements.namedItem("version")?.value === action.version &&
+    (!action.item || form.elements.namedItem("item")?.value === action.item);
+}
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+async function researchSite(session,site,visit) {
+  const { id, url, search } = site;
+  const { searchParams } = new URL(url);
+  const run = searchParams.get("run");
+  const [first,second] = id === "craigslist" ? [["search","bicycle"],["click","City bicycle, 54 cm","selectItem"]] : journeys[id];
+  const query = first[1], title = second[1], select = id === "gmail" ? "readMessage" : "selectItem";
+  assert.deepEqual([first[0],second[0],second[2]],["search","click",select]);
+  const read = async () => {
+    const state = await localJson(session,"/api/" + id + "/state?run=" + run);
+    assert.deepEqual([state.site,state.run,state.readOnly,state.receipts],[id,run,true,[]]);
+    return state;
+  };
+  let state = await read();
+  assert.deepEqual([state.phase,state.version],["guest","0"]);
+  async function submit(action,label,story,phase,item) {
+    const { version } = state;
+    const expected = {id:action,story,version,item};
+    const selector = (action === "search" ? '[role="search"] ' : "") + (id === "craigslist" && action === "selectItem" ? "a" : "button") +
+      '[data-action="' + action + '"]' + (action === "verify" ? '[name=approved][value=true]' : "");
+    await visit(url,async tab => {
+      let enter = false;
+      if (action === "search") {
+        const field = '[role="search"] :is(input,textarea)[name="' + search.field + '"]:not([type="hidden"])';
+        const current = "document.querySelector(" + JSON.stringify(field) + ")";
+        if (id === "tiktok" && !await tab.evaluate(current + ".checkVisibility({visibilityProperty:true})"))
+          await tab.tap('button[data-e2e="nav-search"][role="searchbox"]',"Search");
+        await tab.tap(field,search.label);
+        await until(() => tab.evaluate("document.activeElement === " + current),tab.signal,"the focused search field");
+        const button = "document.querySelector(" + JSON.stringify(selector) + ")";
+        assert.ok(await tab.evaluate("(() => {const q = " + current + ", b = " + button + ";" +
+          "return q.form === b.form && q.value === '' && ['textarea','text','search'].includes(q.type) && " +
+          "q.getAttribute('aria-label') === " + JSON.stringify(search.label) + " && (" + validControl + ")(b," + JSON.stringify(expected) + ")})()"));
+        await tab.send("Input.insertText",{text:query});
+        await until(() => tab.evaluate(current + ".value === " + JSON.stringify(query)),tab.signal,"the search query");
+        enter = !await tab.evaluate(button + ".checkVisibility({visibilityProperty:true})");
+      }
+      if (enter) {
+        assert.ok(["spotify","youtube"].includes(id), "Search control unexpectedly hidden");
+        const key = { key:"Enter", code:"Enter", windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 };
+        await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyDown",text:"\r" });
+        await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyUp" });
+      } else await tab.tap(selector,label,undefined,expected);
+      state = await until(async () => {
+        const next = await read();
+        return next.version !== version && next;
+      },tab.signal,"local " + action + " result");
+      assert.equal(state.phase,phase);
+    },version);
+  }
+  await submit("signIn","Sign in","Enter a simulation","challenge");
+  await submit("verify","Approve","Enter a simulation","active");
+  await submit("search","Search","Find and select","active");
+  assert.equal(state.query,query);
+  const hits = state.results.filter(row => row.title === title);
+  assert.equal(hits.length,1);
+  await submit(select,title,id === "gmail" ? "Exchange messages" : "Find and select","active",hits[0].id);
+  assert.deepEqual([state.selected,state.view],[hits[0].id,id === "gmail" ? "thread" : "item"]);
+  await visit(url,async tab => {
+    await until(() => tab.evaluate("(() => { const h = Array.from(document.querySelectorAll('h1,h2')).find(n => " +
+      "n.innerText.trim() === " + JSON.stringify(title) + " && n.checkVisibility({visibilityProperty:true}));" +
+      "if (!h) return false; h.scrollIntoView({block:'center',behavior:'instant'});const b=h.getBoundingClientRect();" +
+      "return b.width > 0 && b.height > 0 && h.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)) })()"),
+    tab.signal,"the visible result heading");
+    process.stderr.write("Read-only search and detail confirmed for " + id + "\n");
+    await tab.tap("header.bar > a","",session.origin + "/?run=" + run);
+  },state.version);
+}
+
+async function tour(port, entry, sites, signal, session) {
+  const visit = async (url, read, version) => {
     const pageReady = AbortSignal.any([signal,AbortSignal.timeout(180000)]);
     const tab = await page(port,url,pageReady);
     try {
@@ -245,10 +346,11 @@ async function tour(port, entry, sites, signal) {
         const state = await tab.evaluate(`({
           ready: document.readyState === "complete", visible: document.visibilityState === "visible",
           focused: document.hasFocus(), nonempty: innerWidth > 0 && innerHeight > 0,
-          header: !!document.querySelector("header.bar"), links: document.querySelectorAll("#sites a.tile").length
+          header: !!document.querySelector("header.bar"), links: document.querySelectorAll("#sites a.tile").length,
+          current: ${version === undefined} || document.querySelector("input[name=version]")?.value === ${JSON.stringify(version)}
         })`);
         readiness = JSON.stringify(state);
-        return state.ready && state.visible && state.nonempty && state.header;
+        return state.ready && state.visible && state.nonempty && state.header && state.current;
       },pageReady,() => "the visible simulator " + readiness);
       assert.equal(await tab.evaluate("location.href"),url);
       return await read(tab);
@@ -264,7 +366,8 @@ async function tour(port, entry, sites, signal) {
       await directory(tab);
       await tab.tap("#sites a.tile." + site.id,"",site.url);
     });
-    await visit(site.url, async tab => {
+    if (session) await researchSite(session,site,visit);
+    else await visit(site.url, async tab => {
       const button = await tab.evaluate("(() => { const e=document.querySelector('button[data-action=signIn]');return e&&[e.innerText.trim(),e.dataset.story,e.dataset.quint,!e.disabled] })()");
       assert.deepEqual(button,["Sign in",'spec/index.md, "Story: Enter a simulation"',"signIn",true]);
       await tab.tap("header.bar > a","",entry);
@@ -369,14 +472,14 @@ async function device(sdk, apk, name, session, run, sites, hold) {
     const shell = name === "grace" ? await graceInternet(forward,entry,AbortSignal.any([browsing,AbortSignal.timeout(180000)])) : undefined;
     try {
       process.stderr.write("Checking all local website entries in the app WebView.\n");
-      await tour(forward,entry,sites,browsing);
+      await tour(forward,entry,sites,browsing,hold ? undefined : session);
     } finally { shell?.close(); }
     if (hold) {
       process.stderr.write("Practice directory open. Press Enter to discard the temporary device.\n");
       try { await once(process.stdin,"data",{signal:controller.signal}); }
       finally { process.stdin.pause(); }
     }
-    return { app:name, platform:"Android 35", package:app.id, origin:session.origin, run, sites:sites.map(site=>site.id) };
+    return { app:name, platform:"Android 35", package:app.id, origin:session.origin, run, readOnlyResearch:!hold, sites:sites.map(site=>site.id) };
   } finally {
     process.off("SIGINT",stop);
     process.off("SIGTERM",stop);
@@ -404,8 +507,8 @@ export async function androidCommand(args) {
   const sdk = process.env.ANDROID_HOME;
   assert.ok(sdk && isAbsolute(sdk),"Set ANDROID_HOME to the Android SDK");
   const run = "testing-" + name + "-" + randomUUID();
-  const sites = await checkServer(session,run);
   readApk(sdk,resolve(apk),apps[name],session);
+  const sites = await checkServer(session,run,!hold);
   return JSON.stringify(await device(sdk,resolve(apk),name,session,run,sites,hold));
 }
 

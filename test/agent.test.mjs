@@ -171,6 +171,8 @@ test("HTTPS device sessions use one transient loopback issuer and reject provide
     expect(guide).toContain("node qa/android.mjs --certificate session.json");
     expect(guide).toContain("pnpm test:android alpha session.json");
     expect(guide).toContain("pnpm test:android grace session.json");
+    expect(guide).toContain("checks the selected result in the WebView and in saved state");
+    expect(guide).toContain("--hold to explore a fresh directory with all sites signed out");
     expect(guide).toContain("pnpm test:grace http://127.0.0.1:5196");
     const response = await local("/api/catalog");
     expect(response.status).toBe(200);
