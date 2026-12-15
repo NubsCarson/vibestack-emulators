@@ -527,11 +527,122 @@ document.addEventListener("keydown",event => {
 
 // spec/index.md, "Story: Find and select"
 if (document.querySelector(".google .mast")) {
-  const query = document.querySelector("form.search textarea.gLFyf")
-  const clear = query.form.querySelector(".google-clear")
+  const desktop = document.querySelector("form.search textarea.gLFyf")
+  const form = desktop.form
+  const clear = form.querySelector(".google-clear")
   const notice = document.getElementById("suggestion-status")
+  const compact = matchMedia("(max-width:580px)")
+  const landing = form.closest(".google-landing")
+  if (landing) {
+    const services = landing.querySelector(".CoM3Df")
+    const links = services.querySelectorAll(":scope > .w5hRs")
+    const header = services.querySelector("#gb")
+    const group = header.querySelector(".gb_R")
+    const [gmail,images] = group.querySelectorAll(".gb_da")
+    const imageLabel = images.getAttribute("aria-label")
+    const mobile = services.querySelector(".google-mobile")
+    const trigger = mobile.querySelector("[data-google-popup]")
+    const menu = mobile.querySelector("#google-menu")
+    const footer = landing.querySelector(".Ij8KCd")
+    const footerFrame = footer.parentElement
+    const legal = footer.querySelectorAll(".rWLVme > a")
+    function layoutLinks() {
+      if (compact.matches === mobile.contains(images)) return
+      const focused = document.activeElement
+      if (compact.matches) {
+        menu.append(...links,gmail)
+        mobile.append(images)
+        images.className = "gbcp"
+        images.removeAttribute("aria-label")
+        group.remove()
+        landing.after(footer)
+        footerFrame.remove()
+        for (const link of legal) {
+          const span = document.createElement("span")
+          link.before(span)
+          span.append(link)
+        }
+      } else {
+        menu.hidden = true
+        trigger.setAttribute("aria-expanded","false")
+        services.querySelector(".AorTac").before(...links)
+        group.firstElementChild.append(gmail)
+        group.lastElementChild.append(images)
+        images.className = "gb_da"
+        images.setAttribute("aria-label",imageLabel)
+        header.prepend(group)
+        for (const link of legal) link.parentElement.replaceWith(link)
+        footerFrame.append(footer)
+        landing.append(footerFrame)
+      }
+      const target = menu.contains(focused) ? trigger : mobile.contains(focused) && !compact.matches ? images : focused
+      if (target !== document.activeElement) target.focus({preventScroll:true})
+    }
+    layoutLinks()
+    compact.addEventListener("change",layoutLinks)
+  }
+  const frame = form.querySelector(".A8SBwf")
+  const outer = frame.parentElement
+  const after = outer.nextSibling
+  const content = [...frame.childNodes]
+  const row = frame.querySelector(".RNNXgb")
+  const icon = row.querySelector(".iblpc")
+  const find = icon.querySelector("button")
+  const skip = document.querySelector('#ZnpjSd a[href="#ti6dpd"]')
+  let query = desktop
+  function layoutSearch() {
+    const narrow = compact.matches
+    if (narrow === (query !== desktop)) return
+    const focused = document.activeElement
+    const {selectionStart,selectionEnd,selectionDirection} = query
+    const next = narrow ? document.createElement("input") : desktop
+    if (narrow) {
+      for (const {name,value} of desktop.attributes) {
+        if (!["rows","cols","wrap"].includes(name)) next.setAttribute(name,value)
+      }
+      next.id = "mib"
+      next.className = "FjeS4b"
+      next.type = "text"
+      next.setAttribute("aria-label","Google Search")
+      next.defaultValue = desktop.defaultValue.replaceAll("\n"," ")
+      next.value = desktop.value.replaceAll("\n"," ")
+    } else {
+      if (query.value !== desktop.value.replaceAll("\n"," ")) next.value = query.value
+      next.setAttribute("aria-expanded",query.getAttribute("aria-expanded"))
+      if (query.hasAttribute("aria-activedescendant")) next.setAttribute("aria-activedescendant",query.getAttribute("aria-activedescendant"))
+      else next.removeAttribute("aria-activedescendant")
+    }
+    query.parentElement.dispatchEvent(new CustomEvent("queryreplace",{detail:next}))
+    query.replaceWith(next)
+    skip.setAttribute("href","#" + next.id)
+    if (narrow) {
+      form.before(outer)
+      form.append(...content)
+      frame.append(form)
+      icon.remove()
+      row.append(find)
+      find.id = "tsbb"
+      find.name = "btnG"
+      find.setAttribute("aria-label","Google Search")
+    } else {
+      outer.before(form)
+      frame.append(...content)
+      form.insertBefore(outer,after)
+      row.querySelector(".SDkEP").prepend(icon)
+      icon.querySelector(".hvhmMe").append(find)
+      find.removeAttribute("id")
+      find.removeAttribute("name")
+      find.setAttribute("aria-label","Search")
+    }
+    const target = focused === query ? next : focused
+    query = next
+    if (target !== document.activeElement) target.focus({preventScroll:true})
+    query.setSelectionRange(selectionStart,selectionEnd,selectionDirection)
+  }
+  layoutSearch()
+  compact.addEventListener("change",layoutSearch)
   clear.hidden = !query.value
-  query.form.addEventListener("input",() => {
+  form.addEventListener("input",() => {
     clear.hidden = !query.value
     notice.textContent = query.value.trim() && query.getAttribute("aria-expanded") === "false" ? "No suggestions. Press Enter to search." : ""
   })
@@ -570,11 +681,14 @@ if (document.querySelector(".google .mast")) {
   })
   for (const trigger of document.querySelectorAll("[data-google-popup]")) {
     const panel = document.getElementById(trigger.getAttribute("aria-controls"))
-    const items = Array.from(panel.querySelectorAll('a[href],[role="menuitem"]'))
+    let items
     const toggle = (open, index = 0) => {
       panel.hidden = !open
       trigger.setAttribute("aria-expanded",String(open))
-      if (open) items.at(index).focus()
+      if (open) {
+        items = Array.from(panel.querySelectorAll('a[href],[role="menuitem"]'))
+        items.at(index).focus()
+      }
     }
     const dismiss = event => {
       if (!panel.hidden && !panel.contains(event.target) && !trigger.contains(event.target)) toggle(false)

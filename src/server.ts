@@ -47,9 +47,12 @@ async function fields(req: IncomingMessage, html: boolean, site: Site) {
   const pairs = html ? [...new URLSearchParams(text)] : Object.entries(jsonObject(text))
   const result: Fields = Object.create(null)
   let lucky = false
+  let submit = false
   for (const [name, value] of pairs) {
-    if (html && site.id === "google" && (name === "btnK" || name === "btnI")) {
-      lucky ||= name === "btnI"
+    if (html && site.id === "google" && (name === "btnK" || name === "btnI" || (name === "btnG" && value === ""))) {
+      if (submit) throw new Refusal("Ambiguous search button.")
+      submit = true
+      lucky = name === "btnI"
       continue
     }
     const key = !html ? name : name === "operation" ? "action" : name === site.search.field ? "q"
@@ -60,6 +63,7 @@ async function fields(req: IncomingMessage, html: boolean, site: Site) {
     if (String(value).length > 1600 || String(value).includes("\u0000")) throw new Refusal("Invalid field length.")
     result[key] = String(value)
   }
+  if (submit && result.action !== "search") throw new Refusal("Unexpected search button.")
   if (html && result.action !== "writeMessage" && pairs.some(([name]) => name === "toHandle"))
     throw new Refusal("Recipient handles are for direct messages only.")
   return { fields: result, lucky }

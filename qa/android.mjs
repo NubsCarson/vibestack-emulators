@@ -279,17 +279,20 @@ async function researchSite(session,site,visit) {
       '[data-action="' + action + '"]' + (action === "verify" ? '[name=approved][value=true]' : "");
     await visit(url,async tab => {
       let enter = false;
+      let compactGoogle = false;
       if (action === "search") {
         const field = '[role="search"] :is(input,textarea)[name="' + search.field + '"]:not([type="hidden"])';
         const current = "document.querySelector(" + JSON.stringify(field) + ")";
         if (collapsedSearch[id] && !await tab.evaluate(current + ".checkVisibility({visibilityProperty:true})"))
           await tab.tap(collapsedSearch[id],"Search");
-        await tab.tap(field,search.label);
+        compactGoogle = id === "google" && await tab.evaluate(current + ".matches('input#mib.FjeS4b[type=text]')");
+        const fieldName = compactGoogle ? "Google Search" : search.label;
+        await tab.tap(field,fieldName);
         await until(() => tab.evaluate("document.activeElement === " + current),tab.signal,"the focused search field");
         const button = "document.querySelector(" + JSON.stringify(selector) + ")";
         assert.ok(await tab.evaluate("(() => {const q = " + current + ", b = " + button + ";" +
           "return q.form === b.form && q.value === '' && ['textarea','text','search'].includes(q.type) && " +
-          "q.getAttribute('aria-label') === " + JSON.stringify(search.label) + " && (" + validControl + ")(b," + JSON.stringify(expected) + ")})()"));
+          "q.getAttribute('aria-label') === " + JSON.stringify(fieldName) + " && (" + validControl + ")(b," + JSON.stringify(expected) + ")})()"));
         await tab.send("Input.insertText",{text:query});
         await until(() => tab.evaluate(current + ".value === " + JSON.stringify(query)),tab.signal,"the search query");
         const visible = await tab.evaluate(button + ".checkVisibility({visibilityProperty:true})");
@@ -301,7 +304,7 @@ async function researchSite(session,site,visit) {
         const key = { key:"Enter", code:"Enter", windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 };
         await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyDown",text:"\r" });
         await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyUp" });
-      } else await tab.tap(selector,label,undefined,expected);
+      } else await tab.tap(selector,compactGoogle ? "Google Search" : label,undefined,expected);
       state = await until(async () => {
         const next = await read();
         return next.version !== version && next;

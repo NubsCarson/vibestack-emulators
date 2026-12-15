@@ -22,7 +22,7 @@ function localSearchTools(event) {
     event.target.closest("dialog")?.close()
     return
   }
-  const query = document.querySelector("form.search textarea.gLFyf")
+  const query = document.querySelector("form.search :is(textarea.gLFyf,input.FjeS4b)")
   if (!query) return
   const example = event.target.closest("[data-example]")
   if (example) {

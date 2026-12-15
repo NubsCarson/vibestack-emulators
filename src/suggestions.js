@@ -1,8 +1,10 @@
 // spec/index.md, "Story: Find and select"
 function attachSuggestions(list) {
   const group = list.closest("form,[role=search],[data-pickup]")
-  const input = group?.querySelector("[aria-controls]")
+  let input = group?.querySelector("[aria-controls]")
   if (!input || input.getAttribute("aria-controls") !== list.id) return
+  const field = input.closest(".google .a4bIc") ?? input
+  if (field !== input) field.addEventListener("queryreplace",event => { input = event.detail })
   const options = Array.from(list.querySelectorAll('[role="option"]'))
   const taskSearch = input.id === "home-search-bar" ? group.querySelector('button[data-testid="searchButton"]') : null
   let active
@@ -51,21 +53,22 @@ function attachSuggestions(list) {
       if (taskSearch.type === "button") input.focus()
     })
   }
-  input.addEventListener("input",() => {
+  field.addEventListener("input",() => {
     const query = input.value.trim()
     if (taskSearch) taskSearch.type = query ? "submit" : "button"
     if (query) matches()
     else close()
   })
-  input.addEventListener("blur",event => {
+  field.addEventListener("blur",event => {
+    if (event.target !== input) return
     if (!(event.relatedTarget?.matches("input[type=submit]") && event.relatedTarget.form === input.form)) close()
-  })
+  },field !== input)
   list.addEventListener("mousedown",event => event.preventDefault())
   list.addEventListener("click",event => {
     const option = event.target.closest('[role="option"]')
     if (option && !option.hidden && !list.hidden) choose(option)
   })
-  input.addEventListener("keydown",event => {
+  field.addEventListener("keydown",event => {
     if (event.isComposing || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
     const {key} = event
     if (key === "Enter" && active && !list.hidden) {
