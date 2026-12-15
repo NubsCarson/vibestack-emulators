@@ -1,5 +1,7 @@
 import type { IncomingHttpHeaders, ServerResponse } from "node:http"
-import { eventsRequest } from "./events.vibe"
+import { deliver, logged, stableHex } from "../../services/webhooks.vibe"
+import { eventsRequest, lumaRegister, meetupRsvp } from "./events.vibe"
+import { hmacSha256Hex } from "./http.host.ts"
 import { type DiscoveryWrites, fixtures } from "./fixtures.vibe"
 import { jobRequest } from "./jobs.vibe"
 import { tileRequest } from "./tiles.vibe"
@@ -26,25 +28,26 @@ const examples = [
   "/discovery/arxiv?search_query=agents", "/discovery/openalex?city=nyc",
   "/discovery/youtube-rss?city=sf", "/discovery/meetup?city=nyc",
   "/discovery/luma/sf", "/discovery/eventbrite/nyc", "/discovery/partiful/e/partiful-nyc-1",
-  "/events/luma/v1/events/list", "/events/eventbrite/v3/organizations/all/events/",
+  "/events/luma/v1/events/list", "/events/eventbrite/v3/organizations/all/events/?token=sim-eventbrite-token",
   "/events/partiful/v1/events", "/municipal/sf.json", "/public-events/nyc-parks.json",
   "/discovery/opendata/chicago", "/web/luma/nyc", "/web/eventbrite/d/ny--new-york/events",
   "/web/partiful/e/partiful-nyc-1", "/discovery/github/search/repositories?q=agents", "/discovery/github/search/users?q=location:NYC+followers:>25",
   "/discovery/sec/LATEST/search-index?q=Demo&forms=D", "/discovery/propublica/api/v2/search.json?q=demo",
   "/discovery/clinicaltrials/api/v2/studies?query.locn=Chicago", "/discovery/nys_sla/resource/9s3h-dpkz.json?city=Brooklyn",
-  "/discovery/nys_sla_pending/resource/f8i8-k2gm.json", "/discovery/reddit/r/nyc/new.json", "/tiles/0/0/0.png"
+  "/discovery/nys_sla_pending/resource/f8i8-k2gm.json", "/discovery/reddit/r/nyc/new.json", "/tiles/0/0/0.png",
+  "/discovery/propublica/nonprofits/api/v2/search.json?q=demo", "/jobs/yc/v1/cofounders?city=nyc"
 ]
 
 const graph = new Map([
   ["/jobs/wellfound/graphql",/\bjobs\b/i],
   ["/exchange/upwork/graphql",/\bmarketplaceJobPostings(?:Search)?\b/i],
-  ["/events/meetup/gql",/\b(?:keywordSearch|eventSearch|createEvent)\b/],
-  ["/events/meetup/gql-ext",/\b(?:keywordSearch|eventSearch|createEvent)\b/],
+  ["/events/meetup/gql",/\b(?:(?:keywordSearch|eventSearch|createEvent|cancelEvent)\b|event\s*\()/],
+  ["/events/meetup/gql-ext",/\b(?:(?:keywordSearch|eventSearch|createEvent|cancelEvent)\b|event\s*\()/],
   ["/discovery/meetup",/\b(?:keywordSearch|eventSearch)\b/]
 ])
 
-const writable = /^\/(?:events\/luma\/v1\/events\/(?:create|guests\/update-status|cancel(?:\/request)?)|jobs\/yc\/intros|exchange\/upwork\/(?:v1\/)?proposals)$/
-const mutation = /^\s*mutation\b[^{]*\{\s*createEvent\b/
+const writable = /^\/(?:events\/luma\/(?:v1\/events\/(?:create|guests\/update-status|cancel(?:\/request)?)|v2\/webhooks\/(?:create|update)|v1\/webhooks\/delete)|jobs\/yc\/(?:v1\/)?intros|exchange\/upwork\/(?:v1\/)?proposals)$/
+const mutation = /^\s*mutation\b[^{]*\{\s*(?:createEvent|cancelEvent)\b/
 
 const forbidden = /^(?:__proto__|constructor|prototype|authorization|api[_-]?key|app[_-]?(?:id|key)|access[_-]?token|private[_-]?key|token|bearer|cookie|password|secret|credentials?|email|phone|resume|candidate(?:Name|Summary))$/i
 
@@ -110,8 +113,29 @@ effect function dispatch(method:string,url:URL,payload:unknown,headers:IncomingH
     ?? jsonResponse({error:"unknown_fixture_route"},404)
 }
 
+async function flush(writes:DiscoveryWrites) {
+  const sent = []
+  for (const {event,url,body,secret} of writes.outbox.splice(0)) {
+    const t = String(Math.floor(Date.now()/1000))
+    sent.push(logged(await deliver(event,url,{method:"POST",body,headers:{"content-type":"application/json","webhook-id":"msg_"+stableHex(t+body,24),
+      "webhook-timestamp":t,"webhook-signature":"t="+t+",v1="+hmacSha256Hex(secret,t+"."+body)}})))
+  }
+  return sent
+}
+
+const controls = {"/__control/luma/guests":lumaRegister,"/__control/meetup/rsvps":meetupRsvp} as const
+
+export async function discoveryControl(method:string,path:string,payload:unknown,origin:string,writes:DiscoveryWrites) {
+  const control = method === "POST" && Object.hasOwn(controls,path) ? controls[path as keyof typeof controls] : undefined
+  if (!control) return undefined
+  const body = payload && typeof payload === "object" && !Array.isArray(payload) ? payload as Record<string,unknown> : {}
+  const answer = control(body,fixtures(origin,writes))
+  return {status:answer.status,body:{...answer.body,deliveries:await flush(writes)}}
+}
+
 export async function discoveryRequest(res:ServerResponse,method:string,url:URL,payload:unknown,headers:IncomingHttpHeaders,writes:DiscoveryWrites) {
   const response = await runPromise(dispatch(method,url,payload,headers,writes))
+  await flush(writes)
   const content = new Uint8Array(await response.arrayBuffer())
   res.setHeader("content-security-policy","default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
   for (const key of ["content-type","content-length","etag","mcp-session-id","x-ratelimit-cost-usd"]) {

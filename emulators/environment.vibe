@@ -66,6 +66,7 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
     LUMA_API_BASE_URL:"/events/luma",
     EVENTBRITE_API_BASE_URL:"/events/eventbrite",
     MEETUP_GRAPHQL_URL:"/events/meetup/gql-ext",
-    OBSERVATORY_TILE_URL:"/tiles/{z}/{x}/{y}.png"
+    OBSERVATORY_TILE_URL:"/tiles/{z}/{x}/{y}.png",
+    THUMBTACK_API_BASE_URL:"/exchange/thumbtack/v1"
   }
 }

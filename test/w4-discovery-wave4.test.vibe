@@ -1,0 +1,380 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { http, listen, parse, readText } from "./journeys.vibe"
+import { hmac, toBytes, toText, type Hit } from "./journeys.host.ts"
+import { baseUrlPaths } from "../emulators/environment.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+type Init = { body?: unknown, headers?: Record<string, string>, ns?: string }
+
+effect function provider(service: string) {
+  return try acquireRelease(tryPromise(() => startProvider(service)), (running) => promise(() => running.stop()))
+}
+
+function client(origin: string) {
+  return effect (path: string, init: Init = {}) => {
+    const response = try http(origin + path, {
+      method: init.body === undefined ? "GET" : "POST",
+      headers: { "x-vibestack-namespace": init.ns ?? "wave4", ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    })
+    const text = try readText(response)
+    return { status: response.status, body: (text && /json/.test(response.headers.get("content-type") ?? "") ? try parse(text) : text) as Json }
+  }
+}
+
+it.live("a Reddit script app reaches subreddits and recipients it seeded through the control plane", () => scoped(effect {
+  const reddit = try provider("reddit")
+  const agent = "node:sim-discovery-tests:v1.0 (by /u/sim_reader)"
+  const call = effect (path: string, init: { form?: Record<string, string>, json?: unknown, auth?: string, ns?: string } = {}) => {
+    const response = try http(reddit.origin + path, {
+      method: init.form || init.json ? "POST" : "GET",
+      headers: { "x-vibestack-namespace": init.ns ?? "seeded", "user-agent": agent, ...(init.auth ? { authorization: init.auth } : {}),
+        ...(init.form ? { "content-type": "application/x-www-form-urlencoded" } : init.json ? { "content-type": "application/json" } : {}) },
+      ...(init.form ? { body: new URLSearchParams(init.form).toString() } : init.json ? { body: JSON.stringify(init.json) } : {}),
+    })
+    return { status: response.status, body: (try parse(try readText(response))) as Json }
+  }
+  const basic = "Basic " + toText(toBytes("sim-reddit-script-id:sim-reddit-script-secret"), "base64")
+  const token = effect (ns = "seeded") => "bearer " + String((try call("/api/v1/access_token", { ns, auth: basic,
+    form: { grant_type: "password", username: "sim_reader", password: "sim-reddit-password" } })).body.access_token)
+  const auth = try token()
+  const submit = { api_type: "json", sr: "AskExampleCity", kind: "self", title: "Where do people meet up downtown?", text: "Looking for a weekly coworking spot." }
+  const dm = { api_type: "json", to: "taylor_example", subject: "Hello", text: "Saw your post about coworking." }
+  const missingSub = try call("/api/submit", { form: submit, auth })
+  const missingUser = try call("/api/compose", { form: dm, auth })
+  const missingListing = try call("/r/AskExampleCity/new.json")
+  const staticBearer = try call("/api/v1/me", { auth: "bearer static-token" })
+  try Effect.try(() => {
+    expect(missingSub.body).toEqual({ json: { errors: [["SUBREDDIT_NOEXIST", "that subreddit doesn't exist", "sr"]] } })
+    expect(missingUser.body).toEqual({ json: { errors: [["USER_DOESNT_EXIST", "that user doesn't exist", "to"]] } })
+    expect(missingListing.status).toBe(404)
+    expect(staticBearer.status).toBe(401)
+  })
+
+  for (const json of [{}, { subreddits: ["x"] }, { subreddits: [{ name: "has-dash" }] }, { subreddits: [{ name: "fine", type: "secret" }] }, { accounts: ["ab"] }, { accounts: ["__proto__"] }]) {
+    const refused = try call("/__control/seed", { json })
+    try Effect.try(() => expect(refused.status).toBe(400))
+  }
+  const seeded = try call("/__control/seed", { json: { subreddits: [{ name: "AskExampleCity", title: "Ask Example City", subscribers: 4200 }, { name: "examplenews", type: "restricted" }], accounts: ["taylor_example"] } })
+  try Effect.try(() => {
+    expect(seeded.status).toBe(200)
+    expect(seeded.body.subreddits[0]).toMatchObject({ kind: "t5", data: { display_name: "AskExampleCity", title: "Ask Example City", subscribers: 4200, subreddit_type: "public" } })
+    expect(seeded.body.accounts[0]).toMatchObject({ name: "taylor_example" })
+  })
+
+  const posted = (try call("/api/submit", { form: submit, auth })).body.json
+  const composed = try call("/api/compose", { form: dm, auth })
+  const sent = try call("/message/sent", { auth })
+  const listing = (try call("/r/askexamplecity/new.json")).body
+  const about = try call("/r/AskExampleCity/about.json")
+  const restricted = try call("/api/submit", { form: { ...submit, sr: "examplenews" }, auth })
+  const restrictedListing = try call("/r/examplenews/new.json")
+  try Effect.try(() => {
+    expect(posted.errors).toEqual([])
+    expect(posted.data.name).toMatch(/^t3_/)
+    expect(composed.body).toEqual({ json: { errors: [] } })
+    expect(sent.body.data.children[0].data).toMatchObject({ dest: "taylor_example", subject: "Hello" })
+    expect(listing.data.children.map((c: Json) => c.data.name)).toEqual([posted.data.name])
+    expect(about.body.data).toMatchObject({ title: "Ask Example City", display_name_prefixed: "r/AskExampleCity" })
+    expect(restricted.body).toEqual({ json: { errors: [["SUBREDDIT_NOTALLOWED", "you aren't allowed to post there.", "sr"]] } })
+    expect(restrictedListing.status).toBe(200)
+  })
+
+  const inheritedAbout = try call("/r/constructor/about.json")
+  const inheritedUser = try call("/api/compose", { form: { ...dm, to: "constructor" }, auth })
+  const inheritedThing = try call("/api/comment", { form: { api_type: "json", thing_id: "constructor", text: "Hi" }, auth })
+  try Effect.try(() => {
+    expect(inheritedAbout.status).toBe(404)
+    expect(inheritedUser.body).toEqual({ json: { errors: [["USER_DOESNT_EXIST", "that user doesn't exist", "to"]] } })
+    expect(inheritedThing.body).toEqual({ json: { errors: [["DELETED_LINK", "the link you are commenting on has been deleted", "parent"]] } })
+  })
+  const inherited = try call("/__control/seed", { json: { subreddits: ["constructor"], accounts: ["constructor"] } })
+  const constructorAbout = try call("/r/constructor/about.json")
+  const constructorMail = try call("/api/compose", { form: { ...dm, to: "constructor" }, auth })
+  try Effect.try(() => {
+    expect(inherited.body.accounts).toEqual([expect.objectContaining({ name: "constructor" })])
+    expect(constructorAbout.body.data).toMatchObject({ display_name: "constructor", display_name_prefixed: "r/constructor", subscribers: 1 })
+    expect(constructorMail.body).toEqual({ json: { errors: [] } })
+  })
+
+  const unseeded = try call("/api/submit", { form: submit, auth: try token("unseeded"), ns: "unseeded" })
+  try Effect.try(() => expect(unseeded.body.json.errors[0][0]).toBe("SUBREDDIT_NOEXIST"))
+}))
+
+it.live("discovery feeds synthesize any subreddit and route the real ProPublica, ClinicalTrials, SEC and YC paths", () => scoped(effect {
+  const call = client((try provider("discovery")).origin)
+  const sub = (try call("/discovery/reddit/r/AskExampleCity/new.json?limit=2")).body
+  const rest = try call("/discovery/reddit/r/AskExampleCity/new.json?limit=2&after=" + String(sub.data.after))
+  const top = try call("/discovery/reddit/r/AskExampleCity/top.json")
+  const topAgain = try call("/discovery/reddit/r/AskExampleCity/top.json")
+  const nyc = try call("/discovery/reddit/r/nyc/new.json")
+  try Effect.try(() => {
+    expect(sub).toMatchObject({ kind: "Listing", data: { dist: 2 } })
+    expect(sub.data.children.every((c: Json) => c.data.subreddit === "AskExampleCity")).toBe(true)
+    expect(rest.body.data.dist).toBe(1)
+    expect(top.body).toEqual(topAgain.body)
+    expect(nyc.body.data.children[0].data.subreddit).toBe("nyc")
+  })
+  for (const bad of ["_lead", "a", "bad-name", "x".repeat(22)]) {
+    const refused = try call("/discovery/reddit/r/" + bad + "/new.json")
+    try Effect.try(() => expect(refused).toEqual({ status: 404, body: { message: "Not Found", error: 404 } }))
+  }
+
+  const search = try call("/discovery/propublica/nonprofits/api/v2/search.json?q=demo&state%5Bid%5D=IL")
+  const legacy = try call("/discovery/propublica/api/v2/search.json?q=demo&state%5Bid%5D=IL")
+  const ein = String(search.body.organizations[0].ein)
+  const organization = try call("/discovery/propublica/nonprofits/api/v2/organizations/" + ein + ".json")
+  const unknown = try call("/discovery/propublica/nonprofits/api/v2/organizations/1.json")
+  const v3 = try call("/discovery/propublica/nonprofits/api/v3/search.json")
+  try Effect.try(() => {
+    expect(search.body.total_results).toBe(3)
+    expect(search.body).toEqual(legacy.body)
+    expect(organization.body.organization.ein).toBe(Number(ein))
+    expect(unknown.status).toBe(404)
+    expect(v3.status).toBe(404)
+  })
+
+  const trials = effect (where: string) => (try call("/discovery/clinicaltrials/api/v2/studies?countTotal=true&pageSize=10&query.locn=" + encodeURIComponent(where))).body
+  for (const where of ["New York, NY", "New York", "Chicago, Illinois", "Chicago, IL, United States", "60611", "Miami, FL, USA"]) {
+    const found = try trials(where)
+    try Effect.try(() => expect(found).toMatchObject({ totalCount: 3 }))
+  }
+  for (const where of ["Boston, MA", "Chicago, NY", "New York, CA"]) {
+    const found = try trials(where)
+    try Effect.try(() => expect(found.totalCount).toBe(0))
+  }
+  const study = (try trials("San Francisco, CA")).studies[0].protocolSection
+  try Effect.try(() => {
+    expect(study.contactsLocationsModule.overallOfficials[0]).toEqual({ name: expect.any(String), affiliation: "Demo San Francisco Research Center", role: "PRINCIPAL_INVESTIGATOR" })
+    expect(study.sponsorCollaboratorsModule.responsibleParty).toMatchObject({ type: "PRINCIPAL_INVESTIGATOR", investigatorFullName: study.contactsLocationsModule.overallOfficials[0].name,
+      investigatorAffiliation: "Demo San Francisco Research Center" })
+  })
+
+  const sec = (query: string) => call("/discovery/sec/LATEST/search-index?forms=D&" + query)
+  const all = (try sec("from=0")).body.hits
+  const page = (try sec("from=2&size=2")).body.hits
+  const empty = try sec("size=0")
+  const negative = try sec("size=-1")
+  const words = try sec("size=many")
+  try Effect.try(() => {
+    expect(all.total.value).toBe(6)
+    expect(page.total.value).toBe(6)
+    expect(page.hits.map((h: Json) => h._id)).toEqual(all.hits.slice(2, 4).map((h: Json) => h._id))
+    expect(empty.body.hits.hits).toEqual([])
+    expect(negative.status).toBe(400)
+    expect(words.body).toEqual({ error: "Invalid size parameter" })
+  })
+
+  const founders = (try call("/jobs/yc/v1/cofounders?city=nyc")).body
+  const unversioned = try call("/jobs/yc/cofounders?city=nyc")
+  const profile = try call("/jobs/yc/v1/cofounders/" + String(founders.profiles[0].id))
+  const intro = try call("/jobs/yc/v1/intros", { body: { profileId: founders.profiles[0].id, message: "Open to a coffee chat?" } })
+  const repeat = try call("/jobs/yc/v1/intros", { body: { profileId: founders.profiles[0].id, message: "Again?" } })
+  const beta = try call("/jobs/yc/v1beta/cofounders")
+  const pros = try call(String(baseUrlPaths.discovery?.THUMBTACK_API_BASE_URL) + "/pros?city=sf", { headers: { authorization: "Bearer sim-thumbtack-token" } })
+  try Effect.try(() => {
+    expect(founders).toEqual(unversioned.body)
+    expect(profile.body.profile.id).toBe(founders.profiles[0].id)
+    expect(intro.status).toBe(201)
+    expect(repeat.status).toBe(409)
+    expect(beta.status).toBe(404)
+    expect(baseUrlPaths.discovery?.THUMBTACK_API_BASE_URL).toBe("/exchange/thumbtack/v1")
+    expect(pros.body.pros.length).toBeGreaterThan(0)
+  })
+}))
+
+it.live("Eventbrite answers missing and invalid OAuth tokens with 401 and lists the token's organizations", () => scoped(effect {
+  const call = client((try provider("discovery")).origin)
+  const auth = { authorization: "Bearer sim-eventbrite-token" }
+  const missing = try call("/events/eventbrite/v3/users/me/organizations/")
+  try Effect.try(() => expect(missing).toEqual({ status: 401,
+    body: { status_code: 401, error: "NO_AUTH", error_description: "An OAuth token is required for all requests." } }))
+  for (const [query, headers] of [["", { authorization: "Bearer live-token" }], ["?token=live-token", {}]] as const) {
+    const invalid = try call("/events/eventbrite/v3/users/me/organizations/" + query, { headers })
+    try Effect.try(() => expect(invalid).toEqual({ status: 401, body: { status_code: 401, error: "INVALID_AUTH", error_description: "The OAuth token you provided was invalid." } }))
+  }
+  const orgs = (try call("/events/eventbrite/v3/users/me/organizations/", { headers: auth })).body
+  const byQuery = try call("/events/eventbrite/v3/users/me/organizations/?token=sim-eventbrite-token")
+  const events = (try call("/events/eventbrite/v3/organizations/org-chicago/events/?status=live&expand=venue&token=sim-eventbrite-token")).body.events
+  try Effect.try(() => {
+    expect(orgs.organizations.map((o: Json) => o.id)).toEqual(["org-nyc", "org-sf", "org-la", "org-chicago", "org-miami"])
+    expect(orgs.organizations[0]).toMatchObject({ _type: "organization", name: "New York Builders Club" })
+    expect(byQuery.body).toEqual(orgs)
+    expect(events.map((e: Json) => e.venue.address.city)).toEqual(["Chicago", "Chicago", "Chicago"])
+  })
+}))
+
+it.live("Meetup organizers poll RSVPs, record new ones and cancel events through gql-ext", () => scoped(effect {
+  const call = client((try provider("discovery")).origin)
+  const gql = (query: string, variables: Record<string, unknown> = {}, headers: Record<string, string> = { authorization: "Bearer sim-meetup-token" }) =>
+    call("/events/meetup/gql-ext", { body: { query, variables }, headers })
+  const poll = "query PollEventRsvps($eventId: ID!) { event(id: $eventId) { id status rsvps(first: 50) { edges { node { id status updated member { id name } answer { text } } } } } }"
+  const cancel = "mutation CancelEvent($input: CancelEventInput!) { cancelEvent(input: $input) { event { id status } errors { message code field } } }"
+  const anonymousPoll = try gql(poll, { eventId: "meetup-nyc-1" }, {})
+  const anonymousCancel = try gql(cancel, { input: { eventId: "meetup-nyc-1" } }, {})
+  const seeded = (try gql(poll, { eventId: "meetup-nyc-1" })).body.data.event
+  const inline = try gql('{ event(id: "meetup-nyc-1") { id } }')
+  const missing = try gql(poll, { eventId: "999" })
+  try Effect.try(() => {
+    expect(anonymousPoll.status).toBe(401)
+    expect(anonymousCancel.status).toBe(401)
+    expect(seeded.status).toBe("PUBLISHED")
+    expect(seeded.rsvps.edges.map((e: Json) => e.node.status)).toEqual(["YES", "YES", "NO"])
+    expect(seeded.rsvps.edges[0].node).toMatchObject({ member: { name: "Demo Member One" }, answer: { text: "Happy to help set up." } })
+    expect(inline.body.data.event.id).toBe("meetup-nyc-1")
+    expect(missing.body).toEqual({ data: { event: null }, errors: [{ message: "Event not found", path: ["event"], extensions: { code: "NOT_FOUND" } }] })
+  })
+
+  const create = "mutation CreateImpromptuEvent($input: CreateEventInput!) { createEvent(input: $input) { event { id eventUrl status } errors { message code field } } }"
+  const input = { groupUrlname: "chicago-builders", title: "Demo hack night", description: "Bring a laptop.", startDateTime: "2027-01-20T23:00:00Z", duration: "PT1H30M", publishStatus: "PUBLISHED" }
+  const made = (try gql(create, { input })).body.data.createEvent.event
+  const fresh = try gql(poll, { eventId: made.id })
+  try Effect.try(() => expect(fresh.body.data.event.rsvps).toEqual({ totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, edges: [] }))
+  for (const body of [{ eventId: made.id, name: "", status: "YES" }, { eventId: made.id, name: "Riley Example", status: "MAYBE" }]) {
+    const refused = try call("/__control/meetup/rsvps", { body })
+    try Effect.try(() => expect(refused.status).toBe(400))
+  }
+  const unknown = try call("/__control/meetup/rsvps", { body: { eventId: "999", name: "Riley Example" } })
+  const rsvp = (try call("/__control/meetup/rsvps", { body: { eventId: made.id, name: "Riley Example", status: "YES", answer: "Coming with a friend" } })).body.rsvp
+  try call("/__control/meetup/rsvps", { body: { eventId: made.id, name: "Riley Example", status: "NO" } })
+  const polled = (try gql(poll, { eventId: made.id })).body.data.event.rsvps
+  const elsewhere = try call("/events/meetup/gql-ext", { body: { query: poll, variables: { eventId: made.id } }, headers: { authorization: "Bearer sim-meetup-token" }, ns: "elsewhere" })
+  try Effect.try(() => {
+    expect(unknown.status).toBe(404)
+    expect(polled.totalCount).toBe(1)
+    expect(polled.edges[0].node).toMatchObject({ id: rsvp.id, status: "NO", member: rsvp.member, answer: null })
+    expect(elsewhere.body.data.event).toBeNull()
+  })
+
+  const search = "query SearchPublicEvents($query: String!, $lat: Float!, $lon: Float!) { keywordSearch(filter: { query: $query, lat: $lat, lon: $lon }) { count edges { node { result { id } } } } }"
+  const hackNight = try gql(search, { query: "Demo hack night", lat: 41.88, lon: -87.63 })
+  const newYork = try gql(search, { query: "New York", lat: 40.7128, lon: -74.006 })
+  const wrongCity = try gql(search, { query: "Chicago", lat: 40.7128, lon: -74.006 })
+  try Effect.try(() => {
+    expect(hackNight.body.data.keywordSearch.count).toBe(1)
+    expect(newYork.body.data.keywordSearch.count).toBe(3)
+    expect(wrongCity.body.data.keywordSearch.count).toBe(0)
+  })
+
+  const cancelled = try gql(cancel, { input: { eventId: made.id } })
+  const afterCancel = try gql(poll, { eventId: made.id })
+  const again = try gql(cancel, { input: { eventId: made.id } })
+  const cancelMissing = try gql(cancel, { input: { eventId: "999" } })
+  const hidden = try gql(search, { query: "Demo hack night", lat: 41.88, lon: -87.63 })
+  const deletion = try gql("mutation { deleteEvent(input: {eventId: \"1\"}) { success } }")
+  try Effect.try(() => {
+    expect(cancelled.body.data.cancelEvent).toEqual({ event: { id: made.id, status: "CANCELLED" }, errors: [] })
+    expect(afterCancel.body.data.event.status).toBe("CANCELLED")
+    expect(again.body.data.cancelEvent.errors[0].code).toBe("INVALID_ARGUMENT")
+    expect(cancelMissing.body.data.cancelEvent).toEqual({ event: null, errors: [{ message: "Event not found", code: "NOT_FOUND", field: "eventId" }] })
+    expect(hidden.body.data.keywordSearch.count).toBe(0)
+    expect(deletion.status).toBe(400)
+  })
+}))
+
+it.live("Luma serves single guests and signs guest and event webhooks to a registered loopback URL", () => scoped(effect {
+  const hook = try listen(() => ({ status: 200, body: "ok" }))
+  const hookUrl = hook.url("/webhooks/luma")
+  const call = client((try provider("discovery")).origin)
+  const key = { "x-luma-api-key": "sim-luma-api-key" }
+  const luma = (path: string, body?: unknown, headers: Record<string, string> = key) => call("/events/luma" + path, { body, headers })
+  const anonymous = try luma("/v1/events/guests/get?event_id=luma-sf-1&id=guest1@example.com", undefined, {})
+  const guest = (try luma("/v1/events/guests/get?event_id=luma-sf-1&id=guest1@example.com")).body
+  const byId = try luma("/v1/events/guests/get?event_id=luma-sf-1&id=" + String(guest.id))
+  const missingGuest = try luma("/v1/events/guests/get?event_id=luma-sf-1&id=gst-missing")
+  const missingEvent = try luma("/v1/events/guests/get?event_id=evt-missing&id=gst-missing")
+  const noId = try luma("/v1/events/guests/get?event_id=luma-sf-1")
+  try Effect.try(() => {
+    expect(anonymous.status).toBe(401)
+    expect(guest).toMatchObject({ id: "gst-luma-sf-1-1", user_email: "guest1@example.com", approval_status: "approved", event_tickets: [] })
+    expect(byId.body).toEqual(guest)
+    expect(missingGuest.body).toEqual({ message: "Guest not found" })
+    expect(missingEvent.status).toBe(404)
+    expect(noId.status).toBe(400)
+  })
+
+  const foreign = try luma("/v2/webhooks/create", { url: "https://hooks.example.com/luma", event_types: ["*"] })
+  const noTypes = try luma("/v2/webhooks/create", { url: hookUrl, event_types: [] })
+  const badType = try luma("/v2/webhooks/create", { url: hookUrl, event_types: ["guest.exploded"] })
+  const keyless = try luma("/v2/webhooks/create", { url: hookUrl, event_types: ["guest.registered"] }, {})
+  const created = (try luma("/v2/webhooks/create", { url: hookUrl, event_types: ["guest.registered", "guest.updated", "event.created"] })).body
+  const listed = try luma("/v1/webhooks/list")
+  const fetched = try luma("/v2/webhooks/get?id=" + String(created.id))
+  const isolated = try call("/events/luma/v1/webhooks/list", { headers: key, ns: "elsewhere" })
+  try Effect.try(() => {
+    expect(foreign.status).toBe(400)
+    expect(noTypes.status).toBe(400)
+    expect(badType.status).toBe(400)
+    expect(keyless.status).toBe(401)
+    expect(created).toMatchObject({ id: expect.stringMatching(/^whk-/), url: hookUrl, status: "active", secret: expect.stringMatching(/^whsec_/) })
+    expect(listed.body).toEqual({ entries: [created], has_more: false })
+    expect(fetched.body).toEqual(created)
+    expect(isolated.body.entries).toEqual([])
+  })
+
+  const verify = effect (delivery: Hit) => {
+    const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(String(delivery.headers["webhook-signature"])) ?? []
+    try Effect.try(() => {
+      expect(hmac("sha256", String(created.secret), String(t) + "." + delivery.body, "hex")).toBe(v1)
+      expect(delivery.headers["webhook-timestamp"]).toBe(t)
+      expect(delivery.headers["webhook-id"]).toMatch(/^msg_/)
+    })
+    return (try parse(delivery.body)) as Json
+  }
+  for (const body of [{ event_id: "luma-sf-1", email: "not-an-email", name: "Sam" }, { event_id: "luma-sf-1", email: "sam@example.com", name: "Sam", approval_status: "maybe" }]) {
+    const refused = try call("/__control/luma/guests", { body })
+    try Effect.try(() => expect(refused.status).toBe(400))
+  }
+  const wrongSite = try call("/__control/luma/guests", { body: { event_id: "meetup-sf-1", email: "sam@example.com", name: "Sam" } })
+  const registered = try call("/__control/luma/guests", { body: { event_id: "luma-sf-1", email: "Sam.Rivera@example.com", name: "Sam Rivera",
+    approval_status: "pending_approval", registration_answers: [{ label: "Company", answer: "Example Labs" }] } })
+  try Effect.try(() => {
+    expect(wrongSite.status).toBe(404)
+    expect(registered.status).toBe(201)
+    expect(registered.body.deliveries).toEqual([{ event: "guest.registered", url: hookUrl, status: 200 }, { event: "guest.updated", url: hookUrl, status: 200 }])
+    expect(hook.hits).toHaveLength(2)
+  })
+  const first = try verify(hook.hits[0]!)
+  const second = try verify(hook.hits[1]!)
+  try Effect.try(() => {
+    expect(first).toMatchObject({ type: "guest.registered", data: { user_email: "sam.rivera@example.com", user_first_name: "Sam", approval_status: "pending_approval",
+      registration_answers: [{ label: "Company", answer: "Example Labs" }], event: { platform: "luma", id: "luma-sf-1" } } })
+    expect(second.type).toBe("guest.updated")
+  })
+  const id = String(registered.body.guest.id)
+  const byEmail = try luma("/v1/events/guests/get?event_id=luma-sf-1&id=sam.rivera@example.com")
+  const pending = try luma("/v1/events/guests/list?event_id=luma-sf-1&approval_status=pending_approval")
+  try Effect.try(() => {
+    expect(byEmail.body).toEqual(registered.body.guest)
+    expect(pending.body.entries.map((g: Json) => g.id)).toEqual([id])
+  })
+
+  const approved = try luma("/v1/events/guests/update-status", { event_id: "luma-sf-1", guest_id: id, status: "approved" })
+  const update = try verify(hook.hits[2]!)
+  try Effect.try(() => {
+    expect(approved.body).toEqual({})
+    expect(update).toMatchObject({ type: "guest.updated", data: { id, approval_status: "approved" } })
+  })
+  const snoozed = try luma("/v2/webhooks/update", { id: created.id, status: "snoozed" })
+  const paused = try luma("/v2/webhooks/update", { id: created.id, status: "paused" })
+  try luma("/v1/events/guests/update-status", { event_id: "luma-sf-1", guest_id: id, status: "declined" })
+  try Effect.try(() => {
+    expect(snoozed.status).toBe(400)
+    expect(paused.body.status).toBe("paused")
+    expect(hook.hits).toHaveLength(3)
+  })
+  try luma("/v2/webhooks/update", { id: created.id, status: "active", event_types: ["event.created"] })
+  const event = (try luma("/v1/events/create", { name: "Demo picnic", start_at: "2027-02-01T18:00:00.000Z", timezone: "America/Los_Angeles" })).body
+  const deleted = try luma("/v1/webhooks/delete", { id: created.id })
+  const gone = try luma("/v2/webhooks/get?id=" + String(created.id))
+  const deletedAgain = try luma("/v1/webhooks/delete", { id: created.id })
+  const createdEvent = try verify(hook.hits[3]!)
+  try Effect.try(() => {
+    expect(createdEvent).toMatchObject({ type: "event.created", data: { id: event.id, name: "Demo picnic", platform: "luma" } })
+    expect(deleted.body).toEqual({})
+    expect(gone.status).toBe(404)
+    expect(deletedAgain.status).toBe(404)
+  })
+}))

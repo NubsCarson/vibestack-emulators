@@ -4,7 +4,7 @@ import { googleMaps } from "./google-maps.vibe"
 import { isStationRead, radio } from "./radio.vibe"
 import { cacheRequest, emptyCache } from "./redis-rest.vibe"
 import { weather } from "./weather.vibe"
-import { invalidDiscoveryInput, discoveryRequest } from "./discovery/index.vibe"
+import { invalidDiscoveryInput, discoveryControl, discoveryRequest } from "./discovery/index.vibe"
 import { discoveryWrites } from "./discovery/fixtures.vibe"
 import { isMarker } from "./markers.vibe"
 import { listen } from "./index.host.ts"
@@ -17,7 +17,7 @@ export const dataServices = {
   nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London, /reverse?lat=51.5&lon=-0.12&zoom=10 or /lookup?osm_ids=R65606 with format json, jsonv2 or geojson and an identifying User-Agent such as VibestackTest/1.0."],
   met:["http","MET_BASE_URL","GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
   "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, Routes computeRoutes (X-Goog-FieldMask required; alternatives and TRANSIT) and per-tile PNG and viewport fixtures. Include the API hostname in the URL path."],
-  discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace."],
+  discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace. Reddit listings (/discovery/reddit/r/{sub}/new|hot|top.json) exist for any well-formed subreddit name. Meetup groupUrlname is nyc-builders, sf-builders, la-builders, chicago-builders or miami-builders; event(id){rsvps} and cancelEvent need the bearer token, and POST /__control/meetup/rsvps {eventId,name,status,answer} adds or changes an RSVP. Eventbrite organizations are org-nyc, org-sf, org-la, org-chicago and org-miami (GET /v3/users/me/organizations/), with the token in the Authorization header or ?token=. Luma POST /v2/webhooks/create {url,event_types} registers a loopback URL and returns its whsec_ secret; deliveries carry webhook-signature t={unix},v1={hex HMAC-SHA256 of t.body}. POST /__control/luma/guests {event_id,email,name,approval_status} registers a guest and sends guest.registered and guest.updated."],
 } as const
 
 type Id = keyof typeof dataServices
@@ -75,6 +75,11 @@ async function startData(id: Id, { port }: { port: number }) {
       const unsupportedQuery = credentialQuery.some(key =>
         url.searchParams.getAll(key).length !== 1 || !isMarker(id,method,url.pathname,"?"+key,url.searchParams.get(key)))
       for (const key of credentialQuery) url.searchParams.delete(key)
+      if (id === "discovery" && /^\/events\/eventbrite\/v3\//.test(url.pathname)) {
+        const invalid = unsupportedHeader || unsupportedQuery
+        if (invalid || (headers.authorization === undefined && !credentialQuery.length)) return sendJson(res,401,{status_code:401,
+          error:invalid ? "INVALID_AUTH" : "NO_AUTH",error_description:invalid ? "The OAuth token you provided was invalid." : "An OAuth token is required for all requests."})
+      }
       if (unsupportedHeader || unsupportedQuery
           || (id === "discovery" && invalidDiscoveryInput(url,headers))) {
         return sendJson(res,400,{error:"Use synthetic fixtures without credentials"})
@@ -102,6 +107,8 @@ async function startData(id: Id, { port }: { port: number }) {
         state.mode = mode
         return sendJson(res,200,{ok:true,mode})
       }
+      const control = id === "discovery" ? await discoveryControl(method,path,payload,origin,state.writes) : undefined
+      if (control) return sendJson(res,control.status,control.body)
       if (path.startsWith("/__control/")) return sendJson(res,404,{error:"Unknown control"})
       state.requests++
       if (id === "discovery") return await discoveryRequest(res,method,url,payload,headers,state.writes)

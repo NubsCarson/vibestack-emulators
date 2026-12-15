@@ -735,7 +735,8 @@ it.live("the discovery command exposes the exact prefixed URLs and serves scoped
       TASKRABBIT_API_BASE_URL:origin+"/exchange/taskrabbit/v1", HN_ALGOLIA_BASE_URL:origin+"/discovery/hn",
       PUBLIC_EVENTS_FEED_URL:origin+"/public-events/nyc-parks.json", MUNICIPAL_OPENDATA_BASE_URL:origin+"/municipal",
       LUMA_API_BASE_URL:origin+"/events/luma", EVENTBRITE_API_BASE_URL:origin+"/events/eventbrite",
-      MEETUP_GRAPHQL_URL:origin+"/events/meetup/gql-ext", OBSERVATORY_TILE_URL:origin+"/tiles/{z}/{x}/{y}.png"
+      MEETUP_GRAPHQL_URL:origin+"/events/meetup/gql-ext", OBSERVATORY_TILE_URL:origin+"/tiles/{z}/{x}/{y}.png",
+      THUMBTACK_API_BASE_URL:origin+"/exchange/thumbtack/v1"
     }))
     const headers = {"x-vibestack-namespace":"ats","content-type":"application/json"}
     const list = try http(environment.ATS_GREENHOUSE_BASE_URL+"/v1/boards/willow/jobs",{headers,redirect:"error"})
