@@ -8,7 +8,7 @@ import { request } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { journeys, researchSteps, validControl } from "./practice-actions.mjs";
+import { collapsedSearch, journeys, researchSteps, validControl } from "./practice-actions.mjs";
 
 const apps = {
   alpha: { id: "ai.alphacompute.native.browser.twins", entry: "ai.alphacompute.nativeapp.browser.BrowserActivity" },
@@ -282,8 +282,8 @@ async function researchSite(session,site,visit) {
       if (action === "search") {
         const field = '[role="search"] :is(input,textarea)[name="' + search.field + '"]:not([type="hidden"])';
         const current = "document.querySelector(" + JSON.stringify(field) + ")";
-        if (id === "tiktok" && !await tab.evaluate(current + ".checkVisibility({visibilityProperty:true})"))
-          await tab.tap('button[data-e2e="nav-search"][role="searchbox"]',"Search");
+        if (collapsedSearch[id] && !await tab.evaluate(current + ".checkVisibility({visibilityProperty:true})"))
+          await tab.tap(collapsedSearch[id],"Search");
         await tab.tap(field,search.label);
         await until(() => tab.evaluate("document.activeElement === " + current),tab.signal,"the focused search field");
         const button = "document.querySelector(" + JSON.stringify(selector) + ")";

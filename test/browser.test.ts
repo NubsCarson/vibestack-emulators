@@ -2226,21 +2226,88 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval('input[name=search_query]',el => [(el as HTMLInputElement).value,document.activeElement === el])).toEqual(["",true])
       expect(await state()).toEqual(initial)
       const desktop = page.viewport()
+      const narrowSearch = header + " > #center > yt-icon-button#search-button-narrow > button#button[type=button][aria-label=Search][aria-controls=yt-search]"
+      const workspaceMenu = header + " > #end > #buttons > ytd-topbar-menu-button-renderer > div#button > a.yt-simple-endpoint[tabindex='-1'] > yt-icon-button#button > button#button[data-yt-workspace-menu][type=button][aria-label=Settings][aria-controls=guide]"
+      const mastField = "yt-searchbox input[role=combobox][name=search_query][aria-label=Search]"
+      const draft = () => page.$eval(header + ' ::-p-aria([role="combobox"][name="Search"])',(el,selector) =>
+        [el.matches(selector),document.activeElement === el,(el as HTMLInputElement).value],mastField)
+      const resize = (width:number) => page.setViewport({width,height:844,hasTouch:true})
+      const narrowTarget = async (name:string,path:string,x:number) => {
+        expect(await page.$eval(header + ` ::-p-aria([role="button"][name="${name}"])`,(el,path) => {
+          const rect = el.getBoundingClientRect(), zone = el.parentElement!.getBoundingClientRect()
+          const cx = rect.x + rect.width/2, cy = rect.y + rect.height/2
+          return {button:el.matches(path),expanded:el.getAttribute("aria-expanded"),center:[cx,cy-40],
+            size:[rect.width,rect.height],zone:[zone.width,zone.height],
+            hits:[[0,0],[-18,0],[18,0],[0,-18],[0,18]].every(([dx,dy]) => el.contains(document.elementFromPoint(cx+dx,cy+dy)))}
+        },path),name).toEqual({button:true,expanded:"false",center:[x,28],size:[24,24],zone:[40,40],hits:true})
+      }
+      const collapsed = async (x:number) => {
+        expect(await page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([0,40,"Local simulation"])
+        expect(await page.$eval(submit,el => el.checkVisibility())).toBe(false)
+        expect(await page.$eval(mastField,el => el.checkVisibility())).toBe(false)
+        await narrowTarget("Search",narrowSearch,x)
+        await narrowTarget("Settings",workspaceMenu,x+40)
+        expect(await page.$eval(narrowSearch,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+          .toEqual([bindings.get("search"),"search","search"])
+        expect(await page.evaluate(() => {
+          const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+          const mast = box("ytd-masthead#masthead"), guide = box("[data-video-guide]"), logo = box("ytd-topbar-logo-renderer > a#logo")
+          const find = box("#search-button-narrow"), menu = box("ytd-masthead #end yt-icon-button"), create = box("#end > a[data-post]"), chips = box("#chips")
+          return {height:mast.height,guide:[guide.x,guide.y - mast.y],logo:logo.x,
+            order:logo.right <= find.x && find.right <= menu.x && menu.right <= create.x && create.right <= innerWidth,
+            chips:chips.y - mast.bottom < 24,overflow:document.documentElement.scrollWidth > innerWidth}
+        })).toEqual({height:56,guide:[16,16],logo:52,order:true,chips:true,overflow:false})
+      }
       await page.$eval("yt-searchbox input",el => (el as HTMLInputElement).blur())
       await page.setViewport({width:390,height:844})
-      expect(await page.$eval(submit,el => el.checkVisibility())).toBe(false)
-      expect(await page.$eval("yt-searchbox input[name=search_query]",el => {
-        const box = el.getBoundingClientRect()
-        return [box.width,box.height,el === document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)]
-      })).toEqual([40,40,true])
-      expect(await page.evaluate(() => {
-        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
-        const mast = box("ytd-masthead#masthead"), guide = box("[data-video-guide]"), logo = box("ytd-topbar-logo-renderer > a#logo"), find = box("yt-searchbox"), menu = box("ytd-masthead #end > .yt-workspace-menu"), chips = box("#chips")
-        return {height:mast.height,guide:[guide.x,guide.y - mast.y],logo:logo.x,order:logo.right <= find.x && find.right <= menu.x && menu.right <= innerWidth,chips:chips.y - mast.bottom < 24}
-      })).toEqual({height:56,guide:[16,16],logo:52,order:true,chips:true})
-      const workspaceMenu = 'ytd-masthead #end > button.yt-workspace-menu[aria-label="Workspace menu"][aria-controls=guide]'
+      expect(await page.$eval(narrowSearch,el => el.checkVisibility())).toBe(true)
+      expect(await page.$eval(mastField,el => el.checkVisibility())).toBe(false)
+      await page.goto("about:blank")
+      await resize(320)
+      await page.goto(root)
+      await collapsed(212)
+      await page.focus(header + " #start a#logo")
+      await page.keyboard.press("Tab")
+      expect(await page.$(narrowSearch + ":focus")).toBeTruthy()
+      await page.keyboard.press("Enter")
+      expect(await draft()).toEqual([true,true,""])
+      await page.keyboard.type("sol")
+      expect(await page.$(mastField + "[aria-expanded=true]")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      expect(await page.$(narrowSearch + "[aria-expanded=false]:focus")).toBeTruthy()
+      expect(await page.$eval(mastField,el => el.checkVisibility())).toBe(false)
+      await page.keyboard.press("Tab")
+      expect(await page.$(workspaceMenu + ":focus")).toBeTruthy()
+      await page.keyboard.press("Space")
+      expect(await page.$(workspaceMenu + "[aria-expanded=true]")).toBeTruthy()
+      expect(await page.$eval('nav#guide ::-p-aria([role="button"][name="Home"])',el => [el === document.activeElement,el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+        .toEqual([true,bindings.get("search"),"search"])
+      await page.keyboard.press("Escape")
+      expect(await page.$(workspaceMenu + "[aria-expanded=false]:focus")).toBeTruthy()
+      await page.touchscreen.tap(212,52)
+      expect(await draft()).toEqual([true,true,"sol"])
+      for (const width of [768,970,1152,1440]) {
+        await resize(width)
+        expect(await draft()).toEqual([true,true,"sol"])
+        expect(await page.$$eval([narrowSearch,workspaceMenu].join(","),els => els.map(el => el.checkVisibility()))).toEqual([false,false])
+        expect(await page.$eval(submit,el => [el.checkVisibility(),(el as HTMLButtonElement).form?.id,el.getAttribute("data-quint")])).toEqual([true,"yt-search","search"])
+        expect(await page.$eval("nav#guide",el => el.checkVisibility())).toBe(true)
+      }
+      await resize(390)
+      expect(await draft()).toEqual([true,true,"sol"])
+      await page.tap(clear)
+      expect(await draft()).toEqual([true,true,""])
+      await page.keyboard.press("Escape")
+      await collapsed(217.375)
+      await page.keyboard.press("/")
+      expect(await draft()).toEqual([true,true,""])
+      await page.keyboard.press("Escape")
+      await page.focus("[data-skip-search]")
+      await page.keyboard.press("Enter")
+      expect(await draft()).toEqual([true,true,""])
+      await page.keyboard.press("Escape")
       expect(await page.$eval("nav#guide",el => el.checkVisibility())).toBe(false)
-      await page.click(workspaceMenu)
+      await page.touchscreen.tap(257,84)
       expect(await page.$("nav#guide button[data-action=search]:focus")).toBeTruthy()
       expect(await page.$$eval('nav#guide :is(button[aria-label="Sign out"],button[aria-label="Reset run"])',els => els.map(el => {
         const box = el.getBoundingClientRect()
@@ -2249,14 +2316,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Escape")
       expect(await page.$(workspaceMenu + "[aria-expanded=false]:focus")).toBeTruthy()
       expect(await page.$eval("nav#guide",el => el.checkVisibility())).toBe(false)
-      await page.click("yt-searchbox input[name=search_query]")
+      await page.click(workspaceMenu)
+      await page.tap(narrowSearch)
+      expect(await page.$eval("nav#guide",el => el.checkVisibility())).toBe(false)
+      expect(await page.$eval(narrowSearch,el => [el.getAttribute("aria-expanded"),el.checkVisibility()])).toEqual(["true",false])
       expect(await page.$eval("yt-searchbox input[name=search_query]",el => [document.activeElement === el,el.getBoundingClientRect().width > 80])).toEqual([true,true])
       expect(await page.$eval("ytd-topbar-logo-renderer",el => el.checkVisibility())).toBe(false)
       expect(await page.$eval(submit,el => el.checkVisibility())).toBe(true)
+      await page.click("yt-searchbox input[name=search_query]")
       await page.type('input[name=search_query]',"solar")
+      expect(await draft()).toEqual([true,true,"solar"])
+      expect(await state()).toEqual(initial)
       const [found] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
       expect(found?.status()).toBe(200)
-      expect((await state()).query).toBe("solar")
+      expect(new URL(found!.url()).origin).toBe(server.origin)
+      expect(await state()).toMatchObject({query:"solar",history:initial.history})
       expect(await page.$('ytd-video-renderer #video-title[href="#film-solar"]')).toBeTruthy()
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click('ytd-video-renderer #video-title[href="#film-solar"]')])
       expect((await state()).selected).toBe("solar")
@@ -2267,7 +2341,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const box = el.getBoundingClientRect()
         return el.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))
       }))).toBe(true)
+      await page.goto("about:blank")
       await page.setViewport(desktop)
+      await page.goto(root)
       const actionMenu = 'ytd-video-renderer:has(#film-sky) button[aria-label="Action menu"]'
       await page.click(actionMenu)
       expect(await page.$("#menu-film-sky:popover-open")).toBeTruthy()

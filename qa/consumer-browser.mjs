@@ -1,6 +1,6 @@
 import { closeBrowser } from "./close-browser.ts";
 import assert from "node:assert/strict";
-import { researchResult, researchSteps, validControl } from "./practice-actions.mjs";
+import { collapsedSearch, researchResult, researchSteps, validControl } from "./practice-actions.mjs";
 import puppeteer from "puppeteer-core";
 
 async function checkState(site, run, phase, query = "") {
@@ -58,8 +58,8 @@ export async function exerciseWebsite(page, site, run) {
     field.form.action === location.href && field.form.elements.namedItem(field.name) === field &&
     field.closest("[role=search]").querySelector("button[data-action=search]")?.form === field.form));
   assert.equal(await page.$eval(input, el => el.getAttribute("aria-label")),site.search.label);
-  if (site.id === "tiktok" && !await page.$eval(input,el => el.checkVisibility({visibilityProperty:true}))) {
-    await page.click('button[data-e2e="nav-search"][role="searchbox"][aria-label="Search"]');
+  if (collapsedSearch[site.id] && !await page.$eval(input,el => el.checkVisibility({visibilityProperty:true}))) {
+    await page.click(collapsedSearch[site.id]);
     assert.ok(await page.$eval(input,el => document.activeElement === el), "Collapsed search did not focus the query");
   }
   await page.locator(input).fill(query);

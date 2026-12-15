@@ -707,7 +707,20 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     <button type="button" class="ytSearchboxComponentClearButton" aria-label="Clear search query">
       <span class="ytIconWrapperHost ytSearchboxComponentClearButtonIcon"><span class="yt-icon-shape ytSpecIconShapeHost"><div>${icon("close")}</div></span></span>
     </button></div>`
-  const submit = searchIcon(localControl("search","Search"),"youtube-find").replace('<span class="only-at">Search</span>',"")
+  const searchControl = localControl("search","Search")
+  const submit = searchIcon(searchControl,"youtube-find").replace('<span class="only-at">Search</span>',"")
+  const openSearch = searchControl.replace('<button type="submit"',`<button type="button" id="button" class="style-scope yt-icon-button"${tip("Search")} aria-controls="yt-search" aria-expanded="${Boolean(s.query)}" aria-keyshortcuts="/"`)
+    .replace(">Search</button>",() => `><yt-icon class="topbar-icons style-scope ytd-masthead">${icon("search")}</yt-icon></button>`)
+  const settings = `<div id="buttons" class="style-scope ytd-masthead">
+    <ytd-topbar-menu-button-renderer class="style-scope ytd-masthead style-default">
+      <div id="button" class="style-scope ytd-topbar-menu-button-renderer">
+      <a class="yt-simple-endpoint style-scope ytd-topbar-menu-button-renderer" tabindex="-1">
+      <yt-icon-button id="button" class="style-scope ytd-topbar-menu-button-renderer style-default">
+        <button type="button" id="button" class="style-scope yt-icon-button" data-yt-workspace-menu${tip("Settings")} aria-expanded="false" aria-controls="guide">
+          <yt-icon class="style-scope ytd-topbar-menu-button-renderer">${icon("more")}</yt-icon>
+        </button>
+      </yt-icon-button></a></div>
+    </ytd-topbar-menu-button-renderer></div>`
   const suggestions = search.match(/<div [^>]*data-suggestions[^]*?(?=<\/form>)/)?.[0] ?? ""
   const finder = search.replace(suggestions,"")
     .replace(/((?:<input type="hidden"[^>]*>)+)(<input [^>]*name="search_query"[^>]*>)/,"$2$1")
@@ -726,8 +739,9 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           </div></div>
           ${suggestions.replace("<div ",'<div class="ytSearchboxComponentSuggestionsContainer ytSearchboxComponentSuggestionsContainerScrollable" ')}
         </yt-searchbox>
+        <yt-icon-button id="search-button-narrow" class="style-scope ytd-masthead">${openSearch}</yt-icon-button>
       </div>
-      <div id="end" class="style-scope ytd-masthead"><button type="button" class="yt-workspace-menu"${tip("Workspace menu")} aria-expanded="false" aria-controls="guide">${icon("more")}</button>${create}${nav.replace("<nav ",'<nav id="guide" ')}</div>
+      <div id="end" class="style-scope ytd-masthead">${settings}${create}${nav.replace("<nav ",'<nav id="guide" ')}</div>
     </div></ytd-masthead>`
   return `<ytd-app>${library}<div id="content" class="style-scope ytd-app">
     <div id="frosted-glass" class="${s.view === "home" ? "without-chipbar" : "none"} style-scope ytd-app style-scope ytd-app" aria-hidden="true"></div>

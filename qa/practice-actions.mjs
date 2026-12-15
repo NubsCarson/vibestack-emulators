@@ -34,6 +34,11 @@ export function researchSteps(id) {
   return id === "craigslist" ? open("bicycle","City bicycle, 54 cm") : journeys[id].slice(0,2);
 }
 
+export const collapsedSearch = {
+  tiktok:'button[data-e2e="nav-search"][role="searchbox"][aria-label="Search"]',
+  youtube:'yt-icon-button#search-button-narrow > button[aria-label="Search"][aria-controls="yt-search"]',
+};
+
 export function researchResult(site, state) {
   const [[,query],[,title,operation]] = researchSteps(site.id);
   const thread = site.id === "gmail";
