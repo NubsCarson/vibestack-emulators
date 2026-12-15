@@ -725,7 +725,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           ${suggestions.replace("<div ",'<div class="ytSearchboxComponentSuggestionsContainer ytSearchboxComponentSuggestionsContainerScrollable" ')}
         </yt-searchbox>
       </div>
-      <div id="end" class="style-scope ytd-masthead">${create}${nav.replace("<nav ",'<nav id="guide" ')}</div>
+      <div id="end" class="style-scope ytd-masthead"><button type="button" class="yt-workspace-menu"${tip("Workspace menu")} aria-expanded="false" aria-controls="guide">${icon("more")}</button>${create}${nav.replace("<nav ",'<nav id="guide" ')}</div>
     </div></ytd-masthead>`
   return `<ytd-app>${library}<div id="content" class="style-scope ytd-app">
     <div id="frosted-glass" class="${s.view === "home" ? "without-chipbar" : "none"} style-scope ytd-app style-scope ytd-app" aria-hidden="true"></div>

@@ -1805,7 +1805,33 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval('input[name=search_query]',el => [(el as HTMLInputElement).value,document.activeElement === el])).toEqual(["",true])
       expect(await state()).toEqual(initial)
       const desktop = page.viewport()
+      await page.$eval("yt-searchbox input",el => (el as HTMLInputElement).blur())
       await page.setViewport({width:390,height:844})
+      expect(await page.$eval(submit,el => el.checkVisibility())).toBe(false)
+      expect(await page.$eval("yt-searchbox input[name=search_query]",el => {
+        const box = el.getBoundingClientRect()
+        return [box.width,box.height,el === document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)]
+      })).toEqual([40,40,true])
+      expect(await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+        const mast = box("ytd-masthead#masthead"), guide = box("[data-video-guide]"), logo = box("ytd-topbar-logo-renderer > a#logo"), find = box("yt-searchbox"), menu = box("ytd-masthead #end > .yt-workspace-menu"), chips = box("#chips")
+        return {height:mast.height,guide:[guide.x,guide.y - mast.y],logo:logo.x,order:logo.right <= find.x && find.right <= menu.x && menu.right <= innerWidth,chips:chips.y - mast.bottom < 24}
+      })).toEqual({height:56,guide:[16,16],logo:52,order:true,chips:true})
+      const workspaceMenu = 'ytd-masthead #end > button.yt-workspace-menu[aria-label="Workspace menu"][aria-controls=guide]'
+      expect(await page.$eval("nav#guide",el => el.checkVisibility())).toBe(false)
+      await page.click(workspaceMenu)
+      expect(await page.$("nav#guide button[data-action=search]:focus")).toBeTruthy()
+      expect(await page.$$eval('nav#guide :is(button[aria-label="Sign out"],button[aria-label="Reset run"])',els => els.map(el => {
+        const box = el.getBoundingClientRect()
+        return [el.getAttribute("data-action"),el.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))]
+      }))).toEqual([["signOut",true],["reset",true]])
+      await page.keyboard.press("Escape")
+      expect(await page.$(workspaceMenu + "[aria-expanded=false]:focus")).toBeTruthy()
+      expect(await page.$eval("nav#guide",el => el.checkVisibility())).toBe(false)
+      await page.click("yt-searchbox input[name=search_query]")
+      expect(await page.$eval("yt-searchbox input[name=search_query]",el => [document.activeElement === el,el.getBoundingClientRect().width > 80])).toEqual([true,true])
+      expect(await page.$eval("ytd-topbar-logo-renderer",el => el.checkVisibility())).toBe(false)
+      expect(await page.$eval(submit,el => el.checkVisibility())).toBe(true)
       await page.type('input[name=search_query]',"solar")
       const [found] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
       expect(found?.status()).toBe(200)
