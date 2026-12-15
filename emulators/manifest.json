@@ -232,7 +232,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "2966b5ddb92b8a8dab5da36f5aa6001eabe5f585624ca03882b33fb4a17e30f9"
+      "contractHash": "ff210bf89b34e49291ed6bbd037cfcf430b6182559eccdac29336ea9f9689d62"
     },
     {
       "service": "google",

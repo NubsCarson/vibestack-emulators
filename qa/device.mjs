@@ -25,7 +25,7 @@ function issue(directory) {
   return {cert,key:privateKey}
 }
 
-export async function startDeviceTwins(port = 4320) {
+export async function startDeviceTwins(port = 4479) {
   if (!Number.isInteger(port) || port < 0 || port > 65535 || port === 443)
     throw new Error("Choose a local HTTPS port other than 443, or use 0 to select one.")
   const directory = mkdtempSync(join(tmpdir(),"vibestack-device-"))
@@ -53,7 +53,7 @@ export async function startDeviceTwins(port = 4320) {
 }
 
 if (import.meta.main) {
-  const server = await startDeviceTwins(Number(process.env.PORT ?? 4320))
+  const server = await startDeviceTwins(Number(process.env.PORT ?? 4479))
   process.stdout.write(JSON.stringify(server)+"\n")
   for (const signal of ["SIGTERM","SIGINT"]) process.once(signal,() => { void server.close() })
 }
