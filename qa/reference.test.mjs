@@ -10,19 +10,24 @@ import { annotate, structuralCounts } from "./fidelity-report.mjs"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
 import { expect, test } from "vitest"
 import { compareTouch, verifyMobileSamples } from "./touch.mjs"
-import { compareControls, compareProfileGraphics, coverage, examples, primary, referenceViewport, selectorDigest, summarize } from "./observations.mjs"
+import { compareControls, compareProfileGraphics, coverage, examples, primary, referenceDevice, referenceViewport, selectorDigest, summarize } from "./observations.mjs"
 
 const profiles = JSON.parse(readFileSync(new URL("../research/profiles.json",import.meta.url),"utf8"))
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
 
 test("public touch records reject duplicates and bad sources and distinguish geometry from semantics", () => {
   const samples = JSON.parse(readFileSync(new URL("../research/touch.json",import.meta.url),"utf8"))
-  expect(verifyMobileSamples(samples)).toEqual({pages:14,sites:11,checks:126})
+  expect(verifyMobileSamples(samples)).toEqual({pages:18,sites:15,checks:165})
+  for (const {key,capture} of samples.cases) {
+    expect(capture.device?.split(",")[0]).toBe(referenceDevice(key,capture.screen))
+    expect(referenceDevice(key,{width:1440,height:900,deviceScaleFactor:1})).toBeUndefined()
+  }
+  expect(samples.cases.filter(row => row.capture.device).map(row => row.key)).toEqual(["google","wikipedia","sp-search","ln-public"])
   const source = samples.cases[0]
   const [sample] = source.controls
   const changed = {version:1,cases:[{...source,controls:[sample,sample]}]}
   expect(() => verifyMobileSamples(changed)).toThrow()
-  for (const mismatch of [{httpStatus:403},{screenshot:""},{screen:{...source.capture.screen,hasTouch:false}}])
+  for (const mismatch of [{httpStatus:403},{url:"https://another.example/"},{device:"unknown"},{screenshot:""},{screen:{...source.capture.screen,hasTouch:false}}])
     expect(() => verifyMobileSamples({version:1,cases:[{...source,capture:{...source.capture,...mismatch}}]})).toThrow()
   const actual = structuredClone(sample.observed)
   actual.box[0] += 1

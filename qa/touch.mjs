@@ -2,12 +2,14 @@
 // spec/index.md, "Story: Find and select"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { gunzipSync } from "node:zlib"
 
 const read = file => JSON.parse(readFileSync(file,"utf8"))
 const archive = read(new URL("../research/touch.json", import.meta.url))
+const primary = read(new URL("../research/public-surfaces.json",import.meta.url)).sites
+const extra = read(new URL("../research/profiles.json",import.meta.url)).captures
 const digest = bytes => createHash("sha256").update(bytes).digest("hex")
 const screen = {width:390,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true}
 
@@ -22,7 +24,11 @@ export function verifyMobileSamples(samples,roots = []) {
     sites.add(site)
     keys.add(key)
     assert.match(site,/^[a-z]+$/)
-    assert.match(view,/^(?:home|month|profile|(?:products\/(?:gmail|calendar)|about|dns)\/)$/)
+    assert.match(view,/^(?:home|month|profile|browse|wiki\/Main_Page|(?:products\/(?:gmail|calendar)|about|dns)\/)$/)
+    const page = site === key ? primary.find(p => p.id === key) : extra[key]
+    assert.equal(page?.site ?? page?.id,site,key)
+    assert.equal(capture.url,page.url,key)
+    if (capture.device !== undefined) assert.equal(capture.device,"Pixel 5, 390 × 844")
     assert.equal(capture.httpStatus,200)
     assert.deepEqual(capture.screen,screen)
     assert.equal(new URL(capture.url).protocol,"https:")
@@ -30,7 +36,11 @@ export function verifyMobileSamples(samples,roots = []) {
       assert.match(hash,/^[0-9a-f]{64}$/)
     let nodes
     if (roots.length) {
-      const folder = resolve(roots[site === key ? 0 : 1],key)
+      const folder = roots.map(base => resolve(base,key)).find(dir => {
+        const record = resolve(dir,"observation.json")
+        return existsSync(record) && read(record).outline === capture.outline
+      })
+      assert.ok(folder,"Missing mobile source " + key + " from " + capture.at)
       const source = read(resolve(folder,"observation.json"))
       for (const [field,value] of Object.entries(capture)) assert.deepEqual(source[field],value,key+" "+field)
       const raw = gunzipSync(readFileSync(resolve(folder,"elements.json.gz")))
@@ -66,7 +76,7 @@ export function verifyMobileSamples(samples,roots = []) {
   return {pages:keys.size,sites:sites.size,checks}
 }
 if (import.meta.main) {
-  assert.equal(process.argv.length,4,"Pass the two public mobile reference directories, primary then examples.")
+  assert.ok(process.argv.length >= 4,"Pass the public mobile reference directories including the primary and example pages.")
   process.stdout.write(JSON.stringify(verifyMobileSamples(archive,process.argv.slice(2)))+"\n")
 }
 
@@ -159,9 +169,13 @@ export async function checkTouch(page,origin,sites,root) {
       await action({action:"selectItem",item})
       await action({action:"profile",item})
     }
-    const path = current.path+(view.endsWith("/") ? view : "")
+    const path = current.path+(view.endsWith("/") || view === "wiki/Main_Page" ? view : "")
     const response = await page.goto(origin+path+route+(view === "month" ? "#calendar-widget" : ""),{waitUntil:"load"})
     assert.equal(response.status(),200,key)
+    if (view === "browse") {
+      await page.tap('::-p-aria([role="button"][name="Browse"])')
+      await page.waitForSelector('#sp-browse [data-testid="search"]',{visible:true})
+    }
     if (view === "month" && await page.$("#results:not([hidden])")) {
       await page.tap('button[aria-controls="calendar-views"]')
       await page.waitForSelector('#calendar-views [data-display="month"]',{visible:true})

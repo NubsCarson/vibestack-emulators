@@ -2,10 +2,10 @@ import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve, join } from "node:path"
 import { gzipSync } from "node:zlib"
-import puppeteer from "puppeteer-core"
+import puppeteer, { KnownDevices } from "puppeteer-core"
 import { closeBrowser } from "./close-browser.ts"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
-import { compareControls, compareProfileGraphics, examples, primary, referenceViewport, selectorDigest, summarize } from "./observations.mjs"
+import { compareControls, compareProfileGraphics, examples, primary, referenceDevice, referenceViewport, selectorDigest, summarize } from "./observations.mjs"
 
 const approved = {
   craigslist:"https://sfbay.craigslist.org", linkedin:"https://www.linkedin.com", x:"https://x.com",
@@ -48,7 +48,11 @@ try {
     const info = {id,url:target,at:new Date().toISOString(),browser:await browser.version(),screen,status:"unknown"}
     try {
       const page = await context.newPage()
-      await page.setViewport(screen)
+      const device = referenceDevice(id,screen)
+      if (device) {
+        await page.emulate({...KnownDevices[device],viewport:screen})
+        info.device = device + ", " + screen.width + " × " + screen.height
+      } else await page.setViewport(screen)
       await page.setBypassServiceWorker(true)
       page.setDefaultTimeout(60000)
       await page.setRequestInterception(true)
