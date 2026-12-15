@@ -957,7 +957,7 @@
       {
         "stage": "profile",
         "slot": "cover frame",
-        "selector": "section.top-card-layout .cover-img__image-frame",
+        "selector": "section.top-card-layout figure.cover-img > div.cover-img__image-frame",
         "source": "Public LinkedIn company page",
         "capture": "ln-public",
         "node": 95,
@@ -965,7 +965,10 @@
         "size": [
           782,
           134
-        ]
+        ],
+        "attrs": {
+          "class": "cover-img__image-frame relative w-full overflow-hidden pb-[calc((134/782)*100%)]"
+        }
       },
       {
         "stage": "profile",
@@ -1024,7 +1027,10 @@
         "size": [
           112.453125,
           48
-        ]
+        ],
+        "attrs": {
+          "class": "top-card-layout__cta mt-2 ml-1.5 h-auto babybear:flex-auto top-card-layout__cta--primary btn-md btn-primary"
+        }
       },
       {
         "stage": "profile",
@@ -1037,7 +1043,8 @@
         "attrs": {
           "aria-label": "Open menu",
           "aria-expanded": "false",
-          "tabindex": "0"
+          "tabindex": "0",
+          "class": "ellipsis-menu__trigger\n                collapsible-dropdown__button btn-md btn-tertiary cursor-pointer\n                !py-[6px] !px-1 flex items-center rounded-[50%]\n                \n                "
         },
         "label": "Open menu",
         "size": [
@@ -1091,7 +1098,10 @@
         "size": [
           119.03125,
           48
-        ]
+        ],
+        "attrs": {
+          "class": "tab__link tab-md hover:no-underline hover:visited:text-color-label hover:focus:text-color-label outline-offset-[-1px] visited:text-color-label\n          tab-selected"
+        }
       },
       {
         "stage": "profile",
@@ -1105,7 +1115,10 @@
         "size": [
           84.734375,
           48
-        ]
+        ],
+        "attrs": {
+          "class": "tab__link tab-md hover:no-underline hover:visited:text-color-label hover:focus:text-color-label outline-offset-[-1px] visited:text-color-label\n          "
+        }
       },
       {
         "stage": "profile",
@@ -1119,7 +1132,10 @@
         "size": [
           75.9375,
           48
-        ]
+        ],
+        "attrs": {
+          "class": "tab__link tab-md hover:no-underline hover:visited:text-color-label hover:focus:text-color-label outline-offset-[-1px] visited:text-color-label\n          "
+        }
       },
       {
         "stage": "profile",
@@ -1158,7 +1174,7 @@
       {
         "stage": "profile",
         "slot": "affiliated entity",
-        "selector": "img.hue-web-entity__image",
+        "selector": "section[data-test-id=affiliated-pages] a.base-card > img.hue-web-entity__image",
         "source": "Public LinkedIn company page",
         "capture": "ln-public",
         "node": 1269,
@@ -1187,6 +1203,297 @@
         "size": [
           320,
           30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "primary navigation",
+        "selector": "nav.nav[aria-label=Primary]",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 33,
+        "tag": "nav",
+        "attrs": {
+          "class": "nav pt-1.5 pb-2 flex items-center justify-between relative flex-nowrap babymamabear:py-1.5\n         nav--minified-mobile \n        \n         babybear:flex-wrap ",
+          "aria-label": "Primary"
+        },
+        "size": [
+          1128,
+          80
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile home",
+        "selector": "nav.nav > a.nav__logo-link",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 34,
+        "tag": "a",
+        "attrs": {
+          "class": "nav__logo-link link-no-visited-state z-1 mr-auto min-h-[52px] flex items-center babybear:z-0 hover:no-underline focus:no-underline active:no-underline\n           babymamabear:mr-3"
+        },
+        "label": "LinkedIn",
+        "size": [
+          102,
+          52
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "top content",
+        "selector": "nav.nav > ul > li:nth-child(1) > a",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 54,
+        "tag": "a",
+        "label": "Top Content",
+        "size": [
+          69.40625,
+          52
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "people",
+        "selector": "nav.nav > ul > li:nth-child(2) > a",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 60,
+        "tag": "a",
+        "label": "People",
+        "size": [
+          64,
+          52
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "learning",
+        "selector": "nav.nav > ul > li:nth-child(3) > a",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 66,
+        "tag": "a",
+        "label": "Learning",
+        "size": [
+          64,
+          52
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "all jobs",
+        "selector": "nav.nav > ul > li:nth-child(4) > a",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 75,
+        "tag": "a",
+        "label": "Jobs",
+        "size": [
+          64,
+          52
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "top card",
+        "selector": "section.core-rail > section.top-card-layout",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 93,
+        "tag": "section",
+        "attrs": {
+          "class": "top-card-layout container-lined overflow-hidden babybear:rounded-[0px]"
+        },
+        "size": [
+          784,
+          460
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "cover figure",
+        "selector": "section.top-card-layout > figure.cover-img",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 94,
+        "tag": "figure",
+        "attrs": {
+          "class": "cover-img min-h-[87px] papbear:min-h-[100px] rounded-t-[2px] babybear:rounded-[0px] -z-1"
+        },
+        "size": [
+          782,
+          134
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "view employees",
+        "selector": "section.top-card-layout span[data-test-id=view-all-employees-cta] > a.face-pile",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 116,
+        "tag": "a",
+        "attrs": {
+          "class": "face-pile flex !no-underline"
+        },
+        "size": [
+          288,
+          34
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "employee photo",
+        "selector": "a.face-pile .face-pile__images-container > img.face-pile__image",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 118,
+        "tag": "img",
+        "attrs": {
+          "class": "inline-block relative hue-web-entity__image rounded-[50%] w-4 h-4 face-pile__image border-1 border-solid border-color-transparent -ml-2 first:ml-0 lazy-loaded"
+        },
+        "many": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "locations",
+        "selector": "section.core-section-container.locations > h2.core-section-container__title",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 292,
+        "tag": "h2",
+        "attrs": {
+          "class": "core-section-container__title section-title"
+        },
+        "label": "Locations",
+        "size": [
+          736,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "expand locations",
+        "selector": "section.locations .show-more-less > button.show-more-less__more-button",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 428,
+        "tag": "button",
+        "attrs": {
+          "class": "show-more-less__button show-more-less__more-button show-more-less-button\n                ",
+          "aria-expanded": "false"
+        },
+        "label": "Show more locations",
+        "size": [
+          197.9375,
+          34.765625
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "updates",
+        "selector": "section[data-test-id=updates] > h2.core-section-container__title",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 435,
+        "tag": "h2",
+        "attrs": {
+          "class": "core-section-container__title section-title"
+        },
+        "label": "Updates",
+        "size": [
+          736,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "expand affiliated",
+        "selector": "section[data-test-id=affiliated-pages] button.show-more-less__more-button",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 1328,
+        "tag": "button",
+        "attrs": {
+          "class": "show-more-less__button show-more-less__more-button show-more-less-button\n                ",
+          "aria-expanded": "false"
+        },
+        "label": "Show more affiliated pages",
+        "size": [
+          241.0625,
+          34.765625
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "expand similar",
+        "selector": "section[data-test-id=similar-pages] button.show-more-less__more-button",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 1411,
+        "tag": "button",
+        "attrs": {
+          "class": "show-more-less__button show-more-less__more-button show-more-less-button\n                ",
+          "aria-expanded": "false"
+        },
+        "label": "Show more similar pages",
+        "size": [
+          226.03125,
+          34.765625
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "browse jobs",
+        "selector": "section[data-test-id=browse-jobs] > h2.aside-section-container__title",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 1418,
+        "tag": "h2",
+        "attrs": {
+          "class": "aside-section-container__title section-title"
+        },
+        "label": "Browse jobs",
+        "size": [
+          320,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "job category",
+        "selector": "section[data-test-id=browse-jobs] ul.show-more-less__list > li:first-child > a",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 1423,
+        "tag": "a",
+        "size": [
+          320,
+          42.328125
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "expand jobs",
+        "selector": "section[data-test-id=browse-jobs] button.show-more-less__more-button",
+        "source": "Public LinkedIn company page",
+        "capture": "ln-public",
+        "node": 1522,
+        "tag": "button",
+        "attrs": {
+          "class": "show-more-less__button show-more-less__more-button show-more-less-button\n                ",
+          "aria-expanded": "false"
+        },
+        "label": "Show more jobs like this",
+        "size": [
+          220.328125,
+          34.765625
         ]
       }
     ],

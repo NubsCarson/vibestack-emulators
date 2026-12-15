@@ -8796,6 +8796,138 @@
         "visible": true
       },
       {
+        "node": 32,
+        "par": 3,
+        "ordinal": 2,
+        "tag": "header",
+        "attributes": {
+          "class": "header base-detail-page__header px-mobile-container-padding bg-color-background-container global-alert-offset sticky-header"
+        },
+        "visible": true
+      },
+      {
+        "node": 33,
+        "par": 32,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "nav pt-1.5 pb-2 flex items-center justify-between relative flex-nowrap babymamabear:py-1.5\n         nav--minified-mobile \n        \n         babybear:flex-wrap ",
+          "aria-label": "Primary"
+        },
+        "visible": true,
+        "size": [
+          1128,
+          80
+        ]
+      },
+      {
+        "node": 34,
+        "par": 33,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "nav__logo-link link-no-visited-state z-1 mr-auto min-h-[52px] flex items-center babybear:z-0 hover:no-underline focus:no-underline active:no-underline\n           babymamabear:mr-3"
+        },
+        "visible": true,
+        "size": [
+          102,
+          52
+        ],
+        "label": "LinkedIn"
+      },
+      {
+        "node": 52,
+        "par": 33,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 53,
+        "par": 52,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 54,
+        "par": 53,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          69.40625,
+          52
+        ],
+        "label": "Top Content"
+      },
+      {
+        "node": 59,
+        "par": 52,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 60,
+        "par": 59,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          64,
+          52
+        ],
+        "label": "People"
+      },
+      {
+        "node": 65,
+        "par": 52,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 66,
+        "par": 65,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          64,
+          52
+        ],
+        "label": "Learning"
+      },
+      {
+        "node": 74,
+        "par": 52,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 75,
+        "par": 74,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          64,
+          52
+        ],
+        "label": "Jobs"
+      },
+      {
         "node": 91,
         "par": 3,
         "ordinal": 3,
@@ -8825,7 +8957,11 @@
         "attributes": {
           "class": "top-card-layout container-lined overflow-hidden babybear:rounded-[0px]"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          784,
+          460
+        ]
       },
       {
         "node": 94,
@@ -8835,7 +8971,11 @@
         "attributes": {
           "class": "cover-img min-h-[87px] papbear:min-h-[100px] rounded-t-[2px] babybear:rounded-[0px] -z-1"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          782,
+          134
+        ]
       },
       {
         "node": 95,
@@ -8955,6 +9095,80 @@
           48
         ],
         "label": "See jobs"
+      },
+      {
+        "node": 112,
+        "par": 101,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 113,
+        "par": 112,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 114,
+        "par": 113,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "papabear:mb-1.5"
+        },
+        "visible": true
+      },
+      {
+        "node": 115,
+        "par": 114,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "data-test-id": "view-all-employees-cta"
+        },
+        "visible": true
+      },
+      {
+        "node": 116,
+        "par": 115,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "face-pile flex !no-underline"
+        },
+        "visible": true,
+        "size": [
+          288,
+          34
+        ]
+      },
+      {
+        "node": 117,
+        "par": 116,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "face-pile__images-container self-start flex-shrink-0 mr-1 leading-[1]"
+        },
+        "visible": true
+      },
+      {
+        "node": 118,
+        "par": 117,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "inline-block relative hue-web-entity__image rounded-[50%] w-4 h-4 face-pile__image border-1 border-solid border-color-transparent -ml-2 first:ml-0 lazy-loaded"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
       },
       {
         "node": 123,
@@ -9136,6 +9350,93 @@
         "label": "About us"
       },
       {
+        "node": 291,
+        "par": 135,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "class": "core-section-container\n        core-section-container--with-border border-b-1 border-solid border-color-border-faint py-4 locations"
+        },
+        "visible": true
+      },
+      {
+        "node": 292,
+        "par": 291,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "class": "core-section-container__title section-title"
+        },
+        "visible": true,
+        "size": [
+          736,
+          30
+        ],
+        "label": "Locations"
+      },
+      {
+        "node": 293,
+        "par": 291,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "core-section-container__content break-words"
+        },
+        "visible": true
+      },
+      {
+        "node": 294,
+        "par": 293,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "show-more-less"
+        },
+        "visible": true
+      },
+      {
+        "node": 428,
+        "par": 294,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "show-more-less__button show-more-less__more-button show-more-less-button\n                ",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          197.9375,
+          34.765625
+        ],
+        "label": "Show more locations"
+      },
+      {
+        "node": 434,
+        "par": 135,
+        "ordinal": 4,
+        "tag": "section",
+        "attributes": {
+          "class": "core-section-container\n        core-section-container--with-border border-b-1 border-solid border-color-border-faint py-4 updates",
+          "data-test-id": "updates"
+        },
+        "visible": true
+      },
+      {
+        "node": 435,
+        "par": 434,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "class": "core-section-container__title section-title"
+        },
+        "visible": true,
+        "size": [
+          736,
+          30
+        ],
+        "label": "Updates"
+      },
+      {
         "node": 1261,
         "par": 91,
         "ordinal": 1,
@@ -9234,6 +9535,22 @@
         ]
       },
       {
+        "node": 1328,
+        "par": 1265,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "show-more-less__button show-more-less__more-button show-more-less-button\n                ",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          241.0625,
+          34.765625
+        ],
+        "label": "Show more affiliated pages"
+      },
+      {
         "node": 1336,
         "par": 1261,
         "ordinal": 1,
@@ -9258,6 +9575,134 @@
           30
         ],
         "label": "Similar pages"
+      },
+      {
+        "node": 1338,
+        "par": 1336,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "aside-section-container__content break-words"
+        },
+        "visible": true
+      },
+      {
+        "node": 1339,
+        "par": 1338,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "show-more-less"
+        },
+        "visible": true
+      },
+      {
+        "node": 1411,
+        "par": 1339,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "show-more-less__button show-more-less__more-button show-more-less-button\n                ",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          226.03125,
+          34.765625
+        ],
+        "label": "Show more similar pages"
+      },
+      {
+        "node": 1417,
+        "par": 1261,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {
+          "class": "aside-section-container mb-4",
+          "data-test-id": "browse-jobs"
+        },
+        "visible": true
+      },
+      {
+        "node": 1418,
+        "par": 1417,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "class": "aside-section-container__title section-title"
+        },
+        "visible": true,
+        "size": [
+          320,
+          30
+        ],
+        "label": "Browse jobs"
+      },
+      {
+        "node": 1419,
+        "par": 1417,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "aside-section-container__content break-words"
+        },
+        "visible": true
+      },
+      {
+        "node": 1420,
+        "par": 1419,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "show-more-less"
+        },
+        "visible": true
+      },
+      {
+        "node": 1421,
+        "par": 1420,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "show-more-less__list show-more-less__list--hide-after-10"
+        },
+        "visible": true
+      },
+      {
+        "node": 1422,
+        "par": 1421,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 1423,
+        "par": 1422,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          320,
+          42.328125
+        ]
+      },
+      {
+        "node": 1522,
+        "par": 1420,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "show-more-less__button show-more-less__more-button show-more-less-button\n                ",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          220.328125,
+          34.765625
+        ],
+        "label": "Show more jobs like this"
       }
     ],
     "observed": [
@@ -9312,35 +9757,69 @@
         1263
       ],
       [
-        118,
-        119,
-        120,
-        180,
-        187,
-        192,
-        197,
-        446,
-        570,
-        627,
-        684,
-        741,
-        798,
-        859,
-        925,
-        1047,
-        1104,
         1269,
         1276,
         1283,
-        1290,
-        1343,
-        1350,
-        1357,
-        1364,
-        1816
+        1290
       ],
       [
         1337
+      ],
+      [
+        33
+      ],
+      [
+        34
+      ],
+      [
+        54
+      ],
+      [
+        60
+      ],
+      [
+        66
+      ],
+      [
+        75
+      ],
+      [
+        93
+      ],
+      [
+        94
+      ],
+      [
+        116
+      ],
+      [
+        118,
+        119,
+        120
+      ],
+      [
+        292
+      ],
+      [
+        428
+      ],
+      [
+        435
+      ],
+      [
+        1328
+      ],
+      [
+        1411
+      ],
+      [
+        1418
+      ],
+      [
+        1423
+      ],
+      [
+        1522
       ]
     ]
   },
