@@ -1722,8 +1722,46 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$(searchScope + ' button[form=tr-search][data-testid=searchButton][type=submit]:not([data-submit])')).toBeTruthy()
       await page.setViewport({width:390,height:844})
       const menu = '::-p-aria([role="button"][name="Menu"])'
+      const placed = (selector:string) => page.$eval(selector,el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [x,y+scrollY,width,height].map(Math.round)
+      })
+      const workspaceActions = () => page.$$eval("header.mui-1qazpq6 .task-actions nav[aria-label=Workspace] button",nodes => nodes.map(el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return {name:el.getAttribute("aria-label"),action:el.getAttribute("data-action"),quint:el.getAttribute("data-quint")!,story:el.getAttribute("data-story"),
+          size:[width,height],hit:el.checkVisibility() && el.contains(document.elementFromPoint(x+width/2,y+height/2))}
+      }))
+      const workspaceNames = ["Home","Messages","Compose","Sign out","Reset run"]
+      await page.evaluate(() => scrollTo(0,0))
+      expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
+      const logo = 'header.mui-1qazpq6 ::-p-aria([role="link"][name="Taskrabbit Home"])'
+      expect(await page.$eval(logo,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+      expect(await placed(logo)).toEqual([16,59,226,30])
+      const query = searchScope + ' [data-testid="search-bar"] > input#home-search-bar[name=search][form=tr-search]'
+      expect(await placed(query)).toEqual([33,444,248,23])
+      expect(await placed(searchScope + ' button[form=tr-search][data-testid=searchButton]')).toEqual([294,428,72,56])
+      expect(await page.$eval(menu,el => {
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return [Math.round(x),width,height,el.contains(document.elementFromPoint(x+width/2,y+height/2))]
+      })).toEqual([350,24,24,true])
+      expect((await workspaceActions()).map(({name,hit}) => [name,hit])).toEqual(workspaceNames.map(name => [name,false]))
+      const field = await page.$(searchScope + ' [data-testid="search-bar"]')
+      const fieldBox = (await field!.boundingBox())!
+      await page.mouse.click(fieldBox.x + 20,fieldBox.y + 6)
+      expect(await page.$eval(query,el => document.activeElement === el)).toBe(true)
+      await page.keyboard.press("Escape")
+      await page.$eval(query,el => (el as HTMLInputElement).blur())
       await page.click(menu)
       expect(await page.$eval(menu,el => el.getAttribute("aria-expanded"))).toBe("true")
+      const opened = await workspaceActions()
+      expect(opened.map(({name,action,size,hit}) => [name,action,size,hit])).toEqual(
+        workspaceNames.map((name,index) => [name,["search","messages","compose","signOut","reset"][index],[44,44],true]))
+      for (const control of opened) expect(control.story).toBe(bindings.get(control.quint))
+      expect(await page.$eval(menu,el => el.getAttribute("aria-expanded"))).toBe("true")
+      await page.focus('header.mui-1qazpq6 .task-actions ::-p-aria([role="button"][name="Reset run"])')
+      expect(await page.$eval("#task-menu",el => el.hasAttribute("hidden"))).toBe(false)
+      await page.focus(menu)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
       await page.keyboard.press("ArrowDown")
       expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Services")
       await page.keyboard.press("End")

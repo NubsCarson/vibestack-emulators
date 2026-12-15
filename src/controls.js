@@ -224,9 +224,16 @@ if (taskDirectory) {
     toggle(false)
     trigger.focus()
   })
-  matchMedia("(max-width:1030px)").addEventListener("change",()=>toggle(false))
+  const actions = document.querySelector(".task-market .task-actions")
+  const phone = matchMedia("(max-width:730px)")
+  const inside = target => menu.contains(target) || trigger.contains(target) || phone.matches && actions.contains(target)
+  for (const width of ["(max-width:1030px)","(max-width:730px)"]) matchMedia(width).addEventListener("change",()=>toggle(false))
   for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
-    if (!menu.hidden && !menu.contains(event.target) && !trigger.contains(event.target)) toggle(false)
+    if (!menu.hidden && !inside(event.target)) toggle(false)
+  })
+  const query = document.getElementById("home-search-bar")
+  query.closest('[data-testid="search-bar"]').addEventListener("click",event=>{
+    if (event.target !== query) query.focus()
   })
   document.addEventListener("keydown",event=>{
     if (event.key === "Escape" && !menu.hidden) {
