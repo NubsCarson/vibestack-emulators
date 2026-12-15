@@ -14,21 +14,90 @@ const tabs = (id: string, links: string[][]) =>
 
 function choices(title: string, key: string, entries: string[][], checked: string) {
   const root = "skin-client-pref-" + key
-  return `<fieldset><legend>${title}</legend>${entries.map(([value,label]) => {
-    const id = root + "-value-" + value
-    return `<div class="cdx-radio"><input class="cdx-radio__input" id="${id}" name="${root}-group" type="radio" value="${value}"${value === checked ? " checked" : ""}>
-      <label class="cdx-label" for="${id}">${label}</label></div>`
-  }).join("")}</fieldset>`
+  const id = "skin-client-prefs-" + key
+  const controls = entries.map(([value,label]) => {
+    const option = root + "-value-" + value
+    return `<div class="cdx-radio"><input class="cdx-radio__input" id="${option}" name="${root}-group" type="radio" value="${value}"${value === checked ? " checked" : ""}>
+      <span class="cdx-radio__icon" aria-hidden="true"></span>
+      <label class="cdx-label cdx-radio__label" for="${option}"><span class="cdx-label__label__text">${label}</span></label></div>`
+  }).join("")
+  return `<div id="${id}" class="mw-portlet mw-portlet-${id} vector-menu">
+    <div id="${id}-label" class="vector-menu-heading">${title}</div>
+    <div class="vector-menu-content"><ul class="vector-menu-content-list">
+      <li class="mw-list-item mw-list-item-js"><div><form aria-labelledby="${id}-label">${controls}</form></div></li>
+    </ul></div>
+  </div>`
 }
 
-const appearance = `<nav class="vector-appearance-landmark" aria-label="Appearance">
+const appearance = `<div class="vector-column-end no-font-mode-scale"><div class="vector-sticky-pinned-container">
+  <nav class="vector-appearance-landmark" aria-label="Appearance">
+  <div class="vector-pinned-container" id="vector-appearance-pinned-container">
   <div class="vector-appearance vector-pinnable-element" id="vector-appearance">
-    <details open><summary>Appearance</summary>
-      ${choices("Text","vector-feature-custom-font-size",[["0","Small"],["1","Standard"],["2","Large"]],"1")}
-      ${choices("Width","vector-feature-limited-width",[["1","Standard"],["0","Wide"]],"1")}
-      ${choices("Color","skin-theme",[["os","Automatic"],["day","Light"],["night","Dark"]],"day")}
-    </details>
-  </div></nav>`
+    <div class="vector-pinnable-header vector-appearance-pinnable-header vector-pinnable-header-pinned">
+      <div class="vector-pinnable-header-label">Appearance</div>
+      <button type="button" class="vector-pinnable-header-toggle-button vector-pinnable-header-pin-button" aria-label="Move Appearance to sidebar" hidden>show</button>
+      <button type="button" class="vector-pinnable-header-toggle-button vector-pinnable-header-unpin-button" aria-label="Hide Appearance">hide</button>
+    </div>
+    ${choices("Text","vector-feature-custom-font-size",[["0","Small"],["1","Standard"],["2","Large"]],"1")}
+    ${choices("Width","vector-feature-limited-width",[["1","Standard"],["0","Wide"]],"1")}
+    ${choices("Color","skin-theme",[["os","Automatic"],["day","Light"],["night","Dark"]],"day")}
+  </div></div></nav>
+</div></div>`
+
+function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "session">, links: string) {
+  return `<div id="mw-aria-live-region" class="mw-aria-live-region" aria-live="polite"></div>
+  <a href="#content" class="mw-jump-link">Jump to content</a>
+  <div class="vector-header-container">
+    <header class="vector-header mw-header no-font-mode-scale">
+      <div class="vector-header-start">
+        <nav class="vector-main-menu-landmark" aria-label="Site">
+          <div class="vector-dropdown vector-main-menu-dropdown" id="vector-main-menu-dropdown" title="Main menu">
+            <input class="vector-dropdown-checkbox" type="checkbox" aria-label="Main menu" id="vector-main-menu-dropdown-checkbox">
+            <label class="vector-dropdown-label cdx-button" for="vector-main-menu-dropdown-checkbox" aria-hidden="true">☰</label>
+            <div class="vector-dropdown-content"><ul>${links}</ul></div>
+          </div></nav>
+        <a class="mw-logo" href="#content">
+          <img class="mw-logo-icon" src="/portal/enwiki-25.svg" width="50" height="50" alt="" hidden>
+          <span class="mw-logo-container skin-invert">
+            <img class="mw-logo-wordmark" width="140" height="22" alt="Wikipedia" src="/portal/wikipedia-wordmark-en-25.svg">
+            <img class="mw-logo-tagline" width="140" height="11" alt="25 years of the free encyclopedia" src="/portal/wikipedia-tagline-en-25.svg">
+          </span>
+        </a>
+      </div>
+      <div class="vector-header-end">
+        <div class="vector-search-box-vue vector-search-box-collapses vector-search-box-show-thumbnail vector-search-box-auto-expand-width" id="p-search" role="search">
+          <div class="vector-typeahead-search-container"><div class="cdx-typeahead-search cdx-typeahead-search--show-thumbnail cdx-typeahead-search--auto-expand-width">${search}</div></div>
+        </div>
+        <nav class="vector-user-links vector-user-links-wide" aria-label="Personal tools">${iconize(home,"Home","home")}${session}</nav>
+      </div>
+    </header>
+  </div>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function wikiResults(shared: Shared, query: string, results: Item[], saved: Item[], empty: string) {
+  const {esc,button,flash} = shared
+  const links = `<li><a href="#searchInput">Search Wikipedia</a></li><li><a href="#content">Search results</a></li>`
+  const list = results.map(row => `<li class="mw-search-result"><div class="searchResultImage-text">
+    <div class="mw-search-result-heading">${button("selectItem",row.title,row.id)}</div>
+    <div class="searchresult">${esc(row.body)}</div>
+    <div class="mw-search-result-data">${esc(row.author)}</div>
+  </div></li>`).join("")
+  const watch = saved.length ? `<aside aria-label="Activity"><h3>Saved</h3>${saved.map(row => button("selectItem",row.title,row.id)).join("")}</aside>` : ""
+  return `${vectorHeader(shared,links)}
+    <div class="mw-page-container"><div class="mw-page-container-inner mw-special-search">
+      <div class="mw-content-container"><main id="content" class="mw-body">${flash}
+        <header class="mw-body-header vector-page-titlebar no-font-mode-scale">
+          <h1 class="firstHeading mw-first-heading" id="firstHeading">Search results</h1>
+        </header>
+        <div class="vector-body" id="bodyContent"><div class="mw-body-content" id="mw-content-text">
+          <div class="searchresults" id="results">${query}
+            ${list ? `<ul class="mw-search-results">${list}</ul>` : empty}
+          </div>${watch}
+        </div></div>
+      </main></div>
+    </div></div>`
+}
 
 type Article = Shared & {
   row: Item, tools: string, revisions: string[], topics: Item[], discussion: boolean, editable: boolean
@@ -61,33 +130,9 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
     <tr><th scope="row">Topic</th><td>${esc(row.author)}</td></tr>
     <tr><th scope="row">Revisions</th><td><a href="#history">${revisions.length}</a></td></tr>
   </tbody></table>`
-  return `<div class="vector-header-container">
-    <header class="vector-header mw-header no-font-mode-scale">
-      <div class="vector-header-start">
-        <nav class="vector-main-menu-landmark" aria-label="Site">
-          <div class="vector-dropdown vector-main-menu-dropdown" id="vector-main-menu-dropdown" title="Main menu">
-            <input class="vector-dropdown-checkbox" type="checkbox" aria-label="Main menu" id="vector-main-menu-dropdown-checkbox">
-            <label class="vector-dropdown-label cdx-button" for="vector-main-menu-dropdown-checkbox" aria-hidden="true">☰</label>
-            <div class="vector-dropdown-content"><ul>${links}</ul></div>
-          </div></nav>
-        <a class="mw-logo" href="#content">
-          <img class="mw-logo-icon" src="/portal/enwiki-25.svg" width="50" height="50" alt="" hidden>
-          <span class="mw-logo-container skin-invert">
-            <img class="mw-logo-wordmark" width="140" height="22" alt="Wikipedia" src="/portal/wikipedia-wordmark-en-25.svg">
-            <img class="mw-logo-tagline" width="140" height="11" alt="25 years of the free encyclopedia" src="/portal/wikipedia-tagline-en-25.svg">
-          </span>
-        </a>
-      </div>
-      <div class="vector-header-end">
-        <div class="vector-search-box-vue vector-search-box-collapses" id="p-search" role="search">
-          <div class="vector-typeahead-search-container"><div class="cdx-typeahead-search cdx-typeahead-search--show-thumbnail cdx-typeahead-search--auto-expand-width">${search}</div></div>
-        </div>
-        <nav class="vector-user-links vector-user-links-wide" aria-label="Personal tools">${iconize(home,"Home","home")}${session}</nav>
-      </div>
-    </header>
-  </div>
-  <div class="mw-page-container-inner">
-    <div class="vector-column-start">
+  return `${vectorHeader({search,home,session},links)}
+  <div class="mw-page-container"><div class="mw-page-container-inner">
+    <div class="vector-column-start"><div class="vector-sticky-pinned-container">
       <nav class="mw-table-of-contents-container vector-toc-landmark" id="mw-panel-toc" aria-label="Contents">
         <div id="vector-toc-pinned-container" class="vector-pinned-container">
           <div id="vector-toc" class="vector-toc vector-pinnable-element">
@@ -95,7 +140,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
           </div>
         </div>
       </nav>
-    </div>
+    </div></div>
     <div class="mw-content-container">
       <main class="mw-body" id="content">${flash}
         <header class="mw-body-header vector-page-titlebar no-font-mode-scale">
@@ -105,12 +150,13 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
           <div id="left-navigation"><nav aria-label="Namespaces">${tabs("p-associated-pages",menus)}</nav></div>
           <div id="right-navigation"><nav aria-label="Views">${tabs("p-views",views)}</nav>${watch ? `<div id="ca-watch" class="mw-watchlink">${watch}</div>` : ""}</div>
         </div></div>
+        ${appearance}
         <div class="vector-body ve-init-mw-desktopArticleTarget-targetContainer" id="bodyContent">
           <div class="vector-body-before-content"><div class="noprint" id="siteSub">From Wikipedia, the free encyclopedia</div></div>
           <div class="mw-body-content" id="mw-content-text">
             <div class="mw-content-ltr mw-parser-output">
               <section id="overview">
-                <div class="hatnote navigation-not-searchable" role="note">For related articles, visit <a href="#${solar ? "See_also" : "see-also"}">See also</a>.</div>
+                <div${solar ? ' id="mwBA"' : ""} class="hatnote navigation-not-searchable" role="note">For related articles, visit <a href="#${solar ? "See_also" : "see-also"}">See also</a>.</div>
                 ${table}<p lang="en">${opening}</p>
                 ${solar ? summaries + lead + viewer : `<h2 id="see-also">See also</h2>${related}`}
               </section>
@@ -123,8 +169,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
         </div>
       </main>
     </div>
-    <div class="vector-column-end">${appearance}</div>
-  </div>`
+  </div></div>`
 }
 
 type Dns = Shared & {

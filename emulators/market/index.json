@@ -16,6 +16,14 @@
     "sha256": "d77c32543fde970fa3f571f4bd55fb820cb56e0bc0b72f82e22ea10f03aa5d7d"
   },
   {
+    "file": "grocery-1.png",
+    "date": "2026-12-14",
+    "source": "https://www.instacart.com/",
+    "url": "https://www.instacart.com/assets/homepage/affordability-hero-3a7ab0e389e5f4f278b4715eec95775f1d7d969323d22277199898ce605c6f56.png",
+    "selector": "#homepage-hero-image > img",
+    "sha256": "3a7ab0e389e5f4f278b4715eec95775f1d7d969323d22277199898ce605c6f56"
+  },
+  {
     "file": "taskrabbit-0.svg",
     "date": "2026-12-14",
     "source": "https://www.taskrabbit.com/",

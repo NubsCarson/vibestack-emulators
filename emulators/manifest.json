@@ -161,6 +161,7 @@
         "src/ride.js",
         "emulators/market/NOTICE",
         "emulators/market/grocery-0.jpg",
+        "emulators/market/grocery-1.png",
         "emulators/market/index.json",
         "emulators/market/instacart-0.svg",
         "emulators/market/store-12.png",
@@ -213,7 +214,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "a66221b3d0e6ed67d9d7a3d51b70c9b233ed3c70a3a1cf69722ef832024cd175"
+      "contractHash": "5d2ff78a103775e0b45ef6157a3affc479e9cd5acc414e943c40f303b9afa94e"
     },
     {
       "service": "google",

@@ -65,6 +65,14 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   }
 
   const itemClass = "css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l"
+  const postPath = (row:Item) => `${site.path}${authorHandle(row.author)}/status/${row.id}?run=${c.run}`
+  const share = (label:string,path:string) => `<button type="button" class="${itemClass}" role="button" aria-label="Share ${label}" title="Share ${label}" aria-haspopup="dialog" aria-controls="social-link" data-local-address="${esc(path)}">${icon("upload")}</button>`
+  const shareDialog = `<dialog id="social-link" aria-labelledby="social-link-title">
+    <div><h2 id="social-link-title">Share link</h2><button type="button" aria-label="Close">${icon("close")}</button></div>
+    <p id="social-link-help">Copy the selected link to open this local run in another browser.</p>
+    <input type="url" aria-label="Local link" aria-describedby="social-link-help" readonly>
+    <button type="button" data-select-link>Select link</button>
+  </dialog>`
   function menu(identity:string,trigger:string,label:string,items:string) {
     if (!items) return ""
     const choice = items.replaceAll(/<button\b([^>]*)>/g,(_,attributes:string) =>
@@ -76,7 +84,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     if (x) {
       const name = row.author === "You" ? "Riley Park" : row.author
       const actions = button("selectItem","View post",row.id) + (row.author === "You" ? "" : button("profile","View profile",row.id))
-      const address = `${site.path}${authorHandle(row.author)}/status/${row.id}?run=${c.run}`
+      const address = postPath(row)
       const link = `<a role="link" href="${esc(address)}" data-story='spec/index.md, "Story: Find and select"' data-quint="selectItem"${tip("Post link")}>${icon("link")}</a>`
       return `<div class="post-byline"><div data-testid="UserAvatar-Container-${esc(handle(name))}">${avatar(name)}</div>
         <div data-testid="User-Name">${c.person(row)} <small>${subline(name)}</small>${link}</div>${menu("more-" + row.id,"caret","More",actions)}</div>`
@@ -124,7 +132,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       const reference = `${handleOf(row.author)}: ${row.body}`.slice(0,1500)
       const fields = `<input type="hidden" name="text" value="${esc(reference)}"><input type="hidden" name="detail" value="Reposted ${esc(handleOf(row.author))}">`
       const repost = row.author === "You" ? "" : menu("retweet-" + row.id,"retweet","Repost",form("post","Repost",fields))
-      return `<div class="reactions" role="group">${comment}${repost}${like}${save}</div>`
+      return `<div class="reactions" role="group">${comment}${repost}${like}${save}${share("post",postPath(row))}</div>`
     }
     return `<div class="reactions${ig ? " ig-action-bar" : fb ? " fb-action-bar" : ""}">${x ? comment + like : like + comment}${save}</div>`
   }
@@ -312,7 +320,18 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       ${search}<ul>${topLink("#updates","Top Content","bolt")}${topLink("#people","People","users")}
         ${topLink("#learning","Learning","book")}${topLink(site.path+"jobs/?run="+c.run,"Jobs","briefcase",find+' data-quint="search"')}</ul>
       <div class="ln-workspace">${nav}</div></nav></header>`
-    const options = more.replace("ellipsis-menu__trigger collapsible-dropdown__button","ellipsis-menu__trigger\n                collapsible-dropdown__button btn-md btn-tertiary cursor-pointer\n                !py-[6px] !px-1 flex items-center rounded-[50%]\n                \n                ")
+    const option = (content:string) => `<li class="ellipsis-menu__item border-t-1 border-solid border-color-border-low-emphasis first-of-type:border-none flex" role="presentation">${content.replace('<button type="submit"','<button role="menuitem" type="submit"')}</li>`
+    const address = personPath(row)
+    const shareProfile = `<a role="menuitem" href="${address}" aria-haspopup="dialog" aria-controls="social-link" data-local-address="${address}"><icon class="ellipsis-menu__item-icon text-color-text h-[24px] w-[24px] mr-1 lazy-loaded">${icon("link")}</icon>Share profile</a>`
+    const options = `<div class="ellipsis-menu absolute right-0 top-0 top-card-layout__ellipsis-menu mr-1 papabear:mt-0.5 papabear:mr-2">
+      <div class="collapsible-dropdown flex items-center relative hyphens-auto">
+        <button type="button" class="ellipsis-menu__trigger\n                collapsible-dropdown__button btn-md btn-tertiary cursor-pointer\n                !py-[6px] !px-1 flex items-center rounded-[50%]\n                \n                " aria-label="Open menu" aria-expanded="false" aria-controls="profile-options" aria-haspopup="menu" tabindex="0">
+          <icon class="ellipsis-menu__trigger-icon m-0 p-0 centered-icon lazy-loaded">${icon("more")}</icon>
+        </button>
+        <ul id="profile-options" class="collapsible-dropdown__list hidden container-raised absolute w-auto overflow-y-auto flex-col items-stretch z-[9999] bottom-auto top-[100%]" role="menu" tabindex="-1" hidden>
+          ${option(shareProfile)}${option(button("selectItem","Open latest post",row.id))}${option(form("messages","Go to inbox"))}
+        </ul>
+      </div></div>`
     const pile = `<div><ul><li class="papabear:mb-1.5"><span data-test-id="view-all-employees-cta"><a href="#people" class="face-pile flex !no-underline"><div class="face-pile__images-container self-start flex-shrink-0 mr-1 leading-[1]">
       ${site.items.map(item => `<img class="inline-block relative hue-web-entity__image rounded-[50%] w-4 h-4 face-pile__image border-1 border-solid border-color-transparent -ml-2 first:ml-0 lazy-loaded" src="${portrait(item.author)}" alt="">`).join("")}</div>
       <div><p class="face-pile__text font-sans text-sm\n              link-styled hover:underline">View all ${site.items.length} employees</p></div></a></span></li></ul></div>`
@@ -359,7 +378,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       ${panel(2,`<h2 class="section-title">Life at Lantern Labs</h2><p>Weekly coffee meetups and design reviews bring our remote team together.</p>
         <h3 id="learning">Learning</h3><p>We share lessons from our projects and run accessibility workshops.</p>${links}`)}</div></section>
       <section class="right-rail">${side("affiliated-pages","Affiliated pages",peopleList,2)}${side("similar-pages","Similar pages",affiliated,2)}
-        ${side("browse-jobs","Browse jobs",browse,3)}</section></div>${peopleDialog}</div>`
+        ${side("browse-jobs","Browse jobs",browse,3)}</section></div>${peopleDialog}${shareDialog}</div>`
   }
 
   function editor() {
@@ -375,7 +394,8 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       <a role="tab" aria-selected="false" tabindex="-1" id="following" aria-controls="results" href="#results">Following</a></div>` : ""
     const people = ig && !s.query ? `<div class="stories" role="list" aria-label="Profiles">${site.items.map(row => `<div role="listitem">${contact(row,true)}</div>`).join("")}</div>` : ""
     const filtered = tabs && !matches.some(followed) ? `<p class="empty no-follows">${icon("users")}No posts</p>` : ""
-    return `${tabs}${people}${ig ? "" : editor()}${c.query}
+    const result = x && s.query ? `<div class="x-search-summary">${c.query}${share("search",site.path+"search?"+new URLSearchParams({q:s.query,run:c.run}))}</div>` : c.query
+    return `${tabs}${people}${ig ? "" : editor()}${result}
       <section class="timeline" id="results"${tabs ? ' role="tabpanel" aria-labelledby="for-you"' : ` aria-label="${site.heading}"`}>
       ${matches.map(row => post(row)).join("") || `<p class="empty">${icon("search")}No matches</p>`}${filtered}</section>${ig ? editor() : ""}`
   }
@@ -404,5 +424,5 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       ${linked || fb ? `<div class="social-left"><div class="cover"></div>${account}${library}</div>` : ""}
       <aside aria-label="People">${x ? '<div data-testid="sidebarColumn">' + search : ig ? account : ""}<section><h3>${people}</h3>${contacts.map(row => contact(row)).join("")}</section>
         ${x || ig ? library : ""}${x ? account + "</div>" : ""}</aside>
-    </div>${modal}</div>`
+    </div>${modal}${x ? shareDialog : ""}</div>`
 }

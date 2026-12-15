@@ -5,10 +5,10 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"
-import { taskMarket, rides, groceries } from "./market.ts"
+import { taskMarket, rides, groceries, groceryDirectory } from "./market.ts"
 import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
-import { article, dnsDocs } from "./reference.ts"
+import { article, dnsDocs, wikiResults } from "./reference.ts"
 import { calendarWidget } from "./calendar.ts"
 import { taskFor } from "./tasks.ts"
 import { billDesk } from "./billdesk.ts"
@@ -29,9 +29,9 @@ const input = (label: string, name: string, type = "text", value = "", required 
   `<label>${label}<input name="${name}" type="${type}"${required ? " required" : ""} maxlength="160" value="${esc(value)}"></label>`
 const textArea = (label: string, text = "") => `<label>${label}<textarea name="text" required maxlength="1500" rows="3">${esc(text)}</textarea></label>`
 const actionId = (item: string) => hidden("item", item)
-export const documentPage = (title: string, run: string, content: string, id = "directory", task = "") =>
+export const documentPage = (title: string, run: string, content: string, id = "directory", task = "", bodyId = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
-  <body class="${id === "instacart" ? "instacart store-brand-instacart" : id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
+  <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
 
 const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
@@ -199,9 +199,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const src = illustration(site,row)
     return src ? `<img class="art" src="${src}" width="480" height="300" alt="${esc(row.title)} preview">` : ""
   }
-  if (site.id === "spotify") return shell(music({
-    state:s,tracks:all,results:matches,search,home,query,form,thumbnail,esc,readOnly:Boolean(site.readOnly)
-  }))
+  if (site.id === "spotify") return documentPage(site.title,run,controls+music({
+    state:s,tracks:all,results:matches,search,home,query,form,thumbnail,esc,readOnly:Boolean(site.readOnly),flash
+  }),site.id,task)
   function card(row: Item) {
     const thumb = thumbnail(row)
     const price = site.id === "instacart" ? iconize(button("addToCart","Add " + row.title,row.id),"Add " + row.title,"plus",{caption:"Add"}) : ""
@@ -302,7 +302,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     }
     const months = [...new Set(sorted.map(r => r.body.slice(0,7)))]
     const agenda = `<section id="results" aria-label="Schedule">${months.map(monthGrid).join("") || empty}</section>`
-    return calendarWidget({query,agenda,canAdd:supports("createEvent")})
+    return calendarWidget({query:flash + query,agenda,canAdd:supports("createEvent")})
   }
   // spec/index.md, "Story: Participate on a site"
   const answers: Record<string,IconName> = { Yes:"check", No:"close", Maybe:"help" }
@@ -455,7 +455,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const body = draft ? `<div inert aria-hidden="true">${chat.mailbox(matches,empty)}</div>` : planner ? calendar() : content
     const overlay = draft ? `<div id="composeModal" class="compose-modal-overlay">${area()}</div>` : planner && supports("createEvent") ? eventEditor() : ""
     const layout = productivity({site,state:s,matches,search,home,body,overlay,flash,form,hidden})
-    return documentPage(site.title,run,controls + layout,site.id,task)
+    return planner ? documentPage(site.title,run,controls + layout,"gcal yDmH0d EIlDfe GrxScd",task,"yDmH0d")
+      : documentPage(site.title,run,controls + layout,site.id,task)
   }
   const selected = s.view === "item" ? pick(s.selected) : undefined
   if (site.id === "cloudflare" || (site.id === "wikipedia" && selected)) {
@@ -466,16 +467,23 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const revisions = [initial,...s.history.filter(e => e.target === selected.id && e.kind === "editArticle").map(e => e.text)]
       const body = article({...shared,row:selected,tools:socialTools(selected),topics:all,revisions,
         discussion:supports("comment"),editable:supports("editArticle")})
-      return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 skin--responsive skin-vector",task)
+      return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide" + (selected.id === "solar" ? " page-Solar_System rootpage-Solar_System" : ""),task)
     }
     const body = dnsDocs({...shared,run,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
     return documentPage(site.title,run,controls + body,site.id,task)
   }
   const saved = all.filter(r => has("save",r.id))
+  if (site.id === "wikipedia" && !portal) {
+    const session = iconize(form("signOut","Sign out"),"Sign out","signOut") + reset
+    const html = wikiResults({search,home,session,flash,esc,button},query,matches,saved,empty)
+    return documentPage(site.title,run,controls + html,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns--1 page-Special_Search skin--responsive skin-vector",task)
+  }
   const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`
   const workspace = `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`
+  if (site.id === "instacart" && landing)
+    return documentPage(site.title,run,controls + groceryDirectory(search,flash,mast + workspace),site.id,task)
   if (site.id === "taskrabbit" && landing)
     return documentPage(site.title,run,controls + flash + taskMarket(nav,search,shortcuts(),workspace),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {

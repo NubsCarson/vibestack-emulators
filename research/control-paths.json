@@ -16865,7 +16865,11 @@
         "attributes": {
           "class": "e-nwkped"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          1440,
+          80
+        ]
       },
       {
         "node": 294,
@@ -16885,7 +16889,11 @@
         "attributes": {
           "class": "e-28p837"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          1440,
+          80
+        ]
       },
       {
         "node": 302,
@@ -16896,6 +16904,23 @@
           "class": "e-hpnlv5"
         },
         "visible": false
+      },
+      {
+        "node": 303,
+        "par": 302,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1cqjyen",
+          "aria-label": "Open main menu",
+          "data-testid": "hamburger-button"
+        },
+        "visible": true,
+        "size": [
+          36,
+          26
+        ],
+        "label": "Open main menu"
       },
       {
         "node": 306,
@@ -16959,7 +16984,11 @@
           "class": "e-1jachf5",
           "role": "search"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          738,
+          56
+        ]
       },
       {
         "node": 312,
@@ -17057,6 +17086,891 @@
           66
         ],
         "label": "Order groceries for delivery or pickup today"
+      },
+      {
+        "node": 336,
+        "par": 327,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "homepage-hero-image",
+          "class": "e-ycb71i"
+        },
+        "visible": false
+      },
+      {
+        "node": 337,
+        "par": 336,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-798uwr"
+        },
+        "visible": true,
+        "size": [
+          640,
+          182
+        ]
+      },
+      {
+        "node": 338,
+        "par": 325,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1wgg2mm"
+        },
+        "visible": false
+      },
+      {
+        "node": 339,
+        "par": 338,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-idhp7a",
+          "role": "region",
+          "aria-label": "Retailer list carousel"
+        },
+        "visible": true,
+        "size": [
+          1152,
+          253
+        ]
+      },
+      {
+        "node": 340,
+        "par": 339,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-13bt4e1"
+        },
+        "visible": false
+      },
+      {
+        "node": 341,
+        "par": 340,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          293.875,
+          28
+        ],
+        "label": "Stores to help you save"
+      },
+      {
+        "node": 342,
+        "par": 340,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-0"
+        },
+        "visible": false
+      },
+      {
+        "node": 347,
+        "par": 342,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "e-1jsw3vr",
+          "type": "submit",
+          "aria-label": "Next Retailers",
+          "data-testid": "ArrayRightIcon",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          48,
+          48
+        ],
+        "label": "Next Retailers"
+      },
+      {
+        "node": 351,
+        "par": 339,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-a7w2kj"
+        },
+        "visible": false
+      },
+      {
+        "node": 352,
+        "par": 351,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "e-1h5i4fc"
+        },
+        "visible": false
+      },
+      {
+        "node": 353,
+        "par": 352,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 354,
+        "par": 353,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-32zw88"
+        },
+        "visible": false
+      },
+      {
+        "node": 355,
+        "par": 354,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-eimyo4"
+        },
+        "visible": false
+      },
+      {
+        "node": 356,
+        "par": 355,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-3k432h"
+        },
+        "visible": true,
+        "size": [
+          96,
+          141
+        ],
+        "label": "Costco By 12:45pm"
+      },
+      {
+        "node": 357,
+        "par": 356,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-lgj0h8"
+        },
+        "visible": false
+      },
+      {
+        "node": 358,
+        "par": 357,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-1bfx0ml"
+        },
+        "visible": false
+      },
+      {
+        "node": 359,
+        "par": 358,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-79elbk"
+        },
+        "visible": false
+      },
+      {
+        "node": 360,
+        "par": 359,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1rfmvwy"
+        },
+        "visible": false
+      },
+      {
+        "node": 361,
+        "par": 360,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-1lsyqb",
+          "alt": "Costco logo"
+        },
+        "visible": true,
+        "size": [
+          72,
+          72
+        ]
+      },
+      {
+        "node": 477,
+        "par": 325,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1bxjgk2"
+        },
+        "visible": false
+      },
+      {
+        "node": 478,
+        "par": 477,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1jqfhxt"
+        },
+        "visible": false
+      },
+      {
+        "node": 479,
+        "par": 478,
+        "ordinal": 0,
+        "tag": "h2",
+        "attributes": {
+          "class": "e-1l4zrf6"
+        },
+        "visible": true,
+        "size": [
+          1152,
+          25
+        ],
+        "label": "All stores in NYC"
+      },
+      {
+        "node": 480,
+        "par": 479,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-1fazlne",
+          "role": "button",
+          "aria-haspopup": "dialog",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          47.1875,
+          20
+        ],
+        "label": "NYC"
+      },
+      {
+        "node": 481,
+        "par": 478,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1gtreah"
+        },
+        "visible": false
+      },
+      {
+        "node": 482,
+        "par": 481,
+        "ordinal": 0,
+        "tag": "section",
+        "attributes": {
+          "class": "e-1jke4yk",
+          "aria-label": "Retailer filters"
+        },
+        "visible": false
+      },
+      {
+        "node": 484,
+        "par": 482,
+        "ordinal": 1,
+        "tag": "ul",
+        "attributes": {
+          "class": "e-ulr121"
+        },
+        "visible": false
+      },
+      {
+        "node": 485,
+        "par": 484,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 1 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 486,
+        "par": 485,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 487,
+        "par": 486,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-3233ta",
+          "type": "button",
+          "data-testid": "list-filter-button-allStores",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          58,
+          32
+        ],
+        "label": "All"
+      },
+      {
+        "node": 489,
+        "par": 484,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 2 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 490,
+        "par": 489,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 491,
+        "par": 490,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-acceptsEbt",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          60.203125,
+          32
+        ],
+        "label": "EBT"
+      },
+      {
+        "node": 493,
+        "par": 484,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 3 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 494,
+        "par": 493,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 495,
+        "par": 494,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-fastest",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          85.59375,
+          32
+        ],
+        "label": "Fastest"
+      },
+      {
+        "node": 497,
+        "par": 484,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 4 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 498,
+        "par": 497,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 499,
+        "par": 498,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-offers",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          78.15625,
+          32
+        ],
+        "label": "Offers"
+      },
+      {
+        "node": 501,
+        "par": 484,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 5 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 502,
+        "par": 501,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 503,
+        "par": 502,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-lowPrices",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          110.03125,
+          32
+        ],
+        "label": "Low prices"
+      },
+      {
+        "node": 505,
+        "par": 484,
+        "ordinal": 5,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 6 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 506,
+        "par": 505,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 507,
+        "par": 506,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-grocery",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          91.3125,
+          32
+        ],
+        "label": "Grocery"
+      },
+      {
+        "node": 509,
+        "par": 484,
+        "ordinal": 6,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 7 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 510,
+        "par": 509,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 511,
+        "par": 510,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-alcohol",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          86.609375,
+          32
+        ],
+        "label": "Alcohol"
+      },
+      {
+        "node": 513,
+        "par": 484,
+        "ordinal": 7,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 8 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 514,
+        "par": 513,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 515,
+        "par": 514,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-pickup",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          81.53125,
+          32
+        ],
+        "label": "Pickup"
+      },
+      {
+        "node": 517,
+        "par": 484,
+        "ordinal": 8,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 9 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 518,
+        "par": 517,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 519,
+        "par": 518,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-priceParity",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          118.984375,
+          32
+        ],
+        "label": "No markups"
+      },
+      {
+        "node": 521,
+        "par": 484,
+        "ordinal": 9,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 10 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 522,
+        "par": 521,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 523,
+        "par": 522,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-convenience",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          127.765625,
+          32
+        ],
+        "label": "Convenience"
+      },
+      {
+        "node": 525,
+        "par": 484,
+        "ordinal": 10,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 11 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 526,
+        "par": 525,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 527,
+        "par": 526,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-wholesale",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          107.09375,
+          32
+        ],
+        "label": "Wholesale"
+      },
+      {
+        "node": 529,
+        "par": 484,
+        "ordinal": 11,
+        "tag": "li",
+        "attributes": {
+          "aria-label": "filter 12 of 12"
+        },
+        "visible": false
+      },
+      {
+        "node": 530,
+        "par": 529,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-l5xv05"
+        },
+        "visible": false
+      },
+      {
+        "node": 531,
+        "par": 530,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-retail",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          73.5625,
+          32
+        ],
+        "label": "Retail"
+      },
+      {
+        "node": 533,
+        "par": 478,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-nrnnfn"
+        },
+        "visible": false
+      },
+      {
+        "node": 534,
+        "par": 533,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "e-2p72iv"
+        },
+        "visible": false
+      },
+      {
+        "node": 558,
+        "par": 534,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 559,
+        "par": 558,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1g9cohs"
+        },
+        "visible": false
+      },
+      {
+        "node": 560,
+        "par": 559,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1r0n9rd"
+        },
+        "visible": false
+      },
+      {
+        "node": 561,
+        "par": 560,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "e-ru2u89"
+        },
+        "visible": true,
+        "size": [
+          366,
+          136
+        ]
+      },
+      {
+        "node": 562,
+        "par": 561,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-1lpw447"
+        },
+        "visible": false
+      },
+      {
+        "node": 563,
+        "par": 562,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-79elbk"
+        },
+        "visible": false
+      },
+      {
+        "node": 564,
+        "par": 563,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-12d9h3v"
+        },
+        "visible": false
+      },
+      {
+        "node": 565,
+        "par": 564,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {
+          "class": "e-5qdmem",
+          "alt": "Wegmans logo"
+        },
+        "visible": true,
+        "size": [
+          54,
+          54
+        ]
+      },
+      {
+        "node": 829,
+        "par": 533,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "e-hvcrjm",
+          "type": "button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          107.5625,
+          40
+        ],
+        "label": "Show all"
       }
     ],
     "observed": [
@@ -17071,6 +17985,87 @@
       ],
       [
         330
+      ],
+      [
+        76
+      ],
+      [
+        295
+      ],
+      [
+        303
+      ],
+      [
+        311
+      ],
+      [
+        337
+      ],
+      [
+        339
+      ],
+      [
+        341
+      ],
+      [
+        347
+      ],
+      [
+        356
+      ],
+      [
+        361
+      ],
+      [
+        479
+      ],
+      [
+        480
+      ],
+      [
+        487
+      ],
+      [
+        491
+      ],
+      [
+        495
+      ],
+      [
+        499
+      ],
+      [
+        503
+      ],
+      [
+        507
+      ],
+      [
+        511
+      ],
+      [
+        515
+      ],
+      [
+        519
+      ],
+      [
+        523
+      ],
+      [
+        527
+      ],
+      [
+        531
+      ],
+      [
+        561
+      ],
+      [
+        565
+      ],
+      [
+        829
       ]
     ]
   },
@@ -22368,6 +23363,488 @@
           474,
           48
         ]
+      },
+      {
+        "node": 40,
+        "par": 38,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "CcxhaSX4EOlYeP9zrYHt"
+        },
+        "visible": true
+      },
+      {
+        "node": 42,
+        "par": 40,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "qCSin011vTK88olcvOZt"
+        },
+        "visible": true
+      },
+      {
+        "node": 43,
+        "par": 42,
+        "ordinal": 0,
+        "tag": "kbd",
+        "attributes": {
+          "class": "e-101111-text encore-text-body-medium HpGH116HSclOMx7ydjqf"
+        },
+        "visible": true,
+        "size": [
+          25.640625,
+          26
+        ]
+      },
+      {
+        "node": 44,
+        "par": 42,
+        "ordinal": 1,
+        "tag": "kbd",
+        "attributes": {
+          "class": "e-101111-text encore-text-body-medium HpGH116HSclOMx7ydjqf"
+        },
+        "visible": true,
+        "size": [
+          44.953125,
+          26
+        ]
+      },
+      {
+        "node": 45,
+        "par": 42,
+        "ordinal": 2,
+        "tag": "kbd",
+        "attributes": {
+          "class": "e-101111-text encore-text-body-medium HpGH116HSclOMx7ydjqf"
+        },
+        "visible": true,
+        "size": [
+          20.5625,
+          26
+        ]
+      },
+      {
+        "node": 47,
+        "par": 38,
+        "ordinal": 3,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-visually-hidden"
+        },
+        "visible": true,
+        "size": [
+          1,
+          1
+        ]
+      },
+      {
+        "node": 76,
+        "par": 15,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "nWqHVdNL4CdxyvxYNFI8",
+          "id": "Desktop_LeftSidebar_Id"
+        },
+        "visible": true
+      },
+      {
+        "node": 77,
+        "par": 76,
+        "ordinal": 0,
+        "tag": "nav",
+        "attributes": {
+          "class": "BRNnyWqRD_oqVmH2UTfX",
+          "aria-label": "Main"
+        },
+        "visible": true
+      },
+      {
+        "node": 78,
+        "par": 77,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "yAneh8mS1FolwrgwEr9D U8pWs66XaNepy9_eLqLk"
+        },
+        "visible": true
+      },
+      {
+        "node": 79,
+        "par": 78,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "z6ZLhF0EmhEF2bN197k5 YourLibraryX",
+          "tabindex": "-1"
+        },
+        "visible": true
+      },
+      {
+        "node": 90,
+        "par": 79,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "vLMuzMWTawpLFrIvDa9A A7zNIB2sDpjiE8bNH0K5"
+        },
+        "visible": true
+      },
+      {
+        "node": 91,
+        "par": 90,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "tabindex": "-1"
+        },
+        "visible": true
+      },
+      {
+        "node": 92,
+        "par": 91,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "HD0PcaJoFMfKGzhl7jyq"
+        },
+        "visible": true
+      },
+      {
+        "node": 94,
+        "par": 92,
+        "ordinal": 1,
+        "tag": "section",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 95,
+        "par": 94,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "EaIdz8ZYv8opTmtxwP8x"
+        },
+        "visible": true
+      },
+      {
+        "node": 96,
+        "par": 95,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-text encore-text-body-medium-bold encore-internal-color-text-base"
+        },
+        "visible": true,
+        "size": [
+          176.875,
+          22
+        ]
+      },
+      {
+        "node": 97,
+        "par": 95,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-text encore-text-body-small encore-internal-color-text-base"
+        },
+        "visible": true,
+        "size": [
+          176.875,
+          20
+        ]
+      },
+      {
+        "node": 101,
+        "par": 92,
+        "ordinal": 2,
+        "tag": "section",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 102,
+        "par": 101,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "EaIdz8ZYv8opTmtxwP8x"
+        },
+        "visible": true
+      },
+      {
+        "node": 103,
+        "par": 102,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-text encore-text-body-medium-bold encore-internal-color-text-base"
+        },
+        "visible": true,
+        "size": [
+          258.765625,
+          22
+        ]
+      },
+      {
+        "node": 104,
+        "par": 102,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-text encore-text-body-small encore-internal-color-text-base"
+        },
+        "visible": true,
+        "size": [
+          258.765625,
+          20
+        ]
+      },
+      {
+        "node": 157,
+        "par": 76,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "LayoutResizer__resize-bar LayoutResizer__inline-end",
+          "data-testid": "LayoutResizer__resize-bar"
+        },
+        "visible": true,
+        "size": [
+          8,
+          754
+        ]
+      },
+      {
+        "node": 160,
+        "par": 15,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "G0r21Xb5HbCgpzJwqiev"
+        },
+        "visible": true
+      },
+      {
+        "node": 161,
+        "par": 160,
+        "ordinal": 0,
+        "tag": "aside",
+        "attributes": {
+          "class": "TDRmHQO0LVotUz4Mzi2d GkZspcHt_sFR7ykry84w",
+          "data-testid": "now-playing-bar",
+          "aria-label": "Now playing bar"
+        },
+        "visible": true,
+        "size": [
+          1424,
+          66
+        ]
+      },
+      {
+        "node": 168,
+        "par": 161,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "zLTrg3jm_nxRmUloSZEs"
+        },
+        "visible": false
+      },
+      {
+        "node": 169,
+        "par": 168,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "dhrE1Mg11rVzWEJ5Xy84"
+        },
+        "visible": true
+      },
+      {
+        "node": 171,
+        "par": 169,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "Fv_NJY1uLWlqyJ8IKpAP"
+        },
+        "visible": true
+      },
+      {
+        "node": 172,
+        "par": 171,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "V1Clhdwn1s7efEC06TCK",
+          "data-testid": "player-controls",
+          "aria-label": "Player controls"
+        },
+        "visible": true,
+        "size": [
+          569.59375,
+          57
+        ]
+      },
+      {
+        "node": 173,
+        "par": 172,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "vuoiRt9fgNnPtLEiyZog",
+          "data-testid": "general-controls"
+        },
+        "visible": true,
+        "size": [
+          569.59375,
+          32
+        ]
+      },
+      {
+        "node": 198,
+        "par": 172,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "DSUa8XQQdkK79aqNQWKv nkPZDFtRkRGO0hIb37ao"
+        },
+        "visible": true
+      },
+      {
+        "node": 199,
+        "par": 198,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e-101111-text encore-text-marginal encore-internal-color-text-subdued Ffws6AUxL3EjVpYbWveP",
+          "data-testid": "playback-position"
+        },
+        "visible": true,
+        "size": [
+          50,
+          17
+        ]
+      },
+      {
+        "node": 201,
+        "par": 198,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "KG1YN3LMLTz79IKcHGFk"
+        },
+        "visible": true
+      },
+      {
+        "node": 202,
+        "par": 201,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "sFPdqIr8t2xI75iScCuj",
+          "data-testid": "playback-progressbar"
+        },
+        "visible": true,
+        "size": [
+          453.59375,
+          12
+        ]
+      },
+      {
+        "node": 214,
+        "par": 198,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "e-101111-text encore-text-marginal encore-internal-color-text-subdued Y3QsUYA_lx_2_SlfrMDw cN9abBVMEnKtkyU4ng4w",
+          "data-testid": "playback-duration"
+        },
+        "visible": true,
+        "size": [
+          50,
+          17
+        ]
+      },
+      {
+        "node": 216,
+        "par": 169,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "_rXd41iaM5t1x5IDLxCJ"
+        },
+        "visible": true
+      },
+      {
+        "node": 217,
+        "par": 216,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Wd77zsAyau4UGFnxn60b"
+        },
+        "visible": true
+      },
+      {
+        "node": 219,
+        "par": 217,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "dsl5x4j2QJRUvU2Fud50 cIju5NuqJbJYWCA1y_N8",
+          "data-testid": "volume-bar"
+        },
+        "visible": true,
+        "size": [
+          125,
+          32
+        ]
+      },
+      {
+        "node": 238,
+        "par": 15,
+        "ordinal": 5,
+        "tag": "div",
+        "attributes": {
+          "class": "BPRPH_jrStQIw2m2qfDl",
+          "id": "main-view"
+        },
+        "visible": true,
+        "size": [
+          1045,
+          754
+        ]
+      },
+      {
+        "node": 239,
+        "par": 238,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "main-view-container"
+        },
+        "visible": true
+      },
+      {
+        "node": 241,
+        "par": 239,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "main-view-container__scroll-node A7zNIB2sDpjiE8bNH0K5"
+        },
+        "visible": true,
+        "size": [
+          1045,
+          754
+        ]
       }
     ],
     "observed": [
@@ -22397,6 +23874,60 @@
       ],
       [
         39
+      ],
+      [
+        43
+      ],
+      [
+        44
+      ],
+      [
+        45
+      ],
+      [
+        47
+      ],
+      [
+        96
+      ],
+      [
+        97
+      ],
+      [
+        103
+      ],
+      [
+        104
+      ],
+      [
+        157
+      ],
+      [
+        161
+      ],
+      [
+        172
+      ],
+      [
+        173
+      ],
+      [
+        199
+      ],
+      [
+        202
+      ],
+      [
+        214
+      ],
+      [
+        219
+      ],
+      [
+        238
+      ],
+      [
+        241
       ]
     ]
   },
@@ -23306,6 +24837,42 @@
         "label": "Browse podcasts"
       },
       {
+        "node": 290,
+        "par": 209,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "LayoutResizer__resize-bar LayoutResizer__inline-end",
+          "data-testid": "LayoutResizer__resize-bar"
+        },
+        "visible": false
+      },
+      {
+        "node": 291,
+        "par": 290,
+        "ordinal": 0,
+        "tag": "label",
+        "attributes": {
+          "class": "hidden-visually"
+        },
+        "visible": false
+      },
+      {
+        "node": 292,
+        "par": 291,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "class": "LayoutResizer__input",
+          "type": "range"
+        },
+        "visible": true,
+        "size": [
+          129,
+          16
+        ]
+      },
+      {
         "node": 293,
         "par": 147,
         "ordinal": 4,
@@ -23389,6 +24956,46 @@
           "class": "DrJIZZWbvA4pKvYVywLD"
         },
         "visible": false
+      },
+      {
+        "node": 308,
+        "par": 307,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued rObICu0YywW0T4jdSCaZ",
+          "aria-label": "Enable shuffle"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 309,
+        "par": 308,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 310,
+        "par": 309,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
       },
       {
         "node": 313,
@@ -23534,6 +25141,178 @@
         ]
       },
       {
+        "node": 327,
+        "par": 322,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued",
+          "role": "checkbox",
+          "aria-label": "Disable repeat",
+          "data-testid": "control-button-repeat"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 328,
+        "par": 327,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "e-101111-button__icon-wrapper"
+        },
+        "visible": false
+      },
+      {
+        "node": 329,
+        "par": 328,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "e-101111-icon",
+          "role": "img"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 331,
+        "par": 305,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "DSUa8XQQdkK79aqNQWKv nkPZDFtRkRGO0hIb37ao"
+        },
+        "visible": false
+      },
+      {
+        "node": 334,
+        "par": 331,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "KG1YN3LMLTz79IKcHGFk"
+        },
+        "visible": false
+      },
+      {
+        "node": 335,
+        "par": 334,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "sFPdqIr8t2xI75iScCuj",
+          "data-testid": "playback-progressbar"
+        },
+        "visible": false
+      },
+      {
+        "node": 336,
+        "par": 335,
+        "ordinal": 0,
+        "tag": "label",
+        "attributes": {
+          "class": "hidden-visually"
+        },
+        "visible": false
+      },
+      {
+        "node": 337,
+        "par": 336,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "type": "range"
+        },
+        "visible": true,
+        "size": [
+          129,
+          16
+        ]
+      },
+      {
+        "node": 349,
+        "par": 302,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "_rXd41iaM5t1x5IDLxCJ"
+        },
+        "visible": false
+      },
+      {
+        "node": 350,
+        "par": 349,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Wd77zsAyau4UGFnxn60b"
+        },
+        "visible": false
+      },
+      {
+        "node": 352,
+        "par": 350,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "dsl5x4j2QJRUvU2Fud50 cIju5NuqJbJYWCA1y_N8",
+          "data-testid": "volume-bar"
+        },
+        "visible": false
+      },
+      {
+        "node": 358,
+        "par": 352,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "f6qznX9ZxqApiZY21CjR"
+        },
+        "visible": false
+      },
+      {
+        "node": 359,
+        "par": 358,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "sFPdqIr8t2xI75iScCuj CTG2kuUAISyh9_NteS8D"
+        },
+        "visible": false
+      },
+      {
+        "node": 360,
+        "par": 359,
+        "ordinal": 0,
+        "tag": "label",
+        "attributes": {
+          "class": "hidden-visually"
+        },
+        "visible": false
+      },
+      {
+        "node": 361,
+        "par": 360,
+        "ordinal": 0,
+        "tag": "input",
+        "attributes": {
+          "type": "range"
+        },
+        "visible": true,
+        "size": [
+          129,
+          16
+        ]
+      },
+      {
         "node": 742,
         "par": 147,
         "ordinal": 6,
@@ -23671,6 +25450,27 @@
       ],
       [
         762
+      ],
+      [
+        292
+      ],
+      [
+        308
+      ],
+      [
+        310
+      ],
+      [
+        327
+      ],
+      [
+        329
+      ],
+      [
+        337
+      ],
+      [
+        361
       ]
     ]
   }

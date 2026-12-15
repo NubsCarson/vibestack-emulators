@@ -111,6 +111,29 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       return current
     }
     const home = () => step(id === "gmail" ? "Inbox" : "Home","search")
+    // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+    let sharedAddress = ""
+    const selectedLink = async (label:string,expected:string) => {
+      const dialog = "dialog#social-link[open]"
+      expect(await page.$eval(dialog + " h2",el => el.textContent)).toBe(label)
+      const input = dialog + ' input[aria-label="Local link"]'
+      expect(await page.$eval(input,el => document.activeElement === el)).toBe(true)
+      expect(await page.$$eval(dialog + " button",buttons => buttons.map(el => {
+        const box = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))
+      }))).toEqual([true,true])
+      await page.keyboard.press("End")
+      await page.click(dialog + ' ::-p-aria([role="button"][name="Select link"])')
+      const address = await page.$eval(input,el => {
+        const field = el as HTMLInputElement
+        return [field.readOnly,field.value,field.selectionStart,field.selectionEnd] as const
+      })
+      expect(address).toEqual([true,expected,0,expected.length])
+      if (label === "Share profile") await page.click(dialog + ' button[aria-label=Close]')
+      else await page.keyboard.press("Escape")
+      expect(await page.$(dialog)).toBeNull()
+      return address[1]
+    }
     const open = async (row: State["results"][number]) => {
       const next = await step(row.title, id === "gmail" ? "readMessage" : "selectItem")
       expect(next.selected).toBe(row.id)
@@ -239,7 +262,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("dialog[open]")).toBeNull()
       expect(await state()).toEqual(snapshot)
     }
-    if (id === "spotify") expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
+    if (id === "spotify") {
+      expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
+      expect(await page.$eval('input[data-testid=search-input]',el => el.getAttribute("aria-controls"))).toBe("search-dropdown")
+      expect(await page.$$eval(".YourLibraryX .HD0PcaJoFMfKGzhl7jyq > section .EaIdz8ZYv8opTmtxwP8x > span",nodes => nodes.map(n => n.textContent)))
+        .toEqual(["Create your first playlist","It's easy, we'll help you","Let's find some podcasts to follow","We'll keep you updated on new episodes"])
+      expect(await page.$$eval('aside[aria-label="Now playing bar"] [data-testid=general-controls] button',buttons =>
+        buttons.map(b => [b.parentElement?.tagName,b.getAttribute("aria-label"),b.form?.id ?? ""])))
+        .toEqual([["DIV","Enable shuffle",""],["DIV","Previous","sp-previous"],["DIV","Play","sp-playback"],["DIV","Next","sp-next"],["DIV","Disable repeat",""]])
+    }
     if (id === "x") {
       expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
       const postLink = await page.$('header ::-p-aria([role="link"][name="Post"])')
@@ -269,14 +300,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const address = await page.$(tweet + ' ::-p-aria([role="link"][name="Post link"])')
       expect(await address?.evaluate(el => [el.tagName,el.getAttribute("href"),el.getAttribute("data-story"),el.getAttribute("data-quint")]))
         .toEqual(["A","/sites/x/maya_chen/status/launch?run=" + run,bindings.get("selectItem"),"selectItem"])
+      const share = await page.$(tweet + ' ::-p-aria([role="button"][name="Share post"])')
+      const beforeShare = await state()
+      await share!.press("Enter")
+      sharedAddress = await selectedLink("Share post",server.origin + "/sites/x/maya_chen/status/launch?run=" + run)
+      expect(await share?.evaluate(el => document.activeElement === el)).toBe(true)
+      expect(await state()).toEqual(beforeShare)
       const [thread] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),address!.click()])
       expect(thread?.status()).toBe(200)
       expect(await state()).toMatchObject({selected:"launch",view:"item",history:active.history})
       expect(await page.$eval('article[data-post-id="launch"] h2',el => el.textContent)).toBe("Lantern is live")
+      expect(await page.$eval('button[data-testid=like]',el => (el as HTMLButtonElement).form?.action)).toBe(sharedAddress)
+      expect((await home()).view).toBe("home")
       const found = await page.goto(server.origin + "/sites/x/search?q=strawberries&run=" + run)
       expect(found?.status()).toBe(200)
       expect(await state()).toMatchObject({query:"strawberries",view:"home",history:active.history})
       expect(await page.$$eval('article[data-testid="tweet"]',els => els.map(el => el.getAttribute("data-post-id")))).toEqual(["market"])
+      const desktop = page.viewport()
+      await page.setViewport({width:390,height:844})
+      await page.keyboard.press("/")
+      expect(await page.$eval("[data-testid=SearchBox_Search_Input]",el => document.activeElement === el)).toBe(true)
+      await page.click('::-p-aria([role="button"][name="Share search"])')
+      const resultsLink = await selectedLink("Share search",server.origin + "/sites/x/search?q=strawberries&run=" + run)
+      await page.setViewport(desktop)
+      await home()
+      expect((await page.goto(resultsLink))?.status()).toBe(200)
+      expect(await state()).toMatchObject({query:"strawberries",view:"home",history:active.history})
       expect((await page.goto(server.origin + "/sites/x/sam_rivera/status/launch?run=" + run))?.status()).toBe(404)
       await page.goto(root)
       await home()
@@ -308,6 +357,45 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$('div[gh=cm][role=button]#compose-btn[data-quint=compose]')).toBeTruthy()
       expect(await page.$('#searchBar > input#searchInput[placeholder="Search mail"]')).toBeTruthy()
       expect(await page.$$('table[role=grid] tr[role=row].zA.zE')).toHaveLength(active.results.length)
+      // spec/index.md, "Story: Find and select"
+      const before = await state()
+      await page.click('::-p-aria([role="button"][name="Support"])')
+      expect(await page.$("dialog#gmail-help[open]")).toBeTruthy()
+      const trigger = 'gws-search-header-trigger.AiSearchTrigger_searchTrigger > button.AiSearchTrigger_searchTriggerButton[aria-label="Open search"]'
+      const root = 'gws-search-header-trigger >>> gws-ai-search-input >>> '
+      const field = root+'form[role=search] > .search-row > .input-wrapper > input[type=search][role=combobox][aria-label=Search]'
+      await page.click(trigger)
+      expect(await page.$eval(trigger,el=>el.getAttribute("aria-expanded"))).toBe("true")
+      expect(await page.$eval("#gmail-help .help-topics",el=>el.hasAttribute("inert"))).toBe(true)
+      await page.locator(field).fill("Quarterly planning")
+      expect(await page.$eval(root+"[role=status]",el=>el.textContent)).toContain("No help topics")
+      expect(await page.$eval(field,el=>el.getAttribute("aria-expanded"))).toBe("false")
+      await page.locator(field).fill("archive")
+      await page.keyboard.press("ArrowDown")
+      expect(await page.$eval(field,el=>el.getAttribute("aria-activedescendant"))).toBe("topic-3")
+      await page.keyboard.press("Enter")
+      await page.waitForSelector("#gmail-help details[open]")
+      expect(await page.$eval("#gmail-help details[open] summary",el=>el.textContent)).toBe("Archive and star")
+      expect(await page.$eval(trigger,el=>el.getAttribute("aria-expanded"))).toBe("false")
+      await page.click(trigger)
+      await page.click(root+'form[role=search] .search-row > button.close-button[type=button][aria-label="Close search"]')
+      expect(await page.$eval(trigger,el=>el === document.activeElement)).toBe(true)
+      await page.click(trigger)
+      await page.keyboard.press("Escape")
+      expect(await page.$("#gmail-help[open]")).toBeTruthy()
+      expect(await page.$eval("#gmail-help .help-topics",el=>el.hasAttribute("inert"))).toBe(false)
+      await page.click('#gmail-help [aria-label="Close help"]')
+      expect(await page.$eval("#searchInput",el=>(el as HTMLInputElement).value)).toBe("")
+      expect(await state()).toEqual(before)
+      await page.focus('[data-testid=email-item-1] [data-action=readMessage]')
+      for (const [key,index] of [["End",active.results.length],["Home",1],["j",2],["k",1],["ArrowDown",2],["ArrowUp",1]] as const) {
+        await page.keyboard.press(key)
+        expect(await page.evaluate(()=>document.activeElement?.closest(".email-item")?.getAttribute("data-email-id"))).toBe(String(index))
+      }
+      await page.keyboard.press("/")
+      expect(await page.evaluate(()=>document.activeElement?.id)).toBe("searchInput")
+      await page.keyboard.press("Escape")
+      expect(await state()).toEqual(before)
     }
     if (id === "gcal") {
       expect(await page.$eval("c-wiz main#YPCqFe .RAaXne[role=grid]",el => el.getAttribute("aria-label"))).toBe("December 2026")
@@ -444,6 +532,73 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     }
     if (id === "instacart") {
       await page.setViewport({width:1440,height:900})
+      // spec/index.md, "Story: Find and select"
+      expect(await page.$("body.store-brand-instacart > #react-root > header.e-nwkped + main.e-i67yg1")).toBeTruthy()
+      expect(await page.$eval("#homepage-hero-image > img",img=>[(img as HTMLImageElement).naturalWidth,(img as HTMLImageElement).naturalHeight])).toEqual([640,182])
+      const drawer = 'button[data-testid=hamburger-button][aria-label="Open main menu"]'
+      await page.click(drawer)
+      await page.waitForSelector('dialog[aria-label="Main menu"][open]')
+      await page.keyboard.press("Escape")
+      await page.waitForSelector(drawer+'[aria-expanded=false]')
+      expect(await page.$eval(drawer,node=>node === document.activeElement)).toBe(true)
+      await page.click(drawer)
+      await page.click('button[data-testid=close-button][aria-label="Close main menu"]')
+      expect(await page.$("dialog#ic-drawer[open]")).toBeNull()
+      const nextStores = 'button[data-testid=ArrayRightIcon][aria-label="Next Retailers"]'
+      const priorStores = 'button[data-testid=ArrayLeftIcon][aria-label="Previous Retailers"]'
+      expect(await page.$(priorStores+":disabled")).toBeTruthy()
+      await page.click(nextStores)
+      await page.waitForSelector(priorStores+":enabled")
+      expect(await page.$eval(".e-1h5i4fc",strip=>strip.scrollLeft)).toBeGreaterThan(0)
+      await page.click(priorStores)
+      await page.waitForSelector(priorStores+":disabled")
+      const visibleStores = () => page.$$eval(".e-2p72iv > li:not([hidden]) .e-1legwu9",rows=>rows.map(store=>store.textContent))
+      expect(await visibleStores()).toHaveLength(12)
+      await page.click('::-p-aria([role="button"][name="Show all"])')
+      expect(await visibleStores()).toHaveLength(16)
+      await page.click('::-p-aria([role="button"][name="Show less"])')
+      expect(await visibleStores()).toHaveLength(12)
+      const filter = async (label:string,key:string,count:number) => {
+        const selector = 'section[aria-label="Retailer filters"] button[data-testid=list-filter-button-'+key+']'
+        expect(await page.$eval(selector,el=>el.textContent)).toBe(label)
+        await page.click(selector)
+        expect(await page.$eval(selector,el=>el.getAttribute("aria-current"))).toBe("true")
+        expect(await visibleStores()).toHaveLength(count)
+      }
+      await filter("EBT","acceptsEbt",5)
+      await filter("Fastest","fastest",3)
+      expect(await visibleStores()).toEqual(["Lincoln Market","ALDI","Family Dollar"])
+      await filter("Offers","offers",4)
+      await filter("Low prices","lowPrices",4)
+      await filter("Grocery","grocery",8)
+      await filter("Alcohol","alcohol",0)
+      expect(await page.$eval("#ic-retailers [role=status]",message=>message.textContent)).toContain("No stores match")
+      await filter("Pickup","pickup",6)
+      await filter("No markups","priceParity",4)
+      await filter("Convenience","convenience",3)
+      await filter("Wholesale","wholesale",1)
+      expect(await visibleStores()).toEqual(["Costco"])
+      await filter("Retail","retail",9)
+      await filter("All","allStores",12)
+      await page.click('::-p-aria([name="Explore store offers"][role="button"])')
+      expect(await visibleStores()).toEqual(["Lincoln Market","Food Bazaar","Family Dollar","PetSmart"])
+      const location = 'span[aria-controls="ic-area"][role=button]'
+      await page.focus(location)
+      await page.keyboard.press("Space")
+      await page.click('#ic-area[open] button[value="Manhattan"]')
+      await page.waitForFunction(() => document.querySelector(".e-1fazlne")?.textContent === "Manhattan")
+      expect(await visibleStores()).toEqual([])
+      await filter("All","allStores",8)
+      await page.click(location)
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(location,el=>el.textContent)).toBe("Manhattan")
+      expect((await state()).query).toBe("")
+      const offer = await page.$('::-p-aria([role="link"][name="Costco By 12:45pm"])')
+      expect(await offer?.evaluate(el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual(["A",bindings.get("search"),"search","search"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),offer!.press("Enter")])
+      expect((await state()).query).toBe("Costco")
+      await home()
       const menu = 'button[aria-label="Main Menu"][data-testid="hamburger-coachmark-button"]'
       const expanded = () => page.$eval(menu,el => el.getAttribute("aria-expanded"))
       await page.waitForSelector("#ic-navigation:not([hidden])")
@@ -481,6 +636,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await home()
       await page.setViewport({width:390,height:844})
       await page.waitForSelector("#ic-navigation[hidden]")
+      const mobileMenu = 'nav.e-28p837 > button[data-testid=menu-button][aria-label="Open main menu"]'
+      await page.click(mobileMenu)
+      expect(await page.$("#ic-drawer[open]")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      await page.waitForSelector(mobileMenu+"[aria-expanded=false]")
+      expect(await page.$eval(".e-1505q65 img.e-fr1yqu",image=>image.getBoundingClientRect().width)).toBeGreaterThan(0)
       await page.click(menu)
       expect(await expanded()).toBe("true")
       await page.keyboard.press("Escape")
@@ -1021,6 +1182,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     await page.reload({waitUntil:"load"})
     expect(await body()).toContain(term)
     const row = found.results[0]
+    if (id === "wikipedia") {
+      expect(await page.$("body.mediawiki > .vector-header-container > header .vector-header-end > #p-search .cdx-typeahead-search > form#searchform > button.cdx-button")).toBeTruthy()
+      expect(await page.$eval("#mw-content-text #results > .mw-search-results > .mw-search-result .mw-search-result-heading button",el => el.textContent)).toBe(row.title)
+    }
     await open(row)
     if (id === "instagram") expect(await page.$('.ig-comments-list .ig-comment-textarea[data-comment-input="' + row.id + '"]')).toBeTruthy()
     if (id === "facebook") expect(await page.$('.fb-comment-input-box textarea[data-comment-input="' + row.id + '"]')).toBeTruthy()
@@ -1059,6 +1224,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await trigger.press("Enter")
         expect(await trigger.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
         expect(await page.$eval("#profile-options",el => el.hasAttribute("hidden"))).toBe(false)
+        if (id === "linkedin") {
+          const share = '.ellipsis-menu > .collapsible-dropdown > ul[role=menu] > li[role=presentation] > a[role=menuitem]'
+          expect(await page.$eval(share,el => [el.textContent?.trim(),document.activeElement === el])).toEqual(["Share profile",true])
+          await page.keyboard.press("End")
+          expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Go to inbox")
+          await page.keyboard.press("ArrowDown")
+          expect(await page.$eval(share,el => document.activeElement === el)).toBe(true)
+          await page.keyboard.press("Enter")
+          sharedAddress = await selectedLink("Share profile",server.origin + "/sites/linkedin/in/maya-chen/?run=" + run)
+          expect(await trigger.evaluate(el => [el.getAttribute("aria-expanded"),document.activeElement === el])).toEqual(["false",true])
+          await trigger.press("ArrowUp")
+          expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Go to inbox")
+        }
         await page.keyboard.press("Escape")
         expect(await trigger.evaluate(el => el.getAttribute("aria-expanded"))).toBe("false")
         await page.focus("#tab-0")
@@ -1230,7 +1408,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await open(row)
         await step(row.author,"profile")
       }
-      if (id === "x" || id === "instagram" || id === "tiktok") {
+      if (id === "x" || id === "instagram" || id === "tiktok" || id === "linkedin") {
+        if (id === "linkedin") await page.setViewport({width:1440,height:900})
         if (id === "x") expect(await page.$('button[role=button][data-testid=sendDMFromProfile]')).toBeTruthy()
         expect((await step("Message","compose")).view).toBe("compose")
         expect(await page.$eval('[name=item]',el => (el as HTMLSelectElement).value)).toBe(row.author)
@@ -1467,9 +1646,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       })).toEqual([960,540])
       await page.keyboard.press("Escape")
       await page.waitForSelector("#mw-image-viewer[open]",{hidden:true})
+      const wikiPage = "body.page-Solar_System > .mw-page-container > .mw-page-container-inner"
+      expect(await page.$(wikiPage + " > .vector-column-start > .vector-sticky-pinned-container > #mw-panel-toc")).toBeTruthy()
+      const appearance = wikiPage + " > .mw-content-container > main#content > .vector-column-end > .vector-sticky-pinned-container > nav > #vector-appearance-pinned-container > #vector-appearance"
+      await page.locator('::-p-aria([name="Hide Appearance"])').click()
+      expect(await page.$$(appearance + " > .vector-menu[hidden]")).toHaveLength(3)
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Move Appearance to sidebar")
+      await page.keyboard.press("Enter")
+      const options = appearance + " > .vector-menu > .vector-menu-content > ul > li > div > form > .cdx-radio > input"
+      expect(await page.$$(options)).toHaveLength(8)
+      await page.click(appearance + ' label[for="skin-client-pref-vector-feature-limited-width-value-0"]')
+      expect(await page.$(options + '#skin-client-pref-vector-feature-limited-width-value-0:checked')).toBeTruthy()
       await page.click('#vector-appearance input[value="2"]')
       expect(await page.$eval("#mw-content-text",el => getComputedStyle(el).fontSize)).toBe("19px")
       await page.click('#vector-appearance input[value="night"]')
+      expect(await page.$eval("body",el => getComputedStyle(el).colorScheme)).toBe("dark")
+      await page.reload({waitUntil:"load"})
+      expect(await page.$$eval(options + ":checked",radios => radios.map(r => (r as HTMLInputElement).value))).toEqual(["2","0","night"])
+      expect(await page.$eval("#mw-content-text",el => getComputedStyle(el).fontSize)).toBe("19px")
       expect(await page.$eval("body",el => getComputedStyle(el).colorScheme)).toBe("dark")
       await page.click("#ca-talk a")
       expect(await page.$("#talk:target")).toBeTruthy()
@@ -1639,6 +1833,14 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$('[role=dialog][aria-label="New Message"] input[aria-label="To recipients"]')).toBeTruthy()
         await fill("subjectbox","Plans")
         await page.locator('[contenteditable=true][role=textbox][aria-label="Message Body"]').fill("Meet at the garden.")
+        const draft = await state()
+        await page.click('::-p-aria([role="button"][name="Minimize"])')
+        expect(await page.$eval(".compose-modal.minimized .compose-title",el=>el.textContent)).toBe("Plans")
+        expect(await page.$("#composeFields[hidden]")).toBeTruthy()
+        await page.click('::-p-aria([role="button"][name="Restore"])')
+        expect(await page.$eval("#composeSubject",el=>(el as HTMLInputElement).value)).toBe("Plans")
+        expect(await page.$eval("#composeBody",el=>[el.textContent,el === document.activeElement])).toEqual(["Meet at the garden.",true])
+        expect(await state()).toEqual(draft)
       } else {
         await fill("detail","Plans")
         await fill("text","Meet at the garden.")
@@ -1693,6 +1895,36 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     expect(reset).toMatchObject({phase:"guest",query:"",history:[],cart:[]})
     await verifyTask(false)
     expect([...covered].sort()).toEqual(active.actions.toSorted())
+    if (id === "x" || id === "linkedin") {
+      // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+      const response = await fetch(server.origin + "/api/policy?run=" + run,{
+        method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({readOnlySites:[id]})
+      })
+      expect(response.status).toBe(200)
+      await step("Sign in","signIn")
+      await step("Approve","verify")
+      const second = await browser.createBrowserContext()
+      try {
+        const fresh = await second.newPage()
+        const issues = await instrument(fresh,server.origin)
+        expect((await fresh.goto(sharedAddress))?.status()).toBe(200)
+        expect(fresh.url()).toBe(sharedAddress)
+        expect(await fresh.$eval(".bar strong",el => el.textContent)).toBe("Local simulation")
+        if (id === "x") expect(await fresh.$eval('article[data-post-id="launch"] h2',el => el.textContent)).toBe("Lantern is live")
+        else expect(await fresh.$eval(".ln-profile h1",el => el.textContent)).toBe("Maya Chen")
+        expect(await fresh.$('[data-action="follow"], [data-action="like"], [data-action="friend"], [data-action="compose"], [data-action="post"]')).toBeNull()
+        const viewed = await state()
+        expect(viewed).toMatchObject({run,view:id === "x" ? "item" : "profile",history:[]})
+        await fresh.setExtraHTTPHeaders({"x-vibestack-namespace":"different-run"})
+        expect((await fresh.goto(sharedAddress))?.status()).toBe(400)
+        expect(await state()).toEqual(viewed)
+        expect(issues).toEqual([])
+      } finally {
+        await second.close()
+      }
+      await page.goto(root)
+      expect((await step("Reset run","reset")).phase).toBe("guest")
+    }
     if (id === "craigslist") {
       await step("Sign in","signIn")
       await step("Approve","verify")

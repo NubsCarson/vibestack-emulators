@@ -45,7 +45,10 @@ const views = `<div class="tzd7ee">
   <nav class="mgdU0e" aria-label="View navigation">
     <div class="tB5Jxf-xl07Ob-XxIAqe-OWXEXe-oYxtQd QFmm9e"><div><div class="VfPpkd-dgl2Hf-ppHlrf-sM5MNb">
       <button type="button" class="AeBiU-LgbsSe AeBiU-LgbsSe-OWXEXe-Bz112c-UbuQg ${pill} iaI6xb" aria-expanded="false" aria-controls="calendar-views" popovertarget="calendar-views">
-        <span class="UTNHae"></span><span class="AeBiU-vQzf8d">Month</span>${graphic("gcal-caret")}
+        <span class="XjoK4b AeBiU-UHGRz"></span><span class="UTNHae"></span><span class="AeBiU-RLmnJb"></span>
+        <span class="AeBiU-kBDsod-Rtc0Jf AeBiU-kBDsod-Rtc0Jf-OWXEXe-M1Soyc"></span>
+        <span class="AeBiU-vQzf8d">Month</span>
+        <span class="AeBiU-kBDsod-Rtc0Jf AeBiU-kBDsod-Rtc0Jf-OWXEXe-UbuQg"><span class="notranslate VfPpkd-kBDsod">${graphic("gcal-caret")}</span></span>
       </button>
     </div></div>
     <ul class="aqdrmf-rymPhb O68mGe-hqgu2c" id="calendar-views" popover role="menu" tabindex="-1" aria-label="Views">
@@ -64,7 +67,7 @@ export function calendarWidget({query,agenda,canAdd}: Workspace) {
   const weekdays = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
   const heading = weekdays.map((day,i) => `<div class="w6FdBf ChfiMc${i === 1 ? " UIuf6e" : ""}" role="columnheader" aria-label="${day}">
       <span class="XuJrye">${day}</span><span class="EeuFAf" aria-hidden="true">${day.slice(0,3)}</span></div>`).join("")
-  return `<c-wiz id="calendar-widget"><div class="ymR7fe">
+  return `<c-wiz id="calendar-widget" data-testid="main-content"><div class="ymR7fe" id="mainContent" tabindex="-1">
     <header class="XO0AXd"><div class="oQzrCd">
       <div class="tzd7ee ZO1Jif">${dateNav}</div>
       ${views}
