@@ -165,8 +165,8 @@ test("read-only runs keep browsing and reject writes from forms, JSON and provid
     expect((await post("craigslist",run,{action,text:"Hi"})).status).toBe(403)
   }
   expect(await read("craigslist",run)).toEqual(before)
-  const providers = await (await request("/api/providers")).json() as {routes:{methods:string[]}[]}
-  expect(providers.routes.flatMap(route => route.methods).every(method => method.startsWith("GET"))).toBe(true)
+  const partial = await (await request("/api/providers")).json() as {routes:{id:string,methods:string[]}[]}
+  expect(partial.routes.filter(route => route.methods.some(method => !method.startsWith("GET"))).map(route => route.id)).toEqual(["linkedin"])
   for (const id of ["gmail","x","gcal","cloudflare"]) await login(id,run)
   const raw = Buffer.from("To: maya.chen@example.test\r\nSubject: Test\r\n\r\nHello").toString("base64url")
   expect((await request("/gmail/v1/users/me/messages/send",{raw})).status).toBe(403)
@@ -183,6 +183,13 @@ test("read-only runs keep browsing and reject writes from forms, JSON and provid
     expect((await post(site,scope,{action:"post",detail:"Listing",text:"Listing",category:"for sale",compensation:5})).status).toBe(200)
     expect((await read(site,scope)).history).toHaveLength(1)
   }
+  expect((await policy(["linkedin"])).status).toBe(200)
+  const providers = await (await request("/api/providers")).json() as {routes:{methods:string[]}[]}
+  expect(providers.routes.flatMap(route => route.methods).every(method => method.startsWith("GET"))).toBe(true)
+  const member = await read("linkedin",run)
+  const blocked = await request("/rest/posts",{author:"urn:li:person:riley",commentary:"Blocked",visibility:"PUBLIC",lifecycleState:"PUBLISHED"})
+  expect(blocked.status).toBe(403)
+  expect(await read("linkedin",run)).toEqual(member)
 },30000)
 
 // spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
@@ -356,14 +363,107 @@ test("provider requests and browser forms operate on the same scoped data",async
     return response.status === 204 ? null : response.json()
   }
   const html = async (id: string) => (await fetch(server.origin + "/sites/" + id + "/?run=" + run)).text()
-  const { routes } = await send("/api/providers") as {routes:{id:string,base:string}[]}
-  expect(routes).toHaveLength(7)
+  const { routes } = await send("/api/providers") as {routes:{id:string,base:string,example:string,source:string}[]}
+  const original = ["gmail","gcal","cloudflare","x","youtube","spotify","wikipedia"]
+  expect(routes.filter(route => original.includes(route.id))).toHaveLength(7)
+  expect(routes).toHaveLength(17)
+  expect(routes.map(route => route.id)).toEqual([...original,"craigslist","linkedin","tiktok","instagram","facebook","chase","instacart","uber","taskrabbit","google"])
   for (const {id,base} of routes) {
     await send(base,undefined,403)
     await login(id,run)
     await send(base,undefined,403,"other")
     await send(base + "?run=conflict",undefined,400)
   }
+  const registry = await (await fetch(server.origin + "/registry?run=" + run)).text()
+  for (const {id,example,source} of routes) {
+    expect(source).toMatch(/^https:\/\//)
+    const href = example + (example.includes("?") ? "&" : "?") + "run=" + run
+    expect(registry).toContain('href="' + href.replaceAll("&","&amp;") + '"')
+    expect(registry).toContain(source)
+    const before = await read(id,run)
+    expect(await send(example)).toBeTruthy()
+    expect(await read(id,run)).toEqual(before)
+  }
+  const zip = (code:string) => "/bulkpost/v1/posting/zip/" + code + "/area"
+  for (const [code,abbreviation] of [["94103","sfbay"],["78701","austin"],["97205","portland"],["98101","seattle"]])
+    expect(await send(zip(code))).toMatchObject({apiVersion:1,data:{abbreviation},errors:[]})
+  await send(zip("00000"),undefined,404)
+  await send(zip("94"),undefined,400)
+  const google = "/customsearch/v1?q=lantern"
+  const first = await send(google + "&num=1") as {items:{link:string}[]}
+  expect(first).toMatchObject({searchInformation:{totalResults:"2"},items:[{displayLink:"lantern.test"}]})
+  const local = new URL(first.items[0].link)
+  expect(local.origin).toBe(server.origin)
+  expect(local.pathname).toBe("/sites/google/search/")
+  expect(local.searchParams.get("run")).toBe(run)
+  expect(await (await fetch(local)).text()).toContain("Lantern Observatory")
+  expect((await read("google",run)).query).toBe("lantern.test")
+  expect(await send(google + "&start=2&num=1")).toMatchObject({items:[{displayLink:"garden.test"}]})
+  await send(google + "&num=11",undefined,400)
+  await send(google + "&start=99",undefined,400)
+  const info = "/v2/user/info/?fields=open_id,display_name,username,following_count,video_count"
+  expect(await send(info)).toMatchObject({data:{user:{following_count:0,video_count:0}},error:{code:"ok"}})
+  expect((await post("tiktok",run,{action:"follow",item:"sky"})).status).toBe(200)
+  expect(await send(info)).toMatchObject({data:{user:{following_count:1,display_name:"Riley Park",username:"riley_park"}}})
+  await send(info + ",unknown",undefined,400)
+  const feed = "/v27.0/me/feed"
+  const media = "/v27.0/17840000000000001/media"
+  for (const [id,path] of [["facebook",feed],["instagram",media]]) {
+    expect(await send(path)).toEqual({data:[]})
+    await send(path + "?fields=__proto__",undefined,400)
+    expect((await post(id,run,{action:"post",text:"Bridge entry"})).status).toBe(200)
+    expect(await send(path)).toEqual({data:[{id:"local-0"}]})
+    expect(await html(id)).toContain("Bridge entry")
+  }
+  expect(await send(feed + "?fields=id,message&limit=1")).toEqual({data:[{id:"local-0",message:"Bridge entry"}]})
+  expect(await send(media + "?fields=caption,username,media_type"))
+    .toEqual({data:[{id:"local-0",caption:"Bridge entry",media_type:"IMAGE",username:"riley_park"}]})
+  await send(feed + "?limit=0",undefined,400)
+  const article = {author:"urn:li:person:riley",commentary:"Planning the winter conference",visibility:"PUBLIC",lifecycleState:"PUBLISHED",
+    distribution:{feedDistribution:"MAIN_FEED",targetEntities:[],thirdPartyDistributionChannels:[]},isReshareDisabledByAuthor:false}
+  const posts = "/rest/posts"
+  await send(posts,{...article,author:"urn:li:person:other"},400)
+  await send(posts,{...article,visibility:"CONNECTIONS"},400)
+  await send(posts,{...article,distribution:{feedDistribution:"MAIN_FEED",targetEntities:[{}]}},400)
+  await send(posts,{...article,isReshareDisabledByAuthor:true},400)
+  expect((await read("linkedin",run)).history).toEqual([])
+  const published = await fetch(server.origin + posts + "?run=" + run,{
+    headers:{"content-type":"application/json"},method:"POST",body:JSON.stringify(article)
+  })
+  expect(published.status).toBe(201)
+  const id = "urn:li:share:1000000"
+  expect(published.headers.get("x-restli-id")).toBe(id)
+  expect(await published.text()).toBe("")
+  expect(await html("linkedin")).toContain(article.commentary)
+  expect(await send(posts + "/" + encodeURIComponent(id))).toMatchObject({id,author:article.author,commentary:article.commentary})
+  expect(await send(posts + "?author=urn%3Ali%3Aperson%3Ariley&q=author")).toMatchObject({elements:[{id}],paging:{total:1}})
+  await send(posts + "/" + encodeURIComponent(id + "1"),undefined,404)
+  const checking = "/accounts/demo-checking/balances"
+  const statement = (amount:string) => ({id:"demo-checking",items:[{currency:"USD",balances:[{type:"INTERIM_AVAILABLE",amount}]}]})
+  expect(await send(checking)).toMatchObject(statement("250.00"))
+  for (const data of [{action:"selectItem",item:"power"},{action:"review",date:"2026-12-18"},{action:"checkout"}])
+    expect((await post("chase",run,data)).status).toBe(200)
+  expect(await send(checking)).toMatchObject(statement("185.80"))
+  expect(await html("chase")).toContain("185.80")
+  await send("/accounts/missing/balances",undefined,404)
+  const retailers = "/idp/v1/retailers?postal_code="
+  expect(await send(retailers + "94103&country_code=US")).toEqual({retailers:[{retailer_key:"harbor-market",name:"Harbor Market"}]})
+  expect(await send(retailers + "H3Z2Y7&country_code=CA")).toEqual({retailers:[]})
+  await send(retailers + "94103&country_code=CA",undefined,400)
+  const products = "/v1.2/products?latitude="
+  expect(await send(products + "40.75&longitude=-73.99")).toMatchObject({
+    products:[{display_name:"UberX",capacity:4},{display_name:"Comfort",capacity:4},{display_name:"UberXL",capacity:6}]
+  })
+  expect(await send(products + "0&longitude=0")).toEqual({products:[]})
+  await send(products + "91&longitude=1",undefined,400)
+  await send(products + "&longitude=1",undefined,400)
+  const services = "/2025-12/brands/00000000-0000-4000-8000-000000000001/services?external_identifier=desk"
+  expect(await send(services + "&include_pricing=true")).toMatchObject({status:200,
+    data:[{name:"Furniture assembly",service_pricing:{service_pricing_value:{fixed_price_cents:4200,currency:"USD"}}}]
+  })
+  expect((await send(services)).data[0]).not.toHaveProperty("service_pricing")
+  await send(services + "&include_pricing=1",undefined,400)
+  await send(services.replace("000001","000003"),undefined,404)
   expect(await send("/v1/search?type=track&q=moonlit")).toMatchObject({tracks:{total:1,items:[{name:"Moonlit Avenue"}]}})
   expect(await send("/youtube/v3/search?part=snippet&q=solar")).toMatchObject({items:[{id:{videoId:"solar"}}]})
   expect(await send("/w/api.php?action=query&list=search&srsearch=astronomy&format=json"))

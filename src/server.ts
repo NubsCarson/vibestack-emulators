@@ -168,7 +168,8 @@ export async function startTwins({ port = 4319 }: { port?: number } = {}) {
         const body = req.method === "POST" ? jsonObject(await requestText(req,false)) : {}
         if (req.method !== "GET" && restrictions.get(run)?.has(provider.id))
           throw new Refusal("This site is read-only in this run.",403)
-        const {status,body:response} = providerRoute(url,req.method ?? "",run,runs,body)
+        const {status,body:response,restliId} = providerRoute(url,req.method ?? "",run,runs,body)
+        if (restliId) res.setHeader("x-restli-id",restliId)
         return send(res,status,response)
       }
       const match = /^\/(?:sites\/([a-z]+)(?:\/((?:[a-z0-9_-]+\/)*[a-z0-9_-]*))?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)

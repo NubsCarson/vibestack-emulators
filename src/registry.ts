@@ -109,8 +109,11 @@ export function registry(run: string, query: string, routes = apiRoutes) {
   return developerPage("Emulator registry",run,"registry",tools,`
     <section id="routes" class="panel">${heading("globe","Routes shared with a website")}
     <p class="meta">${glyph("signIn","Sign in and approve the challenge first")}<code>x-vibestack-namespace: ${esc(run)}</code><code>?run=${esc(run)}</code><code>/api/{site}/state?run=${esc(run)}</code>${glyph("reset","Refresh the website after a write")}</p>
-    <div class="scroll"><table><thead><tr><th>Site</th><th>Base path</th><th>Operations</th></tr></thead>
-    <tbody>${routes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${directoryMark(r.id)}${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(method).join("<br>")}</td></tr>`).join("")}</tbody></table></div></section>
+    <p>These local examples use documented subsets of the public interfaces. The bill desk returns a synthetic balance in the embedded payments format. All activity stays in this run.</p>
+    <div class="scroll"><table><thead><tr><th>Site</th><th>Base path</th><th>Operations</th><th>Example</th></tr></thead>
+    <tbody>${routes.map(r => `<tr><th scope="row"><a href="/sites/${r.id}/?run=${run}">${directoryMark(r.id)}${r.id}</a></th><td><code>${r.base}</code></td><td>${r.methods.map(method).join("<br>")}</td>
+      <td><a href="${esc(r.example+(r.example.includes("?") ? "&" : "?")+"run="+run)}">${esc(r.scope)}</a>
+        <details><summary>Request and reference</summary><code>GET ${esc(r.example)}</code><br><code>${esc(r.source)}</code></details></td></tr>`).join("")}</tbody></table></div></section>
     <section id="servers" class="panel">${heading("server","Local API servers")}
     <div class="scroll"><table><thead><tr><th>Service</th><th>Start</th><th>App variable</th><th>Inspect</th></tr></thead>
     <tbody>${services.map(row).join("")}</tbody></table></div></section>
