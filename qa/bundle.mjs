@@ -68,7 +68,7 @@ try {
   const journeys = scripts["test:browser"].split(" ").filter(path => path.startsWith("test/"))
   const files = new Set([
     ...journeys,
-    "qa/close-browser.ts","qa/device.mjs","qa/request-log.mjs","qa/examples.mjs","qa/decisions.mjs","qa/slack.mjs",
+    "qa/close-browser.ts","qa/device.mjs","qa/frame.mjs","qa/grace.mjs","qa/request-log.mjs","qa/examples.mjs","qa/decisions.mjs","qa/slack.mjs",
     ...entries.flatMap(entry => entry.files),...generated,"LICENSE","emulators/catalog.mjs",
     "qa/browser-report.mjs","qa/report-ui.mjs","qa/fidelity-report.mjs","qa/profile-dom.mjs","research/x-profile-dom.json","qa/evidence.mjs","qa/entry-controls.mjs","qa/fidelity.mjs","qa/gallery.mjs","qa/consumer.mjs","qa/consumer-browser.mjs","qa/agent.mjs","qa/practice.mjs","qa/practice-actions.mjs","qa/practice-walkthrough.mjs","qa/platform.mjs","qa/portable.mjs","qa/data.mjs","qa/discovery.mjs",...(full ? ["qa/gtm.mjs"] : [])
   ])
@@ -91,8 +91,8 @@ try {
     name,private:true,type:"module",engines:{node:">=26"},
     devDependencies:{"puppeteer-core":devDependencies["puppeteer-core"],vitest:devDependencies.vitest},
     scripts:{
-      "test:browser":scripts["test:browser"],"test:practice":scripts["test:practice"],
-      start:"node src/cli.ts","start:device":scripts["start:device"],test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
+      "test:browser":scripts["test:browser"],"test:practice":scripts["test:practice"],"test:grace":scripts["test:grace"],
+      start:"node src/cli.ts","start:device":scripts["start:device"],"start:frame":scripts["start:frame"],test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
       twins:"node qa/consumer.mjs",evidence:"node qa/evidence.mjs",fidelity:"node qa/fidelity.mjs",gallery:"node qa/gallery.mjs",upstream:"node emulators/catalog.mjs",
       "platform:provider":"node emulators/platform/serve.mjs --service","platform:test":"node qa/platform.mjs",
       ...(full ? {"gtm:provider":"node emulators/gtm/service.ts","gtm:test":"node qa/gtm.mjs"} : {})

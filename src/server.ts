@@ -77,7 +77,18 @@ function send(res: ServerResponse, status: number, data: unknown, type = "applic
 }
 
 // spec/index.md, "Story: Enter a simulation"
-export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {cert:Buffer, key:Buffer} } = {}) {
+type EmbeddedRun = { origin: string, run: string }
+function localFrame({origin,run}: EmbeddedRun): EmbeddedRun {
+  const match = typeof origin === "string" && /^http:\/\/(?:127\.0\.0\.1|localhost):([1-9][0-9]{3,4})$/.exec(origin)
+  if (!match || Number(match[1]) < 1024 || Number(match[1]) > 65535 || origin !== new URL(origin).origin ||
+      typeof run !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(run))
+    throw new Error("Provide one HTTP loopback app origin with a port from 1024 to 65535 and one run name.")
+  return {origin,run}
+}
+
+export async function startTwins({ port = 4319, tls, frame }: { port?: number, tls?: {cert:Buffer, key:Buffer}, frame?: EmbeddedRun } = {}) {
+  const parent = frame === undefined ? undefined : localFrame(frame)
+  if (parent && (tls || port !== 0)) throw new Error("Embedded tests require a separate temporary HTTP server.")
   const runs = new Workspaces()
   const restrictions = new Map<string, Set<string>>()
   const protocol = tls ? "https:" : "http:"
@@ -86,12 +97,13 @@ export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {c
     res.setHeader("X-Content-Type-Options", "nosniff")
     res.setHeader("Referrer-Policy", "same-origin")
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin")
-    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    const policy = "default-src 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    res.setHeader("Content-Security-Policy",policy)
     try {
       // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
       const host = (req.headers.host ?? "").toLowerCase()
       const [, name = "", port = ""] = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host) ?? []
-      const mapped = tls ? undefined : sites.find(site => site.hosts.includes(name))
+      const mapped = tls || parent ? undefined : sites.find(site => site.hosts.includes(name))
       if (!servesHost(name, port, String(req.socket.localPort), !!mapped, loopback.has(req.socket.remoteAddress ?? "")))
         throw new Refusal("Loopback host required.", 403)
       const base = protocol + "//" + host
@@ -105,6 +117,9 @@ export async function startTwins({ port = 4319, tls }: { port?: number, tls?: {c
         throw new Refusal("Ambiguous run.")
       const run = url.searchParams.get("run") ?? scope ?? "default"
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(run) || url.searchParams.getAll("run").length > 1) throw new Refusal("Invalid run.")
+      if (parent && run === parent.run && url.searchParams.has("run") && parent.origin !== base &&
+          (path === "/" || path.startsWith("/sites/")) && new URL(parent.origin).hostname === name)
+        res.setHeader("Content-Security-Policy",policy.replace("frame-ancestors 'none'","frame-ancestors " + parent.origin))
       if (path.startsWith("/media/")) return serveMedia(req,res,path)
       // spec/index.md, "Story: Participate on a site"
       if (path === "/api/policy" && req.method === "POST") {
