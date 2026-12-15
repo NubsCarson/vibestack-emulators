@@ -321,16 +321,28 @@ async function inspect(page,site,origin) {
     compare(row,"search field",actual,{...measured,selector,stage:"search"})
     await checks("search")
   }
+  const sharedNavigation = async (stage,capture,count) => {
+    const view = {id,controls:[]}
+    for (const anchor of profiles.controls[id].filter(c=>c.stage === "home" && c.capture === capture)) {
+      const actual = await measure(page,anchor.selector,0,anchor.keyboardOnly)
+      compare(view,anchor.slot,actual,{...anchor,stage})
+    }
+    assert.equal(view.controls.length,count,capture)
+    for (const control of view.controls) assert.ok(control.archived?.sameOrdinals,capture+" "+control.slot)
+    row.sharedNavigation = view.controls
+  }
   if (profiles.controls[id]?.some(c => c.stage === "results")) {
     await action({action:"search", q:"solar system"})
     await show()
     await checks("results")
+    if (id === "youtube") await sharedNavigation("results","yt-search",4)
   }
   for (const [stage,actionName] of [["item","selectItem"],["play","play"],["profile","profile"]]) {
     if (!profiles.controls[id]?.some(c => c.stage === stage)) continue
     await action({action:actionName,item:state.results[0].id})
     await show()
     await checks(stage)
+    if (id === "tiktok" && stage === "profile") await sharedNavigation(stage,"tt-public",15)
     if (id === "x" && stage === "profile") row.visibleProfile = await inspectProfile(page)
   }
   await action({action:"reset"})
@@ -386,6 +398,7 @@ try {
   const counts = {profileChecks:visibleProfile.checks.length,profileTags:visibleProfile.tags,profilePositions:visibleProfile.ordinal,profileAttributes:visibleProfile.attributes,
     sites:report.length,sitesWithChecks:report.filter(r => r.controls.length).length,fields:controls.filter(c => c.slot === "search field").length,
     controls:controls.length,archivedNodes:seen.size,
+    navigationChecks:report.flatMap(row=>row.sharedNavigation ?? []).length,
     inboxChecks:report.find(row=>row.id==="gmail").inboxControls.length,
     documentationChecks:documentation.length,documentationDifferences:documentation.filter(c => c.differences.length > 0).length,
     expandedCalendarChecks:expanded.length,expandedCalendarDifferences:expanded.filter(c => c.differences.length > 0).length,
@@ -425,6 +438,7 @@ try {
   assert.equal(gmail.filter(c => c.stage === "home").length,3)
   assert.equal(gmail.filter(c => c.stage === "product").length,20)
   assert.equal(counts.inboxChecks,3)
+  assert.equal(counts.navigationChecks,19)
   assert.equal(gmail.filter(c => c.archived.sameOrdinals).length,23)
   assert.equal(controls.filter(c => c.capture === "home-chase").length,2)
   assert.equal(controls.filter(c => c.capture === "home-craigslist").length,45)
@@ -437,6 +451,10 @@ try {
   assert.ok(controls.filter(c => c.capture).length >= 741)
   assert.equal(structure.matchingParent,structure.recorded)
   assert.equal(structure.matchingTagPath,structure.recorded)
+  assert.equal(controls.filter(c => c.capture === "home-youtube" && c.archived.sameOrdinals).length,2)
+  assert.equal(controls.filter(c => c.capture === "yt-search" && c.archived.sameOrdinals).length,25)
+  assert.equal(controls.filter(c => c.capture === "yt-watch" && c.archived.sameOrdinals).length,12)
+  assert.equal(controls.filter(c => c.capture === "yt-public" && c.archived.sameOrdinals).length,19)
   assert.equal(controls.filter(c => c.capture === "home-tiktok" && c.archived.sameOrdinals).length,4)
   assert.equal(controls.filter(c => c.capture === "tt-public" && c.archived.sameOrdinals).length,37)
   assert.equal(controls.filter(c => c.capture === "home-instacart" && c.archived.sameOrdinals).length,31)

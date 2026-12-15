@@ -480,7 +480,12 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const layout = videoLayout(site,s,{
       esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,all,matches,query,search,nav
     })
-    if (site.id === "youtube") return documentPage(site.title,run,controls + flash + layout,site.id,task)
+    if (site.id === "youtube") {
+      const previews = landing ? all.map(row => illustration(site,row)).filter(Boolean).slice(0,2)
+        .map(src => `<link rel="preload" as="image" href="${src}">`).join("") : ""
+      const player = landing || s.view === "item"
+      return documentPage(site.title,run,player ? previews + controls + flash + layout : flash + layout + controls,site.id,task)
+    }
     const notifications = `<section tabindex="-1" aria-label="Notifications alt+T" aria-keyshortcuts="Alt+T">
       ${flash}<output role="log" aria-label="Notifications" aria-live="polite">No new notifications</output>
     </section>`

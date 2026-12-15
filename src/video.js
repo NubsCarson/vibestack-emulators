@@ -10,6 +10,7 @@ function enableVideoPage(app) {
     const mode = current.dataset.filter
     const term = channelSearch?.value.trim().toLowerCase() ?? ""
     if (channel) {
+      app.querySelector("[data-tab-name]").textContent = current.textContent.trim()
       app.querySelector("[data-featured-heading]").hidden = mode !== "featured"
       app.querySelector("chip-bar-view-model").hidden = mode === "featured"
     }
@@ -20,8 +21,11 @@ function enableVideoPage(app) {
       tile.hidden = mode !== "all" && tile.dataset[mode] !== "true" || Boolean(term && !tile.dataset.videoText.toLowerCase().includes(term))
       if (!tile.hidden) shown++
     }
+    if (channel) app.querySelector("[data-channel-results]").value = shown + (shown === 1 ? " video" : " videos")
     const empty = app.querySelector("[data-filter-empty]")
     if (empty) empty.hidden = shown > 0 || mode === "all" && !term
+    const count = app.querySelector("[data-video-count]")
+    if (count) count.textContent = shown + (shown === 1 ? " video" : " videos")
     for (const control of filters) {
       const tab = control.getAttribute("role") === "tab"
       control.setAttribute(tab ? "aria-selected" : "aria-pressed",String(control === current))
@@ -52,6 +56,18 @@ function enableVideoPage(app) {
     }
   }
   if (channel) {
+    const container = app.querySelector("#tabsContainer")
+    const left = app.querySelector("#tabs #left")
+    const right = app.querySelector("#tabs #right")
+    function scrollButtons() {
+      left.hidden = container.scrollLeft <= 1
+      right.hidden = container.scrollWidth - container.scrollLeft - container.clientWidth <= 1
+    }
+    left.querySelector("button").addEventListener("click",() => { container.scrollLeft -= container.clientWidth })
+    right.querySelector("button").addEventListener("click",() => { container.scrollLeft += container.clientWidth })
+    container.addEventListener("scroll",scrollButtons)
+    new ResizeObserver(scrollButtons).observe(container)
+    scrollButtons()
     const trigger = channel.querySelector("button")
     const all = app.querySelector("yt-tab-shape[data-filter=all]")
     const close = () => {
@@ -95,6 +111,8 @@ function enableVideoPage(app) {
       return order === "Oldest" ? -age : age
     })
     grid.append(...uploads)
+    const status = app.querySelector("[data-sort-status]")
+    if (status) status.textContent = "Sorted by " + order
     for (const control of sorts) {
       if (control.hasAttribute("aria-pressed")) {
         control.setAttribute("aria-pressed",String(control === current))
@@ -109,6 +127,16 @@ function enableVideoPage(app) {
   const query = app.querySelector("yt-searchbox input[name=search_query]")
   if (query) {
     const clear = app.querySelector(".ytSearchboxComponentClearButtonWrapper")
+    for (const link of app.querySelectorAll(".yt-skip")) {
+      link.addEventListener("click",event => {
+        const destination = app.querySelector(link.hash)
+        if (!destination) return
+        event.preventDefault()
+        if (destination === query.form) query.focus()
+        else if (destination.matches("nav")) destination.querySelector("button").focus()
+        else destination.focus()
+      })
+    }
     query.addEventListener("input",() => {
       clear.hidden = !query.value
       query.closest("yt-searchbox").classList.toggle("yt-searchbox-filled-query",!clear.hidden)
@@ -127,9 +155,21 @@ function enableVideoPage(app) {
   const guide = app.querySelector("[data-video-guide]")
   if (guide) {
     const menu = app.querySelector("nav#guide")
+    const drawer = app.querySelector("tp-yt-app-drawer")
+    const body = drawer.querySelector("#contentContainer")
+    const [shortcuts,playlist,recent] = app.querySelectorAll("[data-guide-item]")
+    const end = menu.parentElement
     function displayGuide(expanded) {
       guide.setAttribute("aria-expanded",String(expanded))
       app.classList.toggle("show-guide",expanded)
+      drawer.hidden = !expanded
+      if (expanded) {
+        body.prepend(menu)
+        body.append(playlist,recent,shortcuts)
+      } else {
+        end.append(menu)
+        app.querySelector("#guide-service").after(shortcuts,playlist,recent)
+      }
     }
     guide.addEventListener("click",() => {
       const open = guide.getAttribute("aria-expanded") !== "true"
@@ -141,9 +181,11 @@ function enableVideoPage(app) {
       displayGuide(false)
       guide.focus()
     })
-    document.addEventListener("click",event => {
-      if (app.classList.contains("show-guide") && !guide.contains(event.target) && !menu.contains(event.target)) displayGuide(false)
-    })
+    function outsideGuide(event) {
+      if (app.classList.contains("show-guide") && !guide.contains(event.target) && !drawer.contains(event.target)) displayGuide(false)
+    }
+    document.addEventListener("focusin",outsideGuide)
+    document.addEventListener("click",outsideGuide)
   }
   app.querySelector("[data-post]")?.addEventListener("click",() => {
     requestAnimationFrame(() => app.querySelector("#video-post input[name=detail]")?.focus())
@@ -199,6 +241,51 @@ function enableVideoPage(app) {
     const operation = player.querySelector("#yt-operation")
     const item = new FormData(operation).get("item")
     const key = "movie:" + location.pathname + location.search
+    const track = player.querySelector(".ytp-progress-bar-container")
+    const preview = track.querySelector(".ytp-unified-seek-text")
+    function previewAt(fraction) {
+      const ratio = Math.max(0,Math.min(1,fraction))
+      track.style.setProperty("--preview",ratio * 100 + "%")
+      preview.textContent = "0:" + String(Math.floor(ratio * 15)).padStart(2,"0")
+    }
+    position.addEventListener("pointermove",event => {
+      const rect = position.getBoundingClientRect()
+      previewAt((event.clientX - rect.left) / rect.width)
+    })
+    function currentTime() {
+      previewAt(Number(position.value) / 15)
+    }
+    for (const chapter of watch.querySelectorAll("[data-seek]")) {
+      chapter.addEventListener("click",() => {
+        seek(Number(chapter.dataset.seek))
+        currentTime()
+        slider.focus()
+        watch.querySelector("[data-seek-status]").value = "Jumped to " + chapter.textContent
+      })
+    }
+    slider.addEventListener("focus",currentTime)
+    slider.addEventListener("keyup",currentTime)
+    position.addEventListener("input",currentTime)
+    position.addEventListener("pointerleave",currentTime)
+    if (video) {
+      function buffered() {
+        const ranges = video.buffered
+        const end = ranges.length ? ranges.end(ranges.length - 1) : 0
+        slider.style.setProperty("--loaded",Math.min(1,end / 15) * 100 + "%")
+      }
+      video.addEventListener("progress",buffered)
+      video.addEventListener("loadeddata",buffered)
+      video.addEventListener("timeupdate",() => {
+        if (document.activeElement === slider && !slider.matches(":hover")) currentTime()
+      })
+      buffered()
+    }
+    function rate() {
+      const value = speed.value + "×"
+      player.querySelector(".ytp-speedmaster-overlay").textContent = value
+      player.querySelector("#yt-speed").textContent = "Playback speed " + value
+    }
+    speed.addEventListener("change",rate)
     let level = 100
     function sound(value) {
       if (value) level = value
@@ -209,11 +296,13 @@ function enableVideoPage(app) {
       }
       mute.title = value ? "Mute (m)" : "Unmute (m)"
       mute.setAttribute("aria-label",mute.title)
+      player.querySelector(".ytp-volume-tooltip").textContent = value ? value + "%" : "Muted"
     }
     function size(wide) {
       watch.toggleAttribute("theater",wide)
       theater.title = wide ? "Default view (t)" : "Theater mode (t)"
       theater.setAttribute("aria-label",theater.title)
+      player.querySelector(".ytp-tooltip").textContent = theater.title
     }
     function menu(open) {
       popup.hidden = !open
@@ -254,6 +343,8 @@ function enableVideoPage(app) {
           speed:Number(speed.value),volume:Number(volume.value),wide:watch.hasAttribute("theater")}))
       } catch { return }
     })
+    rate()
+    currentTime()
     display(Number(position.value))
   }
   document.addEventListener("keydown",event => {
