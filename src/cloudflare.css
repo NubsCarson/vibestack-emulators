@@ -169,7 +169,7 @@
     & dialog input { min-width:0; }
     & .docs-content { overflow-wrap:anywhere; }
     & .docs-content p a { overflow-wrap:break-word; }
-    & .docs-content .external-link { font-family:"CF Inter",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+    & .docs-content .external-link { display:inline-block; inline-size:1.025em; line-height:1; white-space:pre; text-align:end; font-family:"CF Inter",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
     & h1 { font-size:35px; }
     & [data-nb-page-actions] { display:flex; align-items:center; line-height:1.5; }
     & [data-nb-page-actions] > [data-nb-page-actions-copy] + span[aria-hidden] { display:inline; }

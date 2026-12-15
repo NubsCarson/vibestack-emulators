@@ -51,6 +51,7 @@
 .tr-assembly-hero > div { width:min(704px,100%); }
 .tr-assembly-hero h1 { width:100%; margin:0; color:inherit; font:400 57px/1.26 "Ivy Presto Headline","IvyPresto Headline",Georgia,serif; letter-spacing:normal; }
 .tr-assembly-hero h1 { text-wrap:balance; }
+@media (width >= 900px) { .tr-assembly-hero h1 { box-sizing:border-box; padding-inline:5%; } }
 .tr-assembly-hero .mui-15mgaj8 { display:flex; height:52px; justify-content:center; align-items:flex-start; }
 .tr-assembly-hero .mui-15mgaj8 a { font-size:14px; color:inherit; text-underline-offset:3px; }
 #tr-expand:not([hidden]) { display:flex; gap:8px; width:100%; align-items:center; justify-content:center; margin-top:24px; padding:0; background:none; color:#0d7a5f; border:none; line-height:19px; font-weight:600; }
