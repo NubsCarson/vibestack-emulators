@@ -3965,6 +3965,71 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     }
     if (supports("review")) {
       if (id === "instacart") {
+        // spec/index.md, "Story: Review and confirm"
+        const pdp = "article.ic-pdp"
+        const view = "#ic-zoom-" + row.id
+        const product = page.url()
+        const viewport = page.viewport()
+        const before = await state()
+        expect(await page.$eval(pdp + " .ic-info h1",el => el.textContent)).toBe(row.title)
+        expect(await page.$$eval(pdp + " .ic-store .ic-price > *",nodes => nodes.map(el => el.textContent))).toEqual(["$3.29","/ one pound"])
+        expect(await page.$$eval(pdp + ' nav[aria-label="Breadcrumb"] a',links => links.map(a =>
+          [a.textContent,a.getAttribute("data-story"),a.getAttribute("data-quint"),a.getAttribute("data-action"),a.getAttribute("data-query")])))
+          .toEqual([["Home",bindings.get("search"),"search","search",""],["Produce",bindings.get("search"),"search","search","Produce"]])
+        const enlarge = () => page.$(`${pdp} .ic-art ::-p-aria([role="button"][name="Enlarge image of ${row.title}"])`)
+        const pill = () => page.$(`${pdp} .ic-buy ::-p-aria([role="button"][name="Add to cart"])`)
+        const layout = async (width: number) => {
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"width " + width).toBe(true)
+          expect(await page.$eval(".bar",el => el.getBoundingClientRect().height)).toBe(40)
+          const add = await pill()
+          expect(await add!.evaluate(el => {
+            const {left,right,height} = el.getBoundingClientRect()
+            return [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),left >= 0 && right <= innerWidth,height,getComputedStyle(el).backgroundColor,getComputedStyle(el).borderRadius]
+          }),"width " + width).toEqual([bindings.get("addToCart"),"addToCart","addToCart",true,56,"rgb(16, 137, 16)","28px"])
+          expect(await page.$$(`main ::-p-aria([role="button"][name="Add to cart"])`)).toHaveLength(1)
+          expect(await page.$eval(pdp + " .ic-store",el => getComputedStyle(el).borderStyle)).toBe("solid")
+          const zoom = await enlarge()
+          expect(await zoom!.evaluate(el => {
+            const art = el.parentElement!.querySelector(".art")!.getBoundingClientRect()
+            const box = el.getBoundingClientRect()
+            return [Math.round(art.right - box.right),Math.round(art.bottom - box.bottom),box.width,box.height]
+          }),"width " + width).toEqual([16,16,40,40])
+          return zoom!
+        }
+        const inspect = async (width: number, close: "Escape" | "tap" | "click") => {
+          const zoom = await layout(width)
+          await (close === "click" ? zoom.click() : zoom.tap())
+          await page.waitForSelector(view + ":popover-open")
+          expect(await page.$(`${view}[role=dialog]:popover-open ::-p-aria([role="button"][name="Close image"])`)).toBeTruthy()
+          expect(await page.$eval(view,el => el.querySelector("button:focus") !== null)).toBe(true)
+          expect(await page.$eval(view + " img",el => {
+            const {left,right,top,bottom} = el.getBoundingClientRect()
+            return [el.getAttribute("alt"),left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight,el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0]
+          })).toEqual([row.title,true,true])
+          if (close === "tap") await (await page.$(`${view} ::-p-aria([role="button"][name="Close image"])`))!.tap()
+          else await page.keyboard.press("Escape")
+          expect(await page.$(view + ":popover-open")).toBeNull()
+          if (close !== "tap") expect(await zoom.evaluate(el => el === document.activeElement)).toBe(true)
+          expect(await state()).toEqual(before)
+        }
+        await inspect(1440,"click")
+        for (const width of [1152,970,768]) {
+          await page.setViewport({width,height:900})
+          await layout(width)
+        }
+        for (const [width,close] of [[390,"Escape"],[320,"tap"]] as const) {
+          await page.goto("about:blank")
+          await page.setViewport({width,height:844,hasTouch:true,isMobile:true})
+          await page.goto(product,{waitUntil:"load"})
+          await inspect(width,close)
+        }
+        await page.goto("about:blank")
+        await page.setViewport(viewport)
+        await page.goto(product,{waitUntil:"load"})
+        const crumb = await page.$(`${pdp} nav[aria-label="Breadcrumb"] ::-p-aria([role="link"][name="Produce"])`)
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),crumb!.click()])
+        expect((await state()).results.map(r => r.id)).toEqual(expect.arrayContaining([row.id]))
+        await open(row)
         expect((await step("Add to cart","addToCart")).totalCents).toBe(329)
         expect((await step("Remove Honeycrisp apples","removeFromCart")).cart).toEqual([])
         await home()
