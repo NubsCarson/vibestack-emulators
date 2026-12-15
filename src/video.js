@@ -13,7 +13,9 @@ function enableVideoPage(app) {
       app.querySelector("[data-featured-heading]").hidden = mode !== "featured"
       app.querySelector("chip-bar-view-model").hidden = mode === "featured"
     }
-    let shown = 0
+    const repost = app.querySelector("[data-tt-repost]")
+    if (repost) repost.hidden = mode !== "repost"
+    let shown = repost && !repost.hidden ? 1 : 0
     for (const tile of app.querySelectorAll("[data-follow][data-like][data-save]")) {
       tile.hidden = mode !== "all" && tile.dataset[mode] !== "true" || Boolean(term && !tile.dataset.videoText.toLowerCase().includes(term))
       if (!tile.hidden) shown++
@@ -356,7 +358,31 @@ function enableShorts(app) {
     }
   }
   arrowKeys(sorts,true)
-  arrowKeys([...app.querySelectorAll("#category-list-container button")],false)
+  const categories = app.querySelector("#category-list-container .chips")
+  if (categories) {
+    arrowKeys([...categories.querySelectorAll("button")],false)
+    const arrow = app.querySelector('[data-e2e="horizontal-scroll-arrow-control"]')
+    const refresh = () => {
+      const width = categories.scrollWidth - categories.clientWidth
+      arrow.parentElement.hidden = width <= 1
+      const end = width - categories.scrollLeft <= 1
+      arrow.toggleAttribute("data-start",end)
+      arrow.setAttribute("aria-label",end ? "First categories" : "More categories")
+    }
+    const advance = () => {
+      categories.scrollLeft = arrow.hasAttribute("data-start") ? 0 : categories.scrollLeft + categories.clientWidth * .75
+      refresh()
+    }
+    arrow.addEventListener("click",advance)
+    arrow.addEventListener("keydown",event => {
+      if (!["Enter"," "].includes(event.key)) return
+      event.preventDefault()
+      advance()
+    })
+    new ResizeObserver(refresh).observe(categories)
+    categories.addEventListener("scroll",refresh)
+    refresh()
+  }
   for (const tile of app.querySelectorAll("[data-e2e=explore-item]")) {
     const video = tile.querySelector("[data-tt-preview]")
     function preview(event) {

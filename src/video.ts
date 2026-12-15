@@ -46,6 +46,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const image = thumbnail(row)
     const source = row.author === "You" ? "solar" : esc(row.id)
     const clip = `<a class="css-1undbtb-7937d88b--AVideoContainer e4o3exi4" tabindex="-1" href="#${id}">
+      <canvas class="css-z1uxbg-7937d88b--CanvasPlaceholder e4o3exi2" width="3" height="4" aria-hidden="true"></canvas>
       <div class="css-q9lvej-7937d88b--DivPlayerContainer e4o3exi5">
         <div data-e2e="explore-waterfall-static-cover" class="css-1r254a0-7937d88b--DivCover e4o3exi3"><div class="e4o3exi18 css-x1w1no-7937d88b--Box-7937d88b--StyledStaticVideoCover etuqjjj0">
           ${image ? `<span><picture>${image}</picture></span>` : poster(row)}
@@ -320,6 +321,9 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   }
   function shortProfile(row: Item,videos: Item[]) {
     const name = esc(row.author)
+    const repost = site.items.find(other => other.author !== row.author)
+    const shared = repost ? `<article data-tt-repost hidden>${thumbnail(repost)}<div><p>Reposted by ${name}</p>
+      <p>${esc(repost.author)}</p>${button("selectItem",repost.title,repost.id)}</div></article>` : ""
     const container = (control: string) => `<div class="tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0" data-testid="tux-web-button-container">${control}</div>`
     const action = (markup: string,chat = false) => {
       const match = /(<button [^>]+>)([^<]*)<\/button>/.exec(markup)
@@ -371,10 +375,13 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       <div class="css-b9ch98-7937d88b--DivShareLayoutMain e13pz9ha4"><div class="css-1km2p6n-7937d88b--DivFeedTabWrapper e10obkj28">
         <div class="css-1upq187-7937d88b--DivVideoFeedTab e10obkj20" role="tablist" aria-label="Channel">
           <p data-e2e="videos-tab" class="css-1dcvgi9-7937d88b--PPost e10obkj21" tabindex="0" role="tab" aria-selected="true" data-filter="all">${icon("grid")}<span>Videos</span></p>
+          <p data-e2e="drama-tab" class="css-xaxycb-7937d88b--PDrama e10obkj22" tabindex="0" role="tab" aria-selected="false" hidden><span>Series</span></p>
+          <p data-e2e="repost-tab" class="css-1wqesiq-7937d88b--PRepost e10obkj23" tabindex="0" role="tab" aria-selected="false" data-filter="repost">${icon("repost")}<span>Reposts</span></p>
+          <p data-e2e="favorites-tab" class="css-8x6r76-7937d88b--PFavorite e10obkj24" tabindex="0" role="tab" aria-selected="false" hidden>${icon("bookmark")}<span>Favorites</span></p>
           <p data-e2e="liked-tab" class="css-jncncf-7937d88b--PLike e10obkj25" tabindex="0" role="tab" aria-selected="false" data-filter="like">${icon("heart")}<span>Liked</span></p>
         </div>
         <div><div id="user-post-sort-control" class="TUXSegmentedControl" role="group" aria-label="Sort videos">${sort}</div></div>
-      </div>${playlists(videos)}<div role="tabpanel">${gallery(videos)}</div></div></div>
+      </div>${playlists(videos)}<div role="tabpanel">${shared}${gallery(videos)}</div></div></div>
       ${follow.form}${chat.form}${suggested.panel}${share.panel}${more.panel}</div>`
   }
   function profile(row: Item) {
@@ -503,8 +510,10 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       .replace('data-focus="search">Search',() => `data-focus="search"><div class="TUXButton-content"><div class="TUXButton-iconContainer"><div class="css-1sdpnyl-7937d88b--DivSearchIconContainer eymxom46" data-e2e="nav-search-icon">${icon("search")}</div></div><div class="TUXButton-label">Search</div></div>`)
     const rail = nav.replace(opener,"")
       .replace("<nav ",'<div role="navigation" class="css-tfue59-7937d88b--DivMainNavContainer eymxom48" ').replace("</nav>","</div>")
-      .replace("</form>",() => "</form>" + tabs + saved + create.replace("data-post",'data-post data-e2e="nav-upload" aria-label="Upload"'))
+      .replace(/<\/form>[^]*?<\/form>/,pair => pair + tabs + saved + create.replace("data-post",'data-post data-e2e="nav-upload" aria-label="Upload"'))
     const target = s.view === "home" ? "main-content-explore_page" : "tt-" + s.view
+    const posters = s.view === "home" ? matches.flatMap(r => /src="([^"]+)"/.exec(thumbnail(r))?.[1] ?? []).slice(0,2) : []
+    const preload = posters.map(src => `<link rel="preload" as="image" href="${src}">`).join("")
     const workspace = s.view === "profile" ? "tt-main css-1nbjein-7937d88b--UserContainer e4ufjqt0" : "tt-main"
     const finder = search.replace("<form ",'<form data-e2e="search-box" ')
       .replace('<button type="submit"',`<span class="css-u05oy2-7937d88b--SpanSpliter e1edf5rd15"></span>
@@ -514,7 +523,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     return `<div id="app-header" class="css-evhza9-7937d88b--DivHeaderContainer ekqgal30">
       <div><div class="css-d4voy2-7937d88b--DivHeaderCenterContainer ehs3vh70">
         <div class="css-6v2cgm-7937d88b--DivSearchFormContainer e17qpoe50">${finder}</div>
-      </div></div></div>
+      </div></div></div>${preload}
     <div class="short-app css-2kk9ks-7937d88b--BaseBodyContainer e1cqelin0">
       <div class="tt-rail css-1l0harv-7937d88b--DivSideNavPlaceholderContainer e1jzny4a0">
         <div class="css-dznzmc-7937d88b--DivSideNavContainer edu2wnl0">

@@ -432,6 +432,11 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       })
       return `<div class="css-1lx7195-7937d88b--DivCategoryListWrapper e2e1ltm1">
         <div id="category-list-container" class="css-1b9hxai-7937d88b--DivCategoryListContainer e2e1ltm2">
+          <div class="css-rnz0g7-7937d88b--DivArrowContainer e2e1ltm8" data-e2e="horizontal-scroll-arrow" hidden>
+            <div class="css-11te3fq-7937d88b--DivArrowIconContainer e2e1ltm9" role="button" tabindex="0" aria-label="More categories" data-e2e="horizontal-scroll-arrow-control"><div class="css-1p46z9e-7937d88b--DivChevron e2e1ltm10">
+              <svg class="flip-rtl" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="2" d="m6 2 6 6-6 6"/></svg>
+            </div></div>
+          </div>
           <div class="chips css-o7ky9f-7937d88b--DivCategoryList e2e1ltm0" role="group" aria-label="Explore categories">${topics.map(t => t.item).join("")}</div>
           ${topics.map(t => t.target).join("")}
         </div></div>`

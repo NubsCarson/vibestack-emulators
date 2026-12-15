@@ -437,6 +437,8 @@ try {
   assert.ok(controls.filter(c => c.capture).length >= 741)
   assert.equal(structure.matchingParent,structure.recorded)
   assert.equal(structure.matchingTagPath,structure.recorded)
+  assert.equal(controls.filter(c => c.capture === "home-tiktok" && c.archived.sameOrdinals).length,4)
+  assert.equal(controls.filter(c => c.capture === "tt-public" && c.archived.sameOrdinals).length,37)
   assert.equal(controls.filter(c => c.capture === "home-instacart" && c.archived.sameOrdinals).length,31)
   assert.equal(controls.filter(c => c.capture === "home-uber" && c.archived.sameOrdinals).length,35)
   assert.equal(controls.filter(c => c.capture === "home-taskrabbit" && c.archived.sameOrdinals).length,61)

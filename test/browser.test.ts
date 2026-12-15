@@ -1531,6 +1531,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         [el.getAttribute("aria-label"),el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual(["Search",bindings.get("search"),"search"])
       expect(await page.$(app + ' > div.e1jzny4a0 > div.edu2wnl0 > div.edu2wnl3 > div[role=navigation] > div > a[data-e2e=nav-explore] > button[aria-label=Explore]')).toBeTruthy()
       expect(await page.$(explore + ' > div.e1ruc2q31 > div#explore-item-list > div > div#grid-item-container-0 > div[data-e2e=explore-item]')).toBeTruthy()
+      expect(await page.$$eval(app + ' > div.e1jzny4a0 > div.edu2wnl0 > div.edu2wnl3 > div[role=navigation] > *',items =>
+        items.slice(0,4).map(el => el.querySelector("button")?.getAttribute("aria-label")))).toEqual(["Home","Messages","Explore","Following"])
+      expect(await page.$$eval('body.tiktok > div#app > link[rel=preload][as=image]',links => links.map(el => new URL((el as HTMLLinkElement).href).pathname)))
+        .toEqual(await page.$$eval('#explore-item-list img',images => images.slice(0,2).map(el => new URL((el as HTMLImageElement).src).pathname)))
+      expect(await page.$eval('#grid-item-container-0 a.e4o3exi4',el => {
+        const [canvas,player] = [...el.children]
+        const box = el.getBoundingClientRect()
+        return [canvas.localName,canvas.getAttribute("aria-hidden"),player.className.includes("e4o3exi5"),Math.round(canvas.getBoundingClientRect().height) === Math.round(box.height)]
+      })).toEqual(["canvas","true",true,true])
       const topics = explore + ' > div.e2e1ltm1 > div#category-list-container > div[role=group] > div[data-e2e=explore-category-chip]'
       const education = await page.$(topics + ' ::-p-aria([role="button"][name="Education"])')
       expect(await education?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),(el as HTMLButtonElement).form?.id]))
@@ -1937,9 +1946,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       if (id === "youtube" || id === "tiktok") {
         await page.focus('[role=tab][data-filter=all]')
         await page.keyboard.press("ArrowRight")
+        if (id === "tiktok") {
+          expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Reposts")
+          const shared = await page.$('[data-tt-repost]:not([hidden]) ::-p-aria([role="button"][name="A passing eclipse"])')
+          expect(await shared?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+            .toEqual([bindings.get("selectItem"),"selectItem"])
+          expect(await page.$eval("[data-filter-empty]",el => el.hasAttribute("hidden"))).toBe(true)
+          await page.keyboard.press("ArrowRight")
+        }
         expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Liked")
         expect(await page.$eval("[data-filter-empty]",el => el.hasAttribute("hidden"))).toBe(false)
         await page.keyboard.press("ArrowLeft")
+        if (id === "tiktok") {
+          expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Reposts")
+          await page.keyboard.press("ArrowLeft")
+        }
         expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Videos")
       }
       if (id === "tiktok") {
