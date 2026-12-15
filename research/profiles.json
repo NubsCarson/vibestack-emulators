@@ -9764,6 +9764,736 @@
         ],
         "many": true,
         "label": "All"
+      },
+      {
+        "stage": "home",
+        "slot": "clip link",
+        "source": "Anonymous Chrome",
+        "selector": "#explore-item-list [data-e2e=explore-item] .e1wv0r561 > a.e4o3exi4",
+        "capture": "home-tiktok",
+        "node": 288,
+        "tag": "a",
+        "attrs": {
+          "class": "css-1undbtb-7937d88b--AVideoContainer e4o3exi4",
+          "tabindex": "-1"
+        },
+        "size": [
+          176,
+          234.65625
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "clip poster",
+        "source": "Anonymous Chrome",
+        "selector": "[data-e2e=explore-item] [data-e2e=explore-waterfall-static-cover] picture > img",
+        "capture": "home-tiktok",
+        "node": 295,
+        "tag": "img",
+        "attrs": {},
+        "size": [
+          176,
+          234.65625
+        ],
+        "many": true
+      },
+      {
+        "stage": "home",
+        "slot": "fixed sidebar controls",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "div.e1jzny4a1:has(a[data-e2e=tiktok-logo])",
+        "capture": "tt-public",
+        "node": 41,
+        "tag": "div",
+        "attrs": {
+          "class": "css-cclvt5-7937d88b--DivFixedContentContainer e1jzny4a1"
+        },
+        "size": [
+          208,
+          104
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "wordmark and collapse control",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "div.e1jzny4a1 > div.e1jzny4a2",
+        "capture": "tt-public",
+        "node": 42,
+        "tag": "div",
+        "attrs": {
+          "class": "css-1pggvx9-7937d88b--DivLogoWrapper e1jzny4a2"
+        },
+        "size": [
+          208,
+          48
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "sidebar search region",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "div.e1jzny4a1 > div.edu2wnl1",
+        "capture": "tt-public",
+        "node": 53,
+        "tag": "div",
+        "attrs": {
+          "class": "css-pfg1ov-7937d88b--DivSearchWrapper edu2wnl1"
+        },
+        "size": [
+          208,
+          40
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "home wordmark container",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "a[data-e2e=tiktok-logo] > svg",
+        "capture": "tt-public",
+        "node": 44,
+        "tag": "svg",
+        "attrs": {},
+        "size": [
+          105,
+          28
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "collapse sidebar",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "div[role=button][aria-label=\"Collapse sidebar\"]",
+        "capture": "tt-public",
+        "node": 49,
+        "tag": "div",
+        "attrs": {
+          "class": "css-1fisppo-7937d88b--DivToggleTrigger e1hzmt9p0",
+          "role": "button",
+          "tabindex": "0",
+          "aria-label": "Collapse sidebar",
+          "aria-expanded": "false"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "search content",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "button[data-e2e=nav-search] > .TUXButton-content",
+        "capture": "tt-public",
+        "node": 55,
+        "tag": "div",
+        "attrs": {
+          "class": "TUXButton-content"
+        },
+        "size": [
+          188,
+          21
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "search icon container",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "button[data-e2e=nav-search] .TUXButton-iconContainer",
+        "capture": "tt-public",
+        "node": 56,
+        "tag": "div",
+        "attrs": {
+          "class": "TUXButton-iconContainer"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "search icon wrapper",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "button[data-e2e=nav-search] [data-e2e=nav-search-icon]",
+        "capture": "tt-public",
+        "node": 57,
+        "tag": "div",
+        "attrs": {
+          "class": "css-1sdpnyl-7937d88b--DivSearchIconContainer eymxom46",
+          "data-e2e": "nav-search-icon"
+        },
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "search icon",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=nav-search-icon] > svg",
+        "capture": "tt-public",
+        "node": 58,
+        "tag": "svg",
+        "attrs": {},
+        "size": [
+          19,
+          19
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "explore navigation",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "a[data-e2e=nav-explore] > button[role=listitem]",
+        "capture": "tt-public",
+        "node": 85,
+        "tag": "button",
+        "attrs": {
+          "class": "TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40",
+          "role": "listitem",
+          "type": "button",
+          "aria-label": "Explore"
+        },
+        "size": [
+          208,
+          40
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "explore button contents",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "a[data-e2e=nav-explore] > button > div.TUXButton-content",
+        "capture": "tt-public",
+        "node": 86,
+        "tag": "div",
+        "attrs": {
+          "class": "TUXButton-content"
+        },
+        "size": [
+          204,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "explore icon region",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "a[data-e2e=nav-explore] > button .TUXButton-iconContainer",
+        "capture": "tt-public",
+        "node": 87,
+        "tag": "div",
+        "attrs": {
+          "class": "TUXButton-iconContainer"
+        },
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "following navigation",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "a[data-e2e=nav-following] > button[role=listitem]",
+        "capture": "tt-public",
+        "node": 96,
+        "tag": "button",
+        "attrs": {
+          "class": "TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40",
+          "role": "listitem",
+          "type": "button",
+          "aria-label": "Following"
+        },
+        "size": [
+          208,
+          40
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator avatar wrapper",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-avatar] > div.etip37s2",
+        "capture": "tt-public",
+        "node": 211,
+        "tag": "div",
+        "attrs": {
+          "class": "css-qjlg6x-7937d88b--DivAvatarWrapper etip37s2"
+        },
+        "size": [
+          172,
+          172
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator avatar surface",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-avatar] [data-e2e=user-avatar-surface]",
+        "capture": "tt-public",
+        "node": 212,
+        "tag": "span",
+        "attrs": {
+          "class": "etip37s3 css-x9a7kl-7937d88b--SpanAvatarContainer-7937d88b--StyledAvatar e1iqrkv70",
+          "data-e2e": "user-avatar-surface"
+        },
+        "size": [
+          172,
+          172
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile overview",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] .eukmlj117",
+        "capture": "tt-public",
+        "node": 215,
+        "tag": "div",
+        "attrs": {
+          "class": "css-1litizp-7937d88b--DivPreviewUIWrapper eukmlj117"
+        },
+        "size": [
+          936,
+          57
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "identity row",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] .eukmlj117 > .ek09fe81",
+        "capture": "tt-public",
+        "node": 216,
+        "tag": "div",
+        "attrs": {
+          "class": "css-1yaopuk-7937d88b--DivUserIdentifierWrapper ek09fe81"
+        },
+        "size": [
+          936,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "handle divider",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] .ek09fe80 > .ek09fe82",
+        "capture": "tt-public",
+        "node": 220,
+        "tag": "div",
+        "attrs": {
+          "class": "css-1jij1oe-7937d88b--DivVerifiedSubtitleDivider ek09fe82"
+        },
+        "size": [
+          1,
+          14
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel totals",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] h3.eukmlj11",
+        "capture": "tt-public",
+        "node": 225,
+        "tag": "h3",
+        "attrs": {
+          "class": "css-xbk53b-7937d88b--H3CountInfos eukmlj11"
+        },
+        "size": [
+          936,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "following count",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] h3 strong[data-e2e=following-count]",
+        "capture": "tt-public",
+        "node": 227,
+        "tag": "strong",
+        "attrs": {
+          "title": "Following",
+          "data-e2e": "following-count"
+        },
+        "size": [
+          20.546875,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "following label",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] h3 span[data-e2e=following]",
+        "capture": "tt-public",
+        "node": 228,
+        "tag": "span",
+        "attrs": {
+          "class": "css-165ycy1-7937d88b--SpanUnit eukmlj13",
+          "data-e2e": "following"
+        },
+        "size": [
+          69.265625,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "followers label",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] h3 span[data-e2e=followers]",
+        "capture": "tt-public",
+        "node": 231,
+        "tag": "span",
+        "attrs": {
+          "class": "css-165ycy1-7937d88b--SpanUnit eukmlj13",
+          "data-e2e": "followers"
+        },
+        "size": [
+          68.828125,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "likes label",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] h3 span[data-e2e=likes]",
+        "capture": "tt-public",
+        "node": 234,
+        "tag": "span",
+        "attrs": {
+          "class": "css-165ycy1-7937d88b--SpanUnit eukmlj13",
+          "data-e2e": "likes"
+        },
+        "size": [
+          36.875,
+          21
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator actions",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] div.ent2xlt0",
+        "capture": "tt-public",
+        "node": 235,
+        "tag": "div",
+        "attrs": {
+          "class": "css-jz0mca-7937d88b--DivButtonPanelWrapper ent2xlt0"
+        },
+        "size": [
+          936,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile follow container",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] [data-testid=tux-web-button-container]:has(> button[data-e2e=follow-button])",
+        "capture": "tt-public",
+        "node": 236,
+        "tag": "div",
+        "attrs": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
+          "data-testid": "tux-web-button-container"
+        },
+        "size": [
+          108,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile message container",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] [data-testid=tux-web-button-container]:has(> button[data-e2e=message-button])",
+        "capture": "tt-public",
+        "node": 243,
+        "tag": "div",
+        "attrs": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
+          "data-testid": "tux-web-button-container"
+        },
+        "size": [
+          100.46875,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile suggestions container",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] [data-testid=tux-web-button-container]:has(> button[data-e2e=show-suggested-accounts])",
+        "capture": "tt-public",
+        "node": 249,
+        "tag": "div",
+        "attrs": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
+          "data-testid": "tux-web-button-container"
+        },
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile suggestions",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] [data-testid=tux-web-button-container] > button[data-e2e=show-suggested-accounts]",
+        "capture": "tt-public",
+        "node": 250,
+        "tag": "button",
+        "attrs": {
+          "class": "tux-button__element__ZBq38f_v1_8_0",
+          "role": "button",
+          "type": "button",
+          "data-testid": "tux-web-button",
+          "data-e2e": "show-suggested-accounts",
+          "aria-label": "Suggested accounts"
+        },
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile share container",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] [data-testid=tux-web-button-container]:has(> button[data-e2e=share-btn])",
+        "capture": "tt-public",
+        "node": 256,
+        "tag": "div",
+        "attrs": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
+          "data-testid": "tux-web-button-container"
+        },
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile share",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] [data-testid=tux-web-button-container] > button[data-e2e=share-btn]",
+        "capture": "tt-public",
+        "node": 257,
+        "tag": "button",
+        "attrs": {
+          "class": "tux-button__element__ZBq38f_v1_8_0",
+          "role": "button",
+          "type": "button",
+          "tabindex": "0",
+          "data-testid": "tux-web-button",
+          "data-e2e": "share-btn",
+          "aria-label": "Share"
+        },
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile actions container",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] [data-testid=tux-web-button-container]:has(> button[data-e2e=user-more])",
+        "capture": "tt-public",
+        "node": 263,
+        "tag": "div",
+        "attrs": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
+          "data-testid": "tux-web-button-container"
+        },
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile actions",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] [data-testid=tux-web-button-container] > button[data-e2e=user-more]",
+        "capture": "tt-public",
+        "node": 264,
+        "tag": "button",
+        "attrs": {
+          "class": "tux-button__element__ZBq38f_v1_8_0",
+          "role": "button",
+          "type": "button",
+          "tabindex": "0",
+          "data-testid": "tux-web-button",
+          "data-e2e": "user-more",
+          "aria-label": "Actions",
+          "aria-expanded": "false"
+        },
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator tabs and sorting",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] .e10obkj28",
+        "capture": "tt-public",
+        "node": 839,
+        "tag": "div",
+        "attrs": {
+          "class": "css-1km2p6n-7937d88b--DivFeedTabWrapper e10obkj28"
+        },
+        "size": [
+          1136,
+          46
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator tab strip",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "[data-e2e=user-page] .e10obkj28 > .e10obkj20",
+        "capture": "tt-public",
+        "node": 840,
+        "tag": "div",
+        "attrs": {
+          "class": "css-1upq187-7937d88b--DivVideoFeedTab e10obkj20"
+        },
+        "size": [
+          930.609375,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "video tab icon",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "p[data-e2e=videos-tab] > svg",
+        "capture": "tt-public",
+        "node": 842,
+        "tag": "svg",
+        "attrs": {},
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "liked tab",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "p[role=tab][data-e2e=liked-tab]",
+        "capture": "tt-public",
+        "node": 853,
+        "tag": "p",
+        "attrs": {
+          "class": "css-jncncf-7937d88b--PLike e10obkj25",
+          "role": "tab",
+          "tabindex": "0",
+          "data-e2e": "liked-tab"
+        },
+        "size": [
+          133.28125,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "liked tab icon",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "p[data-e2e=liked-tab] > svg",
+        "capture": "tt-public",
+        "node": 854,
+        "tag": "svg",
+        "attrs": {},
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "video sorting",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "#user-post-sort-control.TUXSegmentedControl",
+        "capture": "tt-public",
+        "node": 859,
+        "tag": "div",
+        "attrs": {
+          "class": "TUXSegmentedControl",
+          "id": "user-post-sort-control"
+        },
+        "size": [
+          189.390625,
+          36
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "sort latest",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "#user-post-sort-control > button[aria-label=Latest]",
+        "capture": "tt-public",
+        "node": 860,
+        "tag": "button",
+        "attrs": {
+          "class": "TUXUnstyledButton TUXSegmentedControl-item",
+          "type": "button",
+          "aria-label": "Latest"
+        },
+        "size": [
+          57.828125,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "sort popular",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "#user-post-sort-control > button[aria-label=Popular]",
+        "capture": "tt-public",
+        "node": 863,
+        "tag": "button",
+        "attrs": {
+          "class": "TUXUnstyledButton TUXSegmentedControl-item",
+          "type": "button",
+          "aria-label": "Popular"
+        },
+        "size": [
+          67.03125,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "sort oldest",
+        "source": "Public Chrome https://www.tiktok.com/@nasa",
+        "selector": "#user-post-sort-control > button[aria-label=Oldest]",
+        "capture": "tt-public",
+        "node": 866,
+        "tag": "button",
+        "attrs": {
+          "class": "TUXUnstyledButton TUXSegmentedControl-item",
+          "type": "button",
+          "aria-label": "Oldest"
+        },
+        "size": [
+          60.53125,
+          32
+        ]
       }
     ],
     "facebook": [

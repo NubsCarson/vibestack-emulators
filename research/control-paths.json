@@ -13818,7 +13818,11 @@
         "attributes": {
           "class": "css-cclvt5-7937d88b--DivFixedContentContainer e1jzny4a1"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          208,
+          104
+        ]
       },
       {
         "node": 42,
@@ -13828,7 +13832,11 @@
         "attributes": {
           "class": "css-1pggvx9-7937d88b--DivLogoWrapper e1jzny4a2"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          208,
+          48
+        ]
       },
       {
         "node": 43,
@@ -13847,6 +13855,36 @@
         ]
       },
       {
+        "node": 44,
+        "par": 43,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          105,
+          28
+        ]
+      },
+      {
+        "node": 49,
+        "par": 42,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-1fisppo-7937d88b--DivToggleTrigger e1hzmt9p0",
+          "role": "button",
+          "tabindex": "0",
+          "aria-label": "Collapse sidebar",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
         "node": 53,
         "par": 41,
         "ordinal": 1,
@@ -13854,7 +13892,11 @@
         "attributes": {
           "class": "css-pfg1ov-7937d88b--DivSearchWrapper edu2wnl1"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          208,
+          40
+        ]
       },
       {
         "node": 54,
@@ -13867,6 +13909,187 @@
           "type": "button",
           "data-e2e": "nav-search",
           "aria-label": "Search"
+        },
+        "visible": true,
+        "size": [
+          208,
+          40
+        ]
+      },
+      {
+        "node": 55,
+        "par": 54,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "TUXButton-content"
+        },
+        "visible": true,
+        "size": [
+          188,
+          21
+        ]
+      },
+      {
+        "node": 56,
+        "par": 55,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "TUXButton-iconContainer"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "node": 57,
+        "par": 56,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-1sdpnyl-7937d88b--DivSearchIconContainer eymxom46",
+          "data-e2e": "nav-search-icon"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "node": 58,
+        "par": 57,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          19,
+          19
+        ]
+      },
+      {
+        "node": 61,
+        "par": 39,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "css-1mh7elh-7937d88b--DivScrollingContentContainer edu2wnl3"
+        },
+        "visible": true
+      },
+      {
+        "node": 62,
+        "par": 61,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-tfue59-7937d88b--DivMainNavContainer eymxom48"
+        },
+        "visible": true
+      },
+      {
+        "node": 83,
+        "par": 62,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "TUXTooltip-reference css-1r5snri-7937d88b--StyledTUXTooltip eymxom41"
+        },
+        "visible": true
+      },
+      {
+        "node": 84,
+        "par": 83,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "link-a11y-focus",
+          "tabindex": "-1",
+          "data-e2e": "nav-explore"
+        },
+        "visible": true
+      },
+      {
+        "node": 85,
+        "par": 84,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40",
+          "role": "listitem",
+          "type": "button",
+          "aria-label": "Explore"
+        },
+        "visible": true,
+        "size": [
+          208,
+          40
+        ]
+      },
+      {
+        "node": 86,
+        "par": 85,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "TUXButton-content"
+        },
+        "visible": true,
+        "size": [
+          204,
+          32
+        ]
+      },
+      {
+        "node": 87,
+        "par": 86,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "TUXButton-iconContainer"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "node": 94,
+        "par": 62,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "TUXTooltip-reference css-1r5snri-7937d88b--StyledTUXTooltip eymxom41"
+        },
+        "visible": true
+      },
+      {
+        "node": 95,
+        "par": 94,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "link-a11y-focus",
+          "tabindex": "-1",
+          "data-e2e": "nav-following"
+        },
+        "visible": true
+      },
+      {
+        "node": 96,
+        "par": 95,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40",
+          "role": "listitem",
+          "type": "button",
+          "aria-label": "Following"
         },
         "visible": true,
         "size": [
@@ -13937,6 +14160,35 @@
         ]
       },
       {
+        "node": 211,
+        "par": 210,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-qjlg6x-7937d88b--DivAvatarWrapper etip37s2"
+        },
+        "visible": true,
+        "size": [
+          172,
+          172
+        ]
+      },
+      {
+        "node": 212,
+        "par": 211,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "etip37s3 css-x9a7kl-7937d88b--SpanAvatarContainer-7937d88b--StyledAvatar e1iqrkv70",
+          "data-e2e": "user-avatar-surface"
+        },
+        "visible": true,
+        "size": [
+          172,
+          172
+        ]
+      },
+      {
         "node": 214,
         "par": 209,
         "ordinal": 1,
@@ -13952,7 +14204,11 @@
         "attributes": {
           "class": "css-1litizp-7937d88b--DivPreviewUIWrapper eukmlj117"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          936,
+          57
+        ]
       },
       {
         "node": 216,
@@ -13962,7 +14218,11 @@
         "attributes": {
           "class": "css-1yaopuk-7937d88b--DivUserIdentifierWrapper ek09fe81"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          936,
+          30
+        ]
       },
       {
         "node": 217,
@@ -14001,6 +14261,20 @@
         "publicName": "NASA"
       },
       {
+        "node": 220,
+        "par": 217,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-1jij1oe-7937d88b--DivVerifiedSubtitleDivider ek09fe82"
+        },
+        "visible": true,
+        "size": [
+          1,
+          14
+        ]
+      },
+      {
         "node": 221,
         "par": 217,
         "ordinal": 2,
@@ -14023,7 +14297,51 @@
         "attributes": {
           "class": "css-xbk53b-7937d88b--H3CountInfos eukmlj11"
         },
+        "visible": true,
+        "size": [
+          936,
+          21
+        ]
+      },
+      {
+        "node": 226,
+        "par": 225,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-1roadr0-7937d88b--DivNumber eukmlj12"
+        },
         "visible": true
+      },
+      {
+        "node": 227,
+        "par": 226,
+        "ordinal": 0,
+        "tag": "strong",
+        "attributes": {
+          "title": "Following",
+          "data-e2e": "following-count"
+        },
+        "visible": true,
+        "size": [
+          20.546875,
+          21
+        ]
+      },
+      {
+        "node": 228,
+        "par": 226,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "css-165ycy1-7937d88b--SpanUnit eukmlj13",
+          "data-e2e": "following"
+        },
+        "visible": true,
+        "size": [
+          69.265625,
+          21
+        ]
       },
       {
         "node": 229,
@@ -14047,6 +14365,21 @@
         "visible": true,
         "size": [
           37.78125,
+          21
+        ]
+      },
+      {
+        "node": 231,
+        "par": 229,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "css-165ycy1-7937d88b--SpanUnit eukmlj13",
+          "data-e2e": "followers"
+        },
+        "visible": true,
+        "size": [
+          68.828125,
           21
         ]
       },
@@ -14076,6 +14409,21 @@
         ]
       },
       {
+        "node": 234,
+        "par": 232,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {
+          "class": "css-165ycy1-7937d88b--SpanUnit eukmlj13",
+          "data-e2e": "likes"
+        },
+        "visible": true,
+        "size": [
+          36.875,
+          21
+        ]
+      },
+      {
         "node": 235,
         "par": 214,
         "ordinal": 1,
@@ -14083,7 +14431,11 @@
         "attributes": {
           "class": "css-jz0mca-7937d88b--DivButtonPanelWrapper ent2xlt0"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          936,
+          44
+        ]
       },
       {
         "node": 236,
@@ -14094,7 +14446,11 @@
           "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
           "data-testid": "tux-web-button-container"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          108,
+          44
+        ]
       },
       {
         "node": 237,
@@ -14135,7 +14491,11 @@
           "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
           "data-testid": "tux-web-button-container"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          100.46875,
+          44
+        ]
       },
       {
         "node": 244,
@@ -14154,6 +14514,111 @@
           44
         ],
         "label": "Message"
+      },
+      {
+        "node": 249,
+        "par": 235,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
+          "data-testid": "tux-web-button-container"
+        },
+        "visible": true,
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "node": 250,
+        "par": 249,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "tux-button__element__ZBq38f_v1_8_0",
+          "role": "button",
+          "type": "button",
+          "data-testid": "tux-web-button",
+          "data-e2e": "show-suggested-accounts",
+          "aria-label": "Suggested accounts"
+        },
+        "visible": true,
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "node": 256,
+        "par": 235,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
+          "data-testid": "tux-web-button-container"
+        },
+        "visible": true,
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "node": 257,
+        "par": 256,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "tux-button__element__ZBq38f_v1_8_0",
+          "role": "button",
+          "type": "button",
+          "tabindex": "0",
+          "data-testid": "tux-web-button",
+          "data-e2e": "share-btn",
+          "aria-label": "Share"
+        },
+        "visible": true,
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "node": 263,
+        "par": 235,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "class": "tux-web-canary tux-interaction-container__ohUjRG_v1_8_0 tux-web-canary tux-button__rFq4rS_v1_8_0 tux-button--medium__R3_Njm_v1_8_0 tux-button--capsule___8kVNR_v1_8_0",
+          "data-testid": "tux-web-button-container"
+        },
+        "visible": true,
+        "size": [
+          44,
+          44
+        ]
+      },
+      {
+        "node": 264,
+        "par": 263,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "tux-button__element__ZBq38f_v1_8_0",
+          "role": "button",
+          "type": "button",
+          "tabindex": "0",
+          "data-testid": "tux-web-button",
+          "data-e2e": "user-more",
+          "aria-label": "Actions",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          44,
+          44
+        ]
       },
       {
         "node": 270,
@@ -14198,7 +14663,11 @@
         "attributes": {
           "class": "css-1km2p6n-7937d88b--DivFeedTabWrapper e10obkj28"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          1136,
+          46
+        ]
       },
       {
         "node": 840,
@@ -14208,7 +14677,11 @@
         "attributes": {
           "class": "css-1upq187-7937d88b--DivVideoFeedTab e10obkj20"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          930.609375,
+          44
+        ]
       },
       {
         "node": 841,
@@ -14225,6 +14698,118 @@
         "size": [
           146.203125,
           44
+        ]
+      },
+      {
+        "node": 842,
+        "par": 841,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "node": 853,
+        "par": 840,
+        "ordinal": 4,
+        "tag": "p",
+        "attributes": {
+          "class": "css-jncncf-7937d88b--PLike e10obkj25",
+          "role": "tab",
+          "tabindex": "0",
+          "data-e2e": "liked-tab"
+        },
+        "visible": true,
+        "size": [
+          133.28125,
+          44
+        ]
+      },
+      {
+        "node": 854,
+        "par": 853,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "node": 858,
+        "par": 839,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 859,
+        "par": 858,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "TUXSegmentedControl",
+          "id": "user-post-sort-control"
+        },
+        "visible": true,
+        "size": [
+          189.390625,
+          36
+        ]
+      },
+      {
+        "node": 860,
+        "par": 859,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "TUXUnstyledButton TUXSegmentedControl-item",
+          "type": "button",
+          "aria-label": "Latest"
+        },
+        "visible": true,
+        "size": [
+          57.828125,
+          32
+        ]
+      },
+      {
+        "node": 863,
+        "par": 859,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "TUXUnstyledButton TUXSegmentedControl-item",
+          "type": "button",
+          "aria-label": "Popular"
+        },
+        "visible": true,
+        "size": [
+          67.03125,
+          32
+        ]
+      },
+      {
+        "node": 866,
+        "par": 859,
+        "ordinal": 2,
+        "tag": "button",
+        "attributes": {
+          "class": "TUXUnstyledButton TUXSegmentedControl-item",
+          "type": "button",
+          "aria-label": "Oldest"
+        },
+        "visible": true,
+        "size": [
+          60.53125,
+          32
         ]
       }
     ],
@@ -14281,6 +14866,149 @@
       ],
       [
         841
+      ],
+      [
+        41
+      ],
+      [
+        42
+      ],
+      [
+        53
+      ],
+      [
+        44
+      ],
+      [
+        49
+      ],
+      [
+        55
+      ],
+      [
+        56
+      ],
+      [
+        57
+      ],
+      [
+        58
+      ],
+      [
+        85
+      ],
+      [
+        86
+      ],
+      [
+        87
+      ],
+      [
+        96
+      ],
+      [
+        211
+      ],
+      [
+        212
+      ],
+      [
+        215
+      ],
+      [
+        216
+      ],
+      [
+        220
+      ],
+      [
+        225
+      ],
+      [
+        227
+      ],
+      [
+        228
+      ],
+      [
+        231
+      ],
+      [
+        234
+      ],
+      [
+        235
+      ],
+      [
+        236,
+        312,
+        339,
+        366,
+        393,
+        420,
+        447,
+        474,
+        501,
+        528,
+        555,
+        582,
+        609,
+        636,
+        663,
+        690,
+        717,
+        744,
+        771,
+        798,
+        825
+      ],
+      [
+        243
+      ],
+      [
+        249
+      ],
+      [
+        250
+      ],
+      [
+        256
+      ],
+      [
+        257
+      ],
+      [
+        263
+      ],
+      [
+        264
+      ],
+      [
+        839
+      ],
+      [
+        840
+      ],
+      [
+        842
+      ],
+      [
+        853
+      ],
+      [
+        854
+      ],
+      [
+        859
+      ],
+      [
+        860
+      ],
+      [
+        863
+      ],
+      [
+        866
       ]
     ]
   },
@@ -20847,6 +21575,98 @@
           176,
           234.65625
         ]
+      },
+      {
+        "node": 286,
+        "par": 285,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 287,
+        "par": 286,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-8ibw6c-7937d88b--DivWrapper e1wv0r561"
+        },
+        "visible": false
+      },
+      {
+        "node": 288,
+        "par": 287,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "css-1undbtb-7937d88b--AVideoContainer e4o3exi4",
+          "tabindex": "-1"
+        },
+        "visible": true,
+        "size": [
+          176,
+          234.65625
+        ]
+      },
+      {
+        "node": 290,
+        "par": 288,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "css-q9lvej-7937d88b--DivPlayerContainer e4o3exi5"
+        },
+        "visible": false
+      },
+      {
+        "node": 291,
+        "par": 290,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "css-1r254a0-7937d88b--DivCover e4o3exi3",
+          "data-e2e": "explore-waterfall-static-cover"
+        },
+        "visible": false
+      },
+      {
+        "node": 292,
+        "par": 291,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "e4o3exi18 css-x1w1no-7937d88b--Box-7937d88b--StyledStaticVideoCover etuqjjj0"
+        },
+        "visible": false
+      },
+      {
+        "node": 293,
+        "par": 292,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 294,
+        "par": 293,
+        "ordinal": 0,
+        "tag": "picture",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 295,
+        "par": 294,
+        "ordinal": 0,
+        "tag": "img",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          176,
+          234.65625
+        ]
       }
     ],
     "observed": [
@@ -20882,6 +21702,26 @@
         271,
         275,
         279
+      ],
+      [
+        288,
+        314,
+        336,
+        358,
+        380,
+        402,
+        424,
+        446
+      ],
+      [
+        295,
+        321,
+        343,
+        365,
+        387,
+        409,
+        431,
+        453
       ]
     ]
   },

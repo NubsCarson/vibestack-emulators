@@ -254,52 +254,103 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
 .short-app { display:grid; grid-template-columns:240px minmax(0,1fr); min-height:calc(100vh - 50px); font:16px/1.3 Arial,sans-serif; }
 .short-app :is(button,a) { color:inherit; background:none; }
 .short-app button:hover,.short-app a:hover { background:#ffffff12; }
-.short-app .tt-rail { grid-row:1; grid-column:1; padding:20px 16px; }
-.short-app .tt-rail [data-e2e=tiktok-logo] { width:105px; height:28px; display:flex; align-items:center; gap:5px; margin-left:8px; font:900 25px/1 Arial,sans-serif; letter-spacing:-1px; color:white; text-decoration:none; }
-.short-app [data-e2e=tiktok-logo] span { font-size:20px; color:#e9fbff; text-shadow:-2px -1px #19e0e3,2px 1px #f13; }
-.short-app .tt-rail nav { display:grid; gap:4px; margin-top:16px; }
+.short-app .tt-rail { grid-row:1; grid-column:1; padding:0 16px 20px; }
+.short-app .tt-rail .e1jzny4a2 { display:flex; align-items:center; justify-content:space-between; padding-top:20px; height:48px; }
+.short-app .tt-rail .edu2wnl1 { height:40px; margin-top:16px; }
+.short-app .tt-rail [data-e2e=tiktok-logo] { width:105px; height:28px; display:block; margin-left:8px; color:white; text-decoration:none; }
+.short-app [data-tt-collapse] { display:grid; place-items:center; width:20px; height:20px; color:#888; cursor:pointer; }
+.short-app [data-tt-collapse]:hover { color:white; }
+.short-app .tt-rail nav { display:grid; gap:4px; margin-top:12px; }
 .short-app .tt-rail nav :is(button,a) { width:100%; display:flex; gap:16px; align-items:center; justify-content:flex-start; padding:8px; font-weight:500; height:40px; text-align:left; border-radius:8px; }
 .short-app .tt-rail nav .icon { width:24px; height:24px; margin:0; }
 .short-app .tt-rail nav .icon-btn::after { content:attr(title); }
-.short-app .tt-rail nav button[data-e2e=nav-search] { width:208px; height:40px; border-radius:24px; background:#222; color:#aaa; font-size:14px; margin-bottom:8px; gap:10px; padding-left:10px; }
-.short-app .tt-rail nav [data-e2e=nav-search] svg { width:20px; height:20px; }
+.short-app .tt-rail button[data-e2e=nav-search] { width:208px; height:40px; border-radius:24px; background:#222; color:#aaa; font-size:14px; font-weight:500; padding:0 10px; }
+.short-app .tt-rail [data-e2e=nav-search] svg { width:19px; height:19px; margin:0; }
+.short-app .tt-rail .TUXButton-content { display:flex; align-items:center; gap:12px; width:100%; height:32px; }
+.short-app .tt-rail .TUXButton-iconContainer { display:grid; place-items:center; width:32px; height:32px; }
+.short-app .tt-rail [data-e2e=nav-search] .TUXButton-content { height:21px; gap:10px; }
+.short-app .tt-rail [data-e2e=nav-search] .TUXButton-iconContainer,.short-app .tt-rail [data-e2e=nav-search-icon] { width:20px; height:20px; display:grid; place-items:center; }
+.short-app .tt-rail nav .link-a11y-focus { padding:0; }
+.short-app .tt-rail nav .TUXButton--default { padding:0 2px; }
+.short-app .tt-rail nav .TUXButton--default .icon { width:24px; height:24px; }
 .short-app .tt-rail [aria-pressed=true] { color:#fe2c55; }
-.short-app .tt-main { grid-row:1; grid-column:2; padding:16px 32px; min-width:0; }
+.short-app .tt-main { grid-row:1; grid-column:2; padding:16px 32px; min-width:0; position:relative; }
 .short-app .search { margin:0 auto; max-width:560px; flex-wrap:nowrap; gap:0; }
 .short-app :is(input,textarea,select,article,th,td,.panel) { color:#f5f5f5; background:#181818; border-color:#404040; }
 .short-app .search input { border:0; border-radius:24px 0 0 24px; padding:11px 18px; font-size:15px; }
 .short-app .search button { border-radius:0 24px 24px 0; background:#252525; font-size:15px; padding:11px 18px; }
-.short-app .chips { gap:12px; margin:18px 0; }
-.short-app .chips [data-testid=tux-web-interaction-container] { background:#222; color:#eee; padding:9px; border-radius:8px; }
-.short-app .chips [data-testid=tux-web-interaction-container]:has([aria-pressed=true]) { background:#eee; }
+.short-app .chips { gap:8px; margin:13px 0 25px; }
+.short-app .chips [data-testid=tux-web-interaction-container] { background:none; color:#eee; padding:7px 8px; border-radius:16px; }
+.short-app .chips [data-testid=tux-web-interaction-container]:is(:hover,:has([aria-pressed=true])) { background:#222; }
 .short-app .chips button { position:relative; display:flex; align-items:center; justify-content:center; color:inherit; background:transparent; padding:0 6px; min-width:32px; font:400 14px/18.2px TikTokFont,Arial,Tahoma,sans-serif; }
-.short-app .chips button::before { position:absolute; content:""; inset:-9px; border-radius:8px; }
-.short-app .chips button[aria-pressed=true] { background:#eee; color:#161823; }
+.short-app .chips button::before { position:absolute; content:""; inset:-7px -8px; border-radius:16px; }
+.short-app .chips button[aria-pressed=true] { background:transparent; color:white; }
 .short-app #explore-item-list { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:24px 16px; }
-.short-app [data-e2e=explore-waterfall-static-cover] { border-radius:8px; overflow:hidden; aspect-ratio:3/4; }
-.short-app [data-e2e=explore-item] .art { height:100%; object-fit:cover; }
-.short-app #explore-item-list h3 { margin:8px 0; font:500 15px/20px Arial,sans-serif; }
-.short-app #explore-item-list h3 button { font-weight:500; }
+.short-app #explore-item-list [id^=grid-item-container] { position:relative; }
+.short-app [data-e2e=explore-item] { border-radius:8px; overflow:hidden; cursor:pointer; aspect-ratio:3/4; background:#252525; }
+.short-app [data-e2e=explore-item] :is(div,a,span,picture,.art) { display:block; width:100%; height:100%; object-fit:cover; }
+.short-app [data-e2e=explore-item] a { position:relative; }
+.short-app [data-e2e=explore-item] a::after { content:""; position:absolute; inset:auto 0 0; height:22%; background:linear-gradient(transparent,#0007); }
+.short-app [data-tt-preview] { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; visibility:hidden; opacity:0; transition:opacity .24s ease; }
+.short-app [data-e2e=explore-item]:is(:hover,:focus) [data-tt-preview] { opacity:1; }
+.short-app [data-tt-preview].tt-playing { visibility:visible; }
+.short-app .tt-quick-like { position:absolute; top:0; left:0; width:100%; aspect-ratio:3/4; pointer-events:none; }
+.short-app .tt-quick-like form { position:absolute; left:0; bottom:0; pointer-events:auto; }
+.short-app .tt-quick-like button { display:grid; place-items:center; padding:0; width:36px; height:36px; border-radius:50%; }
+.short-app .tt-quick-like button .icon { width:15px; height:15px; margin:0; }
+.short-app .tt-quick-like button[aria-pressed=true] .icon { fill:#fe2c55; color:#fe2c55; }
+.short-app #explore-item-list h3 { margin:8px 0; font:500 15px/20px Arial,sans-serif; overflow-wrap:anywhere; }
+.short-app #explore-item-list h3 button { font-weight:500; padding:0; text-align:left; }
 .short-app #explore-item-list .creator { font-size:14px; margin:8px 0; }
-.short-app #explore-item-list p { font-size:14px; color:#aaa; }
+.short-app #explore-item-list p { font-size:14px; color:#aaa; margin:0; overflow-wrap:anywhere; }
 .short-app .tt-profile { display:flex; gap:28px; margin-top:20px; align-items:flex-start; }
 .short-app .tt-profile .clip-avatar { height:172px; width:172px; font-size:72px; }
 .short-app .tt-profile :is(h1,h2) { font-size:16px; margin:0; font-weight:400; letter-spacing:0; }
 .short-app .tt-profile h1 { font:bold 24px/30px Arial,sans-serif; }
-.short-app .tt-titles,.short-app .tt-totals,.short-app .tt-buttons { display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
-.short-app .tt-titles h2 { color:#aaa; line-height:21px; border-left:1px solid #444; padding-left:16px; }
-.short-app .tt-totals strong { display:inline-block; line-height:21px; }
-.short-app .tt-totals { margin:6px 0 14px; }
+.short-app [data-e2e=user-avatar-surface] { display:block; }
+.short-app .tt-profile :is(.ek09fe80,h3,.ent2xlt0) { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+.short-app .tt-profile [data-e2e=user-subtitle] { color:#aaa; line-height:21px; }
+.short-app .tt-profile .ek09fe82 { height:14px; width:1px; background:#333; }
+.short-app .tt-profile h3 { margin:6px 0 14px; font:400 16px/21px Arial,sans-serif; gap:20px; }
+.short-app .tt-profile h3 div { display:flex; align-items:center; gap:6px; }
+.short-app .tt-profile h3 strong { display:inline-block; line-height:21px; }
+.short-app .tt-profile [data-e2e=following] { min-width:69.265625px; }
+.short-app .tt-profile [data-e2e=followers] { min-width:68.828125px; }
+.short-app .tt-profile [data-e2e=likes] { min-width:36.875px; letter-spacing:-.1px; }
 .short-app .tt-profile [data-e2e=user-bio] { max-width:600px; width:100%; line-height:21px; }
 .short-app .tt-profile>div:last-child { flex:1; min-width:0; }
-.short-app .tt-buttons { margin-bottom:14px; gap:12px; }
-.short-app .tt-tabs { margin-top:26px; }
-.short-app .tt-tabs [role=tab] { width:146.203125px; height:44px; }
+.short-app .tt-profile .ent2xlt0 { margin-bottom:14px; gap:12px; }
+.short-app [data-e2e=user-page] form[hidden] { display:none; }
+.short-app .tt-profile .ent2xlt0>a { display:block; }
+.short-app .tt-profile .ent2xlt0 [data-testid=tux-web-button] { display:grid; place-items:center; font:600 16px/1.3 Arial,sans-serif; border-radius:24px; padding:0; height:44px; }
+.short-app .tt-profile .ent2xlt0 button[popovertarget] { width:44px; background:#222; }
+.short-app .tt-profile .ent2xlt0 button[popovertarget]:is(:hover,[aria-expanded=true]) { background:#404040; }
+.short-app .tt-profile .ent2xlt0 button[popovertarget] .icon { width:20px; height:20px; margin:0; }
+.short-app .tt-profile .ent2xlt0 [data-e2e=user-more] .icon { stroke-width:4px; }
+.short-app .tt-popover { position:absolute; inset:auto; position-area:bottom; position-try-fallbacks:flip-block; margin:8px auto; min-width:210px; max-width:calc(100vw - 24px); padding:12px; background:#252525; color:white; border:0; border-radius:12px; box-shadow:0 5px 20px #0006; }
+.short-app .tt-popover strong { display:block; padding:6px; }
+.short-app .tt-popover :is(label,input) { display:block; width:100%; margin:8px 0; }
+.short-app .tt-popover button { text-align:left; border-radius:8px; width:100%; padding:8px; }
+.short-app .tt-popover .clip-avatar { width:32px; height:32px; font-size:14px; }
+.short-app .e10obkj28 { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin:28px 0 20px; min-height:46px; border-bottom:1px solid #272727; }
+.short-app .e10obkj28 [role=tablist] { flex:1; height:44px; gap:0; margin:0; border:none; }
+.short-app .e10obkj28 [role=tab] { display:flex; align-items:center; justify-content:center; gap:6px; width:146.203125px; height:44px; font:500 18px/24px Arial,sans-serif; }
+.short-app .e10obkj28 [data-e2e=liked-tab] { width:133.28125px; }
+.short-app .e10obkj28 [role=tab] .icon { width:20px; height:20px; }
+.short-app #user-post-sort-control { display:flex; align-items:center; padding:2px; border-radius:6px; background:#222; height:36px; }
+.short-app #user-post-sort-control button { padding:0; height:32px; min-width:57.828125px; border-radius:4px; color:#bbb; font:500 13px/1.5 Arial,sans-serif; }
+.short-app #user-post-sort-control button:nth-child(2) { min-width:67.03125px; }
+.short-app #user-post-sort-control button:nth-child(3) { min-width:60.53125px; }
+.short-app #user-post-sort-control button[aria-pressed=true] { background:#616161; color:white; }
 .short-app :is(.tools button,[data-e2e=message-button]) { background:#222; color:white; }
-.short-app .tt-buttons [data-e2e=message-button] { width:100.46875px; }
+.short-app .tt-profile [data-e2e=message-button] { width:100.46875px; }
 .short-app [data-e2e=follow-button] { background:#fe2c55; height:44px; width:108px; }
 .short-app [data-e2e=follow-button][data-action=unfollow] { background:#222; }
-.short-app .tt-buttons button,.short-app .video-actions button[data-action=follow] { border-radius:24px; }
+.short-app .video-actions button[data-action=follow] { border-radius:24px; }
+.short-app .tt-viewer { position:relative; }
+.short-app .tt-adjacent { position:absolute; top:50%; transform:translateY(-50%); right:12px; display:grid; gap:12px; }
+.short-app .tt-adjacent button { width:40px; height:40px; border-radius:50%; background:#222d; }
+.short-app .tt-adjacent .icon { transform:rotate(90deg); }
 .short-app .video-modal { display:grid; grid-template-columns:minmax(0,1fr) minmax(310px,39%); gap:24px; margin-top:24px; }
 .short-app .html5-video-player { aspect-ratio:auto; min-height:65vh; }
 .short-app .html5-video-player .art { object-fit:contain; background:#080808; }
@@ -312,6 +363,18 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
 .short-app .video-comment-form textarea { background:#2f2f2f; }
 .short-app .video-mail { margin:36px auto; max-width:720px; }
 .short-app .video-mail p,.short-app .video-mail small { color:inherit; }
+@media (min-width:1121px) {
+  .short-app .tt-main > .search { position:absolute; width:min(34%,370px); right:32px; top:23px; z-index:1; }
+  .short-app .tt-main > .chips,.short-app .tt-main .chips { margin-right:min(37%,400px); }
+  .short-app .tt-main:has(.video-modal,.video-mail) > .search { position:static; width:100%; }
+}
+@media (min-width:901px) {
+  .short-app.tt-compact { grid-template-columns:76px minmax(0,1fr); }
+  .short-app.tt-compact .tt-rail .e1jzny4a2 { justify-content:center; }
+  .short-app.tt-compact .tt-rail :is([data-e2e=tiktok-logo],.TUXButton-label,nav span) { display:none; }
+  .short-app.tt-compact .tt-rail nav .icon-btn::after { content:none; }
+  .short-app.tt-compact .tt-rail :is(nav a,button) { width:40px; font-size:0; gap:0; }
+}
 @media (max-width:1320px) {
   .short-app #explore-item-list { grid-template-columns:repeat(5,minmax(0,1fr)); }
   ytd-app ytd-masthead #container { grid-template-columns:176px minmax(0,1fr) auto; gap:8px; }
@@ -330,12 +393,16 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   ytd-app #end { grid-column:1/-1; }
   ytd-app #end nav { flex-wrap:wrap; }
   ytd-app ytd-search { padding:0; }
-  .short-app { display:flex; flex-direction:column-reverse; justify-content:flex-end; }
+  .short-app { display:flex; flex-direction:column; }
   .short-app .tt-rail { padding:14px; }
+  .short-app .tt-rail .e1jzny4a1 { display:flex; justify-content:space-between; align-items:center; }
+  .short-app .tt-rail .e1jzny4a2 { height:auto; padding:0; }
+  .short-app .tt-rail .edu2wnl1 { margin:0; height:auto; }
+  .short-app [data-tt-collapse] { display:none; }
   .short-app .tt-rail nav { display:flex; flex-wrap:wrap; gap:4px; }
   .short-app .tt-rail nav :is(button,a) { font-size:14px; height:34px; gap:6px; padding:4px 8px; width:auto; }
   .short-app .tt-rail nav .icon { width:18px; height:18px; }
-  .short-app .tt-rail nav button[data-e2e=nav-search] { width:auto; height:34px; margin:0; }
+  .short-app .tt-rail button[data-e2e=nav-search] { width:auto; height:34px; margin:0; }
   .short-app .tt-main { padding:12px 16px; }
   .short-app #explore-item-list { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
@@ -344,10 +411,16 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   .short-app .tt-rail nav .icon-btn::after { content:none; }
   .short-app .tt-profile { gap:14px; }
   .short-app .tt-profile .clip-avatar { width:68px; height:68px; font-size:28px; }
-  .short-app .tt-totals,.short-app .tt-titles { gap:8px; }
-  .short-app .tt-buttons { gap:6px; }
-  .short-app .tt-buttons [data-e2e=follow-button] { width:90px; }
-  .short-app .tt-tabs [role=tab] { width:50%; }
+  .short-app .tt-profile :is(h3,.ek09fe80) { gap:8px; }
+  .short-app .tt-profile .ek09fe82 { display:none; }
+  .short-app .tt-profile h3 { font-size:14px; }
+  .short-app .tt-profile .ent2xlt0 { gap:6px; }
+  .short-app .tt-profile [data-e2e=follow-button] { width:90px; }
+  .short-app .e10obkj28 { margin-top:16px; gap:8px; }
+  .short-app .e10obkj28 [role=tablist] { flex-basis:100%; }
+  .short-app .e10obkj28 [role=tab] { width:50%; }
+  .short-app .e10obkj28 [role=tab] .icon { display:none; }
+  .short-app .tt-rail nav .link-a11y-focus { width:auto; }
   .short-app .chips { gap:8px; }
   .short-app .chips button { padding-inline:2px; }
   ytd-app ytd-masthead #container { display:flex; flex-wrap:wrap; padding:0 12px; }

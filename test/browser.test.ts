@@ -898,6 +898,48 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
     }
     if (id === "tiktok") {
+      const desktop = page.viewport()
+      await page.setViewport({width:1440,height:900})
+      const initial = await state()
+      await page.focus('div[role=button][aria-label="Collapse sidebar"]')
+      await page.keyboard.press("Enter")
+      expect(await page.$('.short-app.tt-compact [aria-label="Expand sidebar"]')).toBeTruthy()
+      await page.keyboard.press("Space")
+      expect(await page.$(".short-app.tt-compact")).toBeNull()
+      await page.focus('#grid-item-container-0 [data-e2e=explore-item]')
+      await page.keyboard.press("ArrowRight")
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-submit"))).toBe("clip-eclipse")
+      await page.keyboard.press("End")
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-submit"))).toBe("clip-meteor")
+      await page.keyboard.press("Home")
+      const preview = "#grid-item-container-0 video[data-tt-preview]"
+      if (!await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+        await page.waitForFunction(selector => {
+          const el = document.querySelector<HTMLVideoElement>(selector)
+          return el && el.muted && !el.paused && el.currentTime > 0
+        },{timeout:30000},preview)
+        expect(await page.$eval(preview,el => new URL((el as HTMLVideoElement).currentSrc).origin)).toBe(server.origin)
+      }
+      expect(await state()).toEqual(initial)
+      const clip = await page.$('#grid-item-container-0 [data-e2e=explore-item] a[tabindex="-1"]')
+      expect(await clip?.evaluate(el => {
+        const control = el.closest("[data-e2e=explore-item]")
+        return [control?.getAttribute("data-story"),control?.getAttribute("data-quint"),el.getAttribute("href")]
+      })).toEqual([bindings.get("selectItem"),"selectItem","#clip-sky"])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+      expect((await state()).selected).toBe("sky")
+      expect((await step("Next video","selectItem")).selected).toBe("eclipse")
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("ArrowDown")])
+      expect((await state()).selected).toBe("solar")
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("ArrowUp")])
+      expect((await state()).selected).toBe("eclipse")
+      expect((await step("Previous video","selectItem")).selected).toBe("sky")
+      expect(await page.$('.tt-adjacent button[aria-label="Previous video"]')).toBeNull()
+      await home()
+      expect((await step("Like Night sky in 15 seconds","like")).history.at(-1)?.target).toBe("sky")
+      expect(await page.$eval("#grid-item-container-0 .tt-quick-like button",el => el.getAttribute("aria-pressed"))).toBe("true")
+      expect((await step("Unlike Night sky in 15 seconds","unlike")).history.at(-1)?.target).toBe("sky")
+      await page.setViewport(desktop)
       await page.click('button[role=searchbox][data-e2e=nav-search]')
       expect(await page.evaluate(() => document.activeElement?.getAttribute("name"))).toBe("q")
       expect((await step("Education","search")).results.map(r => r.id)).toEqual(["sky"])
@@ -1125,6 +1167,38 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await page.keyboard.press("ArrowLeft")
         expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Videos")
       }
+      if (id === "tiktok") {
+        const beforeControls = await state()
+        for (const tag of ["nav-search","message-button","followers-count","likes-count","follow-button"]) {
+          expect(await page.$eval('[data-e2e="' + tag + '"]',el => el.parentElement?.localName)).toBe("div")
+        }
+        const order = () => page.$$eval('#explore-item-list [data-e2e=explore-item]',els => els.map(el => el.getAttribute("data-submit")))
+        expect(await order()).toEqual(["clip-sky","clip-meteor"])
+        await page.click('#user-post-sort-control button[aria-label=Oldest]')
+        expect(await order()).toEqual(["clip-meteor","clip-sky"])
+        await page.keyboard.press("ArrowLeft")
+        expect(await page.$eval('#user-post-sort-control button[aria-pressed=true]',el => el.getAttribute("aria-label"))).toBe("Popular")
+        await page.keyboard.press("Home")
+        expect(await order()).toEqual(["clip-sky","clip-meteor"])
+        expect(await page.$eval('[data-e2e=following-count]',el => el.textContent)).toBe("0")
+        await page.click('button[data-e2e=show-suggested-accounts][aria-label="Suggested accounts"]')
+        await page.waitForSelector('button[data-e2e=show-suggested-accounts][aria-expanded=true]')
+        expect(await page.$$("#tt-show-suggested-accounts:popover-open button[data-quint=profile]")).toHaveLength(2)
+        await page.keyboard.press("Escape")
+        await page.waitForSelector('button[data-e2e=show-suggested-accounts][aria-expanded=false]')
+        await page.click('button[data-e2e=share-btn][aria-label=Share]')
+        await page.click('#tt-share-btn:popover-open [data-tt-select-link]')
+        expect(await page.$eval('input[data-tt-link]',el => {
+          const input = el as HTMLInputElement
+          return [input.readOnly,input.value,input.selectionStart,input.selectionEnd]
+        })).toEqual([true,root,0,root.length])
+        await page.keyboard.press("Escape")
+        expect(await state()).toEqual(beforeControls)
+        await page.click('button[data-e2e=user-more][aria-label=Actions]')
+        expect((await step("Save latest video","save")).history.at(-1)?.target).toBe("sky")
+        await page.click('button[data-e2e=user-more][aria-label=Actions]')
+        expect((await step("Unsave latest video","unsave")).history.at(-1)?.target).toBe("sky")
+      }
       if (supports("follow")) {
         if (id === "tiktok") expect(await page.$eval("[data-e2e=follow-button]",el => el.textContent)).toBe("Follow")
         expect((await step(id === "youtube" ? "Subscribe" : id === "tiktok" ? "Follow " + row.author : id === "x" ? "Follow @maya_chen" : "Follow","follow")).history.at(-1)?.target).toBe(row.author)
@@ -1136,6 +1210,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await step(row.author,"profile")
         }
         await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : id === "x" ? "Unfollow @maya_chen" : "Unfollow","unfollow")
+        if (id === "tiktok") {
+          const following = await page.$('a[data-e2e=nav-following] > button[aria-label=Following]')
+          expect(await following?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])).toEqual([bindings.get("search"),"search"])
+          await Promise.all([page.waitForNavigation({waitUntil:"load"}),following!.click()])
+          expect(await page.$eval("[data-filter=follow]",el => el.getAttribute("aria-pressed"))).toBe("true")
+          expect(await page.$eval("[data-filter-empty]",el => el.hasAttribute("hidden"))).toBe(false)
+          await page.click('a[data-e2e=nav-explore] > button[aria-label=Explore]')
+          expect(await page.$$('[data-tt-index]:not([hidden])')).toHaveLength(6)
+        }
       }
       if (supports("friend")) {
         await step(id === "linkedin" ? "Connect" : "Add friend","friend")
