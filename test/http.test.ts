@@ -601,8 +601,14 @@ test("provider requests and browser forms operate on the same scoped data",async
 },60000)
 
 test("all local previews support byte ranges and refuse writes",async () => {
-  const index = await (await fetch(server.origin + "/art/index.json")).json() as {product?:string,file:string,sha256:string,url:string}[]
+  const index = await (await fetch(server.origin + "/art/index.json")).json() as {product?:string,listing?:string,file:string,sha256:string,url:string}[]
   const catalog = index.filter(item => item.product)
+  const tiles = index.filter(item => item.listing)
+  expect(tiles.map(item => item.listing)).toEqual(["apples"])
+  const tile = await fetch(server.origin + "/art/" + tiles[0].file)
+  expect(tile.headers.get("content-type")).toBe("image/jpeg")
+  expect(createHash("sha256").update(new Uint8Array(await tile.arrayBuffer())).digest("hex")).toBe(tiles[0].sha256)
+  expect(tiles[0].sha256).not.toBe(catalog.find(item => item.product === "apples")!.sha256)
   const run = "public-products"
   await login("instacart",run)
   const {results} = await read("instacart",run)

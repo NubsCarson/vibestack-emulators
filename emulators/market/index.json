@@ -551,5 +551,203 @@
     "selector": "img.mui-1uboaha",
     "sha256": "f3a819f6eea76a497ff8e4c15b2b52f75c3f507b20fcb2cb82b005ee8a68a3ea",
     "service": "Patio Furniture Assembly"
+  },
+  {
+    "file": "product-14.jpg",
+    "product": "honeybag",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_b65f5812-fd8b-4100-9bcb-f320d72ddb10.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Honeycrisp Apples, Bagged",
+    "size": 197,
+    "sha256": "21cdd42b60d8381eff451a4c9c7adb14e4cdadb9bd031fba44419c15637a6eba"
+  },
+  {
+    "file": "product-15.jpg",
+    "product": "galabag",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_b940ccc6-c563-4de0-9b8f-ffb6cd4fcc9d.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Gala Apples, Bagged",
+    "size": 197,
+    "sha256": "68d7adc6d1dd24eb18677fce7af0b612ae62e269d966a73b1180b23e1a7769bc"
+  },
+  {
+    "file": "product-16.jpg",
+    "product": "smith",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_18ea6425-b691-4298-81bd-712c78d6327e.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Granny Smith Apple",
+    "size": 197,
+    "sha256": "781126538383bf48a2d29dc5465021c235b0a692561c283114b7088bef09c4fd"
+  },
+  {
+    "file": "product-17.jpg",
+    "product": "smithbag",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_f2acf6c7-a44d-4ff5-8c66-86c18634aa0d.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Granny Smith Apples, Bagged",
+    "size": 197,
+    "sha256": "751588c2998984856e44b031c600ad6e0135cc2e024aed0ec26b4a40ee559a39"
+  },
+  {
+    "file": "product-18.jpg",
+    "product": "honeyfamily",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_dea4757a-2243-43b2-963b-661217e65247.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Organic Honeycrisp Apples, Bagged, Family Pack",
+    "size": 197,
+    "sha256": "e864fa10a865865400a0147511924f594d3328a6dbba65e141c7e1286f36910e"
+  },
+  {
+    "file": "product-19.jpg",
+    "product": "honeyorganic",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_98940b53-e50a-4cb4-bd00-792f2ac7427a.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Organic Honeycrisp Apple",
+    "size": 197,
+    "sha256": "e1a9bc934b1e341b15848c2e24c746b02fc012d61545017449bd9c522cfd95c3"
+  },
+  {
+    "file": "product-20.jpg",
+    "product": "mcintosh",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_e66f5dd7-f010-440d-8715-3aca621134a0.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans McIntosh Apple",
+    "size": 197,
+    "sha256": "8e8a5c7394ee0a9a3c18261307b813daef3fcd41e41b6be96e66d114f8ef13b4"
+  },
+  {
+    "file": "product-21.jpg",
+    "product": "gala",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_d15939da-ad38-4265-986b-da0f65ec8e51.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Gala Apple",
+    "size": 197,
+    "sha256": "b73385551137bc62e09a68eab1d8bc8ee8a3f81c661eca35b252fbb6c135ef53"
+  },
+  {
+    "file": "product-22.jpg",
+    "product": "fujibag",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_0e6d0b3c-946f-4a73-9e8a-8273e8784b51.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Fuji Apples, Bagged",
+    "size": 197,
+    "sha256": "5628c1a85348168d58f61279a166c794f8375ec664bc05868fb3705afe09c8ca"
+  },
+  {
+    "file": "product-23.jpg",
+    "product": "pinkfamily",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_5a9c756e-a0b2-472a-b9db-1bac811a86d2.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Wegmans Organic Pink Lady Apples, Bagged, Family Pack",
+    "size": 197,
+    "sha256": "a00fa65856fabcda9d9ad67cb137bb4cd6b330fbe19bb221e44b9bb67dae1d92"
+  },
+  {
+    "file": "product-24.jpg",
+    "product": "snapdragon",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_dd37244f-b575-4fe5-b8a7-0bbc71ba2881.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "SnapDragon Snapdragon Apple",
+    "size": 197,
+    "sha256": "f03ce09d2accfea2e5b16f66240b60f4502b160d430c9a684795f9daeca47688"
+  },
+  {
+    "file": "product-25.jpg",
+    "product": "organicgala",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_3d00c99e-e312-42f4-accf-09b458367d62.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Organic Gala Apples, 3 lbs",
+    "size": 197,
+    "sha256": "5c0fccdc3219ec7db8d4901c8f8827dbf61700c9fd30ca8593b4320cb1f36259"
+  },
+  {
+    "file": "product-26.jpg",
+    "product": "honeybox",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_8943ed9a-6b4f-490f-a79d-cbd38f430bc0.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Honey Crisp Apples, 4 lbs",
+    "size": 197,
+    "sha256": "c5150fe47f3c8349e4a4d524435e394edeed13ef8fec8c51b102584fe47aac37"
+  },
+  {
+    "file": "product-27.jpg",
+    "product": "cosmic",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_b4686c98-6fb4-4b12-b6da-4249344dc0f0.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Cosmic Crisp Apple, 4 lbs",
+    "size": 197,
+    "sha256": "dd4681da8d127126080892725b6633a73453613d5dd4430241a17ca7128adb89"
+  },
+  {
+    "file": "product-28.jpg",
+    "product": "fuji",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_d6e9b8ec-abb5-4107-b426-f6e28722f483.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Fuji Apples, 4 lbs",
+    "size": 197,
+    "sha256": "fc88a3cfa33286a576084104fc7806832a45eab9add635952633df47489bef00"
+  },
+  {
+    "file": "product-29.jpg",
+    "product": "envy",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_b62fa65b-648c-4fff-88d9-c2065bd0dd25.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Envy Apples, 4 lbs",
+    "size": 197,
+    "sha256": "1d1c4ee49828e010f7dc5c602cc4c4d27946459498a0b91b9c686778334d6ea0"
+  },
+  {
+    "file": "product-30.jpg",
+    "product": "dragonbox",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_126df84a-df39-4ea3-8b79-08e8ef11c76a.jpg",
+    "selector": "item-card-image",
+    "publicLabel": "Snap Dragon Apples, 4 lbs",
+    "size": 197,
+    "sha256": "d118e9201792e0790b072b312280072883d9e68b46f8c9eddddbddd3cb320892"
+  },
+  {
+    "file": "tile-1.jpg",
+    "listing": "apples",
+    "date": "2026-12-15",
+    "source": "https://www.instacart.com/store/s?k=apples",
+    "url": "https://www.instacart.com/image-server/197x197/filters:fill(FFFFFF,true):format(jpg)/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_c4386f2b-8ae5-44ad-9b73-3c82810ecc53.jpeg",
+    "selector": "item-card-image",
+    "publicLabel": "Honeycrisp Apple",
+    "size": 197,
+    "sha256": "fccc639e6d305080d33fc9153f69e89e946171cdbb75c77587c4bda659774019"
   }
 ]

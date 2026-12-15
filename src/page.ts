@@ -5,7 +5,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"
-import { taskMarket, assemblyServices, rides, groceries, groceryDirectory, groceryImage } from "./market.ts"
+import { taskMarket, assemblyServices, rides, groceries, groceryDirectory, groceryImage, retailerResults } from "./market.ts"
 import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
 import { article, dnsDocs, wikiMain, wikiResults } from "./reference.ts"
@@ -220,12 +220,12 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   }
   if (suggestions) {
     const rows = records(site,s)
-    const options = (site.id === "taskrabbit" ? rows : rows.slice(0,24)).map((row,i) => {
+    const options = (site.id === "taskrabbit" || site.id === "instacart" ? rows : rows.slice(0,24)).map((row,i) => {
       const words = [row.title,row.author,row.body.slice(0,160)].join(" ")
       return `<div id="suggestion-${i}" role="option" aria-selected="false"${site.id === "taskrabbit" && row.category ? ' data-specialty=""' : ""} data-value="${esc(row.id)}" data-search="${esc(words)}">${esc(row.title)}</div>`
     })
     if (site.id === "instacart") {
-      for (const store of stores) options.push(`<div id="suggestion-${options.length}" role="option" aria-selected="false" data-value="store-${store.logo.split(".")[0]}" data-search="${esc(store.name)}">${esc(store.name)}</div>`)
+      options.unshift(...stores.map((store,i) => `<div id="suggestion-store-${i}" role="option" aria-selected="false" data-value="store-${store.logo.split(".")[0]}" data-search="${esc(store.name)}">${esc(store.name)}</div>`))
     }
     inputMarkup += `<div id="${esc(suggestions)}" data-suggestions="" role="listbox" aria-label="Suggestions" hidden>${options.join("")}</div>`
   }
@@ -283,16 +283,28 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const title = esc(row.title)
       const description = blurb(row)
       const department = esc(row.author)
+      const weight = row.body.split(" · ").at(-1) ?? ""
+      const perPound = ({smith:289,honeyorganic:459,mcintosh:229,gala:229} as Record<string,number>)[row.id]
+      const label = perPound ? money(perPound) + " / lb" : row.title.endsWith(" lbs") ? "" : /\blb\b/.test(row.body) ? esc(row.body.split(" · ")[0]) : description
+      const unit = perPound ? "About " + esc(weight) + " each" : label === description && !/\blb\b/.test(row.body) ? department : ""
+      const pack = (label ? `<p class="e-1r6exdz">${label}</p>` : "") + (unit ? `<span class="byline e-1baulvz">${unit}</span>` : "")
+      const deal = ["fujibag","organicgala"].includes(row.id) ? '<span class="ic-deal">Great price</span>' : ""
+      const flag = ["honeybag","organicgala"].includes(row.id)
+        ? '<ul class="e-1hxtexo"><li class="e-104cusr"><span class="e-120u9c6"><span class="e-1oxoecq">Best seller</span></span></li></ul>' : ""
       const amount = money(row.cents)
       const [dollars,cents] = amount.slice(1).split(".")
-      const price = `<strong class="ic-price"><sup>$</sup>${dollars}<sup><span class="sr-only">.</span>${cents}</sup></strong>`
+      const price = `<div class="e-1uk1gs8"><div class="e-m67vuy"><div class="e-1f177aj"><div class="e-k9rjc2">
+        <span class="screen-reader-only sr-only">Current price: ${amount}${perPound ? " each (estimated)" : ""}</span>
+        <span class="e-fwblty" aria-hidden="true"><strong class="ic-price"><sup>$</sup>${dollars}<sup><span class="sr-only">.</span>${cents}</sup></strong>${perPound ? " each (est.)" : ""}</span>
+      </div></div></div>${deal}</div>`
       const owner = (id:string,operation:string) => `<form hidden id="${id}" method="post" action="${url}">${hidden("version",w.version)}${hidden("operation",operation)}${actionId(row.id)}</form>`
       const art = `<div class="e-jmbq56"><div class="e-1m0du6a"><div class="e-ec1gba">${thumb.replace('class="art"','class="e-19e3dsf"')}</div></div></div>`
       const item = localControl("selectItem",row.title)
         .replace('<button type="submit"',() => `<a class="e-1nw1bbv" role="button" href="#${ref}" data-submit="${ref}" aria-label="${title}" aria-description="${amount} · ${description} · ${department}"`)
-        .replace(">" + title + "</button>",() => `>${art}${price}<h3>${title}</h3><p>${description}</p><span class="byline">${department}</span></a>`)
+        .replace(">" + title + "</button>",() => `>${art}${flag}${price}<div class="e-11lv6mj"><div class="e-1tu59u4"><div class="e-1tu59u4"><h3 class="e-1gh06cz">${title}</h3></div></div>${pack}</div></a>`)
       const order = "ic-add-" + esc(row.id)
-      const put = iconize(localControl("addToCart","Add " + row.title),"Add " + row.title,"plus",{caption:"Add",attrs:`class="e-1ba104q" form="${order}"`})
+      const addLabel = "Add " + (row.id !== "apples" && row.author === "Produce" ? "1 ct " : "") + row.title
+      const put = iconize(localControl("addToCart",addLabel),addLabel,"plus",{caption:"Add",attrs:`class="e-1ba104q" form="${order}"`})
       const basket = supports("addToCart") ? `<div class="e-4mgja0">${put}</div>${owner(order,"addToCart")}` : ""
       return `<li class="e-wnjhg3"><div class="e-tstt3g" role="group" aria-label="${title}"><div class="e-fsno8i">
         ${item}${owner(ref,"selectItem")}${basket}
@@ -544,6 +556,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const heading = store ? esc(store.name) : site.id === "craigslist" ? esc(here.name) : site.heading
     const basketView = site.id === "instacart" && s.cart.length ? cart() : ""
     if (site.id === "instacart" && s.view === "home" && s.query && matches.length) {
+      const shelves = !store && retailerResults(matches,card)
+      if (shelves) return shelves + query + composer + basketView
       const mark = store ? `<img src="/art/store-${esc(store.logo)}" alt="">` : `<span aria-hidden="true">${esc(site.heading.split(" ").map(word => word[0]).join(""))}</span>`
       return `<ul class="e-17mrx6g"><li class="e-1tlstb6" data-testid="CrossRetailerResultRowWrapper"><div>
         <section class="ic-shelf e-1i6nu8e" aria-labelledby="ic-store-name">

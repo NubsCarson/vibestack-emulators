@@ -197,13 +197,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       const clip = id === "tiktok" && name === "Watch in full screen"
       const option = id === "taskrabbit" && name === "Furniture Assembly" || id === "x" && name === "Home"
       const selector = `::-p-aria([role="${listing || option ? "link" : "button"}"][name="${name}"])`
-      const scope = product ? "#results " : id === "cloudflare" && name === "Search" ? "form[role=search] " : ""
+      const scope = product ? ".ic-shelf ul.e-2asy9h " : id === "cloudflare" && name === "Search" ? "form[role=search] " : ""
       const button = await page.$(scope + selector)
       if (!button) throw new Error(`${id} expected ${name} on ${await body()}`)
       const [tag,binding,event,operation] = await button.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")] as const)
       expect([tag,binding,event,operation])
         .toEqual([listing || option || product ? "A" : message || clip || reaction ? "DIV" : id === "google" && (name === "Google Search" || name === "I'm Feeling Lucky") ? "INPUT" : "BUTTON",story,quint,action])
-      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}), message ? button.press("Enter") : reaction && reaction !== "click" ? button.press(reaction) : button.click()])
+      const grocerySearch = id === "instacart" && action === "search" && name === "Search"
+      if (grocerySearch) {
+        await page.evaluate(async () => { await document.fonts.ready })
+        expect(await button.evaluate(el => el.matches('form[role="search"] button[type=submit]'))).toBe(true)
+      }
+      const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),
+        message ? button.press("Enter") : reaction && reaction !== "click" ? button.press(reaction)
+          : grocerySearch ? button.asLocator().click() : button.click()])
       expect(navigation?.status(), `${name} on ${id}`).toBe(status)
       if (status === 200) covered.add(action)
       const current = await state()
@@ -1537,7 +1544,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const link = await page.$(`::-p-aria([name="${name}"][role="link"])`)
         expect(await link?.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
           .toEqual(["A",bindings.get("search"),"search","search"])
-        const [response] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),link!.press("Enter")])
+        await link!.focus()
+        expect(await link!.evaluate(el => el === document.activeElement && el.getAttribute("data-query"))).toBe(name)
+        const [response] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
         expect(response?.status()).toBe(200)
         const selected = await state()
         expect(selected.query).toBe(name)
@@ -1700,7 +1709,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(nearbyResponse?.status()).toBe(200)
       expect((await state()).query).toBe("Target")
       await home()
-      expect(await choose("Costco")).toEqual(["apples","milk","bananas","eggs","coffee","charger"])
+      expect(await choose("Costco")).toEqual(["apples","milk","bananas","eggs","coffee","charger","organicgala","honeybox","cosmic","fuji","envy","dragonbox"])
       await home()
       await fill(queryName,"Wegm")
       await page.keyboard.press("ArrowDown")
@@ -3280,15 +3289,72 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       const desktop = page.viewport()
       await page.setViewport({width:1440,height:900,hasTouch:true})
-      const apples = await search(term)
-      expect(apples.results.map(item => item.id)).toEqual(["apples"])
-      expect(await page.$('#results[aria-labelledby="ic-store-name"] ::-p-aria([role="group"][name="Honeycrisp apples"])')).toBeTruthy()
+      expect((await page.goto(root,{waitUntil:"load"}))?.status()).toBe(200)
+      expect((await state()).query).toBe("")
+      expect((await search("coffee")).results.map(row => row.id)).toEqual(["coffee"])
       expect(await page.$eval("#ic-store-name",el => el.textContent)).toBe("Harbor Market")
+      const apples = await search(term)
+      const bags = ["honeybag","galabag","smith","smithbag","honeyfamily","honeyorganic","mcintosh","gala","fujibag","pinkfamily","snapdragon"]
+      const boxes = ["organicgala","honeybox","cosmic","fuji","envy","dragonbox"]
+      expect(apples.results.map(item => item.id)).toEqual(["apples",...bags,...boxes])
+      expect(apples.results[0]).toMatchObject({title,id:"apples",cents:329})
+      expect(await page.$('#results[aria-labelledby="ic-store-name"] ::-p-aria([role="group"][name="Honeycrisp apples"])')).toBeTruthy()
+      expect(await page.$$eval("li[data-testid=CrossRetailerResultRowWrapper] .e-1i3u7g0",links => links.map(a => [
+        a.textContent,a.getAttribute("data-query"),a.getAttribute("data-story"),a.getAttribute("data-quint")
+      ]))).toEqual(["Wegmans","Costco"].map(name => [name,name,bindings.get("search"),"search"]))
+      expect(await page.$$eval(".ic-strip ul.e-2asy9h",lists => lists.map(ul => [ul.id,ul.childElementCount]))).toEqual([["results",12],["results-1",6]])
+      const ordered = [...bags.slice(0,2),"apples",...bags.slice(2),...boxes]
+      const owners = await page.$$eval(".ic-strip li.e-wnjhg3 > div > div.e-fsno8i",items => items.map(item => {
+        const link = item.querySelector<HTMLAnchorElement>("a[role=button]")!
+        const details = document.getElementById(link.dataset.submit!) as HTMLFormElement
+        const add = item.querySelector<HTMLButtonElement>("button[data-action=addToCart]")!
+        const owners = [details,add.form!]
+        return [link.getAttribute("data-story"),add.getAttribute("data-story"),details !== add.form,add.type,add.dataset.submit === add.form!.id,
+          owners.map(form => [form.hidden,form.parentElement === item,form.method,form.action,[...new FormData(form)]])]
+      }))
+      expect(owners).toEqual(ordered.map(item => [bindings.get("selectItem"),bindings.get("addToCart"),true,"button",true,
+        ["selectItem","addToCart"].map(operation => [true,true,"post",root,[["version",apples.version],["operation",operation],["item",item]]])]))
+      expect(await page.$$eval("#results .e-1nw1bbv img",photos => photos.map(img => img.getAttribute("src")))).toEqual(
+        [14,15,"tile",16,17,18,19,20,21,22,23,24].map(i => i === "tile" ? "/art/tile-1.jpg" : "/art/product-" + i + ".jpg"))
+      await page.setJavaScriptEnabled(false)
+      try {
+        await page.reload({waitUntil:"load"})
+        const basic = await page.$(result("Add " + title))
+        expect(await basic!.evaluate(el => {
+          const form = el instanceof HTMLButtonElement ? el.form : null
+          const target = el instanceof HTMLButtonElement && el.type === "submit" && el.form === form
+          return [target,form?.id,form?.method,form?.action,el.getAttribute("data-story"),el.getAttribute("data-quint")]
+        })).toEqual([true,"ic-add-apples","post",root,bindings.get("addToCart"),"addToCart"])
+        const [order] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),basic!.click()])
+        expect(order?.status()).toBe(200)
+        expect(await state()).toMatchObject({view:"cart",selected:"",cart:["apples"],totalCents:329})
+        expect((await step("Remove " + title,"removeFromCart")).cart).toEqual([])
+      } finally { await page.setJavaScriptEnabled(true) }
+      await page.goto(root)
+      const restored = await search(term)
+      expect(restored.results).toEqual(apples.results)
+      expect([restored.query,restored.cart]).toEqual([apples.query,apples.cart])
+      const switchShelf = async (name:string,keyboard:boolean) => {
+        const move = await page.$(`.ic-strip ::-p-aria([role="button"][name="${name} items from Wegmans"])`)
+        expect(await move!.evaluate(el => el.getAttribute("aria-controls"))).toBe("results")
+        if (keyboard) await move!.press("Enter")
+        else await move!.tap()
+      }
+      await switchShelf("Next",true)
+      await page.waitForFunction(() => {
+        const list = document.getElementById("results")!
+        return list.scrollLeft > 0 && list.scrollLeft + list.clientWidth >= list.scrollWidth - 1
+      })
+      expect(await page.$eval("#results-1",el => el.scrollLeft)).toBe(0)
+      await switchShelf("Previous",false)
+      await page.waitForFunction(() => document.getElementById("results")!.scrollLeft === 0)
+      expect(await state()).toEqual(restored)
       expect(await page.$eval(result(title),el => [
         el.getAttribute("aria-label"),el.querySelector(".ic-price")?.textContent,el.querySelector("h3")?.textContent,el.querySelector("p")?.textContent
       ])).toEqual([title,"$3.29",title,apples.results[0].body])
       for (const width of [1440,1152,1024,970,768,320,390]) {
         await page.setViewport({width,height:900,hasTouch:true})
+        if (width < 768) await page.$eval(result(title),el => el.scrollIntoView({inline:"center",block:"center",behavior:"instant"}))
         const card = await page.$eval(result(title),el => {
           const bounds = el.getBoundingClientRect()
           const image = el.querySelector<HTMLImageElement>('img.e-19e3dsf[data-testid="item-card-image"]')!
@@ -3302,8 +3368,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           }
         })
         expect(card).toMatchObject({loaded:true,fits:true,crop:[card.x,card.top,card.width,card.width],inset:[2,2],size:width > 1152 ? [81,40] : [77,36]})
-        if (width === 1440) expect([card.x,card.width,card.height]).toEqual([266,173,259])
-        if (width === 1024) expect([card.x,card.width,card.height]).toEqual([242,175.5,253.5])
+        if (width === 1440 || width === 1024) {
+          const first = await page.$eval(result("Wegmans Honeycrisp Apples, Bagged"),el => {
+            const {x,width,height} = el.getBoundingClientRect()
+            return [x,width,height]
+          })
+          expect(first).toEqual(width === 1440 ? [266,173,259] : [242,175.5,253.5])
+          expect([card.x,card.width,card.height]).toEqual(width === 1440 ? [644,173,259] : [625,175.5,253.5])
+          if (width === 1440) expect(card.top + await page.evaluate(() => scrollY) - 40).toBe(290)
+        }
       }
       const tapProduct = async (name:string,action:"selectItem" | "addToCart") => {
         const control = await page.$(result(name))
@@ -3315,7 +3388,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             form.parentElement !== el.closest("li.e-wnjhg3 > div.e-tstt3g > div.e-fsno8i")) return []
           const target = el instanceof HTMLAnchorElement
             ? el.getAttribute("role") === "button" && !!form.id && el.dataset.submit === form.id && el.getAttribute("href") === "#" + form.id
-            : el instanceof HTMLButtonElement && el.type === "submit" && el.form === form
+            : el instanceof HTMLButtonElement && el.type === "button" && el.form === form && !!form.id && el.dataset.submit === form.id
           return [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),
             target,form.method,form.action,[...new FormData(form)]]
         })).toEqual([action === "selectItem" ? "A" : "BUTTON",bindings.get(action),action,action,true,"post",root,fields])
@@ -4760,6 +4833,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(refused).toMatchObject({version:available.version,view:"home",cart:[],totalCents:0,history:[]})
       expect(await body()).toContain("read-only")
       expect(await page.$('#results [data-action="addToCart"]')).toBeNull()
+      expect(await page.$$('[data-testid=CrossRetailerResultRowWrapper] a[data-action=selectItem]')).toHaveLength(18)
+      expect(await page.$('.ic-strip [data-action="addToCart"],.ic-strip form[id^=ic-add-]')).toBeNull()
       await open(refused.results[0])
       expect(await page.$('[data-action="addToCart"]')).toBeNull()
       expect((await step("Reset run","reset")).history).toEqual([])

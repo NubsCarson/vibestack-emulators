@@ -21,6 +21,17 @@ const apple = path("#b83637","M236 103 C179 68 139 113 162 172 Q188 250 233 231 
   + stroke("#ffb288",9,"M185 147 Q185 122 200 117")
   + stroke("#633d1d",8,"M240 106 Q242 82 227 65")
   + path("#347d46","M240 91 Q246 49 302 61 Q286 98 240 91")
+const green = apple.replace("#b83637","#70a02e").replace("#e14e37","#9cc643").replace("#ffb288","#e2f5a9")
+const gala = apple.replace("#b83637","#c84e20").replace("#e14e37","#ec7035")
+const pink = apple.replace("#b83637","#ab3454").replace("#e14e37","#e95868")
+const bag = (fruit:string, tint:string) => studio("#f5ecdf",
+  rect(130,81,220,159,25,tint)+group("translate(54 104) scale(.54)",fruit)+group("translate(156 104) scale(.54)",fruit)
+  +group("translate(103 46) scale(.56)",fruit)+path(tint,"M145 35H335L309 84H167Z")
+  +rect(166,74,148,10,4,"#fff9ef")+rect(129,165,222,28,6,tint))
+const crate = (fruit:string) => studio("#f2edd7",
+  rect(104,87,272,148,9,"#a87342")+sequence(3,i=>group(`translate(${33+84*i} 32) scale(.47)`,fruit))
+  +sequence(3,i=>group(`translate(${33+84*i} 95) scale(.47)`,fruit))+rect(100,188,280,51,7,"#d89d61")
+  +rect(202,199,76,10,5,"#956137"))
 const bike = [122,358].map(x => circle(x,184,64,"#243e45") + circle(x,184,55,"#f7f5e6")
   + sequence(10,i => group(`rotate(${18*i} ${x} 184)`,stroke("#b2c4c1",1.3,`M${x} 129v110`)))).join("")
   + stroke("#12655f",9,"M122 184 L202 103 L239 184 H122 L197 113 L317 94 L239 184 M302 68 L358 184")
@@ -65,6 +76,23 @@ const artwork: Record<string,string> = {
     +stroke("#50688b",22,"M170 80Q240 9 310 80")+sequence(2,i=>group(`rotate(${i ? 19 : -19} ${158+i*164} 187)`,
     rect(124+i*164,131,68,108,31,"#384967")+rect(161+i*116,127,42,115,20,"#122238")))),
   apples: studio("#fae8dc",group("translate(170 -9) scale(.78)",apple)+group("translate(-21 5)",apple)),
+  honeybag:bag(apple,"#edcf7f"),
+  galabag:bag(gala,"#d4e4a0"),
+  smith:studio("#eaf1ce",green),
+  smithbag:bag(green,"#acd7bb"),
+  honeyfamily:bag(apple,"#9fd6b1"),
+  honeyorganic:studio("#e4f1e9",apple),
+  mcintosh:studio("#f8dad7",apple),
+  gala:studio("#fae7c7",gala),
+  fujibag:bag(gala,"#edcf96"),
+  pinkfamily:bag(pink,"#ffd0ca"),
+  snapdragon:studio("#f2e2ea",pink),
+  organicgala:bag(gala,"#abdfbd"),
+  honeybox:crate(apple),
+  cosmic:crate(pink),
+  fuji:crate(gala),
+  envy:crate(pink),
+  dragonbox:crate(apple),
   milk: studio("#e0efff",path("#73a6d6","M174 92L208 55H292L310 96V228L267 244H174Z")
     + rect(174,94,93,150,0,"#f6fbff")+rect(205,42,90,16,3,"#205789")
     + path("#90c8e5","M174 94L207 56H294L267 94Z") + circle(220,159,33,"#f5c66a")

@@ -316,6 +316,40 @@ if (services) {
   })
 }
 
+for (const add of document.querySelectorAll('.ic-shelf button[form][data-action="addToCart"]')) {
+  if (add.form?.id && add.form.method === "post" && add.form.action === location.href.split("#")[0]) {
+    add.dataset.submit = add.form.id
+    add.type = "button"
+  }
+}
+for (const strip of document.querySelectorAll(".ic-strip")) {
+  const items = strip.querySelector("ul")
+  const previous = strip.querySelector("[data-step=previous]")
+  const next = strip.querySelector("[data-step=next]")
+  const update = () => {
+    const left = items.scrollLeft
+    const moved = left > 1
+    const more = left + items.clientWidth < items.scrollWidth - 1
+    const focus = document.activeElement
+    previous.hidden = !moved
+    next.hidden = !more
+    if (!moved && previous === focus && more) next.focus({preventScroll:true})
+    if (!more && next === focus && moved) previous.focus({preventScroll:true})
+  }
+  function move(direction) {
+    const [first,second] = items.children
+    if (!second) return
+    const step = second.offsetLeft - first.offsetLeft
+    const page = Math.max(1,Math.round(items.clientWidth / step))
+    items.scrollBy({left:direction * page * step,behavior:"instant"})
+    update()
+  }
+  next.addEventListener("click",() => move(1))
+  previous.addEventListener("click",() => move(-1))
+  items.addEventListener("scroll",update)
+  new ResizeObserver(update).observe(items)
+  update()
+}
 const shopMenu = document.querySelector('[aria-controls="store-menu-wrapper"]')
 const shopNav = document.getElementById("store-menu-wrapper")
 if (shopMenu && shopNav) {
