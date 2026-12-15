@@ -1958,6 +1958,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -1984,6 +1985,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2058,7 +2060,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "apollo",
@@ -2070,6 +2072,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2096,6 +2099,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2170,7 +2174,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state. Test credential x-api-key: sim-apollo-api-key.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "social",
@@ -2182,6 +2186,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2208,6 +2213,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2282,7 +2288,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state. Test credential authorization: Bearer rehearsal-x or Bearer rehearsal-facebook or Bearer rehearsal-instagram or Bearer rehearsal-mastodon or Bearer rehearsal-bluesky or Bearer rehearsal-tiktok or Bearer rehearsal-youtube (one per network, for example Bearer rehearsal-x for every X API v2 route).",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "boards",
@@ -2294,6 +2300,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2320,6 +2327,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2394,7 +2402,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "community",
@@ -2406,6 +2414,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2432,6 +2441,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2506,7 +2516,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "mail",
@@ -2518,6 +2528,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2544,6 +2555,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2618,7 +2630,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "page-reels",
@@ -2630,6 +2642,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2656,6 +2669,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2730,7 +2744,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "professional",
@@ -2742,6 +2756,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2768,6 +2783,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2842,7 +2858,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "threads",
@@ -2854,6 +2870,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2880,6 +2897,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -2954,7 +2972,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     },
     {
       "service": "pinterest",
@@ -2966,6 +2984,7 @@
         "emulators/data/fixture-server.ts",
         "emulators/gtm/api/apollo-emulator.ts",
         "emulators/gtm/api/apollo-query.ts",
+        "emulators/gtm/api/bluesky-replay.ts",
         "emulators/gtm/api/boards-emulator.ts",
         "emulators/gtm/api/boards-feed.ts",
         "emulators/gtm/api/community-emulator.ts",
@@ -2992,6 +3011,7 @@
         "emulators/gtm/api/x-api.ts",
         "emulators/gtm/api/x-fixtures.ts",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
@@ -3066,7 +3086,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "227a2c5638cd22e872d3439c29483eed7375b1807b29bb25b20a63489203f88f"
+      "contractHash": "5f046fd4116e9f38f6b2de8c8fe680375bb471735fb8a8721ad7a97ce4bf3d44"
     }
   ]
 }

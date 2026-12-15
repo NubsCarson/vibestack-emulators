@@ -79,3 +79,36 @@ export async function probe<const Cases extends Record<string, unknown>>(
     },
   };
 }
+
+export async function statusReplay<const Cases extends Record<string, object>>(
+  channel: "Mastodon" | "Bluesky", identity: string, profile: object, status: string, cases: Cases, initial: keyof Cases,
+) {
+  const routes: string[] = [];
+  let selected = initial;
+  let attempts = 0;
+  const authorization = "Bearer rehearsal-" + channel.toLowerCase();
+  const server = await listenFixture((req, res) => {
+    attempts++;
+    req.resume();
+    if ("http://" + req.headers.host !== server.origin || req.headers.origin !== undefined || req.headers.cookie !== undefined ||
+        req.headers["x-api-key"] !== undefined || req.method !== "GET" || req.headers.authorization !== authorization ||
+        (req.url !== identity && req.url !== status)) {
+      res.writeHead(404).end();
+      return;
+    }
+    routes.push(req.url);
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    res.end(JSON.stringify(req.url === identity ? profile : cases[selected]));
+  });
+  return {
+    ...server,
+    get routes() { return [...routes]; },
+    get attempts() { return attempts; },
+    select(next: keyof Cases) {
+      if (!Object.hasOwn(cases, next)) throw new Error("Unknown " + channel + " replay case");
+      routes.length = 0;
+      attempts = 0;
+      selected = next;
+    },
+  };
+}

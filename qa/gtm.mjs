@@ -2,6 +2,7 @@ import {
   startApolloProbe, startContainerProbe, startFeedProbe, startInstagramCursorProbe, startInstagramReplyProbe,
   startThreadsProbe, startUploadProbe, startXMetricsProbe, startXPostProbe, startYoutubeReplyProbe,
 } from "../emulators/gtm/fixtures/provider-http.ts";
+import { startBlueskyReplay } from "../emulators/gtm/api/bluesky-replay.ts";
 import { startMastodonReplay } from "../emulators/gtm/api/mastodon-replay.ts";
 import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
@@ -483,6 +484,58 @@ async function providerFixtures() {
   });
 }
 
+async function blueskyReplay() {
+  const raw = readFileSync(new URL("../emulators/gtm/fixtures/bluesky-receipt.json", import.meta.url), "utf8");
+  const sample = JSON.parse(raw);
+  const [post] = sample.projection.posts;
+  const binding = { uri: post.uri, author: post.author };
+  const identity = "/xrpc/com.atproto.server.getSession";
+  const status = "/xrpc/app.bsky.feed.getPosts?uris=" + encodeURIComponent(post.uri);
+  const other = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+  const another = post.uri.slice(0, -1) + "w";
+  assert.equal(raw, JSON.stringify(sample) + "\n");
+  assert.equal(sample.evidence, "anonymous-appview-post-metrics");
+  assert.equal(sample.endpoint, "https://public.api.bsky.app" + status);
+  assert.equal(sample.observedAt, new Date(sample.observedAt).toISOString());
+  for (const posts of [
+    [], [post, post], [binding], [{ ...post, text: "extra" }], [{ ...post, author: { ...post.author, name: "extra" } }],
+    [{ ...post, repostCount: -1 }], [{ ...post, replyCount: "0" }], [{ ...post, likeCount: 1.5 }],
+    [{ ...post, likeCount: Number.MAX_SAFE_INTEGER + 1 }], [{ ...post, author: { did: other } }], [{ ...post, uri: another }],
+  ]) await assert.rejects(startBlueskyReplay({ posts }));
+  const replay = await startBlueskyReplay(sample.projection);
+  try {
+    const { api, request } = client(replay.origin);
+    const headers = { authorization: "Bearer rehearsal-bluesky" };
+    for (const [path, options] of [
+      [status, {}], [status, { method: "POST", headers }], [status + "&unexpected", { headers }],
+      [identity, { headers: { ...headers, origin: "https://other.example" } }],
+      [identity, { headers: { ...headers, cookie: "sid=demo" } }],
+      [status, { headers: { ...headers, "x-api-key": "demo" } }],
+      [status, { headers: { authorization: "Bearer rehearsal-mastodon" } }],
+    ]) {
+      const response = await request(path, options, 404);
+      assert.equal(await response.text(), "");
+    }
+    assert.deepEqual(replay.routes, []);
+    assert.equal(replay.attempts, 7);
+    assert.throws(() => replay.select("constructor"), /Unknown Bluesky/);
+    for (const [mode, posts] of [
+      ["exact", [post]], ["reply", [{ ...binding, replyCount: 0 }]], ["like", [{ ...binding, likeCount: 0 }]],
+      ["repost", [{ ...binding, repostCount: 0 }]], ["owner", [{ ...post, author: { did: other } }]],
+      ["receipt", [{ ...post, uri: another }]], ["count", [{ ...post, repostCount: -1 }]],
+      ["text", [{ ...post, likeCount: "843" }]], ["missing", [binding]], ["empty", []], ["ambiguous", [post, post]], ["exact", [post]],
+    ]) {
+      replay.select(mode);
+      assert.deepEqual(await api(identity, { headers }), { did: post.author.did, handle: "bsky.app" });
+      assert.deepEqual(await api(status, { headers }), { posts });
+      assert.deepEqual(replay.routes, [identity, status]);
+      assert.equal(replay.attempts, 2);
+    }
+  } finally {
+    await replay.close();
+  }
+}
+
 async function mastodonReplay() {
   const raw = readFileSync(new URL("../emulators/gtm/fixtures/mastodon-receipt.json", import.meta.url), "utf8");
   const sample = JSON.parse(raw);
@@ -505,8 +558,11 @@ async function mastodonReplay() {
       assert.equal(await response.text(), "");
     }
     assert.deepEqual(replay.routes, []);
+    assert.equal(replay.attempts, 4);
     assert.throws(() => replay.select("constructor"), /Unknown Mastodon/);
     for (const [name, expected] of [
+      ["zero", { ...post, favourites_count: 0, replies_count: 0, reblogs_count: 0 }],
+      ["missing", { id: post.id, account: post.account, replies_count: post.replies_count, reblogs_count: post.reblogs_count }], ["text", { ...post, favourites_count: "843" }],
       ["exact", post], ["owner", { ...post, account: { id: "13178" } }],
       ["receipt", { ...post, id: "117762358651459688" }], ["count", { ...post, replies_count: -1 }],
       ["exact", post],
@@ -515,6 +571,7 @@ async function mastodonReplay() {
       assert.deepEqual(await api(identity, { headers }), post.account);
       assert.deepEqual(await api(status, { headers }), expected);
       assert.deepEqual(replay.routes, [identity, status]);
+      assert.equal(replay.attempts, 2);
     }
   } finally {
     await replay.close();
@@ -1066,6 +1123,7 @@ export async function runGtmSmoke() {
   await clientHelpers();
   await providerFixtures();
   await mastodonReplay();
+  await blueskyReplay();
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);
