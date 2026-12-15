@@ -400,6 +400,7 @@ body:has(.viewing-profile),body.viewing-profile { font-family:-apple-system,Blin
 .fb-id [data-photo] { display:block; width:168px; height:168px; flex:none; border-radius:50%; box-shadow:0 0 0 4px white; margin:-18px 4px 0; }
 .fb-id img { width:100%; border-radius:50%; }
 .fb-id h1 { font-size:32px; line-height:38px; letter-spacing:-.03em; }
+.fb-id span:has(>h1) { display:block; }
 .fb-id p { line-height:24px; color:#65676b; margin-bottom:12px; }
 .fb-id .profile-actions form:not(:first-child) button,.fb-sections .profile-menu>[aria-controls] { background:#e4e6eb; color:#080809; }
 .fb-intro>[role=separator] { border-top:1px solid var(--line); }

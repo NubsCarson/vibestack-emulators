@@ -3943,6 +3943,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
               expect(await box(portrait)).toEqual([(width-168)/2,portraitTop,168,168])
               expect(await box(heading)).toEqual([32,portraitTop+170,width-64,38])
               expect(await typography(heading)).toEqual(["32px","700","38px"])
+              expect(await page.$eval(heading,el => {
+                const chain: string[] = []
+                for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) chain.push(node.localName)
+                return [el.localName,el.className,chain]
+              })).toEqual(["h1","html-h1 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1vvkbs x1heor9g x1qlqyl8 x1pd3egz x1a2a7pz",["span",...Array<string>(23).fill("div")]])
+              expect(await page.$eval(heading,el => [el.parentElement!.getBoundingClientRect().width,getComputedStyle(el.parentElement!).display])).toEqual([width-32,"block"])
+              const observedClass = new Map<string,string>([
+                [cover,"x1i10hfl xjbqb8w x1ejq31n x18oe1m7 x1sy0etr xstzfhl x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1ypdohk x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x16tdsg8 x1hl2dhg xggy1nq x1fmog5m xu25z0z x140muxe xo1y3bh x1n2onr6 x87ps6o x1lku1pv x1a2a7pz x1lliihq"],
+                [portrait,"x1i10hfl x1qjc9v5 xjbqb8w xjqpnuy xc5r6h4 xqeqjp1 x1phubyo x13fuv20 x18b5jzi x1q0q8m5 x1t7ytsu x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1ypdohk xdl72j9 x2lah0s x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak x2lwn1j xeuugli xexx8yu xyri2b x18d9i69 x1c1uobl x1n2onr6 x16tdsg8 x1hl2dhg xggy1nq x1ja2u2z x1t137rt x1fmog5m xu25z0z x140muxe xo1y3bh x1q0g3np x87ps6o x1lku1pv x1a2a7pz xzsf02u x1rg5ohu"],
+                [settings,"x1i10hfl xjbqb8w x1ejq31n x18oe1m7 x1sy0etr xstzfhl x972fbf x10w94by x1qhh985 x14e42zd x1ypdohk x3ct3a4 xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x16tdsg8 x1hl2dhg xggy1nq x1fmog5m xu25z0z x140muxe xo1y3bh x87ps6o x1lku1pv x1a2a7pz x9f619 x3nfvp2 xdt5ytf xl56j7k x1n2onr6 xh8yej3"],
+                ...["Posts","About","Photos"].map(name => [tab(name),"x1i10hfl x3ct3a4 xggy1nq x1fmog5m xu25z0z x140muxe xo1y3bh x87ps6o x1lku1pv x1a2a7pz xjyslct xjbqb8w x18o3ruo x13fuv20 x18b5jzi x1q0q8m5 x1t7ytsu x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1heor9g x1ypdohk xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1n2onr6 x16tdsg8 x1hl2dhg x1vjfegm x3nfvp2 xj87blo x1itg65n x16dsc37"] as const),
+              ])
+              for (const [selector,className] of observedClass) expect(await page.$eval(selector,el => [el.className,el.getAttribute("tabindex")])).toEqual([className,"0"])
+              expect(await page.$eval(settings,el => [el.localName,el.getAttribute("aria-haspopup"),el.getAttribute("aria-controls")])).toEqual(["div",null,"profile-options"])
+              expect(await page.$$eval("#profile-options [role=menuitem]",items => items.length)).toBe(0)
               for (const selector of [cover,portrait,settings]) expect(await typography(selector)).toEqual(["12px","400","16.08px"])
               const [,actionsTop,,actionsHeight] = await box("#profile-actions")
               for (const [index,[name,action,quint]] of [["Add friend","friend","participate"],["Message","compose","compose"],["Follow","follow","participate"]].entries()) {
