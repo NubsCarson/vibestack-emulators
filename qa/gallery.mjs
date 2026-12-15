@@ -99,6 +99,19 @@ async function capture(page,url,id,stage,title) {
           assert.ok(await page.$("#post-ad "+field),id+" "+stage+" "+field)
       }
     }
+    if (id === "spotify" && stage === "browse") {
+      const browse = '::-p-aria([role="button"][name="Browse"])'
+      await page.click(browse)
+      await page.waitForSelector('#sp-browse:not([hidden]) [data-view="podcasts"]',{visible:true})
+      assert.equal(await page.$eval(browse,el => el.getAttribute("aria-pressed")),"true")
+      if (name === "Mobile") {
+        const field = '#sp-browse ::-p-aria([role="button"][name="What do you want to play?"])'
+        assert.ok(await page.$(field))
+        const music = await page.$eval('#sp-browse ::-p-aria([role="button"][name="Music"])',el =>
+          [el.dataset.story,el.dataset.quint,el.dataset.action])
+        assert.deepEqual(music,['spec/index.md, "Story: Find and select"',"search","search"])
+      }
+    }
     if (id === "linkedin") {
       if (stage === "jobs") assert.equal((await page.$$(".jobs-list [data-job-id]")).length,2)
       if (stage === "job") assert.ok(await page.$(".job-view .easy-apply select[name=email]"))
@@ -228,6 +241,7 @@ try {
       if (area !== "sfbay") await capture(page,url+area+"/",id,"city-"+area,title+" · "+label)
       await capture(page,url+area+"/post",id,"post-"+area,title+" · Post an ad in "+label)
     }
+    if (id === "spotify") await capture(page,url,id,"browse",title+" · Browse all")
     if (id === "wikipedia") await capture(page,url+"wiki/Main_Page",id,"main-page",title+" · English main page")
     if (id === "gmail") await capture(page,url+"products/gmail/",id,"product",title+" · Product page")
     if (id === "gcal") await capture(page,url+"products/calendar/",id,"product",title+" · Product page")
@@ -307,15 +321,16 @@ try {
   const version = await browser.version()
   const images = records.flatMap(record=>record.frames)
   assert.equal(records.filter(row => ["directory","signin","verify","home","detail"].includes(row.stage)).flatMap(row=>row.frames).length,74)
-  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","month","docs","product","about","jobs","job"].map(stage =>
+  const counts = Object.fromEntries(["search","profile","cart","review","confirmation","inbox","thread","compose","embed","month","docs","product","about","browse","jobs","job"].map(stage =>
     [stage,records.filter(row => row.stage === stage).length]))
-  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:5,confirmation:5,inbox:11,thread:11,compose:11,embed:1,month:1,docs:1,product:2,about:1,jobs:1,job:1})
+  assert.deepEqual(counts,{search:17,profile:9,cart:1,review:5,confirmation:5,inbox:11,thread:11,compose:11,embed:1,month:1,docs:1,product:2,about:1,browse:1,jobs:1,job:1})
   assert.deepEqual(records.filter(row => row.stage.startsWith("city-") || row.stage.startsWith("post-")).map(row => row.stage),
     ["post-sfbay","city-seattle","post-seattle","city-portland","post-portland","city-austin","post-austin"])
   assert.deepEqual(records.filter(row => row.stage === "main-page").map(row => row.id),["wikipedia"])
   assert.deepEqual(records.filter(row => row.stage === "product").map(row => row.id),["gmail","gcal"])
   assert.deepEqual(records.filter(row => row.stage === "about").map(row => row.id),["cloudflare"])
-  assert.equal(images.length,246)
+  assert.deepEqual(records.filter(row => row.stage === "browse").map(row => row.id),["spotify"])
+  assert.equal(images.length,248)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
   const pointer = images.reduce((sum,frame) => sum + frame.checks.reach.pointer,0)
   const keyboard = images.reduce((sum,frame) => sum + frame.checks.reach.keyboard,0)
