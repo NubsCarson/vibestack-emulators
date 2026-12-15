@@ -680,10 +680,11 @@
  .uber #root .css-cavnMF #ride-menu:not([hidden]),.uber #root #ride-menu .css-ktrqKr { display:block; position:static; width:100%; height:auto; margin:0; padding:0; }
  .uber #root #ride-menu .css-hHgtjY { display:flex; align-items:center; min-height:44px; padding:0; }
 
- .uber #root #main,.uber #root .ride-planner :is(.css-gqcHgx,.css-hazmlH,.css-dpHrtI,.css-lpinv,.css-bVFrLX,.css-ivZeHe,.css-cdsowV,.css-cInfKi,.css-bgjXJM,.css-eqICon) {
+ .uber #root #main,.uber #root .ride-planner :is(.css-gqcHgx,.css-hazmlH,.css-dpHrtI,.css-lpinv,.css-bVFrLX,.css-ivZeHe,.css-fKlECP,.css-cdsowV,.css-jevNDl,.css-cInfKi,.css-bgjXJM,.css-eqICon) {
    display:block; width:100%; max-width:none; min-width:0; padding:0; margin:0;
  }
- .uber #root .ride-planner .css-egGXdK { box-sizing:border-box; width:100%; margin:0; padding:20px 24px 0; grid-template-columns:minmax(0,1fr); gap:48px; }
+ .uber #root .ride-planner .css-egGXdK { box-sizing:border-box; width:100%; margin:0; padding:20px 24px 0; grid-template-columns:minmax(0,1fr); gap:0; }
+ .uber #root .ride-planner .css-egGXdK > .css-ekWnRJ { margin-top:48px; }
  .uber #root .ride-planner .css-bYqxpw { margin:0 0 8px; padding:0; }
  .uber #root .ride-planner .css-gjrQew { display:grid; grid-template-columns:12px 123px 88.109375px; align-items:center; gap:0 4px; margin:0; padding:0; color:#000; }
  .uber #root .ride-planner .css-gjrQew svg { width:12px; height:12px; }
@@ -692,7 +693,7 @@
  .uber #root .css-gjrQew .css-cSELXz { box-sizing:border-box; width:88.109375px; height:24px; color:#000; background:transparent; text-decoration:underline; white-space:nowrap; }
  .uber #root .ride-planner :is(.css-cYTjpz,.css-etjCRc,.css-hPnljU) { width:100%; min-width:0; margin:0; padding:0; gap:0; }
  .uber #root .ride-planner #ride-title { display:block; width:100%; margin:0; padding:0; color:black; font:700 36px/44px UberMove,UberMoveText,system-ui,"Helvetica Neue",Helvetica,Arial,sans-serif; letter-spacing:-1px; }
- .uber #root .ride-planner .css-cdsowV { padding-top:32px; }
+ .uber #root .ride-planner :is(.css-cdsowV,.css-jevNDl) { padding-top:32px; }
  .uber #root .ride-planner :is(.css-UtXZf,#ride-date) { display:grid; position:relative; grid-template-columns:minmax(0,1fr); gap:16px; width:100%; max-width:none; margin:0; padding:0; }
  .uber #root .css-UtXZf :is(.css-bunVky,.css-ldbowJ,.css-gpyJyz) { margin:0; padding:0; border:0; width:100%; min-width:0; height:auto; }
  .uber #root .css-UtXZf .css-hGwzUd { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }

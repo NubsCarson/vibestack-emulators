@@ -610,6 +610,13 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   .short-app .tt-rail [role=navigation] :is(form:has([data-quint=signOut]),form:has([data-quint=signOut]) ~ form) { order:2; }
   .short-app .tt-rail [role=navigation] .TUXButton--default { border-radius:6px; }
   .short-app .tt-rail button[data-e2e=nav-search],.short-app .tt-rail [role=navigation] button.TUXButton--default { font-size:16px; line-height:21px; }
+  .short-app:has(> #main-content-explore_page) .tt-rail { padding-right:1px; }
+  .short-app:has(> #main-content-explore_page) .tt-rail button[data-e2e=nav-search] { width:39px; }
+  .short-app .tt-rail [role=navigation] > h2 { margin:0; font:700 21px/31.5px TikTokFont,Arial,Tahoma,sans-serif; }
+  .short-app .tt-rail [role=navigation] > h2 a { display:inline; font:inherit; }
+  .short-app .tt-rail [role=navigation] > h2 button.TUXButton--default { display:inline-flex; vertical-align:top; color:#f6f6f6; }
+  .short-app .tt-rail [role=navigation] > h2 button.TUXButton--default[aria-pressed=true] { color:#ff3b5c; }
+  .short-app .tt-rail [role=navigation] > h2 :is([data-e2e=nav-foryou],[data-e2e=nav-explore]) .icon { width:32px; height:32px; }
   .short-app .tt-main { padding:25px 12px 16px; }
   .short-app .chips { margin:0 41px 25px 0; }
   .short-app .e2e1ltm8 { background:black; }

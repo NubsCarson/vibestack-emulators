@@ -689,6 +689,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           display,fontSize,fontWeight,lineHeight,getComputedStyle(label).fontWeight,[x,y+scrollY-40,width,height].map(Math.round)]
       }))).toEqual(names.map((name,i) => [name,name,"browse-card-"+name,"IMG","block","16px","400","normal","700",
         [16+(i%2)*187,211+Math.floor(i/2)*108,171,92]]))
+      expect(await page.$eval('#sp-browse ::-p-aria([role="button"][name="What do you want to play?"])',el => [el.getAttribute("data-testid"),el.getAttribute("class")]))
+        .toEqual(["search","e-101111-text encore-text-body-medium DTzluNcfd4lvxWTg9pFL"])
+      expect(await page.$$eval('#sp-browse [data-testid="search"],'+grid+" > a[role=button]",els => els.map(el => {
+        const tags: string[] = []
+        for (let node = el.parentElement; node; node = node.parentElement) tags.push(node.localName)
+        return [el.localName,el.localName === "a" ? el.getAttribute("aria-label") : el.getAttribute("data-testid"),tags.join(" ")]
+      }))).toEqual([["button","search","div ".repeat(7)+"body html"],...names.map(name => ["a",name,"div ".repeat(8)+"body html"])])
+      expect(await page.$$(grid+" > a[role=button] > div.e-101111-legacy-box.qhupWfQIWklhrEk2K4j8 > p.e-101111-text.iuKNjaBiGhQvVjOFHcUI")).toHaveLength(names.length)
+      const palette = ["rgb(80, 55, 80)","rgb(220, 20, 140)","rgb(141, 103, 171)","rgb(83, 122, 161)","rgb(71, 125, 149)","rgb(186, 93, 7)"]
+      const views: Record<string,string> = {"Podcasts":"rgb(0, 100, 80)","Saved songs":"rgb(115, 88, 255)","Play queue":"rgb(175, 44, 81)"}
+      expect(await page.$$eval(grid+" > a[role=button] > div",boxes => boxes.map(box => getComputedStyle(box).backgroundColor)))
+        .toEqual(names.map((name,i) => views[name] ?? palette[(i+1)%6]))
+      expect(await page.$$eval("form.sp-category",forms => forms.map(form => [form.method,form.querySelector("a,button"),form.checkVisibility(),form.closest("#sp-browse")])))
+        .toEqual(names.slice(panels.length).map(() => ["post",null,false,null]))
       await page.focus('#sp-browse [data-testid="search"]')
       for (const name of names) {
         await page.keyboard.press("Tab")
@@ -700,6 +714,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         expect(await page.$$eval(grid+" :is(a,button)",els => els.filter(el => el.checkVisibility()).map(el => [el.tagName,el.getAttribute("aria-label")])))
           .toEqual(width === 320 ? names.map(name => ["A",name]) : panels.map(([name]) => ["BUTTON",name]))
+        expect(await page.$eval("#sp-browse",el => [el.localName,el.parentElement?.classList.contains("main-view-container__scroll-node"),Boolean(el.closest("main")),
+          el.querySelectorAll(":scope > .sp-browse > form.sp-category[method=post] > button").length]))
+          .toEqual(width === 320 ? ["div",true,false,0] : ["div",false,true,names.length-panels.length])
       }
       for (const [name,view,title] of panels) {
         const control = await page.$(tile(name))
@@ -719,8 +736,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await control!.evaluate(el => {
           const address = new URL((el as HTMLAnchorElement).href)
           return [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),
-            el.closest("form")?.method,address.origin,address.pathname,address.searchParams.get("run"),address.searchParams.get("q")]
-        })).toEqual(["A",bindings.get(action),action,action,"post",server.origin,"/sites/spotify/search",run,name === "Music" ? "" : name])
+            el.closest("form"),el.parentElement?.dataset.testid,address.origin,address.pathname,address.searchParams.get("run"),address.searchParams.get("q")]
+        })).toEqual(["A",bindings.get(action),action,action,null,"browse-cards-section-container-0",server.origin,"/sites/spotify/search",run,name === "Music" ? "" : name])
         await control!.evaluate(el => el.scrollIntoView({block:"center"}))
         const activate = () => {
           if (name === "Music" || name === artists.at(-1)) return control!.tap()
@@ -1182,6 +1199,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await state()).toEqual(active)
       await page.setViewport({width:1440,height:900})
       await page.waitForSelector(mast + ' > div[data-testid=responsive-desktop-nav]',{visible:true})
+      expect(await page.$(pair + ' ::-p-aria([role="combobox"][name="Pickup location needs to be filled in"])')).toBeTruthy()
+      expect(await page.$(hero + ' > div[data-testid=child-content-mobile-tablet]')).toBeNull()
       await page.click(ride)
       expect(await page.$eval("#ride-menu",el => el.hasAttribute("hidden"))).toBe(true)
       await page.keyboard.press("ArrowDown")
@@ -1277,8 +1296,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$('input[name=tier][value=Comfort]:checked')).toBeTruthy()
       await home()
       expect(await page.$eval(date,el=>(el as HTMLInputElement).value)).toBe("")
+      await page.focus(pickup)
       await page.setViewport({width:390,height:844})
       await page.waitForSelector(hamburger,{visible:true})
+      expect(await focused()).toBe("Pickup location needs to be filled in")
+      const phone = hero + ' > div.css-jevNDl[data-testid=child-content-mobile-tablet] > div.css-cInfKi > div > ' + planner
+      const phonePair = phone + ' > div.css-eqICon > div.css-UtXZf'
+      expect(await page.$(path)).toBeNull()
+      expect(await page.$(hero + ' > div.css-fKlECP:has(> div.css-bYqxpw + div[data-testid=content-group-dynamic]:last-child) + div.css-jevNDl + div.css-ekWnRJ')).toBeTruthy()
+      const pudo = (side:string) => phonePair + ' > div.' + side + ' > div > div > div[data-testid=pudo-select-v2] > div.css-ShtPf'
+      for (const [role,name,route,depth] of [
+        ["combobox","Pickup location needs to be filled in",pudo("css-bunVky") + ' > div.css-fTxkwt > div.css-iHtoGj > input#rv-pudo-select-pickup.css-kTlBRW[data-testid="dotcom-ui.pickup-destination.input.pickup"]',18],
+        ["button","Auto-fill my location",pudo("css-bunVky") + ' > div.css-RvwPE > div.css-cmdxYm > svg.pe-location-fetch.css-evRpFR[tabindex="0"]',18],
+        ["combobox","Dropoff location needs to be filled in",pudo("css-ldbowJ") + ' > div.css-fTxkwt > div.css-iHtoGj > input#rv-pudo-select-drop0.css-kTlBRW[data-testid="dotcom-ui.pickup-destination.input.destination.drop0"]',18],
+        ["combobox","Date",phone + ' > div.css-eqICon > div#ride-date > div.css-cYTjpz > div.css-Qbhli > div.css-cYTjpz > div.css-einzdw > div.css-cMcMrO > input.css-htDago[type=text][data-testid="dotcom-ui.date-picker.input"]',16],
+        ["link","See prices",phone + ' > div.css-cYTjpz[data-testid=content-group-dynamic] > div.css-PKJb > div#ride-prices[data-testid=cta-group-container] > a.css-grlaxc[data-testid=button]',12]
+      ] as const) {
+        expect(await page.$eval(phone + ' ::-p-aria([role="' + role + '"][name="' + name + '"])',(el,route) => {
+          const tags:string[] = []
+          let node = el.parentElement
+          for (; node && node.localName !== "section"; node = node.parentElement) tags.push(node.localName)
+          el.scrollIntoView({block:"center"})
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return [el.matches(route),tags.join(" "),node?.localName,el.contains(document.elementFromPoint(x+width/2,y+height/2))]
+        },route)).toEqual([true,Array(depth).fill("div").join(" "),"section",true])
+      }
+      await page.evaluate(() => scrollTo(0,0))
       const box = (selector:string) => page.$eval(selector,el => {
         const {x,y,width,height} = el.getBoundingClientRect()
         return [x,y + scrollY,width,height].map(Math.round)
@@ -1298,8 +1341,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval(ride,el => [el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["false","ride-menu"])
       expect(await page.$("#ride-menu[hidden]")).toBeTruthy()
       expect(await box('::-p-aria([role="heading"][name="Request a ride"])')).toEqual([24,220,342,44])
-      expect(await box(pair + " .css-bunVky .css-ShtPf")).toEqual([24,296,342,56])
-      expect(await box(pair + " .css-ldbowJ .css-ShtPf")).toEqual([24,368,342,56])
+      expect(await box(phonePair + " .css-bunVky .css-ShtPf")).toEqual([24,296,342,56])
+      expect(await box(phonePair + " .css-ldbowJ .css-ShtPf")).toEqual([24,368,342,56])
       expect(await box("#ride-date .css-Qbhli:has([aria-label=Date])")).toEqual([24,460,168,48])
       expect(await box("#ride-date .css-Qbhli:has([aria-label=Time])")).toEqual([198,460,168,48])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
@@ -3034,31 +3077,52 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       // spec/index.md, "Story: Find and select"
       // spec/index.md, "Story: Exchange messages"
       const rail = app + ' > div.e1jzny4a0 > div.edu2wnl0'
-      const compact = ["Search","Home","Messages","Explore","Following","Saved","Upload","Compose","Sign out","Reset run"]
-      const reachable = (narrow: boolean) => page.$$eval(compact.map(name => `${rail} [aria-label="${name}"]`).join(","),(nodes,narrow) => Object.fromEntries(nodes.map(el => {
+      const reachable = (names: string[],narrow: boolean) => page.$$eval(names.map(name => `${rail} [aria-label="${name}"]`).join(","),(nodes,narrow) => Object.fromEntries(nodes.map(el => {
         el.scrollIntoView({block:"center",inline:"nearest"})
         const {x,y,width,height} = el.getBoundingClientRect()
         return [el.getAttribute("aria-label"),el.contains(document.elementFromPoint(x + width/2,y + height/2)) && (!narrow || x + width <= 72)]
       })),narrow)
-      const everywhere = Object.fromEntries(compact.map(name => [name,true]))
+      const feedLink = ' > div.TUXTooltip-reference.eymxom41 > a.link-a11y-focus[tabindex="-1"]'
+      await page.focus(navigation + feedLink + '[data-e2e=nav-foryou] > button[aria-label=Home]')
       for (const width of [320,390,768,970,1152,1440]) {
         await page.setViewport({width,height:844})
+        const narrow = width <= 900
+        const name = narrow ? "For You" : "Home"
+        const names = ["Search",name,"Messages","Explore","Following","Saved","Upload","Compose","Sign out","Reset run"]
+        const first = navigation + (narrow ? " > h2" : "") + feedLink + `[data-e2e=nav-foryou] > button[aria-label="${name}"]`
+        await page.waitForSelector(first,{visible:true})
+        expect(await page.$eval(first,el => [el === document.activeElement,el.getAttribute("role"),el.querySelector(".TUXButton-content > span")?.textContent]))
+          .toEqual([true,narrow ? "listitem" : null,name])
+        expect(await page.$$(navigation + " > h2")).toHaveLength(narrow ? 3 : 0)
+        expect(await page.$$(navigation + " a[data-e2e=nav-foryou] > button")).toHaveLength(1)
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"tiktok at " + width).toBe(true)
-        expect(await reachable(width < 900),"tiktok rail at " + width).toEqual(everywhere)
+        expect(await reachable(names,narrow),"tiktok rail at " + width).toEqual(Object.fromEntries(names.map(label => [label,true])))
       }
       await page.setViewport({width:390,height:844,hasTouch:true})
       await page.evaluate(() => scrollTo(0,0))
+      expect(await page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([0,40,"Local simulation"])
       expect(await page.$eval(rail + ' a[data-e2e=tiktok-logo]',el => {
         const box = el.getBoundingClientRect()
         return [el.getAttribute("data-quint"),box.right <= 72,box.width < 40,el.querySelector("svg path") !== null]
       })).toEqual(["search",true,true,true])
       expect(await page.$$eval(["foryou","explore","following","upload"].map(route => `${navigation} a[data-e2e=nav-${route}] > button`).join(","),controls => {
-        const [first] = controls.map(el => el.getBoundingClientRect())
+        const top = document.querySelector(".bar")!.getBoundingClientRect().bottom
         return controls.map(el => {
           const box = el.getBoundingClientRect()
-          return [el.getAttribute("aria-label"),Math.round(box.top - first.top),Math.round(box.left + box.width / 2) <= 36,Math.round(box.width)]
+          return [el.getAttribute("aria-label"),el.getAttribute("role"),box.left,box.top - top,box.width,box.height]
         })
-      })).toEqual([["Home",0,true,40],["Explore",88,true,40],["Following",132,true,40],["Upload",264,true,40]])
+      })).toEqual([["For You","listitem",15.5,116,40,40],["Explore","listitem",15.5,204,40,40],["Following","listitem",15.5,248,40,40],["Upload","listitem",15.5,380,40,40]])
+      const feed = (route:string,name:string) => navigation + " > h2" + feedLink + `[data-e2e=nav-${route}] ::-p-aria([role="button"][name="${name}"])`
+      const forYou = feed("foryou","For You")
+      const discover = feed("explore","Explore")
+      const following = feed("following","Following")
+      const navClass = (active:boolean) => `TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-${active ? "hix29j" : "5fjbzq"}-7937d88b--StyledTUXNavButton eymxom40`
+      for (const item of [forYou,discover,following]) {
+        expect(await page.$eval(item,el => {
+          const style = getComputedStyle(el)
+          return [el.matches("a > button[type=button]"),el.className,style.display,style.fontSize,style.fontWeight,style.lineHeight,style.borderRadius,style.color]
+        })).toEqual([true,navClass(item === discover),"inline-flex","16px","500","21px","6px",item === discover ? "rgb(255, 59, 92)" : "rgb(246, 246, 246)"])
+      }
       expect(await page.$$eval('#explore-item-list [data-e2e=explore-item]',tiles => tiles.slice(0,2).map(el => el.getBoundingClientRect())
         .map((box,i,[first]) => [box.left >= 72,Math.round(box.top) === Math.round(first.top),box.right <= innerWidth,i === 0 || box.left > first.right])))
         .toEqual([[true,true,true,true],[true,true,true,true]])
@@ -3069,10 +3133,30 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval(finder,el => document.activeElement === el)).toBe(true)
       await page.$eval(finder,el => { if (el instanceof HTMLInputElement) el.blur() })
       expect(await page.$eval(finder,el => getComputedStyle(el).visibility)).toBe("hidden")
+      const beforeTabs = await state()
+      const selection = (item:string) => page.$eval(item,el => [el.getAttribute("data-filter"),el.getAttribute("aria-pressed"),el.className])
+      await page.tap(following)
+      expect(await selection(following)).toEqual(["follow","true",navClass(true)])
+      expect(await selection(discover)).toEqual(["all","false",navClass(false)])
+      expect(await page.$$("[data-tt-index]:not([hidden])")).toHaveLength(0)
+      expect(await body()).toContain("No videos")
+      await page.focus(discover)
+      await page.keyboard.press("Space")
+      expect(await selection(discover)).toEqual(["all","true",navClass(true)])
+      expect(await selection(following)).toEqual(["follow","false",navClass(false)])
+      expect(await page.$$("[data-tt-index]:not([hidden])")).toHaveLength(6)
+      expect(await state()).toEqual(beforeTabs)
       await page.tap(rail + ' button[role=searchbox][data-e2e=nav-search][aria-label=Search]')
       expect(await page.$eval(finder,el => document.activeElement === el && el.getBoundingClientRect().width > 150)).toBe(true)
       await page.keyboard.type("sky")
       expect((await step("Search","search")).results.map(r => r.id)).toContain("sky")
+      expect((await state()).query).toBe("sky")
+      expect(await page.$eval(forYou,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.getAttribute("data-submit")]))
+        .toEqual([bindings.get("search"),"search","search","video-home"])
+      const [returned] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(forYou)])
+      expect(returned?.status()).toBe(200)
+      expect(await state()).toMatchObject({view:"home",query:"",selected:"",results:beforeTabs.results,history:beforeTabs.history})
+      expect(await page.$$("[data-tt-index]:not([hidden])")).toHaveLength(6)
       expect((await step("Messages","messages")).view).toBe("messages")
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       expect((await home()).view).toBe("home")

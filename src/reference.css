@@ -397,7 +397,7 @@ body:has(> .cf-reference) { background:#141414; }
 .mediawiki.page-Main_Page #mp-tfa-img img { display:block; width:137px; height:auto; border:1px solid var(--line); }
 @media(max-width:760px) {
   .mediawiki.page-Main_Page {
-    & #mw-mf-page-center { --minerva-font:-apple-system, "system-ui", "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif; display:block; padding:0 0 64px; font:16px/1.4 var(--minerva-font); }
+    & #mw-mf-page-center { --minerva-font:-apple-system, "Segoe UI", Roboto, Inter, "DejaVu Sans Condensed", "system-ui", Helvetica, Arial, sans-serif; display:block; padding:0 0 64px; font:16px/1.4 var(--minerva-font); }
     & .header-chrome { background:var(--line); }
     & .minerva-header { position:relative; display:flex; align-items:center; height:54px; padding:0 16px; }
     & .minerva-header .navigation-drawer { display:block; flex:none; width:32px; height:44px; margin-right:5px; }
@@ -431,9 +431,9 @@ body:has(> .cf-reference) { background:#141414; }
     & .vector-page-toolbar { order:1; }
     & .mw-body-content { margin-top:0; }
     & #mp-welcomecount { font-family:var(--minerva-font); line-height:1.65; }
-    & #mp-welcome > h1 { display:inline; margin:0; padding:0; border:0; font:inherit; letter-spacing:normal; color:inherit; }
+    & #mp-welcome > h1 { display:inline; margin:0; padding:0; border:0; font:inherit; letter-spacing:-.013em; color:inherit; }
     & #mp-free { font-size:.95em; }
-    & #articlecount { font-size:.85em; }
+    & #articlecount { font-size:.85em; letter-spacing:.01em; }
     & #articlecount a[href="#mp-other"] { letter-spacing:-.0125em; }
     & #mp-tfa-img { float:none; width:max-content; margin:.5em auto; }
   }
