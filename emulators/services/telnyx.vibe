@@ -36,6 +36,9 @@ interface Call {
   readonly commands: string[];
   gather: Gather | null;
   readonly transferOf: string | null;
+  transcription: "inbound" | "outbound" | "both" | null;
+  bridgedTo: string | null;
+  keepAfterUnbridge: boolean;
 }
 
 export interface TelnyxEmulatorState {
@@ -77,6 +80,13 @@ function callJson(c: Call) {
 }
 
 const isRefusal = (value: Gather | Refusal): value is Refusal => Array.isArray(value);
+const ENGINES = ["Google", "Telnyx", "Deepgram", "Azure", "xAI", "AssemblyAI", "Speechmatics", "Soniox", "Parakeet", "Humain", "Reson8", "Cohere", "FishAudio", "A", "B"];
+const RESERVED_ENGINES = ["custom", "deepgram", "azure", "google", "openai", "a", "b"];
+const TRACKS = ["inbound", "outbound", "both"] as const;
+const UNBRIDGE = ["self", "both"] as const;
+const invalid = (field: string, allowed: readonly string[]): Refusal => [422, "10032", "Invalid enumerated value", `The value must be one of: ${allowed.join(", ")}.`, `/${field}`];
+const badRequest = (detail: string, field: string): Refusal => [422, "10015", "Bad Request", detail, `/${field}`];
+const transcript = (text: string, confidence = 0.98, isFinal = true) => ({ transcription_data: { confidence, is_final: isFinal, transcript: text } });
 
 function gatherOf(body: Body): Gather | Refusal {
   const min = asNumber(body.minimum_digits) ?? 1;
@@ -88,6 +98,13 @@ function gatherOf(body: Body): Gather | Refusal {
   if (!/^[0-9*#]+$/.test(valid)) return [422, "90008", "Invalid value for valid_digits", "The 'valid_digits' parameter must be a 'string' with a value of 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, *, or #.", "/valid_digits"];
   if (!/^[0-9*#]?$/.test(terminating)) return [422, "90007", "Invalid value for terminating_digit", "The 'terminating_digit' parameter must be a 'string' with a value of 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, *, #, or ''", "/terminating_digit"];
   return { min, max, valid, terminating };
+}
+
+function engineOf(body: Body): Refusal | undefined {
+  const engine = body.transcription_engine ?? "Google";
+  if (typeof engine === "string" && ENGINES.includes(engine)) return undefined;
+  if (typeof engine !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(engine) || RESERVED_ENGINES.includes(engine)) return invalid("transcription_engine", [...ENGINES, "a community engine name"]);
+  return asString(asRecord(body.transcription_engine_config)?.api_key_ref) ? undefined : required("transcription_engine_config/api_key_ref");
 }
 
 function speech(body: Body): Refusal | undefined {
@@ -135,10 +152,15 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
       if (event === "answered") {
         if (call.direction !== "outgoing" || call.state !== "bridging") return reply(409, { ok: false, error: "Only a dialed call that is still ringing can be answered by the far end" });
         call.state = "answered";
-        const other = state.calls.find((c) => c.callControlId === call.transferOf);
+        const other = state.calls.find((c) => c.callControlId === (call.bridgedTo ?? call.transferOf));
         await settle([...run.emit(call, "call.answered"), ...(other ? [...run.emit(other, "call.bridged"), ...run.emit(call, "call.bridged")] : [])]);
       } else if (event === "hangup") {
         await settle(run.hangup(call, asString(body.hangup_cause) ?? "normal_clearing", "callee"));
+      } else if (event === "transcription") {
+        const text = asString(body.transcript) ?? asString(body.text);
+        if (!text) return reply(400, { ok: false, error: "Send transcript, the far end's words" });
+        if (call.transcription === null || call.transcription === "outbound") return reply(409, { ok: false, error: "The call is not transcribing its inbound track" });
+        await settle(run.emit(call, "call.transcription", transcript(text, asNumber(body.confidence) ?? 0.98, body.is_final !== false)));
       } else if (event === "gather") {
         const gather = call.gather;
         if (!gather) return reply(409, { ok: false, error: "The call has no gather in progress" });
@@ -148,7 +170,7 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
         call.gather = null;
         await settle(run.emit(call, "call.gather.ended", { digits, status }));
       } else {
-        return reply(400, { ok: false, error: "Send event answered, hangup or gather" });
+        return reply(400, { ok: false, error: "Send event answered, hangup, gather or transcription" });
       }
       return reply(200, { ok: true, call: callJson(call), deliveries: run.made });
     },
@@ -216,7 +238,7 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
       const [, id, action] = calls;
       const call = state.calls.find((c) => c.callControlId === decodeURIComponent(id ?? ""));
       if (action === undefined) return req.method === "GET" && call ? sendJson(res, 200, { data: callJson(call) }) : notFound();
-      if (req.method !== "POST" || !["answer", "hangup", "speak", "gather_using_speak", "playback_start", "transfer"].includes(action)) return notFound();
+      if (req.method !== "POST" || !["answer", "hangup", "speak", "gather_using_speak", "playback_start", "transfer", "transcription_start", "transcription_stop", "bridge"].includes(action)) return notFound();
       if (!call) return refuse(res, [422, "90015", "Invalid Call Control ID", "The provided call_control_id was not valid."]);
       if (call.state === "hangup") return refuse(res, [422, "90018", "Call has already ended", "This call is no longer active and can't receive commands."]);
       const commandId = asString(body.command_id);
@@ -234,7 +256,8 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
         call.state = "answered";
         call.webhookUrl = loopbackUrl(body.webhook_url) ?? call.webhookUrl;
         adopt();
-        effects = run.emit(call, "call.answered");
+        const partner = state.calls.find((c) => c.callControlId === call.bridgedTo && c.state === "answered");
+        effects = [...run.emit(call, "call.answered"), ...(partner ? [...run.emit(partner, "call.bridged"), ...run.emit(call, "call.bridged")] : [])];
       } else if (action === "hangup") {
         adopt();
         effects = run.hangup(call, "normal_clearing", "caller");
@@ -246,7 +269,8 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
         if (gather && isRefusal(gather)) return refuse(res, gather);
         call.gather = gather ?? call.gather;
         adopt();
-        effects = gather ? [] : [...run.emit(call, "call.speak.started"), ...run.emit(call, "call.speak.ended", { status: "completed" })];
+        const heard = call.transcription === "outbound" || call.transcription === "both" ? run.emit(call, "call.transcription", transcript(String(body.payload).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim())) : [];
+        effects = gather ? heard : [...run.emit(call, "call.speak.started"), ...heard, ...run.emit(call, "call.speak.ended", { status: "completed" })];
       } else if (action === "playback_start") {
         if (!answered) return refuse(res, notAnswered);
         const media = asString(body.audio_url) ?? asString(body.media_name);
@@ -254,6 +278,42 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
         adopt();
         const detail = { media_url: asString(body.audio_url) ?? null, media_name: asString(body.media_name) ?? null, overlay: body.overlay === true };
         effects = [...run.emit(call, "call.playback.started", detail), ...run.emit(call, "call.playback.ended", { ...detail, status: "completed" })];
+      } else if (action === "transcription_start") {
+        if (!answered) return refuse(res, notAnswered);
+        if (call.transcription !== null) return refuse(res, [422, "90054", "Call transcription is already in progress", "Call transcription can not be started more than once."]);
+        const problem = engineOf(body);
+        if (problem) return refuse(res, problem);
+        const tracks = body.transcription_tracks ?? "inbound";
+        const track = TRACKS.find((t) => t === tracks);
+        if (!track) return refuse(res, invalid("transcription_tracks", TRACKS));
+        call.transcription = track;
+        adopt();
+      } else if (action === "transcription_stop") {
+        if (!answered) return refuse(res, notAnswered);
+        call.transcription = null;
+        adopt();
+      } else if (action === "bridge") {
+        const targets = ["call_control_id", "queue", "video_room_id"].filter((field) => body[field] !== undefined);
+        if (targets.length > 1) return refuse(res, badRequest(`Only one of call_control_id, queue or video_room_id can be set; got ${targets.join(" and ")}.`, targets[1] ?? ""));
+        const otherId = asString(body.call_control_id);
+        if (!otherId) return refuse(res, targets[0] ? badRequest(`The emulator bridges calls by call_control_id only, not by ${targets[0]}.`, targets[0]) : required("call_control_id"));
+        const park = body.park_after_unbridge;
+        if (park !== undefined && !UNBRIDGE.some((v) => v === park)) return refuse(res, invalid("park_after_unbridge", UNBRIDGE));
+        if (!answered) return refuse(res, notAnswered);
+        const other = state.calls.find((c) => c.callControlId === otherId);
+        if (!other) return refuse(res, [422, "90015", "Invalid Call Control ID", "The provided call_control_id was not valid.", "/call_control_id"]);
+        if (other === call) return refuse(res, badRequest("A call cannot be bridged to itself.", "call_control_id"));
+        if (other.state === "hangup") return refuse(res, [422, "90018", "Call has already ended", "The call to bridge with is no longer active.", "/call_control_id"]);
+        if (body.prevent_double_bridge === true && other.bridgedTo !== null && other.bridgedTo !== call.callControlId) {
+          return refuse(res, badRequest("The call to bridge with is already bridged to another call and prevent_double_bridge is set.", "call_control_id"));
+        }
+        for (const partner of state.calls.filter((c) => c.callControlId === call.bridgedTo || c.callControlId === other.bridgedTo)) partner.bridgedTo = null;
+        call.bridgedTo = other.callControlId;
+        other.bridgedTo = call.callControlId;
+        call.keepAfterUnbridge = park !== undefined || body.hold_after_unbridge === true;
+        other.keepAfterUnbridge = park === "both";
+        adopt();
+        effects = other.state === "answered" ? [...run.emit(call, "call.bridged"), ...run.emit(other, "call.bridged")] : [];
       } else {
         const to = asString(body.to);
         if (!to) return refuse(res, required("to"));
@@ -283,7 +343,7 @@ function runner(state: TelnyxEmulatorState, namespace: string) {
     const created: Call = {
       ...fields, callControlId: "v3:" + hexToBase64Url(stableHex(seed, 40)), legId: stableUuid(`${seed}:leg`),
       sessionId: stableUuid(`${seed}:session`), state: fields.direction === "incoming" ? "parked" : "bridging", started: new Date().toISOString(),
-      ended: null, commands: [], gather: null,
+      ended: null, commands: [], gather: null, transcription: null, bridgedTo: null, keepAfterUnbridge: false,
     };
     state.calls.push(created);
     return created;
@@ -319,13 +379,19 @@ function runner(state: TelnyxEmulatorState, namespace: string) {
     }];
   };
   const hangup = (c: Call, cause: string, source: string): Effect[] => {
+    const established = c.state === "answered";
     c.state = "hangup";
     c.ended = new Date().toISOString();
     const pending = c.gather;
+    const partner = state.calls.find((p) => p.callControlId === c.bridgedTo && p.state !== "hangup");
     c.gather = null;
+    c.transcription = null;
+    c.bridgedTo = null;
+    if (partner) partner.bridgedTo = null;
     return [
       ...(pending ? emit(c, "call.gather.ended", { digits: "", status: "call_hangup" }) : []),
       ...emit(c, "call.hangup", { start_time: c.started, end_time: c.ended, state: "hangup", hangup_cause: cause, hangup_source: source, sip_hangup_cause: cause === "normal_clearing" ? "200" : "unspecified", call_quality_stats: null }),
+      ...(partner && established && partner.state === "answered" && !partner.keepAfterUnbridge ? hangup(partner, "normal_clearing", "unknown") : []),
     ];
   };
   return { made, call, emit, hangup };
