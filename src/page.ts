@@ -199,9 +199,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const src = illustration(site,row)
     return src ? `<img class="art" src="${src}" width="480" height="300" alt="${esc(row.title)} preview">` : ""
   }
-  if (site.id === "spotify") return shell(music({
-    state:s,tracks:all,results:matches,search,home,query,form,thumbnail,esc,readOnly:Boolean(site.readOnly)
-  }))
+  if (site.id === "spotify") return documentPage(site.title,run,controls+music({
+    state:s,tracks:all,results:matches,search,home,query,form,thumbnail,esc,readOnly:Boolean(site.readOnly),flash
+  }),site.id,task)
   function card(row: Item) {
     const thumb = thumbnail(row)
     const price = site.id === "instacart" ? iconize(button("addToCart","Add " + row.title,row.id),"Add " + row.title,"plus",{caption:"Add"}) : ""

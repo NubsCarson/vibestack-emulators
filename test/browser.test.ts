@@ -239,7 +239,15 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("dialog[open]")).toBeNull()
       expect(await state()).toEqual(snapshot)
     }
-    if (id === "spotify") expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
+    if (id === "spotify") {
+      expect(await page.$('form[role=search] > .v7y8KylpRn9udNgOgj0r > input[data-testid=search-input]')).toBeTruthy()
+      expect(await page.$eval('input[data-testid=search-input]',el => el.getAttribute("aria-controls"))).toBe("search-dropdown")
+      expect(await page.$$eval(".YourLibraryX .HD0PcaJoFMfKGzhl7jyq > section .EaIdz8ZYv8opTmtxwP8x > span",nodes => nodes.map(n => n.textContent)))
+        .toEqual(["Create your first playlist","It's easy, we'll help you","Let's find some podcasts to follow","We'll keep you updated on new episodes"])
+      expect(await page.$$eval('aside[aria-label="Now playing bar"] [data-testid=general-controls] button',buttons =>
+        buttons.map(b => [b.parentElement?.tagName,b.getAttribute("aria-label"),b.form?.id ?? ""])))
+        .toEqual([["DIV","Enable shuffle",""],["DIV","Previous","sp-previous"],["DIV","Play","sp-playback"],["DIV","Next","sp-next"],["DIV","Disable repeat",""]])
+    }
     if (id === "x") {
       expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
       const postLink = await page.$('header ::-p-aria([role="link"][name="Post"])')

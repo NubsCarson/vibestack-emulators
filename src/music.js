@@ -4,13 +4,26 @@ function musicViews(root) {
   const buttons = [...root.querySelectorAll("[data-view]")]
   const field = root.querySelector('input[data-testid="search-input"]')
   const clear = root.querySelector('button[data-testid="clear-button"]')
-  field.addEventListener("input",() => { clear.hidden = !field.value })
+  const status = field.parentElement.querySelector('[role="status"]')
+  root.addEventListener("input",event => {
+    if (event.target !== field) return
+    clear.hidden = !field.value
+    const count = root.querySelectorAll('#search-dropdown [role=option]:not([hidden])').length
+    status.textContent = field.value.trim() ? count+" suggestion"+(count === 1 ? "" : "s") : ""
+  })
+  field.addEventListener("blur",() => { status.textContent = "" })
+  document.addEventListener("keydown",event => {
+    if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.isComposing || event.key.toLowerCase() !== "l" || root.querySelector("dialog[open]")) return
+    event.preventDefault()
+    field.focus()
+    field.select()
+  })
   clear.addEventListener("click",() => {
     field.value = ""
     field.dispatchEvent(new Event("input",{bubbles:true}))
     field.focus()
   })
-  const expand = root.querySelector("button.sp-expand")
+  const expand = root.querySelector('button[aria-controls="sp-now-panel"]')
   const now = root.querySelector("#sp-now-panel")
   expand.addEventListener("click",() => {
     now.hidden = !now.hidden
@@ -51,11 +64,106 @@ function musicViews(root) {
   })
 }
 
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Participate on a site"
+function musicRange(handle,range,value) {
+  const drag = event => {
+    if (!handle.hasPointerCapture(event.pointerId)) return
+    range.value = String(value(event.clientX))
+    range.dispatchEvent(new Event("input",{bubbles:true}))
+  }
+  handle.addEventListener("pointerdown",event => {
+    if (range.disabled || !event.isPrimary || event.button !== 0) return
+    event.preventDefault()
+    range.focus({preventScroll:true})
+    handle.setPointerCapture(event.pointerId)
+    drag(event)
+  })
+  handle.addEventListener("pointermove",drag)
+  handle.addEventListener("lostpointercapture",() => range.dispatchEvent(new Event("change",{bubbles:true})))
+}
+
+// spec/index.md, "Story: Find and select"
+function musicLibrary(root) {
+  const layout = root.querySelector(".PbMBx95owTmQYYdfnp3j")
+  const sidebar = root.querySelector("#Desktop_LeftSidebar_Id")
+  const handle = sidebar.querySelector(".LayoutResizer__resize-bar")
+  const range = handle.querySelector("input")
+  const sync = () => {
+    range.value = String(Math.round(sidebar.getBoundingClientRect().width))
+    range.setAttribute("aria-valuetext",range.value+" pixels")
+  }
+  range.addEventListener("input",() => {
+    layout.style.setProperty("--sp-library-width",range.value+"px")
+    sync()
+  })
+  musicRange(handle,range,x => x-sidebar.getBoundingClientRect().left-4)
+  handle.addEventListener("dblclick",() => {
+    layout.style.removeProperty("--sp-library-width")
+    sync()
+  })
+  window.addEventListener("resize",sync)
+  sync()
+}
+
+// spec/index.md, "Story: Participate on a site"
+function musicQueue(root,player,audio) {
+  const shuffle = player.querySelector("[data-shuffle]")
+  const repeat = player.querySelector('[data-testid="control-button-repeat"]')
+  const queue = root.querySelector('#sp-queue [role="presentation"]')
+  const tracks = [...queue.children]
+  const preferences = "queue:"+location.pathname+location.search
+  const button = player.querySelector('[data-testid="control-button-playpause"]')
+  function apply(shuffled,loop) {
+    const order = shuffled ? [tracks[0],...tracks.slice(1).reverse()] : tracks
+    queue.replaceChildren(...order)
+    root.querySelector('#sp-next [name="item"]').value = order[1 % order.length].dataset.song
+    root.querySelector('#sp-previous [name="item"]').value = order.at(-1).dataset.song
+    shuffle.setAttribute("aria-pressed",String(shuffled))
+    shuffle.title = (shuffled ? "Disable" : "Enable")+" shuffle"
+    shuffle.setAttribute("aria-label",shuffle.title)
+    repeat.setAttribute("aria-checked",String(loop))
+    repeat.title = (loop ? "Disable" : "Enable")+" repeat"
+    repeat.setAttribute("aria-label",repeat.title)
+    if (audio) audio.loop = loop
+  }
+  let saved
+  try { saved = JSON.parse(sessionStorage.getItem(preferences)) } catch { saved = null }
+  apply(saved?.shuffle === true,saved?.repeat !== false)
+  function toggle(event) {
+    const state = {
+      shuffle:(shuffle.getAttribute("aria-pressed") === "true") !== (event.currentTarget === shuffle),
+      repeat:(repeat.getAttribute("aria-checked") === "true") !== (event.currentTarget === repeat)
+    }
+    apply(state.shuffle,state.repeat)
+    const changed = event.currentTarget === shuffle ? "shuffle" : "repeat"
+    document.getElementById("sp-announce").textContent = changed+" "+(state[changed] ? "enabled" : "disabled")
+    try { sessionStorage.setItem(preferences,JSON.stringify(state)) } catch { return }
+  }
+  shuffle.addEventListener("click",toggle)
+  repeat.addEventListener("click",toggle)
+  audio?.addEventListener("ended",() => {
+    if (!audio.loop && button.dataset.action === "pause") button.form.requestSubmit(button)
+  })
+  root.addEventListener("submit",event => {
+    if (!["reset","signOut"].includes(new FormData(event.target).get("operation"))) return
+    try { sessionStorage.removeItem(preferences) } catch { return }
+  })
+}
+
 // spec/index.md, "Story: Participate on a site"
 function musicPlayer(root) {
-  const player = root.querySelector(".sp-rail")
+  const player = root.querySelector('[data-testid="now-playing-bar"]')
   if (!player) return
   const audio = player.querySelector("audio")
+  musicQueue(root,player,audio)
+  for (const bar of player.querySelectorAll('[data-testid="progress-bar"]')) {
+    const range = bar.parentElement.querySelector("input")
+    musicRange(bar,range,x => {
+      const bounds = bar.getBoundingClientRect()
+      return (x-bounds.left)/bounds.width*Number(range.max)
+    })
+  }
   const seek = player.querySelector('[aria-label="Playback position"]')
   const clock = player.querySelector("[data-clock]")
   const track = player.dataset.track
@@ -67,6 +175,7 @@ function musicPlayer(root) {
     const elapsed = Math.floor(value/Number(seek.max)*length)
     clock.textContent = Math.floor(elapsed/60)+":"+String(elapsed%60).padStart(2,"0")
     seek.setAttribute("aria-valuetext",clock.textContent+" of "+seek.dataset.length)
+    seek.closest('[data-testid="playback-progressbar"]').style.setProperty("--sp-position",100*value/Number(seek.max)+"%")
   }
   let resume = 0
   try {
@@ -103,6 +212,8 @@ function musicPlayer(root) {
   function syncVolume() {
     const quiet = audio.muted || !audio.volume
     volume.value = String(quiet ? 0 : Math.round(audio.volume*100))
+    volume.closest('[data-testid="volume-bar"]').style.setProperty("--sp-position",volume.value+"%")
+    volume.setAttribute("aria-valuetext",volume.value+"%")
     const label = quiet ? "Unmute" : "Mute"
     mute.setAttribute("aria-label",label)
     mute.title = label
@@ -123,5 +234,6 @@ function musicPlayer(root) {
 
 for (const root of document.querySelectorAll(".sp-app")) {
   musicViews(root)
+  musicLibrary(root)
   musicPlayer(root)
 }

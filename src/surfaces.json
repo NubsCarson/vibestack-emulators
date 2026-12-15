@@ -191,6 +191,7 @@
       "aria-label": "What do you want to play?",
       "placeholder": "What do you want to play?",
       "aria-expanded": "false",
+      "aria-controls": "search-dropdown",
       "data-testid": "search-input",
       "spellcheck": "false",
       "tabindex": "0",

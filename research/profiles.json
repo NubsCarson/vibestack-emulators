@@ -64,7 +64,8 @@
         "aria-expanded": "false",
         "type": "search",
         "tabindex": "0",
-        "spellcheck": "false"
+        "spellcheck": "false",
+        "aria-controls": "search-dropdown"
       },
       "ancestors": [
         {
@@ -1555,7 +1556,8 @@
         "selector": "div#main > div.Root.global-nav.centered-layout[data-testid=root] > div.PbMBx95owTmQYYdfnp3j > div#global-nav-bar[data-testid=global-nav-bar]",
         "attrs": {
           "id": "global-nav-bar",
-          "data-testid": "global-nav-bar"
+          "data-testid": "global-nav-bar",
+          "class": "EmXZMILXH0bP7U461Va6 _DcYszEgDV5s7JPGo0gQ NwW7HCOazJ4_FZbHInHd FyyrQRrOaAFNukXPE6sg"
         },
         "capture": "sp-search",
         "node": 17,
@@ -1602,7 +1604,10 @@
         "size": [
           474,
           48
-        ]
+        ],
+        "attrs": {
+          "class": "e-101111-form-input-icon e-101111-form-input-icon--leading e-101111-form-input-icon--trailing xLC8OrWuExkkvVyzV00Y"
+        }
       },
       {
         "stage": "home",
@@ -1682,7 +1687,8 @@
         "attrs": {
           "type": "button",
           "aria-label": "Browse",
-          "data-testid": "browse-button"
+          "data-testid": "browse-button",
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-medium e-101111-button-tertiary--icon-only e-101111-button-tertiary--condensed-all e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued"
         }
       },
       {
@@ -1711,7 +1717,8 @@
           754
         ],
         "attrs": {
-          "aria-label": "Main"
+          "aria-label": "Main",
+          "class": "BRNnyWqRD_oqVmH2UTfX"
         }
       },
       {
@@ -1755,7 +1762,8 @@
         ],
         "attrs": {
           "type": "button",
-          "aria-label": "Create"
+          "aria-label": "Create",
+          "class": "dZNfb0mZDpDrIXvZhjHQ T7biCaQwVKFT6OV90pK_ jlbuNXVJRJWomniYWlgw tRPByzldgz2Ka0EBzc4Q HlLMDvgFdpcY7fkkb_RQ O8wWggPz4BeP9Vdl844w BFu2jwvxA7Ep6DQ0dpbw SMebLJQS9og3ccH_kTts"
         }
       },
       {
@@ -1769,7 +1777,10 @@
         "size": [
           16,
           16
-        ]
+        ],
+        "attrs": {
+          "class": "e-101111-icon DfI9JyApbQyljVNtzkT7"
+        }
       },
       {
         "stage": "home",
@@ -1813,7 +1824,8 @@
         ],
         "attrs": {
           "aria-label": "Previous",
-          "data-testid": "control-button-skip-back"
+          "data-testid": "control-button-skip-back",
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued"
         }
       },
       {
@@ -1843,7 +1855,8 @@
         ],
         "attrs": {
           "aria-label": "Pause",
-          "data-testid": "control-button-playpause"
+          "data-testid": "control-button-playpause",
+          "class": "e-101111-legacy-button-primary e-101111-legacy-button"
         }
       },
       {
@@ -1873,7 +1886,8 @@
         ],
         "attrs": {
           "aria-label": "Next",
-          "data-testid": "control-button-skip-forward"
+          "data-testid": "control-button-skip-forward",
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued"
         }
       },
       {
@@ -1902,7 +1916,8 @@
           32
         ],
         "attrs": {
-          "aria-label": "Show Now Playing view"
+          "aria-label": "Show Now Playing view",
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued gz2Z792hnG7ePaRqAWsb"
         }
       },
       {
@@ -1916,7 +1931,431 @@
         "size": [
           16,
           16
-        ]
+        ],
+        "attrs": {
+          "class": "e-101111-icon e-101111-icon--auto-mirror"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "search command key",
+        "selector": "form[role=search] > .v7y8KylpRn9udNgOgj0r > .CcxhaSX4EOlYeP9zrYHt > span.qCSin011vTK88olcvOZt > kbd:first-child",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 43,
+        "tag": "kbd",
+        "size": [
+          25.640625,
+          26
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-body-medium HpGH116HSclOMx7ydjqf"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "search shift key",
+        "selector": "form[role=search] > .v7y8KylpRn9udNgOgj0r > .CcxhaSX4EOlYeP9zrYHt > span.qCSin011vTK88olcvOZt > kbd:nth-child(2)",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 44,
+        "tag": "kbd",
+        "size": [
+          44.953125,
+          26
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-body-medium HpGH116HSclOMx7ydjqf"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "search shortcut letter",
+        "selector": "form[role=search] > .v7y8KylpRn9udNgOgj0r > .CcxhaSX4EOlYeP9zrYHt > span.qCSin011vTK88olcvOZt > kbd:last-child",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 45,
+        "tag": "kbd",
+        "size": [
+          20.5625,
+          26
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-body-medium HpGH116HSclOMx7ydjqf"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "search announcements",
+        "selector": "form[role=search] > .v7y8KylpRn9udNgOgj0r > .e-101111-visually-hidden",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 47,
+        "tag": "span",
+        "size": [
+          1,
+          1
+        ],
+        "attrs": {
+          "class": "e-101111-visually-hidden"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "playlist prompt",
+        "selector": ".YourLibraryX .HD0PcaJoFMfKGzhl7jyq > section:first-of-type > .EaIdz8ZYv8opTmtxwP8x > span.encore-text-body-medium-bold",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 96,
+        "tag": "span",
+        "size": [
+          176.875,
+          22
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-body-medium-bold encore-internal-color-text-base"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "playlist explanation",
+        "selector": ".YourLibraryX .HD0PcaJoFMfKGzhl7jyq > section:first-of-type > .EaIdz8ZYv8opTmtxwP8x > span.encore-text-body-small",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 97,
+        "tag": "span",
+        "size": [
+          176.875,
+          20
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-body-small encore-internal-color-text-base"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "podcast prompt",
+        "selector": ".YourLibraryX .HD0PcaJoFMfKGzhl7jyq > section:last-of-type > .EaIdz8ZYv8opTmtxwP8x > span.encore-text-body-medium-bold",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 103,
+        "tag": "span",
+        "size": [
+          258.765625,
+          22
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-body-medium-bold encore-internal-color-text-base"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "podcast explanation",
+        "selector": ".YourLibraryX .HD0PcaJoFMfKGzhl7jyq > section:last-of-type > .EaIdz8ZYv8opTmtxwP8x > span.encore-text-body-small",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 104,
+        "tag": "span",
+        "size": [
+          258.765625,
+          20
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-body-small encore-internal-color-text-base"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "resize main navigation",
+        "selector": "#Desktop_LeftSidebar_Id > .LayoutResizer__resize-bar",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 157,
+        "tag": "div",
+        "size": [
+          8,
+          754
+        ],
+        "attrs": {
+          "class": "LayoutResizer__resize-bar LayoutResizer__inline-end",
+          "data-testid": "LayoutResizer__resize-bar"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "now playing bar",
+        "selector": "div.G0r21Xb5HbCgpzJwqiev > aside[data-testid=now-playing-bar]",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 161,
+        "tag": "aside",
+        "size": [
+          1424,
+          66
+        ],
+        "attrs": {
+          "class": "TDRmHQO0LVotUz4Mzi2d GkZspcHt_sFR7ykry84w",
+          "data-testid": "now-playing-bar",
+          "aria-label": "Now playing bar"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "playback controls",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls]",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 172,
+        "tag": "div",
+        "size": [
+          569.59375,
+          57
+        ],
+        "attrs": {
+          "class": "V1Clhdwn1s7efEC06TCK",
+          "data-testid": "player-controls",
+          "aria-label": "Player controls"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "transport",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > [data-testid=general-controls]",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 173,
+        "tag": "div",
+        "size": [
+          569.59375,
+          32
+        ],
+        "attrs": {
+          "class": "vuoiRt9fgNnPtLEiyZog",
+          "data-testid": "general-controls"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "playback position",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > .DSUa8XQQdkK79aqNQWKv > div[data-testid=playback-position]",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 199,
+        "tag": "div",
+        "size": [
+          50,
+          17
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-marginal encore-internal-color-text-subdued Ffws6AUxL3EjVpYbWveP",
+          "data-testid": "playback-position"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "seek track",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > .DSUa8XQQdkK79aqNQWKv > .KG1YN3LMLTz79IKcHGFk > div[data-testid=playback-progressbar]",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 202,
+        "tag": "div",
+        "size": [
+          453.59375,
+          12
+        ],
+        "attrs": {
+          "class": "sFPdqIr8t2xI75iScCuj",
+          "data-testid": "playback-progressbar"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "duration",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > .DSUa8XQQdkK79aqNQWKv > div[data-testid=playback-duration]",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 214,
+        "tag": "div",
+        "size": [
+          50,
+          17
+        ],
+        "attrs": {
+          "class": "e-101111-text encore-text-marginal encore-internal-color-text-subdued Y3QsUYA_lx_2_SlfrMDw cN9abBVMEnKtkyU4ng4w",
+          "data-testid": "playback-duration"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "volume controls",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=volume-bar]",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 219,
+        "tag": "div",
+        "size": [
+          125,
+          32
+        ],
+        "attrs": {
+          "class": "dsl5x4j2QJRUvU2Fud50 cIju5NuqJbJYWCA1y_N8",
+          "data-testid": "volume-bar"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "main view",
+        "selector": "#main-view.BPRPH_jrStQIw2m2qfDl",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 238,
+        "tag": "div",
+        "size": [
+          1045,
+          754
+        ],
+        "attrs": {
+          "class": "BPRPH_jrStQIw2m2qfDl",
+          "id": "main-view"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "main view scroll region",
+        "selector": "#main-view > div.main-view-container > div.main-view-container__scroll-node",
+        "source": "Public Chrome https://open.spotify.com/search",
+        "capture": "sp-search",
+        "node": 241,
+        "tag": "div",
+        "size": [
+          1045,
+          754
+        ],
+        "attrs": {
+          "class": "main-view-container__scroll-node A7zNIB2sDpjiE8bNH0K5"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "keyboard navigation resize",
+        "selector": "#Desktop_LeftSidebar_Id > .LayoutResizer__resize-bar > label.hidden-visually > input.LayoutResizer__input",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 292,
+        "tag": "input",
+        "size": [
+          129,
+          16
+        ],
+        "attrs": {
+          "class": "LayoutResizer__input",
+          "type": "range"
+        },
+        "keyboardOnly": true
+      },
+      {
+        "stage": "home",
+        "slot": "shuffle",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > [data-testid=general-controls] > .DrJIZZWbvA4pKvYVywLD > button[aria-label=\"Enable shuffle\"]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 308,
+        "tag": "button",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued rObICu0YywW0T4jdSCaZ",
+          "aria-label": "Enable shuffle"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "shuffle glyph",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > [data-testid=general-controls] > .DrJIZZWbvA4pKvYVywLD > button[aria-label=\"Enable shuffle\"] > span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 310,
+        "tag": "svg",
+        "size": [
+          16,
+          16
+        ],
+        "attrs": {
+          "class": "e-101111-icon",
+          "role": "img"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "repeat",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > [data-testid=general-controls] > .Bvi4Chl0c9nYta36tPJg > button[data-testid=control-button-repeat]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 327,
+        "tag": "button",
+        "size": [
+          32,
+          32
+        ],
+        "attrs": {
+          "class": "e-101111-legacy-button e-101111-legacy-button-tertiary e-101111-overflow-wrap-anywhere e-101111-button-tertiary--icon-only-small e-101111-button-tertiary--icon-only e-101111-button-tertiary--text-subdued encore-internal-color-text-subdued",
+          "role": "checkbox",
+          "aria-label": "Disable repeat",
+          "data-testid": "control-button-repeat"
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "repeat glyph",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > [data-testid=general-controls] > .Bvi4Chl0c9nYta36tPJg > button[data-testid=control-button-repeat] > span.e-101111-button__icon-wrapper > svg.e-101111-icon[role=img]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 329,
+        "tag": "svg",
+        "size": [
+          16,
+          16
+        ],
+        "attrs": {
+          "class": "e-101111-icon",
+          "role": "img"
+        }
+      },
+      {
+        "stage": "play",
+        "slot": "keyboard seek",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=player-controls] > .DSUa8XQQdkK79aqNQWKv [data-testid=playback-progressbar] > label.hidden-visually > input[type=range]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 337,
+        "tag": "input",
+        "size": [
+          129,
+          16
+        ],
+        "attrs": {
+          "type": "range"
+        },
+        "keyboardOnly": true
+      },
+      {
+        "stage": "play",
+        "slot": "keyboard volume",
+        "selector": "aside[data-testid=now-playing-bar] [data-testid=volume-bar] .sFPdqIr8t2xI75iScCuj > label.hidden-visually > input[type=range]",
+        "source": "Anonymous Chrome",
+        "capture": "home-spotify",
+        "node": 361,
+        "tag": "input",
+        "size": [
+          129,
+          16
+        ],
+        "attrs": {
+          "type": "range"
+        },
+        "keyboardOnly": true
       }
     ],
     "wikipedia": [
