@@ -689,6 +689,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           display,fontSize,fontWeight,lineHeight,getComputedStyle(label).fontWeight,[x,y+scrollY-40,width,height].map(Math.round)]
       }))).toEqual(names.map((name,i) => [name,name,"browse-card-"+name,"IMG","block","16px","400","normal","700",
         [16+(i%2)*187,211+Math.floor(i/2)*108,171,92]]))
+      expect(await page.$eval('#sp-browse ::-p-aria([role="button"][name="What do you want to play?"])',el => [el.getAttribute("data-testid"),el.getAttribute("class")]))
+        .toEqual(["search","e-101111-text encore-text-body-medium DTzluNcfd4lvxWTg9pFL"])
+      expect(await page.$$eval('#sp-browse [data-testid="search"],'+grid+" > a[role=button]",els => els.map(el => {
+        const tags: string[] = []
+        for (let node = el.parentElement; node; node = node.parentElement) tags.push(node.localName)
+        return [el.localName,el.localName === "a" ? el.getAttribute("aria-label") : el.getAttribute("data-testid"),tags.join(" ")]
+      }))).toEqual([["button","search","div ".repeat(7)+"body html"],...names.map(name => ["a",name,"div ".repeat(8)+"body html"])])
+      expect(await page.$$(grid+" > a[role=button] > div.e-101111-legacy-box.qhupWfQIWklhrEk2K4j8 > p.e-101111-text.iuKNjaBiGhQvVjOFHcUI")).toHaveLength(names.length)
+      const palette = ["rgb(80, 55, 80)","rgb(220, 20, 140)","rgb(141, 103, 171)","rgb(83, 122, 161)","rgb(71, 125, 149)","rgb(186, 93, 7)"]
+      const views: Record<string,string> = {"Podcasts":"rgb(0, 100, 80)","Saved songs":"rgb(115, 88, 255)","Play queue":"rgb(175, 44, 81)"}
+      expect(await page.$$eval(grid+" > a[role=button] > div",boxes => boxes.map(box => getComputedStyle(box).backgroundColor)))
+        .toEqual(names.map((name,i) => views[name] ?? palette[(i+1)%6]))
+      expect(await page.$$eval("form.sp-category",forms => forms.map(form => [form.method,form.querySelector("a,button"),form.checkVisibility(),form.closest("#sp-browse")])))
+        .toEqual(names.slice(panels.length).map(() => ["post",null,false,null]))
       await page.focus('#sp-browse [data-testid="search"]')
       for (const name of names) {
         await page.keyboard.press("Tab")
@@ -700,6 +714,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         expect(await page.$$eval(grid+" :is(a,button)",els => els.filter(el => el.checkVisibility()).map(el => [el.tagName,el.getAttribute("aria-label")])))
           .toEqual(width === 320 ? names.map(name => ["A",name]) : panels.map(([name]) => ["BUTTON",name]))
+        expect(await page.$eval("#sp-browse",el => [el.localName,el.parentElement?.classList.contains("main-view-container__scroll-node"),Boolean(el.closest("main")),
+          el.querySelectorAll(":scope > .sp-browse > form.sp-category[method=post] > button").length]))
+          .toEqual(width === 320 ? ["div",true,false,0] : ["div",false,true,names.length-panels.length])
       }
       for (const [name,view,title] of panels) {
         const control = await page.$(tile(name))
@@ -719,8 +736,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await control!.evaluate(el => {
           const address = new URL((el as HTMLAnchorElement).href)
           return [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),
-            el.closest("form")?.method,address.origin,address.pathname,address.searchParams.get("run"),address.searchParams.get("q")]
-        })).toEqual(["A",bindings.get(action),action,action,"post",server.origin,"/sites/spotify/search",run,name === "Music" ? "" : name])
+            el.closest("form"),el.parentElement?.dataset.testid,address.origin,address.pathname,address.searchParams.get("run"),address.searchParams.get("q")]
+        })).toEqual(["A",bindings.get(action),action,action,null,"browse-cards-section-container-0",server.origin,"/sites/spotify/search",run,name === "Music" ? "" : name])
         await control!.evaluate(el => el.scrollIntoView({block:"center"}))
         const activate = () => {
           if (name === "Music" || name === artists.at(-1)) return control!.tap()

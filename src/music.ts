@@ -131,11 +131,11 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
     '<div role="group" class="sp-tabs" aria-label="Browse">'+[["discover","All"],["songs","Songs"],["artists","Artists"]].map(([view,label]) =>
       '<button type="button" data-view="'+view+'" aria-pressed="'+(view === "discover")+'">'+label+'</button>'
     ).join("")+'</div>'
-  const panel = (view: string, content: string) => '<section data-panel="'+view+'" id="sp-'+view+'" tabindex="-1"'+(view === "discover" ? "" : " hidden")+'>'+content+'</section>'
+  const panel = (view: string, content: string, tag = "section") => '<'+tag+' data-panel="'+view+'" id="sp-'+view+'" tabindex="-1"'+(view === "discover" ? "" : " hidden")+'>'+content+'</'+tag+'>'
   const tile = (markup: string, row: Item) => markup.replace(/(<button [^>]*>)([^<]*)<\/button>/,
     (_,tag,name) => named(tag,name)+'<span data-testid="browse-card-'+name+'">'+name+'</span>'+cover(row)+'</button>')
   const category = (name: string, row: Item, q = name) => tile(form("search",name,hidden("q",q),"sp-category"),row)
-  const browse = '<h1>Search</h1><button type="button" data-testid="search">'+svg("search")+'What do you want to play?</button>'+
+  const browse = '<h1>Search</h1><button type="button" class="e-101111-text encore-text-body-medium DTzluNcfd4lvxWTg9pFL" data-testid="search">'+svg("search")+'What do you want to play?</button>'+
     '<h2 data-testid="browse-cards-section-title-0">Browse all</h2><div class="sp-browse" data-testid="browse-cards-section-container-0">'+
     category("Music",tracks[0],"")+
     tile('<button type="button" data-view="podcasts">Podcasts</button>',tracks[1] ?? current)+
@@ -254,5 +254,5 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
     panel("discover",discover)+panel("liked",heading("Liked Songs")+(liked.length ? rows(liked,"Liked Songs") : '<p class="empty">'+icon("heart")+'No liked songs</p>'))+
     panel("queue",heading("Queue")+rows(tracks.slice(index).concat(tracks.slice(0,index)),"Play queue"))+
     (selected ? "" : panel("songs",heading("Songs")+rows(results,"Songs"))+panel("artists",heading("Artists")+artists))+
-    panel("browse",browse)+panel("podcasts",podcasts)+'</div></section></div></main></div></div></div></div></div>'+side+dialog+'</div></div></div>'
+    panel("browse",browse,"div")+panel("podcasts",podcasts)+'</div></section></div></main></div></div></div></div></div>'+side+dialog+'</div></div></div>'
 }

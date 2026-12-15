@@ -344,6 +344,7 @@ html:has(.sp-app),body.spotify:has(.sp-app) { color-scheme:dark; background:#000
     }
   }
   #sp-browse { display:flex; flex-direction:column; }
+  .main-view-container__scroll-node > #sp-browse { height:auto; padding-inline:16px; }
   #sp-browse > h1 { display:block; margin:0 0 16px; font:bold 24px/29px "Helvetica Neue",Helvetica,Arial,sans-serif; letter-spacing:-.6px; }
   #sp-browse > [data-testid=search] { display:flex; justify-content:flex-start; padding:0 16px; gap:12px; width:100%; height:44px; background:white; color:black; border-radius:4px; font:inherit; line-height:normal; }
   #sp-browse > [data-testid=search] svg { display:block; width:24px; height:24px; }
@@ -356,12 +357,12 @@ html:has(.sp-app),body.spotify:has(.sp-app) { color-scheme:dark; background:#000
   .sp-browse a:hover p { text-decoration:underline; }
   .sp-browse [data-view=liked] > div { background:#7358ff; }
   .sp-browse [data-view=queue] > div { background:#af2c51; }
-  .sp-browse .sp-category:nth-child(6n+1) a > div { background:#dc148c; }
-  .sp-browse .sp-category:nth-child(6n+2) a > div { background:#8d67ab; }
-  .sp-browse .sp-category:nth-child(6n+3) a > div { background:#537aa1; }
-  .sp-browse .sp-category:nth-child(6n+4) a > div { background:#477d95; }
-  .sp-browse .sp-category:nth-child(6n+5) a > div { background:#ba5d07; }
-  .sp-browse .sp-category:nth-child(6n) a > div { background:#503750; }
+  .sp-browse > a:not([data-view]):nth-child(6n+1) > div { background:#dc148c; }
+  .sp-browse > a:not([data-view]):nth-child(6n+2) > div { background:#8d67ab; }
+  .sp-browse > a:not([data-view]):nth-child(6n+3) > div { background:#537aa1; }
+  .sp-browse > a:not([data-view]):nth-child(6n+4) > div { background:#477d95; }
+  .sp-browse > a:not([data-view]):nth-child(6n+5) > div { background:#ba5d07; }
+  .sp-browse > a:not([data-view]):nth-child(6n) > div { background:#503750; }
   .sp-browse .sp-art { display:block; position:absolute; right:-19px; bottom:3px; width:64px; height:64px; margin:0; object-fit:cover; transform:rotate(25deg); box-shadow:0 2px 6px #0005; }
 }
 @media(max-width:359px) {

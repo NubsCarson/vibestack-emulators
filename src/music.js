@@ -24,6 +24,10 @@ function musicViews(root) {
     openSearch()
   })
   const compact = matchMedia("(max-width:479px)")
+  const browse = trigger.closest("[data-panel]")
+  const [home,after] = [browse.parentElement,browse.nextElementSibling]
+  const scroller = root.querySelector(".main-view-container__scroll-node")
+  const parked = root.querySelector(".rr3AwF0UoO45NOY__aIz")
   const tiles = [...root.querySelectorAll(".sp-browse button")].map(button => {
     const link = document.createElement("a")
     link.setAttribute("role","button")
@@ -50,26 +54,40 @@ function musicViews(root) {
       if (!event.repeat) link.click()
     })
     const box = document.createElement("div")
-    box.className = "e-101111-legacy-box e-101111-legacy-box--tinted"
+    box.className = "e-101111-legacy-box e-101111-legacy-box--tinted qhupWfQIWklhrEk2K4j8"
     const label = button.querySelector("span")
     const text = document.createElement("p")
-    text.className = "e-101111-text encore-text-body-medium-bold"
+    text.className = "e-101111-text encore-text-body-medium-bold iuKNjaBiGhQvVjOFHcUI"
     text.dataset.testid = label.dataset.testid
     text.textContent = label.textContent
     box.append(text)
     link.append(box)
     const art = button.querySelector(".sp-art")
+    const tile = form ?? button
     return () => {
       const [from,to] = compact.matches ? [button,link] : [link,button]
       const focused = from === document.activeElement
       art.classList.toggle("e-101111-legacy-image",compact.matches)
       const container = compact.matches ? box : button
       container.append(art)
-      from.replaceWith(to)
+      if (compact.matches) {
+        tile.replaceWith(link)
+        button.remove()
+        if (form) parked.append(form)
+      } else {
+        form?.append(button)
+        link.replaceWith(tile)
+      }
       if (focused) to.focus({preventScroll:true})
     }
   })
-  const layoutTiles = () => tiles.forEach(layout => layout())
+  const layoutTiles = () => {
+    tiles.forEach(layout => layout())
+    const focused = document.activeElement
+    if (compact.matches) scroller.prepend(browse)
+    else home.insertBefore(browse,after)
+    if (browse.contains(focused)) focused.focus({preventScroll:true})
+  }
   if (compact.matches) layoutTiles()
   compact.addEventListener("change",layoutTiles)
   function empty() {
