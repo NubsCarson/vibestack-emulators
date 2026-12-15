@@ -231,6 +231,11 @@ test("the Android driver reacquires its local WebView before input and never rep
     });
     expect(reads).toBe(2);
     current = await replacement;
+    const interrupted = new AbortController();
+    await expect(observePage(port,entry,AbortSignal.any([signal,interrupted.signal]),async tab => {
+      interrupted.abort();
+      await tab.tap('input[aria-label="Filter websites"]',"Filter websites");
+    })).rejects.toThrow("Timed out waiting for the Filter websites touch target");
     let actions = 0;
     await expect(observePage(port,entry,signal,async tab => {
       actions++;
