@@ -644,7 +644,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   if (site.id === "taskrabbit" && landing)
     return documentPage(site.title,run,siteFirst(flash + taskMarket(nav,search,shortcuts(),workspace)),site.id,task)
   if (assembly)
-    return documentPage(site.title,run,siteFirst(flash + assemblyServices(nav,site.path + "search?q=&run=" + run,workspace)),site.id,task)
+    return documentPage(site.title,run,siteFirst(flash + assemblyServices(nav,site.path,run,workspace)),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {
     const classes = site.id === "craigslist" ? "craigslist en desktop" : site.id
     const layout = `${flash}${mast}<main>${workspace}</main>`

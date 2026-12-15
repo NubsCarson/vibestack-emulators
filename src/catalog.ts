@@ -84,9 +84,21 @@ export const taskProjects = [
   ["Home & Apartment Cleaning","Home cleaning",39],["Minor Plumbing Repairs","Plumbing Help",74],
   ["Electrical Help","Electrical Help",74],["Heavy Lifting","Heavy Lifting & Loading",55]
 ] as const
+export const assemblyTasks = [
+  ["Bed Assembly","6327","Assemble a bed frame, fit the slats and attach the headboard. Leave room on both sides of the bed."],
+  ["Bookshelf Assembly","6333","Put together a bookcase and install the adjustable shelves. Tell your Tasker if the bookcase needs a wall anchor."],
+  ["Chair Assembly","6335","Fit the legs, seat, back and armrests. Include the number of chairs when you estimate the time."],
+  ["Couch Assembly","6328","Connect the frame, arms and cushions. Check that the packed sections fit through your doors."],
+  ["Desk Assembly","6330","Build a work surface and fit the drawers. Share the desk model if it has a standing base."],
+  ["Dresser Assembly","6329","Assemble the case, align the drawer slides and fit the handles. Keep the wall restraints with the hardware."],
+  ["Furniture Disassembly","2031","Take furniture apart for a move. Your Tasker can group the parts and pack the fasteners by section."],
+  ["Wardrobe Assembly","6336","Build the cabinet and fit the doors and rails. Measure the ceiling height before booking."],
+  ["Table Assembly","6331","Fit the base and legs to a tabletop. Allow space to turn the table upright."],
+  ["Patio Furniture Assembly","6801","Build outdoor chairs, tables or a patio set. Choose a dry, level spot for the work."]
+] as const
 const specialties = new Map<string,Item>()
 for (const {label,author,rate,links} of taskFamilies) {
-  for (const title of links) {
+  for (const title of label === "Assembly" ? links.concat(assemblyTasks.map(task => task[0])) : links) {
     if (specialties.has(title) || title === "Help Moving") continue
     const id = title.toLowerCase().replace(/[^a-z0-9]+/g,"-")
     const service = row("service-" + id,title,author,"4.9 stars · 61 tasks · " + label,rate * 100)

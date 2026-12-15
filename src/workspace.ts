@@ -1,6 +1,6 @@
 import { apply, decodeEvent, initial, type Entry, type Event, type Session } from "../gen/index.store.ts"
 import { committed, showsList, shows, showsSearch } from "../gen/index.ts"
-import { headlines, type Item, type Site } from "./catalog.ts"
+import { assemblyTasks, headlines, type Item, type Site } from "./catalog.ts"
 import { stockLabels } from "./stores.ts"
 import { city, listing, listingEntry } from "./classifieds.ts"
 
@@ -69,6 +69,10 @@ function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
     case "youtube": return {item:"watch?v="+row.id,profile:"@"+user}
     case "spotify": return {item:"track/"+row.id,profile:"artist/"+user}
     case "wikipedia": return {item:wikiPath(row)}
+    case "taskrabbit": {
+      const task = assemblyTasks.find(([name]) => name === row.title)
+      return task ? {item:`book/${task[1]}/details`} : {}
+    }
     default: return {}
   }
 }
@@ -117,6 +121,10 @@ export function address(site: Site, s: Session, sub: string, query = ""): { sub:
   }
   if (site.id === "wikipedia" && canonical === "wiki/Main_Page/")
     return {sub:active ? "wiki/Main_Page" : "", ...(active && !showsSearch(s,"") ? {event:{type:"search",q:""}} : {})}
+  if (site.id === "taskrabbit" && canonical === "services/furniture-assembly/") {
+    const q = "Furniture Assembly"
+    return {sub:"", ...(active && !showsSearch(s,q) ? {event:{type:"search",q}} : {})}
+  }
   if (canonical === "search/" || site.id === "youtube" && canonical === "results/") {
     const q = query.trim()
     if (q.length > 1600 || q.includes("\u0000")) throw new Refusal("Invalid field length.")

@@ -2400,7 +2400,12 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const choice = await page.$(quick + ' ::-p-aria([role="link"][name="'+label+'"])')
         expect(await choice?.evaluate(el=>[el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
           .toEqual(["A",bindings.get("search"),"search","search"])
-        await Promise.all([page.waitForNavigation({waitUntil:"load"}),choice!.press("Enter")])
+        await choice!.focus()
+        expect(await choice!.evaluate(el=>document.activeElement===el && el.getAttribute("data-submit")==="tr-home"),label).toBe(true)
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),choice!.press("Enter")]).catch(async error=>{
+          const active = await page.evaluate(()=>[document.activeElement?.tagName,document.activeElement?.getAttribute("data-submit"),document.readyState])
+          throw new Error("Quick service " + label + " at " + JSON.stringify(active) + ", query " + (await state()).query,{cause:error})
+        })
         const selectedService = await state()
         expect(selectedService.query).toBe(query)
         expect(selectedService.results.map(row=>row.title)).toEqual([title])
@@ -2461,6 +2466,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect((await placed(allAssembly))[0]).toBe(width === 1440 ? 184 : 16)
         }
       }
+      const list = 'main ::-p-aria([role="tablist"][name="All Furniture Assembly Services"])'
+      const tab = (name:string) => list + ' ::-p-aria([role="tab"][name="' + name + '"])'
+      const serviceLink = (name:string) => '#tr-choices ::-p-aria([role="link"][name="' + name + '"])'
+      const shown = () => page.$$eval("#tr-choices li:not([hidden]) h3",titles=>titles.map(title=>title.textContent))
+      const servicesShown = ["Bed Assembly","Bookshelf Assembly","Chair Assembly","Couch Assembly","Desk Assembly","Dresser Assembly","Furniture Disassembly","Wardrobe Assembly","Table Assembly","Patio Furniture Assembly"]
+      expect(await shown()).toEqual(servicesShown)
+      await page.tap(tab("Assembly"))
+      expect(await page.$eval(tab("Assembly"),el=>[el.getAttribute("aria-selected"),document.activeElement===el])).toEqual(["true",true])
+      expect(await shown()).toEqual(servicesShown.filter(name=>name!=="Furniture Disassembly"))
+      await page.keyboard.press("ArrowLeft")
+      expect(await page.$eval(tab("All services"),el=>[el.getAttribute("aria-selected"),document.activeElement===el])).toEqual(["true",true])
+      expect(await shown()).toEqual(servicesShown)
+      await page.tap(serviceLink("See more Bed Assembly"))
+      expect(await page.$eval(serviceLink("See less Bed Assembly"),el=>[el.getAttribute("aria-expanded"),document.getElementById(el.getAttribute("aria-controls")!)!.hidden])).toEqual(["true",false])
+      await page.tap(serviceLink("See less Bed Assembly"))
+      expect(await page.$eval(serviceLink("See more Bed Assembly"),el=>el.getAttribute("aria-expanded"))).toBe("false")
+      expect(await page.$$eval("#tr-choices li img",pictures=>pictures.map(img=>(img as HTMLImageElement).naturalWidth > 0))).toEqual(servicesShown.map(()=>true))
+      expect(await state()).toEqual(furniture)
       await page.tap(book)
       await page.waitForSelector("#results:target")
       expect(await page.$eval(result,el => {
@@ -2472,6 +2495,22 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await state()).toMatchObject({view:"item",selected:"desk",pending:""})
       expect(await page.$(specialty)).toBeNull()
       expect(await page.$('::-p-aria([role="button"][name="Review booking"])')).toBeTruthy()
+      const assemblyPage = server.origin + "/sites/taskrabbit/services/furniture-assembly?run=" + run
+      expect((await page.goto(assemblyPage))?.status()).toBe(200)
+      const bed = serviceLink("Book Now Bed Assembly")
+      const path = "/sites/taskrabbit/book/6327/details?run=" + run
+      expect(await page.$eval(bed,el=>[el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.getAttribute("href")]))
+        .toEqual([bindings.get("selectItem"),"selectItem","selectItem",path])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(bed)])
+      expect(page.url()).toBe(server.origin + path)
+      expect(await state()).toMatchObject({view:"item",selected:"service-bed-assembly",pending:""})
+      const booking = await step("Review booking","review")
+      expect(JSON.parse(booking.pending)).toMatchObject({title:"Bed Assembly"})
+      await page.goto(server.origin + path)
+      expect(await state()).toEqual(booking)
+      await page.reload({waitUntil:"load"})
+      expect(await state()).toEqual(booking)
+      expect(await step("Cancel","selectItem")).toMatchObject({view:"item",pending:""})
       for (const name of ["Services","Home"]) {
         expect((await search("Furniture assembly")).results.map(row=>row.id)).toEqual(["desk"])
         const crumb = crumbs + ' ::-p-aria([role="link"][name="'+name+'"])'

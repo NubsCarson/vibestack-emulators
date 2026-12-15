@@ -180,6 +180,16 @@
         "src/market.css",
         "src/ride.js",
         "emulators/market/NOTICE",
+        "emulators/market/assembly-0.webp",
+        "emulators/market/assembly-1.webp",
+        "emulators/market/assembly-2.webp",
+        "emulators/market/assembly-3.webp",
+        "emulators/market/assembly-4.webp",
+        "emulators/market/assembly-5.webp",
+        "emulators/market/assembly-6.webp",
+        "emulators/market/assembly-7.webp",
+        "emulators/market/assembly-8.webp",
+        "emulators/market/assembly-9.webp",
         "emulators/market/grocery-0.jpg",
         "emulators/market/grocery-1.png",
         "emulators/market/index.json",
@@ -249,7 +259,7 @@
       ],
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "276fffc706f5ed3bb9c74340f323c34af2a447748014d95eefc4b2938da71bdb"
+      "contractHash": "4afea864359c12ad488636eadfd1451ad43bb17818e795c38beab1bb88ad647d"
     },
     {
       "service": "google",

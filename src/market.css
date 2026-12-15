@@ -49,8 +49,8 @@
 .tr-assembly .mui-2ct2ru a svg:only-child { display:block; }
 .tr-assembly-hero { display:flex; flex-direction:column; align-items:center; padding:124px 16px 72px; background:#0b2b17; color:white; text-align:center; }
 .tr-assembly-hero > div { width:min(704px,100%); }
-.tr-assembly-hero h1 { width:100%; margin:0; color:inherit; font:400 57px/72px "Ivy Presto Headline","IvyPresto Headline",Georgia,serif; letter-spacing:normal; }
-.tr-assembly-hero h1 span { display:block; }
+.tr-assembly-hero h1 { width:100%; margin:0; color:inherit; font:400 57px/1.26 "Ivy Presto Headline","IvyPresto Headline",Georgia,serif; letter-spacing:normal; }
+.tr-assembly-hero h1 { text-wrap:balance; }
 .tr-assembly-hero p { max-width:704px; margin:32px auto; font:400 18px/1.35 "CF Inter",Inter,Helvetica,sans-serif; color:inherit; text-wrap:balance; }
 .tr-assembly-hero a { margin-inline:auto; display:flex; align-items:center; justify-content:center; width:128px; height:43px; border-radius:1000px; background:#0d7a5f; color:white; font-size:16px; font-weight:600; line-height:normal; text-decoration:none; }
 .tr-assembly-hero a:hover { background:#063f31; }
@@ -63,6 +63,27 @@
 .tr-assembly .tr-breadcrumbs a:hover { color:#0d7a5f; }
 .tr-assembly #assembly-services { max-width:704px; margin:0; color:#1a1e1d; font:700 30px/1.4 "CF Inter",Inter,Helvetica,sans-serif; }
 .tr-assembly #assembly-services + p { margin:24px 0 40px; font-size:18px; line-height:1.35; }
+.tr-assembly [role=tablist] { display:flex; align-items:center; gap:16px; min-height:47px; flex-wrap:wrap; }
+.tr-assembly [role=tab] { min-width:125.75px; height:43px; padding:0 20px; color:#1a1e1d; background:white; border:1px solid #505753; border-radius:28px; font:600 16px/20px "CF Inter",sans-serif; }
+.tr-assembly [role=tab]:first-child { min-width:140.625px; }
+.tr-assembly [role=tab][aria-selected=true],.tr-assembly [role=tab]:hover { background:#f5f7f6; color:#1a1e1d; box-shadow:inset 0 0 0 1px #1a1e1d; border-color:#1a1e1d; }
+#tr-choices { margin-top:40px; }
+#tr-choices ul { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:32px; list-style:none; margin:0; padding:0; }
+#tr-choices .mui-uf6rms { height:100%; display:flex; flex-direction:column; border:1px solid #d5d8d6; border-radius:12px; overflow:hidden; }
+#tr-choices .mui-1uboaha { display:block; width:100%; height:auto; aspect-ratio:3/2; object-fit:cover; }
+#tr-choices .mui-1ge9mdu { display:flex; flex-direction:column; flex:1; justify-content:space-between; padding:16px; gap:16px; }
+#tr-choices h3 { margin:0; font:600 16px/20px "CF Inter",sans-serif; }
+#tr-choices p { margin:10px 0 0; font:400 14px/20px "CF Inter",sans-serif; }
+#tr-choices [data-description] { line-height:1.6; color:#0a6e58; font-weight:600; text-underline-offset:2px; white-space:nowrap; }
+#tr-choices .TRButtonPrimary-Root { display:inline-flex; align-items:center; justify-content:center; width:127.296875px; height:43px; border-radius:24px; background:#0d7a5f; color:white; text-decoration:none; font-weight:600; }
+#tr-choices .TRButtonPrimary-Root:hover { background:#063f31; }
+@media(max-width:969px) {
+  #tr-choices ul { grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+}
+@media(max-width:520px) {
+  #tr-choices ul { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .tr-assembly [role=tablist] { gap:12px; }
+}
 .taskrabbit .tr-assembly .workspace { width:100%; margin:16px 0 40px; }
 .tr-assembly .workspace > section { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); align-items:start; gap:24px; min-width:0; }
 .tr-assembly #results { scroll-margin-top:56px; }
@@ -85,7 +106,7 @@
   .tr-assembly #assembly-services { font-size:23px; }
 }
 @media (max-width:420px) {
-  .tr-assembly #assembly-services span { display:block; max-width:14em; text-wrap:balance; }
+  .tr-assembly #assembly-services { max-width:14em; text-wrap:balance; }
 }
 @media (width < 900px) { .task-market .mui-2ct2ru svg:not(.mui-j73sw2) { display:none; } }
 @media (900px <= width < 1200px) { .task-market .mui-2ct2ru svg:not(.mui-4hk6rs) { display:none; } }

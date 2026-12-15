@@ -10,4 +10,6 @@ Prices, inventory and delivery estimates are synthetic examples.
 The product photographs come from public Instacart item and search
 pages. The index pairs each original image and public label with a local
 catalog ID. Shell labels, quantities and orders use synthetic examples.
+Taskrabbit assembly photos come from the public service directory.
+The local booking pages use sample Taskers, times and prices.
 The simulator has no affiliation with these services.
