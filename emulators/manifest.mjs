@@ -128,7 +128,8 @@ const mail = [
   ["mail-autoconfig","MAIL_AUTOCONFIG_BASE_URL",4355,["mail-autoconfig","mail"],"Thunderbird autoconfig: GET /.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=, /mail/config-v1.1.xml?emailaddress= and ISPDB /v1.1/{domain} for reserved example domains (example.com, example.net, example.org, *.example, *.test). Describes IMAP " + autoconfigServers.host + ":" + autoconfigServers.imap + " and SMTP " + autoconfigServers.host + ":" + autoconfigServers.smtp + " (plain, password-cleartext); those servers are not provided."]
 ]
 const fixtureServer = "emulators/data/fixture-server.ts"
-const gtmFiles = [fixtureServer,...files("gtm")]
+const xFiles = [...["x-api","x-media","x-fixtures"].map(id => "emulators/services/" + id + ".ts"),...["x-media","api-error"].map(id => "emulators/services/" + id + ".host.ts")]
+const gtmFiles = [fixtureServer,...files("gtm"),...xFiles]
 const platformFiles = files("platform")
 const providerFiles = ["emulators/providers.ts","emulators/environment.ts"]
 const dataFiles = [...providerFiles,"emulators/services/webhooks.ts",...files("data")]
@@ -277,8 +278,19 @@ const entries = [{
   notes:["Go-to-market loopback simulation. Start with pnpm gtm:provider " + service + ". Restart to clear state.",
     ...markerNotes(service).map(marker => "Test credential " + marker + "."),
     ...(service === "social" ? ["Test credential authorization: " + Object.keys(socialExamples).map(name => "Bearer rehearsal-" + name).join(" or ") +
-      " (one per network, for example Bearer rehearsal-x for every X API v2 route)."] : [])].join(" ")
-})), ...chain.map(([service,baseUrlEnv,port,modules,notes]) => ({
+      " (one per network, for example Bearer rehearsal-x for every X API v2 route).",
+      "Instagram and Facebook Graph routes accept any version from v2.0 to v27.0 and resolve me to the token's account; graph.instagram.com content publishing (/{ig-user-id|me}/media, /media_publish, ?fields=status_code) and messaging (/{id|me}/messages, /conversations) share this origin. Graph calls take their parameters from the query string, a form body or JSON and access_token from the Authorization header or a parameter.",
+      "POST /__control/seed {channel: instagram, sender} with Bearer rehearsal-instagram opens a 24-hour messaging window for that sender."] : []),
+    ...(service === "professional" ? ["LinkedIn v2 also serves GET /v2/people/(id:{id}) and ?ids=List((id:...)), POST and GET /v2/invitations (GET /v2/invitations/{urn}; POST /__control/invitations/{urn} {status: ACCEPTED, IGNORED or WITHDRAWN} answers one) and POST /v2/messages to first-degree connections."] : []),
+    ...(service === "apollo" ? ["POST /api/v1/mixed_people/search serves the legacy people search shape. people/match resolves by id, then email or hashed_email, then linkedin_url; names are hints and obfuscated last names match their initial."] : [])].join(" ")
+})), {
+  service:"x",kind:"http",baseUrlEnv:"X_API_BASE_URL",port:4490,healthPath:"/__control/state",startCommand:"node emulators/providers.ts x",
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...xFiles,...["x","x-ads","commerce","callbacks",shared].map(id => "emulators/services/" + id + ".ts")],
+  notes:["X API v2 at X_API_BASE_URL (api.x.com, upload.twitter.com and the x.com OAuth pages share the origin): users (me, by id, by username), tweets (lookup, create with reply, quote, poll and up to 4 photos or 1 GIF or video, delete), search/recent, user and mention timelines, timelines/reverse_chronological, followers, following, liked_tweets, liking_users, retweeted_by, likes, retweets, follows, DMs (one-to-one and POST /2/dm_conversations groups) and media upload (one-shot POST /2/media/upload, initialize/append/finalize and STATUS, and v1.1 /1.1/media/upload.json).",
+    "OAuth 2.0 PKCE: GET /i/oauth2/authorize (loopback redirect_uri, S256 or plain) and POST /2/oauth2/token (authorization_code and refresh_token with offline.access, 7200 s tokens), POST /2/oauth2/revoke; app-only POST /oauth2/token with the API key and secret; OAuth 1.0a HMAC-SHA1 user context.",
+    "Every rate-limited response carries x-rate-limit-limit, x-rate-limit-remaining and x-rate-limit-reset over 15-minute windows and answers 429 when a window is spent; POST /__control/clock {advance_ms} moves time. Media upload keeps raw multipart bytes (filename-less octet-stream parts included), accepts v1.1 CamelCase media_category values and holds at most 1000 live items (429) and 64 MiB of pending chunks (413); tweets, DMs, group conversations and OAuth grants stop at 1000 (429).",
+    ...markerNotes("x").map(marker => "Test credential " + marker + ".")].join(" ")
+}, ...chain.map(([service,baseUrlEnv,port,modules,notes]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[...modules,shared].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,"Supply a local namespace via x-vibestack-namespace.",...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")

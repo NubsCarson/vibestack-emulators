@@ -68,6 +68,7 @@ import { createVercelEmulator } from "./services/vercel.vibe"
 import { createRentAHumanEmulator } from "./services/rentahuman.vibe"
 import { createTlsFront } from "./services/tls-front.vibe"
 import { createBeaconDbEmulator } from "./services/beacondb.vibe"
+import { createXEmulator } from "./services/x.vibe"
 
 export const providers = {
   ...dataProviders,
@@ -141,7 +142,8 @@ export const providers = {
   vercel: createVercelEmulator,
   rentahuman: createRentAHumanEmulator,
   "tls-front": createTlsFront,
-  beacondb: createBeaconDbEmulator
+  beacondb: createBeaconDbEmulator,
+  x: createXEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

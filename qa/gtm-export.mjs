@@ -31,21 +31,36 @@ for (const line of git("ls-tree","-rz",tree).toString().split("\0").filter(Boole
       path.includes("..") || path.includes("/.")) throw new Error("Unexpected GTM export path " + line)
   paths.push(path)
 }
+const stubs = new Map()
+for (const path of paths) {
+  const shared = /^api\/[\w.-]+\.(?:vibe|ts)$/.test(path) &&
+    /^export \* from "\.\.\/\.\.\/services\/([\w.-]+\.(?:vibe|ts))";\n$/.exec(git("show","HEAD:emulators/gtm/" + path).toString())?.[1]
+  if (!shared) continue
+  if (posix.basename(path) !== shared) throw new Error("GTM export " + path + " re-exports a different module " + shared)
+  stubs.set("emulators/services/" + shared,"emulators/gtm/" + path)
+}
+const stubbed = new Set(stubs.values())
+const services = [...stubs.keys()]
+const sharedDirty = services.length ? git("status","--porcelain","--",...services).toString() : ""
+if (sharedDirty) throw new Error("Commit the services GTM re-exports before exporting them\n" + sharedDirty)
 const base = path => path.replace(/\.(?:vibe|ts|js|mjs)$/,"")
+const moved = new Map([...stubs].map(([source,stub]) => [base(source),stub]))
 function target(source) {
-  const path = base(source)
+  const path = base(moved.get(base(source)) ?? source)
   if (path.startsWith("emulators/data/fixture-server.") || path === "emulators/data/fixture-server") return "api/" + posix.basename(path) + ".mjs"
   if (!path.startsWith("emulators/gtm/")) throw new Error("GTM export imports " + source + " outside emulators/gtm")
   return path.slice("emulators/gtm/".length) + ".mjs"
 }
 const modules = new Map()
-for (const [source,{ code }] of compileVibe(root,paths.filter(path => path.endsWith(".vibe")).map(path => "emulators/gtm/" + path))) {
+const unstub = path => [...stubs].find(([,stub]) => stub === path)?.[0] ?? path
+for (const [source,{ code }] of compileVibe(root,paths.filter(path => path.endsWith(".vibe")).map(path => unstub("emulators/gtm/" + path)))) {
+  if (stubbed.has(source)) continue
   assert.doesNotMatch(code,/\bexport\s+default\b|\bas\s+default\b/,source)
   modules.set(source,code)
 }
-for (const path of [...paths.filter(path => path.endsWith(".ts")).map(path => "emulators/gtm/" + path),"emulators/data/fixture-server.host.ts"]) modules.set(path,stripTypes(git("show","HEAD:" + path).toString()))
+for (const path of [...paths.filter(path => path.endsWith(".ts")).map(path => unstub("emulators/gtm/" + path)),"emulators/data/fixture-server.host.ts"]) modules.set(path,stripTypes(git("show","HEAD:" + path).toString()))
 const types = declarations(root,[...modules.keys()])
-const known = new Set([...modules.keys()].map(base))
+const known = new Set([...modules.keys(),...stubbed].map(base))
 const runtime = [...new Set([...modules.values()].flatMap(bareImports))].filter(id => /^vibelang-runtime(?:\/|$)/.test(id)).sort()
 const vendored = mkdtempSync(resolve(tmpdir(),"gtm-runtime-"))
 try {

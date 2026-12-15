@@ -176,7 +176,7 @@ it.live("the directory and API identify public sources and keep owner checkout l
         "connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
         google:["VITE_GOOGLE_API_BASE_URL"],grocery:["INSTACART_BASE_URL"],
         "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],reddit:["REDDIT_URL"],s3:["AWS_ENDPOINT_URL_S3"],kms:["AWS_ENDPOINT_URL_KMS"],video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"],
-        evm:["ETH_RPC_URL"],huggingface:["HF_ENDPOINT"]
+        evm:["ETH_RPC_URL"],huggingface:["HF_ENDPOINT"],x:["TWITTER_API_BASE_URL","X_UPLOAD_BASE_URL"]
       })
       expect(launch.baseUrlPaths.discord).toEqual({DISCORD_API_URL:"/api"})
       expect(launch.baseUrlPaths["google-places"]).toEqual({GOOGLE_PLACES_API_URL:"/v1"})
@@ -208,7 +208,7 @@ it.live("the directory and API identify public sources and keep owner checkout l
     try Effect.try(() => {
       expect(registry).toContain("POST /v1/reviewSubmissionItems")
       expect(registry).toContain("PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal")
-      expect(new Set(launch.services.map(s => s.service)).size).toBe(97)
+      expect(new Set(launch.services.map(s => s.service)).size).toBe(98)
     })
     const examples = entries.filter(e => e.key.startsWith("vibestack/"))
     try Effect.try(() => expect(examples).toHaveLength(6))

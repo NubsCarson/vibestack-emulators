@@ -1,0 +1,221 @@
+import type { ServerResponse } from "node:http";
+import { escapeHtml, sendJson, sendRedirect, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
+import { isMarker, markerValues } from "../data/markers.vibe";
+import { sendPage } from "./callbacks.vibe";
+import { createLoopbackService } from "./commerce.vibe";
+import { fixtureTime, handleClockControl, isLoopbackUrl } from "./shared.vibe";
+import { decodeBase64, digest, randomText } from "./shared.host.ts";
+import { verifyOAuth1 } from "./x-ads.vibe";
+import { XProblem, xApi, xNotFound, xTooMany, xUnauthorized, type XHooks } from "./x-api.vibe";
+import { xOwner } from "./x-fixtures.vibe";
+import { xBasicPair, xMultipart } from "./x-media.host.ts";
+
+type Grant = { kind: "user" | "app"; scope: string; clientId: string; expiresAt?: number };
+type Code = { clientId: string; redirectUri: string; challenge: string; method: string; scope: string; expiresAt: number };
+export interface XEmulatorState {
+  clockOffsetMs: number;
+  frozenAtMs?: number;
+  seq: number;
+  codes: Record<string, Code>;
+  tokens: Record<string, Grant>;
+  refresh: Record<string, Grant>;
+}
+
+const scopes = ["tweet.read", "tweet.write", "tweet.moderate.write", "users.email", "users.read", "follows.read", "follows.write",
+  "offline.access", "space.read", "mute.read", "mute.write", "like.read", "like.write", "list.read", "list.write", "block.read",
+  "block.write", "bookmark.read", "bookmark.write", "dm.read", "dm.write", "media.write"];
+const appOnly = /^GET \/2\/(?:tweets(?:\/search\/recent|\/\d+(?:\/(?:retweeted_by|liking_users))?)?|users(?:\/by(?:\/username\/\w+)?|\/\d+(?:\/(?:tweets|mentions|followers|following|liked_tweets))?)?)$/;
+const unsupported = { title: "Unsupported Authentication", type: "https://api.twitter.com/2/problems/unsupported-authentication", status: 403,
+  detail: "Authenticating with OAuth 2.0 Application-Only is forbidden for this endpoint.  Supported authentication types are [OAuth 1.0a User Context, OAuth 2.0 User Context]." };
+const worlds = new WeakMap<XEmulatorState, ReturnType<typeof xApi>>();
+const fresh = { impression_count: 0, like_count: 0, reply_count: 0, retweet_count: 0, quote_count: 0, bookmark_count: 0 };
+const issued = () => randomText(24, "base64url");
+const now = (state: XEmulatorState) => fixtureTime(state);
+const basicPair = (basic: string) => xBasicPair(new TextDecoder().decode(decodeBase64(basic, "base64")));
+function spare(state: XEmulatorState, ...maps: Record<string, { expiresAt?: number }>[]) {
+  for (const map of maps) for (const [key, entry] of Object.entries(map)) if (entry.expiresAt !== undefined && entry.expiresAt <= now(state)) delete map[key];
+  return maps.every(map => Object.keys(map).length < 1000);
+}
+const oauthError = (res: ServerResponse, status: number, error: string, description: string) =>
+  sendJson(res, status, { error, error_description: description });
+
+function world(state: XEmulatorState) {
+  const found = worlds.get(state) ?? xApi(fresh, now(state), undefined, () => now(state));
+  worlds.set(state, found);
+  return found;
+}
+
+function hooks(state: XEmulatorState): XHooks {
+  return {
+    account: () => ({ id: xOwner.id, protected: false }),
+    mint: () => "187" + String(++state.seq).padStart(16, "0"),
+    posted: () => undefined,
+    video: () => ({}),
+    media: () => false,
+  };
+}
+
+async function caller(req: ParsedRequest, state: XEmulatorState) {
+  const header = req.headers.authorization ?? "";
+  if (header.startsWith("OAuth ")) return await verifyOAuth1(req, "x") ? "user" : undefined;
+  if (isMarker("x", req.method, req.pathname, "authorization", header)) return "user";
+  if (markerValues("x", "app-only authorization").includes(header)) return "app";
+  const grant = /^Bearer /i.test(header) ? state.tokens[header.slice(7)] : undefined;
+  return grant && (grant.expiresAt === undefined || grant.expiresAt > now(state)) ? grant.kind : undefined;
+}
+
+function client(req: ParsedRequest, form: URLSearchParams) {
+  const [publicId, confidentialId] = markerValues("x", "client_id");
+  const basic = /^Basic (.+)$/i.exec(req.headers.authorization ?? "")?.[1];
+  if (basic) {
+    const [id = "", key = ""] = basicPair(basic);
+    return id === confidentialId && markerValues("x", "client_secret").includes(key) ? id : undefined;
+  }
+  return form.get("client_id") === publicId ? publicId : undefined;
+}
+
+function authorize(req: ParsedRequest, res: ServerResponse, getState: (ns: string) => XEmulatorState) {
+  const p = req.method === "POST" ? new URLSearchParams(req.rawBody) : req.url.searchParams;
+  const clientId = p.get("client_id") ?? "";
+  const redirect = p.get("redirect_uri") ?? "";
+  if (!isMarker("x", "GET", "/i/oauth2/authorize", "client_id", clientId) || !isLoopbackUrl(redirect) || redirect.includes("#")) {
+    return sendPage(res, 400, "X", "<h1>Something went wrong</h1><p>You weren't able to give access to the App. Go back and try logging in again.</p>");
+  }
+  const back = (params: Record<string, string>) => {
+    const target = new URL(redirect);
+    for (const [key, value] of Object.entries({ ...params, state: p.get("state") ?? "" })) target.searchParams.set(key, value);
+    sendRedirect(res, target.href);
+  };
+  const scope = (p.get("scope") ?? "").split(" ").filter(Boolean);
+  const challenge = p.get("code_challenge") ?? "";
+  const method = p.get("code_challenge_method") ?? "plain";
+  if (p.get("response_type") !== "code") return back({ error: "unsupported_response_type", error_description: "response_type must be code" });
+  if (!scope.length || scope.some(name => !scopes.includes(name))) return back({ error: "invalid_scope", error_description: "Scope is invalid" });
+  if (!p.get("state")) return back({ error: "invalid_request", error_description: "Missing required parameter [state]." });
+  if (!(method === "S256" ? /^[A-Za-z0-9_-]{43}$/ : method === "plain" ? /^[A-Za-z0-9._~-]{1,128}$/ : /^$/).test(challenge)) {
+    return back({ error: "invalid_request", error_description: "Missing or invalid code_challenge." });
+  }
+  const namespace = p.get("namespace") ?? req.namespace;
+  if (!/^[\w-]{1,64}$/.test(namespace)) return back({ error: "invalid_request", error_description: "Invalid namespace." });
+  if (req.method === "GET") {
+    const hidden = [...p, ["namespace", namespace]].map(([key, value]) =>
+      `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(value)}">`).join("");
+    return sendPage(res, 200, "Authorize app", `<h1>Authorize app</h1><p>The local app <code>${escapeHtml(clientId)}</code> wants to access ` +
+      `@${escapeHtml(xOwner.username)}:</p><ul>${scope.map(name => `<li><code>${escapeHtml(name)}</code></li>`).join("")}</ul>` +
+      `<form method="post">${hidden}<button class="secondary" name="decision" value="cancel">Cancel</button> ` +
+      `<button name="decision" value="allow">Authorize app</button></form>`);
+  }
+  if (p.get("decision") !== "allow") return back({ error: "access_denied", error_description: "The user denied access." });
+  const state = getState(namespace);
+  if (!spare(state, state.codes)) return back({ error: "temporarily_unavailable", error_description: "Too many pending authorization codes." });
+  const code = issued();
+  state.codes[code] = { clientId, redirectUri: redirect, challenge, method, scope: scope.join(" "), expiresAt: now(state) + 30_000 };
+  return back({ code });
+}
+
+function token(req: ParsedRequest, res: ServerResponse, state: XEmulatorState) {
+  const form = new URLSearchParams(req.rawBody);
+  const id = client(req, form);
+  if (!id) return oauthError(res, 401, "unauthorized_client", "Missing valid authorization header");
+  const issue = (scope: string) => {
+    if (!spare(state, state.tokens, state.refresh)) return sendJson(res, 429, xTooMany);
+    const access = issued();
+    state.tokens[access] = { kind: "user", scope, clientId: id, expiresAt: now(state) + 7_200_000 };
+    const refresh = scope.split(" ").includes("offline.access") ? issued() : undefined;
+    if (refresh) state.refresh[refresh] = { kind: "user", scope, clientId: id };
+    return sendJson(res, 200, { token_type: "bearer", expires_in: 7200, access_token: access, scope, ...(refresh ? { refresh_token: refresh } : {}) });
+  };
+  const grant = form.get("grant_type");
+  if (grant === "authorization_code") {
+    const key = form.get("code") ?? "";
+    const code = state.codes[key];
+    delete state.codes[key];
+    if (!code || code.expiresAt <= now(state) || code.clientId !== id || code.redirectUri !== form.get("redirect_uri")) {
+      return oauthError(res, 400, "invalid_request", "Value passed for the authorization code was invalid.");
+    }
+    const verifier = form.get("code_verifier") ?? "";
+    if ((code.method === "S256" ? digest("sha256", verifier, "base64url") : verifier) !== code.challenge) {
+      return oauthError(res, 400, "invalid_request", "Value passed for the code_verifier was invalid.");
+    }
+    return issue(code.scope);
+  }
+  if (grant === "refresh_token") {
+    const key = form.get("refresh_token") ?? "";
+    const old = state.refresh[key];
+    if (!old || old.clientId !== id) return oauthError(res, 400, "invalid_request", "Value passed for the token was invalid.");
+    delete state.refresh[key];
+    return issue(old.scope);
+  }
+  return oauthError(res, 400, "invalid_request", "Missing required parameter [grant_type].");
+}
+
+function appToken(req: ParsedRequest, res: ServerResponse, state: XEmulatorState) {
+  const basic = /^Basic (.+)$/i.exec(req.headers.authorization ?? "")?.[1];
+  const [key = "", secret = ""] = basic ? basicPair(basic) : [];
+  if (!markerValues("x", "oauth_consumer_key").includes(key) || !markerValues("x", "oauth consumer secret").includes(secret)) {
+    return sendJson(res, 403, { errors: [{ code: 99, label: "authenticity_token_error", message: "Unable to verify your credentials" }] });
+  }
+  if (new URLSearchParams(req.rawBody).get("grant_type") !== "client_credentials") {
+    return sendJson(res, 403, { errors: [{ code: 170, label: "forbidden_missing_parameter", message: "Missing required parameter: grant_type" }] });
+  }
+  const access = Object.entries(state.tokens).find(([, grant]) => grant.kind === "app" && grant.clientId === key)?.[0] ??
+    "AAAAAAAAAAAAAAAAAAAAA" + issued();
+  state.tokens[access] = { kind: "app", scope: "", clientId: key };
+  return sendJson(res, 200, { token_type: "bearer", access_token: access });
+}
+
+error RouteFailed { cause: unknown }
+
+effect function answer(twin: ReturnType<typeof xApi>, req: ParsedRequest, state: XEmulatorState) {
+  const type = req.headers["content-type"] ?? "";
+  const input = xMultipart(req.rawBytes, type) ??
+    (/^application\/x-www-form-urlencoded/i.test(type) ? Object.fromEntries(new URLSearchParams(req.rawBody)) : req.body);
+  const result: { status?: number; body: object } = Effect.try({
+    try: () => twin.route(req.method, req.url, input, hooks(state)) ?? { status: 404, body: xNotFound },
+    catch: cause => new RouteFailed({ cause }),
+  }) catch effect (failure) => {
+    if (failure.cause instanceof XProblem) return { status: failure.cause.status, body: failure.cause.body };
+    throw failure;
+  };
+  return result;
+}
+
+async function api(req: ParsedRequest, res: ServerResponse, state: XEmulatorState) {
+  const who = await caller(req, state);
+  if (!who) return sendJson(res, 401, xUnauthorized);
+  if (who === "app" && !appOnly.test(req.method + " " + req.pathname)) return sendJson(res, 403, unsupported);
+  const twin = world(state);
+  const quota = twin.limit(req.method, req.pathname);
+  const headers = quota?.headers ?? {};
+  if (quota?.limited) return sendJson(res, 429, xTooMany, headers);
+  const result = await runPromise(answer(twin, req, state));
+  return sendJson(res, result.status ?? 200, result.body, headers);
+}
+
+export async function createXEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<XEmulatorState>> {
+  return createLoopbackService<XEmulatorState>({
+    options: { maxBodyBytes: 8_000_000, ...options },
+    createInitial: () => ({ clockOffsetMs: 0, seq: 0, codes: {}, tokens: {}, refresh: {} }),
+    onControl: (req, res, ctx) => {
+      handleClockControl(req, res, ctx.getState());
+    },
+    onRequest: async (req, res, ctx) => {
+      const state = ctx.getState();
+      const { pathname: path, method } = req;
+      if (path === "/i/oauth2/authorize" && (method === "GET" || method === "POST")) return authorize(req, res, ns => ctx.getState(ns));
+      if (path === "/2/oauth2/token" && method === "POST") return token(req, res, state);
+      if (path === "/2/oauth2/revoke" && method === "POST") {
+        const form = new URLSearchParams(req.rawBody);
+        if (!client(req, form)) return oauthError(res, 401, "unauthorized_client", "Missing valid authorization header");
+        const key = form.get("token") ?? "";
+        const revoked = key in state.tokens || key in state.refresh;
+        delete state.tokens[key];
+        delete state.refresh[key];
+        return sendJson(res, 200, { revoked });
+      }
+      if (path === "/oauth2/token" && method === "POST") return appToken(req, res, state);
+      if (/^\/(?:2|1\.1)\//.test(path)) return api(req, res, state);
+      return sendJson(res, 404, xNotFound);
+    },
+  });
+}
