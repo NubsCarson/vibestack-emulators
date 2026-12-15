@@ -335,7 +335,7 @@ async function inspect(page,site,origin) {
     row.sharedNavigation = view.controls
   }
   if (profiles.controls[id]?.some(c => c.stage === "results")) {
-    await action({action:"search",q:id === "taskrabbit" ? "Furniture Assembly" : "solar system"})
+    await action({action:"search",q:id === "taskrabbit" ? "Furniture Assembly" : id === "instacart" ? "apples" : "solar system"})
     await show()
     await checks("results")
     if (id === "youtube") await sharedNavigation("results","yt-search",4)
@@ -449,15 +449,17 @@ try {
   assert.equal(controls.filter(c => c.capture === "home-uber").length,35)
   assert.equal(controls.filter(c => c.capture === "home-taskrabbit").length,61)
   const assembly = controls.filter(c => c.capture === "tr-furniture")
+  assert.equal(controls.filter(c => c.capture === "ic-apples").length,15)
+  assert.equal(controls.filter(c => c.capture === "ic-product").length,18)
   assert.equal(assembly.length,42)
   for (const control of assembly) {
     assert.ok(control.archived.sameOrdinals,control.slot)
     assert.deepEqual(control.archived.different,[],control.slot)
   }
   assert.equal(controls.filter(c => c.capture === "home-google").length,17)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 838)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 871)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 783)
+  assert.ok(controls.filter(c => c.capture).length >= 816)
   assert.equal(structure.matchingParent,structure.recorded)
   assert.equal(structure.matchingTagPath,structure.recorded)
   assert.equal(controls.filter(c => c.capture === "home-google" && c.archived.sameOrdinals).length,17)

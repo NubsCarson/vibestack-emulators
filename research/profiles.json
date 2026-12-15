@@ -6850,6 +6850,584 @@
           "autocomplete": "off",
           "placeholder": "Search products, stores, and recipes"
         }
+      },
+      {
+        "stage": "results",
+        "slot": "offer dismissal",
+        "selector": "header#commonHeader button.e-38w375",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 154,
+        "tag": "button",
+        "size": [
+          28,
+          27.390625
+        ],
+        "attrs": {
+          "class": "e-38w375",
+          "type": "submit",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "skip navigation",
+        "selector": "a#skip_navigation_link",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 161,
+        "tag": "a",
+        "size": [
+          300,
+          40
+        ],
+        "label": "Skip Navigation",
+        "attrs": {
+          "id": "skip_navigation_link",
+          "aria-label": "Skip Navigation"
+        },
+        "keyboardOnly": true
+      },
+      {
+        "stage": "results",
+        "slot": "open shop menu",
+        "selector": "header#commonHeader button[data-testid=hamburger-coachmark-button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 163,
+        "tag": "button",
+        "size": [
+          32,
+          32
+        ],
+        "label": "Main Menu",
+        "attrs": {
+          "class": "e-1p81wkw",
+          "type": "button",
+          "aria-label": "Main Menu",
+          "data-testid": "hamburger-coachmark-button",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "return to store",
+        "selector": "header#commonHeader a.e-vsfbl8",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 173,
+        "tag": "a",
+        "size": [
+          196,
+          56
+        ],
+        "attrs": {
+          "class": "e-vsfbl8"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "store wordmark",
+        "selector": "header#commonHeader a.e-vsfbl8 > img",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 174,
+        "tag": "img",
+        "size": [
+          120,
+          24
+        ],
+        "attrs": {
+          "class": "e-1e1s7w3",
+          "alt": "Instacart logo"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "shop search",
+        "selector": "header#commonHeader form.e-k62h46[role=search]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 177,
+        "tag": "form",
+        "size": [
+          786.890625,
+          56
+        ],
+        "attrs": {
+          "role": "search"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "submit shop search",
+        "selector": "form.e-k62h46 > button.e-1u55v2j",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 178,
+        "tag": "button",
+        "size": [
+          24,
+          27.390625
+        ],
+        "label": "Search",
+        "attrs": {
+          "class": "e-1u55v2j",
+          "type": "submit",
+          "aria-label": "Search"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "shop query",
+        "selector": "form.e-k62h46 > div.e-nd11w1 > div.e-14cv6sq > input.e-1fsb621#search-bar-input",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 185,
+        "tag": "input",
+        "size": [
+          786.890625,
+          56
+        ],
+        "label": "Search",
+        "attrs": {
+          "id": "search-bar-input",
+          "aria-label": "Search",
+          "aria-autocomplete": "both",
+          "aria-expanded": "false",
+          "aria-haspopup": "listbox",
+          "autocomplete": "off",
+          "placeholder": "Search products, stores, and recipes"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "home department",
+        "selector": "#store-menu-wrapper nav.e-15hicbc > ul > li:first-child > a.e-33hfo3",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 222,
+        "tag": "a",
+        "size": [
+          177,
+          40
+        ],
+        "label": "Home",
+        "attrs": {
+          "class": "e-33hfo3"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "view offers",
+        "selector": "#store-menu-wrapper nav.e-15hicbc > ul > li:nth-child(4) > a.e-33hfo3",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 242,
+        "tag": "a",
+        "size": [
+          177,
+          40
+        ],
+        "label": "Offers",
+        "attrs": {
+          "class": "e-33hfo3"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "store content",
+        "selector": "#store-wrapper.e-39v46f",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 309,
+        "tag": "div",
+        "size": [
+          1230,
+          2757
+        ],
+        "attrs": {
+          "class": "e-39v46f",
+          "id": "store-wrapper",
+          "tabindex": "-1"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "clear query",
+        "selector": "button.e-pp9ca7",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 187,
+        "tag": "button",
+        "size": [
+          40,
+          40
+        ],
+        "label": "Clear search bar",
+        "attrs": {
+          "class": "e-pp9ca7",
+          "aria-label": "Clear search bar",
+          "tabindex": "0",
+          "type": "submit"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "select apple",
+        "selector": "a.e-1nw1bbv[role=button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 427,
+        "tag": "a",
+        "size": [
+          173,
+          259
+        ],
+        "attrs": {
+          "role": "button",
+          "class": "e-1nw1bbv"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "apple photo",
+        "selector": "a.e-1nw1bbv img[data-testid=item-card-image]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 431,
+        "tag": "img",
+        "size": [
+          173,
+          173
+        ],
+        "attrs": {
+          "class": "e-19e3dsf",
+          "data-testid": "item-card-image"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "add apple",
+        "selector": "div.e-4mgja0 > button.e-1ba104q",
+        "source": "Anonymous Chrome",
+        "capture": "ic-apples",
+        "node": 455,
+        "tag": "button",
+        "size": [
+          81.234375,
+          40
+        ],
+        "attrs": {
+          "class": "e-1ba104q"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "offer dismissal",
+        "selector": "header#commonHeader button.e-38w375",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 152,
+        "tag": "button",
+        "size": [
+          28,
+          27.390625
+        ],
+        "attrs": {
+          "class": "e-38w375",
+          "type": "submit",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "skip navigation",
+        "selector": "a#skip_navigation_link",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 159,
+        "tag": "a",
+        "size": [
+          300,
+          40
+        ],
+        "label": "Skip Navigation",
+        "attrs": {
+          "id": "skip_navigation_link",
+          "aria-label": "Skip Navigation"
+        },
+        "keyboardOnly": true
+      },
+      {
+        "stage": "item",
+        "slot": "open shop menu",
+        "selector": "header#commonHeader button[data-testid=hamburger-coachmark-button]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 161,
+        "tag": "button",
+        "size": [
+          32,
+          32
+        ],
+        "label": "Main Menu",
+        "attrs": {
+          "class": "e-1p81wkw",
+          "type": "button",
+          "aria-label": "Main Menu",
+          "data-testid": "hamburger-coachmark-button",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "return to store",
+        "selector": "header#commonHeader a.e-vsfbl8",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 171,
+        "tag": "a",
+        "size": [
+          196,
+          56
+        ],
+        "attrs": {
+          "class": "e-vsfbl8"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "store wordmark",
+        "selector": "header#commonHeader a.e-vsfbl8 > img",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 172,
+        "tag": "img",
+        "size": [
+          120,
+          24
+        ],
+        "attrs": {
+          "class": "e-1e1s7w3",
+          "alt": "Instacart logo"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "shop search",
+        "selector": "header#commonHeader form.e-k62h46[role=search]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 175,
+        "tag": "form",
+        "size": [
+          786.890625,
+          56
+        ],
+        "attrs": {
+          "role": "search"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "submit shop search",
+        "selector": "form.e-k62h46 > button.e-1u55v2j",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 176,
+        "tag": "button",
+        "size": [
+          24,
+          27.390625
+        ],
+        "label": "Search",
+        "attrs": {
+          "class": "e-1u55v2j",
+          "type": "submit",
+          "aria-label": "Search"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "shop query",
+        "selector": "form.e-k62h46 > div.e-nd11w1 > div.e-14cv6sq > input.e-1fsb621#search-bar-input",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 183,
+        "tag": "input",
+        "size": [
+          786.890625,
+          56
+        ],
+        "label": "Search",
+        "attrs": {
+          "id": "search-bar-input",
+          "aria-label": "Search",
+          "aria-autocomplete": "both",
+          "aria-expanded": "false",
+          "aria-haspopup": "listbox",
+          "autocomplete": "off",
+          "placeholder": "Search products, stores, and recipes"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "home department",
+        "selector": "#store-menu-wrapper nav.e-15hicbc > ul > li:first-child > a.e-33hfo3",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 215,
+        "tag": "a",
+        "size": [
+          177,
+          40
+        ],
+        "label": "Home",
+        "attrs": {
+          "class": "e-33hfo3"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "view offers",
+        "selector": "#store-menu-wrapper nav.e-15hicbc > ul > li:nth-child(4) > a.e-33hfo3",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 235,
+        "tag": "a",
+        "size": [
+          177,
+          40
+        ],
+        "label": "Offers",
+        "attrs": {
+          "class": "e-33hfo3"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "store content",
+        "selector": "#store-wrapper.e-39v46f",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 302,
+        "tag": "div",
+        "size": [
+          1230,
+          2123.046875
+        ],
+        "attrs": {
+          "class": "e-39v46f",
+          "id": "store-wrapper",
+          "tabindex": "-1"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "product page",
+        "selector": "main.e-ol5huf",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 303,
+        "tag": "main",
+        "size": [
+          1150,
+          2123.046875
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "product trail",
+        "selector": "nav[aria-label=\"You are here\"]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 305,
+        "tag": "nav",
+        "size": [
+          1118,
+          16
+        ],
+        "label": "You are here",
+        "attrs": {
+          "aria-label": "You are here"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "product home",
+        "selector": "ol.e-c1fw57 > li:first-child > a.e-c7jet5",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 308,
+        "tag": "a",
+        "size": [
+          37.296875,
+          16
+        ],
+        "label": "Home",
+        "attrs": {
+          "class": "e-c7jet5"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "product picture",
+        "selector": ".e-xbzgrh",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 343,
+        "tag": "div",
+        "size": [
+          364.65625,
+          384.046875
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "apple detail",
+        "selector": "div.ic-image-zoomer > img",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 350,
+        "tag": "img",
+        "size": [
+          348.65625,
+          348.65625
+        ]
+      },
+      {
+        "stage": "item",
+        "slot": "enlarge picture",
+        "selector": "button[data-testid=item_image_zoom]",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 351,
+        "tag": "button",
+        "size": [
+          40,
+          40
+        ],
+        "attrs": {
+          "data-testid": "item_image_zoom",
+          "class": "e-tgohl1"
+        }
+      },
+      {
+        "stage": "item",
+        "slot": "product heading",
+        "selector": "h1.e-1uk1gs8",
+        "source": "Anonymous Chrome",
+        "capture": "ic-product",
+        "node": 359,
+        "tag": "h1",
+        "size": [
+          352.671875,
+          25
+        ],
+        "attrs": {
+          "class": "e-1uk1gs8"
+        }
       }
     ],
     "uber": [
@@ -14160,6 +14738,36 @@
         900
       ],
       "entry": "tr-furniture"
+    },
+    "ic-apples": {
+      "site": "instacart",
+      "url": "https://www.instacart.com/store/s?k=apples",
+      "at": "2026-12-15T07:42:00.831Z",
+      "browser": "Chrome/159.0.8154.59",
+      "status": 200,
+      "sha256": "f0135e3c0ced6f66d167aafef058245b8feb8dd8741ce4ecce6a8101640306c4",
+      "nodes": 2551,
+      "screen": "205a2b5955b3727db60d71317d419c7f0d1ca3cb5151b934ded54d2aca6144af",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "ic-apples"
+    },
+    "ic-product": {
+      "site": "instacart",
+      "url": "https://www.instacart.com/products/48565250-honeycrisp-apple-1-lb",
+      "at": "2026-12-15T07:42:10.582Z",
+      "browser": "Chrome/159.0.8154.59",
+      "status": 200,
+      "sha256": "e6f36c11ef28eada9eb1c4224e0880bed5835a9b8622c5c640a1b15c7b3b2e5a",
+      "nodes": 1006,
+      "screen": "f6f6ebd19941d09b3edaa13ff14fe4f719d99645e30ad9d5098fcc6dfa074fa1",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "ic-product"
     }
   }
 }
