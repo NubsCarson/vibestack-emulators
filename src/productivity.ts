@@ -110,6 +110,24 @@ const jumpLinks = [
   ["faqs","FAQs","Navigate to the FAQs section of the page"]
 ]
 
+const geminiFeatures = [
+  ["Draft replies with help","Suggested drafts in the illustration are a preview. In this simulation you open a sample conversation and write each reply yourself."],
+  ["Search your sample mailbox","Show search options beside Search mail filters by sender, subject or is:unread across the synthetic messages."],
+  ["Keep threads organized","Archive finished threads and star the ones to revisit. Every change stays in this run."]
+]
+
+// spec/index.md, "Story: Find and select"
+function geminiAccordion(inbox:string) {
+  const items = geminiFeatures.map(([title,body],i) => `<gws-accordion-item><div slot="heading"><h3 class="Text_container Text_subheading Text_weight AccordionItem_heading">${esc(title)}</h3></div>
+    <div slot="body"><div class="Text_container Text_body Text_lg AccordionItem_body"><p>${esc(body)}${i === 1 ? ` <span class="gws-button"><a class="button button--inline" href="${inbox}"><span class="button__content">Open the sample inbox</span></a></span>` : ""}</p></div></div>
+    <template shadowrootmode="open"><link rel="stylesheet" href="/styles.css"><details class="accordion-item"${i ? "" : " open"}><summary class=" item item-header accordion-item__summary "><slot name="heading"></slot></summary>
+      <div class="accordion-item__tab"><div class="item body"><slot name="body"></slot></div></div></details></template></gws-accordion-item>`)
+  return `<section id="m7"><gws-accordion-5050-container><div class="Grid_grid Template5050Accordion_container">
+    <div class="Grid_column"><div class="Template5050Accordion_column"><div class="Template5050Accordion_inner">${items.join("")}</div></div></div>
+    <div class="Grid_column Template5050Accordion_featuredImage"><div class="Template5050Accordion_column"><div><picture><img class="Template5050Accordion_laptopImage" src="/marks/product/gmail-assist.webp" width="684" height="500" alt="An example of writing assistance in Gmail"></picture></div></div></div>
+  </div></gws-accordion-5050-container></section>`
+}
+
 export function gmailProduct(run:string) {
   const inbox = "/sites/gmail/?run=" + run
   const link = (title:string,href:string,name:string,size = "") =>
@@ -174,7 +192,7 @@ export function gmailProduct(run:string) {
       </gws-jumplinks>
     </div></section>
     <div class="gws-space"></div>
-    ${topic(0,'<img class="Template5050Accordion_laptopImage" src="/marks/product/gmail-assist.webp" width="684" height="500" alt="An example of writing assistance in Gmail"><p>The illustrated suggestions are a preview. Write and send messages in the local inbox.</p>')}
+    ${topic(0,"")}${geminiAccordion(inbox)}
     ${topic(1,`<p>Use the sample calendar to plan a meeting and the inbox to share the agenda.</p><a href="/sites/gcal/?run=${run}">Open Calendar</a>`)}
     ${topic(2,'<p>Use the practice account. Approval and denial both stay on this device. Never enter a real password or verification code.</p>')}
     ${topic(3,`<p>This simulation uses a single local workspace. No plan or payment is required.</p><div id="contact"><h3>Contact sales</h3><p>Practice writing a request to the team from the sample mailbox. Delivery stays in this run.</p>${start()}</div>`)}

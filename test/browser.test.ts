@@ -522,6 +522,20 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.keyboard.press("Enter")
       await page.waitForFunction(()=>location.hash==="#faqs")
       expect(await page.$eval('.TemplateJumplinks_link[aria-selected="true"]',el=>el.textContent)).toBe("FAQs")
+      const features = "#gemini-in-gmail + section#m7 > gws-accordion-5050-container .Template5050Accordion_inner > gws-accordion-item"
+      const opened = ()=>page.$$eval(features,items=>items.map(item=>item.shadowRoot?.querySelector<HTMLDetailsElement>("details.accordion-item")?.open))
+      expect(await page.$$eval(features+" h3.AccordionItem_heading",els=>els.map(el=>el.textContent))).toEqual(["Draft replies with help","Search your sample mailbox","Keep threads organized"])
+      expect(await opened()).toEqual([true,false,false])
+      const sampleInbox = features+':nth-child(2) .AccordionItem_body a.button--inline'
+      expect(await page.$eval(sampleInbox,el=>[el.getAttribute("href"),el.checkVisibility()])).toEqual(["/sites/gmail/?run="+run,false])
+      await page.focus(features+":nth-child(2) >>> summary.accordion-item__summary")
+      await page.keyboard.press("Enter")
+      expect(await opened()).toEqual([true,true,false])
+      expect(await page.$eval(sampleInbox,el=>el.checkVisibility())).toBe(true)
+      await page.keyboard.press("Space")
+      expect(await opened()).toEqual([true,false,false])
+      await page.click(features+":nth-child(3) >>> summary.accordion-item__summary")
+      expect(await opened()).toEqual([true,false,true])
       try {
         for (const width of [390,320]) {
           await page.setViewport({width,height:844})
