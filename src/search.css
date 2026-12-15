@@ -12,6 +12,7 @@ form[hidden] { display:none; }
 .google .CoM3Df .w5hRs { padding:5px; }
 .google .CoM3Df .w5hRs + .w5hRs { margin-left:10px; }
 .google .CoM3Df .AorTac { flex:1; margin-left:5px; }
+.google .google-mobile { display:none; }
 .google #gb { display:flex; align-items:center; justify-content:flex-end; height:51px; padding:0 4px 3px 0; }
 .google #gb .gb_R { display:flex; gap:15px; margin-right:15px; }
 .google #gb .gb_da { display:inline-block; font:13px/24px arial,sans-serif; color:#1f1f1f; }
@@ -265,6 +266,65 @@ form[hidden] { display:none; }
 }
 @media(max-width:322px) {
   .google .mast .CoM3Df { flex-wrap:wrap; height:auto; }
+}
+@media(max-width:580px) {
+  .google .google-landing .CoM3Df {
+    height:50px;
+    padding:0;
+    flex-wrap:nowrap;
+    font:14px/28px Roboto,sans-serif;
+    color:#545454;
+    background:#f8f9fa;
+    box-shadow:inset 0 -1px #dadce0;
+  }
+  .google .google-landing .CoM3Df > .w5hRs,.google .google-landing #gb .gb_ea:first-child { display:none; }
+  .google .google-landing .CoM3Df .AorTac { margin:0; }
+  .google .google-landing .AorTac > div { display:flex; reading-flow:flex-visual; }
+  .google .google-mobile { display:flex; order:-1; position:relative; align-items:flex-start; }
+  .google .google-mobile > button { display:grid; place-items:center; width:50px; height:49px; padding:0; background:none; color:inherit; border:0; }
+  .google #google-menu { top:100%; left:8px; right:auto; width:180px; }
+  .google #google-menu a { display:block; padding:8px 12px; color:inherit; text-decoration:none; }
+  .google #google-menu a:is(:hover,:focus-visible) { background:var(--sunken); }
+  .google .google-landing #gb { flex:1; height:50px; padding:0 6px 0 0; }
+  .google .google-landing #gb .gb_R { margin:0 auto 0 0; }
+  .google .google-landing #gb .gb_da,.google .google-mobile > a {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    height:50px;
+    padding:0 8px;
+    color:inherit;
+    font:inherit;
+    text-decoration:none;
+  }
+  .google .google-mobile > a { box-sizing:border-box; min-width:42px; color:#b3261e; box-shadow:inset 0 -2px; }
+  .google[data-theme=dark] .google-landing .CoM3Df { color:var(--ink); background:var(--surface); box-shadow:inset 0 -1px var(--line); }
+  .google[data-theme=dark] .google-mobile > a { color:var(--accent); }
+  .google .google-landing .sI1XGe { margin:31px auto 29px; }
+  .google .google-landing .ESTs9d { display:block; width:182px; height:59px; }
+  .google .google-landing .Q6KTif { box-sizing:border-box; padding:0 8px; }
+  .google .google-landing form.search { min-width:0; min-height:0; margin:0; padding:0; }
+  .google .google-landing .search :is(.RNNXgb,.SDkEP,.dRYYxd) { position:static; }
+  .google .google-landing .search .RNNXgb {
+    box-sizing:border-box;
+    height:37px;
+    padding:0 0 0 9px;
+    border:0;
+    border-radius:2px;
+    box-shadow:inset 0 0 0 1px #dadce0;
+  }
+  .google .google-landing .RNNXgb .SDkEP { display:flex; flex-wrap:nowrap; align-items:center; min-width:0; padding:0; }
+  .google .google-landing .SDkEP .a4bIc { display:flex; flex:1; align-items:center; min-width:0; height:35px; }
+  .google .google-landing .search .gLFyf { box-sizing:border-box; width:100%; height:35px; min-width:0; min-height:0; margin:0; border:0; padding:5px 0; font:18px/25px Arial,sans-serif; }
+  .google .google-landing .search .SDkEP .dRYYxd { flex:0 0 25px; min-width:0; }
+  .google .google-landing .google-clear { width:25px; height:35px; margin:0; padding:0; }
+  .google .google-landing .SDkEP .iblpc { order:1; flex:0 0 38px; }
+  .google .google-landing .iblpc button { width:38px; height:37px; border:0; border-radius:0 2px 2px 0; background:#0b57d0; color:white; }
+  .google .google-landing .search .ywK6Rd { position:absolute; bottom:0; right:0; }
+  .google .google-landing .ywK6Rd [role=button] { height:36px; align-items:center; }
+  .google .google-landing .search div.FPdoLc { margin-top:12px; padding-right:80px; }
+  .google .google-landing .search center { flex-wrap:wrap; gap:6px; }
+  .google .google-landing .search center input:is(.gNO89b,.RNmpXc) { padding-inline:6px; }
 }
 :is(.taskrabbit,.youtube,.instacart) form.search button svg { display:block; margin:auto; width:24px; height:24px; }
 :is(.youtube,.instacart) .search button svg { fill:currentColor; }

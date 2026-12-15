@@ -37,10 +37,23 @@ test("the directory and API identify public sources and keep owner checkout list
     expect(mail).toContain("main document")
     expect((await reference("/api/references?site=unknown")).status).toBe(404)
     const publicData = await (await reference("/api/references")).json() as {
-      sites: {id:string,wholePageParity:string,captures:{sha256:string,records:{attributes: Record<string,string>}[]}[]}[]
+      sites: {id:string,wholePageParity:string,overviewPath?:string,touch:{site:string,controls:{node:number,selector:string,observed:{attrs:Record<string,string>}}[]}[],captures:{sha256:string,records:{attributes: Record<string,string>}[]}[]}[]
     }
     expect(publicData.sites).toHaveLength(17)
     expect(publicData.sites.every(s => s.wholePageParity === "unverified")).toBe(true)
+    const phoneSamples = publicData.sites.flatMap(s => s.touch)
+    const checks = phoneSamples.flatMap(s => s.controls)
+    expect(checks.length).toBeGreaterThanOrEqual(126)
+    expect(publicData.sites.every(s => s.touch.every(t => t.site === s.id))).toBe(true)
+    for (const row of checks) {
+      expect(row.selector).toBeTruthy()
+      expect(Object.keys(row.observed.attrs).some(key => /^(?:src|value|href|style|action|on.*)$/i.test(key))).toBe(false)
+    }
+    expect(page).toContain('id="touch-fb-public"')
+    expect(page).not.toContain('id="touch-ig-public"')
+    expect(publicData.sites.flatMap(site => site.overviewPath ?? []).sort()).toEqual([
+      "/sites/cloudflare/about/","/sites/gcal/products/calendar/","/sites/gmail/products/gmail/"
+    ])
     const captures = publicData.sites.flatMap(s => s.captures)
     expect(captures.length).toBeGreaterThanOrEqual(10)
     for (const capture of captures) {

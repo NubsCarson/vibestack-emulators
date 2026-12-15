@@ -283,6 +283,61 @@ test("The public month widget navigates weeks, filters a calendar and opens the 
   await page.click('[aria-label="Previous month"]')
   await localTab("Add to Google Calendar (opens a new tab)","#event-editor","#event-editor:target")
   expect(await state()).toEqual(initial)
+  const toolbar = ['[aria-label="Previous month"]','[aria-label="Next month"]',"button.nUt0vb",'[aria-label="Today, Monday, December 14"]','[aria-label="Select calendar"]',"nav.mgdU0e button.iaI6xb"]
+  const boxes = () => page.evaluate(selectors => {
+    const header = document.querySelector("#calendar-widget:target header.XO0AXd")!.getBoundingClientRect()
+    return selectors.map(selector => {
+      const rect = document.querySelector("#calendar-widget:target header.XO0AXd " + selector)!.getBoundingClientRect()
+      return [rect.x,rect.y - header.y,rect.width,rect.height].map(Math.round)
+    })
+  },toolbar)
+  for (const width of [390,320]) {
+    await page.setViewport({width,height:844,hasTouch:true})
+    await page.waitForSelector("#calendar-widget:target nav.mgdU0e button.iaI6xb",{visible:true})
+    const display = async (name:string) => {
+      await page.tap("#calendar-widget:target nav.mgdU0e button.iaI6xb")
+      await page.tap(`#calendar-views ::-p-aria([role="menuitem"][name="${name}"])`)
+      expect(await page.$eval("#calendar-widget:target .iaI6xb .AeBiU-vQzf8d",el => el.textContent)).toBe(name)
+      expect(await page.$eval("#calendar-widget:target .Kr9IMe",el => el.hasAttribute("hidden"))).toBe(name === "Schedule")
+    }
+    await display("Schedule")
+    await display("Month")
+    const [previous,next,picker,today,select,view] = await boxes()
+    if (width === 390) {
+      expect([previous,next,select,view]).toEqual([[5,6,30,30],[37,6,30,30],[323,6,30,30],[355,6,30,30]])
+      expect([picker[0],picker[1],picker[3]]).toEqual([68,7,28])
+    }
+    expect(today[0]).toBeGreaterThan(picker[0] + picker[2])
+    expect(today[0] + today[2]).toBeLessThan(select[0])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    expect(await page.$$eval(toolbar.slice(0,3).map(s => "#calendar-widget:target header.XO0AXd " + s).join(","),els => els.map(el => {
+      const style = getComputedStyle(el)
+      return [style.fontFamily,style.fontSize,style.fontWeight]
+    }))).toEqual(Array(3).fill(["Arial","13.3333px","400"]))
+    await page.tap('[aria-label="Next month"]')
+    expect(await month()).toBe("January 2027")
+    await page.tap('[aria-label="Previous month"]')
+    expect(await month()).toBe("December 2026")
+    await page.tap("button.nUt0vb")
+    await page.locator("#month-picker input").fill("2028-02")
+    await page.tap("#month-picker button")
+    expect(await month()).toBe("February 2028")
+    await page.tap('[aria-label="Today, Monday, December 14"]')
+    expect(await month()).toBe("December 2026")
+    await page.focus('[aria-label="Today, Monday, December 14"]')
+    await page.keyboard.press("Tab")
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Previous month")
+    await page.keyboard.press("Enter")
+    expect(await month()).toBe("November 2026")
+    await page.keyboard.down("Shift")
+    await page.keyboard.press("Tab")
+    await page.keyboard.up("Shift")
+    await page.keyboard.press("Enter")
+    expect(await month()).toBe("December 2026")
+  }
+  await page.setViewport({width:1440,height:900})
+  await page.waitForSelector("#calendar-widget:target")
+  expect(await state()).toEqual(initial)
   await page.click("a.calendar-back")
   await page.waitForSelector(".productivity .mast",{visible:true})
   expect(await page.$$(grid + ' [role="columnheader"]')).toHaveLength(7)

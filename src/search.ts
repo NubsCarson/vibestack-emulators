@@ -59,10 +59,21 @@ export function googleControls(input: string, control: string, select: string) {
     ${query}<div class="FPdoLc T14B5e"><center>${submit}${lucky}</center></div></div></div>`
 }
 
-function googleHeader(nav: string, run: string, store: string) {
+function googleHeader(nav: string, run: string, store: string, home: boolean) {
   const apps = [["google","Search","png"],["youtube","YouTube","png"],["gmail","Gmail","svg"],["gcal","Calendar","svg"]]
   const tiles = apps.map(([site,title,extension]) => `<a href="/sites/${site}/?run=${run}"><img src="/marks/${site}.${extension}" alt="">${title}</a>`)
   const dots = [6,12,18].map(y => [6,12,18].map(x => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join("")).join("")
+  const compact = home ? `<div class="google-mobile">
+    <button type="button" aria-label="Main menu" aria-expanded="false" aria-controls="google-menu" data-google-popup>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path stroke="currentColor" stroke-width="2" d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <div id="google-menu" class="google-popup" role="group" aria-label="Main menu" hidden>
+      <a href="/guide?run=${run}">About</a>
+      <a href="#store" data-local-dialog="store">Store</a>
+      <a href="/sites/gmail/?run=${run}">Gmail</a>
+    </div>
+    <a href="#results" aria-current="page">All</a>
+  </div>` : ""
   return `<div class="acUsEb Qi40Vc CoM3Df" role="navigation" aria-label="Google services">
     ${store}
     <a class="w5hRs" href="/guide?run=${run}">About</a><a class="w5hRs" href="#store" data-local-dialog="store">Store</a>
@@ -76,7 +87,7 @@ function googleHeader(nav: string, run: string, store: string) {
           <svg class="gb_H" aria-hidden="true" viewBox="0 0 24 24">${dots}</svg></a>
         <div id="google-apps" class="google-popup" role="group" aria-label="Google apps" hidden>${tiles.join("")}</div>
       </div></div>${nav}
-    </header></div></div></div>`
+    </header>${compact}</div></div></div>`
 }
 
 function googleFooter(run: string, settings: string) {
@@ -132,7 +143,7 @@ export function googleLayout(nav: string, search: string, form: Form, home: bool
   return `<div class="plsC5e RqyYHe mast ${home ? "google-landing" : "google-results"}">
     ${home ? dialog("help","Search help","<p>Press / to focus search. Use the arrow keys to choose a suggestion. Press Enter to accept it, then Enter again to search.</p>" + example("visitor")) +
       dialog("history","Search history","<p>This simulation keeps only your current search. There are no earlier searches to show.</p>") : ""}
-    ${shortcuts}${googleHeader(nav,run,store)}${brand}
+    ${shortcuts}${googleHeader(nav,run,store,home)}${brand}
     <div class="acUsEb Q6KTif KEY6ib">${lens}${voice}${finder}</div>
     ${home ? `<div class="acUsEb gwogMd">
       ${dialog("advertising","Advertising","<p>This simulation shows only local search results. No ads are placed.</p>")}

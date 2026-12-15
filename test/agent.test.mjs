@@ -11,7 +11,7 @@ import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { closeBrowser } from "../qa/close-browser.ts";
-import { androidCommand } from "../qa/android.mjs";
+import { androidCommand, observePage } from "../qa/android.mjs";
 import { startFrameTwins } from "../qa/frame.mjs";
 import { startDeviceTwins } from "../qa/device.mjs";
 import { practiceAgentCommand, rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
@@ -193,6 +193,60 @@ test("HTTPS device sessions use one transient loopback issuer and reject provide
   await expect(local("/health")).rejects.toThrow();
 },60_000);
 
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+test("the Android driver reacquires its local WebView before input and never replays a tap", async () => {
+  const server = await startTwins({port:0});
+  let browser;
+  try {
+    browser = await puppeteer.launch({ ...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:"chrome"}),timeout:150_000,protocolTimeout:150_000 });
+    const port = new URL(browser.wsEndpoint()).port;
+    const entry = server.origin + "/?run=android-reconnect";
+    const unexpected = [];
+    const open = async url => {
+      const tab = await browser.newPage();
+      await tab.setRequestInterception(true);
+      tab.on("request",request => {
+        const target = new URL(request.url());
+        if (request.method() === "GET" && (target.origin === server.origin || target.protocol === "data:")) return request.continue();
+        unexpected.push([request.method(),target.origin]);
+        return request.abort();
+      });
+      await tab.goto(url,{waitUntil:"load"});
+      return tab;
+    };
+    await open(server.origin + "/?run=other");
+    let current = await open(entry);
+    const closeDuringRead = tab => Promise.all([tab.evaluate("new Promise(() => {})"),current.close()]);
+    const signal = AbortSignal.timeout(90_000);
+    let reads = 0;
+    let replacement;
+    await observePage(port,entry,signal,async tab => {
+      expect(await tab.evaluate("location.href")).toBe(entry);
+      if (++reads === 1) {
+        const pending = closeDuringRead(tab);
+        replacement = open(entry);
+        return pending;
+      }
+      expect(await tab.evaluate('document.querySelectorAll("#sites a.tile").length')).toBe(17);
+    });
+    expect(reads).toBe(2);
+    current = await replacement;
+    let actions = 0;
+    await expect(observePage(port,entry,signal,async tab => {
+      actions++;
+      await tab.tap('input[aria-label="Filter websites"]');
+      await tab.send("Input.insertText",{text:"google"});
+      expect(await tab.evaluate("document.activeElement.value")).toBe("google");
+      await closeDuringRead(tab);
+    })).rejects.toMatchObject({name:"AbortError"});
+    expect(actions).toBe(1);
+    expect(unexpected).toEqual([]);
+  } finally {
+    if (browser) await closeBrowser(browser);
+    await server.close();
+  }
+},240_000);
+
 test("a live diagnostics writer does not hold the runner open after browser exit", async () => {
   const child = spawn(process.execPath, ["-e", [
     'const { spawn } = require("node:child_process")',
@@ -283,6 +337,24 @@ test("agent handoffs include named prompts and enforce read-only research in bot
         "VIBESTACK_TWINS_PRACTICE=read-only npm run --silent twins -- gmail --run app-demo --browse --json",
       ]);
       expect(await page.$eval("#practice", panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+      for (const [id,title,route] of [["gmail","Gmail","products/gmail/"],["gcal","Google Calendar","products/calendar/"],["cloudflare","Cloudflare","about/"]]) {
+        const link = `::-p-aria([role="link"][name="Open local ${title} overview"])`;
+        const url = server.origin + "/sites/" + id + "/" + route + "?run=training";
+        await page.click("#" + id + " > summary");
+        expect(await page.$eval(link,e => e.href)).toBe(url);
+        await Promise.all([page.waitForNavigation(),page.click("#" + id + ' a[aria-label="Inspect public controls"]')]);
+        expect(page.url()).toBe(server.origin + "/references?run=training&site=" + id);
+        await page.click("#touch-" + id + " > summary");
+        await page.click("#touch-" + id + " details > summary");
+        const measured = "#touch-" + id + " details[open]";
+        expect(await page.$eval(measured+" .dom-path",e => e.textContent)).toMatch(/^html › /);
+        expect(await page.$eval(measured+" p:last-of-type code",e => e.textContent.length)).toBeGreaterThan(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+        await Promise.all([page.waitForNavigation(),page.click(link)]);
+        expect(page.url()).toBe(url);
+        expect(await page.$eval(".bar strong",e => e.innerText)).toBe("Local simulation");
+        await page.goto(server.origin + "/guide?run=training#websites");
+      }
       await page.goto(server.origin + "/?run=training");
       const guide = await (await fetch(server.origin + "/guide")).text();
       expect(guide).toContain("VIBESTACK_TWINS_PRACTICE=read-only");

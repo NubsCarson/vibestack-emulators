@@ -98,20 +98,32 @@ export function cloudflareHome(run: string, query: string) {
   return `<div class="cf-home">
   <a class="cf-home-skip" href="#main-content">Skip to content</a>
   <header>
-    <a id="nav-logo-button" href="${own}" aria-label="Cloudflare"><img id="nav-logo-icon" src="/sites/cloudflare/dns/logo.svg" alt="" width="57" height="26"><span id="nav-logo-text">${wordmark}</span></a>
-    <nav id="header-navigation" aria-label="Main navigation"><ul>
-      ${menus.map(([name,entries]) => `<li><button type="button" aria-expanded="false" aria-controls="cf-home-${name.toLowerCase()}">${name}${chevron}</button>
-        <div id="cf-home-${name.toLowerCase()}" class="cf-home-panel" tabindex="-1" hidden>${links(entries)}</div></li>`).join("")}
-      <li><button type="button" aria-expanded="false" aria-controls="cf-home-pricing">Pricing</button><div id="cf-home-pricing" class="cf-home-panel cf-home-note" tabindex="-1" hidden>${pricing}</div></li>
-    </ul></nav>
-    <div id="nav-action-buttons">
-      <details class="cf-home-locale"><summary role="button" aria-label="Language: English" aria-expanded="false">${globe}</summary>
-        <section tabindex="-1" aria-label="Language"><small>Language</small><p>English (United States)</p><p>This offline copy is available in English only.</p></section></details>
-      <a id="nav-login-button" href="${dashboard}">Login</a>
-      <details class="cf-home-sales"><summary id="nav-contact-sales-button" role="button" aria-expanded="false">Contact sales</summary>
-        <section tabindex="-1" aria-label="Contact sales" class="cf-home-note">${sales}</section></details>
-      <button type="button" id="cf-home-search-button" aria-label="Search Cloudflare" aria-haspopup="dialog">${magnifier}</button>
-      <button type="button" class="cf-home-menu-button" aria-label="Open menu" aria-expanded="false" aria-controls="cf-home-menu">${bars}</button>
+    <div class="cf-home-header">
+      <div class="cf-home-brand">
+        <a id="nav-logo-button" href="${own}" aria-label="Cloudflare"><img id="nav-logo-icon" src="/sites/cloudflare/dns/logo.svg" alt="" width="57" height="26"><div id="nav-logo-text">${wordmark}</div></a>
+      </div>
+      <div class="cf-home-navigation"><astro-island><div id="nav-container"><div>
+        <nav aria-label="Main navigation"><div><div id="header-navigation"><ul>
+          ${menus.map(([name,entries]) => `<li><button type="button" aria-expanded="false" aria-controls="cf-home-${name.toLowerCase()}">${name}${chevron}</button>
+            <div id="cf-home-${name.toLowerCase()}" class="cf-home-panel" tabindex="-1" hidden>${links(entries)}</div></li>`).join("")}
+          <li><button type="button" aria-expanded="false" aria-controls="cf-home-pricing">Pricing</button><div id="cf-home-pricing" class="cf-home-panel cf-home-note" tabindex="-1" hidden>${pricing}</div></li>
+        </ul></div></div></nav>
+      </div></div></astro-island></div>
+      <div class="cf-home-actions"><div id="nav-action-buttons">
+        <astro-island>
+          <details class="cf-home-locale"><summary role="button" aria-label="Language: English" aria-expanded="false">${globe}</summary>
+            <section tabindex="-1" aria-label="Language"><small>Language</small><p>English (United States)</p><p>This offline copy is available in English only.</p></section></details>
+        </astro-island>
+        <astro-island>
+          <div class="cf-home-account">
+            <a id="nav-login-button" href="${dashboard}">Login</a>
+            <details class="cf-home-sales"><summary id="nav-contact-sales-button" role="button" aria-expanded="false">Contact sales</summary>
+              <section tabindex="-1" aria-label="Contact sales" class="cf-home-note">${sales}</section></details>
+          </div>
+          <div><button type="button" id="cf-home-search-button" aria-label="Search Cloudflare" aria-haspopup="dialog">${magnifier}</button></div>
+          <button type="button" class="cf-home-menu-button" aria-label="Open menu" aria-expanded="false" aria-controls="cf-home-menu">${bars}</button>
+        </astro-island>
+      </div></div>
     </div>
     <div id="cf-home-menu" class="cf-home-menu" tabindex="-1" hidden>
       ${menus.map(([name,entries]) => `<h2>${name}</h2>${links(entries)}`).join("")}
@@ -119,14 +131,6 @@ export function cloudflareHome(run: string, query: string) {
       <h2>Contact sales</h2><div class="cf-home-note">${sales}</div>
     </div>
   </header>
-  <main id="main-content" tabindex="-1">
-    <section id="home-hero"><div>
-      <h1 class="home-hero-title">Everything we learned from powering 20% of the Internet—yours by default</h1>
-      <p>One platform for your apps, agents, and workforce.<br>Secure your sites and manage DNS from one dashboard.</p>
-      <a class="cf-home-start" href="${dashboard}">Start building for free</a>
-    </div></section>
-    ${results}
-  </main>
   <dialog id="cf-home-search" aria-label="Search Cloudflare">
     <form role="search" action="/sites/cloudflare/about/#search-results" method="get" ${story}>
       <input type="hidden" name="run" value="${run}">
@@ -136,6 +140,26 @@ export function cloudflareHome(run: string, query: string) {
       <ul class="cf-home-topics">${library.map(row).join("")}</ul>
     </form>
   </dialog>
+</div>
+<main class="cf-home" id="main-content" tabindex="-1">
+  <div>
+    <section id="home-hero"><div>
+      <div class="cf-home-frame">
+        <div class="cf-home-stage">
+          <div class="cf-home-content">
+            <div class="cf-home-intro">
+              <h1 class="home-hero-title">Everything we learned from powering 20% of the Internet—yours by default</h1>
+              <div><p>One platform for your apps, agents, and workforce.<br>Secure your sites and manage DNS from one dashboard.</p></div>
+              <a class="cf-home-start" href="${dashboard}"><span>Start building for free</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></section>
+    ${results}
+  </div>
+</main>
+<div class="cf-home">
   <footer>Local simulation · <a href="${docs}">DNS documentation</a></footer>
 </div><script src="/controls.js" defer></script>`
 }

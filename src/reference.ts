@@ -57,7 +57,20 @@ const appearance = `<div class="vector-column-end no-font-mode-scale"><div class
   </div></div></nav>
 </div></div>`
 
-function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "session">, links: string, pinnable = false) {
+function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "session">, links: string, pinnable = false, minerva = false) {
+  const lens = `<span class="vector-icon mw-ui-icon-search mw-ui-icon-wikimedia-search cdx-button__icon">${icon("search")}</span>`
+  const toggle = minerva
+    ? `<button type="button" class="cdx-button cdx-button--weight-quiet cdx-button--icon-only search-toggle" aria-controls="searchform" aria-expanded="false" title="Search Wikipedia">${lens}<span class="sr-only">Search Wikipedia</span></button>` : ""
+  const opener = `<a class="cdx-button cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--weight-quiet cdx-button--icon-only search-toggle" href="#searchInput" title="Search Wikipedia [ctrl-option-f]" accesskey="f">
+            ${lens}<span class="sr-only">Jump to search</span></a>`
+  const tools = iconize(home,"Home","home") + session
+  const personal = minerva
+    ? `<div class="vector-dropdown vector-user-links-dropdown" id="vector-user-links-dropdown" title="User menu">
+          <input class="vector-dropdown-checkbox" type="checkbox" role="button" aria-haspopup="true" aria-label="User menu" id="vector-user-links-dropdown-checkbox">
+          <label class="vector-dropdown-label cdx-button cdx-button--icon-only" for="vector-user-links-dropdown-checkbox" aria-hidden="true">${icon("user")}</label>
+          <div class="vector-dropdown-content" id="p-personal">${tools}</div>
+        </div>`
+    : tools
   return `<div id="mw-aria-live-region" class="mw-aria-live-region" aria-live="polite"></div>
   <a href="#content" class="mw-jump-link">Jump to content</a>
   <div class="vector-header-container">
@@ -82,11 +95,11 @@ function vectorHeader({search,home,session}: Pick<Shared,"search" | "home" | "se
       </div>
       <div class="vector-header-end">
         <div class="vector-search-box-vue vector-search-box-collapses vector-search-box-show-thumbnail vector-search-box-auto-expand-width" id="p-search" role="search">
-          <a class="cdx-button cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--weight-quiet cdx-button--icon-only search-toggle" href="#searchInput" title="Search Wikipedia [ctrl-option-f]" accesskey="f">
-            <span class="vector-icon mw-ui-icon-search mw-ui-icon-wikimedia-search cdx-button__icon">${icon("search")}</span><span class="sr-only">Jump to search</span></a>
+          ${opener}
           <div class="vector-typeahead-search-container"><div class="cdx-typeahead-search cdx-typeahead-search--show-thumbnail cdx-typeahead-search--auto-expand-width">${search}</div></div>
+          ${toggle}
         </div>
-        <nav class="vector-user-links vector-user-links-wide" aria-label="Personal tools">${iconize(home,"Home","home")}${session}</nav>
+        <nav class="vector-user-links vector-user-links-wide" aria-label="Personal tools">${personal}</nav>
       </div>
     </header>
   </div>`
@@ -106,7 +119,7 @@ export function wikiMain(shared: Shared, rows: Item[], edits: string[], discussi
   const heading = (id:string,title:string) => `<h2 id="mp-${id}-h2" class="mp-h2 mw-html-heading">${title}</h2>`
   const history = edits.map(id => `<li>Updated ${link(find(id))}</li>`).join("")
   const entries = rows.map(row => `== [[${esc(row.title)}]] ==\n${esc(row.body)}`).join("\n\n")
-  return `${vectorHeader(shared,pages)}
+  return `${vectorHeader(shared,pages,false,true)}
     <div class="mw-page-container"><div class="mw-page-container-inner">
       <div class="vector-sitenotice-container"><div id="siteNotice">${flash}
         <div id="centralNotice">
@@ -140,6 +153,7 @@ export function wikiMain(shared: Shared, rows: Item[], edits: string[], discussi
               <div id="mp-left" class="MainPageBG mp-box">
                 ${heading("tfa","From today's featured article")}
                 <div id="mp-tfa" class="mp-contains-float">
+                  <div id="mp-tfa-img"><a href="/portal/Solar_System_True_Color_EN.png" title="The Sun and planets of the Solar System"><img width="137" alt="The Sun and planets of the Solar System" src="/portal/Solar_System_True_Color_EN-960.png"></a></div>
                   <p><b>${link(solar)}</b> · ${esc(solar.body)}</p>
                   <p>Four rocky planets orbit close to the Sun. Beyond the asteroid belt, Jupiter and Saturn are gas giants. Uranus and Neptune are ice giants. Follow their orbits in the ${link(solar,"full article","General_characteristics")}.</p>
                   <div class="mp-more">Recently featured · ${link(garden)} · ${link(lantern)}</div>

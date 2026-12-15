@@ -31,6 +31,7 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
   const hidden = (name: string, value: string) => '<input type="hidden" name="' + name + '" value="' + esc(value) + '">'
   const id = (row: Item) => hidden("item",row.id)
   const cover = (row: Item) => thumbnail(row).replace('class="art"','class="sp-art"')
+  const album = (row: Item) => row.body.split(" · ")[0]
   const open = (row: Item) => form("selectItem",row.title,id(row),"sp-track")
   const artist = (row: Item) => form("profile",row.author,id(row),"sp-artist")
   const selected = tracks.find(r => r.id === s.selected)
@@ -58,7 +59,7 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
     if (!items.length) return '<p class="empty">'+icon("search")+'No matches</p>'
     return '<div class="sp-songs" role="grid" aria-label="'+esc(name)+'"><div role="presentation">'+items.map(row =>
       '<div role="row" data-testid="tracklist-row" data-song="'+esc(row.id)+'"'+(active === row.id ? ' data-active=""' : "")+'><div role="gridcell">'+play(row)+'</div>'+
-      '<div role="gridcell">'+cover(row)+title(row)+'</div><div role="gridcell">'+esc(row.body.split(" · ")[0])+'</div>'+
+      '<div role="gridcell">'+cover(row)+title(row)+'</div><div role="gridcell">'+esc(album(row))+'</div>'+
       '<div role="gridcell">'+saved(row)+'</div><div role="gridcell">'+esc(row.body.split(" · ")[1])+'</div></div>'
     ).join("")+'</div></div>'
   }
@@ -131,8 +132,18 @@ export function music({ state:s, tracks, results, search, home, query, form, thu
       '<button type="button" data-view="'+view+'" aria-pressed="'+(view === "discover")+'">'+label+'</button>'
     ).join("")+'</div>'
   const panel = (view: string, content: string) => '<section data-panel="'+view+'" id="sp-'+view+'" tabindex="-1"'+(view === "discover" ? "" : " hidden")+'>'+content+'</section>'
-  const browse = heading("Browse all")+'<div class="sp-browse"><button type="button" data-view="podcasts">Podcasts</button>'+
-    '<button type="button" data-view="liked">Saved songs</button><button type="button" data-view="queue">Play queue</button></div>'+rows(tracks,"All tracks")
+  const tile = (markup: string, row: Item) => markup.replace(/(<button [^>]*>)([^<]*)<\/button>/,
+    (_,tag,name) => named(tag,name)+'<span data-testid="browse-card-'+name+'">'+name+'</span>'+cover(row)+'</button>')
+  const category = (name: string, row: Item, q = name) => tile(form("search",name,hidden("q",q),"sp-category"),row)
+  const browse = '<h1>Search</h1><button type="button" data-testid="search">'+svg("search")+'What do you want to play?</button>'+
+    '<h2 data-testid="browse-cards-section-title-0">Browse all</h2><div class="sp-browse" data-testid="browse-cards-section-container-0">'+
+    category("Music",tracks[0],"")+
+    tile('<button type="button" data-view="podcasts">Podcasts</button>',tracks[1] ?? current)+
+    tile('<button type="button" data-view="liked">Saved songs</button>',liked[0] ?? tracks[2] ?? current)+
+    tile('<button type="button" data-view="queue">Play queue</button>',current)+
+    tracks.map(row => category(album(row),row)).join("")+
+    tracks.map(row => tile(form("profile",row.author,id(row),"sp-category"),row)).join("")+
+    '</div>'+rows(tracks,"All tracks")
   const notes: Record<string,string> = {
     moon:"The last train gave me the rhythm. I tapped it out on the window and sang the melody into my phone before my stop.",
     summer:"I wrote the chorus in a parked car. Every time a wave broke on the shore I left a beat of silence.",

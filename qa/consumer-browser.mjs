@@ -1,5 +1,6 @@
 import { closeBrowser } from "./close-browser.ts";
 import assert from "node:assert/strict";
+import { researchSteps, validControl } from "./practice-actions.mjs";
 import puppeteer from "puppeteer-core";
 
 async function checkState(site, run, phase, query = "") {
@@ -9,6 +10,7 @@ async function checkState(site, run, phase, query = "") {
   assert.deepEqual([state.site, state.run, state.phase, state.query], [site.id, run, phase, query]);
   assert.equal(state.readOnly ?? false, site.readOnly ?? false, site.id + " browser run policy");
   assert.deepEqual(state.actions, site.actions, site.id + " browser actions");
+  return state;
 }
 
 async function submit(page, name, action, story, scope = "") {
@@ -35,6 +37,7 @@ async function journey(page, site, origin, run) {
   await page.reload({ waitUntil: "domcontentloaded" });
   const result = `form[role="search"] [name="${site.search.field}"]`;
   assert.equal(await page.$eval(result, (field) => field.value), query);
+  await openWebsiteResult(page,site,run);
   assert.deepEqual(failures, []);
 }
 
@@ -47,7 +50,7 @@ export async function exerciseWebsite(page, site, run) {
   await submit(page, "Approve", "verify", "Enter a simulation");
   await checkState(site, run, "active");
   // spec/index.md, "Story: Find and select"
-  const query = "local QA";
+  const [[,query]] = researchSteps(site.id);
   const external = site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" : "";
   const input = external ? `div[role="search"] input[form="${external}"][name="${site.search.field}"]`
     : `form[role="search"] [name="${site.search.field}"]`;
@@ -65,8 +68,38 @@ export async function exerciseWebsite(page, site, run) {
   return query;
 }
 
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+export async function openWebsiteResult(page, site, run) {
+  const [[,query],[,title,action]] = researchSteps(site.id);
+  const thread = site.id === "gmail";
+  assert.equal(action,thread ? "readMessage" : "selectItem");
+  const state = await checkState(site,run,"active",query);
+  const hits = state.results.filter(row => row.title === title);
+  assert.equal(hits.length,1,site.id + " matching result");
+  const item = hits[0].id;
+  const role = site.id === "craigslist" ? "link" : "button";
+  const name = '::-p-aria([name="' + title + '"][role="' + role + '"])';
+  const matches = await page.$$(name);
+  assert.equal(matches.length,1,site.id + " accessible result");
+  assert.equal(page.url(),site.url);
+  assert.ok(await matches[0].evaluate(validControl,{
+    id:action, story:thread ? "Exchange messages" : "Find and select", version:state.version, item,
+  }),site.id + " scoped result form");
+  const [response] = await Promise.all([page.waitForNavigation({waitUntil:"domcontentloaded"}),matches[0].click()]);
+  assert.equal(response?.status(),200,site.id + " open result");
+  assert.equal(page.url(),site.url);
+  const selected = await checkState(site,run,"active",query);
+  assert.notEqual(selected.version,state.version);
+  assert.deepEqual([selected.selected,selected.view,selected.receipts],[item,thread ? "thread" : "item",[]]);
+  const heading = '::-p-aria([role="heading"][name="' + title + '"])';
+  const detail = await page.waitForSelector(heading,{visible:true});
+  assert.equal(await detail.evaluate(node => node.innerText.trim()),title);
+}
+
 export async function verifyWebsites({ origin, run, sites }) {
-  const browser = await puppeteer.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
+  const location = process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" };
+  const browser = await puppeteer.launch({ ...location, timeout:150_000, protocolTimeout:150_000 });
   try {
     for (const site of sites) {
       const context = await browser.createBrowserContext();

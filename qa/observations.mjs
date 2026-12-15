@@ -32,6 +32,10 @@ export function referenceViewport(argv) {
   }
 }
 
+export function referenceDevice(id,screen) {
+  return screen.isMobile && ["google","wikipedia","wiki-solar","spotify","sp-search","ln-public"].includes(id) ? "Pixel 5" : undefined
+}
+
 export function compareProfileGraphics(icons) {
   const root = document.querySelector("._acum")?.closest("section")
   const geometry = ["d","fill","points","stroke","stroke-width","stroke-linejoin","fill-rule","stroke-linecap","clip-rule","x","y","width","height","cx","cy","r","rx","ry","x1","x2","y1","y2","transform"]

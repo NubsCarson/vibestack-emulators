@@ -98,7 +98,7 @@ export function mobilePage({instant,browser,summary:s,results}) {
     return `<details id="${esc(key)}">
     <summary>${mark(site)}<strong>${esc(title)} · ${esc(part)}</strong><span class="passed">${controls.length}</span></summary>
     <aside><p>${esc(capture.url)}</p>
-    <p>${esc(capture.browser)} · ${esc(capture.at)} · ${capture.elements} elements</p>
+    <p>${esc(capture.browser)} · ${esc(capture.device ?? "Touch viewport")} · ${esc(capture.at)} · ${capture.elements} elements</p>
     <code>DOM SHA-256 ${capture.outline}</code><code>Screen SHA-256 ${capture.screenshot}</code></aside>
     ${controls.map(comparison).join("")}</details>`
   }).join("")

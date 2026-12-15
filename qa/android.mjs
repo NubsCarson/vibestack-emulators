@@ -8,7 +8,7 @@ import { request } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { journeys } from "./practice-actions.mjs";
+import { journeys, researchSteps, validControl } from "./practice-actions.mjs";
 
 const apps = {
   alpha: { id: "ai.alphacompute.native.browser.twins", entry: "ai.alphacompute.nativeapp.browser.BrowserActivity" },
@@ -150,7 +150,7 @@ async function webView(port, expected, signal, previous) {
   },signal,() => (previous ? "navigation to the local link" : "the expected WebView") + observed);
 }
 
-async function page(port, expected, signal) {
+async function page(port, expected, signal, visit = {}) {
   const endpoint = "127.0.0.1:" + port;
   const target = await webView(port,expected,signal);
   const socket = new URL(target.webSocketDebuggerUrl);
@@ -158,11 +158,12 @@ async function page(port, expected, signal) {
     /^\/devtools\/page\/[\w.-]+$/.test(socket.pathname) && !socket.username && !socket.password && !socket.search && !socket.hash);
   const ws = new WebSocket(socket);
   const lost = new AbortController();
-  ws.addEventListener("close",() => lost.abort(),{once:true});
+  ws.addEventListener("close",() => { visit.closed = true; lost.abort(); },{once:true});
   const active = AbortSignal.any([signal,lost.signal]);
   await once(ws,"open",{signal:active});
   let id = 0;
   const send = async (method,params = {}) => {
+    if (method.startsWith("Input.")) visit.sent = true;
     ws.send(JSON.stringify({id:++id,method,params}));
     while (ws.readyState === WebSocket.OPEN) {
       const [message] = await once(ws,"message",{signal:active});
@@ -171,6 +172,7 @@ async function page(port, expected, signal) {
       assert.equal(response.error,undefined);
       return response.result;
     }
+    active.throwIfAborted();
     throw new Error("WebView disconnected");
   };
   const evaluate = async expression => {
@@ -254,25 +256,13 @@ async function graceInternet(port, entry, signal) {
   }
 }
 
-function validControl(node, action) {
-  const form = node.form ?? node.ownerDocument.getElementById(node.dataset.submit);
-  if (!form || form.method !== "post" || form.action !== node.ownerDocument.location.href ||
-    node.disabled || node.hasAttribute("formaction") || node.hasAttribute("formmethod") ||
-    node.hasAttribute("formtarget") || node.target || form.target ||
-    (node.tagName === "A" && node.getAttribute("href") !== "#" + form.id)) return false;
-  return node.dataset.story === 'spec/index.md, "Story: ' + action.story + '"' &&
-    node.dataset.quint === action.id && node.dataset.action === action.id &&
-    form.elements.namedItem("operation")?.value === action.id && form.elements.namedItem("version")?.value === action.version &&
-    (!action.item || form.elements.namedItem("item")?.value === action.item);
-}
-
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
 async function researchSite(session,site,visit) {
   const { id, url, search } = site;
   const { searchParams } = new URL(url);
   const run = searchParams.get("run");
-  const [first,second] = id === "craigslist" ? [["search","bicycle"],["click","City bicycle, 54 cm","selectItem"]] : journeys[id];
+  const [first,second] = researchSteps(id);
   const query = first[1], title = second[1], select = id === "gmail" ? "readMessage" : "selectItem";
   assert.deepEqual([first[0],second[0],second[2]],["search","click",select]);
   const read = async () => {
@@ -336,11 +326,25 @@ async function researchSite(session,site,visit) {
   },state.version);
 }
 
+export async function observePage(port, url, signal, read) {
+  await until(async () => {
+    const visit = {closed:false, sent:false};
+    try {
+      const tab = await page(port,url,signal,visit);
+      try { await read(tab); }
+      finally { tab.close(); }
+      return true;
+    } catch (error) {
+      if (error.name !== "AbortError" || !visit.closed || visit.sent || signal.aborted) throw error;
+      process.stderr.write("WebView closed before input. Locating the same local destination again.\n");
+    }
+  }, signal, "a stable WebView before input");
+}
+
 async function tour(port, entry, sites, signal, session) {
   const visit = async (url, read, version) => {
     const pageReady = AbortSignal.any([signal,AbortSignal.timeout(180000)]);
-    const tab = await page(port,url,pageReady);
-    try {
+    await observePage(port,url,pageReady,async tab => {
       let readiness = "";
       await until(async () => {
         const state = await tab.evaluate(`({
@@ -353,8 +357,8 @@ async function tour(port, entry, sites, signal, session) {
         return state.ready && state.visible && state.nonempty && state.header && state.current;
       },pageReady,() => "the visible simulator " + readiness);
       assert.equal(await tab.evaluate("location.href"),url);
-      return await read(tab);
-    } finally { tab.close(); }
+      await read(tab);
+    });
   };
   const directory = async tab => {
     const links = await tab.evaluate('Array.from(document.querySelectorAll("#sites a.tile"), a=>[a.ariaLabel || a.getAttribute("aria-label"),a.href])');
