@@ -2757,7 +2757,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             el.scrollIntoView({block:"nearest",inline:"nearest"})
             const top = document.querySelector(".bar")!.getBoundingClientRect().bottom
             const {x,y,width,height} = el.getBoundingClientRect()
-            return {box:[x,y + scrollY - top,width,height].map(Math.round),hit:el.contains(document.elementFromPoint(x + width / 2,y + height / 2)) && x >= 0 && x + width <= innerWidth}
+            return {left:x,right:x+width,box:[x,y + scrollY - top,width,height].map(Math.round),hit:el.contains(document.elementFromPoint(x + width / 2,y + height / 2)) && x >= 0 && x + width <= innerWidth}
           })
           const strip = 'body.linkedin > header.base-detail-page__header > nav[aria-label=Primary]'
           const header = () => page.$$eval(strip + ' :is(a[href],button)',nodes => nodes.filter(el => el.checkVisibility()).map(el => {
@@ -2794,6 +2794,9 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect([seeJobs[0],seeJobs[2],seeJobs[3],following[0],following[1] - seeJobs[1],following[2],following[3]]).toEqual([17,180,48,209,0,164,48])
           const [connected,messaged,pile] = [(await placed(connect)).box,(await placed(message)).box,(await placed(pileLink)).box]
           expect([connected[0],connected[1] - seeJobs[1],messaged[0],messaged[1] - seeJobs[1],pile[1] >= connected[1] + connected[3]]).toEqual([17,60,209,60,true])
+          expect(Math.abs(seeJobs[1] - 418)).toBeLessThanOrEqual(24)
+          expect(Math.abs(pile[1] - 482)).toBeLessThanOrEqual(16)
+          expect([pile[0],pile[2],pile[3]]).toEqual([17,356,34])
           await more.click()
           expect(await more.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
           expect(await page.$$eval("#profile-options [role=menuitem]",items => items.map(el => {
@@ -2811,6 +2814,66 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.keyboard.press("Escape")
           await page.waitForSelector("dialog#people:not([open])")
           expect(await pileLink.evaluate(el => document.activeElement === el)).toBe(true)
+          const tab = (name:string) => `nav[aria-label=Secondary][data-test-id=nav-tabs] ::-p-aria([role="link"][name="${name}"])`
+          for (const width of [320,390]) {
+            await page.setViewport({width,height:844,hasTouch:true})
+            await page.evaluate(() => scrollTo(0,0))
+            expect(await page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([0,40,"Local simulation"])
+            const [openJobs,toggle,invite,compose,moreButton,peopleLink] = await cta()
+            for (const [control,action] of [[toggle,"follow"],[invite,"friend"],[compose,"compose"]] as const) {
+              expect(await control.evaluate(el => [el.tagName,el.getAttribute("type"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+                .toEqual(["BUTTON",action === "follow" ? "button" : "submit",...bound(action)])
+              const {box,hit} = await placed(control)
+              expect(hit).toBe(true)
+              expect(box[3]).toBeGreaterThanOrEqual(40)
+            }
+            const links = await Promise.all(["Overview","Jobs","Life"].map(async (name,i) => {
+              const link = await page.$(tab(name))
+              if (!link) throw new Error("Missing LinkedIn tab " + name)
+              expect(await link.evaluate(el => [el.getAttribute("href"),el.getAttribute("aria-controls")])).toEqual(["#panel-"+i,"panel-"+i])
+              return link
+            }))
+            const tabs = await Promise.all(links.map(placed))
+            expect(tabs.map(item => item.hit)).toEqual([true,true,true])
+            const top = tabs[0].box[1]
+            const {box:employeeBox,hit} = await placed(peopleLink)
+            expect(hit).toBe(true)
+            expect(top).toBeGreaterThanOrEqual(employeeBox[1] + employeeBox[3])
+            for (const [i,{box:[x,y,w,h]}] of tabs.entries()) {
+              expect([y,h]).toEqual([top,48])
+              expect(tabs[i].left).toBeGreaterThanOrEqual(i ? tabs[i-1].right + 8 : 16)
+              expect(w).toBeGreaterThanOrEqual(64)
+              expect(x+w).toBeLessThanOrEqual(width-16)
+              if (width === 390) {
+                expect(Math.abs(x - [40,183,292][i])).toBeLessThanOrEqual(1)
+                expect(Math.abs(w - [119,85,76][i])).toBeLessThanOrEqual(1)
+                expect(y).toBe(537)
+              }
+            }
+            for (const control of [openJobs,toggle,peopleLink,...links]) {
+              expect(await control.evaluate(el => {
+                const style = getComputedStyle(el)
+                return [style.fontFamily.includes("system-ui"),style.fontSize,style.fontWeight,style.lineHeight]
+              })).toEqual([true,"16px","600","24px"])
+            }
+            await moreButton.tap()
+            expect(await moreButton.evaluate(el => el.getAttribute("aria-expanded"))).toBe("true")
+            await moreButton.tap()
+            expect(await moreButton.evaluate(el => el.getAttribute("aria-expanded"))).toBe("false")
+            await peopleLink.tap()
+            expect(await page.$eval("dialog#people[open] h2",el => el.textContent)).toBe("People at Lantern Labs")
+            await page.tap('dialog#people[open] ::-p-aria([role="button"][name="Dismiss"])')
+            expect(await page.$("dialog#people[open]")).toBeNull()
+            await openJobs.tap()
+            expect(await page.$eval("#panel-1:not([hidden]) h2",el => el.textContent)).toBe("Jobs at Lantern Labs")
+            for (const [name,heading] of [["Life","Life at Lantern Labs"],["Overview","About us"],["Jobs","Jobs at Lantern Labs"],["Overview","About us"]]) {
+              await page.tap(tab(name))
+              expect(await page.$eval("nav[data-test-id=nav-tabs] [aria-current=true]",el => el.textContent)).toBe(name)
+              expect(await page.$eval(".ln-sections > [role=tabpanel]:not([hidden]) h2",el => el.textContent)).toBe(heading)
+              expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+            }
+            expect(await state()).toEqual(original)
+          }
           await page.setViewport({width:1280,height:850})
           expect(await logos()).toEqual([["0 0 27 27",0,0],["0 0 84 21",102,25.5]])
           expect(await page.$$('.nav__logo-link > icon[data-test-id=nav-logo] > svg > g.linkedin-text > polygon')).toHaveLength(2)
@@ -3151,6 +3214,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await step(row.author,"profile")
         }
         await step(id === "youtube" ? "Unsubscribe" : id === "tiktok" ? "Unfollow " + row.author : id === "x" ? "Unfollow @maya_chen" : "Unfollow","unfollow")
+        if (id === "linkedin") {
+          const desktop = page.viewport()
+          const actionButton = (name:string) => `.ln-profile .profile-actions ::-p-aria([role="button"][name="${name}"])`
+          await page.setViewport({width:390,height:844,hasTouch:true})
+          for (const [name,action,next] of [["Follow","follow","Unfollow"],["Unfollow","unfollow","Follow"]]) {
+            const control = await page.$(actionButton(name))
+            expect(await control!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual([bindings.get("participate"),"participate",action])
+            const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),control!.tap()])
+            expect(navigation?.status()).toBe(200)
+            expect(await page.$(actionButton(next))).toBeTruthy()
+            expect((await state()).history.at(-1)).toMatchObject({kind:action,target:row.author})
+          }
+          await page.setViewport(desktop)
+        }
         if (id === "x") {
           await home()
           await page.click('[role=tab][aria-selected=false]')
