@@ -150,7 +150,7 @@ async function webView(port, expected, signal, previous) {
   },signal,() => (previous ? "navigation to the local link" : "the expected WebView") + observed);
 }
 
-async function page(port, expected, signal) {
+async function page(port, expected, signal, visit = {}) {
   const endpoint = "127.0.0.1:" + port;
   const target = await webView(port,expected,signal);
   const socket = new URL(target.webSocketDebuggerUrl);
@@ -158,11 +158,12 @@ async function page(port, expected, signal) {
     /^\/devtools\/page\/[\w.-]+$/.test(socket.pathname) && !socket.username && !socket.password && !socket.search && !socket.hash);
   const ws = new WebSocket(socket);
   const lost = new AbortController();
-  ws.addEventListener("close",() => lost.abort(),{once:true});
+  ws.addEventListener("close",() => { visit.closed = true; lost.abort(); },{once:true});
   const active = AbortSignal.any([signal,lost.signal]);
   await once(ws,"open",{signal:active});
   let id = 0;
   const send = async (method,params = {}) => {
+    if (method.startsWith("Input.")) visit.sent = true;
     ws.send(JSON.stringify({id:++id,method,params}));
     while (ws.readyState === WebSocket.OPEN) {
       const [message] = await once(ws,"message",{signal:active});
@@ -171,6 +172,7 @@ async function page(port, expected, signal) {
       assert.equal(response.error,undefined);
       return response.result;
     }
+    active.throwIfAborted();
     throw new Error("WebView disconnected");
   };
   const evaluate = async expression => {
@@ -336,11 +338,25 @@ async function researchSite(session,site,visit) {
   },state.version);
 }
 
+export async function observePage(port, url, signal, read) {
+  await until(async () => {
+    const visit = {closed:false, sent:false};
+    try {
+      const tab = await page(port,url,signal,visit);
+      try { await read(tab); }
+      finally { tab.close(); }
+      return true;
+    } catch (error) {
+      if (error.name !== "AbortError" || !visit.closed || visit.sent || signal.aborted) throw error;
+      process.stderr.write("WebView closed before input. Locating the same local destination again.\n");
+    }
+  }, signal, "a stable WebView before input");
+}
+
 async function tour(port, entry, sites, signal, session) {
   const visit = async (url, read, version) => {
     const pageReady = AbortSignal.any([signal,AbortSignal.timeout(180000)]);
-    const tab = await page(port,url,pageReady);
-    try {
+    await observePage(port,url,pageReady,async tab => {
       let readiness = "";
       await until(async () => {
         const state = await tab.evaluate(`({
@@ -353,8 +369,8 @@ async function tour(port, entry, sites, signal, session) {
         return state.ready && state.visible && state.nonempty && state.header && state.current;
       },pageReady,() => "the visible simulator " + readiness);
       assert.equal(await tab.evaluate("location.href"),url);
-      return await read(tab);
-    } finally { tab.close(); }
+      await read(tab);
+    });
   };
   const directory = async tab => {
     const links = await tab.evaluate('Array.from(document.querySelectorAll("#sites a.tile"), a=>[a.ariaLabel || a.getAttribute("aria-label"),a.href])');
