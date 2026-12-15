@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { researchResult, validControl } from "./practice-actions.mjs";
-import { performWithWalkthrough } from "./practice-walkthrough.mjs";
+import { localResultLink, performWithWalkthrough } from "./practice-walkthrough.mjs";
 import { discoverWebsiteTwins, websiteCommand } from "./consumer.mjs";
 
 async function request(url, payload) {
@@ -213,7 +213,8 @@ async function drive(browser, driver, { result, ...task }) {
       assert.equal(await match.count(), 1, "Expected a unique matching result");
       const element = await match.elementHandle();
       await submit(element, { id:operation, story, version:found.version, item }, { item }, async () => {
-        const [response] = await Promise.all([page.waitForNavigation({ waitUntil:"domcontentloaded" }), driver.walkthrough && role === "button"
+        const native = driver.walkthrough && role === "button" && !await localResultLink(element, operation);
+        const [response] = await Promise.all([page.waitForNavigation({ waitUntil:"domcontentloaded" }), native
           ? performWithWalkthrough({ walkthrough:driver.walkthrough, page, element, kind:"click", origin, step:operation })
           : element.click()]);
         assert.equal(response?.status(), 200);

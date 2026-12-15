@@ -14,7 +14,13 @@ function activateControl(event) {
   }
   const element = event.target.closest("[data-submit][data-story][data-quint]")
   if (!element) return
-  if (event.type === "keydown" && (![" ", "Enter"].includes(event.key) || event.repeat || element.tagName !== "DIV")) return
+  if (event.type === "keydown") {
+    if (element.matches(".ic-shelf a[role=button][data-quint=selectItem]")) {
+      if (event.key !== " ") return
+      event.preventDefault()
+    } else if (element.tagName !== "DIV" || ![" ", "Enter"].includes(event.key)) return
+    if (event.repeat) return
+  }
   const identity = element.getAttribute("data-submit")
   const form = identity ? document.getElementById(identity) : element.closest("form")
   if (!(form instanceof HTMLFormElement) || form.method !== "post" || form.action !== location.href.split("#")[0]) return

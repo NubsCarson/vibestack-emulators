@@ -16,6 +16,7 @@ import { startFrameTwins } from "../qa/frame.mjs";
 import { startDeviceTwins } from "../qa/device.mjs";
 import { practiceAgentCommand, rehearseWebsiteTwins, resultActionVersion, websiteAgentCommand } from "../qa/agent.mjs";
 import { validControl } from "../qa/practice-actions.mjs";
+import { localResultLink } from "../qa/practice-walkthrough.mjs";
 import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
 
@@ -576,7 +577,7 @@ test("an agent only sees a local task and its browser result must match the isol
         expect(res.status()).toBe(200);
         return page.$eval(field,el => el.value);
       };
-      const ids = ["wikipedia","gmail","craigslist"];
+      const ids = ["wikipedia","gmail","craigslist","instacart"];
       const options = { baseUrl, sites:ids, readOnlySites:ids, exercise:search };
       const visited = [];
       const exerciseResult = async task => {
@@ -592,6 +593,23 @@ test("an agent only sees a local task and its browser result must match the isol
         })).toEqual(['spec/index.md, "Story: ' + story + '"',operation,item]);
         const action = { id:operation, story, item, version:state.version };
         expect(await control.evaluate(validControl,action)).toBe(true);
+        if (task.id === "instacart") {
+          expect(await localResultLink(control,operation)).toBe(true);
+          expect(await localResultLink(control,"checkout")).toBe(false);
+          for (const [key,value] of [["href","#elsewhere"],["data-submit","elsewhere"],["target","_blank"],["download",""]]) {
+            const prior = await control.evaluate((node,{key,value})=>{
+              const saved = node.getAttribute(key);
+              node.setAttribute(key,value);
+              return saved;
+            },{key,value});
+            await expect(localResultLink(control,operation)).rejects.toThrow("Expected a local result link");
+            await control.evaluate((node,{key,prior})=>{
+              if (prior === null) node.removeAttribute(key);
+              else node.setAttribute(key,prior);
+            },{key,prior});
+          }
+          expect(await localResultLink(control,operation)).toBe(true);
+        } else if (role === "button") expect(await localResultLink(control,operation)).toBe(false);
         for (const other of [{ item:"other" },{ version:"stale" },{ id:"reply" },{ story:"Review and confirm" }]) {
           expect(await control.evaluate(validControl,{ ...action,...other })).toBe(false);
         }
@@ -602,10 +620,10 @@ test("an agent only sees a local task and its browser result must match the isol
         return observed;
       };
       expect(await rehearseWebsiteTwins({ ...options, exerciseResult })).toEqual(ids);
-      expect(visited).toEqual([["wikipedia","selectItem","solar","button"],["gmail","readMessage","m1","button"],["craigslist","selectItem","bike","link"]]);
+      expect(visited).toEqual([["wikipedia","selectItem","solar","button"],["gmail","readMessage","m1","button"],["craigslist","selectItem","bike","link"],["instacart","selectItem","apples","button"]]);
       await expect(rehearseWebsiteTwins({ ...options, exerciseResult:search })).rejects.toThrow("Open the matching result");
       expect(failures).toEqual([]);
-      expect(states.size).toBe(7);
+      expect(states.size).toBe(8);
     } finally {
       await closeBrowser(browser);
     }

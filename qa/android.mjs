@@ -275,7 +275,7 @@ async function researchSite(session,site,visit) {
   async function submit(action,label,story,phase,item) {
     const { version } = state;
     const expected = {id:action,story,version,item};
-    const selector = (action === "search" ? '[role="search"] ' : "") + (id === "craigslist" && action === "selectItem" ? "a" : "button") +
+    const selector = (action === "search" ? '[role="search"] ' : "") + (action === "selectItem" && id === "craigslist" ? "a" : action === "selectItem" && id === "instacart" ? 'a[role="button"]' : "button") +
       '[data-action="' + action + '"]' + (action === "verify" ? '[name=approved][value=true]' : "");
     await visit(url,async tab => {
       let enter = false;
