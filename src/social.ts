@@ -316,7 +316,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       <div class="fb-id x6s0dn4 x78zum5 xvrxa7q x9w375v xxfedj9 x1roke11 x1es02x0"><div class="x15sbx0n x1xy773u x390vds xmpot0u x13bxmoy x14xzxk9 xs6kywh x5wy4b0">
       <div class="x1jx94hy x1c9tyrk xeusxvb x1pahc9y x1ertn4p x1iorvi4 x11lfxj5 xjkvuk6 x135b78x x1n2onr6"><a href="#photo" role="link" tabindex="0" aria-label="${name}" data-photo><img src="${portrait(row.author)}" alt="${name}"></a></div></div>
         <div><h1 class="html-h1 xdj266r x14z9mp xat24cr x1lziwak">${name}</h1><p><strong>${followers}</strong> followers · <strong>78</strong> following</p>
-          <div class="profile-actions">${friend}${message}${follow}</div></div></div></div></div></div>`
+          <div id="profile-actions" class="profile-actions">${friend}${message}${follow}</div></div></div></div></div></div>`
       const sections = `<div class="x9f619 x1ja2u2z x1xzczws x7wzq59">
       <div class="x9f619 x1ja2u2z x78zum5 x1n2onr6 xl56j7k x1qjc9v5 xozqiw3 x1q0g3np x1ve1bff xvo6coq x2lah0s">
       <div class="x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf xeuugli x1r8uery x1iyjqo2 xs83m0k xf7dkkf xv54qhq xqdwrps">

@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { rehearseWebsiteTwins, websiteAgentCommand } from "../qa/agent.mjs";
+import { practiceWebsiteTasks } from "../qa/practice.mjs";
 import { startTwins } from "../src/server.ts";
 
 test("agent handoffs include named prompts and enforce read-only research in both JSON and text", async () => {
@@ -111,3 +112,32 @@ test("an agent only sees a local task and its browser result must match the isol
     await server.close();
   }
 });
+
+// spec/index.md, "Story: Exchange messages"; spec/index.md, "Story: Review and confirm"
+test("practice gates local writes and isolates each run from read-only and existing sites", async () => {
+  const sites = ["gmail"];
+  await expect(practiceWebsiteTasks({ sites })).rejects.toThrow(/Approval callback required/);
+  for (const extra of [{ baseUrl: "https://example.invalid" }, { run: "existing" }]) {
+    await expect(practiceWebsiteTasks({ ...extra, sites })).rejects.toThrow(/isolated loopback/);
+  }
+  for (const selection of [["gmail", "gmail"], ["../gmail"], ["constructor"]]) {
+    await expect(practiceWebsiteTasks({ sites: selection })).rejects.toThrow(/Invalid practice site/);
+  }
+  const decisions = [];
+  await expect(practiceWebsiteTasks({
+    sites,
+    approve: request => { decisions.push(request); return "yes"; },
+  })).rejects.toThrow(/Local approval declined for reply/);
+  const { results, run, driver } = await practiceWebsiteTasks({
+    sites: ["gmail", "craigslist"], readOnlySites: ["craigslist"],
+    approve: request => { decisions.push(request); return request.id === "gmail" && request.operation === "reply"; },
+  });
+  expect(driver).toBe("puppeteer");
+  expect(decisions).toHaveLength(2);
+  expect(decisions[0].run).not.toBe(run);
+  expect(decisions[1]).toEqual({ ...decisions[0], run });
+  expect(results).toMatchObject([
+    { id: "gmail", completed: true, readOnly: false, approved: "reply", applied: ["signIn", "verify", "search", "readMessage", "reply"] },
+    { id: "craigslist", completed: true, readOnly: true, approved: null, applied: ["signIn", "verify", "search"] },
+  ]);
+}, 180_000);

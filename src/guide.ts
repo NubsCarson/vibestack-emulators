@@ -113,10 +113,12 @@ const integrations: [string,IconName,string,string][] = [
   ["Node or TypeScript","code",'node "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" gmail gcal --run app-demo --browse --json',"Import discoverWebsiteTwins from qa/consumer.mjs to pass readOnlySites"],
   ["Vibestack project","braces","pnpm exec vibestack emulate twins gmail --run app-demo --json","Vibestack 0.5.0 or later can discover the registered websites. Choose one site or omit its name for all sites. Earlier versions can use the Node command."],
   ["Any language","globe",'curl --fail-with-body "$VIBESTACK_TWINS_URL/api/catalog?run=app-demo"',"POST actions to each site’s apiPath/actions with the same run"],
+  ["Puppeteer practice","play","pnpm test:practice --read-only\npnpm test:practice --approve-local","Run all 17 missions or append site names. Read-only practice verifies search results. Approval applies only to the temporary simulator. Each run checks the outcome after reloading and resets its data."],
   ["Browser agent prompt","target",'pnpm twins --tasks --json\nnode "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" --run app-demo --tasks --json',"One practice task per site · Restrict the agent’s browser to the local origin"]
 ]
 
 const checks: [string,IconName,string,string?][] = [
+  ["pnpm test:practice --read-only","target","Read-only practice"],["pnpm test:practice --approve-local","check","Full practice"],
   ["pnpm test:browser","play","Browser journeys","dist/browser.html · dist/browser.json"],["pnpm evidence","code","Archived public DOM"],["pnpm fidelity","target","Public DOM comparisons","dist/fidelity.html · dist/fidelity.json"],
   ["pnpm gallery","image","Gallery","dist/gallery/index.html"],["pnpm check","check","Spec","spec/index.md"],["pnpm lint","list","Lint"],["pnpm platform:test","server","Platform providers"],
   ["pnpm bundle","archive","Websites archive","vibestack-websites.tar.gz"],["pnpm bundle:full","archive","Full archive","vibestack-emulators.tar.gz"],

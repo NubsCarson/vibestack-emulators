@@ -27,12 +27,16 @@ jobs:
       - run: pnpm exec vibestack qa run --changed
       - run: pnpm exec vibestack qa trace --json
       - run: pnpm test:browser
+      - run: node qa/practice.mjs --read-only > dist/practice-read-only.json
+      - run: node qa/practice.mjs --approve-local > dist/practice-approved.json
       - uses: actions/upload-artifact@v6
         with:
           name: website-browser-journeys
           path: |
             dist/browser.html
             dist/browser.json
+            dist/practice-read-only.json
+            dist/practice-approved.json
           if-no-files-found: error
       - run: pnpm evidence
       - run: pnpm fidelity
