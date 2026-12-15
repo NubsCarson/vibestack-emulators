@@ -279,6 +279,158 @@ it.live("KMS keys encrypt, decrypt, generate data keys, sign and verify with KMS
   }, orDie(effect { try tryPromise(() => server.stop()) }))
 }, 60000)
 
+it.live("KMS aliases resolve in key operations and scheduled deletion blocks use until the window ends", () => effect {
+  const server = try tryPromise(() => startProvider("kms"))
+  const { origin } = server
+  try ensuring(effect {
+    const ns = "kms-aliases"
+    const kms = effect (target: string, data: object) => {
+      const body = JSON.stringify(data)
+      const headers = { "content-type": "application/x-amz-json-1.1", "x-amz-target": "TrentService." + target }
+      const reply = try tryPromise(() => raw(origin, "POST", "/", aws(origin, { method: "POST", path: "/", body, headers, service: "kms", ns }).headers, body))
+      return { status: reply.status, ...(try parse(reply.text)) }
+    }
+    const advance = (ms: number) => tryPromise(() => raw(origin, "POST", "/__control/clock", { "content-type": "application/json", "x-vibestack-namespace": ns }, JSON.stringify({ advance_ms: ms })))
+    const key = (try kms("CreateKey", { Description: "example data key" })).KeyMetadata
+    const other = (try kms("CreateKey", { Description: "spare" })).KeyMetadata
+    const signer = (try kms("CreateKey", { KeySpec: "ECC_NIST_P256", KeyUsage: "SIGN_VERIFY" })).KeyMetadata
+    const alias = "alias/app-key-example"
+    const aliasArn = "arn:aws:kms:us-east-1:111122223333:" + alias
+
+    try assert(try kms("CreateAlias", { AliasName: alias, TargetKeyId: key.KeyId }), (actual) => expect(actual).toEqual({ status: 200 }))
+    try assert(try kms("CreateAlias", { AliasName: alias, TargetKeyId: other.KeyId }), (actual) => expect(actual.__type).toBe("AlreadyExistsException"))
+    try assert(try kms("CreateAlias", { AliasName: "app-key", TargetKeyId: key.KeyId }), (actual) => expect(actual.__type).toBe("ValidationException"))
+    try assert(try kms("CreateAlias", { AliasName: "alias/bad name", TargetKeyId: key.KeyId }), (actual) => expect(actual.__type).toBe("ValidationException"))
+    try assert(try kms("CreateAlias", { AliasName: "alias/aws/s3", TargetKeyId: key.KeyId }), (actual) => expect(actual.__type).toBe("NotAuthorizedException"))
+    try assert(try kms("CreateAlias", { AliasName: "alias/chain", TargetKeyId: alias }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+
+    try assert(try kms("DescribeKey", { KeyId: alias }), (actual) => expect(actual.KeyMetadata.KeyId).toBe(key.KeyId))
+    try assert(try kms("DescribeKey", { KeyId: aliasArn }), (actual) => expect(actual.KeyMetadata.Arn).toBe(key.Arn))
+    const sealed = try kms("Encrypt", { KeyId: alias, Plaintext: b64("ledger") })
+    try Effect.try(() => expect(sealed.KeyId).toBe(key.Arn))
+    try assert(try kms("Decrypt", { KeyId: aliasArn, CiphertextBlob: sealed.CiphertextBlob }), (actual) => expect(toText(toBytes(actual.Plaintext, "base64"))).toBe("ledger"))
+    try assert(try kms("GenerateDataKey", { KeyId: alias, KeySpec: "AES_256" }), (actual) => expect(actual.KeyId).toBe(key.Arn))
+    try assert(try kms("Encrypt", { KeyId: "alias/missing", Plaintext: b64("x") }), (actual) => expect(actual.message).toBe("Alias arn:aws:kms:us-east-1:111122223333:alias/missing is not found."))
+
+    const listed = try kms("ListAliases", {})
+    try Effect.try(() => {
+      expect(listed.Aliases).toEqual([expect.objectContaining({ AliasName: alias, AliasArn: aliasArn, TargetKeyId: key.KeyId })])
+      expect(listed.Truncated).toBe(false)
+    })
+    try assert(try kms("ListAliases", { KeyId: other.KeyId }), (actual) => expect(actual.Aliases).toEqual([]))
+    try assert(try kms("UpdateAlias", { AliasName: alias, TargetKeyId: signer.KeyId }), (actual) => expect(actual.__type).toBe("ValidationException"))
+    try assert(try kms("UpdateAlias", { AliasName: alias, TargetKeyId: other.KeyId }), (actual) => expect(actual).toEqual({ status: 200 }))
+    try assert(try kms("DescribeKey", { KeyId: alias }), (actual) => expect(actual.KeyMetadata.KeyId).toBe(other.KeyId))
+    try assert(try kms("UpdateAlias", { AliasName: "alias/nobody", TargetKeyId: other.KeyId }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+    try assert(try kms("DeleteAlias", { AliasName: alias }), (actual) => expect(actual).toEqual({ status: 200 }))
+    try assert(try kms("DeleteAlias", { AliasName: alias }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+    try assert(try kms("DescribeKey", { KeyId: alias }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+
+    try kms("CreateAlias", { AliasName: alias, TargetKeyId: key.KeyId })
+    try assert(try kms("ScheduleKeyDeletion", { KeyId: key.KeyId, PendingWindowInDays: 6 }), (actual) => expect(actual.__type).toBe("ValidationException"))
+    try assert(try kms("ScheduleKeyDeletion", { KeyId: key.KeyId, PendingWindowInDays: 31 }), (actual) => expect(actual.__type).toBe("ValidationException"))
+    for (const ref of [alias, aliasArn]) try assert(try kms("ScheduleKeyDeletion", { KeyId: ref, PendingWindowInDays: 7 }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+    const before = Date.now() / 1000
+    const scheduled = try kms("ScheduleKeyDeletion", { KeyId: (try kms("DescribeKey", { KeyId: alias })).KeyMetadata.Arn, PendingWindowInDays: 7 })
+    try Effect.try(() => {
+      expect(scheduled).toMatchObject({ status: 200, KeyId: key.Arn, KeyState: "PendingDeletion", PendingWindowInDays: 7 })
+      expect(scheduled.DeletionDate).toBeGreaterThanOrEqual(before + 7 * 86400)
+      expect(scheduled.DeletionDate).toBeLessThan(before + 7 * 86400 + 60)
+    })
+    try assert(try kms("DescribeKey", { KeyId: alias }), (actual) => expect(actual.KeyMetadata).toMatchObject({ KeyState: "PendingDeletion", Enabled: false, DeletionDate: scheduled.DeletionDate }))
+    for (const [target, data] of [["Encrypt", { Plaintext: b64("x") }], ["GenerateDataKey", { KeySpec: "AES_256" }], ["EnableKey", {}], ["ScheduleKeyDeletion", {}]] as const) {
+      const refused = try kms(target, { KeyId: key.KeyId, ...data })
+      try Effect.try(() => expect([refused.status, refused.__type, refused.message]).toEqual([400, "KMSInvalidStateException", `${key.Arn} is pending deletion.`]))
+    }
+    try assert(try kms("Decrypt", { CiphertextBlob: sealed.CiphertextBlob }), (actual) => expect(actual.__type).toBe("KMSInvalidStateException"))
+    try assert(try kms("CancelKeyDeletion", { KeyId: other.KeyId }), (actual) => expect(actual.__type).toBe("KMSInvalidStateException"))
+    try assert(try kms("CancelKeyDeletion", { KeyId: key.KeyId }), (actual) => expect(actual).toEqual({ status: 200, KeyId: key.Arn }))
+    const cancelled = try kms("DescribeKey", { KeyId: key.KeyId })
+    try Effect.try(() => {
+      expect(cancelled.KeyMetadata).toMatchObject({ KeyState: "Disabled", Enabled: false })
+      expect(cancelled.KeyMetadata.DeletionDate).toBeUndefined()
+    })
+    try assert(try kms("Encrypt", { KeyId: key.KeyId, Plaintext: b64("x") }), (actual) => expect(actual.__type).toBe("DisabledException"))
+    try kms("EnableKey", { KeyId: key.KeyId })
+    try assert(try kms("Encrypt", { KeyId: alias, Plaintext: b64("x") }), (actual) => expect(actual.status).toBe(200))
+
+    try assert(try kms("ScheduleKeyDeletion", { KeyId: key.KeyId }), (actual) => expect(actual.PendingWindowInDays).toBe(30))
+    try assert(try advance(29 * 86400_000), (actual) => expect(actual.status).toBe(200))
+    try assert(try kms("DescribeKey", { KeyId: key.KeyId }), (actual) => expect(actual.KeyMetadata.KeyState).toBe("PendingDeletion"))
+    try advance(86400_000 + 1000)
+    try assert(try kms("DescribeKey", { KeyId: key.KeyId }), (actual) => expect(actual.__type).toBe("NotFoundException"))
+    try assert(try kms("ListAliases", {}), (actual) => expect(actual.Aliases).toEqual([]))
+    try assert(try kms("Decrypt", { CiphertextBlob: sealed.CiphertextBlob }), (actual) => expect(actual.__type).toBe("InvalidCiphertextException"))
+    try assert(try kms("ListKeys", {}), (actual) => expect(actual.Keys.map((k: { KeyId: string }) => k.KeyId)).toEqual([other.KeyId, signer.KeyId]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60000)
+
+it.live("S3 DeleteObjects removes many keys in one POST, honours Quiet and refuses unchecked, malformed or oversized requests whole", () => effect {
+  const server = try tryPromise(() => startProvider("s3"))
+  const { origin } = server
+  try ensuring(effect {
+    const ns = "s3-batch-delete"
+    const call = (method: string, path: string, body = "", headers: Record<string, string> = {}) => tryPromise(() => s3(origin, { method, path, body, headers, ns }))
+    const md5 = (body: string) => ({ "content-md5": digest("md5", body, "base64") })
+    const remove = (keys: string[], quiet = false) => `<?xml version="1.0" encoding="UTF-8"?><Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${quiet ? "<Quiet>true</Quiet>" : ""}${keys.map(k => `<Object><Key>${k}</Key></Object>`).join("")}</Delete>`
+    const post = effect (body: string, headers: Record<string, string> = md5(body)) => {
+      const reply = try call("POST", "/bucket-example?delete", body, headers)
+      return { status: reply.status, text: reply.text, codes: xmlValues(reply.text, "Code") }
+    }
+    const keys = effect () => xmlValues((try call("GET", "/bucket-example?list-type=2")).text, "Key")
+
+    try assert(try call("PUT", "/bucket-example"), (actual) => expect(actual.status).toBe(200))
+    for (const key of ["tenants/t1/a.txt", "tenants/t1/b.txt", "tenants/t1/c&d.txt", "tenants/t2/a.txt"]) {
+      try assert(try call("PUT", "/bucket-example/" + encodeURIComponent(key).replace(/%2F/g, "/"), "x"), (actual) => expect(actual.status).toBe(200))
+    }
+    try assert(try call("GET", "/bucket-example?list-type=2&prefix=tenants%2Ft1%2F"), (actual) => expect(xmlValues(actual.text, "Key")).toEqual(["tenants/t1/a.txt", "tenants/t1/b.txt", "tenants/t1/c&d.txt"]))
+
+    const malformed = try post(`<Delete><Object><Key>tenants/t1/a.txt</Key></Object><Object><Key>&#x110000;</Key></Object></Delete>`)
+    try Effect.try(() => expect([malformed.status, malformed.codes]).toEqual([400, ["MalformedXML"]]))
+    try assert(try keys(), (actual) => expect(actual).toEqual(["tenants/t1/a.txt", "tenants/t1/b.txt", "tenants/t1/c&d.txt", "tenants/t2/a.txt"]))
+
+    const loud = try post(remove(["tenants/t1/a.txt", "tenants/t1/c&amp;d.txt", "tenants/t1/never.txt"]))
+    try Effect.try(() => {
+      expect(loud.status).toBe(200)
+      expect(loud.text).toContain("<DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">")
+      expect(xmlValues(loud.text, "Key")).toEqual(["tenants/t1/a.txt", "tenants/t1/c&d.txt", "tenants/t1/never.txt"])
+      expect(loud.text).not.toContain("<Error>")
+    })
+
+    const quiet = `<Delete><Quiet>true</Quiet><Object><Key>tenants/t1/b.txt</Key></Object><Object><Key>tenants/t2/a.txt</Key><VersionId>3HL4kqtJlcpXroDTDmJ.rmSpXd3dIbrHY</VersionId></Object></Delete>`
+    const silent = try post(quiet, { "x-amz-checksum-crc32": crc(quiet) })
+    try Effect.try(() => {
+      expect(silent.text).not.toContain("<Deleted>")
+      expect([xmlValues(silent.text, "Key"), silent.codes]).toEqual([["tenants/t2/a.txt"], ["NoSuchVersion"]])
+    })
+    try assert(try keys(), (actual) => expect(actual).toEqual(["tenants/t2/a.txt"]))
+
+    const one = remove(["tenants/t2/a.txt"])
+    const unchecked = try post(one, {})
+    try Effect.try(() => expect([unchecked.status, unchecked.codes]).toEqual([400, ["InvalidRequest"]]))
+    try assert(try post(one, md5("other")), (actual) => expect(actual.codes).toEqual(["BadDigest"]))
+    const tooMany = try post(remove(Array.from({ length: 1001 }, (_, i) => `k${String(i)}`)))
+    try Effect.try(() => expect([tooMany.status, tooMany.codes]).toEqual([400, ["MalformedXML"]]))
+    try assert(try post("<Delete></Delete>"), (actual) => expect(actual.codes).toEqual(["MalformedXML"]))
+    try assert(try post("<Delete><Object><Key>tenants/t2/a.txt</Key>"), (actual) => expect(actual.codes).toEqual(["MalformedXML"]))
+    const started = Date.now()
+    const unclosed = try post("<Delete>" + "<Object>".repeat(250_000))
+    try Effect.try(() => expect([unclosed.status, unclosed.codes]).toEqual([400, ["MalformedXML"]]))
+    const huge = try post("<Delete>" + "<Object>".repeat(300_000))
+    try Effect.try(() => {
+      expect([huge.status, huge.codes]).toEqual([400, ["MalformedXML"]])
+      expect(Date.now() - started).toBeLessThan(2000)
+    })
+    try assert(try post(remove([""])), (actual) => expect(actual.codes).toEqual(["UserKeyMustBeSpecified"]))
+    const missing = try tryPromise(() => s3(origin, { method: "POST", path: "/no-such-bucket?delete", body: one, headers: md5(one), ns }))
+    try Effect.try(() => expect([missing.status, xmlValues(missing.text, "Code")]).toEqual([404, ["NoSuchBucket"]]))
+    try assert(try keys(), (actual) => expect(actual).toEqual(["tenants/t2/a.txt"]))
+    const full = try post(remove(Array.from({ length: 1000 }, (_, i) => `k${String(i)}`), true))
+    try Effect.try(() => expect([full.status, full.text.includes("<Deleted>")]).toEqual([200, false]))
+    try assert(try keys(), (actual) => expect(actual).toEqual(["tenants/t2/a.txt"]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60000)
+
 it.live("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers domains and Access tokens", () => effect {
   const server = try tryPromise(() => startProvider("cloudflare"))
   const { origin } = server
