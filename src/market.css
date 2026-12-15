@@ -46,6 +46,47 @@
 .task-market .mui-1qazpq6 { display:flex; justify-content:center; height:70px; border-bottom:1px solid #eee; }
 .task-market .header__container { display:flex; align-items:center; justify-content:space-between; margin:auto; width:min(1136px,92vw); }
 .task-market .mui-2ct2ru a,.task-market .mui-2ct2ru svg { display:block; width:226px; height:auto; fill:#0d7a5f; }
+.tr-assembly .mui-2ct2ru a svg:only-child { display:block; }
+.tr-assembly-hero { display:flex; flex-direction:column; align-items:center; padding:124px 16px 72px; background:#0b2b17; color:white; text-align:center; }
+.tr-assembly-hero > div { width:min(704px,100%); }
+.tr-assembly-hero h1 { width:100%; margin:0; color:inherit; font:400 57px/72px "Ivy Presto Headline","IvyPresto Headline",Georgia,serif; letter-spacing:normal; }
+.tr-assembly-hero h1 span { display:block; }
+.tr-assembly-hero p { max-width:704px; margin:32px auto; font:400 18px/1.35 "CF Inter",Inter,Helvetica,sans-serif; color:inherit; text-wrap:balance; }
+.tr-assembly-hero a { margin-inline:auto; display:flex; align-items:center; justify-content:center; width:128px; height:43px; border-radius:1000px; background:#0d7a5f; color:white; font-size:16px; font-weight:600; line-height:normal; text-decoration:none; }
+.tr-assembly-hero a:hover { background:#063f31; }
+.task-market .tr-assembly-hero a:focus-visible { outline-color:white; }
+.tr-assembly main > :is(.tr-breadcrumbs,section[aria-labelledby="assembly-services"]) { width:min(1072px,100% - 32px); margin-inline:auto; }
+.tr-assembly .tr-breadcrumbs nav { display:block; border:0; margin-block:40px 72px; padding:0; font-size:16px; font-weight:600; line-height:1.6; color:#1a1e1d; }
+.tr-assembly .tr-breadcrumbs ol { display:flex; flex-wrap:wrap; list-style:none; padding:0; margin:0; }
+.tr-assembly .MuiBreadcrumbs-separator { margin-inline:8px; }
+.tr-assembly .tr-breadcrumbs a { color:inherit; text-underline-offset:3px; }
+.tr-assembly .tr-breadcrumbs a:hover { color:#0d7a5f; }
+.tr-assembly #assembly-services { max-width:704px; margin:0; color:#1a1e1d; font:700 30px/1.4 "CF Inter",Inter,Helvetica,sans-serif; }
+.tr-assembly #assembly-services + p { margin:24px 0 40px; font-size:18px; line-height:1.35; }
+.taskrabbit .tr-assembly .workspace { width:100%; margin:16px 0 40px; }
+.tr-assembly .workspace > section { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); align-items:start; gap:24px; min-width:0; }
+.tr-assembly #results { scroll-margin-top:56px; }
+.tr-assembly #results article { display:flow-root; padding:16px; }
+.tr-assembly #results .art { float:right; width:25%; height:auto; margin:0 0 8px 12px; }
+.tr-assembly #results .byline { flex-wrap:wrap; }
+.tr-assembly #results h3 { margin:8px 0; }
+.tr-assembly .mast.tr-compact { min-width:0; margin:0; border:0; border-radius:10px; padding:16px; }
+.tr-assembly .tr-compact h2 { font-size:20px; margin:0 0 12px; }
+.tr-assembly .search :is(.mui-12r0gna,.MuiFormControl-root,.TRSearchBar-Root,#home-search-bar) { min-width:0; }
+.tr-assembly .tr-compact .pills { display:flex; flex-wrap:wrap; gap:8px; padding:0; margin:16px 0 0; list-style:none; }
+.tr-assembly .pills a { display:inline-flex; align-items:center; min-height:36px; padding:6px 12px; border:1px solid #9faea6; border-radius:1000px; text-decoration:none; font-size:14px; font-weight:600; background:white; color:#1a1e1d; }
+.tr-assembly .pills a:hover { color:#0d7a5f; border-color:currentColor; }
+@media (width < 900px) {
+  .tr-assembly-hero { padding-block:68px 40px; }
+  .tr-assembly-hero h1 { font-size:min(9.6vw,38px); line-height:48px; }
+  .tr-assembly-hero p { font-size:16px; line-height:1.54; margin:16px 0 24px; }
+  .tr-assembly .tr-breadcrumbs nav { margin-block:16px 32px; font-size:14px; line-height:1.32; }
+  .tr-assembly .MuiBreadcrumbs-separator { margin-inline:6px; }
+  .tr-assembly #assembly-services { font-size:23px; }
+}
+@media (max-width:420px) {
+  .tr-assembly #assembly-services span { display:block; max-width:14em; text-wrap:balance; }
+}
 @media (width < 900px) { .task-market .mui-2ct2ru svg:not(.mui-j73sw2) { display:none; } }
 @media (900px <= width < 1200px) { .task-market .mui-2ct2ru svg:not(.mui-4hk6rs) { display:none; } }
 @media (width >= 1200px) { .task-market .mui-2ct2ru svg:not(.mui-1k5dv8) { display:none; } }

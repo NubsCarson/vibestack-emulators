@@ -2385,6 +2385,71 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         await home()
       }
       expect((await step("Furniture Assembly","search")).results.map(r => r.id)).toEqual(["desk"])
+      const specialty = 'main > section[data-testid="hero"]'
+      const book = specialty + ' ::-p-aria([role="link"][name="Book Now"])'
+      const heroTitle = specialty + ' ::-p-aria([role="heading"][name="Furniture Assembly Services"])'
+      const allAssembly = 'main ::-p-aria([role="heading"][name="All Furniture Assembly Services"])'
+      const crumbs = 'main > section > div > div > div > nav[aria-label="breadcrumb"]'
+      const result = '#results ::-p-aria([role="button"][name="Furniture assembly"])'
+      const submit = 'form[role=search] ::-p-aria([role="button"][name="Search"])'
+      const operation = (selector:string) => page.$eval(selector,el => {
+        const form = (el as HTMLButtonElement).form!
+        const data = new FormData(form)
+        return [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),
+          form.method,form.action,data.get("operation"),data.get("item") ?? data.get("search")]
+      })
+      expect(await operation(submit)).toEqual([bindings.get("search"),"search","search","post",root,"search","Furniture Assembly"])
+      expect(await operation(result)).toEqual([bindings.get("selectItem"),"selectItem","selectItem","post",root,"selectItem","desk"])
+      expect(await page.$eval(book,el=>el.matches('section[data-testid=hero] > div > div > div > div > a.TRButtonPrimary-Root[tabindex="0"]'))).toBe(true)
+      expect(await page.$eval(crumbs,el=>[...el.querySelectorAll("ol > li.MuiBreadcrumbs-li")].map(part=>part.textContent))).toEqual(["Home","Services","Furniture Assembly Services"])
+      expect(await page.$eval(book,el => [el.getAttribute("href"),el.closest("section")?.getAttribute("data-story")]))
+        .toEqual(["#results",bindings.get("search")])
+      await search(term)
+      expect(await page.$(specialty)).toBeNull()
+      const viewport = page.viewport()
+      await page.goto("about:blank")
+      await page.setViewport({width:1440,height:900,hasTouch:true})
+      await page.goto(root)
+      const furniture = await search("Furniture Assembly")
+      for (const width of [1440,1152,970,768,320,390]) {
+        await page.setViewport({width,height:width === 1440 ? 900 : 844,hasTouch:true})
+        await page.evaluate(async () => { await document.fonts.ready; scrollTo(0,0) })
+        expect(await page.evaluate(() => document.documentElement.scrollWidth),String(width)).toBe(width)
+        expect(await placed(".bar")).toEqual([0,0,width,40])
+        expect(await page.$eval(book,el => {
+          const box = el.getBoundingClientRect()
+          return [box.width,box.height,Math.round(box.x+box.width/2),el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))]
+        })).toEqual([128,43,width/2,true])
+        if (width === 1440 || width === 390) {
+          expect(await placed(heroTitle)).toEqual(width === 1440 ? [368,234,704,144] : [16,178,358,96])
+          expect((await placed(crumbs))[0]).toBe(width === 1440 ? 184 : 16)
+          expect((await placed(allAssembly))[0]).toBe(width === 1440 ? 184 : 16)
+        }
+      }
+      await page.tap(book)
+      await page.waitForSelector("#results:target")
+      expect(await page.$eval(result,el => {
+        const box = el.getBoundingClientRect()
+        return [document.activeElement === el.closest("#results"),el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))]
+      })).toEqual([true,true])
+      expect(await state()).toEqual(furniture)
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(result)])
+      expect(await state()).toMatchObject({view:"item",selected:"desk",pending:""})
+      expect(await page.$(specialty)).toBeNull()
+      expect(await page.$('::-p-aria([role="button"][name="Review booking"])')).toBeTruthy()
+      for (const name of ["Services","Home"]) {
+        expect((await search("Furniture assembly")).results.map(row=>row.id)).toEqual(["desk"])
+        const crumb = crumbs + ' ::-p-aria([role="link"][name="'+name+'"])'
+        expect(await page.$eval(crumb,el=>[el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+          .toEqual([bindings.get("search"),"search","search"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(crumb)])
+        expect(await state()).toMatchObject({view:"home",query:"",selected:""})
+        expect(await page.$(name === "Services" ? "#tr-services:target" : searchScope)).toBeTruthy()
+      }
+      await page.goto("about:blank")
+      await page.setViewport(viewport)
+      await page.goto(root)
+      await step("Furniture Assembly","search")
     }
     if (id === "youtube" || id === "tiktok") {
       const beforeFilter = await state()
