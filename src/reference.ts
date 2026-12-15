@@ -201,7 +201,9 @@ export function wikiMain(shared: Shared, rows: Item[], edits: string[], discussi
 }
 
 // spec/index.md, "Story: Find and select"
-function wikipediaSearch(term:string,results:Item[],esc:Shared["esc"],form:(action:string,label:string,fields:string,style:string)=>string) {
+type SearchPost = { action:string, version:string, operation:string, submit:string }
+
+function wikipediaSearch(term:string,results:Item[],esc:Shared["esc"],post:SearchPost) {
   const total = results.length
   const pane = (key:"namespaces" | "options",label:string,contents:string) => {
     const id = "mw-advancedSearch-expandable-" + key
@@ -216,8 +218,12 @@ function wikipediaSearch(term:string,results:Item[],esc:Shared["esc"],form:(acti
     <label>Not these words<input type="text" maxlength="150" autocomplete="off" id="wp-except"></label>`)
   const spaces = pane("namespaces",'Search in: <span class="mw-search-target">(Article)</span>',
     '<label><input type="checkbox" id="wp-titles"> Article titles only</label>')
-  const field = `<div id="mw-search-top-table">
+  const submit = post.submit.replace('class="cdx-button cdx-search-input__end-button"','class="oo-ui-inputWidget-input oo-ui-buttonElement-button" tabindex="0"')
+    .replace(">Search</button>",'><span class="oo-ui-labelElement-label">Search</span></button>')
+  return `<form id="search" method="post" action="${post.action}" class="wiki-find">
+    <div id="mw-search-top-table">
     <div class="oo-ui-layout oo-ui-fieldLayout oo-ui-fieldLayout-align-top oo-ui-actionFieldLayout"><div class="oo-ui-fieldLayout-body">
+      <span class="oo-ui-fieldLayout-header"><label class="oo-ui-labelElement-label sr-only" for="ooui-php-1">Search Wikipedia</label></span>
       <div class="oo-ui-fieldLayout-field"><div class="oo-ui-actionFieldLayout-input">
         <div id="searchText" class="oo-ui-widget oo-ui-widget-enabled oo-ui-inputWidget oo-ui-iconElement oo-ui-textInputWidget oo-ui-textInputWidget-type-text oo-ui-indicatorElement mw-widget-titleWidget oo-ui-lookupElement mw-widget-titleInputWidget mw-widget-searchInputWidget oo-ui-textInputWidget-type-search">
           <input type="search" id="ooui-php-1" class="oo-ui-inputWidget-input" role="combobox" title="Search Wikipedia" name="search" value="${esc(term)}"
@@ -225,32 +231,69 @@ function wikipediaSearch(term:string,results:Item[],esc:Shared["esc"],form:(acti
           <div data-suggestions id="wiki-local-options" role="listbox" aria-label="Article suggestions" hidden>${results.map((row,index)=>
             `<div role="option" id="article-suggestion-${index}" data-search="${esc(row.title)}" aria-selected="false">${esc(row.title)}</div>`).join("")}</div>
         </div>
-      </div><span class="oo-ui-actionFieldLayout-button"><span class="oo-ui-widget oo-ui-widget-enabled oo-ui-inputWidget oo-ui-buttonElement oo-ui-buttonElement-framed oo-ui-buttonElement-size-medium oo-ui-labelElement oo-ui-flaggedElement-progressive oo-ui-flaggedElement-primary oo-ui-buttonInputWidget" data-wiki-submit></span></span></div>
+      </div><span class="oo-ui-actionFieldLayout-button"><span class="oo-ui-widget oo-ui-widget-enabled oo-ui-inputWidget oo-ui-buttonElement oo-ui-buttonElement-framed oo-ui-buttonElement-size-medium oo-ui-labelElement oo-ui-flaggedElement-progressive oo-ui-flaggedElement-primary oo-ui-buttonInputWidget">${submit}</span></span></div>
     </div></div>
     <div class="results-info" role="status">Results <b>${total ? "1 – " + Math.min(total,20) + " of " : ""}${total}</b> for <q>${esc(term)}</q></div>
-  </div><div class="mw-advancedSearch-container">${advanced}${spaces}</div>`
-  const submit = form("search","Search","","wiki-find")
-    .replace("<form ",'<form id="search" ')
-    .replace('class="cdx-button cdx-search-input__end-button"','class="oo-ui-inputWidget-input oo-ui-buttonElement-button" tabindex="0"')
-  return submit.replace(/<button type="submit"[^>]+>Search<\/button>/,control =>
-    field.replace(/<span class="([^"]+)" data-wiki-submit><\/span>/,(_,classes:string)=>`<span class="${classes}">${control}</span>`))
+    ${post.version}
+    </div>
+    <div class="mw-search-visualclear"><a class="mw-jump-link" href="#results">Jump to search results</a></div>
+    <div class="mw-search-profile-tabs" hidden><button type="button" aria-controls="results" class="cdx-button">Clear search filters</button></div>
+    <div class="mw-advancedSearch-container">${advanced}${post.operation}${spaces}</div>
+  </form>`
 }
 
-function searchPager(total:number) {
+const relatedWorks = [
+  ["Wiktionary","wikt","Word definitions","solar system",
+    "A solar system includes a star and the bodies that orbit it. With capital letters, Solar System is the name for the Sun and the objects held by its gravity.",
+    "solar systems","The plural refers to more than one star system. Planetary system is another term."],
+  ["Wikisource","s","Texts","The Solar System",
+    "Percival Lowell published The Solar System in 1903. The book draws on six lectures he gave at the Massachusetts Institute of Technology in December 1902. Among his subjects were Mercury, Mars and Saturn.",
+    "Cosmogony","The final lecture turns to the origin of the Solar System. An appendix sets out the orbital elements."],
+  ["Wikiquote","q","Quotes","Solar System",
+    "In 2006, the International Astronomical Union set out a definition of a planet in the Solar System. It lists eight planets, from Mercury to Neptune.",
+    "Dwarf planets","Under the same classification, Pluto is a dwarf planet. Ceres, in the asteroid belt, also falls in that group."],
+  ["Wikivoyage","voy","Travel guides","Sweden Solar System",
+    "The Sweden Solar System represents the distance between the planets on a scale of one to twenty million. The Sun and inner planets are in and around Stockholm.",
+    "Stockholm","One kilometre between stops in the model corresponds to twenty million kilometres in space."],
+  ["Wikibooks","b","Textbooks","Solar System",
+    "Study the Solar System from its central star out to the rocky planets, the gas giants and the ice giants. Follow smaller bodies on their paths around the Sun.",
+    "The planets","Mercury, Venus, Earth and Mars have solid surfaces. Jupiter and Saturn are gas giants. Uranus and Neptune are ice giants."]
+]
+
+function interwiki(highlight:(text:string)=>string) {
+  return `<div id="mw-interwiki-results"><ul class="iw-results">${relatedWorks.map(([project,prefix,section,title,snippet,related,detail]) => {
+    const header = section+" from "+project
+    const key = "iw-"+prefix
+    const dialog = (id:string,heading:string,content:string) => `<dialog id="${id}" aria-labelledby="${id}-heading">
+      <h2 id="${id}-heading">${heading}</h2>${content}
+      <form method="dialog"><button class="cdx-button" autofocus>Close</button></form>
+    </dialog>`
+    return `<li class="iw-resultset">
+      <div class="iw-result__header"><span class="oo-ui-widget oo-ui-widget-enabled oo-ui-iconElement-icon oo-ui-icon-logo${project} oo-ui-iconElement oo-ui-labelElement-invisible oo-ui-iconWidget" aria-hidden="true"></span><a href="#${key}-all" aria-haspopup="dialog">${header}</a></div>
+      <div class="iw-result__title"><a href="#${key}" aria-haspopup="dialog" class="extiw" title="${prefix}:${title}">${highlight(title)}</a></div>
+      <div class="iw-result__content">${highlight(snippet)}</div>
+      <div class="iw-result__footer"><a href="#${key}-all" aria-haspopup="dialog">See all results</a></div>
+      ${dialog(key,title,`<p>${snippet}</p><p>${detail}</p>`)}
+      ${dialog(key+"-all",header,`<h3>${title}</h3><p>${snippet}</p><h3>${related}</h3><p>${detail}</p>`)}
+    </li>`
+  }).join("")}</ul></div>`
+}
+
+function searchPager(total:number,position:"top"|"bottom") {
   const action = (label:string,id:string,symbol:string,disabled:boolean) => {
     const mode = disabled ? "disabled" : "enabled"
     return `<a role="button" class="cdx-button cdx-button--fake-button cdx-button--fake-button--${mode} cdx-button--weight-quiet cdx-button--icon-only" href="#results"
       aria-label="${label}" title="${label}" data-page="${id}" aria-disabled="${disabled}"><span aria-hidden="true">${symbol}</span></a>`
   }
-  return `<div class="mw-search-pager-top"><div class="cdx-table-pager">
-    <div class="cdx-table-pager__start"><select aria-label="Results per page">${[20,50,100].map(n=>`<option value="${n}">${n} items</option>`).join("")}</select></div>
+  return `<div class="mw-search-pager-${position}"><div class="cdx-table-pager">
+    <div class="cdx-table-pager__start"><form class="cdx-table-pager__limit-form"><select class="cdx-select" name="limit" aria-label="Results per page">${[20,50,100,250,500].map(n=>`<option value="${n}">${n} items</option>`).join("")}</select></form></div>
     <div class="cdx-table-pager__end">${action("First page","first","|‹",true)}${action("Previous page","previous","‹",true)}${action("Next page","next","›",total <= 20)}</div>
   </div></div>`
 }
 
 // spec/index.md, "Story: Find and select"
 export function wikiResults(shared: Shared, term: string, results: Item[], saved: Item[], empty: string,
-  link:(row:Item,label?:string)=>string,form:Parameters<typeof wikipediaSearch>[3]) {
+  link:(row:Item,label?:string)=>string,post:SearchPost) {
   const {esc,button,flash} = shared
   const links = `<li><a href="#searchInput">Search Wikipedia</a></li><li><a href="#content">Search results</a></li>`
   const words = new Set(term.toLowerCase().split(/\s+/).filter(Boolean))
@@ -273,28 +316,40 @@ export function wikiResults(shared: Shared, term: string, results: Item[], saved
       </div>
     </div></li>`
   }).join("")
+  const related = /^solar\s+system$/i.test(term.trim()) ? interwiki(highlight) : ""
   const best = results.find(row => row.title.toLowerCase() === term.toLowerCase()) ?? results[0]
   const direct = best ? `<div class="mw-search-exists">${best.title.toLowerCase() === term.toLowerCase() ? 'There is a page named' : 'Best match for “'+esc(term)+'”'}
     ${button("selectItem",best.title,best.id)} on Wikipedia</div>` : ""
   const watch = saved.length ? `<aside aria-label="Activity"><h3>Saved</h3>${saved.map(row => link(row)).join("")}</aside>` : ""
-  return `${vectorHeader(shared,links)}
+  return `${vectorHeader(shared,links,true)}
     <div class="mw-page-container"><div class="mw-page-container-inner mw-special-search">
-      <div class="mw-content-container"><main id="content" class="mw-body">${flash}
+      <div class="vector-sitenotice-container"><div id="siteNotice">${flash}</div></div>
+      <div class="vector-column-start"><div class="vector-main-menu-container"><div id="mw-navigation"><nav id="mw-panel" class="vector-main-menu-landmark" aria-label="Main menu">
+        <div class="vector-pinned-container" id="vector-main-menu-pinned-container"></div>
+      </nav></div></div></div>
+      <div class="mw-content-container"><main id="content" class="mw-body" tabindex="-1">
         <header class="mw-body-header vector-page-titlebar no-font-mode-scale">
           <h1 class="firstHeading mw-first-heading" id="firstHeading">Search results</h1>
         </header>
         <div class="mw-search-tools"><a href="#vector-appearance">Appearance</a></div>
         ${appearance.replace(/<nav class="vector-page-tools-landmark"[\s\S]*?<\/nav>/,"")}
-        <div class="vector-body" id="bodyContent"><div class="mw-body-content" id="mw-content-text">
-          <details class="wiki-help"><summary>Help</summary>Search article titles and summaries. Use Advanced search to include or exclude words on this page.</details>
-          <div class="mw-search-form-wrapper">${wikipediaSearch(term,results,esc,form)}</div>
-          <div class="searchresults mw-searchresults-has-iw">
+        <div class="vector-body" id="bodyContent">
+          <div class="vector-body-before-content"><div class="mw-indicators"><div id="mw-indicator-mw-helplink" class="mw-indicator">
+            <details class="wiki-help"><summary class="mw-helplink">Help</summary>Search article titles and summaries. Use Advanced search to include or exclude words on this page.</details>
+          </div></div></div>
+          <div class="mw-body-content" id="mw-content-text">
+          <div class="mw-search-form-wrapper">${wikipediaSearch(term,results,esc,post)}</div>
+          <div class="searchresults${related ? " mw-searchresults-has-iw" : ""}">
             <div class="mw-search-results-info">${direct}</div>
-            ${searchPager(results.length)}
-            <div id="results" class="mw-search-results-container">
+            <div class="mw-search-visualclear"><p class="wiki-no-match" hidden>No matches</p></div>
+            ${searchPager(results.length,"top")}
+            <div id="results" class="mw-search-results-container" tabindex="-1">
               ${list ? `<ul class="mw-search-results">${list}</ul>` : empty}
-              <p class="wiki-no-match" hidden>No matches</p>${watch}
+              ${watch}
             </div>
+            ${related}
+            <div class="mw-search-visualclear"></div>
+            ${searchPager(results.length,"bottom")}
           </div>
         </div></div>
       </main></div>

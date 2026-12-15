@@ -31777,6 +31777,45 @@
         "visible": false
       },
       {
+        "node": 1820,
+        "par": 1819,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "cdx-table-pager__start"
+        },
+        "visible": false
+      },
+      {
+        "node": 1821,
+        "par": 1820,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "class": "cdx-table-pager__limit-form"
+        },
+        "visible": true,
+        "size": [
+          128,
+          32
+        ]
+      },
+      {
+        "node": 1822,
+        "par": 1821,
+        "ordinal": 0,
+        "tag": "select",
+        "attributes": {
+          "class": "cdx-select",
+          "name": "limit"
+        },
+        "visible": true,
+        "size": [
+          128,
+          32
+        ]
+      },
+      {
         "node": 1833,
         "par": 1819,
         "ordinal": 1,
@@ -32941,6 +32980,523 @@
           87.828125,
           18
         ]
+      },
+      {
+        "node": 2167,
+        "par": 1812,
+        "ordinal": 4,
+        "tag": "div",
+        "attributes": {
+          "id": "mw-interwiki-results"
+        },
+        "visible": false
+      },
+      {
+        "node": 2168,
+        "par": 2167,
+        "ordinal": 0,
+        "tag": "ul",
+        "attributes": {
+          "class": "iw-results"
+        },
+        "visible": false
+      },
+      {
+        "node": 2169,
+        "par": 2168,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "iw-resultset"
+        },
+        "visible": false
+      },
+      {
+        "node": 2170,
+        "par": 2169,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__header"
+        },
+        "visible": false
+      },
+      {
+        "node": 2172,
+        "par": 2170,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          241.375,
+          20
+        ],
+        "label": "Word definitions from Wiktionary"
+      },
+      {
+        "node": 2173,
+        "par": 2169,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__title"
+        },
+        "visible": false
+      },
+      {
+        "node": 2174,
+        "par": 2173,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "extiw",
+          "title": "wikt:solar system"
+        },
+        "visible": true,
+        "size": [
+          92.46875,
+          17
+        ],
+        "label": "solar system"
+      },
+      {
+        "node": 2186,
+        "par": 2169,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__footer"
+        },
+        "visible": false
+      },
+      {
+        "node": 2187,
+        "par": 2186,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "node": 2188,
+        "par": 2168,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "iw-resultset"
+        },
+        "visible": false
+      },
+      {
+        "node": 2189,
+        "par": 2188,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__header"
+        },
+        "visible": false
+      },
+      {
+        "node": 2191,
+        "par": 2189,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          164.203125,
+          20
+        ],
+        "label": "Texts from Wikisource"
+      },
+      {
+        "node": 2192,
+        "par": 2188,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__title"
+        },
+        "visible": false
+      },
+      {
+        "node": 2193,
+        "par": 2192,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "extiw",
+          "title": "s:The Solar System"
+        },
+        "visible": true,
+        "size": [
+          126.09375,
+          17
+        ],
+        "label": "The Solar System"
+      },
+      {
+        "node": 2202,
+        "par": 2188,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__footer"
+        },
+        "visible": false
+      },
+      {
+        "node": 2203,
+        "par": 2202,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "node": 2204,
+        "par": 2168,
+        "ordinal": 2,
+        "tag": "li",
+        "attributes": {
+          "class": "iw-resultset"
+        },
+        "visible": false
+      },
+      {
+        "node": 2205,
+        "par": 2204,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__header"
+        },
+        "visible": false
+      },
+      {
+        "node": 2207,
+        "par": 2205,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          170.765625,
+          20
+        ],
+        "label": "Quotes from Wikiquote"
+      },
+      {
+        "node": 2208,
+        "par": 2204,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__title"
+        },
+        "visible": false
+      },
+      {
+        "node": 2209,
+        "par": 2208,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "extiw",
+          "title": "q:Solar System"
+        },
+        "visible": true,
+        "size": [
+          95.828125,
+          17
+        ],
+        "label": "Solar System"
+      },
+      {
+        "node": 2215,
+        "par": 2204,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__footer"
+        },
+        "visible": false
+      },
+      {
+        "node": 2216,
+        "par": 2215,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "node": 2217,
+        "par": 2168,
+        "ordinal": 3,
+        "tag": "li",
+        "attributes": {
+          "class": "iw-resultset"
+        },
+        "visible": false
+      },
+      {
+        "node": 2218,
+        "par": 2217,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__header"
+        },
+        "visible": false
+      },
+      {
+        "node": 2220,
+        "par": 2218,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          228.9375,
+          20
+        ],
+        "label": "Travel guides from Wikivoyage"
+      },
+      {
+        "node": 2221,
+        "par": 2217,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__title"
+        },
+        "visible": false
+      },
+      {
+        "node": 2222,
+        "par": 2221,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "extiw",
+          "title": "voy:Sweden Solar System"
+        },
+        "visible": true,
+        "size": [
+          154.671875,
+          17
+        ],
+        "label": "Sweden Solar System"
+      },
+      {
+        "node": 2230,
+        "par": 2217,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__footer"
+        },
+        "visible": false
+      },
+      {
+        "node": 2231,
+        "par": 2230,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "node": 2232,
+        "par": 2168,
+        "ordinal": 4,
+        "tag": "li",
+        "attributes": {
+          "class": "iw-resultset"
+        },
+        "visible": false
+      },
+      {
+        "node": 2233,
+        "par": 2232,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__header"
+        },
+        "visible": false
+      },
+      {
+        "node": 2235,
+        "par": 2233,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          195.015625,
+          20
+        ],
+        "label": "Textbooks from Wikibooks"
+      },
+      {
+        "node": 2236,
+        "par": 2232,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__title"
+        },
+        "visible": false
+      },
+      {
+        "node": 2237,
+        "par": 2236,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "extiw",
+          "title": "b:Solar System"
+        },
+        "visible": true,
+        "size": [
+          95.828125,
+          17
+        ],
+        "label": "Solar System"
+      },
+      {
+        "node": 2247,
+        "par": 2232,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "iw-result__footer"
+        },
+        "visible": false
+      },
+      {
+        "node": 2248,
+        "par": 2247,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          87.9375,
+          16
+        ],
+        "label": "See all results"
+      },
+      {
+        "node": 2250,
+        "par": 1812,
+        "ordinal": 6,
+        "tag": "div",
+        "attributes": {
+          "class": "mw-search-pager-bottom"
+        },
+        "visible": false
+      },
+      {
+        "node": 2251,
+        "par": 2250,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "cdx-table-pager"
+        },
+        "visible": false
+      },
+      {
+        "node": 2252,
+        "par": 2251,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "cdx-table-pager__start"
+        },
+        "visible": false
+      },
+      {
+        "node": 2253,
+        "par": 2252,
+        "ordinal": 0,
+        "tag": "form",
+        "attributes": {
+          "class": "cdx-table-pager__limit-form"
+        },
+        "visible": true,
+        "size": [
+          128,
+          32
+        ]
+      },
+      {
+        "node": 2254,
+        "par": 2253,
+        "ordinal": 0,
+        "tag": "select",
+        "attributes": {
+          "class": "cdx-select",
+          "name": "limit"
+        },
+        "visible": true,
+        "size": [
+          128,
+          32
+        ]
+      },
+      {
+        "node": 2265,
+        "par": 2251,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "cdx-table-pager__end"
+        },
+        "visible": false
+      },
+      {
+        "node": 2270,
+        "par": 2265,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "cdx-button cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--weight-quiet cdx-button--icon-only",
+          "role": "button",
+          "title": "Next page",
+          "aria-label": "Next page"
+        },
+        "visible": true,
+        "size": [
+          32,
+          32
+        ],
+        "label": "Next page"
       }
     ],
     "observed": [
@@ -33030,6 +33586,66 @@
       ],
       [
         2159
+      ],
+      [
+        2172
+      ],
+      [
+        2174
+      ],
+      [
+        2187
+      ],
+      [
+        2191
+      ],
+      [
+        2193
+      ],
+      [
+        2203
+      ],
+      [
+        2207
+      ],
+      [
+        2209
+      ],
+      [
+        2216
+      ],
+      [
+        2220
+      ],
+      [
+        2222
+      ],
+      [
+        2231
+      ],
+      [
+        2235
+      ],
+      [
+        2237
+      ],
+      [
+        2248
+      ],
+      [
+        1821
+      ],
+      [
+        1822
+      ],
+      [
+        2253
+      ],
+      [
+        2254
+      ],
+      [
+        2270
       ]
     ]
   }

@@ -423,7 +423,15 @@ try {
   assert.equal(controls.filter(c => c.capture === "cf-public").length,107)
   assert.equal(counts.documentationChecks,12)
   assert.equal(controls.filter(c => c.capture === "wiki-solar").length,99)
-  assert.equal(controls.filter(c => c.capture === "wiki-search").length,29)
+  assert.equal(controls.filter(c => c.capture === "wiki-search").length,49)
+  const searchControls = controls.filter(c => c.capture === "wiki-search")
+  assert.equal(searchControls.filter(c => c.archived.sameOrdinals).length,49)
+  for (const control of searchControls) {
+    for (const diff of control.differences) {
+      assert.equal(diff.field,"size",control.slot)
+      assert.ok(diff.observed.every((value,index)=>Math.abs(value-diff.local[index]) < 1),control.slot)
+    }
+  }
   assert.equal(controls.filter(c => c.capture === "fb-public").length,39)
   assert.equal(controls.filter(c => c.capture === "ig-public").length,34)
   assert.equal(controls.filter(c => c.capture === "ln-public").length,33)
@@ -458,9 +466,9 @@ try {
     assert.deepEqual(control.archived.different,[],control.slot)
   }
   assert.equal(controls.filter(c => c.capture === "home-google").length,17)
-  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 946)
+  assert.ok(counts.fields >= 9 && counts.sitesWithChecks === 17 && counts.controls >= 966)
   assert.ok(counts.pointerTargets > 0 && counts.keyboardTargets >= 2)
-  assert.ok(controls.filter(c => c.capture).length >= 891)
+  assert.ok(controls.filter(c => c.capture).length >= 911)
   assert.equal(structure.matchingParent,structure.recorded)
   assert.equal(structure.matchingTagPath,structure.recorded)
   assert.equal(controls.filter(c => c.capture === "home-google" && c.archived.sameOrdinals).length,17)

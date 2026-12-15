@@ -426,10 +426,30 @@ if (wikiFind) {
   const articles = [...document.querySelectorAll(".mw-search-results > li")]
   const results = document.querySelector(".mw-search-results-container")
   const exists = document.querySelector(".mw-search-exists")
-  const pager = document.querySelector(".mw-search-pager-top")
-  const size = pager.querySelector("select")
-  const jumps = pager.querySelectorAll("a[data-page]")
+  const sizes = document.querySelectorAll(".cdx-table-pager select")
+  const jumps = document.querySelectorAll(".cdx-table-pager a[data-page]")
+  for (const size of sizes) {
+    size.form.addEventListener("submit",event=>event.preventDefault())
+    size.addEventListener("input",()=>{
+      for (const other of sizes) other.value = size.value
+      page = 0
+      refresh()
+    })
+  }
+  for (const opener of document.querySelectorAll("#mw-interwiki-results a")) {
+    opener.addEventListener("click",event=>{
+      event.preventDefault()
+      document.getElementById(opener.hash.slice(1)).showModal()
+    })
+  }
+  wikiFind.querySelector(".mw-jump-link").addEventListener("click",event=>{
+    event.preventDefault()
+    results.focus()
+  })
   const titleOnly = wikiFind.querySelector("#wp-titles")
+  const profile = wikiFind.querySelector(".mw-search-profile-tabs")
+  const reset = profile.querySelector("button")
+  const none = document.querySelector(".searchresults .wiki-no-match")
   let page = 0
   function refresh() {
     const terms = id => wikiFind.querySelector(id).value.toLowerCase().split(/\s+/).filter(Boolean)
@@ -441,7 +461,7 @@ if (wikiFind) {
       return (!titleOnly.checked || query.every(word => heading.includes(word))) &&
         wanted.every(word => text.includes(word)) && !excluded.some(word => text.includes(word))
     })
-    const limit = Number(size.value)
+    const limit = Number(sizes[0].value)
     page = Math.max(0,Math.min(page,Math.ceil(matching.length / limit)-1))
     const start = page * limit
     const visible = matching.slice(start,start+limit)
@@ -454,10 +474,11 @@ if (wikiFind) {
     }
     const prefix = matching.length ? (start+1) + " – " + (start+visible.length) + " of " : ""
     wikiFind.querySelector(".results-info b").textContent = prefix + matching.length
-    results.querySelector(".wiki-no-match").hidden = !articles.length || matching.length > 0
+    profile.hidden = !titleOnly.checked && !wanted.length && !excluded.length
+    none.hidden = !articles.length || matching.length > 0
     if (exists) exists.hidden = !visible.some(item=>item.querySelector(".mw-search-result-heading").textContent === exists.querySelector("button").textContent)
   }
-  for (const anchor of document.querySelectorAll(".mw-advancedSearch-container a[role=button], .mw-search-pager-top a[role=button]")) {
+  for (const anchor of document.querySelectorAll(".mw-advancedSearch-container a[role=button], .cdx-table-pager a[role=button]")) {
     anchor.addEventListener("keydown",event=>{
       if (event.key === " ") {
         event.preventDefault()
@@ -478,7 +499,14 @@ if (wikiFind) {
       }
     })
   }
-  for (const field of [size,...wikiFind.querySelectorAll(".mw-advancedSearch-container input")])
+  reset.addEventListener("click",()=>{
+    titleOnly.checked = false
+    for (const field of wikiFind.querySelectorAll('.mw-advancedSearch-container input[type="text"]')) field.value = ""
+    page = 0
+    refresh()
+    wikiFind.querySelector('[aria-controls="mw-advancedSearch-expandable-options"]').focus()
+  })
+  for (const field of wikiFind.querySelectorAll(".mw-advancedSearch-container input:not([type=hidden])"))
     field.addEventListener("input",() => {
       page = 0
       refresh()
