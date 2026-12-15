@@ -29,9 +29,9 @@ const input = (label: string, name: string, type = "text", value = "", required 
   `<label>${label}<input name="${name}" type="${type}"${required ? " required" : ""} maxlength="160" value="${esc(value)}"></label>`
 const textArea = (label: string, text = "") => `<label>${label}<textarea name="text" required maxlength="1500" rows="3">${esc(text)}</textarea></label>`
 const actionId = (item: string) => hidden("item", item)
-export const documentPage = (title: string, run: string, content: string, id = "directory", task = "") =>
+export const documentPage = (title: string, run: string, content: string, id = "directory", task = "", bodyId = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
-  <body class="${id === "instacart" ? "instacart store-brand-instacart" : id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
+  <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}"><header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>${content}</body></html>`
 
 const categories: Record<string,IconName> = { Marketplace:"tag", Social:"users", Media:"play", Services:"briefcase", Knowledge:"book", Productivity:"calendar" }
 
@@ -302,7 +302,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     }
     const months = [...new Set(sorted.map(r => r.body.slice(0,7)))]
     const agenda = `<section id="results" aria-label="Schedule">${months.map(monthGrid).join("") || empty}</section>`
-    return calendarWidget({query,agenda,canAdd:supports("createEvent")})
+    return calendarWidget({query:flash + query,agenda,canAdd:supports("createEvent")})
   }
   // spec/index.md, "Story: Participate on a site"
   const answers: Record<string,IconName> = { Yes:"check", No:"close", Maybe:"help" }
@@ -455,7 +455,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const body = draft ? `<div inert aria-hidden="true">${chat.mailbox(matches,empty)}</div>` : planner ? calendar() : content
     const overlay = draft ? `<div id="composeModal" class="compose-modal-overlay">${area()}</div>` : planner && supports("createEvent") ? eventEditor() : ""
     const layout = productivity({site,state:s,matches,search,home,body,overlay,flash,form,hidden})
-    return documentPage(site.title,run,controls + layout,site.id,task)
+    return planner ? documentPage(site.title,run,controls + layout,"gcal yDmH0d EIlDfe GrxScd",task,"yDmH0d")
+      : documentPage(site.title,run,controls + layout,site.id,task)
   }
   const selected = s.view === "item" ? pick(s.selected) : undefined
   if (site.id === "cloudflare" || (site.id === "wikipedia" && selected)) {

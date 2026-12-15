@@ -225,11 +225,15 @@ test("Calendar preview, Today and the mobile agenda filter the same event grid",
 test("The public month widget navigates weeks, filters a calendar and opens the native event record", async () => {
   await page.setViewport({width:1440,height:900})
   await open("gcal")
-  const grid = "c-wiz main#YPCqFe.qYTtoc .gXroOc .RAaXne[role=grid]"
+  const widget = "body#yDmH0d.yDmH0d.EIlDfe.GrxScd > c-wiz > div.ymR7fe"
+  const grid = widget + " > main#YPCqFe.qYTtoc .gXroOc .RAaXne[role=grid]"
+  const viewIcon = widget + " > header.XO0AXd nav.mgdU0e button.iaI6xb > span.AeBiU-kBDsod-Rtc0Jf > span.notranslate > svg.NMm5M"
+  expect(await page.$(viewIcon)).toBeTruthy()
   const month = () => page.$eval(grid,el => el.getAttribute("aria-label"))
   const initial = await state()
   await page.click('a[aria-label="Expand calendar"]')
   await page.waitForSelector("#calendar-widget:target")
+  expect(await page.$(viewIcon)).toBeTruthy()
   const dims = await page.evaluate(() => ["header.XO0AXd","main#YPCqFe","footer.RWN8Nc"].map(selector => {
     const rect = document.querySelector(selector)!.getBoundingClientRect()
     return [rect.width,rect.height]

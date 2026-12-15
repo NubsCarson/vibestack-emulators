@@ -128,7 +128,6 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
 .productivity .month-preview b { font-size:10px; font-weight:500; color:#62666b; }
 .productivity .month-preview button { font-size:12px; background:var(--soft); color:var(--on-soft); border-radius:50%; }
 .productivity .month-preview button[title$="2026-12-14"] { background:var(--accent); color:white; }
-.gcal .productivity .main-content:has(c-wiz) { overflow:visible; }
 .gcal .productivity .workspace article.event { position:relative; max-width:560px; margin:24px; padding:24px 28px; border:1px solid var(--line); border-radius:20px; box-shadow:0 1px 3px #20324a1f; }
 .gcal .productivity .event h2 { display:flex; align-items:center; gap:14px; margin:0 48px 16px 0; font-size:22px; color:#1f1f1f; font-weight:400; }
 .gcal .productivity .event h2::before { content:""; flex:none; width:16px; height:16px; border-radius:4px; background:#6875bd; }
