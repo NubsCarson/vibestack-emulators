@@ -14,3 +14,10 @@ https://commons.wikimedia.org/wiki/File:Wikipedia-logo-v2.svg
 Creative Commons Attribution-ShareAlike 3.0 Unported
 https://creativecommons.org/licenses/by-sa/3.0/
 See also emulators/wikipedia/NOTICE.
+
+LinkedIn public company navigation
+The original desktop and compact SVG artwork in linkedin-header.json was
+observed on https://www.linkedin.com/company/nasa/ in Chrome. The file
+records the selectors, source date, browser and rendered dimensions.
+The marks belong to LinkedIn Corporation. Their use is limited to identifying
+the simulated service in the public profile navigation.

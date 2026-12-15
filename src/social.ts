@@ -1,6 +1,6 @@
 import { headlines, type Item, type Site } from "./catalog.ts"
 import { icon, iconize, tip, withIcon, type IconName } from "./ui.ts"
-import { instagram } from "./marks.ts"
+import { instagram, linkedinHeader } from "./marks.ts"
 import { authorHandle, handle, jobOf, jobs, marked, slug, type Workspace } from "./workspace.ts"
 import { shows } from "../gen/index.ts"
 import { jobList, jobsNav, jobsPage, logo } from "./jobs.ts"
@@ -470,7 +470,9 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       <icon class="top-nav-link__icon flex h-3 w-3 flex-shrink-0 justify-center lazy-loaded" aria-hidden="true">${icon(symbol)}</icon><span class="top-nav-link__label-text font-sans text-xs leading-regular text-center\n          font-regular whitespace-nowrap">${label}</span></a></li>`
     const mainNav = `<header class="header base-detail-page__header px-mobile-container-padding bg-color-background-container global-alert-offset sticky-header"><nav class="nav pt-1.5 pb-2 flex items-center justify-between relative flex-nowrap babymamabear:py-1.5\n         nav--minified-mobile \n        \n         babybear:flex-wrap " aria-label="Primary">
       <a class="nav__logo-link link-no-visited-state z-1 mr-auto min-h-[52px] flex items-center babybear:z-0 hover:no-underline focus:no-underline active:no-underline\n           babymamabear:mr-3" aria-label="LinkedIn" href="${site.path}search?q=&amp;run=${c.run}" ${find} data-quint="search">
-        <span class="sr-only">LinkedIn</span><span aria-hidden="true">Linked<span>in</span></span></a>
+        <span class="sr-only">LinkedIn</span>
+        <icon class="nav-logo--inbug flex text-color-brand papabear:hidden mamabear:hidden lazy-loaded" aria-hidden="true">${linkedinHeader.inbug}</icon>
+        <icon class="block text-color-brand w-[102px] h-[26px] babybear:hidden lazy-loaded" aria-hidden="true" data-test-id="nav-logo">${linkedinHeader.wordmark}</icon></a>
       <ul>${topLink("#updates","Top Content","bolt")}${topLink("#people","People","users")}
         ${topLink("#learning","Learning","book")}${topLink(site.path+"jobs/?run="+c.run,"Jobs","briefcase",find+' data-quint="search"')}</ul>
       ${search}<div class="ln-workspace">${nav}</div></nav></header>`

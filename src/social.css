@@ -593,8 +593,16 @@ body.ln-public > .bar .icon { width:16px; height:16px; }
 .ln-profile .show-more-less__list .base-aside-card__second-subtitle { color:#666; }
 body.linkedin.social.ln-public>header.header { padding:0; border:0; background:white; }
 body.linkedin.ln-public nav[aria-label=Primary] { display:flex; flex-flow:row nowrap; align-items:center; justify-content:space-between; max-width:1128px; margin:0 auto; width:100%; height:80px; gap:18px; border:0; padding:12px 0 16px; }
-body.linkedin.ln-public .nav__logo-link { display:flex; align-items:center; width:102px; height:52px; color:#0a66c2; font:700 25px/26px Arial,sans-serif; letter-spacing:-1.4px; }
-.ln-public .nav__logo-link span span { background:#0a66c2; color:white; padding:0 2px; margin-left:2px; border-radius:3px; }
+body.linkedin.ln-public .nav__logo-link { display:flex; align-items:center; flex:none; width:102px; height:52px; color:#0a66c2; }
+.ln-public .nav__logo-link icon[data-test-id=nav-logo] { display:block; width:102px; height:26px; }
+.ln-public .nav__logo-link icon.nav-logo--inbug { display:none; }
+.ln-public .nav__logo-link svg { display:block; width:100%; height:auto; }
+.ln-public .nav__logo-link .bug-text-color { fill:white; }
+@media(max-width:767px) {
+  body.linkedin.ln-public .nav__logo-link { width:26px; }
+  .ln-public .nav__logo-link icon[data-test-id=nav-logo] { display:none; }
+  .ln-public .nav__logo-link icon.nav-logo--inbug { display:block; width:26px; height:26px; }
+}
 .ln-public .nav>ul { display:flex; gap:16px; align-items:center; margin-left:auto; }
 .ln-public .nav>ul a { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:64px; font-size:12px; line-height:18px; height:52px; color:#666; white-space:nowrap; }
 .ln-public .nav>ul li:first-child a { min-width:69.41px; }

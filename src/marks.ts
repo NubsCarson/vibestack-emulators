@@ -37,6 +37,12 @@ if (createHash("sha256").update(artwork).digest("hex") !== "cbe411c3e7ce0bf71092
   throw new Error("Unexpected Instagram profile artwork.")
 export const instagram = (JSON.parse(artwork.toString()) as { icons: Record<Graphic,string> }).icons
 
+// spec/index.md, "Story: Find and select"
+const header = readFileSync(new URL("../emulators/marks/linkedin-header.json",import.meta.url))
+if (createHash("sha256").update(header).digest("hex") !== "86db89707e70666ba9c9cf71fde62035ddfb173019719dcf9bd28adfb789d462")
+  throw new Error("Unexpected LinkedIn header artwork.")
+export const linkedinHeader = JSON.parse(header.toString()) as { wordmark:string, inbug:string }
+
 // spec/index.md, "Story: Enter a simulation"
 export function directoryMark(id:string) {
   const src = paths.get(id)
