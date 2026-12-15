@@ -487,6 +487,43 @@ function enableShorts(app) {
   const notifications = app.closest("#app").querySelector('section[aria-keyshortcuts="Alt+T"]')
   const status = notifications.querySelector("output")
   const key = "shorts:" + location.pathname + location.search
+  const home = app.querySelector(".tt-rail [data-e2e=nav-foryou] > button")
+  if (home && app.querySelector("#main-content-explore_page")) {
+    const nav = home.closest("[role=navigation]")
+    const items = nav.querySelectorAll(":scope > .TUXTooltip-reference")
+    const upload = nav.querySelector("[data-e2e=nav-upload] > button")
+    const narrow = matchMedia("(max-width:900px)")
+    function highlight() {
+      const normal = "css-5fjbzq-7937d88b--StyledTUXNavButton"
+      const active = "css-hix29j-7937d88b--StyledTUXNavButton"
+      for (const button of nav.querySelectorAll(".TUXButton[data-filter]")) {
+        if (narrow.matches && button.getAttribute("aria-pressed") === "true") button.classList.replace(normal,active)
+        else button.classList.replace(active,normal)
+      }
+    }
+    function layout() {
+      const focused = document.activeElement
+      for (const item of items) {
+        if (narrow.matches && item.parentElement === nav) {
+          const heading = document.createElement("h2")
+          item.replaceWith(heading)
+          heading.append(item)
+        } else if (!narrow.matches && item.parentElement.matches("h2")) item.parentElement.replaceWith(item)
+      }
+      const label = narrow.matches ? "For You" : "Home"
+      home.setAttribute("aria-label",label)
+      home.querySelector(".TUXButton-content > span").textContent = label
+      for (const button of [home,upload]) {
+        if (narrow.matches) button?.setAttribute("role","listitem")
+        else button?.removeAttribute("role")
+      }
+      highlight()
+      if (nav.contains(focused) && focused !== document.activeElement) focused.focus({preventScroll:true})
+    }
+    nav.addEventListener("click",highlight)
+    narrow.addEventListener("change",layout)
+    if (narrow.matches) layout()
+  }
   function size(compact) {
     app.classList.toggle("tt-compact",compact)
     collapse.setAttribute("aria-expanded",String(compact))
