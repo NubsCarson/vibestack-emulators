@@ -360,6 +360,76 @@ test("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers dom
     expect(zones).toMatchObject({ success: true, errors: [], messages: [], result_info: { page: 1, count: 2, total_count: 2, total_pages: 1 } })
     const zone = zones.result.find((z: { name: string }) => z.name === "example.com")
     const account = zone.account.id
+    const buckets = "/accounts/" + account + "/r2/buckets"
+    const eu = { authorization: "Bearer sim-cloudflare-api-token", "cf-r2-jurisdiction": "eu" }
+    const changeClass = { authorization: "Bearer sim-cloudflare-api-token", "cf-r2-storage-class": "InfrequentAccess" }
+    const other = { authorization: "Bearer sim-cloudflare-api-token", "x-vibestack-namespace": "elsewhere" }
+    expect(await cf("POST", buckets, { name: "garden-logs" }, {})).toMatchObject({ status: 400, errors: [{ code: 9106 }] })
+    expect(await cf("GET", "/accounts/unknown/r2/buckets")).toMatchObject({ status: 403, errors: [{ code: 9109 }] })
+    for (const name of ["ab","a".repeat(64),"bad.UPPER","-abc","abc-",3]) {
+      expect(await cf("POST",buckets,{name})).toMatchObject({ status:400, success:false, result:null, errors:[{code:10005}] })
+    }
+    for (const input of [{storageClass:"cold"},{locationHint:"moon"},{locationHint:null},{storageClass:1}]) {
+      expect(await cf("POST",buckets,{name:"garden-bad",...input})).toMatchObject({status:400,success:false})
+    }
+    expect((await cf("GET",buckets,undefined,{...eu,"cf-r2-jurisdiction":"missing"})).status).toBe(400)
+    expect(await cf("GET",buckets)).toMatchObject({status:200,result:{buckets:[]},result_info:{per_page:20,total_count:0}})
+    const garden = {name:"garden-logs",locationHint:"apac",storageClass:"Standard"}
+    const createdBucket = await cf("POST",buckets,garden)
+    expect(createdBucket).toMatchObject({status:200,success:true,errors:[],messages:[],result:{
+      name:"garden-logs",jurisdiction:"default",location:"apac",storage_class:"Standard",creation_date:expect.any(String)
+    }})
+    expect(new Date(createdBucket.result.creation_date).toISOString()).toBe(createdBucket.result.creation_date)
+    expect((await cf("GET",buckets+"/garden-logs")).result).toEqual(createdBucket.result)
+    expect(await cf("POST",buckets,garden)).toMatchObject({status:409,errors:[{code:10073}]})
+    expect((await cf("POST",buckets,{name:"garden-logs",storageClass:"InfrequentAccess"},eu)).result)
+      .toMatchObject({jurisdiction:"eu",location:"weur",storage_class:"InfrequentAccess"})
+    expect((await cf("GET",buckets,undefined,eu)).result_info.total_count).toBe(1)
+    expect((await cf("GET",buckets,undefined,other)).result.buckets).toEqual([])
+    expect((await cf("GET",buckets+"/garden-logs",undefined,other)).status).toBe(404)
+    expect((await cf("PATCH",buckets+"/garden-logs",{storageClass:"InfrequentAccess"})).status).toBe(400)
+    expect((await cf("PATCH",buckets+"/garden-logs",undefined,{...eu,"cf-r2-storage-class":"invalid"})).status).toBe(400)
+    expect((await cf("GET",buckets+"/garden-logs")).result).toEqual(createdBucket.result)
+    expect((await cf("PATCH",buckets+"/garden-logs",undefined,changeClass)).result)
+      .toEqual({...createdBucket.result,storage_class:"InfrequentAccess"})
+    expect((await cf("GET",buckets+"/garden-logs")).result.storage_class).toBe("InfrequentAccess")
+    expect((await cf("PUT",buckets+"/garden-logs",garden)).status).toBe(405)
+    for (const name of ["garden-archive","storage","a".repeat(63)]) {
+      expect((await cf("POST",buckets,{name})).result.storage_class).toBe("Standard")
+    }
+    const query = "?name_contains=garden&per_page=1&order=name&direction=desc"
+    const first = await cf("GET",buckets+query)
+    expect(first.result_info).toEqual({total_count:4,per_page:1,cursor:expect.any(String)})
+    expect(first.result.buckets).toEqual([expect.objectContaining({name:"garden-logs"})])
+    const next = buckets+query+"&cursor="+encodeURIComponent(first.result_info.cursor)
+    const last = await cf("GET",next)
+    expect(last.result_info).toEqual({total_count:4,per_page:1})
+    expect(last.result.buckets).toEqual([expect.objectContaining({name:"garden-archive"})])
+    expect((await cf("GET",next,undefined,eu)).status).toBe(400)
+    expect((await cf("GET",next+"&start_after=garden-logs")).status).toBe(400)
+    expect((await cf("GET",buckets+"?start_after=garden-logs")).result.buckets).toEqual([expect.objectContaining({name:"storage"})])
+    expect((await cf("GET",buckets+"?start_after=z")).result.buckets).toEqual([])
+    for (const bad of ["cursor=bogus","per_page=1001","per_page=0","per_page=1.5","direction=left","order=created"]) {
+      expect(await cf("GET",buckets+"?"+bad)).toMatchObject({status:400,success:false,result:null})
+    }
+    expect(await cf("DELETE",buckets+"/garden-logs")).toMatchObject({status:200,result:{},success:true})
+    for (const method of ["GET","PATCH","DELETE"]) {
+      expect(await cf(method,buckets+"/garden-logs")).toMatchObject({status:404,errors:[{code:10006}]})
+    }
+    expect((await cf("GET",buckets+"/garden-logs",undefined,eu)).result.location).toBe("weur")
+    const metrics = (bucketName:string,accountTag=account) => cf("POST","/graphql",{
+      operationName:"getR2StorageMetrics", variables:{accountTag,filter:{bucketName}},
+      query:"query getR2StorageMetrics { viewer { accounts { r2StorageAdaptiveGroups { max { objectCount payloadSize metadataSize } } } } }"
+    })
+    expect((await metrics("garden-logs")).data.viewer.accounts[0].r2StorageAdaptiveGroups).toEqual([])
+    expect((await metrics("eu_garden-logs")).data.viewer.accounts[0].r2StorageAdaptiveGroups[0].max)
+      .toEqual({objectCount:0,payloadSize:0,metadataSize:0})
+    expect(await metrics("eu_garden-logs","other")).toMatchObject({status:403,data:null})
+    expect(await cf("POST","/graphql",{operationName:"getR2StorageMetrics"})).toMatchObject({status:400,data:null})
+    expect((await cf("POST",buckets,{name:"garden-logs",locationHint:"oc"})).result.location).toBe("apac")
+    expect((await snapshot(origin,"edge")).buckets).toHaveLength(5)
+    expect((await cf("POST",buckets,{name:"other-run"},other)).status).toBe(200)
+
     expect((await cf("GET", "/zones?name=example.org")).result.map((z: { name: string }) => z.name)).toEqual(["example.org"])
     expect((await cf("GET", "/zones?per_page=500")).errors[0].code).toBe(1001)
     expect((await cf("GET", "/zones/" + zone.id)).result.status).toBe("active")
@@ -431,6 +501,10 @@ test("Cloudflare API manages zones, DNS records, Hyperdrive configs, Workers dom
     await cf("POST", dns, { type: "A", name: "temp", content: "192.0.2.77" })
     expect((await raw(origin, "POST", "/__control/reset", { "x-vibestack-namespace": "edge" }, "{}")).status).toBe(200)
     expect((await cf("GET", dns)).result_info.total_count).toBe(4)
+    expect((await cf("GET",buckets)).result.buckets).toEqual([])
+    expect((await cf("GET",buckets,undefined,eu)).result.buckets).toEqual([])
+    expect((await cf("GET",buckets,undefined,other)).result.buckets).toEqual([expect.objectContaining({name:"other-run"})])
+    expect((await cf("POST",buckets,{name:"garden-logs",locationHint:"oc"})).result.location).toBe("oc")
   } finally { await server.stop() }
 }, 60000)
 

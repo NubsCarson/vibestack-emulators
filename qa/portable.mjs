@@ -143,6 +143,25 @@ for (const id of Object.keys(providers)) {
     }
     if (id === "slack") await verifySlack(provider.origin)
     if (id === "jev") await verifyDecisions(provider.origin)
+    if (id === "cloudflare") {
+      const request = async (path,method="GET",body,extra={},status=200) => {
+        const response = await fetch(provider.origin+"/client/v4"+path,{method,redirect:"error",body:JSON.stringify(body),
+          headers:{...headers,authorization:"Bearer sim-cloudflare-api-token","content-type":"application/json",...extra}})
+        assert.equal(response.status,status,path)
+        const result = await response.json()
+        assert.equal(result.success,status===200)
+        return result
+      }
+      const base = "/accounts/"+(await request("/accounts")).result[0].id+"/r2/buckets"
+      const created = await request(base,"POST",{name:"archive-logs",locationHint:"oc"})
+      assert.equal(created.result.location,"oc")
+      assert.deepEqual((await request(base)).result.buckets,[created.result])
+      const item = base+"/archive-logs"
+      await request(item,"PATCH",undefined,{"cf-r2-storage-class":"InfrequentAccess"})
+      assert.equal((await request(item)).result.storage_class,"InfrequentAccess")
+      await request(item,"DELETE")
+      assert.equal((await request(item,"GET",undefined,{},404)).errors[0].code,10006)
+    }
     if (id === "webhook-sink") {
       const deliver = (path,body) => fetch(provider.origin+path,{method:body ? "POST" : "GET",redirect:"error",
         headers:{...headers,"content-type":"application/json"},body:JSON.stringify(body)})
