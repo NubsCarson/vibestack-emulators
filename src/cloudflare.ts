@@ -97,7 +97,7 @@ export function cloudflareHome(run: string, query: string) {
     </section>` : ""
   return `<div class="cf-home">
   <a class="cf-home-skip" href="#main-content">Skip to content</a>
-  <header>
+  <header class="pointer-events-none absolute top-0 right-0 left-0 z-50 mx-auto w-full transition-colors duration-200 ease-out hover:z-50 md:fixed md:border-b-0 md:bg-transparent border-transparent bg-transparent">
     <div class="cf-home-header">
       <div class="cf-home-brand">
         <a id="nav-logo-button" href="${own}" aria-label="Cloudflare"><img id="nav-logo-icon" src="/sites/cloudflare/dns/logo.svg" alt="" width="57" height="26"><div id="nav-logo-text">${wordmark}</div></a>
@@ -111,8 +111,8 @@ export function cloudflareHome(run: string, query: string) {
       </div></div></astro-island></div>
       <div class="cf-home-actions"><div id="nav-action-buttons">
         <astro-island>
-          <details class="cf-home-locale"><summary role="button" aria-label="Language: English" aria-expanded="false">${globe}</summary>
-            <section tabindex="-1" aria-label="Language"><small>Language</small><p>English (United States)</p><p>This offline copy is available in English only.</p></section></details>
+          <details class="cf-home-locale"><summary role="button" aria-label="Language: English" aria-expanded="false" aria-controls="_r54R_0_-panel">${globe}</summary>
+            <section id="_r54R_0_-panel" tabindex="-1" aria-label="Language"><small>Language</small><p>English (United States)</p><p>This offline copy is available in English only.</p></section></details>
         </astro-island>
         <astro-island>
           <div class="cf-home-account">
@@ -148,7 +148,7 @@ export function cloudflareHome(run: string, query: string) {
         <div class="cf-home-stage">
           <div class="cf-home-content">
             <div class="cf-home-intro">
-              <h1 class="home-hero-title">Everything we learned from powering 20% of the Internet—yours by default</h1>
+              <h1 class="home-hero-title text-light-foreground max-w-[1080px] self-start text-left text-balance md:self-center md:text-center">Everything we learned from powering 20% of the Internet—yours by default</h1>
               <div><p>One platform for your apps, agents, and workforce.<br>Secure your sites and manage DNS from one dashboard.</p></div>
               <a class="cf-home-start" href="${dashboard}"><span>Start building for free</span></a>
             </div>

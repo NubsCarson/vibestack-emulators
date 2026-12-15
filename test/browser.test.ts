@@ -5963,19 +5963,37 @@ test("Cloudflare public home keeps its menus, search and routes local at every w
         el.matches(path),el.contains(document.elementFromPoint(x,y))
       ],path,x+width/2,40+y+height/2),path).toEqual([true,true])
     }
+    const headerClass = "pointer-events-none absolute top-0 right-0 left-0 z-50 mx-auto w-full transition-colors duration-200 ease-out hover:z-50 md:fixed md:border-b-0 md:bg-transparent border-transparent bg-transparent"
+    const titleClass = "home-hero-title text-light-foreground max-w-[1080px] self-start text-left text-balance md:self-center md:text-center"
+    const locale = actions+' > astro-island:first-child > details.cf-home-locale'
+    const localePanel = locale+' > summary[role=button][aria-label="Language: English"][aria-expanded][aria-controls="_r54R_0_-panel"] + section#_r54R_0_-panel[tabindex="-1"][aria-label="Language"]'
+    const structure = () => page.evaluate((headerClass,titleClass) => {
+      const header = document.querySelector("body > div.cf-home > header")!
+      const summary = header.querySelector(".cf-home-locale > summary")!
+      const panel = document.getElementById(summary.getAttribute("aria-controls")!)
+      return [header.getAttribute("class") === headerClass,document.querySelector("main h1")!.getAttribute("class") === titleClass,
+        document.querySelectorAll("h1.home-hero-title").length,document.querySelectorAll('[id="_r54R_0_-panel"],[aria-controls="_r54R_0_-panel"]').length,
+        panel !== null && panel.parentElement === summary.parentElement && panel.previousElementSibling === summary]
+    },headerClass,titleClass)
+    expect(await structure()).toEqual([true,true,1,2,true])
+    expect(await page.$(localePanel)).toBeTruthy()
     expect(await page.$(row+' > div:first-child > a#nav-logo-button > img#nav-logo-icon + div#nav-logo-text')).toBeTruthy()
     expect(await page.$(row+' > div:nth-child(2) > astro-island > div#nav-container > div > nav[aria-label="Main navigation"] > div > div#header-navigation > ul')).toBeTruthy()
-    await mobileTarget(named("Language: English"),actions+" > astro-island:first-child > details.cf-home-locale > summary[role=button]",181,5,44,44)
+    await mobileTarget(named("Language: English"),locale+' > summary[role=button][aria-expanded="false"][aria-controls="_r54R_0_-panel"]',181,5,44,44)
     await mobileTarget(named("Login","link"),buttons+" > div:first-child > a#nav-login-button",229,7.5,61,39)
     await mobileTarget(named("Search Cloudflare"),buttons+" > div + div > button#cf-home-search-button[type=button]",294,7,42,40)
     await mobileTarget(named("Open menu"),buttons+" > div + div + button[aria-controls=cf-home-menu]",340,7,42,40)
-    await mobileTarget(home+" h1.home-hero-title",intro+" > h1.home-hero-title",28,150,334,198)
+    await mobileTarget(home+" h1.home-hero-title",intro+` > h1.home-hero-title[class="${titleClass}"]`,28,150,334,198)
     expect(await page.$(intro+" > h1 + div > p")).toBeTruthy()
     await mobileTarget(named("Start building for free","link"),intro+" > h1 + div + a.cf-home-start:has(> span)",28,543,334,66)
-    for (const width of [320,390,768,970,1152,1440]) {
+    await page.focus(named("Language: English"))
+    for (const width of [320,390,768,970,1152,1440,390,1440]) {
       await page.setViewport({width,height:900,hasTouch:true})
       await page.evaluate(() => scrollTo(0,0))
       expect(await fits()).toBe(true)
+      expect(await structure(),"structure at "+width).toEqual([true,true,1,2,true])
+      expect(await focused(named("Language: English")),"focus at "+width).toBe(true)
+      expect(await page.$eval(named("Language: English"),(el,selector) => el.matches(selector) && el.tagName,locale+' > summary[aria-expanded="false"][aria-controls="_r54R_0_-panel"]')).toBe("SUMMARY")
       const shown = [["Cloudflare","link"],["Language: English","button"],["Login","link"],["Search Cloudflare","button"],["Start building for free","link"],
         width < 1024 ? ["Open menu","button"] : ["Contact sales","button"],
         ...(width >= 768 ? ["Products","Solutions","Resources","Pricing"].map(name => [name,"button"]) : [])]
@@ -6006,8 +6024,10 @@ test("Cloudflare public home keeps its menus, search and routes local at every w
     await page.tap(named("Language: English"))
     await page.waitForSelector(home+' .cf-home-locale[open] > summary[aria-expanded="true"]')
     expect((await box(home+' .cf-home-locale > section[aria-label="Language"]')).hit).toBe(true)
+    expect((await box(localePanel)).hit).toBe(true)
     await page.keyboard.press("Escape")
     expect(await focused(named("Language: English"))).toBe(true)
+    expect(await page.$eval(locale,el => [(el as HTMLDetailsElement).open,el.querySelector("summary")!.getAttribute("aria-expanded")])).toEqual([false,"false"])
     const menu = home+" #cf-home-menu"
     await page.tap(named("Open menu"))
     expect(await expanded(named("Close menu"))).toBe("true")
@@ -6082,6 +6102,21 @@ test("Cloudflare public home keeps its menus, search and routes local at every w
     await page.evaluate(async () => { await document.fonts.ready })
     await go(page.tap(named("Start building for free","link")))
     expect(page.url()).toBe(root)
+    for (const width of [390,1440]) {
+      await page.setViewport({width,height:900,hasTouch:width < 768})
+      await page.goto(about+"#_r54R_0_-panel")
+      await page.waitForSelector(locale+'[open] > summary[aria-expanded="true"][aria-controls="_r54R_0_-panel"]')
+      expect((await box(localePanel)).hit,"direct panel at "+width).toBe(true)
+      expect(await structure()).toEqual([true,true,1,2,true])
+      await page.keyboard.press("Escape")
+      expect(await page.$eval(locale,el => (el as HTMLDetailsElement).open)).toBe(false)
+      expect(await focused(named("Language: English"))).toBe(true)
+      await page.evaluate(() => { location.hash = "main-content" })
+      await page.evaluate(() => { location.hash = "_r54R_0_-panel" })
+      await page.waitForSelector(locale+'[open] > summary[aria-expanded="true"]')
+      expect((await box(localePanel)).hit,"same-page panel at "+width).toBe(true)
+      expect(page.url()).toBe(about+"#_r54R_0_-panel")
+    }
     expect(problems, problems.join(", ")).toEqual([])
   } finally {
     await context.close()
