@@ -120,23 +120,26 @@ test("an embedded browser can use just its named local run, with other apps and 
     expect((await state(run)).query).toBe("observatory");
     expect(await website.$('::-p-aria([role="button"][name="Observatory open night"])')).toBeTruthy();
     expect((await state("other")).phase).toBe("guest");
-    const {sites:[listing]} = await discoverWebsiteTwins({baseUrl:origin,run,sites:["craigslist"]});
-    for (const width of [390,580,581]) {
-      const mobile = await frame(parent,listing.url);
-      await page.$eval("iframe",(slot,width) => {
-        slot.width = String(width);
-        slot.height = "844";
-      },width);
-      await mobile.waitForFunction(size => innerWidth === size,{},width);
-      expect(await exerciseWebsite(mobile,listing,run)).toBe("bicycle");
-      await mobile.goto(listing.url,{waitUntil:"load"});
-      expect(await mobile.$eval('[role=search] input[name=q]',el=>el.value)).toBe("bicycle");
-      await openWebsiteResult(mobile,listing,run);
-      expect(await (await fetch(listing.stateUrl)).json()).toMatchObject({selected:"bike",query:"bicycle",view:"item",history:[]});
-      expect(page.url()).toBe(parent+"/");
-      const reset = await fetch(listing.resetUrl,{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
-      expect(reset.ok).toBe(true);
-      expect(await (await fetch(listing.stateUrl)).json()).toMatchObject({phase:"guest",selected:"",history:[]});
+    const {sites:[listing,google]} = await discoverWebsiteTwins({baseUrl:origin,run,sites:["craigslist","google"]});
+    for (const [site,query,selected] of [[listing,"bicycle","bike"],[google,"visitor","lantern"]]) {
+      for (const width of [390,580,581]) {
+        const mobile = await frame(parent,site.url);
+        await page.$eval("iframe",(slot,width) => {
+          slot.width = String(width);
+          slot.height = "844";
+        },width);
+        await mobile.waitForFunction(size => innerWidth === size,{},width);
+        expect(await exerciseWebsite(mobile,site,run)).toBe(query);
+        await mobile.goto(site.url,{waitUntil:"load"});
+        const field = site.id === "google" ? width <= 580 ? "input#mib.FjeS4b" : "textarea" : "input";
+        expect(await mobile.$eval("[role=search] "+field+"[name=q]",el=>el.value)).toBe(query);
+        await openWebsiteResult(mobile,site,run);
+        expect(await (await fetch(site.stateUrl)).json()).toMatchObject({selected,query,view:"item",history:[]});
+        expect(page.url()).toBe(parent+"/");
+        const reset = await fetch(site.resetUrl,{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
+        expect(reset.ok).toBe(true);
+        expect(await (await fetch(site.stateUrl)).json()).toMatchObject({phase:"guest",selected:"",history:[]});
+      }
     }
     expect((await state(run)).query).toBe("observatory");
     expect(errors).toEqual([]);
