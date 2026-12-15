@@ -248,7 +248,7 @@ export function productivity({run,site,state,matches,search,home,body,overlay,fl
     <div class="logo" data-testid="${site.id}-logo">${workspaceMark(mail ? "gmail" : "gcal")}<h1 class="logo-text">${mail ? "Gmail" : "Calendar"}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}</div></div>
     ${search}${tips}<div class="top-bar-right">${support}${widget ? `<a class="icon-btn" href="#calendar-widget"${tip("Expand calendar")}>${icon("fullscreen")}</a>` : ""}${iconize(form("reset","Reset run"),"Reset run","reset")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}
       <span class="user-avatar" id="userAvatar" data-testid="user-avatar" title="Riley Park"><span id="userInitials">RP</span></span></div></header>`
-  if (widget) return `<div class="productivity" data-view="${state.view}">${mast}${sidebar}${overlay}</div>${body}`
+  if (widget) return `${body}<div class="productivity" data-view="${state.view}">${mast}${sidebar}${overlay}</div>`
   const list = active || state.view === "messages"
   const back = mail ? "Back to inbox" : "Back to calendar"
   const action = list

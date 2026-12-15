@@ -498,7 +498,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const body = draft ? `<div inert aria-hidden="true">${chat.mailbox(matches,empty)}</div>` : planner ? calendar() : content
     const overlay = draft ? `<div id="composeModal" class="compose-modal-overlay">${area()}</div>` : planner && supports("createEvent") ? eventEditor() : ""
     const layout = productivity({site,run,state:s,matches,search,home,body,overlay,flash,form,hidden})
-    return planner ? documentPage(site.title,run,controls + layout,"gcal yDmH0d EIlDfe GrxScd",task,"yDmH0d")
+    return planner ? documentPage(site.title,run,siteFirst(layout),"gcal yDmH0d EIlDfe GrxScd",task,"yDmH0d")
       : documentPage(site.title,run,controls + layout,site.id,task)
   }
   const selected = s.view === "item" ? pick(s.selected) : undefined

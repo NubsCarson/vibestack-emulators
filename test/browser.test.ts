@@ -557,6 +557,16 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     }
     if (id === "gcal") {
       expect(await page.$eval("c-wiz main#YPCqFe .RAaXne[role=grid]",el => el.getAttribute("aria-label"))).toBe("December 2026")
+      const frame = 'body#yDmH0d > c-wiz:first-child > .ymR7fe'
+      expect(await page.$(frame+' > header:nth-child(2) .BXgjid > .x5FT4e:nth-child(3) > .wnocYb:nth-child(2)')).toBeTruthy()
+      expect(await page.$(frame+' > footer:nth-child(4) > div.NsFz3b:nth-child(2)')).toBeTruthy()
+      const summary = () => page.$eval("#calendar-announcement",el=>el.textContent)
+      const announcement = await summary()
+      expect(announcement).toMatch(/^December 2026, \d+ events?$/)
+      await page.click('button[aria-label="Next month"]')
+      expect(await summary()).toBe("January 2027, 0 events")
+      await page.click('button[aria-label="Previous month"]')
+      expect(await summary()).toBe(announcement)
       await page.click('button[aria-controls="calendar-views"]')
       await page.click('li[data-display="schedule"]')
       expect(await page.$("#results:not([hidden])")).toBeTruthy()

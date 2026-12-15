@@ -112,7 +112,9 @@ function enableMonthWidget(widget) {
       weeks.append(row)
     }
     grid.setAttribute("aria-label",label)
-    find(".gXroOc").setAttribute("aria-label"," " + label + ", " + total + (total === 1 ? " event" : " events"))
+    const summary = label + ", " + total + (total === 1 ? " event" : " events")
+    find(".gXroOc").setAttribute("aria-label"," " + summary)
+    find("#calendar-announcement").textContent = summary
   }
   function jump(value) {
     cursor.setTime(Date.parse(value + "-01T00:00:00Z"))

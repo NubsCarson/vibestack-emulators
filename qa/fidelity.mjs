@@ -412,6 +412,11 @@ try {
   assert.equal(controls.filter(c => c.capture === "ln-public").length,33)
   assert.equal(controls.filter(c => c.capture === "calendar-widget").length,30)
   assert.equal(counts.expandedCalendarChecks,30)
+  for (const layout of [controls.filter(c => c.capture === "calendar-widget"),expanded]) {
+    const positions = layout.filter(c=>c.slot !== "event action")
+    assert.equal(positions.length,29)
+    assert.ok(positions.every(c=>c.archived.sameOrdinals))
+  }
   for (const [capture,count] of [["yt-search",29],["yt-watch",18],["yt-idle",6],["yt-public",19],["tt-public",52],["home-tiktok",4],["sp-search",27],["home-spotify",26]])
     assert.equal(controls.filter(c => c.capture === capture).length,count)
   assert.equal(controls.filter(c => c.source === "Public X profile controls observed in Chrome").length,21)
