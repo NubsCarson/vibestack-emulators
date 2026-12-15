@@ -1890,6 +1890,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(jump?.status()).toBe(200)
           expect(await page.$("script,iframe")).toBeNull()
           expect(await page.$(inDrawer)).toBeNull()
+          await page.waitForSelector("#" + target + ":target:focus",{visible:true})
           expect(await page.evaluate(() => [document.activeElement?.id,location.hash])).toEqual([target,"#"+target])
         }
         expect(await state()).toEqual(active)
