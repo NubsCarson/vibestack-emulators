@@ -18,10 +18,21 @@ function musicViews(root) {
     field.focus()
     field.select()
   })
-  clear.addEventListener("click",() => {
+  const compact = matchMedia("(max-width:479px)")
+  function empty() {
     field.value = ""
     field.dispatchEvent(new Event("input",{bubbles:true}))
     field.focus()
+  }
+  clear.addEventListener("click",empty)
+  field.form.addEventListener("mousedown",event => {
+    if (compact.matches && document.activeElement === field && event.target instanceof Element && event.target.closest("button")) event.preventDefault()
+  })
+  root.addEventListener("keydown",event => {
+    if (event.target !== field || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
+    event.preventDefault()
+    if (field.value) empty()
+    else if (compact.matches) field.blur()
   })
   const expand = root.querySelector('button[aria-controls="sp-now-panel"]')
   const now = root.querySelector("#sp-now-panel")
