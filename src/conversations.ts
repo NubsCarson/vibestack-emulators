@@ -1,5 +1,5 @@
-import type { Item, Site } from "./catalog.ts"
-import { avatar } from "./social.ts"
+import { headlines, type Item, type Site } from "./catalog.ts"
+import { avatar, socialSite } from "./social.ts"
 import { glyph, icon, tip, withIcon } from "./ui.ts"
 import { handle, latest, mailAddress, marked, recipients, type Workspace } from "./workspace.ts"
 
@@ -11,6 +11,7 @@ type Controls = {
 
 // spec/index.md, "Story: Exchange messages"
 export function conversations(site: Site, s: Workspace["state"], {esc,form,button}: Controls) {
+  const social = socialSite(site.id)
   const professional = site.id === "linkedin" || site.id === "x"
   const number = (row: Item) => site.messages.findIndex(m => m.id === row.id) + 1
   const send = (control: string, label: string) => control.replace(">" + esc(label) + "</button>",() =>
@@ -74,15 +75,21 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
       <div id="composeFields">${form("writeMessage","Send",address + editor,"stack")}${form("messages","Discard draft").replace(">Discard draft</button>",() => ` class="icon-btn"${tip("Discard draft")}>${icon("trash")}</button>`)}</div></article>`
   }
 
+  function recipientField(names: string[], byHandle = false) {
+    const label = byHandle && site.id === "linkedin" ? "Recipient" : "To"
+    const choices = names.map(name => `<option${byHandle ? ` value="${esc(handle(name))}"` : ""}>${esc(name)}</option>`)
+    const focus = social && !byHandle ? " autofocus" : ""
+    return `<label class="chat-to">${social ? label : icon("user")}<select name="${byHandle ? "toHandle" : "item"}" aria-label="${label}${byHandle ? " handle" : ""}" required${focus}>${choices.join("")}</select></label>`
+  }
+
   function direct() {
     if (!professional || !site.actions.includes("writeMessage")) return ""
     const linkedin = site.id === "linkedin"
     const label = linkedin ? "Send Message" : "Send DM"
-    const choices = recipients(site).map(name => `<option value="${esc(handle(name))}">${esc(name)}</option>`)
-    const fields = `<label class="chat-to">${icon("user")}<select name="toHandle" required aria-label="${linkedin ? "Recipient handle" : "To handle"}">${choices.join("")}</select></label>
+    const fields = `${recipientField(recipients(site),true)}
       <textarea name="text" rows="1" maxlength="1500" required aria-label="Message" placeholder="Message"></textarea>`
     return send(form("writeMessage",label,fields,"chat-reply chat-direct"),label)
-      .replace("<form ",`<form aria-label="${linkedin ? "Compose message" : "Send DM"}" `)
+      .replace("<form ",`<form aria-label="${linkedin ? "Compose message" : "Send DM"}" autocomplete="off" `)
   }
 
   function sent() {
@@ -94,28 +101,49 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
     return receipt + section
   }
 
+  function identity(name: string) {
+    const detail = site.id === "linkedin" ? headlines[name] : site.id === "facebook" ? "" : "@" + handle(name)
+    return detail ? `<small>${esc(detail)}</small>` : ""
+  }
+
   function inbox() {
+    const focus = social && (site.messages.find(row => !latest(s,row.id,"readMessage")) ?? site.messages[0])
     const rows = site.messages.map(row => {
       const unread = !latest(s,row.id,"readMessage")
-      return `<li class="chat-item${unread ? " unread" : ""}">${avatar(row.author)}<div><strong>${esc(row.author)}</strong>${button("readMessage",row.title,row.id)}
-        <small>${esc(row.body)}</small></div>${unread ? `<i class="dot" role="img"${tip("Unread")}></i>` : ""}</li>`
+      const dot = unread ? `<i class="dot" role="img"${tip("Unread")}></i>` : ""
+      const open = button("readMessage",row.title,row.id)
+      const name = `<strong>${esc(row.author)}</strong>`
+      const preview = `<small>${esc(row.body)}</small>`
+      const person = "sender-" + esc(row.id)
+      const content = social ? open.replace(">" + esc(row.title) + "</button>",() =>
+        ` aria-label="${esc(row.title)}" aria-describedby="${person}"${row === focus ? " autofocus" : ""}>${avatar(row.author)}
+          <span><span id="${person}">${name} ${identity(row.author)}${dot}</span>
+          ${esc(row.title)}${preview}</span></button>`)
+        : `${avatar(row.author)}<div>${name}${open}${preview}</div>${dot}`
+      return `<li class="chat-item${unread ? " unread" : ""}">${content}</li>`
     })
     return `<section class="chats" aria-label="Conversations"><h2>Messages</h2><ul class="chat-list">${rows.join("")}</ul>${direct()}</section>${sent()}`
   }
 
   function conversation(row: Item, sender: string) {
+    const profile = social && site.items.find(item => item.author === row.author)
+    const link = profile && button("profile",row.author,profile.id)
+    const contact = social ? (link || esc(row.author)) + identity(row.author) : sender
     const replies = s.history.filter(e => e.kind === "reply" && e.target === row.id)
-    const field = `<textarea name="text" aria-label="Your reply" placeholder="Message" required maxlength="1500" rows="1"></textarea>`
-    return `<article class="chat-thread"><header>${avatar(row.author)}<div><h2>${esc(row.title)}</h2>${sender}</div></header>
+    const focus = social ? ' autofocus autocomplete="off" aria-describedby="chat-contact"' : ""
+    const field = `<textarea name="text" aria-label="Your reply" placeholder="Message" required maxlength="1500" rows="1"${focus}></textarea>`
+    return `<article class="chat-thread"><header>${avatar(row.author)}<div${social ? ' id="chat-contact"' : ""}><h2>${esc(row.title)}</h2>${contact}</div></header>
       <div class="bubbles"><p class="in">${esc(row.body)}</p>${replies.map(e => `<p class="out">${esc(e.text)}</p>`).join("")}</div>
       ${send(form("reply","Reply",field,"chat-reply"),"Reply")}</article>`
   }
 
   function newMessage(options: string[]) {
-    const fields = `<label class="chat-to">${icon("user")}<select name="item" aria-label="To" required>${options.map(name => `<option>${esc(name)}</option>`).join("")}</select></label>
+    const fields = `${recipientField(options)}
       <input name="detail" aria-label="Subject" placeholder="Subject" maxlength="160">
       <textarea name="text" aria-label="Message" placeholder="Message" required maxlength="1500" rows="4"></textarea>`
-    return `<article class="chat-compose"><h2>New message</h2>${withIcon(form("writeMessage","Send",fields,"stack"),"Send","send")}</article>`
+    const editor = form("writeMessage","Send",fields,"stack")
+    const compose = social ? editor.replace("<form ",'<form aria-label="New message" autocomplete="off" ') : editor
+    return `<article class="chat-compose"><h2>New message</h2>${withIcon(compose,"Send","send")}</article>`
   }
   return {mailbox,mailThread,draft,direct,sent,inbox,conversation,newMessage}
 }

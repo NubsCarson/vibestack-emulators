@@ -2613,14 +2613,49 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
     }
     if (supports("messages")) {
+      const social = ["x","instagram","linkedin","facebook"].includes(id)
       const inbox = await step(id === "gmail" ? "All mail" : "Messages","messages")
       const message = inbox.messages[0]
+      if (id === "linkedin" || id === "x") {
+        const picker = `.chat-direct select[name=toHandle][aria-label="${id === "linkedin" ? "Recipient handle" : "To handle"}"]`
+        await page.focus(picker)
+        await page.keyboard.type("Sam")
+        expect(await page.$eval(picker,el => el instanceof HTMLSelectElement && [el.selectedOptions[0].label,el.value]))
+          .toEqual(["Sam Rivera","sam_rivera"])
+      }
       expect((await step(message.title,"readMessage")).selected).toBe(message.id)
+      if (social) {
+        const reply = '.chat-thread textarea[name=text][aria-label="Your reply"]'
+        await page.waitForSelector(reply + ":focus")
+        await page.keyboard.press("Tab")
+        expect(await page.$('.chat-thread button[data-action=reply]:focus')).toBeTruthy()
+        await page.keyboard.press("Enter")
+        expect(await page.$eval(reply,el => el instanceof HTMLTextAreaElement && el.validity.valueMissing && el === document.activeElement)).toBe(true)
+        expect((await state()).history.at(-1)).toMatchObject({kind:"readMessage",target:message.id})
+      }
       await fill("text","Friday works for me.")
       const sent = await step("Reply","reply")
       expect(sent.history.at(-1)).toMatchObject({target:message.id,text:"Friday works for me."})
       await page.reload({waitUntil:"load"})
       expect(await body()).toContain("Friday works for me.")
+      if (social) {
+        await step("Messages","messages")
+        const next = inbox.messages[1]
+        await page.waitForSelector(".chat-list button:focus")
+        expect(await page.$$eval(".chat-list button",rows => rows.map(el => [
+          el.getAttribute("aria-label"),el.querySelector("strong")?.textContent,!!el.querySelector('[aria-label="Unread"]'),el === document.activeElement
+        ]))).toEqual([[message.title,"Maya Chen",false,false],[next.title,"Sam Rivera",true,true],[inbox.messages[2].title,"Alex Morgan",true,false]])
+        const unread = await page.$(`.chat-list ::-p-aria([role="button"][name="${next.title}"])`)
+        expect(await unread?.evaluate(el => [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+          .toEqual(["BUTTON",bindings.get("readMessage"),"readMessage","readMessage"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.keyboard.press("Enter")])
+        expect(await state()).toMatchObject({view:"thread",selected:next.id})
+        expect(await body()).not.toContain("Friday works for me.")
+        const sender = await page.$('.chat-thread ::-p-aria([role="button"][name="Sam Rivera"])')
+        expect(await sender?.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),
+          el instanceof HTMLButtonElement && el.form && new FormData(el.form).get("item")]))
+          .toEqual([bindings.get("profile"),"profile",inbox.results.find(item => item.author === "Sam Rivera")!.id])
+      }
       await step("Compose","compose")
       if (id === "gmail") {
         expect(await page.$('[role=dialog][aria-label="New Message"] input[aria-label="To recipients"]')).toBeTruthy()
@@ -2635,12 +2670,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         expect(await page.$eval("#composeBody",el=>[el.textContent,el === document.activeElement])).toEqual(["Meet at the garden.",true])
         expect(await state()).toEqual(draft)
       } else {
+        if (social) {
+          const to = '.chat-compose select[name=item][aria-label="To"]'
+          await page.waitForSelector(to + ":focus")
+          expect(await page.$eval(to,el => el instanceof HTMLSelectElement && el.value)).toBe("Sam Rivera")
+          await page.keyboard.type("Alex")
+          await page.keyboard.press("Tab")
+          expect(await page.$eval(to,el => el instanceof HTMLSelectElement && el.value)).toBe("Alex Morgan")
+          expect(await page.$('.chat-compose input[name=detail]:focus')).toBeTruthy()
+        }
         await fill("detail","Plans")
         await fill("text","Meet at the garden.")
       }
       const outgoing = await step(id === "gmail" ? "Send (Ctrl-Enter)" : "Send","writeMessage")
       expect(outgoing.history.at(-1)).toMatchObject({detail:"Plans",text:"Meet at the garden."})
       expect(await body()).toContain("Meet at the garden.")
+      if (social) {
+        expect(outgoing.history.at(-1)).toMatchObject({kind:"writeMessage",target:"Alex Morgan"})
+        expect(await page.$eval(".sent article strong",el => el.textContent)).toBe("To Alex Morgan")
+      }
       if (id === "gmail") expect(await fromProvider("/gmail/v1/users/me/messages?labelIds=SENT")).toMatchObject({resultSizeEstimate:2})
     }
     if (supports("post")) {
