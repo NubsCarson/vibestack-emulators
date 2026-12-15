@@ -718,15 +718,49 @@ body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); backgr
  .ln-sections .tab__link { padding:0 14px; }
  .ln-profile .top-card-layout__cta-container :is(a,button) { min-height:38px; padding:0 8px; font-size:14px; }
  .ln-profile .top-card-layout__cta-container.profile-actions { gap:6px; }
- .ig-profile .x1xdureb ul.x78zum5 { gap:12px; font-size:13px; }
- .instagram .social .ig-profile>header { grid-template-rows:56px 36px 22px auto auto auto; }
- .ig-portrait { grid-row:1/3; width:auto; margin-right:10px; }
- .ig-portrait a,.ig-portrait img { width:76px; height:76px; }
- .ig-profile :is(.ig-bio,.x1rlzn12,.x1tmp44o) { grid-column:1/-1; }
- #ig-highlights [role=menu] ul { padding-inline:8px; }
- #ig-highlights li.x972fbf { width:90px; }
- #ig-highlights button[aria-label=Next] { right:-12px; }
- #ig-highlights button[aria-label=Previous] { left:-12px; }
+ .instagram .social.viewing-profile { padding-bottom:49px; }
+ .instagram ._acum { height:60px; }
+ .instagram ._acun { display:flex; height:60px; min-height:0; padding:0 16px 0 20px; flex-wrap:nowrap; gap:16px; }
+ .instagram ._acup { flex:none; }
+ .instagram .social ._acus .search { flex:1 1 0; min-width:0; max-width:none; margin:0; }
+ .instagram ._acus nav { position:fixed; inset:auto 0 0 0; z-index:20; height:49px; margin:0; padding:0 calc(100% / 6) 0 0; justify-content:space-around; align-items:center; gap:0; background:var(--canvas); border-top:1px solid var(--line); }
+ .instagram ._acus nav form { display:flex; }
+ .instagram ._acus nav .icon-btn { width:44px; height:44px; padding:0; }
+ .instagram ._acus>form:not(.search) { position:fixed; right:0; bottom:0; z-index:21; display:grid; place-items:center; width:calc(100% / 6); height:48px; }
+ .instagram ._acus>form:not(.search) button { width:44px; height:44px; padding:0; justify-content:center; background:none; color:var(--ink); }
+ .instagram ._acus>form:not(.search) button span { display:none; }
+ .ig-profile { width:100%; margin:16px 0 0; }
+ .instagram .social .ig-profile>header { grid-template-columns:120px minmax(0,1fr); grid-template-rows:48px 29px auto auto auto auto; }
+ .ig-portrait { grid-area:1/1/3/2; display:block; width:77px; height:77px; margin-left:15.5px; }
+ .ig-portrait a,.ig-portrait img { width:77px; height:77px; }
+ .ig-profile .x1xdureb.x1agbcgv { grid-area:1/2; min-width:0; }
+ .ig-profile .x1xdureb.x1agbcgv>div>div { gap:4px; }
+ .ig-profile .x1agbcgv div.x193iq5w { gap:8px; }
+ .ig-profile .x1agbcgv>div>div>div:first-child,.ig-profile .x1agbcgv div.x193iq5w>div:first-child { min-width:0; }
+ .ig-profile h2 { font:400 20px/25px -apple-system,BlinkMacSystemFont,sans-serif; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+ .ig-profile .x1tmp44o { grid-area:2/2; padding-right:16px; }
+ .instagram .ig-profile .profile-actions { margin:0; gap:8px; }
+ .ig-profile .profile-actions :is(button,[data-submit]) { height:28px; padding:0 8px; }
+ .ig-profile .ig-bio { grid-area:3/1/4/-1; padding:24px 16px 0; }
+ .ig-profile .x1rlzn12 { grid-area:4/1/5/-1; height:18px; padding:0 16px; overflow:hidden; }
+ #ig-highlights { grid-area:5/1/6/-1; margin-top:3px; padding-bottom:0; }
+ #ig-highlights [role=menu],#ig-highlights [role=menu] ul { height:88px; }
+ #ig-highlights [role=menu] ul { gap:0; padding:5px 24px 3px 1.25px; }
+ #ig-highlights li.x972fbf { width:70px; }
+ #ig-highlights a { width:65px; height:80px; }
+ #ig-highlights .x1upo8f9,#ig-highlights img { width:56px; height:56px; }
+ #ig-highlights canvas { inset:-4px; width:64px; height:64px; }
+ #ig-highlights .xqy66fx { padding-top:6px; height:24px; }
+ #ig-highlights button { top:10.5px; }
+ #ig-highlights button[aria-label=Next] { right:0; }
+ #ig-highlights button[aria-label=Previous] { left:0; }
+ .ig-profile .x13vxnyz { grid-area:6/1/7/-1; }
+ .ig-profile .x1xdureb ul.x78zum5 { gap:0; margin-top:21px; padding:12px 0; border-top:1px solid var(--line); font-size:14px; }
+ .ig-profile .x1xdureb ul.x78zum5>li { flex:1; display:flex; justify-content:center; text-align:center; }
+ .ig-profile .x1xdureb ul.x78zum5 a { height:40px; }
+ .ig-profile .x1xdureb ul.x78zum5 a>span>span { display:block; }
+ .ig-profile [role=tablist] { gap:0; }
+ .ig-profile [role=tablist]>div { flex:1; width:auto; }
 }
 
 .ln-jobs { --width:1128px; }
