@@ -137,10 +137,11 @@ async function runSite({ page, policy, catalog, site, task, approve, client }) {
   if (consent) assert.deepEqual(steps.at(-1).slice(2), [consent]);
   const applied = [];
   const native = [];
+  const anchored = [];
   const walkthrough = client?.walkthrough;
   async function perform(element, kind, step, text) {
     if (walkthrough && !["signIn", "verify"].includes(step)) {
-      await performWithWalkthrough({ walkthrough, page, element, kind, text, origin: catalog.origin, step });
+      if (await performWithWalkthrough({ walkthrough, page, element, kind, text, origin: catalog.origin, step })) anchored.push(step);
       native.push(step);
     } else if (kind === "click") await element.click();
     else if (kind === "fill") await element.fill(text);
@@ -215,7 +216,7 @@ async function runSite({ page, policy, catalog, site, task, approve, client }) {
   assert.deepEqual(await json(site.stateUrl), state);
   const proof = (await practiceTasks(catalog)).find(t => t.id === id);
   assert.deepEqual(proof, { ...task, completed: true });
-  return { id, completed: true, readOnly: !!site.readOnly, approved: consent ?? null, applied, native };
+  return { id, completed: true, readOnly: !!site.readOnly, approved: consent ?? null, applied, native, ...(anchored.length ? { anchored } : {}) };
 }
 
 export async function practiceWebsiteTasks(options = {}) {
