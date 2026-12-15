@@ -116,10 +116,22 @@ function rideNavigation() {
   const planner = document.querySelector(".ride-planner")
   const products = document.querySelector(".ride-products")
   const promo = document.querySelector(".ride-promo")
+  const intro = planner.querySelector(".css-egGXdK > .css-ivZeHe")
+  const content = intro.querySelector(":scope > [data-testid=child-content-desktop]")
   function layout() {
     expand(!narrow.matches)
-    if (narrow.matches) planner.after(products,promo)
-    else planner.parentElement.prepend(promo,products)
+    const focused = document.activeElement
+    if (narrow.matches) {
+      planner.after(products,promo)
+      intro.after(content)
+    } else {
+      planner.parentElement.prepend(promo,products)
+      intro.append(content)
+    }
+    intro.className = narrow.matches ? "css-fKlECP" : "css-ivZeHe"
+    content.className = narrow.matches ? "css-jevNDl" : "css-cdsowV"
+    content.dataset.testid = narrow.matches ? "child-content-mobile-tablet" : "child-content-desktop"
+    if (focused?.isConnected && focused !== document.activeElement) focused.focus({preventScroll:true})
   }
   narrow.addEventListener("change",layout)
   if (narrow.matches) layout()

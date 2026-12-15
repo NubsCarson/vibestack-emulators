@@ -1198,6 +1198,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await state()).toEqual(active)
       await page.setViewport({width:1440,height:900})
       await page.waitForSelector(mast + ' > div[data-testid=responsive-desktop-nav]',{visible:true})
+      expect(await page.$(pair + ' ::-p-aria([role="combobox"][name="Pickup location needs to be filled in"])')).toBeTruthy()
+      expect(await page.$(hero + ' > div[data-testid=child-content-mobile-tablet]')).toBeNull()
       await page.click(ride)
       expect(await page.$eval("#ride-menu",el => el.hasAttribute("hidden"))).toBe(true)
       await page.keyboard.press("ArrowDown")
@@ -1293,8 +1295,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$('input[name=tier][value=Comfort]:checked')).toBeTruthy()
       await home()
       expect(await page.$eval(date,el=>(el as HTMLInputElement).value)).toBe("")
+      await page.focus(pickup)
       await page.setViewport({width:390,height:844})
       await page.waitForSelector(hamburger,{visible:true})
+      expect(await focused()).toBe("Pickup location needs to be filled in")
+      const phone = hero + ' > div.css-jevNDl[data-testid=child-content-mobile-tablet] > div.css-cInfKi > div > ' + planner
+      const phonePair = phone + ' > div.css-eqICon > div.css-UtXZf'
+      expect(await page.$(path)).toBeNull()
+      expect(await page.$(hero + ' > div.css-fKlECP:has(> div.css-bYqxpw + div[data-testid=content-group-dynamic]:last-child) + div.css-jevNDl + div.css-ekWnRJ')).toBeTruthy()
+      const pudo = (side:string) => phonePair + ' > div.' + side + ' > div > div > div[data-testid=pudo-select-v2] > div.css-ShtPf'
+      for (const [role,name,route,depth] of [
+        ["combobox","Pickup location needs to be filled in",pudo("css-bunVky") + ' > div.css-fTxkwt > div.css-iHtoGj > input#rv-pudo-select-pickup.css-kTlBRW[data-testid="dotcom-ui.pickup-destination.input.pickup"]',18],
+        ["button","Auto-fill my location",pudo("css-bunVky") + ' > div.css-RvwPE > div.css-cmdxYm > svg.pe-location-fetch.css-evRpFR[tabindex="0"]',18],
+        ["combobox","Dropoff location needs to be filled in",pudo("css-ldbowJ") + ' > div.css-fTxkwt > div.css-iHtoGj > input#rv-pudo-select-drop0.css-kTlBRW[data-testid="dotcom-ui.pickup-destination.input.destination.drop0"]',18],
+        ["combobox","Date",phone + ' > div.css-eqICon > div#ride-date > div.css-cYTjpz > div.css-Qbhli > div.css-cYTjpz > div.css-einzdw > div.css-cMcMrO > input.css-htDago[type=text][data-testid="dotcom-ui.date-picker.input"]',16],
+        ["link","See prices",phone + ' > div.css-cYTjpz[data-testid=content-group-dynamic] > div.css-PKJb > div#ride-prices[data-testid=cta-group-container] > a.css-grlaxc[data-testid=button]',12]
+      ] as const) {
+        expect(await page.$eval(phone + ' ::-p-aria([role="' + role + '"][name="' + name + '"])',(el,route) => {
+          const tags:string[] = []
+          let node = el.parentElement
+          for (; node && node.localName !== "section"; node = node.parentElement) tags.push(node.localName)
+          el.scrollIntoView({block:"center"})
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return [el.matches(route),tags.join(" "),node?.localName,el.contains(document.elementFromPoint(x+width/2,y+height/2))]
+        },route)).toEqual([true,Array(depth).fill("div").join(" "),"section",true])
+      }
+      await page.evaluate(() => scrollTo(0,0))
       const box = (selector:string) => page.$eval(selector,el => {
         const {x,y,width,height} = el.getBoundingClientRect()
         return [x,y + scrollY,width,height].map(Math.round)
@@ -1314,8 +1340,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval(ride,el => [el.getAttribute("aria-expanded"),el.getAttribute("aria-controls")])).toEqual(["false","ride-menu"])
       expect(await page.$("#ride-menu[hidden]")).toBeTruthy()
       expect(await box('::-p-aria([role="heading"][name="Request a ride"])')).toEqual([24,220,342,44])
-      expect(await box(pair + " .css-bunVky .css-ShtPf")).toEqual([24,296,342,56])
-      expect(await box(pair + " .css-ldbowJ .css-ShtPf")).toEqual([24,368,342,56])
+      expect(await box(phonePair + " .css-bunVky .css-ShtPf")).toEqual([24,296,342,56])
+      expect(await box(phonePair + " .css-ldbowJ .css-ShtPf")).toEqual([24,368,342,56])
       expect(await box("#ride-date .css-Qbhli:has([aria-label=Date])")).toEqual([24,460,168,48])
       expect(await box("#ride-date .css-Qbhli:has([aria-label=Time])")).toEqual([198,460,168,48])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
