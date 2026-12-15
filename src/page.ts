@@ -5,7 +5,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"
-import { taskMarket, rides, groceries } from "./market.ts"
+import { taskMarket, rides, groceries, groceryDirectory } from "./market.ts"
 import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
 import { article, dnsDocs } from "./reference.ts"
@@ -476,6 +476,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`
   const workspace = `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`
+  if (site.id === "instacart" && landing)
+    return documentPage(site.title,run,controls + groceryDirectory(search,flash,mast + workspace),site.id,task)
   if (site.id === "taskrabbit" && landing)
     return documentPage(site.title,run,controls + flash + taskMarket(nav,search,shortcuts(),workspace),site.id,task)
   if (landing && (site.id === "google" || site.id === "craigslist")) {

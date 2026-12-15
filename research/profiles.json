@@ -5752,6 +5752,506 @@
       },
       {
         "stage": "home",
+        "slot": "public header",
+        "selector": "body.store-brand-instacart > div#react-root > header.e-nwkped",
+        "source": "Anonymous Chrome",
+        "attrs": {
+          "class": "e-nwkped"
+        },
+        "capture": "home-instacart",
+        "node": 76,
+        "tag": "header",
+        "size": [
+          1440,
+          80
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "landing navigation",
+        "selector": "body.store-brand-instacart > div#react-root > header.e-nwkped > div.e-1vx2uvz > nav.e-28p837",
+        "source": "Anonymous Chrome",
+        "attrs": {
+          "class": "e-28p837"
+        },
+        "capture": "home-instacart",
+        "node": 295,
+        "tag": "nav",
+        "size": [
+          1440,
+          80
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "open main menu",
+        "selector": "nav.e-28p837 > div.e-hpnlv5 > button.e-1cqjyen[data-testid=hamburger-button]",
+        "source": "Anonymous Chrome",
+        "label": "Open main menu",
+        "attrs": {
+          "class": "e-1cqjyen",
+          "aria-label": "Open main menu",
+          "data-testid": "hamburger-button"
+        },
+        "capture": "home-instacart",
+        "node": 303,
+        "tag": "button",
+        "size": [
+          36,
+          26
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "landing search",
+        "selector": "div.e-hpnlv5 > div.e-1ljb8t7 > div.e-pbxmm7 > form.e-1jachf5[role=search]",
+        "source": "Anonymous Chrome",
+        "attrs": {
+          "class": "e-1jachf5",
+          "role": "search"
+        },
+        "capture": "home-instacart",
+        "node": 311,
+        "tag": "form",
+        "size": [
+          738,
+          56
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "delivery hero",
+        "selector": "#react-root > header.e-nwkped + main.e-i67yg1 > div.e-1bacjr1[data-testid=AffordabilityHero] > div.e-1jb18bj > div#homepage-hero-image.e-ycb71i > img.e-798uwr",
+        "source": "Anonymous Chrome",
+        "attrs": {
+          "class": "e-798uwr"
+        },
+        "capture": "home-instacart",
+        "node": 337,
+        "tag": "img",
+        "size": [
+          640,
+          182
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "retailer carousel",
+        "selector": "#react-root > header.e-nwkped + main.e-i67yg1 > div.e-1wgg2mm > div.e-idhp7a[role=region]",
+        "source": "Anonymous Chrome",
+        "attrs": {
+          "class": "e-idhp7a",
+          "role": "region",
+          "aria-label": "Retailer list carousel"
+        },
+        "capture": "home-instacart",
+        "node": 339,
+        "tag": "div",
+        "size": [
+          1152,
+          253
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "retailer savings heading",
+        "selector": ".e-idhp7a > div.e-13bt4e1 > h2",
+        "source": "Anonymous Chrome",
+        "label": "Stores to help you save",
+        "capture": "home-instacart",
+        "node": 341,
+        "tag": "h2",
+        "size": [
+          293.875,
+          28
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "next retailers",
+        "selector": ".e-13bt4e1 > div.e-0 > button[data-testid=ArrayRightIcon]",
+        "source": "Anonymous Chrome",
+        "label": "Next Retailers",
+        "attrs": {
+          "class": "e-1jsw3vr",
+          "type": "submit",
+          "aria-label": "Next Retailers",
+          "data-testid": "ArrayRightIcon",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 347,
+        "tag": "button",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "first savings store",
+        "selector": ".e-idhp7a > div.e-a7w2kj > ul.e-1h5i4fc > li:first-child > div.e-32zw88 > div.e-eimyo4 > a.e-3k432h",
+        "source": "Anonymous Chrome",
+        "label": "Costco By 12:45pm",
+        "attrs": {
+          "class": "e-3k432h"
+        },
+        "capture": "home-instacart",
+        "node": 356,
+        "tag": "a",
+        "size": [
+          96,
+          141
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "first savings logo",
+        "selector": ".e-1h5i4fc > li:first-child a.e-3k432h > div.e-lgj0h8 > span.e-1bfx0ml > div.e-79elbk > div.e-1rfmvwy > img.e-1lsyqb",
+        "source": "Anonymous Chrome",
+        "attrs": {
+          "class": "e-1lsyqb",
+          "alt": "Costco logo"
+        },
+        "capture": "home-instacart",
+        "node": 361,
+        "tag": "img",
+        "size": [
+          72,
+          72
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "all stores heading",
+        "selector": "#react-root > header.e-nwkped + main.e-i67yg1 > div.e-1bxjgk2 > div.e-1jqfhxt > h2.e-1l4zrf6",
+        "source": "Anonymous Chrome",
+        "label": "All stores in NYC",
+        "attrs": {
+          "class": "e-1l4zrf6"
+        },
+        "capture": "home-instacart",
+        "node": 479,
+        "tag": "h2",
+        "size": [
+          1152,
+          25
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "store location",
+        "selector": ".e-1jqfhxt > h2.e-1l4zrf6 > span.e-1fazlne[role=button][aria-haspopup=dialog]",
+        "source": "Anonymous Chrome",
+        "label": "NYC",
+        "attrs": {
+          "class": "e-1fazlne",
+          "role": "button",
+          "aria-haspopup": "dialog",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 480,
+        "tag": "span",
+        "size": [
+          47.1875,
+          20
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter All",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-allStores]",
+        "source": "Anonymous Chrome",
+        "label": "All",
+        "attrs": {
+          "class": "e-3233ta",
+          "type": "button",
+          "data-testid": "list-filter-button-allStores",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 487,
+        "tag": "button",
+        "size": [
+          58,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter EBT",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-acceptsEbt]",
+        "source": "Anonymous Chrome",
+        "label": "EBT",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-acceptsEbt",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 491,
+        "tag": "button",
+        "size": [
+          60.203125,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Fastest",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-fastest]",
+        "source": "Anonymous Chrome",
+        "label": "Fastest",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-fastest",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 495,
+        "tag": "button",
+        "size": [
+          85.59375,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Offers",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-offers]",
+        "source": "Anonymous Chrome",
+        "label": "Offers",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-offers",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 499,
+        "tag": "button",
+        "size": [
+          78.15625,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Low prices",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-lowPrices]",
+        "source": "Anonymous Chrome",
+        "label": "Low prices",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-lowPrices",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 503,
+        "tag": "button",
+        "size": [
+          110.03125,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Grocery",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-grocery]",
+        "source": "Anonymous Chrome",
+        "label": "Grocery",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-grocery",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 507,
+        "tag": "button",
+        "size": [
+          91.3125,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Alcohol",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-alcohol]",
+        "source": "Anonymous Chrome",
+        "label": "Alcohol",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-alcohol",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 511,
+        "tag": "button",
+        "size": [
+          86.609375,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Pickup",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-pickup]",
+        "source": "Anonymous Chrome",
+        "label": "Pickup",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-pickup",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 515,
+        "tag": "button",
+        "size": [
+          81.53125,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter No markups",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-priceParity]",
+        "source": "Anonymous Chrome",
+        "label": "No markups",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-priceParity",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 519,
+        "tag": "button",
+        "size": [
+          118.984375,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Convenience",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-convenience]",
+        "source": "Anonymous Chrome",
+        "label": "Convenience",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-convenience",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 523,
+        "tag": "button",
+        "size": [
+          127.765625,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Wholesale",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-wholesale]",
+        "source": "Anonymous Chrome",
+        "label": "Wholesale",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-wholesale",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 527,
+        "tag": "button",
+        "size": [
+          107.09375,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "filter Retail",
+        "selector": ".e-1gtreah > section.e-1jke4yk[aria-label=\"Retailer filters\"] > ul.e-ulr121 > li > span.e-l5xv05 > button[data-testid=list-filter-button-retail]",
+        "source": "Anonymous Chrome",
+        "label": "Retail",
+        "attrs": {
+          "class": "e-b37gpi",
+          "type": "button",
+          "data-testid": "list-filter-button-retail",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 531,
+        "tag": "button",
+        "size": [
+          73.5625,
+          32
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "neighborhood store",
+        "selector": ".e-nrnnfn > ul.e-2p72iv > li:nth-child(2) > div.e-1g9cohs > div.e-1r0n9rd > a.e-ru2u89",
+        "source": "Anonymous Chrome",
+        "attrs": {
+          "class": "e-ru2u89"
+        },
+        "capture": "home-instacart",
+        "node": 561,
+        "tag": "a",
+        "size": [
+          366,
+          136
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "neighborhood store logo",
+        "selector": ".e-nrnnfn > ul.e-2p72iv > li:nth-child(2) > div.e-1g9cohs > div.e-1r0n9rd > a.e-ru2u89 > div.e-1lpw447 > div.e-79elbk > div.e-12d9h3v > img.e-5qdmem",
+        "source": "Anonymous Chrome",
+        "attrs": {
+          "class": "e-5qdmem",
+          "alt": "Wegmans logo"
+        },
+        "capture": "home-instacart",
+        "node": 565,
+        "tag": "img",
+        "size": [
+          54,
+          54
+        ]
+      },
+      {
+        "stage": "home",
+        "slot": "show all stores",
+        "selector": ".e-1jqfhxt > div.e-nrnnfn > button.e-hvcrjm",
+        "source": "Anonymous Chrome",
+        "label": "Show all",
+        "attrs": {
+          "class": "e-hvcrjm",
+          "type": "button",
+          "tabindex": "0"
+        },
+        "capture": "home-instacart",
+        "node": 829,
+        "tag": "button",
+        "size": [
+          107.5625,
+          40
+        ]
+      },
+      {
+        "stage": "home",
         "slot": "main menu",
         "tag": "button",
         "selector": "body.store-brand-instacart #js-app.js-app > .e-ervea7 > header#commonHeader.e-xdho1a > div.e-1cut352 > div.e-1ozi6nc > span.e-1e04bod > button.e-1p81wkw[data-testid=hamburger-coachmark-button][type=button][tabindex=\"0\"]",

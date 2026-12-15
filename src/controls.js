@@ -94,6 +94,89 @@ document.querySelector('[aria-controls="shopping-cart"]')?.addEventListener("cli
   cart.scrollIntoView({block:"center"})
 })
 
+// spec/index.md, "Story: Find and select"
+const retailerList = document.getElementById("ic-retailers")
+if (retailerList) {
+  const drawer = document.getElementById("ic-drawer")
+  const toggles = document.querySelectorAll('[aria-controls="ic-drawer"]')
+  const expanded = value => toggles.forEach(button => button.setAttribute("aria-expanded",String(value)))
+  toggles.forEach(button => button.addEventListener("click",() => {
+    expanded(true)
+    drawer.showModal()
+  }))
+  drawer.querySelector("[data-testid=close-button]").addEventListener("click",() => drawer.close())
+  drawer.addEventListener("close",() => expanded(false))
+  const carousel = document.querySelector(".e-idhp7a")
+  const strip = carousel.querySelector("ul")
+  const back = carousel.querySelector("[data-testid=ArrayLeftIcon]")
+  const next = carousel.querySelector("[data-testid=ArrayRightIcon]")
+  const scrollState = () => {
+    back.disabled = strip.scrollLeft < 1
+    next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1
+    for (const button of [back,next]) {
+      button.className = button.disabled ? "e-1eew9ed" : "e-1jsw3vr"
+      if (button.disabled) button.removeAttribute("tabindex")
+      else button.tabIndex = 0
+    }
+  }
+  const shift = direction => strip.scrollBy({left:direction * strip.clientWidth})
+  back.addEventListener("click",() => shift(-1))
+  next.addEventListener("click",() => shift(1))
+  strip.addEventListener("scroll",scrollState)
+  new ResizeObserver(scrollState).observe(strip)
+  const filters = [...retailerList.querySelectorAll("[data-testid^=list-filter-button-]")]
+  const stores = [...retailerList.querySelectorAll("li[data-filters]")]
+  const show = retailerList.querySelector(".e-hvcrjm")
+  const status = retailerList.querySelector("[role=status]")
+  const area = document.getElementById("ic-area")
+  const region = retailerList.querySelector('[aria-controls="ic-area"]')
+  function updateStores(selected,expanded = false) {
+    for (const choice of filters) {
+      choice.className = choice === selected ? "e-3233ta" : "e-b37gpi"
+      if (choice === selected) choice.setAttribute("aria-current","true")
+      else choice.removeAttribute("aria-current")
+    }
+    const filter = selected.dataset.testid.slice("list-filter-button-".length)
+    let count = 0
+    for (const store of stores) {
+      const nearby = region.textContent === "NYC" || region.textContent === store.dataset.area
+      const match = nearby && (filter === "allStores" || store.dataset.filters.split(" ").includes(filter))
+      store.hidden = !match || (!expanded && count >= 12)
+      if (match) count++
+    }
+    show.hidden = count <= 12
+    show.setAttribute("aria-expanded",String(expanded))
+    show.textContent = expanded ? "Show less" : "Show all"
+    status.classList.toggle("sr-only",count > 0)
+    status.textContent = count ? (expanded ? count : Math.min(count,12)) + " of " + count + " stores shown" : "No stores match this filter. Select All to see nearby stores."
+  }
+  const current = () => filters.find(choice => choice.hasAttribute("aria-current"))
+  filters.forEach(choice => choice.addEventListener("click",() => updateStores(choice)))
+  show.addEventListener("click",() => updateStores(current(),show.getAttribute("aria-expanded") !== "true"))
+  region.addEventListener("click",() => {
+    area.returnValue = ""
+    area.showModal()
+  })
+  region.addEventListener("keydown",event => {
+    if (event.key !== " " && event.key !== "Enter") return
+    event.preventDefault()
+    region.click()
+  })
+  for (const button of area.querySelectorAll("button")) button.addEventListener("click",() => area.close(button.value))
+  area.addEventListener("close",() => {
+    if (!area.returnValue || area.returnValue === "cancel") return
+    region.textContent = area.returnValue
+    updateStores(current())
+  })
+  document.querySelector('[aria-controls="ic-retailers"]').addEventListener("click",() => {
+    const offers = retailerList.querySelector("[data-testid=list-filter-button-offers]")
+    updateStores(offers)
+    offers.focus()
+    retailerList.scrollIntoView({block:"start"})
+  })
+  updateStores(current())
+}
+
 const recipient = document.querySelector("#composeTo")
 const chip = document.querySelector("#recipient-chip")
 if (recipient && chip) {

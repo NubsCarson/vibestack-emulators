@@ -92,6 +92,112 @@ export function taskMarket(nav:string,search:string,shortcuts:string,workspace =
 
 const browse = (query:string) => `href="#ic-browse" data-submit="ic-browse" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search" data-query="${esc(query)}"`
 
+// spec/index.md, "Story: Find and select"
+const retailerList = [
+  ["Lincoln Market","Brooklyn","0.3","8:45am","","offers acceptsEbt"],
+  ["Wegmans","Brooklyn","1.4","9:45am","8:25am","acceptsEbt"],
+  ["Costco","Manhattan","2.4","12:45pm","","acceptsEbt wholesale lowPrices"],
+  ["Target","Manhattan","0.4","9:30am","","retail convenience"],
+  ["Food Bazaar","Brooklyn","2.7","9:30am","","offers acceptsEbt priceParity"],
+  ["The Food Emporium","Manhattan","0.3","9:00am","","convenience priceParity"],
+  ["Brooklyn Fare","Brooklyn","0.6","9:00am","","priceParity"],
+  ["Best Buy","Manhattan","1.0","9:30am","10:10am",""],
+  ["Dollar Tree","Brooklyn","4.1","9:15am","","lowPrices convenience"],
+  ["ALDI","Manhattan","1.4","10:45am","10:15am","acceptsEbt lowPrices"],
+  ["Family Dollar","Brooklyn","7.7","9:30am","","lowPrices offers"],
+  ["Michaels","Manhattan","2.6","9:45am","10:00am",""],
+  ["PetSmart","Brooklyn","1.8","9:00am","","offers"],
+  ["Sephora","Manhattan","2.0","10:30am","","priceParity"],
+  ["Staples","Manhattan","1.2","9:10am","9:20am",""],
+  ["The Home Depot","Brooklyn","3.1","9:00am","9:30am",""]
+].map(([name,area,miles,delivery,pickup,labels]) => {
+  const store = [...grocery,...retail].find(row => row.name === name)
+  if (!store) throw new Error("Unknown retailer " + name)
+  const tags = new Set(labels.split(" ").filter(Boolean))
+  tags.add(grocery.includes(store) ? "grocery" : "retail")
+  if (store.eta === "30 min" || store.eta === "35 min") tags.add("fastest")
+  if (pickup) tags.add("pickup")
+  return {name,area,miles,delivery,pickup,tags,logo:store.logo}
+})
+const storeFilters = [
+  ["allStores","All"],["acceptsEbt","EBT"],["fastest","Fastest"],["offers","Offers"],["lowPrices","Low prices"],
+  ["grocery","Grocery"],["alcohol","Alcohol"],["pickup","Pickup"],["priceParity","No markups"],["convenience","Convenience"],
+  ["wholesale","Wholesale"],["retail","Retail"]
+]
+
+function retailerCarousel() {
+  const deals = ["Costco","Food Bazaar","Target","Brooklyn Fare","ALDI","Lincoln Market","The Food Emporium","Sephora","Dollar Tree"]
+  const rank = (name:string) => deals.includes(name) ? deals.indexOf(name) : deals.length
+  const rows = [...retailerList].sort((a,b) => rank(a.name) - rank(b.name))
+  const cells = rows.map(({name,logo,delivery,tags}) => `<li><div class="e-32zw88"><div class="e-eimyo4">
+    <a class="e-3k432h" ${browse(name)} aria-label="${esc(name)} ${tags.has("priceParity") ? "No markups" : "By " + delivery}"><div class="e-lgj0h8">
+      <span class="e-1bfx0ml"><div class="e-79elbk"><div class="e-1rfmvwy"><img class="e-1lsyqb" alt="${esc(name)} logo" src="/art/store-${logo}" width="72" height="72"></div></div></span>
+      <div class="e-1hls9th">${esc(name)}</div><div class="e-0">${tags.has("priceParity") ? '<span class="e-1h7yb6a">No markups</span>' : `<span class="e-r6txyj"><span class="e-8uhtka">By ${delivery}</span></span>`}</div>
+    </div></a></div></div></li>`)
+  return `<div class="e-1wgg2mm"><div class="e-idhp7a" role="region" aria-label="Retailer list carousel">
+    <div class="e-13bt4e1"><h2>Stores to help you save</h2><div class="e-0">
+      <button class="e-1eew9ed" type="submit" aria-label="Previous Retailers" data-testid="ArrayLeftIcon" disabled><span class="e-11m2nhp">${icon("back")}</span></button>
+      <button class="e-1jsw3vr" type="submit" aria-label="Next Retailers" data-testid="ArrayRightIcon" tabindex="0"><span class="e-11m2nhp">${icon("arrow")}</span></button>
+    </div></div>
+    <div class="e-a7w2kj"><ul class="e-1h5i4fc">${cells.join("")}</ul></div>
+    <div class="e-1sqa0j8">Offers subject to terms and eligibility</div>
+  </div></div>`
+}
+
+function nearbyRetailers() {
+  const choices = storeFilters.map(([filter,label],i) => `<li aria-label="filter ${i+1} of ${storeFilters.length}"><span class="e-l5xv05"><button class="${i ? "e-b37gpi" : "e-3233ta"}" type="button"${i ? "" : ' aria-current="true"'} data-testid="list-filter-button-${filter}" tabindex="0"><span class="e-1ap2cpu">${label}</span></button></span></li>`)
+  const rows = retailerList.map(({name,area,tags,logo,miles,delivery,pickup},i) => {
+    const tile = name === "Wegmans" ? "e-12d9h3v" : name === "Target" ? "e-1jp8nqr" : "e-awcqdm"
+    const badges = [["offers","Weekly offers"],["acceptsEbt","EBT"],["wholesale","Bulk pricing"],["priceParity","No markups"],["lowPrices","Low prices"]]
+      .filter(([tag]) => tags.has(tag)).map(([tag,label]) => `<li class="e-ae793c"><span class="${tag === "offers" ? "e-kcnfwn" : "e-1hp88p1"}">${label}</span></li>`)
+    const info = (text:string,pick:boolean) => `<div class="e-1h89m0a"><div class="e-1h89m0a"><span class="e-17k52t4">${icon(pick ? "cart" : "bolt").replace('class="icon"','class="e-1sq1lu3"')}<div class="${pick ? "e-1jackfk" : "e-1vmwvkd"}">${text}</div></span></div><span class="e-1i346hk">${miles} mi</span></div>`
+    return `<li data-area="${area}" data-filters="${[...tags].join(" ")}"${i < 12 ? "" : " hidden"}><div class="e-1g9cohs"><div class="e-1r0n9rd">
+      <a class="e-ru2u89" ${browse(name)}><div class="e-1lpw447"><div class="e-79elbk"><div class="${tile}"><img class="e-5qdmem" alt="${esc(name)} logo" src="/art/store-${logo}" width="54" height="54"></div></div></div>
+        <div class="e-1kni02g"><div><span class="e-1legwu9">${esc(name)}</span></div>
+        ${info("Delivery by " + delivery,false)}${pickup ? info("Pickup ready by " + pickup,true) : ""}
+        ${badges.length ? `<ul class="e-wt46x3">${badges.join("")}</ul>` : ""}</div>
+      </a></div></div></li>`
+  })
+  return `<div class="e-1bxjgk2" id="ic-retailers"><div class="e-1jqfhxt">
+    <h2 class="e-1l4zrf6">All stores in <span class="e-1fazlne" role="button" aria-haspopup="dialog" tabindex="0" aria-controls="ic-area">NYC</span></h2>
+    <div class="e-1gtreah"><section class="e-1jke4yk" aria-label="Retailer filters"><span class="sr-only">Filter stores</span><ul class="e-ulr121">${choices.join("")}</ul></section></div>
+    <div class="e-nrnnfn"><ul class="e-2p72iv">${rows.join("")}</ul><p role="status" class="sr-only"></p>
+      <button class="e-hvcrjm" type="button" tabindex="0" aria-expanded="false">Show all</button>
+    </div>
+    <dialog closedby="any" id="ic-area" aria-labelledby="ic-area-heading"><div><button type="button" aria-label="Close location" value="cancel">${icon("close")}</button>
+      <h2 id="ic-area-heading">Choose your location</h2>${["NYC","Brooklyn","Manhattan"].map(area => `<button type="button" value="${area}">${area}</button>`).join("")}
+    </div></dialog>
+  </div></div>`
+}
+
+const groceryLogo = (style:string) => siteLogo("ic",`<img width="150" height="24" alt="Instacart home" class="${style}" src="/art/instacart-0.svg">`)
+
+// spec/index.md, "Story: Find and select"
+export function groceryDirectory(search:string,alert:string,shop:string) {
+  const open = (style:string,id:string) => `<button class="${style}" aria-label="Open main menu" data-testid="${id}" aria-controls="ic-drawer" aria-expanded="false">${icon("menu")}</button>`
+  const menu = ["Grocery","Retail","Offers","Express",...retailerList.map(store => store.name)].map(name =>
+    `<li class="e-1c2ffv"><a class="e-ytumd6" ${browse(name)}><div class="e-6gq4e8">${esc(name)}</div></a></li>`)
+  const box = search.replace('class="search e-1jachf5"','class="e-1jachf5"')
+  return `<div id="react-root"><header class="e-nwkped">
+    <div class="e-11qtavt"><dialog closedby="any" class="e-1txeit4" role="dialog" aria-label="Main menu" id="ic-drawer"><div class="e-l4tmde"><button class="e-15fokgg" aria-label="Close main menu" data-testid="close-button">${icon("close")}</button></div><ul>${menu.join("")}</ul></dialog></div>
+    <div class="e-1vx2uvz"><nav class="e-28p837">
+      ${open("e-lq1nu5","menu-button")}<div class="e-1505q65">${groceryLogo("e-fr1yqu")}</div>
+      <div class="e-hpnlv5">${open("e-1cqjyen","hamburger-button")}
+        <div class="e-v0y5ct">${groceryLogo("e-1uj57i3")}</div><div class="e-1ljb8t7"><div class="e-pbxmm7">${box}</div></div></div>
+      <div class="e-5ax1kt"><a href="#js-app">Your stores</a><a ${browse("Grocery")}>Shop grocery</a></div>
+    </nav></div>
+  </header><main class="e-i67yg1">${alert}
+    <div class="e-1bacjr1" data-testid="AffordabilityHero"><div class="e-1jb18bj">
+      <div class="e-151f91z"><div class="e-1bc48x9"><h1 class="e-gbgzrx" id="homepage-hero-heading">Order groceries for delivery or pickup today</h1>
+        <div class="e-0"><button class="e-gioimx" type="submit" tabindex="0" aria-controls="ic-retailers"><span class="e-192njgr">Explore store offers</span></button>
+          <a class="e-1wbpkny" href="#ic-retailers" tabindex="0"><span class="e-1auaskw">See delivery and pickup times at nearby stores.</span></a></div>
+      </div></div>
+      <div class="e-ycb71i" id="homepage-hero-image"><img class="e-798uwr" src="/art/grocery-1.png" width="640" height="182" alt="Fresh produce and groceries"></div>
+    </div></div>
+    ${retailerCarousel()}${nearbyRetailers()}<div class="ic-shop">${shop}</div>
+  </main></div>`
+}
+
 function shelf(heading:string,rows:Store[]) {
   const cells = rows.map(({logo,name,eta}) => `<li><div class="e-10ij9pf"><div class="e-eimyo4">
     <a class="e-175lbhj" ${browse(name)} aria-label="${esc(name)}"><div class="e-lgj0h8">
@@ -105,7 +211,7 @@ function shelf(heading:string,rows:Store[]) {
 
 // spec/index.md, "Story: Find and select"
 export function groceries(nav:string,search:string,landing:boolean,cart:string[],form:Form,showCart:boolean,query:string) {
-  const logo = siteLogo("ic",'<img width="150" height="24" alt="Instacart home" class="e-1uj57i3" src="/art/instacart-0.svg">')
+  const logo = groceryLogo(landing ? "ic-store-logo" : "e-1uj57i3")
     .replace("<a ",'<a class="e-vsfbl8" aria-label="Instacart" ')
   const distinct = new Set(cart).size
   const tray = `<button type="button" class="e-13p1k1x" aria-label="View Cart. ${distinct} unique items in your cart" ${!cart.length ? "disabled" : showCart ? 'aria-controls="shopping-cart"' : 'data-submit="ic-home" data-story=\'spec/index.md, "Story: Find and select"\' data-quint="search" data-action="search"'}>${icon("cart")}${cart.length}</button>`
@@ -119,7 +225,7 @@ export function groceries(nav:string,search:string,landing:boolean,cart:string[]
   })
   const actions = form("search","Browse",'<input type="hidden" name="q" value="">')
     .replace(/<button[\s\S]*?<\/button>/,"").replace("<form ",'<form hidden id="ic-browse" ')
-  const box = landing ? search : search.replace("e-1jachf5","e-k62h46").replace("e-l2608g","e-1x3aygd").replace("e-1xp4qxo","e-emhu3g")
+  const box = landing ? '<button type="button" class="ic-refocus" data-focus="search">Search products and stores</button>' : search.replace("e-1jachf5","e-k62h46").replace("e-l2608g","e-1x3aygd").replace("e-1xp4qxo","e-emhu3g")
   return `<div class="js-app mast ic-market" id="js-app"><div class="e-ervea7">
     <header class="e-xdho1a" id="commonHeader"><div class="e-1cut352"><div class="e-1ozi6nc ic-top">
       <span class="e-1e04bod"><button type="button" tabindex="0" class="e-1p81wkw" data-testid="hamburger-coachmark-button" aria-label="Main Menu" aria-controls="ic-navigation" aria-expanded="true">${icon("menu")}</button></span>
@@ -128,9 +234,7 @@ export function groceries(nav:string,search:string,landing:boolean,cart:string[]
     ${actions}<div class="e-ngzgf3">
       <div class="e-1jc7t6s" id="ic-navigation"><nav class="e-15hicbc" aria-label="Shop"><ul class="e-17mrx6g">${links.join("")}</ul></nav></div>
       <div id="store-wrapper"><div class="e-zwxtvg"><div><div class="e-1fkpdcg">
-        ${landing ? shelf("Your stores",grocery) + shelf("Beyond grocery",retail) + `<div class="e-1bacjr1"><div class="e-1jb18bj">
-          <div><h1 class="e-gbgzrx" id="homepage-hero-heading">Order groceries for delivery or pickup today</h1></div>
-          <img src="/art/grocery-0.jpg" alt="Avocados, grapes and fresh produce"></div></div>` : ""}
+        ${landing ? shelf("Your stores",grocery) + shelf("Beyond grocery",retail) : ""}
         <div class="ic-filters" aria-label="Departments">${filters.join("")}</div>
       </div></div></div></div>
     </div>
