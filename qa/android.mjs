@@ -195,7 +195,7 @@ async function graceInternet(port, entry, signal) {
   process.stderr.write("Locating the Grace WebView.\n");
   const shell = await page(port,"https://localhost/",signal);
   try {
-    let status = "";
+    let status = "", postponed = false;
     await until(async () => {
       const state = await shell.evaluate(`(() => {
         const buttons = Array.from(document.querySelectorAll("button[aria-current=true]:enabled"));
@@ -204,13 +204,20 @@ async function graceInternet(port, entry, signal) {
           visible: document.visibilityState === "visible",
           mounted: !!document.getElementById("root")?.childElementCount,
           home: buttons.some(b => b.textContent.trim() === "Home"),
+          setup: document.querySelectorAll('section[aria-label="Setting up"]').length,
+          resume: Array.from(document.querySelectorAll("button:enabled")).some(b => b.textContent.trim() === "Carry on setting up"),
           internet: document.querySelectorAll('button[aria-label="Internet"]').length,
           enabled: document.querySelectorAll('button[aria-label="Internet"]:enabled').length,
           chrome: Number(/Chrome[/](\\d{1,4})/.exec(navigator.userAgent)?.[1] || 0)
         };
       })()`);
       status = JSON.stringify(state);
-      return state.ready && state.home && state.enabled === 1;
+      if (state.ready && state.visible && state.setup === 1 && !postponed) {
+        process.stderr.write("Postponing tablet setup with Close.\n");
+        await shell.tap('section[aria-label="Setting up"] button:enabled',"Close");
+        postponed = true;
+      }
+      return state.ready && state.visible && state.setup === 0 && (!postponed || state.resume) && state.home && state.enabled === 1;
     },signal,() => "Grace Home " + status);
     process.stderr.write("Opening Internet from Grace Home " + status + "\n");
     await shell.tap('button[aria-label="Internet"]:enabled');
