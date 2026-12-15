@@ -359,7 +359,7 @@ const rideDialogs = (shown:number[]) => shown.map(i => `<dialog id="ride-info-${
 
 // spec/index.md, "Story: Find and select"
 function rideProducts() {
-  const banner = `<div><div class="css-jyRUHV" data-testid="responsive.visibility.wrapper"><div><section class="css-gqcHgx"><div class="css-hazmlH"><div class="css-ofGld">
+  const banner = `<div class="ride-promo"><div class="css-jyRUHV" data-testid="responsive.visibility.wrapper"><div><section class="css-gqcHgx"><div class="css-hazmlH"><div class="css-ofGld">
     <div class="container-inner css-fVLpfI"><div class="css-bVFrLX" data-testid="block-container"><div class="css-HXvWP">
       <a class="css-iQPCjA" data-testid="banner-strip.container" ${modal(7)}><div class="css-lajpXb">
         <div class="css-gutcal" data-testid="banner-strip.cta-text">Compare UberX, Comfort and UberXL fares before you request</div>${icon("arrow").replace('class="icon"','class="css-ezzxVj"')}
@@ -370,7 +370,7 @@ function rideProducts() {
     .map(([type,name,action,symbol]) => `<div class="NAVIGATION_ITEM_TYPE_${type} css-fPlnpH"><a class="css-eFIGBr" ${action}>
       <div class="product-image-placeholder css-hFvFkb" data-testid="product-suggestion-image">${icon(symbol)}</div>
       <div class="product-name-placeholder css-cSQhjo" data-testid="product-suggestion-primary-text">${name}</div></a></div>`)
-  const tiles = `<div><div class="css-iWZoKr" data-testid="responsive.visibility.wrapper"><div><section class="css-gqcHgx"><div class="css-hazmlH"><div class="css-ofGld">
+  const tiles = `<div class="ride-products"><div class="css-iWZoKr" data-testid="responsive.visibility.wrapper"><div><section class="css-gqcHgx"><div class="css-hazmlH"><div class="css-ofGld">
     <div class="container-inner css-iNdgri"><div class="css-bVFrLX" data-testid="block-container"><div class="css-HXvWP"><div class="product-suggestions-container css-csxZAr">
       <div class="css-hynFvL"><div class="css-kFqiBR product-suggestions-tiles"><div class="css-EqSYC" data-testid="product-suggestions-carousel">
         <div class="css-iqeyze"><div class="css-bkAlpp">${products.join("")}</div></div>

@@ -1,11 +1,12 @@
 // spec/index.md, "Story: Find and select"
-function rideDrawer() {
+function rideDrawer(narrow) {
   const toggle = document.querySelector('[data-testid="wcb3-navigation-hamburger"]')
   const drawer = document.getElementById(toggle.getAttribute("aria-controls"))
   const nav = toggle.closest("nav")
   const grid = toggle.closest('[data-testid="nav-grid"]')
   const compact = matchMedia("(max-width:1060px)")
   const links = [...drawer.querySelectorAll(":scope > li > :is(a,button)")]
+  const tools = [...nav.querySelectorAll(".css-eOLFUs > li > :is(a,button)")]
   const open = () => toggle.getAttribute("aria-expanded") === "true"
   function show(expanded) {
     toggle.setAttribute("aria-expanded",String(expanded))
@@ -28,21 +29,26 @@ function rideDrawer() {
       toggle.focus()
       return
     }
-    const index = links.indexOf(event.target)
+    const items = narrow.matches ? links.concat(tools) : links
+    const index = items.indexOf(event.target)
     if (index < 0 && event.target !== toggle) return
-    const next = {Home:0,End:links.length-1,ArrowDown:index+1,ArrowUp:Math.max(index,0)-1}[event.key]
+    const next = {Home:0,End:items.length-1,ArrowDown:index+1,ArrowUp:Math.max(index,0)-1}[event.key]
     if (typeof next !== "number") return
     event.preventDefault()
     if (!open()) show(true)
-    links[(next + links.length) % links.length].focus()
+    items[(next + items.length) % items.length].focus()
   })
-  drawer.addEventListener("click",event=>{
-    if (!open() || !event.target.closest("a")) return
+  nav.addEventListener("click",event=>{
+    if (!open() || !event.target.closest("#ride-drawer a,.css-eOLFUs a")) return
     show(false)
     toggle.focus()
   })
-  for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
+  function closeOutside(event) {
     if (open() && !nav.contains(event.target)) show(false)
+  }
+  document.addEventListener("click",closeOutside)
+  for (const name of ["pointerdown","focusin"]) document.addEventListener(name,event=>{
+    if (!narrow.matches) closeOutside(event)
   })
 }
 
@@ -106,6 +112,17 @@ function rideNavigation() {
     menu.hidden = !open
     toggle.setAttribute("aria-expanded",String(open))
   }
+  const narrow = matchMedia("(max-width:520px)")
+  const planner = document.querySelector(".ride-planner")
+  const products = document.querySelector(".ride-products")
+  const promo = document.querySelector(".ride-promo")
+  function layout() {
+    expand(!narrow.matches)
+    if (narrow.matches) planner.after(products,promo)
+    else planner.parentElement.prepend(promo,products)
+  }
+  narrow.addEventListener("change",layout)
+  if (narrow.matches) layout()
   toggle.addEventListener("click",() => expand(menu.hidden))
   const links = [...menu.querySelectorAll("a")]
   menu.closest(".css-beegqO").addEventListener("keydown",event => {
@@ -132,7 +149,7 @@ function rideNavigation() {
     })
     popup.addEventListener("click",() => popup.hidePopover())
   }
-  rideDrawer()
+  rideDrawer(narrow)
   const map = document.querySelector(".route-map")
   routeMapControls(map)
   const origin = document.getElementById("rv-pudo-select-pickup")
