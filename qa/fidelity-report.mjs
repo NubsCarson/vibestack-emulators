@@ -343,11 +343,11 @@ export async function verifyComparisonPage(browser,html,counts) {
     const alternate = counts.documentationChecks+counts.expandedCalendarChecks+counts.inboxChecks+counts.navigationChecks
     const multiple = counts.controls+alternate+counts.profileChecks
     const visible = ".site:not([hidden]) .control:not([hidden])"
-    const count = () => page.$$eval(visible,items=>items.length)
+    const count = () => page.evaluate(selector=>document.querySelectorAll(selector).length,visible)
     assert.equal(await count(),multiple)
-    assert.equal(await page.$$eval("img",images=>images.every(img=>img.naturalWidth>0)),true)
+    assert.equal(await page.evaluate(()=>[...document.images].every(img=>img.naturalWidth>0)),true)
     await page.click("#expand")
-    assert.equal(await page.$$eval(".site[open]",items=>items.length),counts.sites)
+    assert.equal(await page.evaluate(()=>document.querySelectorAll(".site[open]").length),counts.sites)
     await page.select("#issue","alternate")
     assert.equal(await count(),alternate)
     await page.select("#issue","profile-dom")
