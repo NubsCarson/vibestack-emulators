@@ -339,6 +339,10 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
   :is(.x,.instagram,.facebook,.linkedin) .social-grid { display:flex; flex-direction:column; gap:14px; margin:auto; max-width:var(--center); padding:12px; align-items:stretch; }
   .social-main { min-width:0; }
   .social .search,.instagram .social .search { flex:1; }
+  .facebook .viewing-profile>header { height:56px; padding:0 8px; gap:8px; flex-wrap:nowrap; }
+  .facebook .viewing-profile>header .search { flex:1 0 120px; }
+  .facebook .viewing-profile>header nav { flex:0 1 auto; min-width:0; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:4px; overflow-x:auto; }
+  .facebook .viewing-profile>header nav .icon-btn { min-width:40px; justify-content:center; outline-offset:-3px; }
   .instagram .social>header>:is(a,form) { order:-1; margin-left:auto; }
   .instagram .social>header>a,.instagram .social>header>form button { font-size:14px; }
   .instagram .social .wordmark { order:-2; font-size:25px; }
@@ -702,11 +706,13 @@ body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); backgr
  .fb-id .profile-actions button { padding:6px 10px; }
 }
 @media(max-width:640px) {
- .fb-id { text-align:center; flex-direction:column; }
- .fb-id [data-photo] { margin:-48px 0 0; }
- .fb-id .profile-actions { justify-content:center; }
- .fb-sections a[role=tab] { height:48px; }
- .fb-sections a[role=tab]>.html-div { padding:0 10px; }
+ .fb-id,.fb-intro>[role=separator],.fb-sections { width:calc(100% - 32px); }
+ .fb-id { text-align:center; flex-direction:column; gap:12px; padding:0 0 16px; }
+ .fb-id [data-photo] { width:168px; height:168px; margin:max(-80px,-18vw) 0 0; }
+ .fb-id p { line-height:20px; margin:4px 0 16px; }
+ .facebook .fb-id .profile-actions { justify-content:center; gap:6px; }
+ .fb-id .profile-actions button { min-height:40px; padding-inline:clamp(6px,10vw - 26px,12px); }
+ .fb-sections a[role=tab]>.html-div { padding-inline:clamp(10px,10vw - 22px,16px); }
  .ln-sections { margin:12px; }
  .ln-sections .tabs__list { gap:8px; }
  .ln-sections .tab__link { padding:0 14px; }
