@@ -18,6 +18,15 @@ export interface Account {
   readonly name: string | null;
   readonly createdAt: string;
   readonly members: Map<number, "admin" | "member">;
+  readonly bio: string | null;
+  readonly company: string | null;
+  readonly location: string | null;
+  readonly blog: string;
+  readonly email: string | null;
+  readonly hireable: boolean | null;
+  readonly twitterUsername: string | null;
+  readonly followers: number;
+  readonly following: number;
 }
 
 export interface Commit {
@@ -158,12 +167,46 @@ export interface Deployment {
 export interface WorkflowRun {
   readonly id: number;
   readonly nodeId: string;
+  readonly name: string;
   readonly headSha: string;
   readonly headBranch: string | null;
   readonly path: string;
+  readonly event: string;
   readonly status: string;
   readonly conclusion: string | null;
+  readonly workflowId: number;
+  readonly runNumber: number;
+  readonly runAttempt: number;
+  readonly actor: Account | undefined;
   readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ReleaseAsset {
+  readonly id: number;
+  readonly nodeId: string;
+  readonly name: string;
+  readonly label: string | null;
+  readonly contentType: string;
+  readonly bytes: Uint8Array;
+  readonly uploader: Account | undefined;
+  readonly createdAt: string;
+  downloads: number;
+}
+
+export interface Release {
+  readonly id: number;
+  readonly nodeId: string;
+  readonly tagName: string;
+  readonly targetCommitish: string;
+  readonly name: string | null;
+  readonly body: string | null;
+  readonly draft: boolean;
+  readonly prerelease: boolean;
+  readonly author: Account | undefined;
+  readonly createdAt: string;
+  readonly publishedAt: string | null;
+  readonly assets: ReleaseAsset[];
 }
 
 export interface Artifact {
@@ -232,7 +275,10 @@ export interface Repository {
   readonly advisories: Advisory[];
   readonly deployments: Deployment[];
   readonly runs: Map<number, WorkflowRun>;
+  readonly workflows: Map<string, number>;
   readonly artifacts: Artifact[];
+  readonly releases: Release[];
+  readonly language: string | null;
   readonly checkRuns: CheckRun[];
   readonly commitStatuses: CommitStatus[];
 }
@@ -419,8 +465,20 @@ export function sortedByTime<T extends { readonly createdAt: string; readonly id
   return [...values].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
 }
 
-export interface UserInput { readonly id: number; readonly login: string; readonly nodeId?: string; readonly createdAt?: string; readonly type?: "User" | "Bot"; readonly name?: string }
-export interface OrgInput { readonly id: number; readonly login: string; readonly nodeId?: string; readonly createdAt?: string; readonly name?: string }
+export interface ProfileInput {
+  readonly name?: string;
+  readonly bio?: string;
+  readonly company?: string;
+  readonly location?: string;
+  readonly blog?: string;
+  readonly email?: string;
+  readonly hireable?: boolean;
+  readonly twitterUsername?: string;
+  readonly followers?: number;
+  readonly following?: number;
+}
+export interface UserInput extends ProfileInput { readonly id: number; readonly login: string; readonly nodeId?: string; readonly createdAt?: string; readonly type?: "User" | "Bot"; readonly yields?: boolean }
+export interface OrgInput extends ProfileInput { readonly id: number; readonly login: string; readonly nodeId?: string; readonly createdAt?: string }
 export interface RepoInput {
   readonly id: number;
   readonly nodeId?: string;
@@ -432,6 +490,7 @@ export interface RepoInput {
   readonly description?: string;
   readonly defaultBranch?: string;
   readonly createdAt?: string;
+  readonly language?: string;
   readonly license?: { readonly spdx: string; readonly path?: string; readonly text?: string };
   readonly files?: Readonly<Record<string, string | Uint8Array>>;
   readonly symlinks?: Readonly<Record<string, string>>;
@@ -523,10 +582,35 @@ export interface DeploymentStatusInput {
 export interface WorkflowRunInput {
   readonly headSha: string;
   readonly path: string;
+  readonly id?: number;
+  readonly name?: string;
   readonly headBranch?: string;
+  readonly event?: string;
   readonly status?: string;
-  readonly conclusion?: string;
+  readonly conclusion?: string | null;
+  readonly runNumber?: number;
+  readonly runAttempt?: number;
+  readonly actor?: string;
   readonly createdAt?: string;
+}
+
+export interface ReleaseAssetInput {
+  readonly name: string;
+  readonly content: string | Uint8Array;
+  readonly contentType?: string;
+  readonly label?: string;
+}
+
+export interface ReleaseInput {
+  readonly tag: string;
+  readonly target?: string;
+  readonly name?: string;
+  readonly body?: string;
+  readonly draft?: boolean;
+  readonly prerelease?: boolean;
+  readonly author?: string;
+  readonly createdAt?: string;
+  readonly assets?: ReadonlyArray<ReleaseAssetInput>;
 }
 
 export interface ArtifactInput {
@@ -606,8 +690,10 @@ export class GitHubWorld {
   readonly #nodes = new Map<string, { readonly type: string; readonly value: unknown }>();
   readonly #threads: Thread[] = [];
   readonly #downloads = new Map<string, { readonly artifact: Artifact; readonly expiresAt: number }>();
+  readonly #assetLinks = new Map<string, { readonly asset: ReleaseAsset; readonly expiresAt: number }>();
   readonly #installations = new Map<number, Installation>();
   readonly #apps = new Map<string, App>();
+  readonly #yielding = new Set<Account>();
   #serial = 1_000_000;
   #advisories = 0;
 
@@ -705,7 +791,30 @@ export class GitHubWorld {
     return this.#addAccount("Organization", input);
   }
 
+  held(id: number, login: string): boolean {
+    return [this.#accounts.get(id), this.findAccount(login)].some((account) => account !== undefined && !this.#yielding.has(account));
+  }
+
+  #retire(account: Account): void {
+    for (const repo of [...this.#repos.values()]) {
+      repo.permissions.delete(account.id);
+      if (repo.owner === account) this.#drop(repo);
+    }
+    for (const other of this.#accounts.values()) other.members.delete(account.id);
+    this.#accounts.delete(account.id);
+    this.#logins.delete(account.login.toLowerCase());
+    this.#nodes.delete(account.nodeId);
+    this.#yielding.delete(account);
+  }
+
+  #drop(repo: Repository): void {
+    for (const node of [repo, ...repo.commits.values(), ...repo.labels.values(), ...repo.items.values()]) this.#nodes.delete(node.nodeId);
+    for (const [name, id] of this.#moved) if (id === repo.id) this.#moved.delete(name);
+    this.#repos.delete(repo.id);
+  }
+
   #addAccount(kind: AccountKind, input: UserInput | OrgInput): Account {
+    for (const held of [this.#accounts.get(input.id), this.findAccount(input.login)]) if (held !== undefined && this.#yielding.has(held)) this.#retire(held);
     if (this.#accounts.has(input.id)) refuse(`GitHub account id ${input.id} already exists`);
     if (this.findAccount(input.login) !== undefined) refuse(`GitHub login ${input.login} already exists`);
     const prefix = kind === "Organization" ? "O" : kind === "Bot" ? "BOT" : "U";
@@ -717,9 +826,19 @@ export class GitHubWorld {
       name: input.name ?? null,
       createdAt: this.#at(input.createdAt),
       members: new Map(),
+      bio: input.bio ?? null,
+      company: input.company ?? null,
+      location: input.location ?? null,
+      blog: input.blog ?? "",
+      email: input.email ?? null,
+      hireable: input.hireable ?? null,
+      twitterUsername: input.twitterUsername ?? null,
+      followers: input.followers ?? 0,
+      following: input.following ?? 0,
     };
     this.#accounts.set(account.id, account);
     this.#logins.set(account.login.toLowerCase(), account);
+    if ("yields" in input && input.yields === true) this.#yielding.add(account);
     return this.#node(kind, account.nodeId, account);
   }
 
@@ -744,6 +863,8 @@ export class GitHubWorld {
   }
 
   addRepo(input: RepoInput): Repository {
+    const held = this.#repos.get(input.id);
+    if (held !== undefined && this.#yielding.has(held.owner)) this.#drop(held);
     if (this.#repos.has(input.id)) refuse(`GitHub repository id ${input.id} already exists`);
     const owner = this.account(input.owner);
     if (this.findRepo(`${owner.login}/${input.name}`) !== undefined) refuse(`GitHub repository ${input.owner}/${input.name} already exists`);
@@ -770,7 +891,10 @@ export class GitHubWorld {
       advisories: [],
       deployments: [],
       runs: new Map(),
+      workflows: new Map(),
       artifacts: [],
+      releases: [],
+      language: input.language ?? null,
       checkRuns: [],
       commitStatuses: [],
     };
@@ -1104,16 +1228,29 @@ export class GitHubWorld {
 
   addWorkflowRun(fullName: string, input: WorkflowRunInput): WorkflowRun {
     const repo = this.repo(fullName);
-    const id = this.#next();
+    if (input.id !== undefined && [...this.#repos.values()].some((candidate) => candidate.runs.has(input.id ?? 0))) refuse(`GitHub workflow run id ${input.id} already exists`);
+    if (input.id !== undefined) this.#serial = Math.max(this.#serial, input.id);
+    const id = input.id ?? this.#next();
+    const workflowId = repo.workflows.get(input.path) ?? this.#next();
+    repo.workflows.set(input.path, workflowId);
+    const status = input.status ?? "completed";
+    const createdAt = this.#at(input.createdAt);
     const run: WorkflowRun = {
       id,
       nodeId: `WFR_kwDO${id.toString(36)}`,
+      name: input.name ?? input.path.replace(/^.*\//u, "").replace(/\.ya?ml$/u, ""),
       headSha: input.headSha,
       headBranch: input.headBranch ?? null,
       path: input.path,
-      status: input.status ?? "completed",
-      conclusion: input.conclusion ?? "success",
-      createdAt: this.#at(input.createdAt),
+      event: input.event ?? "push",
+      status,
+      conclusion: input.conclusion === undefined ? (status === "completed" ? "success" : null) : input.conclusion,
+      workflowId,
+      runNumber: input.runNumber ?? [...repo.runs.values()].filter((other) => other.workflowId === workflowId).length + 1,
+      runAttempt: input.runAttempt ?? 1,
+      actor: input.actor === undefined ? undefined : this.account(input.actor),
+      createdAt,
+      updatedAt: createdAt,
     };
     repo.runs.set(id, run);
     return run;
@@ -1138,6 +1275,59 @@ export class GitHubWorld {
     };
     repo.artifacts.push(artifact);
     return artifact;
+  }
+
+  addRelease(fullName: string, input: ReleaseInput): Release {
+    const repo = this.repo(fullName);
+    const found = repo.releases.find((release) => release.tagName === input.tag);
+    const createdAt = this.#at(input.createdAt);
+    const id = this.#next();
+    const release: Release = found ?? {
+      id,
+      nodeId: `RE_kwDO${id.toString(36)}`,
+      tagName: input.tag,
+      targetCommitish: input.target ?? repo.defaultBranch,
+      name: input.name ?? input.tag,
+      body: input.body ?? null,
+      draft: input.draft ?? false,
+      prerelease: input.prerelease ?? false,
+      author: input.author === undefined ? undefined : this.account(input.author),
+      createdAt,
+      publishedAt: input.draft === true ? null : createdAt,
+      assets: [],
+    };
+    if (found === undefined) repo.releases.push(release);
+    for (const asset of input.assets ?? []) {
+      const assetId = this.#next();
+      const index = release.assets.findIndex((existing) => existing.name === asset.name);
+      release.assets.splice(index === -1 ? release.assets.length : index, index === -1 ? 0 : 1, {
+        id: assetId,
+        nodeId: `RA_kwDO${assetId.toString(36)}`,
+        name: asset.name,
+        label: asset.label ?? null,
+        contentType: asset.contentType ?? "application/octet-stream",
+        bytes: bytesOf(asset.content),
+        uploader: release.author,
+        createdAt,
+        downloads: 0,
+      });
+    }
+    return release;
+  }
+
+  signAsset(asset: ReleaseAsset): string {
+    const token = randomHex(24);
+    this.#assetLinks.set(token, { asset, expiresAt: this.now() + 300_000 });
+    return token;
+  }
+
+  signedAsset(token: string): ReleaseAsset | "expired" | undefined {
+    const found = this.#assetLinks.get(token);
+    return found === undefined ? undefined : found.expiresAt <= this.now() ? "expired" : found.asset;
+  }
+
+  publicRepos(account: Account): number {
+    return [...this.#repos.values()].filter((repo) => repo.owner === account && !repo.private).length;
   }
 
   sign(artifact: Artifact): string {
@@ -1177,26 +1367,39 @@ export class GitHubWorld {
     }
   }
 
-  searchUsers(query: string): Account[] {
-    const found = this.searchAccounts(query);
+  searchUsers(query: string, sort: string | null = null, order: string | null = null): Account[] {
+    const found = this.searchAccounts(query, sort, order);
     return found instanceof UnsupportedQualifier ? refuse(found.message) : found;
   }
 
-  searchAccounts(query: string): Account[] | UnsupportedQualifier {
+  searchAccounts(query: string, sort: string | null = null, order: string | null = null): Account[] | UnsupportedQualifier {
     const terms = query.match(/(?:[^\s"]+|"[^"]*")+/gu) ?? [];
     const words: string[] = [];
-    let kind: AccountKind | undefined, fields = ["login", "name"];
+    const tests: Array<(account: Account) => boolean> = [];
+    let fields = ["login", "name", "email"];
+    const owned = (account: Account) => [...this.#repos.values()].filter((repo) => repo.owner === account && !repo.private);
     for (const term of terms) {
       const [key = "", value = ""] = term.includes(":") ? [term.slice(0, term.indexOf(":")).toLowerCase(), term.slice(term.indexOf(":") + 1).replaceAll('"', "").toLowerCase()] : ["", term.replaceAll('"', "").toLowerCase()];
       if (key === "") words.push(value);
-      else if (key === "type" && (value === "user" || value === "org")) kind = value === "org" ? "Organization" : "User";
+      else if (key === "type" && (value === "user" || value === "org")) tests.push((account) => account.kind === (value === "org" ? "Organization" : "User"));
       else if (key === "in" && value.split(",").every((field) => ["login", "name", "email"].includes(field))) fields = value.split(",");
+      else if (key === "user") tests.push((account) => account.login.toLowerCase() === value);
+      else if (key === "fullname") tests.push((account) => (account.name ?? "").toLowerCase().includes(value));
+      else if (key === "location") tests.push((account) => (account.location ?? "").toLowerCase().includes(value));
+      else if (key === "language") tests.push((account) => owned(account).some((repo) => repo.language?.toLowerCase() === value));
+      else if (key === "followers" && counted(value)) tests.push((account) => counted(value, account.followers));
+      else if (key === "repos" && counted(value)) tests.push((account) => counted(value, owned(account).length));
+      else if (key === "created" && /^(?:[<>]=?)?\d{4}-\d{2}-\d{2}(?:T[\d:]+Z?)?$|^(?:\*|\d{4}-\d{2}-\d{2}(?:T[\d:]+Z?)?)\.\.(?:\*|\d{4}-\d{2}-\d{2}(?:T[\d:]+Z?)?)$/iu.test(value)) tests.push((account) => within(account.createdAt, value.toUpperCase()));
       else return new UnsupportedQualifier({ message: `the GitHub fake does not support the search qualifier ${term}` });
     }
-    const text = (account: Account) => [fields.includes("login") ? account.login : "", fields.includes("name") ? account.name ?? "" : ""].join("\n").toLowerCase();
-    return [...this.#accounts.values()]
-      .filter((account) => account.kind !== "Bot" && (kind === undefined || account.kind === kind) && words.every((word) => text(account).includes(word)))
-      .sort((a, b) => Number(words.includes(b.login.toLowerCase())) - Number(words.includes(a.login.toLowerCase())) || a.id - b.id);
+    const text = (account: Account) => [fields.includes("login") ? account.login : "", fields.includes("name") ? account.name ?? "" : "", fields.includes("email") ? account.email ?? "" : ""].join("\n").toLowerCase();
+    const found = [...this.#accounts.values()]
+      .filter((account) => account.kind !== "Bot" && tests.every((test) => test(account)) && words.every((word) => text(account).includes(word)));
+    const sign = order === "asc" ? 1 : -1;
+    const key = sort === "followers" ? (account: Account) => account.followers : sort === "repositories" ? (account: Account) => owned(account).length : sort === "joined" ? (account: Account) => Date.parse(account.createdAt) : undefined;
+    return found.sort((a, b) => key === undefined
+      ? Number(words.includes(b.login.toLowerCase())) - Number(words.includes(a.login.toLowerCase())) || a.id - b.id
+      : sign * (key(a) - key(b)) || a.id - b.id);
   }
 
   addAdvisory(fullName: string, input: AdvisoryInput): Advisory {
@@ -1496,6 +1699,16 @@ export class GitHubWorld {
       .filter((item) => tests.every((test) => test(item)))
       .sort((a, b) => (order[1] === "asc" ? 1 : -1) * (a[field].localeCompare(b[field]) || a.id - b.id));
   }
+}
+
+function counted(range: string, value?: number): boolean {
+  const between = /^(\*|\d+)\.\.(\*|\d+)$/u.exec(range);
+  const compared = /^(>=|<=|>|<)?(\d+)$/u.exec(range);
+  if (value === undefined) return between !== null || compared !== null;
+  if (between !== null) return (between[1] === "*" || value >= Number(between[1])) && (between[2] === "*" || value <= Number(between[2]));
+  const [, operator = "", bound = "0"] = compared ?? [];
+  const limit = Number(bound);
+  return operator === ">=" ? value >= limit : operator === "<=" ? value <= limit : operator === ">" ? value > limit : operator === "<" ? value < limit : value === limit;
 }
 
 function within(value: string | null, range: string): boolean {

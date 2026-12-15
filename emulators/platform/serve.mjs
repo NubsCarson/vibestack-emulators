@@ -1,8 +1,8 @@
 import { createServer } from "node:http"
 import { once } from "node:events"
 import { parseArgs } from "node:util"
-import { seedGithubWorld, registerProviderReply } from "./controls.vibe"
-import { githubFake } from "./github.vibe"
+import { seedGithubWorld, seedGithubPopulation, registerProviderReply } from "./controls.vibe"
+import { githubFake, requestId } from "./github.vibe"
 import { providerFake } from "./providers.vibe"
 
 export const platformServices = Object.freeze({
@@ -15,6 +15,17 @@ export const platformServices = Object.freeze({
 const rawBase = "https://raw.githubusercontent.com"
 const limit = 1024 * 1024
 const reject = (error, status = 400) => Response.json({ ok:false,error }, { status })
+const refusal = github => (error, status = 400, path = "") => github && !path.startsWith("/__control/")
+  ? Response.json({ message:error,documentation_url:"https://docs.github.com/rest" }, { status,headers:{ "x-github-request-id":requestId() } })
+  : reject(error,status)
+
+function userCode(url, bytes) {
+  if (url.searchParams.has("user_code")) return url.searchParams.get("user_code")
+  const text = bytes.toString()
+  if (!text.trimStart().startsWith("{")) return new URLSearchParams(text).get("user_code")
+  const value = JSON.parse(text)?.user_code
+  return typeof value === "string" ? value : null
+}
 
 function requestTarget(req, origin) {
   const { host, origin: source, referer, "sec-fetch-site": site } = req.headers
@@ -39,9 +50,10 @@ async function readBody(req) {
   return Buffer.concat(chunks)
 }
 
-function localGithubJson(bytes, origin) {
+function localGithubJson(bytes, origin, namespace) {
   return JSON.stringify(JSON.parse(bytes), (key, value) => {
     if (typeof value !== "string" || key !== "url" && !key.endsWith("_url")) return value
+    if (key === "browser_download_url" && namespace !== "default" && value.startsWith(origin + "/")) return value + "?run=" + namespace
     if (value.startsWith(rawBase + "/")) return origin + "/__raw/" + value.slice(rawBase.length + 1)
     if (value.startsWith("https://api.github.com/")) return origin + value.slice("https://api.github.com".length)
     if (value.startsWith("https://github.com/")) return origin + "/repos/" + value.slice("https://github.com/".length)
@@ -49,7 +61,7 @@ function localGithubJson(bytes, origin) {
   })
 }
 
-async function answer(res, response, origin, localize) {
+async function answer(res, response, origin, localize, namespace) {
   const headers = {}
   for (const [key, value] of response.headers) {
     if (/^(?:x-ratelimit-\w+|x-request-id|x-si-[a-z-]+|x-github-[a-z-]+|retry-after|etag|last-modified|link|content-type|content-disposition|content-security-policy)$/.test(key)) headers[key] = value
@@ -57,7 +69,8 @@ async function answer(res, response, origin, localize) {
   }
   const raw = Buffer.from(await response.arrayBuffer())
   const body = localize && raw.length && headers["content-type"]?.startsWith("application/json")
-    ? localGithubJson(raw,origin) : raw
+    ? localGithubJson(raw,origin,namespace) : raw
+  if (body.length) headers["content-length"] = Buffer.byteLength(body)
   res.writeHead(response.status,headers)
   res.end(body)
 }
@@ -95,36 +108,46 @@ export async function startPlatform(service, port = 0) {
   if (!Object.hasOwn(platformServices,service)) throw new Error("Choose a service: " + Object.keys(platformServices).join(", "))
   if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535) throw new Error("Invalid port")
   const github = service === "github" || service === "githubusercontent"
+  const refuse = refusal(github)
   const worlds = new Map()
   const server = createServer(async (req,res) => {
     res.setHeader("cache-control","no-store")
     res.setHeader("content-security-policy","default-src 'none'; frame-ancestors 'none'; sandbox")
     res.setHeader("cross-origin-resource-policy","same-origin")
     res.setHeader("x-content-type-options","nosniff")
-    const send = (response,localize = false) => answer(res,response,origin,localize)
+    let namespace = "default"
+    const send = (response,localize = false) => answer(res,response,origin,localize,namespace)
+    let path = ""
     try {
       const url = requestTarget(req,origin)
-      if (!url) return await send(reject("Local requests only",403))
-      const path = url.pathname
+      if (!url) return await send(refuse("Local requests only",403))
+      path = url.pathname
       if (req.method === "GET" && path === "/health") return await send(Response.json({ok:true,service}))
       const header = req.headers["x-vibestack-namespace"]
       const names = url.searchParams.getAll("run")
-      const namespace = header ?? names[0] ?? "default"
+      namespace = header ?? names[0] ?? "default"
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(namespace) || names.length > 1 || names.length && namespace !== names[0])
-        return await send(reject("Invalid namespace"))
+        return await send(refuse("Invalid namespace",400,path))
       url.searchParams.delete("run")
-      if (path.startsWith("/login/") && !["/login/device","/login/device/code","/login/oauth/access_token"].includes(path) || path === "/__control/webhook") return await send(reject("Unsupported route",404))
+      if (path.startsWith("/login/") && !["/login/device","/login/device/code","/login/oauth/access_token"].includes(path) || path === "/__control/webhook") return await send(refuse("Not Found",404,path))
       const bytes = await readBody(req)
       if (!bytes) {
         req.resume()
-        return await send(reject("Request too large",413))
+        return await send(refuse("Request too large",413,path))
+      }
+      const code = path === "/login/device" ? userCode(url,bytes) ?? "" : undefined
+      const token = path.startsWith("/__release-assets/") ? path.slice(18) : undefined
+      if (github && header === undefined && !names.length && (code !== undefined || token !== undefined)) {
+        const holds = name => code === undefined ? worlds.get(name)?.github.signedAsset(token) : worlds.get(name)?.github.pendingDevice(code)
+        namespace = holds("default") ? "default" : [...worlds.keys()].find(holds) ?? namespace
       }
       if (!worlds.has(namespace)) {
-        if (worlds.size >= 64) return await send(reject("Reset a run before starting another",429))
+        if (worlds.size >= 64) return await send(refuse("Reset a run before starting another",429,path))
         const run = { requests:0,offset:0 }
         worlds.set(namespace,Object.assign(run,github
-          ? { github:githubFake({ authority:origin,webAuthority:origin,
-            deviceVerificationUri:origin + "/login/device" + (namespace === "default" ? "" : "?run=" + namespace),now:() => Date.now() + run.offset }) } : { provider:providerFake() }))
+          ? { github:githubFake({ authority:origin,webAuthority:origin,releaseAssetsAuthority:origin + "/__release-assets",
+            deviceVerificationUri:"https://github.com/login/device",now:() => Date.now() + run.offset }) } : { provider:providerFake() }))
+        if (github) seedGithubPopulation(run.github)
       }
       const run = worlds.get(namespace)
       if (path.startsWith("/__control/"))
@@ -138,7 +161,7 @@ export async function startPlatform(service, port = 0) {
       }
       if (github && req.headers.authorization) {
         if (!/^(?:Bearer|token) local_gh[us]_[a-f0-9-]{36}$/i.test(req.headers.authorization))
-          return await send(reject("Use a local seeded token",401))
+          return await send(refuse("Bad credentials",401,path))
         headers.set("authorization",req.headers.authorization)
       }
       const target = base + (raw ? path.replace(/^\/__raw\//,"/") : path) + url.search
@@ -150,7 +173,7 @@ export async function startPlatform(service, port = 0) {
       const response = github ? await run.github.fetch(request) : await run.provider.handler(request)
       await send(response,github && !raw)
     } catch {
-      if (!res.headersSent) await send(reject("Invalid fixture or request"))
+      if (!res.headersSent) await send(refuse("Invalid fixture or request",400,path))
       else res.destroy()
     }
   })

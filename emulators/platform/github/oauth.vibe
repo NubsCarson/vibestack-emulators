@@ -21,12 +21,14 @@ interface Code {
   readonly account: Account;
   readonly redirectUri: string;
   readonly challenge: string;
+  readonly scope: string;
   readonly expiresAt: number;
 }
 
 interface Device {
   readonly app: App;
   readonly userCode: string;
+  readonly scope: string;
   readonly expiresAt: number;
   interval: number;
   polledAt: number;
@@ -59,6 +61,10 @@ function encoded(outcome: Readonly<Record<string, string | number>>, json: boole
 
 function deviceError(error: string, extra: Readonly<Record<string, number>> = {}): Readonly<Record<string, string | number>> {
   return { error, error_description: deviceErrors[error] ?? error, error_uri: "https://docs.github.com/developers/apps/authorizing-oauth-apps#error-codes-for-the-device-flow", ...extra };
+}
+
+function scopes(requested: string | null): string {
+  return [...new Set((requested ?? "").split(/[\s,]+/u).filter((scope) => scope !== ""))].join(",");
 }
 
 function escaped(text: string): string {
@@ -156,7 +162,7 @@ export class Credentials {
     }
     this.#issued += 1;
     const code = `fake${String(this.#issued).padStart(16, "0")}`;
-    this.#codes.set(code, { app, account, redirectUri: redirect, challenge, expiresAt: this.world.now() + 600_000 });
+    this.#codes.set(code, { app, account, redirectUri: redirect, challenge, scope: scopes(url.searchParams.get("scope")), expiresAt: this.world.now() + 600_000 });
     const target = new URL(redirect);
     target.searchParams.set("code", code);
     target.searchParams.set("state", url.searchParams.get("state") ?? "");
@@ -169,8 +175,13 @@ export class Credentials {
     const letters = "BCDFGHJKLMNPQRSTVWXZ";
     const userCode = Array.from({ length: 8 }, (_, index) => `${index === 4 ? "-" : ""}${letters[randomBelow(letters.length)] ?? "B"}`).join("");
     const deviceCode = randomHex(20);
-    this.#devices.set(deviceCode, { app, userCode, expiresAt: this.world.now() + 900_000, interval: 5, polledAt: Number.NEGATIVE_INFINITY, approval: "pending" });
+    this.#devices.set(deviceCode, { app, userCode, scope: scopes(form.get("scope")), expiresAt: this.world.now() + 900_000, interval: 5, polledAt: Number.NEGATIVE_INFINITY, approval: "pending" });
     return encoded({ device_code: deviceCode, user_code: userCode, verification_uri: verificationUri, expires_in: 900, interval: 5 }, json);
+  }
+
+  pending(userCode: string): boolean {
+    const code = userCode.toUpperCase().replace(/[^A-Z]/gu, "");
+    return code !== "" && [...this.#devices.values()].some((device) => device.userCode.replace("-", "") === code && device.approval === "pending" && device.expiresAt > this.world.now());
   }
 
   activation(method: string, form: URLSearchParams): Response {
@@ -206,7 +217,7 @@ export class Credentials {
     if (device.approval === "denied") return deviceError("access_denied");
     if (device.approval === "pending") return deviceError("authorization_pending");
     this.#devices.delete(deviceCode);
-    return { access_token: this.user(device.approval), token_type: "bearer", scope: "" };
+    return { access_token: this.user(device.approval), token_type: "bearer", scope: device.scope };
   }
 
   exchange(form: URLSearchParams, json: boolean): Response {
@@ -220,7 +231,7 @@ export class Credentials {
       : found.app.clientId !== form.get("client_id") || found.app.clientSecret !== form.get("client_secret") ? { error: "incorrect_client_credentials" }
       : redirect !== null && redirect !== found.redirectUri ? { error: "redirect_uri_mismatch" }
       : base64url(sha256(verifier)) !== found.challenge ? { error: "bad_verification_code" }
-      : { access_token: this.user(found.account), token_type: "bearer", scope: "" };
+      : { access_token: this.user(found.account), token_type: "bearer", scope: found.scope };
     return encoded(outcome, json);
   }
 }

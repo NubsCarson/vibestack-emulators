@@ -3,7 +3,7 @@ import { changes, lineDiff } from "./diff.vibe";
 import { type Credential, type Credentials, granted } from "./oauth.vibe";
 import {
   type Access, type Account, type Advisory, type App, type Artifact, type ChangedFile, type CheckRun, type Comment, type Commit, type CommitStatus, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
-  type Permission, type Pull, type Repository, type Review, type Thread, type TimelineEvent, UnsupportedQualifier, blobSha, bytesOf, permissionRank, sortedByTime, treeOf,
+  type Permission, type Pull, type Release, type ReleaseAsset, type Repository, type Review, type Thread, type TimelineEvent, type WorkflowRun, UnsupportedQualifier, blobSha, bytesOf, permissionRank, sortedByTime, treeOf,
 } from "./world.vibe";
 
 export { lineDiff };
@@ -16,6 +16,8 @@ export interface Context {
   readonly url: URL;
   readonly accept: string;
   readonly authority: string;
+  readonly webAuthority?: string;
+  readonly assetsAuthority?: string;
   readonly body: unknown;
 }
 
@@ -114,7 +116,7 @@ function association(repo: Repository, account: Account): string {
   return merged ? "CONTRIBUTOR" : "NONE";
 }
 
-export function userJson(authority: string, account: Account, full = false) {
+export function userJson(authority: string, account: Account, world?: GitHubWorld) {
   const base = {
     login: account.login,
     id: account.id,
@@ -125,7 +127,23 @@ export function userJson(authority: string, account: Account, full = false) {
     type: account.kind,
     site_admin: false,
   };
-  return full ? { ...base, name: account.name, created_at: account.createdAt, updated_at: account.createdAt } : base;
+  return world === undefined ? base : {
+    ...base,
+    name: account.name,
+    company: account.company,
+    blog: account.blog,
+    location: account.location,
+    email: account.email,
+    hireable: account.hireable,
+    bio: account.bio,
+    twitter_username: account.twitterUsername,
+    public_repos: world.publicRepos(account),
+    public_gists: 0,
+    followers: account.followers,
+    following: account.following,
+    created_at: account.createdAt,
+    updated_at: account.createdAt,
+  };
 }
 
 const fullName = (repo: Repository) => `${repo.owner.login}/${repo.name}`;
@@ -802,6 +820,115 @@ function artifacts(ctx: Context, repo: Repository, list: ReadonlyArray<Artifact>
   return page(ctx, found, (artifact) => artifactJson(ctx, repo, artifact), (rendered) => ({ total_count: found.length, artifacts: rendered }));
 }
 
+function runJson(ctx: Context, repo: Repository, run: WorkflowRun, attempt = run.runAttempt) {
+  const url = `${ctx.authority}/repos/${fullName(repo)}/actions/runs/${run.id}`;
+  const commit = repo.commits.get(run.headSha);
+  const actor = run.actor === undefined ? null : userJson(ctx.authority, run.actor);
+  return {
+    id: run.id,
+    name: run.name,
+    node_id: run.nodeId,
+    head_branch: run.headBranch,
+    head_sha: run.headSha,
+    path: run.path,
+    display_title: commit?.message.split("\n")[0] ?? run.name,
+    run_number: run.runNumber,
+    event: run.event,
+    status: run.status,
+    conclusion: run.conclusion,
+    workflow_id: run.workflowId,
+    url,
+    html_url: `https://github.com/${fullName(repo)}/actions/runs/${run.id}`,
+    pull_requests: [],
+    created_at: run.createdAt,
+    updated_at: run.updatedAt,
+    actor,
+    triggering_actor: actor,
+    run_attempt: attempt,
+    run_started_at: run.createdAt,
+    jobs_url: `${url}/jobs`,
+    logs_url: `${url}/logs`,
+    check_suite_url: `${ctx.authority}/repos/${fullName(repo)}/check-suites/${run.id}`,
+    artifacts_url: `${url}/artifacts`,
+    cancel_url: `${url}/cancel`,
+    rerun_url: `${url}/rerun`,
+    previous_attempt_url: attempt > 1 ? `${url}/attempts/${attempt - 1}` : null,
+    workflow_url: `${ctx.authority}/repos/${fullName(repo)}/actions/workflows/${run.workflowId}`,
+    head_commit: commit === undefined ? null : { id: commit.sha, tree_id: commit.tree, message: commit.message, timestamp: commit.date, author: { name: commit.authorName, email: commit.authorEmail }, committer: { name: commit.authorName, email: commit.authorEmail } },
+    repository: repositoryJson(ctx.authority, repo),
+    head_repository: repositoryJson(ctx.authority, repo),
+  };
+}
+
+function workflowRuns(ctx: Context, repo: Repository): Response {
+  const query = ctx.url.searchParams;
+  const wanted = (name: string, value: string | null) => query.get(name) === null || query.get(name) === value;
+  const found = [...repo.runs.values()]
+    .filter((run) => wanted("branch", run.headBranch) && wanted("event", run.event) && wanted("head_sha", run.headSha) && (wanted("status", run.status) || wanted("status", run.conclusion)))
+    .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+  return page(ctx, found, (run) => runJson(ctx, repo, run), (rendered) => ({ total_count: found.length, workflow_runs: rendered }));
+}
+
+function assetJson(ctx: Context, repo: Repository, release: Release, asset: ReleaseAsset) {
+  return {
+    url: `${ctx.authority}/repos/${fullName(repo)}/releases/assets/${asset.id}`,
+    id: asset.id,
+    node_id: asset.nodeId,
+    name: asset.name,
+    label: asset.label,
+    uploader: asset.uploader === undefined ? null : userJson(ctx.authority, asset.uploader),
+    content_type: asset.contentType,
+    state: "uploaded",
+    size: asset.bytes.length,
+    digest: `sha256:${sha256Hex(asset.bytes)}`,
+    download_count: asset.downloads,
+    created_at: asset.createdAt,
+    updated_at: asset.createdAt,
+    browser_download_url: `${ctx.webAuthority ?? "https://github.com"}/${fullName(repo)}/releases/download/${encodeURIComponent(release.tagName)}/${encodeURIComponent(asset.name)}`,
+  };
+}
+
+function releaseJson(ctx: Context, repo: Repository, release: Release) {
+  const url = `${ctx.authority}/repos/${fullName(repo)}/releases/${release.id}`;
+  const web = `${ctx.webAuthority ?? "https://github.com"}/${fullName(repo)}`;
+  return {
+    url,
+    assets_url: `${url}/assets`,
+    upload_url: `https://uploads.github.com/repos/${fullName(repo)}/releases/${release.id}/assets{?name,label}`,
+    html_url: `${web}/releases/tag/${encodeURIComponent(release.tagName)}`,
+    id: release.id,
+    author: release.author === undefined ? null : userJson(ctx.authority, release.author),
+    node_id: release.nodeId,
+    tag_name: release.tagName,
+    target_commitish: release.targetCommitish,
+    name: release.name,
+    draft: release.draft,
+    immutable: false,
+    prerelease: release.prerelease,
+    created_at: release.createdAt,
+    updated_at: release.createdAt,
+    published_at: release.publishedAt,
+    assets: release.assets.map((asset) => assetJson(ctx, repo, release, asset)),
+    tarball_url: `${ctx.authority}/repos/${fullName(repo)}/tarball/${encodeURIComponent(release.tagName)}`,
+    zipball_url: `${ctx.authority}/repos/${fullName(repo)}/zipball/${encodeURIComponent(release.tagName)}`,
+    body: release.body,
+  };
+}
+
+function releasesOf(ctx: Context, repo: Repository): Release[] {
+  const drafts = permissionRank[effective(ctx, repo)] >= permissionRank.write;
+  return repo.releases.filter((release) => drafts || !release.draft).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+}
+
+function withRelease(ctx: Context, repo: Repository, find: (release: Release) => boolean, run: (release: Release) => Answer): Answer {
+  const release = releasesOf(ctx, repo).find(find);
+  return release === undefined ? notFound() : run(release);
+}
+
+function assetLink(world: GitHubWorld, assetsAuthority: string, asset: ReleaseAsset): Response {
+  return respond(null, { status: 302, headers: { location: `${assetsAuthority}/${world.signAsset(asset)}?response-content-disposition=${encodeURIComponent(`attachment; filename=${asset.name}`)}&response-content-type=application%2Foctet-stream` } });
+}
+
 function withArtifact(repo: Repository, id: string, run: (artifact: Artifact) => Answer): Answer {
   const artifact = repo.artifacts.find((candidate) => String(candidate.id) === id);
   return artifact === undefined ? notFound() : run(artifact);
@@ -1242,23 +1369,36 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       }));
     },
   },
+  { method: "GET", path: "/actions/runs", need: read("actions"), run: (ctx, repo) => workflowRuns(ctx, repo) },
   {
     method: "GET", path: "/actions/runs/:id", need: read("actions"),
-    run: (_ctx, repo, { id = "" }) => {
+    run: (ctx, repo, { id = "" }) => {
       const run = repo.runs.get(Number(id));
-      return run === undefined ? notFound() : reply(200, {
-        id: run.id,
-        node_id: run.nodeId,
-        head_sha: run.headSha,
-        head_branch: run.headBranch,
-        path: run.path,
-        status: run.status,
-        conclusion: run.conclusion,
-        created_at: run.createdAt,
-        html_url: `https://github.com/${fullName(repo)}/actions/runs/${run.id}`,
-      });
+      return run === undefined ? notFound() : reply(200, runJson(ctx, repo, run));
     },
   },
+  {
+    method: "GET", path: "/actions/runs/:id/attempts/:attempt", need: read("actions"),
+    run: (ctx, repo, { id = "", attempt = "" }) => {
+      const run = repo.runs.get(Number(id));
+      const number = Number(attempt);
+      return run === undefined || !Number.isInteger(number) || number < 1 || number > run.runAttempt ? notFound() : reply(200, runJson(ctx, repo, run, number));
+    },
+  },
+  { method: "GET", path: "/releases", need: read("contents"), run: (ctx, repo) => page(ctx, releasesOf(ctx, repo), (release) => releaseJson(ctx, repo, release)) },
+  { method: "GET", path: "/releases/latest", need: read("contents"), run: (ctx, repo) => withRelease(ctx, repo, (release) => !release.draft && !release.prerelease, (release) => reply(200, releaseJson(ctx, repo, release))) },
+  { method: "GET", path: "/releases/tags/*tag", need: read("contents"), run: (ctx, repo, { tag = "" }) => withRelease(ctx, repo, (release) => release.tagName === tag, (release) => reply(200, releaseJson(ctx, repo, release))) },
+  {
+    method: "GET", path: "/releases/assets/:id", need: read("contents"),
+    run: (ctx, repo, { id = "" }) => {
+      const release = releasesOf(ctx, repo).find((candidate) => candidate.assets.some((asset) => String(asset.id) === id));
+      const asset = release?.assets.find((candidate) => String(candidate.id) === id);
+      if (release === undefined || asset === undefined) return notFound();
+      return ctx.accept.includes("application/octet-stream") ? assetLink(ctx.world, ctx.assetsAuthority ?? "https://release-assets.githubusercontent.com", asset) : reply(200, assetJson(ctx, repo, release, asset));
+    },
+  },
+  { method: "GET", path: "/releases/:id", need: read("contents"), run: (ctx, repo, { id = "" }) => withRelease(ctx, repo, (release) => String(release.id) === id, (release) => reply(200, releaseJson(ctx, repo, release))) },
+  { method: "GET", path: "/releases/:id/assets", need: read("contents"), run: (ctx, repo, { id = "" }) => withRelease(ctx, repo, (release) => String(release.id) === id, (release) => page(ctx, release.assets, (asset) => assetJson(ctx, repo, release, asset))) },
   { method: "GET", path: "/actions/runs/:id/artifacts", need: read("actions"), run: (ctx, repo, { id = "" }) => (repo.runs.has(Number(id)) ? artifacts(ctx, repo, repo.artifacts.filter((artifact) => String(artifact.run.id) === id)) : notFound()) },
   { method: "GET", path: "/actions/artifacts", need: read("actions"), run: (ctx, repo) => artifacts(ctx, repo, repo.artifacts) },
   { method: "GET", path: "/actions/artifacts/:id", need: read("actions"), run: (ctx, repo, { id = "" }) => withArtifact(repo, id, (artifact) => reply(200, artifactJson(ctx, repo, artifact))) },
@@ -1376,21 +1516,21 @@ function moved(ctx: Context, repo: Repository, rest: string): Response {
 const routes: ReadonlyArray<Route> = [
   {
     method: "GET", path: "/user",
-    run: (ctx) => (ctx.credential.kind === "user" ? reply(200, userJson(ctx.authority, ctx.credential.account, true)) : failure(ctx.credential.kind === "anonymous" ? 401 : 403, ctx.credential.kind === "anonymous" ? "Requires authentication" : "Resource not accessible by integration")),
+    run: (ctx) => (ctx.credential.kind === "user" ? reply(200, userJson(ctx.authority, ctx.credential.account, ctx.world)) : failure(ctx.credential.kind === "anonymous" ? 401 : 403, ctx.credential.kind === "anonymous" ? "Requires authentication" : "Resource not accessible by integration")),
   },
   {
     method: "GET", path: "/user/:id",
     run: (ctx, { id = "" }) => {
       if (ctx.credential.kind === "app") return failure(401, "A JSON web token could not be decoded");
       const account = ctx.world.accountById(Number(id));
-      return account === undefined ? notFound() : reply(200, userJson(ctx.authority, account, true));
+      return account === undefined ? notFound() : reply(200, userJson(ctx.authority, account, ctx.world));
     },
   },
   {
     method: "GET", path: "/users/:login",
     run: (ctx, { login = "" }) => {
       const account = ctx.world.findAccount(login);
-      return account === undefined ? notFound() : reply(200, userJson(ctx.authority, account, true));
+      return account === undefined ? notFound() : reply(200, userJson(ctx.authority, account, ctx.world));
     },
   },
   {
@@ -1404,7 +1544,7 @@ const routes: ReadonlyArray<Route> = [
   },
   { method: "GET", path: "/users/:login/installation", run: (ctx, { login = "" }) => withAccount(ctx, login, (account) => installationFor(ctx, account)) },
   { method: "GET", path: "/orgs/:org/installation", run: (ctx, { org = "" }) => withAccount(ctx, org, (account) => installationFor(ctx, account)) },
-  { method: "GET", path: "/orgs/:org", run: (ctx, { org = "" }) => withAccount(ctx, org, (account) => (account.kind === "Organization" ? reply(200, userJson(ctx.authority, account, true)) : notFound())) },
+  { method: "GET", path: "/orgs/:org", run: (ctx, { org = "" }) => withAccount(ctx, org, (account) => (account.kind === "Organization" ? reply(200, userJson(ctx.authority, account, ctx.world)) : notFound())) },
   {
     method: "GET", path: "/orgs/:org/members/:login",
     run: (ctx, { org = "", login = "" }) => withAccount(ctx, org, (organization) => {
@@ -1500,7 +1640,7 @@ const routes: ReadonlyArray<Route> = [
     run: (ctx) => {
       const query = ctx.url.searchParams.get("q") ?? "";
       if (query.trim() === "") return unprocessable("Validation Failed", [{ resource: "Search", field: "q", code: "missing" }], "search/search#search-users");
-      const found = ctx.world.searchAccounts(query);
+      const found = ctx.world.searchAccounts(query, ctx.url.searchParams.get("sort"), ctx.url.searchParams.get("order"));
       if (found instanceof UnsupportedQualifier) return failure(422, found.message);
       return page(ctx, found.slice(0, 1000), (account) => ({ ...userJson(ctx.authority, account), score: 1 }), (rendered) => ({ total_count: found.length, incomplete_results: false, items: rendered }));
     },
@@ -1544,6 +1684,54 @@ export effect function rest(ctx: Context) {
     if (params !== undefined) return route.run(ctx, params);
   }
   return notFound();
+}
+
+const xml = (text: string) => text.replace(/[&<>"']/gu, (char) => `&#${char.charCodeAt(0)};`);
+const missing = () => respond("Not Found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+
+function atom(ctx: Context, repo: Repository, ref: string): Response {
+  const sha = resolveRef(repo, ref);
+  if (sha === undefined) return missing();
+  const site = `${ctx.webAuthority ?? "https://github.com"}/${fullName(repo)}`;
+  const commits = history(repo, sha).slice(0, 20);
+  const entries = commits.map((commit) => `<entry><id>tag:github.com,2008:Grit::Commit/${commit.sha}</id><link type="text/html" rel="alternate" href="${xml(`${site}/commit/${commit.sha}`)}"/><title>${xml(commit.message.split("\n")[0] ?? "")}</title><updated>${commit.date.replace(/\.\d{3}Z$/u, "Z")}</updated><author><name>${xml(commit.author?.login ?? commit.authorName)}</name>${commit.author === undefined ? "" : `<uri>https://github.com/${xml(commit.author.login)}</uri>`}</author><content type="html">${xml(`<pre style='white-space:pre-wrap;width:81ex'>${xml(commit.message)}</pre>`)}</content></entry>`);
+  const body = `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US"><id>tag:github.com,2008:/${xml(fullName(repo))}/commits/${xml(ref)}</id><link type="text/html" rel="alternate" href="${xml(`${site}/commits/${ref}`)}"/><link type="application/atom+xml" rel="self" href="${xml(`${site}/commits/${ref}.atom`)}"/><title>${xml(`Recent Commits to ${repo.name}:${ref}`)}</title><updated>${(commits[0]?.date ?? repo.updatedAt).replace(/\.\d{3}Z$/u, "Z")}</updated>${entries.join("")}</feed>`;
+  return respond(body, { headers: { "content-type": "application/atom+xml; charset=utf-8" } });
+}
+
+export effect function web(ctx: Context) {
+  if (ctx.method !== "GET") return undefined;
+  const segments: string[] = [];
+  for (const segment of ctx.url.pathname.split("/").slice(1)) segments.push(try decoded(segment));
+  const [owner = "", name = "", section = "", ...rest] = segments;
+  const download = section === "releases" && (rest[0] === "download" && rest.length >= 3 || rest[0] === "latest" && rest[1] === "download" && rest.length >= 3);
+  const feed = section === "commits.atom" && rest.length === 0 || section === "commits" && rest.length > 0 && rest.at(-1)?.endsWith(".atom") === true;
+  if (!download && !feed) return undefined;
+  const repo = ctx.world.findRepo(`${owner}/${name}`);
+  if (repo === undefined || effective(ctx, repo) === "none") return missing();
+  if (feed) return atom(ctx, repo, section === "commits.atom" ? repo.defaultBranch : rest.join("/").replace(/\.atom$/u, ""));
+  const published = repo.releases.filter((release) => !release.draft).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+  const release = rest[0] === "latest" ? published.find((candidate) => !candidate.prerelease) : published.find((candidate) => candidate.tagName === rest[1]);
+  const assetName = rest.slice(2).join("/");
+  const asset = release?.assets.find((candidate) => candidate.name === assetName);
+  return asset === undefined ? missing() : assetLink(ctx.world, ctx.assetsAuthority ?? "https://release-assets.githubusercontent.com", asset);
+}
+
+export function releaseAsset(world: GitHubWorld, token: string): Response {
+  const asset = world.signedAsset(token);
+  if (asset === undefined || asset === "expired") {
+    return respond('<?xml version="1.0" encoding="utf-8"?><Error><Code>AuthenticationFailed</Code><Message>Server failed to authenticate the request.</Message></Error>', { status: 403, headers: { "content-type": "application/xml" } });
+  }
+  asset.downloads += 1;
+  return respond(asset.bytes, {
+    headers: {
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename=${asset.name}; filename*=UTF-8''${encodeURIComponent(asset.name)}`,
+      "content-length": String(asset.bytes.length),
+      etag: `"0x${sha256Hex(asset.bytes).slice(0, 16).toUpperCase()}"`,
+      "last-modified": new Date(asset.createdAt).toUTCString(),
+    },
+  });
 }
 
 export effect function raw(world: GitHubWorld, url: URL) {

@@ -1,4 +1,5 @@
 import type { GitHubFake } from "./github.vibe";
+import { decodeBase64 } from "./platform.host.ts";
 import type { ProviderAnswer, ProviderCall, ProviderFake, ProviderUsage } from "./providers.vibe";
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -29,6 +30,45 @@ function nullableStringMap(value: unknown): Readonly<Record<string, string | nul
   return out;
 }
 
+function profile(rec: Record<string, unknown>) {
+  const text = (key: string) => (typeof rec[key] === "string" ? { [key]: rec[key] } : {});
+  const count = (key: string) => (typeof rec[key] === "number" && Number.isInteger(rec[key]) && rec[key] >= 0 ? { [key]: rec[key] } : {});
+  return {
+    ...text("name"), ...text("bio"), ...text("company"), ...text("location"), ...text("blog"), ...text("email"), ...text("twitterUsername"), ...text("createdAt"),
+    ...(typeof rec.hireable === "boolean" ? { hireable: rec.hireable } : {}),
+    ...count("followers"), ...count("following"),
+  };
+}
+
+function bytes(rec: Record<string, unknown>): string | Uint8Array | undefined {
+  return typeof rec.base64 === "string" ? decodeBase64(rec.base64, "base64") : typeof rec.content === "string" ? rec.content : rec.json === undefined ? undefined : JSON.stringify(rec.json);
+}
+
+const places = ["New York, NY", "NYC", "Brooklyn, NY", "San Francisco, CA", "Oakland, CA", "Austin, TX", "Chicago, IL", "Seattle, WA", "London, UK", "Berlin, Germany", "Toronto, Canada", "Remote"];
+const crafts = [["Frontend engineer", "TypeScript"], ["Backend engineer", "Go"], ["Data engineer", "Python"], ["Systems engineer", "Rust"], ["Mobile engineer", "Kotlin"], ["Infrastructure engineer", "HCL"]] as const;
+const given = ["Avery", "Blake", "Casey", "Devon", "Emery", "Finley", "Harper", "Jordan", "Kendall", "Logan", "Morgan", "Parker", "Quinn", "Riley", "Sawyer", "Taylor", "Rowan", "Skyler"];
+const family = ["Example", "Sample", "Fixture", "Placeholder"];
+
+export function seedGithubPopulation(active: GitHubFake): void {
+  const { world } = active;
+  given.forEach((first, index) => {
+    const id = 9_100_001 + index;
+    const [craft = "Engineer", language = "TypeScript"] = crafts[index % crafts.length] ?? [];
+    const last = family[index % family.length] ?? "Example";
+    const login = `${first.toLowerCase()}-${last.toLowerCase()}`;
+    if (world.accountById(id) !== undefined || world.findAccount(login) !== undefined) return;
+    world.addUser({
+      id, login, yields: true, name: `${first} ${last}`, bio: `${craft} building open source tools.`, ...(index % 3 === 0 ? {} : { company: `@example-${index % 3}` }),
+      location: places[index % places.length] ?? "Remote", blog: `https://${login}.example.com`, email: `${login}@example.com`, hireable: index % 4 !== 3,
+      followers: (index * 37) % 240, following: (index * 11) % 60, createdAt: new Date(Date.UTC(2012 + (index % 12), index % 12, 1 + index)).toISOString(),
+    });
+    for (const [offset, kind] of ["tools", "notes"].entries()) {
+      if (offset > index % 3) continue;
+      world.addRepo({ id: 9_200_001 + index * 4 + offset, owner: login, name: `${kind}-${index + 1}`, language, description: `${craft} ${kind}`, createdAt: new Date(Date.UTC(2020, index % 12, 1)).toISOString() });
+    }
+  });
+}
+
 export function seedGithubWorld(active: GitHubFake, body: unknown) {
   const rec = asRecord(body) ?? {};
   const { world } = active;
@@ -42,9 +82,9 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
     for (const raw of rec.users) {
       const u = asRecord(raw);
       if (u === undefined || typeof u.id !== "number" || typeof u.login !== "string") continue;
-      if (world.accountById(u.id) === undefined && world.findAccount(u.login) === undefined) {
+      if (!world.held(u.id, u.login)) {
         const type = u.type === "Bot" ? "Bot" : "User";
-        world.addUser({ id: u.id, login: u.login, type, ...(typeof u.nodeId === "string" ? { nodeId: u.nodeId } : {}) });
+        world.addUser({ id: u.id, login: u.login, type, ...profile(u), ...(typeof u.nodeId === "string" ? { nodeId: u.nodeId } : {}) });
         users += 1;
       }
       tokens[u.login] = active.tokens.user(u.login);
@@ -54,8 +94,8 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
     for (const raw of rec.orgs) {
       const o = asRecord(raw);
       if (o === undefined || typeof o.id !== "number" || typeof o.login !== "string") continue;
-      if (world.accountById(o.id) === undefined && world.findAccount(o.login) === undefined) {
-        world.addOrg({ id: o.id, login: o.login, ...(typeof o.nodeId === "string" ? { nodeId: o.nodeId } : {}) });
+      if (!world.held(o.id, o.login)) {
+        world.addOrg({ id: o.id, login: o.login, ...profile(o), ...(typeof o.nodeId === "string" ? { nodeId: o.nodeId } : {}) });
         users += 1;
       }
     }
@@ -75,6 +115,8 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
           ...(typeof r.fork === "boolean" ? { fork: r.fork } : {}),
           ...(typeof r.defaultBranch === "string" ? { defaultBranch: r.defaultBranch } : {}),
           ...(typeof r.license === "string" ? { license: { spdx: r.license } } : {}),
+          ...(typeof r.language === "string" ? { language: r.language } : {}),
+          ...(typeof r.description === "string" ? { description: r.description } : {}),
           ...(files === undefined ? {} : { files }),
           ...(symlinks === undefined ? {} : { symlinks }),
         });
@@ -157,6 +199,52 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
       pulls += 1;
     }
   }
+  const runs = Array.isArray(rec.runs) ? rec.runs.flatMap((raw) => {
+    const r = asRecord(raw);
+    if (r === undefined || typeof r.repo !== "string") return [];
+    const repo = world.findRepo(r.repo);
+    if (repo === undefined) return [];
+    const existing = typeof r.id === "number" ? repo.runs.get(r.id) : undefined;
+    if (existing !== undefined) return [{ id: existing.id, runNumber: existing.runNumber, runAttempt: existing.runAttempt, workflowId: existing.workflowId }];
+    const branch = typeof r.headBranch === "string" ? r.headBranch : repo.defaultBranch;
+    const run = world.addWorkflowRun(r.repo, {
+      headSha: typeof r.headSha === "string" ? r.headSha : repo.branches.get(branch) ?? "",
+      headBranch: branch,
+      path: typeof r.path === "string" ? r.path : ".github/workflows/ci.yml",
+      ...(typeof r.id === "number" && Number.isSafeInteger(r.id) && r.id > 0 ? { id: r.id } : {}),
+      ...(typeof r.name === "string" ? { name: r.name } : {}),
+      ...(typeof r.event === "string" ? { event: r.event } : {}),
+      ...(typeof r.status === "string" ? { status: r.status } : {}),
+      ...(typeof r.conclusion === "string" || r.conclusion === null ? { conclusion: r.conclusion } : {}),
+      ...(typeof r.runNumber === "number" && Number.isInteger(r.runNumber) && r.runNumber > 0 ? { runNumber: r.runNumber } : {}),
+      ...(typeof r.runAttempt === "number" && Number.isInteger(r.runAttempt) && r.runAttempt > 0 ? { runAttempt: r.runAttempt } : {}),
+      ...(typeof r.actor === "string" && world.findAccount(r.actor) !== undefined ? { actor: r.actor } : {}),
+      ...(typeof r.createdAt === "string" ? { createdAt: r.createdAt } : {}),
+    });
+    return [{ id: run.id, runNumber: run.runNumber, runAttempt: run.runAttempt, workflowId: run.workflowId }];
+  }) : undefined;
+  const releases = Array.isArray(rec.releases) ? rec.releases.flatMap((raw) => {
+    const r = asRecord(raw);
+    if (r === undefined || typeof r.repo !== "string" || typeof r.tag !== "string" || world.findRepo(r.repo) === undefined) return [];
+    const assets = (Array.isArray(r.assets) ? r.assets : []).flatMap((item) => {
+      const a = asRecord(item);
+      const content = a === undefined ? undefined : bytes(a);
+      return a === undefined || typeof a.name !== "string" || content === undefined ? [] : [{
+        name: a.name, content, ...(typeof a.contentType === "string" ? { contentType: a.contentType } : {}), ...(typeof a.label === "string" ? { label: a.label } : {}),
+      }];
+    });
+    const release = world.addRelease(r.repo, {
+      tag: r.tag, assets,
+      ...(typeof r.name === "string" ? { name: r.name } : {}),
+      ...(typeof r.body === "string" ? { body: r.body } : {}),
+      ...(typeof r.target === "string" ? { target: r.target } : {}),
+      ...(typeof r.draft === "boolean" ? { draft: r.draft } : {}),
+      ...(typeof r.prerelease === "boolean" ? { prerelease: r.prerelease } : {}),
+      ...(typeof r.author === "string" && world.findAccount(r.author) !== undefined ? { author: r.author } : {}),
+      ...(typeof r.createdAt === "string" ? { createdAt: r.createdAt } : {}),
+    });
+    return [{ id: release.id, tag: release.tagName, assets: release.assets.map((asset) => ({ id: asset.id, name: asset.name, size: asset.bytes.length })) }];
+  }) : undefined;
   const artifacts = Array.isArray(rec.artifacts) ? rec.artifacts.flatMap((raw) => {
     const a = asRecord(raw);
     const files = stringMap(a?.files);
@@ -174,6 +262,8 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
     seeded: { users, repos, installations, pulls },
     app: { id: active.app.id, slug: active.app.slug, botId: active.app.bot.id, clientId: active.app.clientId },
     tokens,
+    ...(runs === undefined ? {} : { runs }),
+    ...(releases === undefined ? {} : { releases }),
     ...(artifacts === undefined ? {} : { artifacts }),
   };
 }

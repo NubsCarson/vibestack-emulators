@@ -29,7 +29,7 @@ const examples = [
   "/events/luma/v1/events/list", "/events/eventbrite/v3/organizations/all/events/",
   "/events/partiful/v1/events", "/municipal/sf.json", "/public-events/nyc-parks.json",
   "/discovery/opendata/chicago", "/web/luma/nyc", "/web/eventbrite/d/ny--new-york/events",
-  "/web/partiful/e/partiful-nyc-1", "/discovery/github/search/repositories?q=agents",
+  "/web/partiful/e/partiful-nyc-1", "/discovery/github/search/repositories?q=agents", "/discovery/github/search/users?q=location:NYC+followers:>25",
   "/discovery/sec/LATEST/search-index?q=Demo&forms=D", "/discovery/propublica/api/v2/search.json?q=demo",
   "/discovery/clinicaltrials/api/v2/studies?query.locn=Chicago", "/discovery/nys_sla/resource/9s3h-dpkz.json?city=Brooklyn",
   "/discovery/nys_sla_pending/resource/f8i8-k2gm.json", "/discovery/reddit/r/nyc/new.json", "/tiles/0/0/0.png"
