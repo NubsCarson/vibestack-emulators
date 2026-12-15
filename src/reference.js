@@ -68,6 +68,30 @@ if (dnsMenu) {
   })
 }
 
+const appearancePanel = document.getElementById("vector-appearance")
+if (appearancePanel) {
+  const groups = appearancePanel.querySelectorAll(".vector-menu")
+  const pin = appearancePanel.querySelector(".vector-pinnable-header-pin-button")
+  const hide = appearancePanel.querySelector(".vector-pinnable-header-unpin-button")
+  function displayPreferences(visible) {
+    for (const group of groups) group.hidden = !visible
+    pin.hidden = visible
+    hide.hidden = !visible
+    const control = visible ? hide : pin
+    control.focus()
+  }
+  pin.addEventListener("click",() => displayPreferences(true))
+  hide.addEventListener("click",() => displayPreferences(false))
+  for (const group of groups) {
+    const key = group.id + location.search
+    const selected = sessionStorage.getItem(key)
+    for (const choice of group.querySelectorAll("input[type=radio]")) {
+      if (choice.value === selected) choice.checked = true
+      choice.addEventListener("change",() => sessionStorage.setItem(key,choice.value))
+    }
+  }
+}
+
 const wikiList = document.getElementById("mw-panel-toc-list")
 if (wikiList) {
   const header = wikiList.previousElementSibling

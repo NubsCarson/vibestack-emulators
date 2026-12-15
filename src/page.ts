@@ -8,7 +8,7 @@ import { classifiedDirectory, googleControls, googleLayout, googleSource, search
 import { taskMarket, rides, groceries, groceryDirectory } from "./market.ts"
 import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
-import { article, dnsDocs } from "./reference.ts"
+import { article, dnsDocs, wikiResults } from "./reference.ts"
 import { calendarWidget } from "./calendar.ts"
 import { taskFor } from "./tasks.ts"
 import { billDesk } from "./billdesk.ts"
@@ -467,12 +467,17 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const revisions = [initial,...s.history.filter(e => e.target === selected.id && e.kind === "editArticle").map(e => e.text)]
       const body = article({...shared,row:selected,tools:socialTools(selected),topics:all,revisions,
         discussion:supports("comment"),editable:supports("editArticle")})
-      return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 skin--responsive skin-vector",task)
+      return documentPage(site.title,run,controls + body,"wikipedia mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide" + (selected.id === "solar" ? " page-Solar_System rootpage-Solar_System" : ""),task)
     }
     const body = dnsDocs({...shared,run,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
     return documentPage(site.title,run,controls + body,site.id,task)
   }
   const saved = all.filter(r => has("save",r.id))
+  if (site.id === "wikipedia" && !portal) {
+    const session = iconize(form("signOut","Sign out"),"Sign out","signOut") + reset
+    const html = wikiResults({search,home,session,flash,esc,button},query,matches,saved,empty)
+    return documentPage(site.title,run,controls + html,"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns--1 page-Special_Search skin--responsive skin-vector",task)
+  }
   const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`

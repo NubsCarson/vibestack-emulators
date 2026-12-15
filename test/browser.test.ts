@@ -1102,6 +1102,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     await page.reload({waitUntil:"load"})
     expect(await body()).toContain(term)
     const row = found.results[0]
+    if (id === "wikipedia") {
+      expect(await page.$("body.mediawiki > .vector-header-container > header .vector-header-end > #p-search .cdx-typeahead-search > form#searchform > button.cdx-button")).toBeTruthy()
+      expect(await page.$eval("#mw-content-text #results > .mw-search-results > .mw-search-result .mw-search-result-heading button",el => el.textContent)).toBe(row.title)
+    }
     await open(row)
     if (id === "instagram") expect(await page.$('.ig-comments-list .ig-comment-textarea[data-comment-input="' + row.id + '"]')).toBeTruthy()
     if (id === "facebook") expect(await page.$('.fb-comment-input-box textarea[data-comment-input="' + row.id + '"]')).toBeTruthy()
@@ -1546,9 +1550,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       })).toEqual([960,540])
       await page.keyboard.press("Escape")
       await page.waitForSelector("#mw-image-viewer[open]",{hidden:true})
+      const wikiPage = "body.page-Solar_System > .mw-page-container > .mw-page-container-inner"
+      expect(await page.$(wikiPage + " > .vector-column-start > .vector-sticky-pinned-container > #mw-panel-toc")).toBeTruthy()
+      const appearance = wikiPage + " > .mw-content-container > main#content > .vector-column-end > .vector-sticky-pinned-container > nav > #vector-appearance-pinned-container > #vector-appearance"
+      await page.locator('::-p-aria([name="Hide Appearance"])').click()
+      expect(await page.$$(appearance + " > .vector-menu[hidden]")).toHaveLength(3)
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Move Appearance to sidebar")
+      await page.keyboard.press("Enter")
+      const options = appearance + " > .vector-menu > .vector-menu-content > ul > li > div > form > .cdx-radio > input"
+      expect(await page.$$(options)).toHaveLength(8)
+      await page.click(appearance + ' label[for="skin-client-pref-vector-feature-limited-width-value-0"]')
+      expect(await page.$(options + '#skin-client-pref-vector-feature-limited-width-value-0:checked')).toBeTruthy()
       await page.click('#vector-appearance input[value="2"]')
       expect(await page.$eval("#mw-content-text",el => getComputedStyle(el).fontSize)).toBe("19px")
       await page.click('#vector-appearance input[value="night"]')
+      expect(await page.$eval("body",el => getComputedStyle(el).colorScheme)).toBe("dark")
+      await page.reload({waitUntil:"load"})
+      expect(await page.$$eval(options + ":checked",radios => radios.map(r => (r as HTMLInputElement).value))).toEqual(["2","0","night"])
+      expect(await page.$eval("#mw-content-text",el => getComputedStyle(el).fontSize)).toBe("19px")
       expect(await page.$eval("body",el => getComputedStyle(el).colorScheme)).toBe("dark")
       await page.click("#ca-talk a")
       expect(await page.$("#talk:target")).toBeTruthy()
