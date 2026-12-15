@@ -1822,10 +1822,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.setViewport({width:390,height:844})
       await page.waitForSelector("#store-menu-wrapper[hidden]")
       const mobileMenu = 'nav.e-28p837 > button[data-testid=menu-button][aria-label="Open main menu"]'
+      const openMenu = shellNamed("button","Open main menu","nav.e-28p837")
+      const directoryHome = shellNamed("link","Instacart home","nav.e-28p837")
+      const heroOffers = shellNamed("button","Explore store offers","[data-testid=AffordabilityHero]")
+      const nearbyTimes = shellNamed("link","See delivery and pickup times at nearby stores.","[data-testid=AffordabilityHero]")
       await page.click(mobileMenu)
       expect(await page.$("#ic-drawer[open]")).toBeTruthy()
+      for (const width of [320,768,970,1152,1440,390]) {
+        await page.setViewport({width,height:844})
+        expect(await page.$eval(width <= 860 ? mobileMenu : drawer,el => [el.checkVisibility(),el.getAttribute("aria-expanded")]),String(width))
+          .toEqual([true,"true"])
+        expect(await page.$eval("#ic-drawer[open]",el => el.contains(document.activeElement))).toBe(true)
+      }
       await page.keyboard.press("Escape")
       await page.waitForSelector(mobileMenu+"[aria-expanded=false]")
+      expect(await page.$eval(openMenu,el => el === document.activeElement)).toBe(true)
       expect(await page.$eval(".e-1505q65 img.e-fr1yqu",image=>image.getBoundingClientRect().width)).toBeGreaterThan(0)
       await page.click(menu)
       expect(await expanded()).toBe("true")
@@ -1837,6 +1848,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await step("Tennis ball dog toy","selectItem")).toMatchObject({view:"item",selected:"dogtoy",cart:[]})
       expect(await body()).toContain("Tennis ball dog toy")
       await home()
+      await page.evaluate(async () => { await document.fonts.ready; scrollTo(0,0) })
       expect(await page.$eval("#react-root > header nav.e-28p837",nav => {
         const bar = nav.getBoundingClientRect()
         const field = nav.querySelector("form[role=search] #search-bar-input")!.getBoundingClientRect()
@@ -1852,16 +1864,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       })
       const showAll = '#ic-retailers ::-p-aria([role="button"][name="Show all"])'
       expect(await box(".bar")).toEqual([0,0,390,40])
+      expect(await page.$eval(".bar strong",el => (el as HTMLElement).innerText)).toBe("Local simulation")
+      for (const [selector,x,y,width,height,size] of [
+        [openMenu,12,19,36,26,"13.3333px"],[directoryHome,48,18,24,28,"16px"],
+        [heroOffers,16,163,358,56,"16px"],[nearbyTimes,16,239,358,33,"16px"],[showAll,140.4375,414,109.125,40,"16px"]
+      ] as const) {
+        expect(await mobileWorkspaceTarget(page,selector),selector).toEqual({
+          x,y,width,height,fontFamily:'"Instacart Sans", "Instacart Sans Fallback", Arial, sans-serif',font:[size,"400","normal"],hit:true
+        })
+      }
+      expect(await page.$eval(directoryHome,el => [el.matches(".e-1505q65 > a"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+        .toEqual([true,bindings.get("search"),"search","search"])
+      expect(await page.$eval(heroOffers,el => el.matches('button.e-gioimx[type=submit][tabindex="0"][aria-controls=ic-retailers]'))).toBe(true)
+      expect(await page.$eval(nearbyTimes,el => el.matches('a.e-1wbpkny[href="#ic-retailers"][tabindex="0"]'))).toBe(true)
+      expect(await page.$eval(showAll,el => el.matches('button.e-hvcrjm[aria-controls=ic-store-list][aria-expanded=false]'))).toBe(true)
       expect(await box('#ic-retailers ::-p-aria([role="button"][name="NYC"])')).toEqual([129,338,42,18])
       expect(await page.$eval(chips + " button[aria-current=true]",button=>button.textContent)).toBe("All")
       for (const [label,x,width] of [["All",20,58],["EBT",86,58],["Fastest",152,78],["Offers",238,72],["Low prices",318,99]] as const)
         expect(await box(chips + ` ::-p-aria([role="button"][name="${label}"])`)).toEqual([x,378,width,32])
       expect(await visibleStores()).toEqual([])
       expect(await box(showAll)).toEqual([140,454,109,40])
-      const cards = '[aria-label="Retailer list carousel"] a[data-action=search][data-quint=search]'
-      for (const [label,x] of [["Costco By 12:45pm",16],["Food Bazaar No markups",112],["Target By 9:30am",207],["Brooklyn Fare No markups",303]] as const) {
-        const card = cards + `[aria-label="${label}"]`
-        expect(await page.$eval(card,el=>el.getAttribute("data-story"))).toBe(bindings.get("search"))
+      const carousel = '[aria-label="Retailer list carousel"]'
+      const foodOffer = "$15 OFF Food Bazaar No markups"
+      for (const [label,store,x] of [["Costco By 12:45pm","Costco",16],[foodOffer,"Food Bazaar",112],["Target By 9:30am","Target",207],["Brooklyn Fare No markups","Brooklyn Fare",303]] as const) {
+        const card = shellNamed("link",label,carousel)
+        expect(await page.$eval(card,el => [el.tagName,el.getAttribute("aria-label"),el.getAttribute("data-story"),el.getAttribute("data-action"),el.getAttribute("data-quint"),el.getAttribute("data-query")]))
+          .toEqual(["A",label,bindings.get("search"),"search","search",store])
         expect(await box(card)).toEqual([x,608,64,107])
       }
       await page.click(showAll)
@@ -1874,6 +1902,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await Promise.all([page.waitForNavigation({waitUntil:"load"}),shortcut!.click()])
       expect((await state()).query).toBe("Lincoln Market")
       await home()
+      const foodCard = carousel + ' a[data-query="Food Bazaar"]'
+      await page.setViewport({width:1440,height:900})
+      await page.waitForSelector(foodCard+'[aria-label="Food Bazaar No markups"]')
+      expect(await page.$eval(foodCard,el => (el as HTMLElement).innerText.replace(/\s+/g," ").trim())).toBe("Food Bazaar No markups")
+      expect((await mobileWorkspaceTarget(page,heroOffers)).font.slice(0,2)).toEqual(["19px","700"])
+      expect((await mobileWorkspaceTarget(page,nearbyTimes)).font).toEqual(["13px","400","16px"])
+      await page.setViewport({width:320,height:844})
+      await page.waitForSelector(foodCard+`[aria-label="${foodOffer}"]`)
+      const promoted = shellNamed("link",foodOffer,carousel)
+      expect(await page.$eval(promoted,el => (el as HTMLElement).innerText.replace(/\s+/g," ").trim())).toBe(foodOffer)
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(promoted)])
+      const foodResults = await state()
+      expect(foodResults.query).toBe("Food Bazaar")
+      expect(foodResults.results.map(row=>row.id).sort()).toEqual(["bananas","bread","coffee","milk"])
+      const beforeOffers = await home()
+      await page.click(nearbyTimes)
+      await page.waitForSelector("#ic-retailers:target")
+      await page.click(heroOffers)
+      expect(await page.$eval(chips + " button[aria-current=true]",button => [button.textContent,button === document.activeElement])).toEqual(["Offers",true])
+      expect(await visibleStores()).toEqual(["Lincoln Market","Food Bazaar","Family Dollar","PetSmart"])
+      expect(await state()).toEqual(beforeOffers)
+      await page.setViewport({width:390,height:844})
+      const [homeResponse] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(directoryHome)])
+      expect(homeResponse?.status()).toBe(200)
+      expect((await state()).query).toBe("")
+      expect(await visibleStores()).toEqual([])
       const retail = 'section[aria-label="Retailer filters"] button[data-testid=list-filter-button-retail]'
       await page.focus(retail)
       expect(await page.$eval(chips,list => list.scrollLeft)).toBeGreaterThan(0)

@@ -266,7 +266,7 @@ function retailerCarousel() {
   const rank = (name:string) => deals.includes(name) ? deals.indexOf(name) : deals.length
   const rows = [...retailerList].sort((a,b) => rank(a.name) - rank(b.name))
   const cells = rows.map(({name,logo,delivery,tags}) => `<li><div class="e-32zw88"><div class="e-eimyo4">
-    <a class="e-3k432h" ${browse(name)} aria-label="${esc(name)} ${tags.has("priceParity") ? "No markups" : "By " + delivery}"><div class="e-lgj0h8">
+    <a class="e-3k432h" ${browse(name)}${name === "Food Bazaar" ? ' data-offer="$15 OFF"' : ""} aria-label="${esc(name)} ${tags.has("priceParity") ? "No markups" : "By " + delivery}"><div class="e-lgj0h8">
       <span class="e-1bfx0ml"><div class="e-79elbk"><div class="e-1rfmvwy"><img class="e-1lsyqb" alt="${esc(name)} logo" src="/art/store-${logo}" width="72" height="72"></div></div></span>
       <div class="e-1hls9th">${esc(name)}</div><div class="e-0">${tags.has("priceParity") ? '<span class="e-1h7yb6a">No markups</span>' : `<span class="e-r6txyj"><span class="e-8uhtka">By ${delivery}</span></span>`}</div>
     </div></a></div></div></li>`)

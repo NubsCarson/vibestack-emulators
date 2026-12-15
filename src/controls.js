@@ -443,6 +443,12 @@ if (retailerList) {
   drawer.addEventListener("close",() => expanded(false))
   const carousel = document.querySelector(".e-idhp7a")
   const strip = carousel.querySelector("ul")
+  const promotions = [...strip.querySelectorAll("a[data-offer]")].map(link => {
+    const badge = document.createElement("span")
+    badge.className = "e-kcnfwn"
+    badge.textContent = link.dataset.offer
+    return {link,badge,label:link.getAttribute("aria-label")}
+  })
   const back = carousel.querySelector("[data-testid=ArrayLeftIcon]")
   const next = carousel.querySelector("[data-testid=ArrayRightIcon]")
   const scrollState = () => {
@@ -515,6 +521,11 @@ if (retailerList) {
     retailerList.scrollIntoView({block:"start"})
   })
   function layoutStores() {
+    for (const {link,badge,label} of promotions) {
+      if (compact.matches) link.querySelector(".e-1hls9th").prepend(badge)
+      else badge.remove()
+      link.setAttribute("aria-label",compact.matches ? badge.textContent + " " + label : label)
+    }
     if (compact.matches) list.before(show)
     else list.after(show)
     updateStores(current(),show.getAttribute("aria-expanded") === "true")
