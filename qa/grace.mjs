@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto"
 import puppeteer from "puppeteer-core"
 import { startFrameTwins } from "./frame.mjs"
 import { discoverWebsiteTwins } from "./consumer.mjs"
-import { exerciseWebsite } from "./consumer-browser.mjs"
+import { exerciseWebsite, openWebsiteResult } from "./consumer-browser.mjs"
 import { closeBrowser } from "./close-browser.ts"
 
 export async function testGrace(app) {
@@ -63,6 +63,7 @@ export async function testGrace(app) {
         await follow("All websites",directory)
         await follow(site.title,site.url)
         assert.equal(await frame.$eval(result,el=>el.value),query)
+        await openWebsiteResult(frame,site,run)
         await follow("All websites",directory)
         verified.push(site.id)
       } catch (cause) {

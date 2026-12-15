@@ -116,7 +116,7 @@ export async function websiteCommand({ browse = false, tasks = false, ...options
     readOnlySites: catalog.sites.filter(site => site.readOnly).map(site => site.id),
   });
   const verified = await verifyWebsites(isolated);
-  lines.push("Verified sign-in, demo verification, search and reset for " + verified.join(", ") + ".");
+  lines.push("Verified sign-in, demo verification, search, result detail and reset for " + verified.join(", ") + ".");
   return { ok: true, data: { ...catalog, verified }, lines };
 }
 

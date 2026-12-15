@@ -8,7 +8,7 @@ import { request } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { journeys } from "./practice-actions.mjs";
+import { journeys, researchSteps, validControl } from "./practice-actions.mjs";
 
 const apps = {
   alpha: { id: "ai.alphacompute.native.browser.twins", entry: "ai.alphacompute.nativeapp.browser.BrowserActivity" },
@@ -256,25 +256,13 @@ async function graceInternet(port, entry, signal) {
   }
 }
 
-function validControl(node, action) {
-  const form = node.form ?? node.ownerDocument.getElementById(node.dataset.submit);
-  if (!form || form.method !== "post" || form.action !== node.ownerDocument.location.href ||
-    node.disabled || node.hasAttribute("formaction") || node.hasAttribute("formmethod") ||
-    node.hasAttribute("formtarget") || node.target || form.target ||
-    (node.tagName === "A" && node.getAttribute("href") !== "#" + form.id)) return false;
-  return node.dataset.story === 'spec/index.md, "Story: ' + action.story + '"' &&
-    node.dataset.quint === action.id && node.dataset.action === action.id &&
-    form.elements.namedItem("operation")?.value === action.id && form.elements.namedItem("version")?.value === action.version &&
-    (!action.item || form.elements.namedItem("item")?.value === action.item);
-}
-
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
 async function researchSite(session,site,visit) {
   const { id, url, search } = site;
   const { searchParams } = new URL(url);
   const run = searchParams.get("run");
-  const [first,second] = id === "craigslist" ? [["search","bicycle"],["click","City bicycle, 54 cm","selectItem"]] : journeys[id];
+  const [first,second] = researchSteps(id);
   const query = first[1], title = second[1], select = id === "gmail" ? "readMessage" : "selectItem";
   assert.deepEqual([first[0],second[0],second[2]],["search","click",select]);
   const read = async () => {

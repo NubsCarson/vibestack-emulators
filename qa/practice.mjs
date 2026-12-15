@@ -11,7 +11,7 @@ import { closeBrowser } from "./close-browser.ts";
 import { performWithWalkthrough } from "./practice-walkthrough.mjs";
 import { startTwins } from "../src/server.ts";
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs";
-import { approvals, journeys } from "./practice-actions.mjs";
+import { approvals, journeys, researchSteps } from "./practice-actions.mjs";
 
 const stories = new Map(readFileSync(new URL("../src/buttons.html", import.meta.url), "utf8").trim().split(/\r?\n/)
   .map(html => [/data-quint="([^"]+)"/.exec(html)[1], /data-story='([^']+)'/.exec(html)[1]]));
@@ -140,7 +140,7 @@ async function inspect(el, site, operation, state, query) {
 async function runSite({ page, policy, catalog, site, task, approve, client, agent }) {
   const playwright = !!client?.chromium;
   const { id } = site;
-  const steps = site.readOnly ? [id === "craigslist" ? ["search", "bicycle"] : journeys[id][0]] : journeys[id];
+  const steps = site.readOnly ? [researchSteps(id)[0]] : journeys[id];
   const consent = site.readOnly ? undefined : approvals[id];
   assert.equal(task.requiresConfirmation, !!consent);
   if (consent) assert.deepEqual(steps.at(-1).slice(2), [consent]);

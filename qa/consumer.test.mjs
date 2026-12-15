@@ -111,6 +111,16 @@ test("portable practice requires explicit browsing and only reads the attached c
     expect(ordinary.data).not.toHaveProperty("practice");
     const narrow = await websiteCommand({ ...options, sites: ["tiktok"], browse: true });
     expect(narrow.data.verified).toEqual(["tiktok"]);
+    expect(ordinary.lines.at(-1)).toContain("result detail and reset");
+    for (const id of [...options.sites,"tiktok"]) {
+      const calls = requests.filter(([method,url]) => method === "POST" && url.startsWith("/sites/" + id + "/?run=qa-"));
+      expect(calls,id).toHaveLength(4);
+      expect(new Set(calls.map(([,url]) => url)).size).toBe(1);
+      const url = new URL(calls[0][1],server.origin);
+      const saved = await (await fetch(server.origin + "/api/" + id + "/state" + url.search)).json();
+      expect(saved).toMatchObject({phase:"guest",selected:"",results:[],history:[],receipts:[]});
+    }
+    expect(await states()).toEqual(before);
   } finally {
     replies.unsubscribe(observe);
     if (previous === undefined) delete process.env.VIBESTACK_TWINS_PRACTICE;
