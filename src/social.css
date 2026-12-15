@@ -498,6 +498,99 @@ body.linkedin:has(.viewing-profile) { background:white; }
 .ln-profile .show-more-less__list button { padding:0; background:none; color:inherit; border-radius:0; font-size:16px; }
 .ln-profile .show-more-less__list p { font-size:14px; line-height:21px; }
 .ln-profile .show-more-less__list .base-aside-card__second-subtitle { color:#666; }
+.linkedin .social.ln-public>header { padding:0; border:0; background:white; }
+.linkedin .ln-public nav[aria-label=Primary] { display:flex; flex-flow:row nowrap; align-items:center; justify-content:space-between; max-width:1128px; margin:0 auto; width:100%; height:80px; gap:18px; border:0; padding:12px 0 16px; }
+.linkedin .ln-public .nav__logo-link { display:flex; align-items:center; width:102px; height:52px; color:#0a66c2; font:700 25px/26px Arial,sans-serif; letter-spacing:-1.4px; }
+.ln-public .nav__logo-link span span { background:#0a66c2; color:white; padding:0 2px; margin-left:2px; border-radius:3px; }
+.ln-public .nav>ul { display:flex; gap:16px; align-items:center; margin-left:auto; }
+.ln-public .nav>ul a { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:64px; font-size:12px; line-height:18px; height:52px; color:#666; white-space:nowrap; }
+.ln-public .nav>ul li:first-child a { min-width:69.41px; }
+.ln-public .nav>ul a:hover { color:#191919; }
+.ln-public .nav>ul a>icon { display:block; height:24px; width:24px; }
+.ln-public .nav>ul .icon { width:24px; height:24px; }
+.ln-public .nav>ul li:last-child a { color:#191919; box-shadow:inset 0 -2px; }
+.linkedin .ln-public .nav .search button { display:grid; place-items:center; padding:0; width:40px; height:40px; }
+.ln-public .ln-workspace { padding-left:18px; border-left:1px solid var(--line); }
+.linkedin .ln-public .ln-workspace nav { display:flex; flex-flow:row nowrap; margin:0; gap:4px; }
+.linkedin .ln-public .ln-workspace button.icon-btn { display:grid; place-items:center; min-width:30px; width:30px; height:34px; background:none; color:var(--muted); padding:0; }
+.linkedin .ln-public .ln-workspace .icon-btn::after,.linkedin .ln-public .nav .search .icon-btn::after { content:none; }
+.linkedin .ln-public .ln-workspace button:hover { color:var(--accent); background:#eef3f8; }
+.ln-public .ln-profile { margin:16px auto; }
+.ln-profile figure.cover-img { margin:0; }
+.ln-profile .top-card-layout__entity-info-container { display:grid; grid-template-columns:minmax(0,1fr) 288px; gap:24px; }
+.ln-profile .top-card-layout__entity-info { min-width:0; }
+.ln-profile .top-card-layout__entity-info .ln-employer { font-size:24px; line-height:36px; font-weight:600; }
+.ln-public .ln-profile .top-card-layout__second-subline { min-height:42px; margin-top:4px; }
+.ln-profile .top-card-layout__cta-container { width:calc(100% + 312px); }
+.ln-public .ln-profile .top-card-layout__cta-container.profile-actions button { border-radius:24px; }
+.ln-profile .top-card-layout__cta-container.profile-actions button:hover { background:#f3f3f3; }
+.ln-profile [data-test-id=view-all-employees-cta] { display:block; }
+.ln-profile .face-pile { display:flex; align-items:center; gap:8px; }
+.ln-profile .face-pile__images-container { display:flex; width:71.875px; height:34px; }
+.ln-profile .face-pile__image { flex:none; border:1px solid white; border-radius:50%; width:32px; height:32px; }
+.ln-profile .face-pile__image+.face-pile__image { margin-left:-12px; }
+.ln-profile .face-pile__text { color:#0a66c2; font-size:14px; font-weight:600; line-height:21px; }
+.ln-profile .face-pile:hover .face-pile__text { text-decoration:underline; }
+.ln-profile .ln-sections h2 { margin-top:0; }
+.ln-profile .ln-sections .core-section-container { line-height:24px; margin-bottom:32px; padding-bottom:32px; }
+.ln-profile .ln-sections dl { margin:30px 0 0; }
+.ln-profile .ln-sections dl>div { display:grid; grid-template-columns:minmax(120px,320px) minmax(0,1fr); gap:24px; margin:16px 24px 0 0; }
+.ln-profile .ln-sections dt { font-weight:600; }
+.ln-profile .ln-sections dd { margin:0; }
+.ln-profile .ln-sections dd a { font-weight:600; color:var(--accent); }
+.ln-profile .ln-sections dd .icon { width:16px; height:16px; }
+.ln-profile .ln-sections #panel-1>form { margin-bottom:24px; }
+.ln-profile .ln-sections #learning { margin-block:24px 8px; }
+.ln-profile .right-rail .show-more-less__list li { margin-top:16px; }
+.ln-profile .show-more-less__list .base-card,.ln-people .base-card { display:flex; align-items:flex-start; width:100%; gap:8px; }
+.ln-profile .base-aside-card__title,.ln-people .base-aside-card__title { font-size:16px; font-weight:600; line-height:21.33px; color:#191919; }
+.ln-profile .show-more-less__list a:hover .base-aside-card__title,.ln-people a:hover .base-aside-card__title { text-decoration:underline; color:var(--accent); }
+.ln-profile .show-more-less__list .base-aside-card__subtitle { line-height:17.5px; }
+.ln-profile .show-more-less__list .base-aside-card__metadata { color:#555; font-size:14px; line-height:21px; }
+.ln-profile [data-test-id=browse-jobs] .show-more-less__list a { display:block; width:100%; padding-left:8px; }
+.ln-profile .show-more-less__button { display:inline-flex; align-items:center; justify-content:center; border-radius:24px; background:white; border:1px solid #555; color:#333; gap:7px; margin-top:24px; font:600 14px/18px -apple-system,BlinkMacSystemFont,sans-serif; padding:0 16px; height:34.77px; }
+.ln-profile [data-test-id=affiliated-pages] .show-more-less__button { min-width:min(100%,241.07px); }
+.ln-profile [data-test-id=similar-pages] .show-more-less__button { min-width:min(100%,226.04px); }
+.ln-profile [data-test-id=browse-jobs] .show-more-less__button { min-width:min(100%,220.33px); }
+.ln-profile .show-more-less__button[aria-controls=locations-list] { min-width:min(100%,197.94px); }
+.ln-profile .show-more-less__button:hover { box-shadow:inset 0 0 0 1px #555; }
+.ln-profile .show-more-less__button .icon { width:16px; height:16px; }
+.ln-profile .show-more-less__button[aria-expanded=true] .icon { transform:rotate(180deg); }
+.ln-profile #locations-list { display:flex; flex-wrap:wrap; gap:20px; }
+.ln-profile #locations-list li { position:relative; width:calc(50% - 10px); flex-direction:column; gap:4px; }
+.ln-profile #locations-list .tag-enabled { position:absolute; top:0; right:8px; background:#e1e9ee; padding:0 8px; border-radius:2px; font-size:12px; font-weight:600; }
+.ln-profile #locations-list button { font-size:14px; color:var(--accent); }
+.ln-profile #locations-list button:hover { text-decoration:underline; }
+.ln-public dialog.ln-people { background:white; color:var(--ink); width:min(520px,94vw); max-height:85svh; padding:24px; border-radius:12px; }
+.ln-public dialog.ln-people .icon-btn { display:grid; place-items:center; width:36px; height:36px; padding:0; background:none; color:var(--ink); }
+.ln-people h2 { font-size:20px; padding-right:24px; }
+.ln-people-search { display:flex; border:1px solid var(--line); border-radius:24px; padding-inline:12px; gap:8px; align-items:center; margin:18px 0; }
+.ln-people-search input { border:0; flex:1; min-width:0; }
+.ln-public .ln-people .base-card { padding:12px 0; border-top:1px solid var(--line); }
+.ln-public .ln-people .base-card img { width:48px; height:48px; border-radius:50%; }
+.ln-public .ln-people .base-card p { padding:0; font-size:14px; }
+.ln-public .ln-people .base-aside-card__second-subtitle { color:var(--muted); }
+@media(max-width:1160px) {
+ .linkedin .social.ln-public>header { padding-inline:16px; }
+ .ln-public .ln-profile { margin-inline:16px; }
+ .ln-profile .top-card-layout__entity-info-container { grid-template-columns:minmax(0,1fr); gap:20px; }
+ .ln-profile .top-card-layout__cta-container { width:100%; }
+ .ln-public .nav .search { flex:1; }
+}
+@media(max-width:945px) {
+ .linkedin .ln-public nav[aria-label=Primary] { flex-wrap:wrap; height:auto; gap:6px; padding:8px 0; }
+ .linkedin .ln-public nav[aria-label=Primary] .search { flex:1 1 160px; max-width:none; }
+ .ln-public .nav>ul { order:2; width:100%; justify-content:center; gap:4px; }
+ .ln-public .ln-profile { margin:0 0 16px; }
+}
+@media(max-width:640px) {
+ .ln-public .ln-workspace { width:100%; padding:0; border:0; }
+ .linkedin .ln-public .ln-workspace nav { justify-content:space-between; }
+ .ln-profile .top-card-layout__entity-info .ln-employer { font-size:21px; line-height:30px; }
+ .ln-profile .ln-sections dl>div { grid-template-columns:1fr; gap:2px; }
+ .ln-profile #locations-list li { width:100%; }
+ .ln-public .ln-profile .top-card-layout__cta-container.profile-actions button { padding-inline:12px; font-size:14px; min-height:38px; }
+}
 @media(max-width:950px) {
  .ln-profile,.fb-feed { display:block; }
  .ln-profile .right-rail { margin:24px; }
@@ -577,3 +670,24 @@ body.linkedin:has(.viewing-profile) { background:white; }
   .ln-jobs .search { flex:1; max-width:none; }
 }
 .job-view .order .icon-btn { background:none; color:var(--muted); padding:0; }
+
+.linkedin .jobs-list { max-width:816px; }
+.ln-jobs .filters { display:flex; gap:10px; flex-wrap:wrap; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid #0002; align-items:center; }
+.ln-jobs .filter select,.ln-jobs .filters__reset { border-radius:24px; font-size:14px; min-height:36px; cursor:pointer; font-weight:600; }
+.ln-jobs .filter { margin:0; }
+.ln-jobs .filter select { background:white; padding:6px 10px; border:1px solid #666; }
+.ln-jobs .filter select:has(:checked:not([value=""])) { background:#057642; color:white; border-color:#057642; }
+.ln-jobs .filters__reset { color:var(--accent); background:none; padding:4px 10px; }
+.ln-jobs .filters__reset:disabled { color:#666; cursor:default; }
+.ln-jobs .jobs-search__results-heading { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+.ln-jobs .jobs-search__results-heading h1 { margin:0; font-size:20px; line-height:28px; }
+.ln-jobs .jobs-search__results-heading .count { margin:0; }
+.ln-jobs [hidden] { display:none!important; }
+.linkedin .base-card__full-link { display:block; flex:none; text-decoration:none; }
+.ln-jobs .job-company-link { margin-top:14px; }
+.ln-jobs .job-company-link button { padding:0; background:none; color:var(--accent); }
+.ln-jobs .job-company-link button:hover { text-decoration:underline; }
+@media(max-width:640px) {
+ .ln-jobs .filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .ln-jobs .filter select { width:100%; }
+}

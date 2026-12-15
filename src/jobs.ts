@@ -8,7 +8,7 @@ type Controls = {
   form(action: string, label: string, fields?: string, style?: string): string
   hidden(name: string, value: string): string
   contact(row: Item): string
-  brand: string, nav: string
+  brand: string, nav: string, run: string
 }
 
 export const logo = (company: string) =>
@@ -19,12 +19,13 @@ const split = (job: Item) => {
 }
 
 // spec/index.md, "Story: Find and select"
-export function jobList(rows: Item[], s: Workspace["state"], button: Controls["button"]) {
+export function jobList(rows: Item[], s: Workspace["state"], button: Controls["button"], run:string) {
   return `<ul class="jobs-search__results-list">${rows.map(job => {
-    const {place,workplace} = split(job)
-    return `<li><div class="base-card job-search-card${s.selected === job.id ? " active" : ""}" data-job-id="${esc(job.id)}">${logo(job.author)}
+    const {place,workplace,kind} = split(job)
+    return `<li><div class="base-card job-search-card${s.selected === job.id ? " active" : ""}" data-job-id="${esc(job.id)}" data-place="${esc(place)}" data-workplace="${esc(workplace)}" data-kind="${esc(kind)}">
+      <a class="base-card__full-link" href="/sites/linkedin/jobs/view/${esc(job.id)}/?run=${esc(run)}" aria-label="View ${esc(job.title)}" data-story='spec/index.md, "Story: Find and select"' data-quint="selectItem">${logo(job.author)}</a>
       <div class="base-search-card__info"><h3 class="base-search-card__title">${button("selectItem",job.title,job.id)}</h3><h4 class="base-search-card__subtitle">${esc(job.author)}</h4>
-      <div class="base-search-card__metadata"><span class="job-search-card__location">${esc(place)} · ${esc(workplace)}</span>${committed(s,job.id) ? glyph("check","Applied","applied") : ""}</div></div></div></li>`
+      <div class="base-search-card__metadata"><span class="job-search-card__location">${esc(place)} · ${esc(workplace)} · ${esc(kind)}</span>${committed(s,job.id) ? glyph("check","Applied","applied") : ""}</div></div></div></li>`
   }).join("")}</ul>`
 }
 
@@ -40,10 +41,24 @@ export function jobsPage(site: Site, s: Workspace["state"], sub: string, c: Cont
   const search = iconize(c.form("search","Search",keywords,"search"),"Search","search")
   const shell = (content: string, extra = "") => `<div class="social ln-jobs${extra}"><header role="banner">${c.brand}${search}${c.nav}</header>${content}</div>`
   const found = jobResults(site,s)
-  const list = (rows: Item[]) => jobList(rows,s,c.button)
+  const list = (rows: Item[]) => jobList(rows,s,c.button,c.run)
   const id = sub.startsWith("jobs/view/") ? sub.split("/")[2] : s.selected
   const job = sub === "jobs/" ? undefined : jobOf(site,id)
-  if (!job) return shell(`<section class="jobs-list" aria-label="Jobs">${count(s.query,found.length,"Jobs")}${found.length ? list(found) : empty("No matching jobs","briefcase")}</section>`)
+  const filters = (rows: Item[]) => {
+    const select = (key:"place"|"workplace"|"kind",label:string) => {
+      const values = new Set(rows.map(item => split(item)[key]))
+      return `<label class="filter"><span class="sr-only">${label}</span><select data-job-filter="${key}" aria-label="${label}">
+        <option value="">${label}</option>${[...values].map(value => `<option>${esc(value)}</option>`).join("")}</select></label>`
+    }
+    return `<div class="filters filters--desktop" role="group" aria-label="Filter jobs">
+      ${select("place","Location")}${select("kind","Job type")}${select("workplace","Remote")}
+      <button type="button" class="filters__reset" disabled>Reset filters</button></div>`
+  }
+  if (!job) return shell(`<section class="jobs-list" aria-label="Jobs">${found.length ? filters(found) : ""}
+    <div class="jobs-search__results-heading"><h1 class="results-context-header__context">Jobs${s.query ? " for " + esc(s.query) : ""}</h1>
+    ${count("",found.length,"Jobs")}</div>${found.length ? list(found) : ""}
+    <div class="jobs-empty"${found.length ? " hidden" : ""}>${empty("No matching jobs","briefcase")}</div>
+    </section>`)
 
   const {place,workplace,kind,about} = split(job)
   const last = receipts(s).at(-1)
@@ -74,7 +89,8 @@ export function jobsPage(site: Site, s: Workspace["state"], sub: string, c: Cont
     <div class="top-card">${logo(job.author)}<span class="top-card__company">${esc(job.author)}</span>
       <h1 id="job-title" class="top-card-layout__title">${esc(job.title)}</h1>
       ${facts([["pin","Location",place],["globe","Workplace",workplace],["briefcase","Job type",kind]])}${stage}</div>
-    <section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2><p>${esc(about)}</p></section>
+    <section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2><div class="description__text"><p>${esc(about)}</p></div>
+      ${c.form("search","More jobs at " + job.author,c.hidden("keywords",job.author),"job-company-link")}</section>
     ${team.length ? `<section class="hiring-team" aria-labelledby="hiring-team"><h2 id="hiring-team">Meet the hiring team</h2>${team.map(c.contact).join("")}</section>` : ""}
     </article>${similar.length ? `<aside aria-label="Similar jobs"><h3>Similar jobs</h3>${list(similar)}</aside>` : ""}</div>`," job-detail")
 }

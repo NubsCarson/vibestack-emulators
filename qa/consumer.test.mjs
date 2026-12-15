@@ -1,4 +1,6 @@
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { discoverWebsiteTwins as discoverFromVibestack } from "vibestack/emulate/twins";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { startTwins } from "../src/server.ts";
@@ -9,6 +11,19 @@ test("a consumer can hand the same scoped website and API to a browser agent", a
   const { origin, close } = await startTwins({ port: 0 });
   try {
     const options = { baseUrl: origin, run: "agent_1", sites: ["gmail", "x", "gmail"] };
+    const { entries } = JSON.parse(readFileSync(new URL("../emulators/manifest.json",import.meta.url),"utf8"));
+    expect(entries.filter(entry => entry.kind === "website")).toMatchObject([{
+      service:"websites", baseUrlEnv:"VIBESTACK_TWINS_URL", port:4319, healthPath:"/health", startCommand:"node src/cli.ts"
+    }]);
+    const discover = site => discoverFromVibestack({baseUrl:origin,run:options.run,site});
+    const native = await discover();
+    const portable = await discoverWebsiteTwins({...options,sites:[]});
+    expect(native.sites).toHaveLength(17);
+    expect(native.sites).toMatchObject(portable.sites);
+    for (const site of native.sites) {
+      expect(site.url).toBe(origin+site.path+"?run="+options.run);
+      expect(site.actionsUrl).toBe(origin+site.apiPath.replace(/\/$/,"")+"/actions?run="+options.run);
+    }
     const { data, lines } = await websiteCommand(options);
     expect(data.sites.map((site) => site.id)).toEqual(["gmail", "x"]);
     const [mail] = data.sites;
@@ -25,6 +40,11 @@ test("a consumer can hand the same scoped website and API to a browser agent", a
     expect(await (await fetch(mail.stateUrl)).json()).toMatchObject({ site: "gmail", run: "agent_1", phase: "guest" });
     // spec/index.md, "Story: Find and select"
     const restricted = await websiteCommand({ ...options, tasks: true, readOnlySites: ["gmail"] });
+    const mailOnly = await discover("gmail");
+    expect(mailOnly.sites).toMatchObject([restricted.data.sites[0]]);
+    expect(mailOnly.sites[0].readOnly).toBe(true);
+    expect(mailOnly.sites[0].actions).not.toContain("reply");
+    await expect(discover("missing")).rejects.toThrow(/Unknown twin site/);
     expect(restricted.lines[0]).toContain("[read-only]");
     expect(restricted.lines[1]).not.toContain("[read-only]");
     expect(restricted.data.sites[0].actions).not.toContain("reply");

@@ -1,7 +1,6 @@
 import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.ts";
 import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.ts";
-import { startCampaignSocial } from "../emulators/gtm/api/social-emulator.ts";
 import { campaignLab } from "../emulators/gtm/web/lab-server.ts";
 import { labMedia } from "../emulators/gtm/web/lab-media.ts";
 import { graceDetails } from "../emulators/gtm/web/lab-grace.ts";
@@ -19,6 +18,7 @@ import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExamp
 import { apolloApiKey, apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.ts";
 import { markers } from "../emulators/data/markers.ts";
 import { decodeFeed } from "../emulators/gtm/api/boards-feed.ts";
+import { startCampaignSocial, startSocialEmulator } from "../emulators/gtm/api/social-emulator.ts";
 import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.ts";
 
 const token = name => "Bearer rehearsal-" + name;
@@ -140,6 +140,19 @@ async function community({ as }) {
   assert.equal((await instagram("/__control/seed", send(media))).seeded, true);
   const { data: comments } = await instagram("/v22.0/" + media.receipt + "/comments?fields=" +
     encodeURIComponent("id,from,user,text,timestamp,media,hidden,parent_id,replies.limit(1){id}") + "&limit=10");
+  const first = "/v22.0/" + media.receipt + "/comments?fields=" +
+    encodeURIComponent("id,from,user,text,timestamp,media,hidden,parent_id,replies.limit(1){id}") + "&limit=1";
+  const page = await instagram(first);
+  const { after } = page.paging.cursors;
+  const next = new URL(page.paging.next);
+  assert.equal(next.searchParams.get("after"), after);
+  const second = await instagram(first + "&after=" + encodeURIComponent(after));
+  assert.deepEqual([...page.data, ...second.data], comments);
+  assert.equal(second.paging, undefined);
+  await instagram(first + "&after=" + after + "x", {}, 400);
+  await instagram(first + "&after=" + after + "&after=" + after, {}, 400);
+  await instagram(first.replace("limit=1", "limit=2") + "&after=" + after, {}, 400);
+  await instagram(first.replace("v22.0", "v21.0") + "&after=" + after, {}, 400);
   const dm = (body, code) => instagram("/v22.0/me/messages", send(body), code);
   const text = { text: "Thanks, see you on Saturday." };
   assert.equal((await dm({ recipient: { comment_id: comments[0].id }, message: text })).recipient_id, comments[0].from.id);
@@ -171,6 +184,25 @@ async function mail({ as }) {
   assert.equal(after.threadsTotal, 1);
   assert.equal(after.messagesTotal, 1);
   assert.notEqual(after.historyId, before.historyId);
+  const to = "example@studio.example";
+  const remove = "List-Unsubscribe: <https://field-notes.example/unsubscribe/ab1234>";
+  const submit = "List-Unsubscribe-Post: List-Unsubscribe=One-Click";
+  const deliver = (list, code = 200) => {
+    const headers = ["From: " + before.emailAddress, "To: " + to, "Date: Thu, 01 Oct 2026 12:00:00 GMT",
+      "Message-ID: <demo@field-notes.example>", "Subject: Workshop", "MIME-Version: 1.0",
+      "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", ...list];
+    const message = [...headers, "", Buffer.from("Workshop").toString("base64")].join("\r\n");
+    return as("gmail-send")(base + "messages/send", send({ raw: Buffer.from(message).toString("base64url") }), code);
+  };
+  await deliver([remove], 400);
+  await deliver([submit], 400);
+  await deliver([remove.replace("https:", "http:"), submit], 400);
+  await deliver([remove, submit + "x"], 400);
+  await deliver([remove, submit, submit], 400);
+  const sent = await deliver([remove, submit]);
+  const record = await gmail(base + "messages/" + sent.id + "?format=full");
+  assert.deepEqual(record.payload.headers.slice(-2).map(row => row.name + ": " + row.value), [remove, submit]);
+  assert.equal((await gmail(base + "profile")).messagesTotal, 2);
 }
 
 async function marketing({ html, state }) {
@@ -502,6 +534,26 @@ async function youtubeUploads(as, origin, request) {
   assert.equal(inserted.status.privacyStatus, "unlisted");
   const listed = await youtube("/youtube/v3/videos?part=snippet,status,statistics&id=" + inserted.id);
   assert.equal(listed.items[0].rehearsal_video_sha256, createHash("sha256").update(video).digest("hex"));
+  const pending = await startSocialEmulator();
+  try {
+    const review = client(pending.origin).as("youtube");
+    const asset = await review("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status", {
+      method: "POST", body: related({ snippet: { title }, status: { privacyStatus: "private" } }),
+      headers: { "content-type": "multipart/related; boundary=part" },
+    });
+    const lookup = async () => (await review("/youtube/v3/videos?part=snippet,status,statistics&id=" + asset.id)).items[0];
+    assert.deepEqual((await lookup()).status, { privacyStatus: "private", uploadStatus: "uploaded" });
+    const path = "/_rehearsal/publish";
+    const body = send({ receipt: "upload:" + asset.id });
+    await review(path, send({ receipt: "upload:unknown" }), 400);
+    assert.equal((await lookup()).snippet.publishedAt, undefined);
+    assert.deepEqual(await review(path, body), { id: asset.id });
+    const verified = await lookup();
+    assert.deepEqual(verified.status, { privacyStatus: "public", uploadStatus: "processed" });
+    assert.ok(Number.isFinite(Date.parse(verified.snippet.publishedAt)));
+    await review(path, body, 400);
+    assert.deepEqual(await lookup(), verified);
+  } finally { await pending.close(); }
   const invalid = await insert("/upload/youtube/v3/videos?uploadType=multipart&part=snippet", { snippet: { title: "<b>Tour</b>" } }, 400);
   assert.equal(invalid.error.errors[0].reason, "invalidTitle");
   const part = await insert("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,fileDetails", { snippet: { title } }, 400);
@@ -657,7 +709,11 @@ async function campaignCopy() {
     await x("/2/tweets", send({ text }), 403);
     const hidden = await x("/2/tweets", send({ text: draft }), 201);
     assert.equal(hidden.data.text, undefined);
-    assert.equal((await x("/2/tweets/" + hidden.data.id)).data.text, undefined);
+    const retrieved = await x("/2/tweets/" + hidden.data.id);
+    assert.equal(retrieved.data.text, undefined);
+    assert.ok(!("textHash" in hidden.data || "textHash" in retrieved.data));
+    const duplicate = await x("/2/tweets", send({ text: draft }), 403);
+    assert.equal(duplicate.detail, "You are not allowed to create a Tweet with duplicate content.");
     for (const value of [text, draft]) assert.ok(!JSON.stringify(service.snapshot()).includes(value));
   } finally {
     await service.close();
@@ -736,6 +792,9 @@ function labPages() {
   const entry = { packet, result: { state: "confirmed", text: "Accepted", receipt: "sim-1", reply: "STOP", metrics: { impressions: 5, clicks: 1 } }, refunded: false };
   const email = sites.get("email");
   const linkedin = sites.get("linkedin");
+  const x = sites.get("x");
+  assert.match(pages.composePage(x, "post", ""), /The workshop starts at 10 on Saturday\./u);
+  assert.match(pages.composePage(x, "clip", ""), /Watch the preview of Saturday’s workshop\./u);
   const rendered = [
     ...["out", "challenge", "consent"].map(phase => pages.accessPage(email, phase, phase === "challenge")),
     pages.workspacePage(email, [entry], pages.feedPage(email, workspaceExamples(email), [entry], "", false)),

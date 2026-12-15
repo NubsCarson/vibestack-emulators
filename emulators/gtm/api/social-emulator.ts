@@ -5,7 +5,7 @@ import { Schema as S } from "effect";
 import { socialExamples } from "./social-fixtures.ts";
 import { nextSocialId, socialSnapshot, socialState, type State as StoredState } from "./social-snapshot.ts";
 import type { SocialChannel } from "./social-fixtures.ts";
-import { xApi, xUnauthorized, type XHooks } from "./x-api.ts";
+import { xApi, xUnauthorized, type RetainXText, type XHooks } from "./x-api.ts";
 
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
 const uploadProof = S.Struct({
@@ -20,8 +20,7 @@ type State = StoredState & {
 };
 type Upload = StoredState["uploads"] extends Map<string, infer T> ? T : never;
 
-type RetainCopy = (text: string) => string | undefined;
-function restore(retain: RetainCopy, sequence:number, seed:unknown, reels:unknown, x:unknown, scenario:unknown):State {
+function restore(sequence:number, seed:unknown, reels:unknown, x:unknown, scenario:unknown, retainXText?:RetainXText):State {
   let snapshot = seed;
   const proofs = new Map<string,Proof>();
   if (seed && typeof seed === "object" && "uploadProofs" in seed) {
@@ -40,7 +39,7 @@ function restore(retain: RetainCopy, sequence:number, seed:unknown, reels:unknow
       state.posts.has(upload.id) !== !!proof.publishedAt) throw new Error("Invalid social rehearsal state");
   }
   const api = xApi({impression_count:counts.views,like_count:counts.likes,reply_count:counts.comments,retweet_count:counts.shares,
-    quote_count:0,bookmark_count:0}, retain);
+    quote_count:0,bookmark_count:0},undefined,retainXText);
   const jobs = state.xVideos.history();
   for (const [id,channel] of state.posts) if (channel === "x") {
     const job = jobs.find(item => item.postId === id);
@@ -594,35 +593,37 @@ async function handle(state: State, origin: string, req: IncomingMessage, res: S
   createPost(state, channel, url.pathname, input, res);
 }
 
-function socialServer(retain: RetainCopy) {
-  return async function startSocialEmulator(
-    port = 0, sequence = 100000, seed?:unknown, reelScenario:unknown = "success", xScenario:unknown = "success", scenario:unknown = "pending",
-  ) {
-    const state = restore(retain,sequence,seed,reelScenario,xScenario,scenario);
-    let origin = "";
-    const instance = randomBytes(16).toString("hex");
-    const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
-      if (req.url === "/health") res.setHeader("x-emulator-instance",instance);
-      void handle(state, origin, req, res).catch((cause: unknown) => cause instanceof ApiError ? json(res, cause.body, cause.status) : json(res, {}, 400));
-    });
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(port, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Missing rehearsal address");
-    origin = "http://127.0.0.1:" + address.port;
-    const close = () => new Promise<void>((resolve, reject) => {
-      server.close(error => error ? reject(error) : resolve());
-      server.closeAllConnections();
-    });
-    const snapshot = () => ({...socialSnapshot(state),
-      ...(state.proofs.size ? {uploadProofs:structuredClone([...state.proofs.values()])} : {})});
-    return { origin, close, reels: () => state.reels.history(), xVideos: () => state.xVideos.history(), snapshot };
-  };
+export async function startSocialEmulator(
+  port = 0, sequence = 100000, seed?:unknown, reelScenario:unknown = "success", xScenario:unknown = "success", scenario:unknown = "pending",
+  retainXText?:RetainXText,
+) {
+  const state = restore(sequence,seed,reelScenario,xScenario,scenario,retainXText);
+  let origin = "";
+  const instance = randomBytes(16).toString("hex");
+  const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
+    if (req.url === "/health") res.setHeader("x-emulator-instance",instance);
+    void handle(state, origin, req, res).catch((cause: unknown) => cause instanceof ApiError ? json(res, cause.body, cause.status) : json(res, {}, 400));
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing rehearsal address");
+  origin = "http://127.0.0.1:" + address.port;
+  const close = () => new Promise<void>((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+    server.closeAllConnections();
+  });
+  const snapshot = () => ({...socialSnapshot(state),
+    ...(state.proofs.size ? {uploadProofs:structuredClone([...state.proofs.values()])} : {})});
+  return { origin, close, reels: () => state.reels.history(), xVideos: () => state.xVideos.history(), snapshot };
 }
 
 const fictional = /^Rehearsal (?:studio|gallery|museum) (?:workshop|class|tour) [1-9]\d{0,2}\.$/;
-export const startSocialEmulator = socialServer(text => text);
-export const startCampaignSocial = socialServer(text =>
-  text === socialExamples.x.text || fictional.test(text) ? text : undefined);
+export function startCampaignSocial(
+  port?:number, sequence?:number, seed?:unknown, reelScenario?:unknown, xScenario?:unknown, scenario?:unknown,
+) {
+  return startSocialEmulator(port, sequence, seed, reelScenario, xScenario, scenario,
+    text => text === socialExamples.x.text || fictional.test(text));
+}

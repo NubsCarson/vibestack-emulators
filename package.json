@@ -43,7 +43,7 @@
     "rolldown": "1.2.19",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.75.0",
-    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz",
+    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz",
     "vitest": "5.1.0"
   },
   "private": true,

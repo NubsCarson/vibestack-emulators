@@ -111,13 +111,13 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
 
 const integrations: [string,IconName,string,string][] = [
   ["Node or TypeScript","code",'node "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" gmail gcal --run app-demo --browse --json',"Import discoverWebsiteTwins from qa/consumer.mjs to pass readOnlySites"],
-  ["Vibestack project","braces","pnpm exec vibestack emulate twins gmail --run app-demo --json","Choose one site or omit its name for the entire catalog. On Vibestack 0.4.8 use the Node command."],
+  ["Vibestack project","braces","pnpm exec vibestack emulate twins gmail --run app-demo --json","Vibestack 0.5.0 or later can discover the registered websites. Choose one site or omit its name for all sites. Earlier versions can use the Node command."],
   ["Any language","globe",'curl --fail-with-body "$VIBESTACK_TWINS_URL/api/catalog?run=app-demo"',"POST actions to each site’s apiPath/actions with the same run"],
   ["Browser agent prompt","target",'pnpm twins --tasks --json\nnode "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" --run app-demo --tasks --json',"One practice task per site · Restrict the agent’s browser to the local origin"]
 ]
 
 const checks: [string,IconName,string,string?][] = [
-  ["pnpm test:browser","play","Browser journeys","dist/browser.html · dist/browser.json"],["pnpm evidence","code","Archived public DOM"],["pnpm fidelity","target","Fidelity","dist/fidelity.json"],
+  ["pnpm test:browser","play","Browser journeys","dist/browser.html · dist/browser.json"],["pnpm evidence","code","Archived public DOM"],["pnpm fidelity","target","Public DOM comparisons","dist/fidelity.html · dist/fidelity.json"],
   ["pnpm gallery","image","Gallery","dist/gallery/index.html"],["pnpm check","check","Spec","spec/index.md"],["pnpm lint","list","Lint"],["pnpm platform:test","server","Platform providers"],
   ["pnpm bundle","archive","Websites archive","vibestack-websites.tar.gz"],["pnpm bundle:full","archive","Full archive","vibestack-emulators.tar.gz"],
   ["pnpm reference","globe","Public pages",".cache/public"],["pnpm reference:pages","globe","Public page examples",".cache/public"]
@@ -164,8 +164,10 @@ export function guide(run: string, origin: string, sites: Site[], current: (id: 
       ${glyph("shield","Synthetic data only")}</p>
     <div class="grid">
       ${card("code","Checkout","Node 26 and pnpm",code("pnpm install --frozen-lockfile\npnpm start"))}
+      ${card("braces","Vibestack 0.5.0","Run these commands in this checkout to manage the website server. From another project, use the discovery command while the server is running.",code("pnpm exec vibestack emulate start websites\npnpm exec vibestack emulate twins --run " + run + " --json\npnpm exec vibestack emulate stop websites"))}
       ${card("archive","Archive","vibestack-websites.tar.gz omits the ten go-to-market providers · Both need only Node",code("shasum -a 256 -c vibestack-emulators.tar.gz.sha256\nmkdir websites && tar -xzf vibestack-emulators.tar.gz -C websites\ncd websites && node qa/portable.mjs && node src/cli.ts"))}
       ${card("play","Browser journeys","Use Chrome with the checkout or either archive. Open dist/browser.html to filter the recorded steps by site, control, story or response. The JSON includes the controls, bindings and observed states.",code("pnpm install\npnpm test:browser"))}
+      ${card("target","Compare public controls","Use Chrome to check the saved public selectors, then inspect their local tags, attributes, dimensions and parent elements in dist/fidelity.html. Coverage is specific to each page and control.",code("pnpm evidence\npnpm fidelity"))}
       ${card("check","Smoke test","Needs Chrome and Puppeteer",code("node qa/consumer.mjs gmail --run " + run + " --tasks --json\npnpm twins --browse --run " + run + " --json"))}
     </div></section>
     <section id="websites" class="panel">${heading("grid","Website actions",[["/api/catalog?run=" + run,"JSON catalog","braces"]])}

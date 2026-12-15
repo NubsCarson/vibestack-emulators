@@ -23,7 +23,7 @@ type MailEmulator = {
   drafts: { id: string; message: { id: string; threadId: string; raw: string } }[];
   messages: Message[];
   readbackFault?: 401 | 403;
-  fault?: "refused" | "auth" | "redirect" | "lost" | "malformed" | "rewrite" | "changed" | "duplicate";
+  fault?: "refused" | "auth" | "redirect" | "lost" | "malformed" | "rewrite" | "changed" | "stripped" | "duplicate";
 };
 
 const base = "/gmail/v1/users/me/";
@@ -109,7 +109,12 @@ async function submitMessage(state: MailEmulator, sender: string, req: IncomingM
   const values = new Map(headers.map(item => [item.name.toLowerCase(), item.value] as const));
   const content = body?.replaceAll("\r\n", "");
   const recipient = values.get("to");
-  if (bytes.toString("base64url") !== raw || !content || extra !== undefined || headers.length !== 8 || values.size !== 8 ||
+  const list = values.get("list-unsubscribe");
+  const submit = values.get("list-unsubscribe-post");
+  const listSize = list === undefined && submit === undefined ? 0 : 2;
+  if (listSize && (!list || list.length > 998 || !/^<https:\/\/[a-z0-9.-]+(?::\d+)?\/[^<>\s#]+>$/iu.test(list) ||
+    submit !== "List-Unsubscribe=One-Click")) return json(res, {}, 400);
+  if (bytes.toString("base64url") !== raw || !content || extra !== undefined || headers.length !== 8 + listSize || values.size !== headers.length ||
     !values.get("date") || !values.get("subject") || values.get("from") !== sender || !recipient || !mailbox(recipient) ||
     !S.is(messageId)(values.get("message-id")) || values.get("mime-version") !== "1.0" ||
     values.get("content-type") !== "text/plain; charset=UTF-8" || values.get("content-transfer-encoding") !== "base64" ||
@@ -129,7 +134,8 @@ async function submitMessage(state: MailEmulator, sender: string, req: IncomingM
   const mid = headers.find(item => item.name.toLowerCase() === "message-id");
   if (mid && fault === "rewrite") mid.value = "<provider-" + id + "@" + sender.split("@")[1] + ">";
   const data = (fault === "changed" ? Buffer.from("changed") : Buffer.from(content, "base64")).toString("base64url");
-  const message = { ...response, payload: { mimeType: "text/plain", headers, body: { data } } };
+  const sent = fault === "stripped" ? headers.filter(item => !item.name.toLowerCase().startsWith("list-")) : headers;
+  const message = { ...response, payload: { mimeType: "text/plain", headers: sent, body: { data } } };
   state.messages.push(message);
   if (fault === "duplicate") state.messages.push({ ...message, id: id + "x" });
   if (fault === "lost") { res.destroy(); return; }

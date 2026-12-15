@@ -1,8 +1,8 @@
 import { headlines, type Item, type Site } from "./catalog.ts"
 import { icon, iconize, tip, withIcon, type IconName } from "./ui.ts"
-import { authorHandle, handle, jobOf, jobs, marked, type Workspace } from "./workspace.ts"
+import { authorHandle, handle, jobOf, jobs, marked, slug, type Workspace } from "./workspace.ts"
 import { shows } from "../gen/index.ts"
-import { jobList, jobsNav, jobsPage } from "./jobs.ts"
+import { jobList, jobsNav, jobsPage, logo } from "./jobs.ts"
 
 type SocialControls = {
   esc(value: string): string
@@ -294,24 +294,72 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
         ${panel(0,`<div class="ig-album"><div class="_ac7v x1ty9z65 xzboxd6">${gallery.slice(0,3).join("")}</div><div class="_ac7v x1ty9z65 xzboxd6">${gallery.slice(3).join("")}</div></div>`)}
         ${panel(1,`<p class="empty">${icon("video")}No reels</p>`)}${panel(2,`<p class="empty">${icon("user")}No tags</p>`)}${viewer}${local}</div></div>`
     }
-    const sections = ["Overview","Jobs","Life"].map((label,i) => `<li class="tab flex"><a class="tab__link tab-md hover:no-underline" href="#panel-${i}" id="tab-${i}" aria-controls="panel-${i}" aria-current="${!i}">${label}</a></li>`).join("")
-    const side = (title: string,items: Item[]) => `<section class="aside-section-container mb-4"><h2 class="aside-section-container__title section-title">${title}</h2><ul class="show-more-less__list">${items.map(item =>
-      `<li><img class="inline-block relative hue-web-entity__image w-6 h-6 lazy-loaded" alt="" src="${portrait(item.author)}"><div>${button("profile",item.author,item.id)}
-        <p class="base-aside-card__subtitle font-sans">${subline(item.author)}</p><p class="base-aside-card__second-subtitle font-sans">Harbor City</p></div></li>`).join("")}</ul></section>`
+    const openJobs = jobs(site)
+    const companyJobs = openJobs.filter(opening => opening.author === "Lantern Labs")
     const job = site.items.find(item => item.id === "lantern")
-    return shell(`<div class="ln-profile"><section class="core-rail mx-auto"><section class="top-card-layout container-lined overflow-hidden">
-      <div class="cover-img__image-frame relative w-full overflow-hidden"><div class="cover-img__image-position absolute"><img src="/previews/sky.svg" class="cover-img__image relative w-full h-full object-cover" alt="Night sky"></div></div>
-      <div class="top-card-layout__card relative p-2"><div class="top-card-layout__entity-image-container flex"><img src="${portrait(row.author)}" alt="${name}"></div>${more}
-      <h1 class="top-card-layout__title font-sans">${name}</h1><h2 class="top-card-layout__headline break-words font-sans">${role} at Lantern Labs</h2>
-      <h3 class="top-card-layout__first-subline font-sans">Harbor City · ${followers} followers</h3>
-      <h4 class="top-card-layout__second-subline font-sans">${esc(row.body)}</h4>
-      <div class="top-card-layout__cta-container flex flex-wrap profile-actions"><a class="top-card-layout__cta mt-2 ml-1.5 h-auto" href="#panel-1">See jobs</a>${follow}${friend}${message}</div></div>
-      </section><div class="ln-sections"><nav aria-label="Secondary" data-test-id="nav-tabs" class="tabs mt-3 babybear:mt-0.5"><ul class="tabs__list">${sections}</ul></nav>
-      ${panel(0,`<section class="core-section-container core-section-container--with-border" data-test-id="about-us"><h2 class="core-section-container__title section-title">About us</h2>
-        <p>Our team at Lantern Labs builds accessible tools for exploring the night sky. We work across time zones and share new research, events and open roles here.</p></section>${postList}`)}
-      ${panel(1,jobList(jobs(site).filter(opening => opening.author === "Lantern Labs"),s,button) + (job ? post(job) : ""))}
-      ${panel(2,`<h2>Life at Lantern Labs</h2><p>Weekly coffee meetups and design reviews bring our remote team together.</p>${links}`)}</div></section>
-      <section class="right-rail">${side("Affiliated pages",contactRows.slice(0,1))}${side("Similar pages",contactRows.slice(1))}</section></div>`)
+    const personPath = (item: Item) => `${site.path}in/${slug(item.author)}/?run=${c.run}`
+    const jobPath = (item: Item) => `${site.path}jobs/view/${item.id}/?run=${c.run}`
+    const find = `data-story='spec/index.md, "Story: Find and select"'`
+    const profileLink = `${find} data-quint="profile"`
+    const jobLink = `${find} data-quint="selectItem"`
+    const sections = ["Overview","Jobs","Life"].map((label,i) =>
+      `<li class="tab flex ml-3 first-of-type:ml-0"><a class="tab__link tab-md hover:no-underline hover:visited:text-color-label hover:focus:text-color-label outline-offset-[-1px] visited:text-color-label\n          ${i ? "" : "tab-selected"}" href="#panel-${i}" id="tab-${i}" aria-controls="panel-${i}" aria-current="${!i}">${label}</a></li>`).join("")
+    const topLink = (href:string,label:string,symbol:IconName,attrs = "") => `<li><a href="${href}" ${attrs}>
+      <icon class="top-nav-link__icon flex h-3 w-3 flex-shrink-0 justify-center lazy-loaded" aria-hidden="true">${icon(symbol)}</icon><span class="top-nav-link__label-text font-sans text-xs leading-regular text-center\n          font-regular whitespace-nowrap">${label}</span></a></li>`
+    const mainNav = `<header class="header base-detail-page__header px-mobile-container-padding bg-color-background-container global-alert-offset sticky-header"><nav class="nav pt-1.5 pb-2 flex items-center justify-between relative flex-nowrap babymamabear:py-1.5\n         nav--minified-mobile \n        \n         babybear:flex-wrap " aria-label="Primary">
+      <a class="nav__logo-link link-no-visited-state z-1 mr-auto min-h-[52px] flex items-center babybear:z-0 hover:no-underline focus:no-underline active:no-underline\n           babymamabear:mr-3" aria-label="LinkedIn" href="${site.path}search?q=&amp;run=${c.run}" ${find} data-quint="search">
+        <span class="sr-only">LinkedIn</span><span aria-hidden="true">Linked<span>in</span></span></a>
+      ${search}<ul>${topLink("#updates","Top Content","bolt")}${topLink("#people","People","users")}
+        ${topLink("#learning","Learning","book")}${topLink(site.path+"jobs/?run="+c.run,"Jobs","briefcase",find+' data-quint="search"')}</ul>
+      <div class="ln-workspace">${nav}</div></nav></header>`
+    const options = more.replace("ellipsis-menu__trigger collapsible-dropdown__button","ellipsis-menu__trigger\n                collapsible-dropdown__button btn-md btn-tertiary cursor-pointer\n                !py-[6px] !px-1 flex items-center rounded-[50%]\n                \n                ")
+    const pile = `<div><ul><li class="papabear:mb-1.5"><span data-test-id="view-all-employees-cta"><a href="#people" class="face-pile flex !no-underline"><div class="face-pile__images-container self-start flex-shrink-0 mr-1 leading-[1]">
+      ${site.items.map(item => `<img class="inline-block relative hue-web-entity__image rounded-[50%] w-4 h-4 face-pile__image border-1 border-solid border-color-transparent -ml-2 first:ml-0 lazy-loaded" src="${portrait(item.author)}" alt="">`).join("")}</div>
+      <div><p class="face-pile__text font-sans text-sm\n              link-styled hover:underline">View all ${site.items.length} employees</p></div></a></span></li></ul></div>`
+    const peopleList = site.items.map(item => `<li><a class="base-card relative w-full hover:no-underline focus:no-underline\n        base-card--link\n        outline-offset-[4px] base-aside-card flex my-1.5\n        \n        base-aside-card--link\n        " href="${personPath(item)}" ${profileLink}>
+      <img class="inline-block relative hue-web-entity__image w-6 h-6 lazy-loaded" src="${portrait(item.author)}" alt=""><div class="base-aside-card__info self-center pl-1 flex flex-col flex-1"><h3 class="base-aside-card__title font-sans text-md font-bold text-color-text relative">${esc(item.author)}</h3>
+      <p class="base-aside-card__subtitle font-sans text-sm text-color-text leading-regular break-words\n                ">${subline(item.author)}</p><p class="base-aside-card__second-subtitle font-sans text-sm leading-open text-color-text-low-emphasis">Harbor City</p></div></a></li>`)
+    const peopleDialog = `<dialog class="ln-people" id="people" aria-label="People">
+      <button class="icon-btn" type="button"${tip("Dismiss")}>${icon("close")}</button><h2>People at Lantern Labs</h2>
+      <label class="ln-people-search">${icon("search")}<input type="search" placeholder="Search people" aria-label="Search people" autocomplete="off"></label>
+      <ul class="show-more-less__list">${peopleList.join("")}</ul><p role="status" hidden>No people found.</p></dialog>`
+    const expand = (key:string,label:string,rows:string[],initial:number) => `<div class="show-more-less">
+      <ul class="show-more-less__list show-more-less__list--hide-after-4" id="${key}-list">${rows.map((entry,i) => i < initial ? entry : entry.replace("<li",'<li data-collapsed hidden')).join("")}</ul>
+      ${rows.length > initial ? `<button class="show-more-less__button show-more-less__more-button show-more-less-button\n                " type="button" aria-controls="${key}-list" aria-expanded="false"><span>Show more ${label}</span><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m2 5 6 5 6-5" stroke="currentColor" fill="none" stroke-width="1.8"/></svg></button>` : ""}</div>`
+    const side = (id:string,title:string,rows:string[],limit:number) => `<section class="aside-section-container mb-4" data-test-id="${id}">
+      <h2 class="aside-section-container__title section-title">${title}</h2><div>${expand(id,id === "browse-jobs" ? "jobs like this" : title.toLowerCase(),rows,limit)}</div></section>`
+    const affiliated = openJobs.filter((item,i,items) => items.findIndex(other => other.author === item.author) === i).map(item => {
+      const place = item.body.split(" · ")[0]
+      return `<li><a class="base-card relative w-full hover:no-underline focus:no-underline\n        base-card--link\n        outline-offset-[4px] base-aside-card flex my-1.5\n        \n        base-aside-card--link\n        " href="${jobPath(item)}" ${jobLink}>${logo(item.author)}<div class="base-aside-card__info self-center pl-1 flex flex-col flex-1"><h3 class="base-aside-card__title font-sans text-md font-bold text-color-text relative">${esc(item.author)}</h3>
+        <p class="base-aside-card__subtitle font-sans text-sm text-color-text leading-regular break-words\n                ">${esc(item.title)}</p><p class="base-aside-card__second-subtitle font-sans text-sm leading-open text-color-text-low-emphasis">${esc(place)}</p></div></a></li>`
+    })
+    const browse = openJobs.map(item => `<li><a href="${jobPath(item)}" ${jobLink}>
+      <div class="base-aside-card__info self-center pl-1 flex flex-col flex-1"><h3 class="base-aside-card__title font-sans text-md font-bold text-color-text relative">${esc(item.title)} jobs</h3><div class="base-aside-card__metadata font-sans text-sm leading-open font-regular text-color-text-low-emphasis">1 open job</div></div></a></li>`)
+    const facts = [
+      ["website","Website",`<a class="link-no-visited-state hover:no-underline" href="${site.path}jobs/?run=${c.run}" ${find} data-quint="search">View open jobs ${icon("external")}</a>`],
+      ["industries","Industry","Research and technology"],["size","Company size","2–10 employees"],["headquarters","Headquarters","Harbor City"],
+      ["organizationType","Type","Privately Held"],["specialties","Specialties","Astronomy, accessibility, maps, and data visualization"]
+    ].map(([key,label,value]) => `<div class="mb-2 flex papabear:mr-3 mamabear:mr-3 babybear:flex-wrap" data-test-id="about-us__${key}"><dt class="font-sans text-md font-bold text-color-text break-words w-40 papabear:flex-shrink-0 papabear:mr-3 mamabear:flex-shrink-0 mamabear:mr-3 babybear:mb-1">${label}</dt><dd class="font-sans px-0.25 text-md text-color-text break-words overflow-hidden">${value}</dd></div>`).join("")
+    const locations = ["Harbor City","Bay Point"].map((place,i) => `<li class="mb-3 papabear:w-50% papabear:odd:mr-2 papabear:odd:w-[calc(50%-16px)]">${i ? "" : '<span class="tag-sm tag-enabled">Primary</span>'}
+      <div id="address-${i}"><p>${place}</p></div>${form("search","Jobs in " + place,c.hidden("keywords",place))}</li>`)
+    return `<div class="social viewing-profile ln-public">${mainNav}<div class="ln-profile"><section class="core-rail mx-auto papabear:w-core-rail-width mamabear:max-w-[790px] babybear:max-w-[790px]"><section class="top-card-layout container-lined overflow-hidden babybear:rounded-[0px]">
+      <figure class="cover-img min-h-[87px] papbear:min-h-[100px] rounded-t-[2px] babybear:rounded-[0px] -z-1"><div class="cover-img__image-frame relative w-full overflow-hidden pb-[calc((134/782)*100%)]"><div class="cover-img__image-position absolute top-0 right-0 bottom-0 left-0\n            "><img src="/previews/sky.svg" class="cover-img__image relative w-full h-full object-cover" alt="Night sky"></div></div></figure>
+      <div class="top-card-layout__card relative p-2 papabear:p-details-container-padding"><div class="top-card-layout__entity-image-container flex"><img src="${portrait(row.author)}" alt="${name}"></div>
+        <div class="top-card-layout__entity-info-container flex flex-wrap papabear:flex-nowrap"><div class="top-card-layout__entity-info flex-grow flex-shrink-0 basis-0 babybear:flex-none babybear:w-full babybear:flex-none babybear:w-full"><h1 class="top-card-layout__title font-sans text-lg papabear:text-xl font-bold leading-open text-color-text mb-0">${name}</h1><div class="ln-employer">Lantern Labs</div><h2 class="top-card-layout__headline break-words font-sans text-md leading-open text-color-text">${role} at Lantern Labs</h2>
+          <h3 class="top-card-layout__first-subline font-sans text-md leading-open text-color-text-low-emphasis">Harbor City · ${followers} followers</h3><h4 class="top-card-layout__second-subline font-sans text-sm leading-open text-color-text-low-emphasis mt-0.5"><span>${esc(row.body)}</span></h4>
+          <div class="top-card-layout__cta-container flex flex-wrap mt-0.5 papabear:mt-0 ml-[-12px] profile-actions"><a class="top-card-layout__cta mt-2 ml-1.5 h-auto babybear:flex-auto top-card-layout__cta--primary btn-md btn-primary" href="#panel-1">See jobs</a>${follow}${friend}${message}</div></div>${pile}</div>${options}</div>
+      </section><div class="ln-sections details mx-details-container-padding"><nav aria-label="Secondary" data-test-id="nav-tabs" class="tabs mt-3 babybear:mt-0.5"><ul class="tabs__list">${sections}</ul></nav>
+      ${panel(0,`<section class="core-section-container\n        core-section-container--with-border border-b-1 border-solid border-color-border-faint py-4 text-color-text" data-test-id="about-us"><h2 class="core-section-container__title section-title">About us</h2><div class="core-section-container__content break-words">
+        <p class="break-words text-color-text">Our team at Lantern Labs builds accessible tools for exploring the night sky. We work across time zones and share new research, events and open roles here.</p>
+        <dl class="mt-6">${facts}</dl></div></section>
+        <section class="core-section-container\n        core-section-container--with-border border-b-1 border-solid border-color-border-faint py-4 locations"><h2 class="core-section-container__title section-title">Locations</h2><div>${expand("locations","locations",locations,1)}</div></section>
+        <section class="core-section-container\n        core-section-container--with-border border-b-1 border-solid border-color-border-faint py-4 updates" id="updates" data-test-id="updates"><h2 class="core-section-container__title section-title">Updates</h2>${postList}</section>`)}
+      ${panel(1,`<h2 class="section-title">Jobs at Lantern Labs</h2>${jobList(companyJobs,s,button,c.run)}
+        ${form("search","View all jobs",c.hidden("keywords","Lantern Labs"))}${job ? post(job) : ""}`)}
+      ${panel(2,`<h2 class="section-title">Life at Lantern Labs</h2><p>Weekly coffee meetups and design reviews bring our remote team together.</p>
+        <h3 id="learning">Learning</h3><p>We share lessons from our projects and run accessibility workshops.</p>${links}`)}</div></section>
+      <section class="right-rail">${side("affiliated-pages","Affiliated pages",peopleList,2)}${side("similar-pages","Similar pages",affiliated,2)}
+        ${side("browse-jobs","Browse jobs",browse,3)}</section></div>${peopleDialog}</div>`
   }
 
   function editor() {
@@ -340,7 +388,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   }
 
   if (linked && (c.sub.startsWith("jobs/") || jobOf(site,s.selected) && shows(s,s.selected,"item")))
-    return jobsPage(site,s,c.sub,{button,form,hidden:c.hidden,contact:row => contact(row),brand,nav})
+    return jobsPage(site,s,c.sub,{button,form,hidden:c.hidden,contact:row => contact(row),brand,nav,run:c.run})
   if (!x && s.view === "profile" && selected && site.items.some(item => item.id === selected.id)) return publicProfile(selected)
   const contacts = site.items.filter(row => s.view !== "profile" || row.author !== selected?.author)
   const people = ig ? "Suggested for you" : x ? "Who to follow" : linked ? "People you may know" : "Contacts"
