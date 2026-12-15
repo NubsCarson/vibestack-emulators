@@ -590,6 +590,81 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$$eval('aside[aria-label="Now playing bar"] [data-testid=general-controls] button',buttons =>
         buttons.map(b => [b.parentElement?.tagName,b.getAttribute("aria-label"),b.form?.id ?? ""])))
         .toEqual([["DIV","Enable shuffle",""],["DIV","Previous","sp-previous"],["DIV","Play","sp-playback"],["DIV","Next","sp-next"],["DIV","Disable repeat",""]])
+      const desktop = page.viewport()
+      const browse = '#global-nav-bar ::-p-aria([role="button"][name="Browse"])'
+      const grid = "#sp-browse .sp-browse"
+      const tile = (name:string) => grid + ` ::-p-aria([role="button"][name="${name}"])`
+      const panels = [["Podcasts","podcasts","Podcasts"],["Saved songs","liked","Liked Songs"],["Play queue","queue","Queue"]]
+      const albums = active.results.map(row => row.body.split(" · ")[0])
+      const artists = active.results.map(row => row.author)
+      const names = ["Music",...panels.map(([name]) => name),...albums,...artists]
+      await page.goto("about:blank")
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      await page.goto(root)
+      await page.tap(browse)
+      expect(await page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])).toEqual([40,"Local simulation"])
+      expect(await page.$$(grid+" :is(a,button)")).toHaveLength(10)
+      expect(await page.$$eval(grid+" a[role=button][href]",links => links.map(link => {
+        const label = link.querySelector(":scope > div.e-101111-legacy-box--tinted > p.encore-text-body-medium-bold")!
+        const {display,fontSize,fontWeight,lineHeight} = getComputedStyle(link)
+        const {x,y,width,height} = link.getBoundingClientRect()
+        return [link.getAttribute("aria-label"),label.textContent,label.getAttribute("data-testid"),label.nextElementSibling?.tagName,
+          display,fontSize,fontWeight,lineHeight,getComputedStyle(label).fontWeight,[x,y+scrollY-40,width,height].map(Math.round)]
+      }))).toEqual(names.map((name,i) => [name,name,"browse-card-"+name,"IMG","block","16px","400","normal","700",
+        [16+(i%2)*187,211+Math.floor(i/2)*108,171,92]]))
+      await page.focus('#sp-browse [data-testid="search"]')
+      for (const name of names) {
+        await page.keyboard.press("Tab")
+        expect(await page.$eval(tile(name),el => document.activeElement === el)).toBe(true)
+      }
+      for (const width of [768,970,1152,1440,320]) {
+        await page.setViewport({width,height:844,hasTouch:true})
+        await page.waitForSelector(grid+(width === 320 ? " a" : " button"))
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect(await page.$$eval(grid+" :is(a,button)",els => els.filter(el => el.checkVisibility()).map(el => [el.tagName,el.getAttribute("aria-label")])))
+          .toEqual(width === 320 ? names.map(name => ["A",name]) : panels.map(([name]) => ["BUTTON",name]))
+      }
+      for (const [name,view,title] of panels) {
+        const control = await page.$(tile(name))
+        expect(await control!.evaluate(el => [el.getAttribute("href"),el.getAttribute("data-view")])).toEqual(["#sp-"+view,view])
+        if (view === "podcasts") await control!.tap()
+        else if (view === "liked") await control!.press("Space")
+        else await control!.press("Enter")
+        expect(await page.$eval("#sp-"+view+":focus > h2",el => el.textContent)).toBe(title)
+        await page.click(browse)
+      }
+      expect(await state()).toEqual(active)
+      await page.setViewport({width:390,height:844,hasTouch:true})
+      for (const name of [...albums,...artists,"Music"]) {
+        const artist = active.results.find(row => row.author === name)
+        const action = artist ? "profile" : "search"
+        const control = await page.$(tile(name))
+        expect(await control!.evaluate(el => {
+          const address = new URL((el as HTMLAnchorElement).href)
+          return [el.tagName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),
+            el.closest("form")?.method,address.origin,address.pathname,address.searchParams.get("run"),address.searchParams.get("q")]
+        })).toEqual(["A",bindings.get(action),action,action,"post",server.origin,"/sites/spotify/search",run,name === "Music" ? "" : name])
+        await control!.evaluate(el => el.scrollIntoView({block:"center"}))
+        const activate = () => {
+          if (name === "Music" || name === artists.at(-1)) return control!.tap()
+          if (name === albums[0]) return control!.click()
+          return control!.press(artist ? "Space" : "Enter")
+        }
+        const [response,request] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.waitForRequest(req => req.isNavigationRequest()),activate()])
+        expect([response?.status(),request.method()]).toEqual([200,"POST"])
+        const current = await state()
+        expect(current.history).toEqual(active.history)
+        if (artist) {
+          expect(current).toMatchObject({view:"profile",selected:artist.id})
+          expect(await page.$eval("#sp-discover .sp-detail h1",el => el.textContent)).toBe(name)
+        } else {
+          expect(current).toMatchObject({view:"home",selected:"",query:name === "Music" ? "" : name})
+          expect(await page.$eval("#sp-discover > h2",el => el.textContent)).toBe(name === "Music" ? "Made for you" : "Songs")
+        }
+        if (name !== "Music") await page.click(browse)
+      }
+      await page.goto(root)
+      await page.setViewport(desktop)
     }
     if (id === "x") {
       expect(await page.$('[data-testid=SearchBox_Search_Input_label] > div > div > input[data-testid=SearchBox_Search_Input]')).toBeTruthy()
@@ -766,6 +841,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             return image?.currentSrc.endsWith("/gmail-mobile.webp") && image.complete && image.naturalWidth > 0
           })
           expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
+          expect(await page.$$eval(".Template5050Hero_body .ButtonGroup_buttonGroup a.button",links=>{
+            const [start,contact] = links.map(link=>link.getBoundingClientRect())
+            return [links.length,contact.top-start.top,contact.left-start.right]
+          })).toEqual([2,0,width===390 ? 24 : 16])
           await page.click('::-p-aria([name="Open menu"][role="button"])')
           expect(await page.$eval('.TemplateHeader_hamburgerOpen',el=>el.getAttribute("aria-expanded"))).toBe("true")
           await page.click('::-p-aria([name="Close menu"][role="button"])')
@@ -1603,6 +1682,38 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           return el.contains(document.elementFromPoint(x + width/2,y + height/2))
         }))).toEqual([true,true,true,true])
       }
+      const openMenu = '::-p-aria([role="button"][name="Open side menu"])'
+      const inDrawer = "#bill-drawer:popover-open"
+      expect(await page.$(openMenu)).toBeNull()
+      for (const width of [320,390]) {
+        await page.setViewport({width,height:844,hasTouch:true})
+        const trigger = await page.$(openMenu)
+        expect(await trigger!.evaluate(el => {
+          const {x,y,width,height} = el.getBoundingClientRect()
+          const top = document.querySelector(".bar")!.getBoundingClientRect().bottom
+          return [el.matches("header .dxzVzG > .yhrpbtf4xfda0c > button.impkxb"),el.getAttribute("popovertarget"),x,y-top,width,height,el.contains(document.elementFromPoint(x+1,y+1))]
+        })).toEqual([true,"bill-drawer",16,52.375,24,29,true])
+        await trigger!.press("Enter")
+        expect(await page.$(inDrawer + " button:focus")).toBeTruthy()
+        await page.keyboard.press("Escape")
+        expect(await page.$(inDrawer)).toBeNull()
+        expect(await trigger!.evaluate(el => document.activeElement === el)).toBe(true)
+        await trigger!.tap()
+        await page.tap(inDrawer+' ::-p-aria([role="button"][name="Close side menu"])')
+        expect(await page.$(inDrawer)).toBeNull()
+        for (const [label,target] of [["Go to bills","bill-main"],["Available balance","bill-balance"],["Payment activity","payment-activity"],["Payment activity","payment-activity"],["Search payees","payee-search-input-box"]]) {
+          await page.tap(openMenu)
+          expect(await page.$eval(inDrawer,node => (node as HTMLElement).innerText)).toContain("No real payments")
+          const [jump] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(inDrawer+' ::-p-aria([role="link"][name="'+label+'"])')])
+          expect(jump?.status()).toBe(200)
+          expect(await page.$("script,iframe")).toBeNull()
+          expect(await page.$(inDrawer)).toBeNull()
+          expect(await page.evaluate(() => [document.activeElement?.id,location.hash])).toEqual([target,"#"+target])
+        }
+        expect(await state()).toEqual(active)
+        await page.goto(root)
+      }
+      await page.setViewport({width:1440,height:844,hasTouch:false})
       const skip = await page.$('::-p-aria([role="link"][name="Skip to main content"])')
       expect(await skip!.evaluate(el => el.matches(".foundation_theme > .cKJAcg:nth-child(7) > a.emqwLN:first-child"))).toBe(true)
       expect(await page.$$eval(".billdesk a[accesskey]",links => links.map(link => [link.getAttribute("accesskey"),link.getAttribute("href")]))).toEqual([
@@ -1868,8 +1979,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$eval(".bar strong",el => el.innerText)).toBe("Local simulation")
       expect(await box(".bar")).toEqual([0,0,390,40])
       expect(await box(menu)).toEqual([0,40,50,49])
-      expect(await box(all)).toEqual([50,40,42,50])
-      expect(await page.$eval(images,el => [el.textContent,el.getBoundingClientRect().left])).toEqual(["Images",92])
+      expect(await box(all)).toEqual([62,40,20,50])
+      expect(await page.$eval(images,el => [el.textContent,el.getBoundingClientRect().left])).toEqual(["Images",100])
+      expect(await box(images)).toEqual([100,40,50,50])
+      const privacy = '.Ij8KCd ::-p-aria([role="link"][name="Privacy"])'
+      const terms = '.Ij8KCd ::-p-aria([role="link"][name="Terms"])'
+      const [privacyBox,termsBox,adsBox] = await Promise.all([privacy,terms,'.Ij8KCd ::-p-aria([role="link"][name="Advertising"])'].map(box))
+      expect([privacyBox[1] === termsBox[1],privacyBox[1] < adsBox[1],privacyBox[3],termsBox[3]]).toEqual([true,true,28,28])
+      expect(await page.$eval(privacy,el => [getComputedStyle(el).fontSize,getComputedStyle(el).lineHeight])).toEqual(["13px","28px"])
+      const menuButton = await page.$(menu)
+      await menuButton!.press("Enter")
+      expect(await focusedText()).toBe("About")
+      await page.keyboard.press("ArrowDown")
+      expect(await focusedText()).toBe("Store")
+      await page.keyboard.press("Escape")
+      expect(await menuButton!.evaluate(el => document.activeElement === el && el.getAttribute("aria-expanded"))).toBe("false")
+      await page.focus(images)
+      await page.keyboard.press("Enter")
+      expect(await page.$("#lens[open]")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      await page.focus(terms)
+      await page.keyboard.press("Enter")
+      expect(await page.$("#terms[open]")).toBeTruthy()
+      await page.keyboard.press("Escape")
+      await page.tap(privacy)
+      expect(await page.$("#privacy[open]")).toBeTruthy()
+      await page.keyboard.press("Escape")
       expect(await box("#sI1XGe .ESTs9d")).toEqual([104,121,182,59])
       expect(await page.$$("[name=q]:not([type=hidden])")).toHaveLength(1)
       expect(await page.$eval(field,el => el.matches("textarea#ti6dpd[name=q]"))).toBe(true)
@@ -1898,6 +2033,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await body()).toContain("Solar System")
       await home()
       await page.tap(all)
+      expect(await page.$("#results:focus")).toBeTruthy()
+      await home()
+      await page.focus(all)
+      await page.keyboard.press("Enter")
       expect(await page.$("#results:focus")).toBeTruthy()
       await page.goto("about:blank")
       await page.setViewport(desktop)
@@ -3059,8 +3198,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           for (const [count,center] of [["384 followers",97.5],["78 following",292.5]] as const) {
             const [x,y,width,height,hit] = await place(`::-p-aria([role="link"][name="${count}"])`)
             expect([y,height,hit]).toEqual([416,40,true])
+            expect(Number(width)).toBeGreaterThanOrEqual(65)
             expect(Number(x) + Number(width) / 2).toBeCloseTo(center,0)
           }
+          const look = async (selector: string) => {
+            const control = await page.$(selector)
+            if (!control) throw new Error("Missing Instagram mobile control " + selector)
+            return control.evaluate(el => {
+              const style = getComputedStyle(el)
+              return [style.display,style.fontSize,style.fontWeight,style.lineHeight,style.color,style.backgroundColor,style.borderRadius]
+            })
+          }
+          const clear = "rgba(0, 0, 0, 0)"
+          expect(await look('::-p-aria([role="link"][name="Instagram"])')).toEqual(["block","14px","400","18px","rgb(112, 141, 255)",clear,"0px"])
+          expect(await look('::-p-aria([role="button"][name="Options"])')).toEqual(["flex","14px","400","18px","rgb(245, 245, 245)",clear,"0px"])
+          for (const count of ["384 followers","78 following"])
+            expect((await look(`::-p-aria([role="link"][name="${count}"])`)).slice(1,6)).toEqual(["14px","400","18px","rgb(245, 245, 245)",clear])
+          expect(await look('[data-ig-open="threads"]')).toEqual(["flex","14px","400","18px","rgb(112, 141, 255)","rgb(54, 54, 54)","100px"])
+          expect(await look('button[data-ig-open="links"]')).toEqual(["block","14px","600","18px","rgb(112, 141, 255)",clear,"0px"])
+          expect(await page.$eval('[data-ig-open="threads"]',el => el.getBoundingClientRect().width)).toBeLessThan(120)
           expect(await place('::-p-aria([role="link"][name="View Recent highlight"])')).toEqual([3.75,299,65,80,true])
           const films = '::-p-aria([role="link"][name="View Films highlight"])'
           await page.$eval(films,el => el.scrollIntoView({block:"nearest",inline:"end"}))
@@ -3072,6 +3228,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             const [,y,,height,hit] = await place(`.ig-profile .profile-actions ::-p-aria([role="button"][name="${name}"])`)
             expect([y,height,hit]).toEqual([124,28,true])
           }
+          const reachable = ['::-p-aria([role="link"][name="Instagram"])','.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])','::-p-aria([role="button"][name="Options"])',
+            '::-p-aria([role="link"][name="384 followers"])','::-p-aria([role="link"][name="78 following"])','[data-ig-open="threads"]','[data-ig-open="about"]','button[data-ig-open="links"]',
+            '.ig-profile .profile-actions ::-p-aria([role="button"][name="Follow"])','.ig-profile .profile-actions ::-p-aria([role="button"][name="Message"])']
+          for (const width of [320,390]) {
+            await page.setViewport({width,height:844})
+            await page.evaluate(() => window.scrollTo(0,0))
+            expect(await page.evaluate(() => document.documentElement.scrollWidth),"instagram phone profile at " + width).toBe(width)
+            for (const selector of reachable) {
+              const control = await page.$(selector)
+              if (!control) throw new Error("Missing Instagram mobile control " + selector)
+              expect(await control.evaluate(el => {
+                el.scrollIntoView({block:"center",inline:"nearest"})
+                const {x,y,width,height} = el.getBoundingClientRect()
+                return el.contains(document.elementFromPoint(x + width / 2,y + height / 2)) && x >= 0 && x + width <= innerWidth && height >= 17
+              }),selector + " at " + width).toBe(true)
+            }
+          }
+          await page.evaluate(() => window.scrollTo(0,0))
           const options = await page.$('::-p-aria([role="button"][name="Options"])')
           await options!.click()
           expect(await options!.evaluate(el => [el.getAttribute("aria-expanded"),document.getElementById("profile-options")!.hidden])).toEqual(["true",false])
@@ -3124,17 +3298,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const desktop = page.viewport()
           const cover = '::-p-aria([role="link"][name="View profile cover photo"])'
           const portrait = `.fb-id ::-p-aria([role="link"][name="${row.author}"])`
+          const heading = `.fb-id ::-p-aria([role="heading"][name="${row.author}"])`
           const tab = (name:string) => `::-p-aria([role="tab"][name="${name}"])`
           const settings = `::-p-aria([role="button"][name="${menu}"])`
           const field = 'header form[role=search] input[aria-label="Search"][name=q]'
+          const typography = (selector:string) => page.$eval(selector,el => {
+            const {fontSize,fontWeight,lineHeight} = getComputedStyle(el)
+            return [fontSize,fontWeight,lineHeight]
+          })
           const box = (selector:string) => page.$eval(selector,(el,name) => {
             const {x,y,width,height} = el.getBoundingClientRect()
             if (!el.contains(document.elementFromPoint(x + width/2,y + height/2))) throw new Error("Obscured " + name)
             return [x,y,width,height].map(Math.round)
           },selector)
           try {
+            await page.goto("about:blank")
             for (const [width,coverHeight,portraitTop] of [[320,119,157],[390,144,170]]) {
-              await page.setViewport({width,height:844})
+              await page.setViewport({width,height:844,hasTouch:true})
+              await page.goto(root)
               await page.evaluate(() => scrollTo(0,0))
               expect(await page.$eval(".bar strong",el => el.innerText)).toBe("Local simulation")
               expect(await box(".bar")).toEqual([0,0,width,40])
@@ -3148,10 +3329,25 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
               }
               expect(await box(cover)).toEqual([0,96,width,coverHeight])
               expect(await box(portrait)).toEqual([(width-168)/2,portraitTop,168,168])
+              expect(await box(heading)).toEqual([32,portraitTop+170,width-64,38])
+              expect(await typography(heading)).toEqual(["32px","700","38px"])
+              for (const selector of [cover,portrait,settings]) expect(await typography(selector)).toEqual(["12px","400","16.08px"])
               const [,actionsTop,,actionsHeight] = await box("#profile-actions")
+              for (const [index,[name,action,quint]] of [["Add friend","friend","participate"],["Message","compose","compose"],["Follow","follow","participate"]].entries()) {
+                const button = `#profile-actions ::-p-aria([role="button"][name="${name}"])`
+                expect(await box(button)).toEqual([16,actionsTop+index*48,width-32,40])
+                expect(await page.$eval(button,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+                  .toEqual([bindings.get(quint),quint,action])
+              }
               const [posts,about,photos] = await Promise.all(["Posts","About","Photos"].map(name => box(tab(name))))
+              if (width === 390) expect(await box('::-p-aria([role="tablist"][name="Profile"])')).toEqual([16,570,310,60])
               expect(posts.slice(0,2)).toEqual([16,actionsTop+actionsHeight+17])
               expect([posts[3],about[3],photos[3]]).toEqual([60,60,60])
+              if (width === 390) {
+                expect(Math.abs(posts[2]-72)).toBeLessThanOrEqual(1)
+                expect(Math.abs(about[2]-75)).toBeLessThanOrEqual(1)
+                expect(Math.abs(photos[2]-82)).toBeLessThanOrEqual(1)
+              }
               expect([about[1],photos[1]]).toEqual([posts[1],posts[1]])
               expect(Math.abs(about[0]-posts[0]-posts[2])).toBeLessThanOrEqual(1)
               expect(Math.abs(photos[0]-about[0]-about[2])).toBeLessThanOrEqual(1)
@@ -3160,6 +3356,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
               expect(await page.$$eval('.fb-sections [role=tab] span',labels => labels.map(label =>
                 label.getBoundingClientRect().left - label.closest('[role=tab]')!.getBoundingClientRect().left
               ))).toEqual(Array(3).fill(width === 390 ? 16 : 10))
+              for (const [link,alt] of [[cover,"Cover photo"],[portrait,row.author]]) {
+                await page.tap(link)
+                expect(await page.$eval('dialog[open] img',el => el.getAttribute("alt"))).toBe(alt)
+                await page.tap('dialog[open] ::-p-aria([role="button"][name="Close"])')
+                expect(await page.$("dialog[open]")).toBeNull()
+              }
+              for (const [name,panel] of [["About","panel-1"],["Photos","panel-2"],["Posts","panel-0"]]) {
+                expect(await typography(tab(name))).toEqual(["12px","400","0px"])
+                await page.tap(tab(name))
+                expect(await page.$eval(tab(name),el => [el.getAttribute("aria-selected"),el.getAttribute("aria-controls")])).toEqual(["true",panel])
+                expect(await page.$eval('.fb-profile [role=tabpanel]:not([hidden])',el => el.id)).toBe(panel)
+              }
+              expect(await state()).toEqual(original)
             }
             for (const [link,alt] of [[cover,"Cover photo"],[portrait,row.author]]) {
               await page.click(link)
@@ -3184,7 +3393,21 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             expect((await search(term)).results[0].id).toBe(row.id)
             await open(row)
             expect(await step(row.author,"profile")).toMatchObject({view:"profile",selected:row.id,history:original.history})
-          } finally { await page.setViewport(desktop) }
+            await page.tap(settings)
+            expect(await page.$eval(settings,el => el.getAttribute("aria-expanded"))).toBe("true")
+            const latest = '#profile-options ::-p-aria([role="button"][name="Open latest post"])'
+            expect(await page.$eval(latest,el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")]))
+              .toEqual([bindings.get("selectItem"),"selectItem","selectItem"])
+            const [opened] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.tap(latest)])
+            expect(opened?.status()).toBe(200)
+            expect(await body()).toContain(row.title)
+            expect(await state()).toMatchObject({view:"item",selected:row.id,history:original.history})
+            expect(await step(row.author,"profile")).toMatchObject({view:"profile",selected:row.id,history:original.history})
+          } finally {
+            await page.goto("about:blank")
+            await page.setViewport(desktop)
+            await page.goto(root)
+          }
         }
       }
       if (id === "instagram") {

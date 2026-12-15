@@ -12,6 +12,8 @@ type BillControls = {
   flash: string
   query: string
   nav: string
+  run: string
+  section?: string
   matches: Item[]
 }
 
@@ -100,6 +102,13 @@ export function billDesk(site: Site, state: Workspace["state"], c: BillControls)
   const jump = (id: string, key: string, label: string) => `<li role="none"><a role="menuitem" href="#${id}" accesskey="${key}" aria-describedby="${id}-tip" class="${menuLink} sc-bf5a55d1-0 jJkhdO">
     <span class="${text} e7uso8a5bp7pe0"><span><span class="${text} l8j6k6oqocxgwq e7uso8a5bp7pe0">${label}</span></span></span>
   </a></li>`
+  const destination = (id: string) => site.path + "?run=" + esc(c.run) + (c.section === id ? "" : "&amp;section=" + id) + "#" + id
+  const side = `<div><div class="tieminl4xfda00 m50scbp4xfda01x sc-64cfc15b-2 dxzVzG xgmd2gc4xfda06 q2mp3vb4xfda02 uo86kne4xfda01 ps7ajg4xfda03">
+    <div class="tieminl4xfda00 n9kkc3j4xfda0t yhrpbtf4xfda0c yl4npak4xfda05">
+      <button class="sc-8f287652-0 impkxb xpins-click chaseanalytics-track-link" type="button" aria-label="Open side menu" aria-controls="bill-drawer" popovertarget="bill-drawer">${icon("menu")}</button>
+      <span class="bill-notice">Synthetic bills · No real payments</span>
+    </div>
+  </div></div>`
   const shortcut = `<ul class="sc-bf5a55d1-4 jjaBcm" role="menubar" aria-label="Shortcuts">
     ${jump("bill-balance","2","Balance")}
     <li role="none"><div class="sc-bf5a55d1-1 jwfPKn" role="none">
@@ -123,10 +132,18 @@ export function billDesk(site: Site, state: Workspace["state"], c: BillControls)
                 <nav class="sc-bf5a55d1-3 kTJISB" aria-label="Customer service">${shortcut}</nav>
               </div>${c.nav}
             </div>
-          </div></div>
+          </div>${side}</div>
         </div>
       </div></div>
     </header>
+    <nav id="bill-drawer" popover aria-label="Bill shortcuts">
+      <button type="button" popovertarget="bill-drawer" popovertargetaction="hide" autofocus>${icon("close")}Close side menu</button>
+      <h2>Local simulation</h2><p>Synthetic bills · No real payments</p>
+      <a href="${destination("bill-main")}">Go to bills</a>
+      <a href="${destination("payee-search-input-box")}">${icon("search")}Search payees</a>
+      <a href="${destination("bill-balance")}">Available balance</a>
+      <a href="${destination("payment-activity")}">Payment activity</a>
+    </nav>
     <main>${c.flash}<div class="bill-tools">${home("Pay bills","tab-schedule-payment").replace("<button ",() => paying ? '<button aria-current="page" ' : "<button ")}<a id="tab-payment-activity" href="#payment-activity">Payment activity</a>${search}</div>
     <div class="bill-layout"><div class="bill-main" id="bill-main" tabindex="-1">${view()}</div>
       <aside aria-label="Balance"><div class="bill-balance" id="bill-balance" role="group" aria-labelledby="balance-label activity-available-balance" tabindex="-1"><span id="balance-label">Available balance</span><strong id="activity-available-balance">${available}</strong>

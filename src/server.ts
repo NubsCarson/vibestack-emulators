@@ -222,7 +222,8 @@ export async function startTwins({ port = 4319, tls, frame }: { port?: number, t
         ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
       const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
         [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field)
-      const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume }
+      const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume,
+        ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
       if (req.method === "GET" && html) {
         if (event?.type === "readMessage") runs.submit(key,site,{action:event.type,item:event.refId})
         else if (event) runs.dispatch(key, event)

@@ -202,7 +202,7 @@ body:has(> .productivity) { min-height:100dvh; display:flex; flex-direction:colu
   .gmail-product .Template5050Hero_wrapper { display:flex; flex-direction:column; text-align:center; gap:54px; }
   .gmail-product .Template5050Hero_content { max-width:540px; }
   .gmail-product .Template5050Hero_content img { margin-inline:auto; }
-  .gmail-product .ButtonGroup_buttonGroup { margin-top:16px; gap:clamp(8px,5vw,24px); justify-content:center; flex-wrap:wrap; }
+  .gmail-product .ButtonGroup_buttonGroup { margin-top:16px; gap:clamp(8px,12.5vw - 24px,24px); justify-content:center; flex-wrap:wrap; }
   .gmail-product .gws-section h2 { font-size:28px; line-height:36px; }
   .gmail-product .gws-section p { font-size:16px; }
   .gmail-product .AccordionItem_body p { font-size:16px; line-height:24px; }

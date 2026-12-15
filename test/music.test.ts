@@ -30,12 +30,12 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
       if (!el) throw new Error("Missing control "+name)
       return el
     }
-    const submit = async (name:string,action:string) => {
+    const submit = async (name:string,action:string,tag:"BUTTON" | "A" = "BUTTON") => {
       const el = await find(name)
       const story = ["signIn","verify","reset"].includes(action) ? "Enter a simulation"
         : ["search","profile","selectItem"].includes(action) ? "Find and select" : "Participate on a site"
       expect(await el.evaluate(node => [node.tagName,node.getAttribute("data-story"),node.getAttribute("data-quint"),node.getAttribute("data-action")]))
-        .toEqual(["BUTTON",'spec/index.md, "Story: '+story+'"',story === "Participate on a site" ? "participate" : action,action])
+        .toEqual([tag,'spec/index.md, "Story: '+story+'"',story === "Participate on a site" ? "participate" : action,action])
       const [navigation] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),el.click()])
       expect(navigation?.status()).toBe(200)
       expect(page.url()).toBe(root)
@@ -345,7 +345,7 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
       await page.keyboard.press("Escape")
       expect(await focused(trigger)).toBe(true)
       expect(await hits(trigger)).toBe(true)
-      expect((await submit("Music","search")).query).toBe("")
+      expect((await submit("Music","search","A")).query).toBe("")
       await compact()
     }
     await page.setViewport({width:390,height:844,hasTouch:true})
@@ -364,13 +364,13 @@ test("Spotify plays the selected preview, browses the queue and reopens a saved 
       return [input.value,input.selectionStart,input.selectionEnd]
     })).toEqual(["Summer",0,6])
     await (await find("Clear search field")).tap()
-    expect((await submit(album,"search")).query).toBe(album)
+    expect((await submit(album,"search","A")).query).toBe(album)
     expect(await page.$('#sp-discover [aria-label="Search results"] [data-song=moon]')).toBeTruthy()
     await (await find("Browse")).tap()
-    await submit("Maya Chen","profile")
+    await submit("Maya Chen","profile","A")
     expect(await page.$eval("#sp-discover h1",node => node.textContent)).toBe("Maya Chen")
     await (await find("Browse")).tap()
-    expect((await submit("Music","search")).query).toBe("")
+    expect((await submit("Music","search","A")).query).toBe("")
     await layout(390)
     await (await find("Browse")).click()
     await (await find("Podcasts")).click()

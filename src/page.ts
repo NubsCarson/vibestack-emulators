@@ -5,7 +5,7 @@ import { directoryMark } from "./marks.ts"
 import { illustration } from "./illustrations.ts"
 import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.ts"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.ts"
-import { taskMarket, rides, groceries, groceryDirectory } from "./market.ts"
+import { taskMarket, rides, groceries, groceryDirectory, groceryImage } from "./market.ts"
 import { stores } from "./stores.ts"
 import { videoLayout } from "./video.ts"
 import { article, dnsDocs, wikiMain, wikiResults } from "./reference.ts"
@@ -95,7 +95,7 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
@@ -265,6 +265,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   }
   const empty = nothing()
   function thumbnail(row: Item) {
+    if (site.id === "instacart" && !landing) return groceryImage(row,s.view === "item")
     const src = illustration(site,row)
     return src ? `<img class="art" src="${src}" width="480" height="300" alt="${esc(row.title)} preview">` : ""
   }
@@ -520,7 +521,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       default: return feed()
     }
   }
-  if (site.id === "chase") return documentPage(site.title,run,billDesk(site,s,{esc,button,form,area,search,flash,query,nav,matches}),site.id,task,"hp-root")
+  if (site.id === "chase") return documentPage(site.title,run,billDesk(site,s,{esc,button,form,area,search,flash,query,nav,matches,run,section:place.section}),site.id,task,"hp-root")
   if (site.id === "tiktok" || site.id === "youtube") {
     const layout = videoLayout(site,s,{
       esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,all,matches,query,search,nav

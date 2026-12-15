@@ -18,7 +18,7 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex")
 
 test("public touch records reject duplicates and bad sources and distinguish geometry from semantics", () => {
   const samples = JSON.parse(readFileSync(new URL("../research/touch.json",import.meta.url),"utf8"))
-  expect(verifyMobileSamples(samples)).toEqual({pages:18,sites:15,checks:165})
+  expect(verifyMobileSamples(samples)).toEqual({pages:19,sites:16,checks:166})
   for (const {key,capture} of samples.cases) {
     expect(capture.device?.split(",")[0]).toBe(referenceDevice(key,capture.screen))
     expect(referenceDevice(key,{width:1440,height:900,deviceScaleFactor:1})).toBeUndefined()

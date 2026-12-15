@@ -6,7 +6,8 @@ import { routes, rideToday } from "./workspace.ts"
 import { icon, esc } from "./ui.ts"
 import { grocery, retail, type Store } from "./stores.ts"
 
-type Asset = {file:string,sha256:string}
+type Asset = {file:string,sha256:string,product?:string,size?:number}
+const products = new Map<string,{file:string,size:number}>()
 const types = {svg:"image/svg+xml",jpg:"image/jpeg",png:"image/png"}
 const base = new URL("../emulators/market/",import.meta.url)
 const index = readFileSync(new URL("index.json",base))
@@ -18,6 +19,10 @@ for (const item of JSON.parse(index.toString()) as Asset[]) {
   const type = item.file.split(".").at(-1) as keyof typeof types
   if (type === "svg" && /<(?:script|foreignObject|iframe|image|use|animate|style)|\shref=|\son\w+=|url\(/i.test(body.toString()))
     throw new Error("Expected a static graphic.")
+  if (item.product) {
+    if (type !== "jpg" || !item.size || products.has(item.product)) throw new Error("Invalid grocery photograph.")
+    products.set(item.product,{file:item.file,size:item.size})
+  }
   files.set("/art/" + item.file,{type:types[type],body})
 }
 for (const sheet of ["ride-navigation","ride-planner"]) {
@@ -25,6 +30,13 @@ for (const sheet of ["ride-navigation","ride-planner"]) {
   files.set("/art/"+sheet+".css",{body,type:"text/css"})
 }
 export const marketAsset = (path:string) => files.get(path)
+
+// spec/index.md, "Story: Find and select"
+export function groceryImage(item: Item, detail: boolean) {
+  const image = products.get(item.id)
+  if (!image) return ""
+  return `<img class="art"${detail ? "" : ' data-testid="item-card-image"'} src="/art/${image.file}" alt="${esc(item.title)}" width="${image.size}" height="${image.size}">`
+}
 
 type Control = (action: string,label: string) => string
 type Form = (action: string,label: string,fields?: string,style?: string) => string
