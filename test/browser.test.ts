@@ -3121,6 +3121,22 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             expect([y,height,hit]).toEqual([416,40,true])
             expect(Number(x) + Number(width) / 2).toBeCloseTo(center,0)
           }
+          const look = async (selector: string) => {
+            const control = await page.$(selector)
+            if (!control) throw new Error("Missing Instagram mobile control " + selector)
+            return control.evaluate(el => {
+              const style = getComputedStyle(el)
+              return [style.display,style.fontSize,style.fontWeight,style.lineHeight,style.color,style.backgroundColor,style.borderRadius]
+            })
+          }
+          const clear = "rgba(0, 0, 0, 0)"
+          expect(await look('::-p-aria([role="link"][name="Instagram"])')).toEqual(["block","14px","400","18px","rgb(112, 141, 255)",clear,"0px"])
+          expect(await look('::-p-aria([role="button"][name="Options"])')).toEqual(["flex","14px","400","18px","rgb(245, 245, 245)",clear,"0px"])
+          for (const count of ["384 followers","78 following"])
+            expect((await look(`::-p-aria([role="link"][name="${count}"])`)).slice(1,6)).toEqual(["14px","400","18px","rgb(245, 245, 245)",clear])
+          expect(await look('[data-ig-open="threads"]')).toEqual(["flex","14px","400","18px","rgb(112, 141, 255)","rgb(54, 54, 54)","100px"])
+          expect(await look('button[data-ig-open="links"]')).toEqual(["block","14px","600","18px","rgb(112, 141, 255)",clear,"0px"])
+          expect(await page.$eval('[data-ig-open="threads"]',el => el.getBoundingClientRect().width)).toBeLessThan(120)
           expect(await place('::-p-aria([role="link"][name="View Recent highlight"])')).toEqual([3.75,299,65,80,true])
           const films = '::-p-aria([role="link"][name="View Films highlight"])'
           await page.$eval(films,el => el.scrollIntoView({block:"nearest",inline:"end"}))
@@ -3132,6 +3148,24 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
             const [,y,,height,hit] = await place(`.ig-profile .profile-actions ::-p-aria([role="button"][name="${name}"])`)
             expect([y,height,hit]).toEqual([124,28,true])
           }
+          const reachable = ['::-p-aria([role="link"][name="Instagram"])','.ig-portrait ::-p-aria([role="link"][name="' + row.author + '"])','::-p-aria([role="button"][name="Options"])',
+            '::-p-aria([role="link"][name="384 followers"])','::-p-aria([role="link"][name="78 following"])','[data-ig-open="threads"]','[data-ig-open="about"]','button[data-ig-open="links"]',
+            '.ig-profile .profile-actions ::-p-aria([role="button"][name="Follow"])','.ig-profile .profile-actions ::-p-aria([role="button"][name="Message"])']
+          for (const width of [320,390]) {
+            await page.setViewport({width,height:844})
+            await page.evaluate(() => window.scrollTo(0,0))
+            expect(await page.evaluate(() => document.documentElement.scrollWidth),"instagram phone profile at " + width).toBe(width)
+            for (const selector of reachable) {
+              const control = await page.$(selector)
+              if (!control) throw new Error("Missing Instagram mobile control " + selector)
+              expect(await control.evaluate(el => {
+                el.scrollIntoView({block:"center",inline:"nearest"})
+                const {x,y,width,height} = el.getBoundingClientRect()
+                return el.contains(document.elementFromPoint(x + width / 2,y + height / 2)) && x >= 0 && x + width <= innerWidth && height >= 17
+              }),selector + " at " + width).toBe(true)
+            }
+          }
+          await page.evaluate(() => window.scrollTo(0,0))
           const options = await page.$('::-p-aria([role="button"][name="Options"])')
           await options!.click()
           expect(await options!.evaluate(el => [el.getAttribute("aria-expanded"),document.getElementById("profile-options")!.hidden])).toEqual(["true",false])

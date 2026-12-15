@@ -755,6 +755,15 @@ body.linkedin.ln-public .ln-workspace button:hover { color:var(--accent); backgr
  .ig-profile .x1xdureb ul.x78zum5 a>span>span { display:block; }
  .ig-profile [role=tablist] { gap:0; }
  .ig-profile [role=tablist]>div { flex:1; width:auto; }
+ .instagram ._acup a { font:400 14px/18px -apple-system,BlinkMacSystemFont,sans-serif; color:#708dff; border-radius:0; }
+ .instagram ._acup svg,.ig-profile [data-ig-open=threads] :is(svg,span) { color:var(--ink); }
+ .ig-profile .profile-menu>[aria-controls] { display:flex; align-items:center; justify-content:center; font:400 14px/18px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ink); border-radius:0; }
+ .ig-profile .x1xdureb ul.x78zum5 a { font-size:14px; font-weight:400; line-height:18px; color:var(--ink); }
+ .ig-profile .x1xdureb ul.x78zum5 a>span { line-height:20px; }
+ body.instagram .ig-profile a[data-ig-open=threads] { display:flex; width:fit-content; border-radius:100px; background:#363636; color:#708dff; font-size:14px; font-weight:400; line-height:18px; }
+ .ig-profile [data-ig-open=threads]>span { font-size:12px; font-weight:500; }
+ body.instagram .ig-profile button[data-ig-open=links] { color:#708dff; font-weight:600; border-radius:0; }
+ .ig-profile [data-ig-open=links] div { color:#e0f1ff; }
 }
 @media(max-width:640px) {
  body.linkedin.ln-public nav[aria-label=Primary] { flex-wrap:nowrap; height:76px; gap:8px; padding:12px 0; overflow:auto hidden; overscroll-behavior-x:contain; scroll-padding-inline:34px 0; scrollbar-width:none; }
