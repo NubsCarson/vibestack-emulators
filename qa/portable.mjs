@@ -16,7 +16,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 76 : 66)
+assert.equal(services.length,full ? 78 : 68)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
@@ -168,6 +168,30 @@ for (const id of Object.keys(providers)) {
       const barred = await fetch(url,{headers:{...headers,"x-goog-api-key":"invalid","x-goog-fieldmask":"*"},redirect:"error"})
       assert.equal(barred.status,403)
       await barred.body?.cancel()
+    }
+    if (id === "plc") {
+      const resolve = await fetch(provider.origin+"/xrpc/com.atproto.identity.resolveHandle?handle=operator.example.com",{headers,redirect:"error"})
+      assert.equal(resolve.status,200)
+      const {did} = await resolve.json()
+      assert.equal(did,"did:plc:abcdefghijklmnopqrstuvwx")
+      const document = await fetch(provider.origin+"/"+did,{headers,redirect:"error"})
+      assert.equal(document.status,200)
+      assert.equal((await document.json()).service[0].serviceEndpoint,provider.origin)
+    }
+    if (id === "railway") {
+      const query = async (query,variables) => {
+        const reply = await fetch(provider.origin+"/graphql/v2",{method:"POST",redirect:"error",
+          headers:{...headers,"content-type":"application/json",authorization:"Bearer sim-railway-api-token"},
+          body:JSON.stringify({query,variables})})
+        assert.equal(reply.status,200)
+        const payload = await reply.json()
+        assert.equal(payload.errors,undefined)
+        return payload.data
+      }
+      const {projectCreate} = await query('mutation { projectCreate(input:{name:"Garden"}) { id } }')
+      const {project} = await query("query Lookup($id:String!){ project(id:$id){name environments{edges{node{name}}}} }",{id:projectCreate.id})
+      assert.equal(project.name,"Garden")
+      assert.equal(project.environments.edges[0].node.name,"production")
     }
     const state = await fetch(provider.origin+"/__control/state",{headers,redirect:"error"})
     assert.equal(state.status,200,id)

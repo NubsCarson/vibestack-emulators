@@ -118,6 +118,15 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
       "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],reddit:["REDDIT_URL"],s3:["AWS_ENDPOINT_URL_S3"],kms:["AWS_ENDPOINT_URL_KMS"],video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"]
     })
     expect(launch.baseUrlPaths.discord).toEqual({DISCORD_API_URL:"/api"})
+    expect(launch.baseUrlPaths.railway).toEqual({RAILWAY_GRAPHQL_URL:"/graphql/v2"})
+    expect(launch.services.find(row => row.service === "railway")).toMatchObject({
+      kind:"http",baseUrlEnv:"RAILWAY_API_BASE_URL",healthPath:"/__control/state"
+    })
+    expect(launch.services.find(row => row.service === "plc")).toMatchObject({
+      kind:"http",baseUrlEnv:"PLC_DIRECTORY_BASE_URL",healthPath:"/__control/state"
+    })
+    expect(registry).toContain("node emulators/providers.ts railway --json")
+    expect(registry).toContain("node emulators/providers.ts plc --json")
     expect(launch.baseUrlPaths.telegram).toEqual({TELEGRAM_BOT_API_URL:"/bot",TELEGRAM_FILE_API_URL:"/file/bot"})
     expect(registry).toContain("node emulators/providers.ts reddit --json")
     expect(launch.services.find(row => row.service === "google-places")?.baseUrlEnv).toBe("GOOGLE_PLACES_BASE_URL")
@@ -129,7 +138,7 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     }
     expect(registry).toContain("POST /v1/reviewSubmissionItems")
     expect(registry).toContain("PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal")
-    expect(new Set(launch.services.map(s => s.service)).size).toBe(76)
+    expect(new Set(launch.services.map(s => s.service)).size).toBe(78)
     expect(launch.services.find(row => row.service === "signal")).toMatchObject({
       baseUrlEnv:"SIGNAL_BRIDGE_URL",startCommand:"node emulators/providers.ts signal",healthPath:"/__control/state"
     })

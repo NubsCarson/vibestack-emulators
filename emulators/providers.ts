@@ -42,6 +42,8 @@ import { createApnsEmulator, createFcmEmulator } from "./services/push.ts"
 import { createLiveKitEmulator } from "./services/livekit.ts"
 import { createDailyEmulator } from "./services/daily.ts"
 import { createGoogleDnsEmulator } from "./services/google-dns.ts"
+import { createPlcEmulator } from "./services/plc.ts"
+import { createRailwayEmulator } from "./services/railway.ts"
 import { createDubEmulator } from "./services/dub.ts"
 import { createPrintfulEmulator } from "./services/printful.ts"
 import { createLobEmulator } from "./services/lob.ts"
@@ -101,6 +103,8 @@ export const providers = {
   livekit: createLiveKitEmulator,
   daily: createDailyEmulator,
   "google-dns": createGoogleDnsEmulator,
+  plc: createPlcEmulator,
+  railway: createRailwayEmulator,
   dub: createDubEmulator,
   printful: createPrintfulEmulator,
   lob: createLobEmulator,

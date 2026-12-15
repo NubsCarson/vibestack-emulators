@@ -49,6 +49,8 @@ const fixtures: Record<string,string[]> = {
   appstore:["GET /v1/apps?filter[bundleId]=test.example.orbit","GET /v1/apps/1000000001/appStoreVersions","GET /v1/builds?filter[app]=1000000001","POST /v1/appStoreVersions","POST /v1/reviewSubmissions","POST /v1/reviewSubmissionItems","PATCH /v1/reviewSubmissions/{id}"],
   play:["POST /androidpublisher/v3/applications/test.example.orbit/edits","GET /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/listings","PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal","POST /androidpublisher/v3/applications/test.example.orbit/edits/{editId}:commit"],
   github:["POST /__control/seed"],
+  plc:["GET /did:plc:abcdefghijklmnopqrstuvwx","GET /did:plc:abcdefghijklmnopqrstuvwx/data","GET /xrpc/com.atproto.identity.resolveHandle?handle=operator.example.com"],
+  railway:["POST /graphql/v2","Authorization: Bearer sim-railway-api-token","query { projects { edges { node { id name } } } }"],
   anthropic:["POST /v1/messages","GET /v1/models","x-api-key: sim-anthropic-api-key","anthropic-version: 2023-06-01"],
   discord:["GET /api/v10/gateway/bot","POST /api/v10/channels/{id}/messages","POST /__control/message","POST /__control/interaction"],
   signal:["Synthetic contacts only","GET /contacts","GET /search?q=river","GET /messages?thread=river",

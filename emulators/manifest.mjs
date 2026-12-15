@@ -57,7 +57,8 @@ const infra = [
   ["fcm","FCM_BASE_URL",["push"],"FCM HTTP v1: POST /v1/projects/sim-fcm-project/messages:send with an OAuth token from POST /token (a jwt-bearer assertion signed by the service account from GET /__control/service-account, or the refresh_token grant). POST /__control/fcm/unregister with a token makes sends answer UNREGISTERED. Deliveries appear in /__control/state."],
   ["livekit","LIVEKIT_URL",["livekit"],"LiveKit RoomService over Twirp JSON: POST /twirp/livekit.RoomService/CreateRoom, ListRooms, DeleteRoom, ListParticipants, RemoveParticipant, MutePublishedTrack, UpdateParticipant and SendData with an HS256 access token (iss is the API key; video grants roomCreate, roomList, roomAdmin). POST /__control/join with a roomJoin token and tracks adds a participant. No RTC signalling."],
   ["daily","DAILY_BASE_URL",["daily"],"Daily REST at DAILY_API_URL (origin + /v1): rooms create, list, get, update and delete, and meeting tokens create and validate (HS256 tokens signed with the API key), with Daily error bodies."],
-  ["google-dns","GOOGLE_DNS_BASE_URL",["google-dns"],"Google Public DNS JSON API: GET /resolve?name=&type= (A, AAAA, CNAME, MX, NS, SOA, SRV, TXT, ANY) from the fixture zone example.test, following CNAMEs; other names are NXDOMAIN (Status 3). POST /__control/records with name, type, data and ttl adds records to the run namespace."]
+  ["google-dns","GOOGLE_DNS_BASE_URL",["google-dns"],"Google Public DNS JSON API: GET /resolve?name=&type= (A, AAAA, CNAME, MX, NS, SOA, SRV, TXT, ANY) from the fixture zone example.test, following CNAMEs; other names are NXDOMAIN (Status 3). POST /__control/records with name, type, data and ttl adds records to the run namespace."],
+  ["plc","PLC_DIRECTORY_BASE_URL",["plc"],"Read-only DID PLC directory. GET /did:plc:abcdefghijklmnopqrstuvwx or append /data for PLC state. GET /xrpc/com.atproto.identity.resolveHandle?handle=operator.example.com returns the social fixture DID. POST /__control/seed with did, reserved handle and optional loopback pds origin adds or replaces a test identity. No signed operations or remote lookups."]
 ]
 const catalogNotes = {
   google:"Synthetic API fixtures only. Gmail, Calendar, Drive v3 (/drive/v3/files with q, fields, orderBy and pageToken; /upload/drive/v3/files with uploadType media, multipart or resumable; alt=media; permissions), People v1 (people:searchContacts, people/me/connections, otherContacts:search) and Meet v2 (spaces, conferenceRecords; POST /__control/meet/conference {space} starts or ends a conference). Bearer ya29.emu-default-token carries the drive, contacts and meet scopes; issued tokens need the matching https://www.googleapis.com/auth/ scope.",
@@ -182,6 +183,11 @@ const entries = [{
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,"media","cartesia"].map(id => "emulators/services/" + id + ".ts")],
   notes:[notes,...markerNotes(service).map(marker => "Test credential " + marker + ".")].join(" ")
 })), {
+  service:"railway",kind:"http",baseUrlEnv:"RAILWAY_API_BASE_URL",port:4422,healthPath:"/__control/state",
+  startCommand:"node emulators/providers.ts railway",
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts","emulators/platform/graphql-language.ts","emulators/services/railway.ts","emulators/services/railway-graphql.ts"],
+  notes:["POST /graphql/v2 (RAILWAY_GRAPHQL_URL) with a GraphQL query, variables and optional operationName. Manage local projects, environments, services and per-environment instance settings. serviceInstanceDeployV2 records a synthetic deployment. No builds, commands, credentials or infrastructure are provisioned.",...markerNotes("railway").map(marker => "Test credential " + marker + ".")].join(" ")
+}, {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
   startCommand:"node emulators/providers.ts slack",files:[...providerFiles,fixtureServer,...files("data/slack")],
   notes:"Messaging and team fixtures. Use SLACK_API_URL with the demo-only marker or a token from GET /oauth/v2/authorize and oauth.v2.access (client 1000000001.2000000001, or 1000000001.2000000002 with token rotation; secret demo-only; loopback redirect_uri). No uploads or event delivery."
