@@ -193,10 +193,10 @@ function issueToken(req: ParsedRequest, res: ServerResponse, state: UberHealthSt
   if (!marked("client_id") || !marked("client_secret")) return sendJson(res, 401, { error: "invalid_client" });
   if (form.grant_type !== "client_credentials") return sendJson(res, 400, { error: "unsupported_grant_type" });
   const scopes = (form.scope ?? "").split(/[\s,]+/).filter(Boolean);
-  if (scopes.length === 0 || scopes.some((scope) => scope !== "health")) return sendJson(res, 400, { error: "invalid_scope" });
+  if (scopes.length === 0 || scopes.some((scope) => scope !== "health" && scope !== "health.sandbox")) return sendJson(res, 400, { error: "invalid_scope" });
   const access_token = randomToken("sim-uber-health-token-");
   state.tokens.push(digest(access_token));
-  sendJson(res, 200, { access_token, token_type: "Bearer", expires_in: 2592000, scope: "health" }, { "cache-control": "no-store" });
+  sendJson(res, 200, { access_token, token_type: "Bearer", expires_in: 2592000, scope: [...new Set(scopes)].join(" ") }, { "cache-control": "no-store" });
 }
 
 async function createTrip(req: ParsedRequest, res: ServerResponse, state: UberHealthState) {
@@ -273,7 +273,8 @@ function listTrips(req: ParsedRequest, res: ServerResponse, state: UberHealthSta
   const start = number("start_time", 0, Number.MAX_SAFE_INTEGER);
   const end = number("end_time", Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
   if (Object.keys(fields).length > 0) return invalid(res, fields);
-  const trips = Object.values(state.trips).filter((trip) => trip.request_time * 1000 >= start && trip.request_time * 1000 <= end).reverse();
+  const keyed = req.query.idempotency_key === undefined ? undefined : state.byIdempotencyKey[req.query.idempotency_key]?.id ?? "";
+  const trips = Object.values(state.trips).filter((trip) => trip.request_time * 1000 >= start && trip.request_time * 1000 <= end && (keyed === undefined || trip.request_id === keyed)).reverse();
   sendJson(res, 200, { trips: trips.slice(offset, offset + limit), count: trips.length, limit, offset });
 }
 

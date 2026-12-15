@@ -407,7 +407,7 @@ it.live("Checkbook: digital checks are created, listed, read, moved on and voide
     const log = try send(checkbook.origin + "/__control/requests?namespace=*", {})
     try Effect.try(() => expect(JSON.stringify(log.body)).not.toContain("sim-checkbook-secret"))
     try reset(checkbook.origin, "payouts")
-    try Effect.try(() => expect(checkbook.getState("payouts")).toEqual({ seq: 0, checks: [] }))
+    try Effect.try(() => expect(checkbook.getState("payouts")).toEqual({ seq: 0, checks: [], kinds: {}, idempotency: {}, webhook: null, deliveries: [] }))
   }, orDie(effect {
     try tryPromise(() => checkbook.stop())
   }))
@@ -469,7 +469,7 @@ it.live("Tremendous: products, funding, orders, rewards and signed webhooks", ()
     try assert(try tryPromise(() => foreignHost(tremendous.origin, "/api/v2/products")), (actual) => expect(actual).toBe(403))
     try Effect.try(() => expect((tremendous.getState("rewards") as TremendousEmulatorState).deliveries.every(d => d.status === 200)).toBe(true))
     try reset(tremendous.origin, "rewards")
-    try Effect.try(() => expect(tremendous.getState("rewards")).toEqual({ seq: 0, balanceCents: 1_000_000, orders: [], webhook: null, deliveries: [] }))
+    try Effect.try(() => expect(tremendous.getState("rewards")).toEqual({ seq: 0, balanceCents: 1_000_000, orders: [], webhook: null, deliveries: [], products: [] }))
   }, orDie(effect {
     try tryPromise(() => hooks.close())
     try tryPromise(() => tremendous.stop())

@@ -1,4 +1,6 @@
-import { sha1 } from "./index.host.ts";
+import type { IncomingHttpHeaders } from "node:http";
+import { base64, sha1 } from "./index.host.ts";
+import { isMarker } from "./markers.vibe";
 import { compileScript, RedisError, runScript, type Reply } from "./redis-script.vibe";
 
 export interface RedisEntry {
@@ -10,31 +12,78 @@ export interface RedisRestEmulatorState {
   store: Record<string, RedisEntry>;
   hashes: Record<string, Record<string, string>>;
   hashExpiry: Record<string, number>;
-  scripts: Record<string, string>;
+  scripts: Map<string, string>;
+  sizes: Map<string, number>;
   commands: number;
   bytes: number;
 }
 
+export interface CacheBody {
+  readonly text: string;
+  readonly bytes: number;
+}
+
+export const requestLimit = 1024 * 1024;
+const capacity = 8 * requestLimit;
+const scriptCapacity = 256;
+const patternLimit = 1024;
+const globBudget = 1 << 24;
+
 export function emptyCache(): RedisRestEmulatorState {
-  return { store: Object.create(null), hashes: Object.create(null), hashExpiry: Object.create(null), scripts: Object.create(null), bytes: 0, commands: 0 };
+  return { store: Object.create(null), hashes: Object.create(null), hashExpiry: Object.create(null), scripts: new Map(), sizes: new Map(), bytes: 0, commands: 0 };
 }
 
-function readEntry(store: Record<string, RedisEntry>, key: string): string | null {
-  const entry = store[key];
-  if (!entry) return null;
-  if (entry.expiresAtMs !== undefined && Date.now() >= entry.expiresAtMs) {
-    delete store[key];
-    return null;
-  }
-  return entry.value;
-}
+const wrongType = () => new RedisError({ message: "WRONGTYPE Operation against a key holding the wrong kind of value" });
+const notInteger = () => new RedisError({ message: "ERR value is not an integer or out of range" });
 
-function hashOf(state: RedisRestEmulatorState, key: string): Record<string, string> | undefined {
+function purge(state: RedisRestEmulatorState, key: string) {
+  const at = state.store[key]?.expiresAtMs;
+  if (at !== undefined && Date.now() >= at) delete state.store[key];
   if (Object.hasOwn(state.hashExpiry, key) && Date.now() >= state.hashExpiry[key]) {
     delete state.hashes[key];
     delete state.hashExpiry[key];
   }
+}
+
+effect function readEntry(state: RedisRestEmulatorState, key: string): (string | null)!RedisError {
+  purge(state, key);
+  if (Object.hasOwn(state.hashes, key)) throw wrongType();
+  return state.store[key]?.value ?? null;
+}
+
+effect function hashOf(state: RedisRestEmulatorState, key: string, create = false): (Record<string, string> | undefined)!RedisError {
+  purge(state, key);
+  if (state.store[key] !== undefined) throw wrongType();
+  if (!Object.hasOwn(state.hashes, key) && create) state.hashes[key] = Object.create(null) as Record<string, string>;
   return Object.hasOwn(state.hashes, key) ? state.hashes[key] : undefined;
+}
+
+function exists(state: RedisRestEmulatorState, key: string) {
+  purge(state, key);
+  return state.store[key] !== undefined || Object.hasOwn(state.hashes, key);
+}
+
+function remove(state: RedisRestEmulatorState, key: string) {
+  const found = exists(state, key);
+  delete state.store[key];
+  delete state.hashes[key];
+  delete state.hashExpiry[key];
+  return found ? 1 : 0;
+}
+
+function account(state: RedisRestEmulatorState, key: string) {
+  const size = exists(state, key)
+    ? key.length + (state.store[key]?.value.length ?? Object.entries(state.hashes[key] ?? {}).reduce((sum, [field, value]) => sum + field.length + value.length, 0))
+    : 0;
+  state.bytes += size - (state.sizes.get(key) ?? 0);
+  state.sizes.delete(key);
+  if (size) state.sizes.set(key, size);
+  for (const [oldest, bytes] of state.sizes) {
+    if (state.bytes <= capacity || oldest === key) break;
+    remove(state, oldest);
+    state.sizes.delete(oldest);
+    state.bytes -= bytes;
+  }
 }
 
 function argStr(value: unknown): string {
@@ -43,207 +92,353 @@ function argStr(value: unknown): string {
   return "";
 }
 
-const writes = new Set(["SET", "DEL", "INCR", "INCRBY", "DECR", "DECRBY", "EXPIRE", "PEXPIRE", "HSET", "HSETNX"]);
+const writes = new Set(["SET", "SETNX", "SETEX", "PSETEX", "GETDEL", "GETSET", "MSET", "DEL", "UNLINK", "INCR", "INCRBY", "DECR", "DECRBY", "EXPIRE", "PEXPIRE",
+  "PERSIST", "HSET", "HSETNX", "HDEL", "HINCRBY", "FLUSHDB"]);
+
 function expire(state: RedisRestEmulatorState, key: string, ms: number): number {
-  const current = readEntry(state.store, key);
-  if (current !== null) {
-    state.store[key] = { value: current, expiresAtMs: Date.now() + ms };
-    return 1;
-  }
-  if (hashOf(state, key) === undefined) return 0;
-  state.hashExpiry[key] = Date.now() + ms;
+  if (!exists(state, key)) return 0;
+  if (ms <= 0) return remove(state, key);
+  const current = state.store[key];
+  if (current) state.store[key] = { value: current.value, expiresAtMs: Date.now() + ms };
+  else state.hashExpiry[key] = Date.now() + ms;
   return 1;
 }
 
 function remaining(state: RedisRestEmulatorState, key: string): number {
-  const value = readEntry(state.store, key);
-  const at = value !== null ? state.store[key]?.expiresAtMs : hashOf(state, key) !== undefined ? state.hashExpiry[key] : undefined;
-  if (value === null && hashOf(state, key) === undefined) return -2;
+  if (!exists(state, key)) return -2;
+  const at = state.store[key]?.expiresAtMs ?? state.hashExpiry[key];
   return at === undefined ? -1 : Math.max(0, at - Date.now());
+}
+
+function setString(state: RedisRestEmulatorState, key: string, value: string, expiresAtMs?: number) {
+  remove(state, key);
+  state.store[key] = expiresAtMs === undefined ? { value } : { value, expiresAtMs };
+}
+
+effect function integer(value: string | null | undefined): number!RedisError {
+  const parsed = Number(value ?? "0");
+  if (!/^-?\d+$/.test(value ?? "0") || !Number.isSafeInteger(parsed)) throw notInteger();
+  return parsed;
+}
+
+type Token = "*" | ((char: string) => boolean);
+type Segment = readonly ((char: string) => boolean)[];
+
+function tokens(pattern: string): Token[] | string {
+  if (pattern.length > patternLimit) return `ERR pattern longer than ${String(patternLimit)} bytes`;
+  const out: Token[] = [];
+  for (let i = 0; i < pattern.length; i += 1) {
+    const char = pattern[i] ?? "";
+    if (char === "*") out.push("*");
+    else if (char === "?") out.push(() => true);
+    else if (char === "[") {
+      const negate = pattern[i + 1] === "^";
+      if (negate) i += 1;
+      const ranges: (readonly [string, string])[] = [];
+      while (i + 1 < pattern.length && pattern[i + 1] !== "]") {
+        i += pattern[i + 1] === "\\" && i + 2 < pattern.length ? 2 : 1;
+        const low = pattern[i] ?? "";
+        if (pattern[i + 1] === "-" && i + 2 < pattern.length && pattern[i + 2] !== "]") {
+          const high = pattern[(i += 2)] ?? "";
+          ranges.push(low <= high ? [low, high] : [high, low]);
+        } else ranges.push([low, low]);
+      }
+      i += 1;
+      out.push((value) => ranges.some(([low, high]) => value >= low && value <= high) !== negate);
+    } else {
+      const literal = char === "\\" && i + 1 < pattern.length ? (pattern[(i += 1)] ?? "") : char;
+      out.push((value) => value === literal);
+    }
+  }
+  return out;
+}
+
+const fits = (segment: Segment, name: string, at: number) => segment.every((token, index) => token(name[at + index] ?? ""));
+
+function glob(pattern: string): ((name: string) => boolean | undefined) | string {
+  const parsed = tokens(pattern);
+  if (typeof parsed === "string") return parsed;
+  const segments: ((char: string) => boolean)[][] = [[]];
+  for (const token of parsed) {
+    if (token === "*") segments.push([]);
+    else segments[segments.length - 1]?.push(token);
+  }
+  const first = segments[0] ?? [];
+  const last = segments.at(-1) ?? [];
+  const middle = segments.slice(1, -1).filter((segment) => segment.length);
+  let budget = globBudget;
+  return (name: string) => {
+    if (segments.length === 1) return name.length === first.length && fits(first, name, 0);
+    const end = name.length - last.length;
+    if (end < first.length || !fits(first, name, 0) || !fits(last, name, end)) return false;
+    let at = first.length;
+    for (const segment of middle) {
+      while (at + segment.length <= end && !fits(segment, name, at)) {
+        budget -= segment.length;
+        if (budget < 0) return undefined;
+        at += 1;
+      }
+      if (at + segment.length > end) return false;
+      at += segment.length;
+    }
+    return true;
+  };
+}
+
+effect function matching(names: readonly string[], pattern: string): string[]!RedisError {
+  const match = glob(pattern);
+  if (typeof match === "string") throw new RedisError({ message: match });
+  const out: string[] = [];
+  for (const name of names) {
+    const hit = match(name);
+    if (hit === undefined) throw new RedisError({ message: "ERR pattern too complex for the keyspace" });
+    if (hit) out.push(name);
+  }
+  return out;
+}
+
+function remember(state: RedisRestEmulatorState, source: string) {
+  const sha = sha1(source);
+  state.scripts.delete(sha);
+  state.scripts.set(sha, source);
+  let bytes = [...state.scripts.values()].reduce((sum, script) => sum + script.length, 0);
+  for (const [oldest, script] of state.scripts) {
+    if ((state.scripts.size <= scriptCapacity && bytes <= requestLimit) || oldest === sha) break;
+    state.scripts.delete(oldest);
+    bytes -= script.length;
+  }
+  return sha;
+}
+
+function keyspace(state: RedisRestEmulatorState): string[] {
+  return [...new Set([...Object.keys(state.store), ...Object.keys(state.hashes)])].filter((key) => exists(state, key)).sort();
 }
 
 effect function evaluate(state: RedisRestEmulatorState, args: readonly unknown[], source: string, readOnly: boolean): Reply!RedisError {
   const count = Number(args[2]);
   const rest = args.slice(3).map(argStr);
-  state.scripts[sha1(source)] = source;
+  remember(state, source);
   return try runScript(try compileScript(source), rest.slice(0, count), rest.slice(count), effect (inner) => {
     const reason = try refusal(inner, false);
     if (reason !== undefined) throw new RedisError({ message: reason });
     if (readOnly && writes.has(inner[0].toUpperCase())) throw new RedisError({ message: "ERR Write commands are not allowed from read-only scripts." });
-    if (state.commands >= 4096) throw new RedisError({ message: "ERR Reset this cache before continuing" });
     const result = try executeInMemoryCommand(state, inner);
     return result === "OK" || result === "PONG" ? { ok: result } : result;
   });
 }
 
+function keysOf(cmd: string, words: readonly string[]): readonly string[] {
+  if (["MGET", "DEL", "UNLINK", "EXISTS"].includes(cmd)) return words;
+  if (cmd === "MSET") return words.filter((_, index) => index % 2 === 0);
+  if (["PING", "KEYS", "SCAN", "DBSIZE", "FLUSHDB", "SCRIPT"].includes(cmd) || cmd.startsWith("EVAL")) return [];
+  return words.slice(0, 1);
+}
+
 effect function executeInMemoryCommand(state: RedisRestEmulatorState, args: readonly unknown[]): unknown!RedisError {
   state.commands += 1;
   const cmd = argStr(args[0]).toUpperCase();
-  if (cmd === "PING") return "PONG";
-  if (cmd === "GET") {
-    return readEntry(state.store, argStr(args[1]));
-  }
+  const words = args.slice(1).map(argStr);
+  const result = try command(state, cmd, words, args);
+  for (const key of keysOf(cmd, words)) account(state, key);
+  return result;
+}
+
+effect function command(state: RedisRestEmulatorState, cmd: string, words: readonly string[], args: readonly unknown[]): unknown!RedisError {
+  const [key = "", second = "", third = ""] = words;
+  if (cmd === "PING") return words.length ? key : "PONG";
+  if (cmd === "GET") return try readEntry(state, key);
   if (cmd === "MGET") {
     const out: (string | null)[] = [];
-    for (let i = 1; i < args.length; i += 1) {
-      out.push(readEntry(state.store, argStr(args[i])));
-    }
+    for (const name of words) out.push(Object.hasOwn(state.hashes, name) ? null : try readEntry(state, name));
     return out;
   }
+  if (cmd === "GETDEL" || cmd === "GETSET") {
+    const value = try readEntry(state, key);
+    if (cmd === "GETDEL") remove(state, key);
+    else setString(state, key, second);
+    return value;
+  }
   if (cmd === "SET") {
-    const key = argStr(args[1]);
-    const val = argStr(args[2]);
     let expiresAtMs: number | undefined;
-    let nx = false;
-    for (let i = 3; i < args.length; i += 1) {
-      const flag = argStr(args[i]).toUpperCase();
-      if (flag === "NX") {
-        nx = true;
-      } else if (flag === "EX" || flag === "PX") {
-        const ttl = Number(args[i + 1]);
-        i += 1;
-        if (Number.isFinite(ttl)) {
-          expiresAtMs = flag === "EX" ? Date.now() + ttl * 1000 : Date.now() + ttl;
-        }
+    let [nx, xx, get, keep] = [false, false, false, false];
+    for (let i = 2; i < words.length; i += 1) {
+      const flag = words[i]?.toUpperCase();
+      if (flag === "NX") nx = true;
+      else if (flag === "XX") xx = true;
+      else if (flag === "GET") get = true;
+      else if (flag === "KEEPTTL") keep = true;
+      else {
+        const ttl = Number(words[(i += 1)]);
+        expiresAtMs = flag === "EX" ? Date.now() + ttl * 1000 : flag === "PX" ? Date.now() + ttl : flag === "EXAT" ? ttl * 1000 : ttl;
       }
     }
-    if (nx && readEntry(state.store, key) !== null) return null;
-    state.store[key] = expiresAtMs !== undefined ? { value: val, expiresAtMs } : { value: val };
+    purge(state, key);
+    const prior = get ? try readEntry(state, key) : state.store[key]?.value ?? null;
+    const present = exists(state, key);
+    if ((nx && present) || (xx && !present)) return get ? prior : null;
+    setString(state, key, second, keep ? state.store[key]?.expiresAtMs ?? expiresAtMs : expiresAtMs);
+    return get ? prior : "OK";
+  }
+  if (cmd === "SETNX") {
+    if (exists(state, key)) return 0;
+    setString(state, key, second);
+    return 1;
+  }
+  if (cmd === "SETEX" || cmd === "PSETEX") {
+    const ttl = try integer(second);
+    if (ttl <= 0) throw new RedisError({ message: `ERR invalid expire time in '${cmd.toLowerCase()}' command` });
+    setString(state, key, third, Date.now() + (cmd === "SETEX" ? ttl * 1000 : ttl));
     return "OK";
   }
-  if (cmd === "DEL") {
-    let removed = 0;
-    for (let i = 1; i < args.length; i += 1) {
-      const key = argStr(args[i]);
-      if (Object.hasOwn(state.store, key)) {
-        delete state.store[key];
-        removed += 1;
-      }
-      if (Object.hasOwn(state.hashes, key)) {
-        delete state.hashes[key];
-        delete state.hashExpiry[key];
-        removed += 1;
-      }
-    }
-    return removed;
+  if (cmd === "MSET") {
+    for (let i = 0; i + 1 < words.length; i += 2) setString(state, words[i] ?? "", words[i + 1] ?? "");
+    return "OK";
   }
+  if (cmd === "DEL" || cmd === "UNLINK") return words.reduce((sum, name) => sum + remove(state, name), 0);
+  if (cmd === "EXISTS") return words.filter((name) => exists(state, name)).length;
+  if (cmd === "TYPE") return exists(state, key) ? (state.store[key] ? "string" : "hash") : "none";
   if (["INCR", "INCRBY", "DECR", "DECRBY"].includes(cmd)) {
-    const key = argStr(args[1]);
-    const step = (cmd.startsWith("DECR") ? -1 : 1) * (cmd.endsWith("BY") ? Number(args[2]) : 1);
-    const current = Number(readEntry(state.store, key) ?? "0");
-    if (!Number.isSafeInteger(current) || !Number.isSafeInteger(step)) throw new RedisError({ message: "ERR value is not an integer or out of range" });
-    const next = current + step;
-    const existing = state.store[key];
-    state.store[key] =
-      existing?.expiresAtMs !== undefined
-        ? { value: String(next), expiresAtMs: existing.expiresAtMs }
-        : { value: String(next) };
+    const step = (cmd.startsWith("DECR") ? -1 : 1) * (cmd.endsWith("BY") ? try integer(second) : 1);
+    const next = (try integer(try readEntry(state, key))) + step;
+    if (!Number.isSafeInteger(next)) throw notInteger();
+    const at = state.store[key]?.expiresAtMs;
+    state.store[key] = at === undefined ? { value: String(next) } : { value: String(next), expiresAtMs: at };
     return next;
   }
   if (cmd === "EXPIRE" || cmd === "PEXPIRE") {
-    const ttl = Number(args[2]);
-    return Number.isFinite(ttl) ? expire(state, argStr(args[1]), cmd === "EXPIRE" ? ttl * 1000 : ttl) : 0;
+    const ttl = try integer(second);
+    return expire(state, key, cmd === "EXPIRE" ? ttl * 1000 : ttl);
+  }
+  if (cmd === "PERSIST") {
+    if (remaining(state, key) < 0) return 0;
+    const current = state.store[key];
+    if (current) state.store[key] = { value: current.value };
+    delete state.hashExpiry[key];
+    return 1;
   }
   if (cmd === "TTL" || cmd === "PTTL") {
-    const ms = remaining(state, argStr(args[1]));
+    const ms = remaining(state, key);
     return ms < 0 || cmd === "PTTL" ? ms : Math.ceil(ms / 1000);
   }
-  if (cmd === "EXISTS") {
-    const key = argStr(args[1]);
-    return readEntry(state.store, key) !== null || hashOf(state, key) !== undefined ? 1 : 0;
-  }
-  if (cmd === "HSET") {
-    const key = argStr(args[1]);
-    const hash = hashOf(state, key) ?? (state.hashes[key] = Object.create(null) as Record<string, string>);
+  if (cmd === "HSET" || cmd === "HSETNX") {
+    const hash = (try hashOf(state, key, true)) ?? {};
+    if (cmd === "HSETNX") {
+      if (Object.hasOwn(hash, second)) return 0;
+      hash[second] = third;
+      return 1;
+    }
     let added = 0;
-    for (let i = 2; i + 1 < args.length; i += 2) {
-      const field = argStr(args[i]);
-      const value = argStr(args[i + 1]);
+    for (let i = 1; i + 1 < words.length; i += 2) {
+      const field = words[i] ?? "";
       if (!Object.hasOwn(hash, field)) added += 1;
-      hash[field] = value;
+      hash[field] = words[i + 1] ?? "";
     }
     return added;
   }
-  if (cmd === "HSETNX") {
-    const key = argStr(args[1]);
-    const field = argStr(args[2]);
-    const value = argStr(args[3]);
-    const hash = hashOf(state, key) ?? (state.hashes[key] = Object.create(null) as Record<string, string>);
-    if (Object.hasOwn(hash, field)) return 0;
-    hash[field] = value;
-    return 1;
+  if (cmd === "HINCRBY") {
+    const hash = (try hashOf(state, key, true)) ?? {};
+    const next = (try integer(Object.hasOwn(hash, second) ? hash[second] : "0")) + (try integer(third));
+    if (!Number.isSafeInteger(next)) throw notInteger();
+    hash[second] = String(next);
+    return next;
   }
-  if (cmd === "HGET") {
-    const hash = hashOf(state, argStr(args[1]));
-    const field = argStr(args[2]);
-    return hash !== undefined && Object.hasOwn(hash, field) ? hash[field] : null;
+  const hash: Record<string, string> = cmd.startsWith("H") ? (try hashOf(state, key)) ?? {} : {};
+  if (cmd === "HGET") return Object.hasOwn(hash, second) ? hash[second] : null;
+  if (cmd === "HMGET") return words.slice(1).map((field) => (Object.hasOwn(hash, field) ? hash[field] : null));
+  if (cmd === "HEXISTS") return Object.hasOwn(hash, second) ? 1 : 0;
+  if (cmd === "HLEN") return Object.keys(hash).length;
+  if (cmd === "HKEYS") return Object.keys(hash);
+  if (cmd === "HVALS") return Object.values(hash);
+  if (cmd === "HGETALL") return Object.entries(hash).flat();
+  if (cmd === "HDEL") {
+    const removed = words.slice(1).filter((field) => Object.hasOwn(hash, field) && delete hash[field]).length;
+    if (Object.keys(hash).length === 0) remove(state, key);
+    return removed;
   }
-  if (cmd === "HMGET") {
-    const hash = hashOf(state, argStr(args[1])) ?? {};
-    const out: (string | null)[] = [];
-    for (let i = 2; i < args.length; i += 1) {
-      const field = argStr(args[i]);
-      out.push(Object.hasOwn(hash, field) ? hash[field] : null);
-    }
-    return out;
+  if (cmd === "KEYS") return try matching(keyspace(state), key);
+  if (cmd === "SCAN") {
+    const options = new Map<string, string>();
+    for (let i = 1; i + 1 < words.length; i += 2) options.set(words[i]?.toUpperCase() ?? "", words[i + 1] ?? "");
+    const start = try integer(key);
+    const count = try integer(options.get("COUNT") ?? "10");
+    const all = keyspace(state);
+    const page = (try matching(all.slice(start, start + count), options.get("MATCH") ?? "*"))
+      .filter((name) => !options.has("TYPE") || options.get("TYPE")?.toLowerCase() === (state.store[name] ? "string" : "hash"));
+    return [start + count >= all.length ? "0" : String(start + count), page];
   }
-  if (cmd === "EVAL" || cmd === "EVAL_RO") return try evaluate(state, args, argStr(args[1]), cmd === "EVAL_RO");
+  if (cmd === "DBSIZE") return keyspace(state).length;
+  if (cmd === "FLUSHDB") {
+    for (const name of keyspace(state)) remove(state, name);
+    state.sizes.clear();
+    state.bytes = 0;
+    return "OK";
+  }
+  if (cmd === "EVAL" || cmd === "EVAL_RO") return try evaluate(state, args, key, cmd === "EVAL_RO");
   if (cmd === "EVALSHA" || cmd === "EVALSHA_RO") {
-    const sha = argStr(args[1]).toLowerCase();
-    if (!Object.hasOwn(state.scripts, sha)) throw new RedisError({ message: "NOSCRIPT No matching script. Please use EVAL." });
-    return try evaluate(state, args, state.scripts[sha], cmd === "EVALSHA_RO");
+    const source = state.scripts.get(key.toLowerCase());
+    if (source === undefined) throw new RedisError({ message: "NOSCRIPT No matching script. Please use EVAL." });
+    return try evaluate(state, args, source, cmd === "EVALSHA_RO");
   }
-  const sub = argStr(args[1]).toUpperCase();
-  if (sub === "LOAD") {
-    const source = argStr(args[2]);
-    state.scripts[sha1(source)] = source;
-    return sha1(source);
-  }
-  if (sub === "EXISTS") return args.slice(2).map((sha) => Object.hasOwn(state.scripts, argStr(sha).toLowerCase()) ? 1 : 0);
-  state.scripts = Object.create(null);
+  const sub = key.toUpperCase();
+  if (sub === "LOAD") return remember(state, second);
+  if (sub === "EXISTS") return words.slice(1).map((sha) => (state.scripts.has(sha.toLowerCase()) ? 1 : 0));
+  state.scripts.clear();
   return "OK";
 }
 
-const arity = new Map(Object.entries({
-  PING: 1, GET: 2, INCR: 2, DECR: 2, INCRBY: 3, DECRBY: 3, TTL: 2, PTTL: 2, EXPIRE: 3, PEXPIRE: 3, EXISTS: 2, HGET: 3, HSETNX: 4,
-  SET: 3, MGET: 2, DEL: 2, HSET: 4, HMGET: 3, EVAL: 3, EVAL_RO: 3, EVALSHA: 3, EVALSHA_RO: 3, SCRIPT: 2,
+const arity = new Map<string, readonly [number, number]>(Object.entries({
+  PING: [1, 2], GET: [2, 2], GETDEL: [2, 2], GETSET: [3, 3], SET: [3, 9], SETNX: [3, 3], SETEX: [4, 4], PSETEX: [4, 4], MGET: [2, Infinity], MSET: [3, Infinity],
+  DEL: [2, Infinity], UNLINK: [2, Infinity], EXISTS: [2, Infinity], TYPE: [2, 2], INCR: [2, 2], DECR: [2, 2], INCRBY: [3, 3], DECRBY: [3, 3],
+  EXPIRE: [3, 3], PEXPIRE: [3, 3], PERSIST: [2, 2], TTL: [2, 2], PTTL: [2, 2], HGET: [3, 3], HSET: [4, Infinity], HSETNX: [4, 4], HMGET: [3, Infinity],
+  HDEL: [3, Infinity], HGETALL: [2, 2], HKEYS: [2, 2], HVALS: [2, 2], HLEN: [2, 2], HEXISTS: [3, 3], HINCRBY: [4, 4], KEYS: [2, 2], SCAN: [2, 8],
+  DBSIZE: [1, 1], FLUSHDB: [1, 2], EVAL: [3, Infinity], EVAL_RO: [3, Infinity], EVALSHA: [3, Infinity], EVALSHA_RO: [3, Infinity], SCRIPT: [2, Infinity],
 }));
 const scripted = new Set(["EVAL", "EVAL_RO", "EVALSHA", "EVALSHA_RO", "SCRIPT"]);
-const unsupported = "Use supported synthetic cache commands";
+const syntax = "ERR syntax error";
 
 effect function refusal(args: unknown, outer = true): (string | undefined)!! {
-  if (!Array.isArray(args) || args.length > 64 || typeof args[0] !== "string") return unsupported;
+  if (!Array.isArray(args) || args.length === 0 || typeof args[0] !== "string") return "ERR Command must be a non-empty array of strings";
+  if (!args.every((value) => typeof value === "string" || Number.isFinite(value))) return "ERR Command arguments must be strings or numbers";
   const cmd = args[0].toUpperCase();
-  const source = cmd === "EVAL" || cmd === "EVAL_RO" ? 1 : cmd === "SCRIPT" && String(args[1]).toUpperCase() === "LOAD" ? 2 : -1;
-  if (!args.every((value, index) => typeof value === "string" ? value.length <= (index === source ? 8192 : 1024) : Number.isFinite(value))) return unsupported;
-  const needed = arity.get(cmd);
-  if (!needed || args.length < needed || (!outer && scripted.has(cmd))) return unsupported;
-  if (cmd === "HSET") return args.length % 2 === 0 ? undefined : unsupported;
+  const [min, max] = arity.get(cmd) ?? [0, 0];
+  if (!min || (!outer && scripted.has(cmd))) return `ERR unknown command '${args[0]}'`;
+  if (args.length < min || args.length > max) return `ERR wrong number of arguments for '${args[0].toLowerCase()}' command`;
+  const words = args.slice(1).map(String);
+  if ((cmd === "HSET" && args.length % 2 !== 0) || (cmd === "MSET" && args.length % 2 === 0)) return `ERR wrong number of arguments for '${args[0].toLowerCase()}' command`;
   if (cmd === "SET") {
-    const flags = args.slice(3).map(value => String(value).toUpperCase());
-    if (flags.includes("NX")) flags.splice(flags.indexOf("NX"),1);
-    return !flags.length || (flags.length === 2 && ["EX","PX"].includes(flags[0]) && Number.isSafeInteger(Number(flags[1]))) ? undefined : unsupported;
+    const flags = words.slice(2).map((value) => value.toUpperCase());
+    for (let i = 0; i < flags.length; i += 1) {
+      if (["EX", "PX", "EXAT", "PXAT"].includes(flags[i] ?? "")) {
+        const ttl = Number(flags[(i += 1)]);
+        if (!Number.isSafeInteger(ttl) || ttl <= 0) return "ERR invalid expire time in 'set' command";
+      } else if (!["NX", "XX", "GET", "KEEPTTL"].includes(flags[i] ?? "")) return syntax;
+    }
+    if (flags.includes("NX") && flags.includes("XX")) return syntax;
   }
-  if (["EXPIRE", "PEXPIRE", "INCRBY", "DECRBY"].includes(cmd) && !Number.isSafeInteger(Number(args[2]))) return unsupported;
+  if (["EXPIRE", "PEXPIRE", "INCRBY", "DECRBY", "SETEX", "PSETEX"].includes(cmd) && !Number.isSafeInteger(Number(words[1]))) return "ERR value is not an integer or out of range";
+  if (cmd === "SCAN" && (!/^\d+$/.test(words[0] ?? "") || words.length % 2 === 0 ||
+      words.slice(1).some((word, index) => index % 2 === 0 ? !["MATCH", "COUNT", "TYPE"].includes(word.toUpperCase()) : false))) return syntax;
+  if (cmd === "FLUSHDB" && words.length && !["ASYNC", "SYNC"].includes(words[0]?.toUpperCase() ?? "")) return syntax;
   if (cmd === "SCRIPT") {
-    const sub = String(args[1]).toUpperCase();
-    if (sub === "FLUSH") return args.length === 2 || (args.length === 3 && ["ASYNC", "SYNC"].includes(String(args[2]).toUpperCase())) ? undefined : unsupported;
-    if (sub === "EXISTS") return args.length >= 3 ? undefined : "ERR wrong number of arguments for 'script|exists' command";
-    if (sub !== "LOAD" || args.length !== 3) return unsupported;
+    const sub = words[0]?.toUpperCase();
+    if (sub === "FLUSH") return words.length === 1 || (words.length === 2 && ["ASYNC", "SYNC"].includes(words[1]?.toUpperCase() ?? "")) ? undefined : syntax;
+    if (sub === "EXISTS") return words.length >= 2 ? undefined : "ERR wrong number of arguments for 'script|exists' command";
+    if (sub !== "LOAD" || words.length !== 2) return `ERR unknown subcommand '${words[0] ?? ""}'`;
   }
   if (scripted.has(cmd) && cmd !== "SCRIPT") {
-    const count = Number(args[2]);
+    const count = Number(words[1]);
     if (!Number.isSafeInteger(count)) return "ERR value is not an integer or out of range";
     if (count < 0) return "ERR Number of keys can't be negative";
     if (count > args.length - 3) return "ERR Number of keys can't be greater than number of args";
-    if (cmd.startsWith("EVALSHA") && !/^[0-9a-fA-F]{40}$/.test(String(args[1]))) return "NOSCRIPT No matching script. Please use EVAL.";
+    if (cmd.startsWith("EVALSHA") && !/^[0-9a-fA-F]{40}$/.test(words[0] ?? "")) return "NOSCRIPT No matching script. Please use EVAL.";
   }
-  if (source > 0) {
-    const compiled = compileScript(String(args[source])) |> Effect.as(%, undefined);
+  const source = cmd === "EVAL" || cmd === "EVAL_RO" ? words[0] : cmd === "SCRIPT" ? words[1] : undefined;
+  if (source !== undefined) {
+    const compiled = compileScript(source) |> Effect.as(%, undefined);
     const reason = compiled catch (error) => error.message;
     if (reason !== undefined) return reason;
   }
-  return ["DEL", "MGET", "HMGET", "EVAL", "EVAL_RO", "EVALSHA", "EVALSHA_RO", "SCRIPT"].includes(cmd) || args.length === needed ? undefined : unsupported;
+  return undefined;
 }
 
 effect function attempt(state: RedisRestEmulatorState, args: unknown[]) {
@@ -256,20 +451,47 @@ export interface CacheReply {
   readonly body: unknown;
 }
 
-export effect function cacheRequest(state: RedisRestEmulatorState, method: string, path: string, payload: unknown, bytes: number): CacheReply!! {
-  if (method !== "POST" || !["/","/pipeline"].includes(path)) return {status:404,body:{error:"Unknown cache route"}};
-  const batch = path === "/pipeline" ? payload : [payload];
-  if (!Array.isArray(batch) || !batch.length || batch.length > 64) return {status:400,body:{error:unsupported}};
+const encode = (value: unknown): unknown =>
+  typeof value === "string" ? (value === "OK" ? value : base64(value)) : Array.isArray(value) ? value.map(encode) : value;
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function pathCommand(path: string): string[] | undefined {
+  try {
+    return path.slice(1).split("/").map((part) => decodeURIComponent(part));
+  } catch {
+    return undefined;
+  }
+}
+
+export effect function cacheRequest(state: RedisRestEmulatorState, method: string, url: URL, headers: IncomingHttpHeaders, raw: CacheBody | undefined): CacheReply!! {
+  const supplied = headers.authorization?.trim() ? headers.authorization : url.searchParams.has("_token") ? `Bearer ${url.searchParams.get("_token") ?? ""}` : undefined;
+  if (!isMarker("redis-rest", method, url.pathname, "authorization", supplied)) return { status: 401, body: { error: "Unauthorized" } };
+  if (raw === undefined) return { status: 400, body: { error: `ERR max request size exceeded. Limit: ${String(requestLimit)} bytes` } };
+  const path = url.pathname;
+  const json = ["/", "/pipeline", "/multi-exec"].includes(path);
+  if (json && method !== "POST") return { status: 405, body: { error: "Method not allowed" } };
+  const segments = json ? [] : pathCommand(path);
+  if (segments === undefined) return { status: 400, body: { error: "Invalid local fixture request" } };
+  const payload = json ? parse(raw.text) : [...segments, ...(raw.bytes ? [raw.text] : [])];
+  const batch = path === "/" || !json ? [payload] : payload;
+  if (!Array.isArray(batch) || !batch.length) return { status: 400, body: { error: "ERR Invalid command array" } };
   for (const args of batch) {
     const reason = try refusal(args);
-    if (reason) return {status:400,body:{error:reason}};
+    if (reason !== undefined) return { status: 400, body: { error: reason } };
   }
-  if (state.bytes + bytes > 262144 || state.commands + batch.length > 4096) {
-    return {status:429,body:{error:"Reset this cache before continuing"}};
-  }
-  state.bytes += bytes;
+  const encoded = headers["upstash-encoding"]?.toString().toLowerCase() === "base64";
   const results: ({ result: unknown } | { error: string })[] = [];
-  for (const args of batch) results.push(try attempt(state,args));
-  if (path === "/pipeline") return {status:200,body:results};
-  return {status:"error" in results[0] ? 400 : 200,body:results[0]};
+  for (const args of batch) {
+    const outcome = try attempt(state, args);
+    results.push(encoded && "result" in outcome ? { result: encode(outcome.result) } : outcome);
+  }
+  if (path === "/pipeline" || path === "/multi-exec") return { status: 200, body: results };
+  return { status: "error" in results[0] ? 400 : 200, body: results[0] };
 }

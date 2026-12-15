@@ -1,25 +1,47 @@
 import { asRecord, sendJson, type EmulatorOptions, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker } from "../data/markers.vibe";
-import { isLocalHost, token, type Obj } from "./callbacks.vibe";
+import { hmacHex, isLocalHost, isLoopbackUrl, postCallback, token, type Obj } from "./callbacks.vibe";
+import { idempotencyFingerprint } from "./shared.vibe";
+
+type Kind = "digital" | "physical";
 
 export interface CheckbookEmulatorState {
   seq: number;
   checks: Obj[];
+  kinds: Record<string, Kind>;
+  idempotency: Record<string, { fingerprint: string; at: number; status: number; body: Obj }>;
+  webhook: string | null;
+  deliveries: { id: string; status: string; response: number }[];
 }
 
+export const checkbookWebhookKey = "sim-checkbook-webhook-key";
 const statuses = ["UNPAID", "IN_PROCESS", "PAID", "VOID", "EXPIRED", "FAILED", "PRINTED", "MAILED", "REFUNDED"];
-const moves: Readonly<Record<string, readonly string[]>> = {
-  UNPAID: ["IN_PROCESS", "PAID", "EXPIRED", "FAILED"],
-  IN_PROCESS: ["PAID", "FAILED"],
-  PAID: ["REFUNDED"],
+const moves: Readonly<Record<Kind, Readonly<Record<string, readonly string[]>>>> = {
+  digital: { UNPAID: ["IN_PROCESS", "PAID", "EXPIRED", "FAILED"], IN_PROCESS: ["PAID", "FAILED"], PAID: ["REFUNDED"] },
+  physical: { UNPAID: ["PRINTED", "FAILED"], PRINTED: ["MAILED", "FAILED"], MAILED: ["PAID", "EXPIRED"], PAID: ["REFUNDED"] },
 };
 const stamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
+const day = 86_400_000;
 
-function newCheck(state: CheckbookEmulatorState, ns: string, body: Obj): Obj | string {
+function address(value: unknown): Obj | string {
+  const recipient = asRecord(value);
+  if (!recipient) return "Invalid recipient: expected a mailing address with line_1, city, state and zip";
+  for (const field of ["line_1", "city", "state", "zip"]) {
+    if (typeof recipient[field] !== "string" || !recipient[field].trim()) return `Missing parameter: recipient.${field}`;
+  }
+  if (!/^[A-Za-z]{2}$/.test(String(recipient.state))) return "Invalid recipient.state: expected a two-letter state code";
+  if (!/^\d{5}(?:-\d{4})?$/.test(String(recipient.zip))) return "Invalid recipient.zip";
+  if (recipient.line_2 !== undefined && typeof recipient.line_2 !== "string") return "Invalid recipient.line_2";
+  return Object.fromEntries(["line_1", "line_2", "city", "state", "zip", "country"].flatMap((field) => typeof recipient[field] === "string" ? [[field, recipient[field]]] : []));
+}
+
+function newCheck(state: CheckbookEmulatorState, ns: string, body: Obj, kind: Kind): Obj | string {
   const absent = ["recipient", "name", "amount"].find((key) => body[key] === undefined || body[key] === "");
   if (absent) return `Missing parameter: ${absent}`;
-  if (typeof body.recipient !== "string" || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.recipient)) return "Invalid recipient: expected an email address";
+  const recipient = kind === "physical" ? address(body.recipient) : body.recipient;
+  if (typeof recipient === "string" && kind === "physical") return recipient;
+  if (kind === "digital" && (typeof recipient !== "string" || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(recipient))) return "Invalid recipient: expected an email address";
   if (typeof body.name !== "string" || !body.name.trim()) return "Invalid name";
   const amount = body.amount;
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) return "Invalid amount: expected a positive number with at most two decimals";
@@ -29,38 +51,69 @@ function newCheck(state: CheckbookEmulatorState, ns: string, body: Obj): Obj | s
   state.seq += 1;
   const check = {
     id: token(`${ns}:check:${String(state.seq)}`, 32, "0123456789abcdef"), amount, date: stamp(), description: body.description ?? null, name: body.name.trim(),
-    number: body.number ?? 1000 + state.checks.length, recipient: body.recipient, status: "UNPAID",
+    number: body.number ?? 1000 + state.checks.length, recipient, status: "UNPAID",
   };
   state.checks.push(check);
+  state.kinds[check.id] = kind;
   return check;
+}
+
+async function notify(state: CheckbookEmulatorState, check: Obj) {
+  if (!state.webhook) return;
+  const body = JSON.stringify({ id: check.id, status: check.status, type: "CHECK", deposit_option: state.kinds[String(check.id)] === "physical" ? "MAIL" : "ACH",
+    event_ts: new Date().toISOString().slice(0, -1) });
+  const nonce = String(Number.parseInt(token(`${String(check.id)}:${String(check.status)}:${String(state.deliveries.length)}`, 9, "0123456789"), 10));
+  const response = await postCallback(state.webhook, body, { signature: `nonce=${nonce},signature=${hmacHex(checkbookWebhookKey, body + nonce)}` });
+  state.deliveries.push({ id: String(check.id), status: String(check.status), response });
 }
 
 export async function createCheckbookEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<CheckbookEmulatorState>> {
   return createFixtureServer<CheckbookEmulatorState>({
     options,
-    createInitial: () => ({ seq: 0, checks: [] }),
-    onControl: (req, res, ctx) => {
+    createInitial: () => ({ seq: 0, checks: [], kinds: {}, idempotency: {}, webhook: null, deliveries: [] }),
+    onControl: async (req, res, ctx) => {
+      const state = ctx.getState();
+      if (req.pathname === "/__control/webhook" && req.method === "POST") {
+        const url = req.params.url ?? asRecord(req.body)?.url;
+        if (url !== null && !isLoopbackUrl(url)) sendJson(res, 400, { ok: false, error: "url must be a loopback http(s) URL or null" });
+        else {
+          state.webhook = url;
+          sendJson(res, 200, { ok: true, url, key: checkbookWebhookKey });
+        }
+        return true;
+      }
       const match = /^\/__control\/checks\/([^/]+)$/.exec(req.pathname);
       if (!match || req.method !== "POST") return false;
-      const check = ctx.getState().checks.find((c) => c.id === match[1]);
+      const check = state.checks.find((c) => c.id === match[1]);
       const status = typeof req.params.status === "string" ? req.params.status : "";
       if (!check) sendJson(res, 404, { ok: false, error: "Check not found" });
-      else if (!(moves[String(check.status)] ?? []).includes(status)) sendJson(res, 409, { ok: false, error: `A ${String(check.status)} check cannot become ${status || "blank"}` });
-      else sendJson(res, 200, { ok: true, check: Object.assign(check, { status }) });
+      else if (!(moves[state.kinds[String(check.id)] ?? "digital"][String(check.status)] ?? []).includes(status)) {
+        sendJson(res, 409, { ok: false, error: `A ${String(check.status)} check cannot become ${status || "blank"}` });
+      } else {
+        sendJson(res, 200, { ok: true, check: Object.assign(check, { status }) });
+        await notify(state, check);
+      }
       return true;
     },
-    onRequest: (req, res, ctx) => {
+    onRequest: async (req, res, ctx) => {
       if (!isLocalHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
       const auth = req.headers.authorization;
       if (!auth) return sendJson(res, 401, { error: "Missing Authorization header" });
       if (!isMarker("checkbook", req.method, req.pathname, "authorization", auth)) return sendJson(res, 401, { error: "Invalid credentials" });
       const state = ctx.getState();
       const one = /^\/v3\/check\/([0-9a-f]{32})$/.exec(req.pathname);
-      if (req.method === "POST" && req.pathname === "/v3/check/digital") {
+      const create = req.method === "POST" ? /^\/v3\/check\/(digital|physical)$/.exec(req.pathname)?.[1] : undefined;
+      if (create === "digital" || create === "physical") {
         const body = asRecord(req.body);
         if (!body) return sendJson(res, 400, { error: "Request body must be a JSON object" });
-        const check = newCheck(state, ctx.namespace, body);
-        return typeof check === "string" ? sendJson(res, 400, { error: check }) : sendJson(res, 201, check);
+        const key = req.headers["idempotency-key"]?.trim();
+        const fingerprint = idempotencyFingerprint(req.pathname, body);
+        const prior = key ? state.idempotency[key] : undefined;
+        if (prior && prior.fingerprint === fingerprint && Date.now() - prior.at < day) return sendJson(res, prior.status, prior.body);
+        const check = newCheck(state, ctx.namespace, body, create);
+        const [status, answer] = typeof check === "string" ? [400, { error: check }] : [201, { ...check }];
+        if (key && status === 201 && (!prior || Date.now() - prior.at >= day)) state.idempotency[key] = { fingerprint, at: Date.now(), status, body: answer };
+        return sendJson(res, status, answer);
       }
       if (req.method === "GET" && req.pathname === "/v3/check") {
         const page = Number(req.query.page ?? 1);
@@ -69,7 +122,8 @@ export async function createCheckbookEmulator(options: EmulatorOptions = {}): Pr
         if (!Number.isInteger(page) || page < 1) return sendJson(res, 400, { error: "Invalid page" });
         if (!Number.isInteger(perPage) || perPage < 1 || perPage > 250) return sendJson(res, 400, { error: "Invalid per_page" });
         if (status !== undefined && !statuses.includes(status)) return sendJson(res, 400, { error: "Invalid status" });
-        const matching = state.checks.filter((c) => !status || c.status === status).reverse();
+        const keyed = req.query.idempotency_key === undefined ? undefined : state.idempotency[req.query.idempotency_key]?.body.id ?? "";
+        const matching = state.checks.filter((c) => (!status || c.status === status) && (keyed === undefined || c.id === keyed)).reverse();
         return sendJson(res, 200, { checks: matching.slice((page - 1) * perPage, page * perPage), page, pages: Math.max(1, Math.ceil(matching.length / perPage)), total: matching.length });
       }
       if (one && (req.method === "GET" || req.method === "DELETE")) {
@@ -78,7 +132,8 @@ export async function createCheckbookEmulator(options: EmulatorOptions = {}): Pr
         if (req.method === "GET") return sendJson(res, 200, check);
         if (check.status !== "UNPAID") return sendJson(res, 400, { error: `Check cannot be voided because its status is ${String(check.status)}` });
         check.status = "VOID";
-        return sendJson(res, 200, {});
+        sendJson(res, 200, {});
+        return notify(state, check);
       }
       return sendJson(res, 404, { error: "Not found" });
     },

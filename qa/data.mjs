@@ -77,7 +77,8 @@ async function connectivity({request,api,state}) {
   await request("/generate_204",{},204)
 }
 
-async function redis({api,state}) {
+async function redis({api:raw,state}) {
+  const api = (path,options={},...rest) => raw(path,{...options,headers:{authorization:"Bearer sim-redis-token",...options.headers}},...rest)
   const command = async (...args) => (await api("/",post(args))).result
   assert.equal(await command("ping"),"PONG")
   assert.equal(await command("SET","count",3,"NX"),"OK")
@@ -96,7 +97,8 @@ async function redis({api,state}) {
   assert.equal(await command("HGET","other","constructor"),null)
   const keyed = (token,args) => ({...post(args),headers:{"content-type":"application/json",authorization:"Bearer "+token}})
   assert.equal((await api("/",keyed("sim-redis-token",["SET","marked","1"]))).result,"OK")
-  await api("/",keyed("live-token",["SET","refused","1"]),400)
+  assert.deepEqual(await api("/",keyed("live-token",["SET","refused","1"]),401),{error:"Unauthorized"})
+  assert.deepEqual(await raw("/",post(["SET","refused","1"]),401),{error:"Unauthorized"})
   assert.equal(await command("EXISTS","refused"),0)
   await api("/pipeline",post([["SET","denied","x"],["EVAL","unused"]]),400)
   assert.equal(await command("EXISTS","denied"),0)

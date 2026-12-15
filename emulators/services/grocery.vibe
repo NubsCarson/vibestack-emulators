@@ -15,6 +15,7 @@ import {
 } from "vibestack/emulate";
 import { SEED_PHASE2 } from "./seed-data.vibe";
 import {
+  handleClockControl,
   idempotencyFingerprint,
   readIdempotencyKey,
   replayIdempotentRecord,
@@ -92,6 +93,8 @@ export interface GroceryEmulatorState {
   instacartLinks: Record<string, InstacartVendorLinkRecord>;
   listItems: Record<string, readonly ShoppingListItem[]>;
   byIdempotencyKey: Record<string, IdempotentRecordEntry>;
+  linkbacks: Record<string, string>;
+  clockOffsetMs: number;
 }
 
 export interface GroceryEmulatorOptions extends EmulatorOptions {
@@ -155,8 +158,11 @@ export async function createGroceryEmulator(
       instacartLinks: {},
       listItems: {},
       byIdempotencyKey: {},
+      linkbacks: {},
+      clockOffsetMs: 0,
     }),
     onControl: (req, res, ctx) => {
+      if (handleClockControl(req, res, ctx.getState())) return true;
       if (req.method !== "POST" || req.pathname !== "/__control/advance") return false;
       const body = asRecord(req.body);
       const orderId = asString(body?.orderId) ?? asString(body?.orderRef) ?? asString(body?.id);
@@ -191,11 +197,15 @@ export async function createGroceryEmulator(
         const owner = [ctx.namespace, ...ctx.listNamespaces()].map((ns) => ctx.getState(ns)).find((world) => ownGet(world.listItems, id));
         const link = ownGet(owner?.instacartLinks, id) ?? ownGet(owner?.shoppingListLinks, id);
         const items = ownGet(owner?.listItems, id);
-        if (!link || !items) {
+        if (!link || !items || !owner) {
           sendHtml(res, 404, "<!doctype html><title>Not found</title><h1>This list is no longer available</h1>");
           return;
         }
-        sendHtml(res, 200, shoppingListPage(link.title, items, "linkbackUrl" in link ? link.linkbackUrl : undefined));
+        if (Date.now() + owner.clockOffsetMs >= Date.parse("expires_at" in link ? link.expires_at : link.expiresAt)) {
+          sendHtml(res, 410, "<!doctype html><title>Link expired</title><h1>This link has expired</h1><p>Ask for a new shopping list link.</p>");
+          return;
+        }
+        sendHtml(res, 200, shoppingListPage(link.title, items, "linkbackUrl" in link ? link.linkbackUrl : ownGet(owner.linkbacks, id)));
         return;
       }
 
@@ -225,7 +235,8 @@ export async function createGroceryEmulator(
         state.seq += 1;
         const id = `ic-link-${uuid()}`;
         const expiresInDays = asNumber(body.expires_in) ?? 7;
-        const expiresAt = new Date(Date.now() + Math.max(1, expiresInDays) * 86_400_000).toISOString();
+        const expiresAt = new Date(Date.now() + state.clockOffsetMs + Math.max(1, expiresInDays) * 86_400_000).toISOString();
+        const linkback = asString(asRecord(body.landing_page_configuration)?.partner_linkback_url)?.trim();
         const record: InstacartVendorLinkRecord = {
           id,
           products_link_url: `${origin}/store/shopping_lists/${id}`,
@@ -235,6 +246,7 @@ export async function createGroceryEmulator(
         };
         state.instacartLinks[id] = record;
         state.listItems[id] = parsed;
+        if (linkback) state.linkbacks[id] = linkback;
         if (idempotencyKey) state.byIdempotencyKey[idempotencyKey] = { id, fingerprint };
         sendJson(res, 200, record);
         return;
@@ -267,7 +279,7 @@ export async function createGroceryEmulator(
         const record: ShoppingListLinkRecord = {
           linkRef,
           url: `${origin}/store/shopping_lists/${linkRef}`,
-          expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          expiresAt: new Date(Date.now() + state.clockOffsetMs + 7 * 86_400_000).toISOString(),
           title,
           itemCount: items.length,
           ...(linkbackUrl ? { linkbackUrl } : {}),
