@@ -44,7 +44,7 @@ function enableMonthWidget(widget) {
     control.title = [time,button.textContent,response && "Going: " + response].filter(Boolean).join(" · ")
     const title = element("span","nHqeVd")
     title.append(element("span","WBi6vc",null,button.textContent))
-    control.append(title,element("span","XuJrye",null,control.title))
+    control.append(title,element("span","XuJrye",null,control.title),element("span","XjoK4b svQ7mf"))
     wrapper.append(control)
     return wrapper
   }
@@ -174,14 +174,14 @@ function enableMonthWidget(widget) {
     render()
   })
   grid.addEventListener("keydown",event => {
-    if (!event.target.matches(".qLWd9c")) return
+    const cell = event.target.closest(".qLWd9c")
     const delta = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key]
-    if (!delta) return
+    if (!cell || !delta) return
     event.preventDefault()
     const days = [...weeks.querySelectorAll(".qLWd9c")]
-    const next = days[days.indexOf(event.target)+delta]
+    const next = days[days.indexOf(cell)+delta]
     if (!next) return
-    event.target.tabIndex = -1
+    cell.tabIndex = -1
     next.tabIndex = 0
     next.focus()
   })
