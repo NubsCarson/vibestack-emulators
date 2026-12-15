@@ -629,17 +629,19 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
   const back = form("search","Home",hidden("q","")).replace("<form ",'<form id="video-home" hidden ')
   const create = s.view === "home" && composer ? `<a href="#video-post" data-post>${icon(short ? "upload" : "plus")}${short ? "Upload" : "Create"}</a>` : ""
   if (short) {
-    const tab = (filter: string,key: IconName,label: string,route: string) => {
-      const start = `<button type="button" class="TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40" role="listitem" aria-label="${label}"`
-      const content = `<div class="TUXButton-content"><div class="TUXButton-iconContainer">${icon(key)}</div><span>${label}</span></div>`
-      const control = s.view === "home"
-        ? `${start} data-filter="${filter}" aria-pressed="${filter === "all"}">${content}</button>`
-        : localControl("search",label).replace('<button type="submit"',() => start + ' data-submit="video-home" data-tt-filter="' + filter + '"')
-          .replace(">" + label + "</button>",() => ">" + content + "</button>")
-      return `<div class="TUXTooltip-reference css-1r5snri-7937d88b--StyledTUXTooltip eymxom41"><a class="link-a11y-focus" data-e2e="nav-${route}" tabindex="-1">${control}</a></div>`
-    }
+    const start = (label: string,item = true) => `<button type="button" class="TUXButton TUXButton--default TUXButton--medium TUXButton--secondary css-5fjbzq-7937d88b--StyledTUXNavButton eymxom40"${item ? ' role="listitem"' : ""} aria-label="${label}"`
+    const content = (key: IconName,label: string) => `<div class="TUXButton-content"><div class="TUXButton-iconContainer">${icon(key)}</div><span>${label}</span></div>`
+    const reference = (route: string,control: string) => `<div class="TUXTooltip-reference css-1r5snri-7937d88b--StyledTUXTooltip eymxom41"><a class="link-a11y-focus" data-e2e="nav-${route}" tabindex="-1">${control}</a></div>`
+    const homeward = (key: IconName,label: string,item: boolean,extra: string) => localControl("search",label)
+      .replace('<button type="submit"',() => start(label,item) + ' data-submit="video-home"' + extra)
+      .replace(">" + label + "</button>",() => ">" + content(key,label) + "</button>")
+    const tab = (filter: string,key: IconName,label: string,route: string) => reference(route,s.view === "home"
+      ? `${start(label)} data-filter="${filter}" aria-pressed="${filter === "all"}">${content(key,label)}</button>`
+      : homeward(key,label,true,` data-tt-filter="${filter}"`))
+    const forYou = reference("foryou",homeward("home","Home",false,""))
     const tabs = tab("all","explore","Explore","explore") + tab("follow","users","Following","following")
     const saved = s.view === "home" ? `<button type="button" data-filter="save" aria-label="Saved" aria-pressed="false">${icon("bookmark")}<span>Saved</span></button>` : ""
+    const upload = create ? `<div>${reference("upload",`${start("Upload",false)} data-post>${content("upload","Upload")}</button>`)}</div>` : ""
     const collapse = `<div class="css-1fisppo-7937d88b--DivToggleTrigger e1hzmt9p0" role="button" tabindex="0" aria-label="Collapse sidebar" aria-expanded="false" data-tt-collapse>
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="15" height="15" rx="2.5"/><path d="M8 3v14"/></svg>
     </div>`
@@ -648,7 +650,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       .replace('data-focus="search">Search',() => `data-focus="search"><div class="TUXButton-content"><div class="TUXButton-iconContainer"><div class="css-1sdpnyl-7937d88b--DivSearchIconContainer eymxom46" data-e2e="nav-search-icon">${icon("search")}</div></div><div class="TUXButton-label">Search</div></div>`)
     const rail = nav.replace(opener,"")
       .replace("<nav ",'<div role="navigation" class="css-tfue59-7937d88b--DivMainNavContainer eymxom48" ').replace("</nav>","</div>")
-      .replace(/<\/form>[^]*?<\/form>/,pair => pair + tabs + saved + create.replace("data-post",'data-post data-e2e="nav-upload" aria-label="Upload"'))
+      .replace(/<form [^]*?<\/form>(\s*<form [^]*?<\/form>)/,(_,messages: string) => forYou + messages + tabs + saved + upload)
     const target = s.view === "home" ? "main-content-explore_page" : "tt-" + s.view
     const posters = s.view === "home" ? matches.flatMap(r => /src="([^"]+)"/.exec(thumbnail(r))?.[1] ?? []).slice(0,2) : []
     const preload = posters.map(src => `<link rel="preload" as="image" href="${src}">`).join("")

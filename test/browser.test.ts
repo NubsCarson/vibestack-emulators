@@ -2440,6 +2440,13 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         items.slice(0,4).map(el => el.querySelector("button")?.getAttribute("aria-label")))).toEqual(["Home","Messages","Explore","Following"])
       expect(await page.$$eval('body.tiktok > div#app > link[rel=preload][as=image]',links => links.map(el => new URL((el as HTMLLinkElement).href).pathname)))
         .toEqual(await page.$$eval('#explore-item-list img',images => images.slice(0,2).map(el => new URL((el as HTMLImageElement).src).pathname)))
+      expect(await page.$eval('body.tiktok > div#app',el => [...el.children].slice(0,5).map(child => child.matches(".short-app") ? "short-app" : child.id || child.localName + (child.getAttribute("rel") ?? ""))))
+        .toEqual(["section","app-header","linkpreload","linkpreload","short-app"])
+      const navigation = app + ' > div.e1jzny4a0 > div.edu2wnl0 > div.edu2wnl3 > div[role=navigation]'
+      expect(await page.$eval(navigation + ' > div.eymxom41 > a.link-a11y-focus[data-e2e=nav-foryou] > button.eymxom40[aria-label=Home]',el =>
+        [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-submit"),el.closest("[role=navigation]")?.firstElementChild?.contains(el)]))
+        .toEqual([bindings.get("search"),"search","video-home",true])
+      expect(await page.$eval(navigation + ' > div > div.eymxom41 > a.link-a11y-focus[data-e2e=nav-upload] > button.eymxom40[aria-label=Upload][data-post]',el => el.getAttribute("type"))).toBe("button")
       expect(await page.$eval('#grid-item-container-0 a.e4o3exi4',el => {
         const [canvas,player] = [...el.children]
         const box = el.getBoundingClientRect()
@@ -2532,6 +2539,13 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         const box = el.getBoundingClientRect()
         return [el.getAttribute("data-quint"),box.right <= 72,box.width < 40,el.querySelector("svg path") !== null]
       })).toEqual(["search",true,true,true])
+      expect(await page.$$eval(["foryou","explore","following","upload"].map(route => `${navigation} a[data-e2e=nav-${route}] > button`).join(","),controls => {
+        const [first] = controls.map(el => el.getBoundingClientRect())
+        return controls.map(el => {
+          const box = el.getBoundingClientRect()
+          return [el.getAttribute("aria-label"),Math.round(box.top - first.top),Math.round(box.left + box.width / 2) <= 36,Math.round(box.width)]
+        })
+      })).toEqual([["Home",0,true,40],["Explore",88,true,40],["Following",132,true,40],["Upload",264,true,40]])
       expect(await page.$$eval('#explore-item-list [data-e2e=explore-item]',tiles => tiles.slice(0,2).map(el => el.getBoundingClientRect())
         .map((box,i,[first]) => [box.left >= 72,Math.round(box.top) === Math.round(first.top),box.right <= innerWidth,i === 0 || box.left > first.right])))
         .toEqual([[true,true,true,true],[true,true,true,true]])

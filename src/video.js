@@ -208,7 +208,8 @@ function enableVideoPage(app) {
     document.addEventListener("focusin",outsideGuide)
     document.addEventListener("click",outsideGuide)
   }
-  app.querySelector("[data-post]")?.addEventListener("click",() => {
+  app.querySelector("[data-post]")?.addEventListener("click",event => {
+    if (!event.currentTarget.matches("a[href]")) location.hash = "video-post"
     requestAnimationFrame(() => app.querySelector("#video-post input[name=detail]")?.focus())
   })
   document.addEventListener("keydown",event => {

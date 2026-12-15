@@ -593,7 +593,7 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   .short-app .tt-rail .edu2wnl0 { display:flex; flex-direction:column; align-items:center; min-height:calc(100dvh - 40px); }
   .short-app .tt-rail .e1jzny4a1 { display:grid; justify-items:center; }
   .short-app .tt-rail .e1jzny4a2 { justify-content:center; }
-  .short-app .tt-rail [data-e2e=tiktok-logo] { width:26px; margin:0; overflow:hidden; }
+  .short-app .tt-rail [data-e2e=tiktok-logo] { width:26px; margin:0; overflow:hidden; font-size:0; line-height:0; }
   .short-app [data-tt-collapse] { display:none; }
   .short-app .tt-rail button[data-e2e=nav-search] { position:relative; z-index:2; display:grid; place-items:center; width:40px; height:40px; padding:0; border-radius:50%; }
   .short-app .tt-rail [data-e2e=nav-search] .TUXButton-content { justify-content:center; }
@@ -606,6 +606,10 @@ ytd-app yt-page-header-view-model .clip-avatar { width:160px; height:160px; font
   .short-app .tt-rail [role=navigation] .icon-btn::after { content:none; }
   .short-app .tt-rail [role=navigation] form:has([data-quint=signOut]) { margin-top:auto; padding-top:12px; }
   .short-app .tt-rail [role=navigation] [data-quint=signOut] { border-radius:50%; background:#2f2f2f; }
+  .short-app .tt-rail [role=navigation] > div:has([data-e2e=nav-upload]) { order:1; }
+  .short-app .tt-rail [role=navigation] :is(form:has([data-quint=signOut]),form:has([data-quint=signOut]) ~ form) { order:2; }
+  .short-app .tt-rail [role=navigation] .TUXButton--default { border-radius:6px; }
+  .short-app .tt-rail button[data-e2e=nav-search],.short-app .tt-rail [role=navigation] button.TUXButton--default { font-size:16px; line-height:21px; }
   .short-app .tt-main { padding:25px 12px 16px; }
   .short-app .chips { margin:0 41px 25px 0; }
   .short-app .e2e1ltm8 { background:black; }
