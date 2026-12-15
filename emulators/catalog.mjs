@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, resolve, posix, join, parse, sep } from "node:path"
 import { parseArgs } from "node:util"
-import projects from "./projects.json" with { type: "json" }
+import defaults from "./projects.json" with { type: "json" }
 
 const path = new URL("./upstream.json", import.meta.url)
 const hashes = new URL("./sources.json", import.meta.url)
@@ -11,7 +11,13 @@ const usage = [
   "pnpm upstream [query] [--json]",
   "pnpm upstream --verify | --rebuild",
   "pnpm upstream --pack NEW_DIRECTORY [--project ID] [--github | --directory SIBLING_PARENT] [--json]",
-  "pnpm upstream --from PACK --verify [--json]",
+  "pnpm upstream --pack NEW_DIRECTORY --projects PRIVATE_JSON --directory SIBLING_PARENT [--project ID] [--json]",
+  "pnpm upstream --from PACK --verify [--digest INVENTORY_SHA256] [--json]",
+  "pnpm upstream [query] --from PACK --digest INVENTORY_SHA256 [--json]",
+  "pnpm upstream PROJECT/SERVICE --from PACK --digest INVENTORY_SHA256 --export NEW_DIRECTORY [--json]",
+  "For an owner catalog, supply a private JSON array of {id,repo,revision} with full commit IDs. Optional checkout names a sibling folder.",
+  "Optional roots list directories with emulators/manifest.json. Alternatively, modules maps service names to relative source paths.",
+  "Share the inventory SHA-256 separately over a trusted channel. Only files named by the verified inventory are available.",
   "pnpm upstream PROJECT/SERVICE --export NEW_DIRECTORY [--from PACK | --github | --directory CHECKOUT] [--json]",
   "Use a private, untracked destination with an existing parent. Keep source packs outside shared downloads and public web roots."
 ].join("\n") + "\n"
@@ -19,7 +25,7 @@ const { positionals, values } = parseArgs({
   allowPositionals:true,
   options:{ rebuild:{type:"boolean"}, verify:{type:"boolean"}, directory:{type:"string"},
     json:{type:"boolean"}, export:{type:"string"}, github:{type:"boolean"}, help:{type:"boolean"},
-    pack:{type:"string"}, project:{type:"string"}, from:{type:"string"} }
+    projects:{type:"string"}, digest:{type:"string"}, pack:{type:"string"}, project:{type:"string"}, from:{type:"string"} }
 })
 
 const root = resolve(import.meta.dirname, "../..")
@@ -32,14 +38,20 @@ function safePath(f) {
   return f
 }
 function checkProject(project) {
-  if (!project || !sha1.test(project.revision) || !/^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(project.repo) ||
-      safePath(project.id).includes("/") || safePath(project.checkout ?? project.id).includes("/"))
+  if (!project || typeof project.revision !== "string" || typeof project.repo !== "string" || !sha1.test(project.revision) || !/^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(project.repo) ||
+      safePath(project.id).includes("/") || safePath(project.checkout ?? project.id).includes("/") ||
+      project.repo.split("/").some(part => part.endsWith(".")))
     throw new Error("Invalid source project.")
 }
 function git(project, args, input) {
   checkProject(project)
   const dir = values.directory && !values.pack ? resolve(values.directory)
     : join(resolve(values.directory ?? root), project.checkout ?? project.id)
+  if (values.projects) {
+    folder(dir)
+    const meta = lstatSync(join(dir,".git"),{throwIfNoEntry:false})
+    if (!meta || !(meta.isFile() || meta.isDirectory())) throw new Error("Expected a local Git checkout.")
+  }
   return execFileSync("git", ["-C",dir,"--no-replace-objects",...args], {
     input, maxBuffer, env:{...process.env, GIT_NO_LAZY_FETCH:"1", GIT_TERMINAL_PROMPT:"0"}
   })
@@ -58,7 +70,7 @@ function index(project, sources) {
       : JSON.parse(git(project,["cat-file","blob",revision + ":" + manifest]).toString()).entries
     return entries.map(({service,kind,provider,baseUrlEnv,files,startCommand}) => {
       const key = id + "/" + service
-      const references = [...new Set(files.map(f => safePath(posix.join(dir,f))))].sort()
+      const references = [...new Set(files.map(f => safePath(posix.join(dir,safePath(f)))))].sort()
       if (!references.length) throw new Error("No sources for " + key)
       for (const f of references) {
         if (!paths.has(f)) throw new Error(`${key} source missing at ${revision}: ${f}`)
@@ -180,13 +192,84 @@ function tree(paths) {
   }
   return children
 }
-function offline(target) {
-  const base = folder(values.from)
-  if (target?.toLowerCase().startsWith(base.toLowerCase() + sep))
-    throw new Error("Export outside the source pack.")
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex")
+function safeLabel(label) {
+  return typeof label === "string" && /^[A-Za-z0-9_@][A-Za-z0-9_@+.-]*$/.test(label)
+}
+function checkProjects(list, local) {
+  if (!Array.isArray(list) || !list.length) throw new Error("Expected pinned projects.")
+  const seen = new Set()
+  for (const p of list) {
+    checkProject(p)
+    const id = p.id.toLowerCase()
+    if (!safeLabel(p.id) || id === "inventory.json" || seen.has(id))
+      throw new Error("Ambiguous source project.")
+    seen.add(id)
+    if (!local) continue
+    if (Object.keys(p).some(k => !["id","repo","revision","checkout","modules","roots"].includes(k)) ||
+        (p.modules !== undefined && (p.roots !== undefined || !p.modules || typeof p.modules !== "object" || Array.isArray(p.modules))) ||
+        (p.roots !== undefined && (!Array.isArray(p.roots) || !p.roots.length)))
+      throw new Error("Expected a project with manifest roots or named source modules.")
+    for (const dir of p.roots ?? []) if (dir !== "") safePath(dir)
+  }
+  return list
+}
+function checkEntries(entries, list) {
+  if (!Array.isArray(entries) || !entries.length) throw new Error("Expected source entries.")
+  const ids = new Set(list.map(p => p.id))
+  const seen = new Set()
+  for (const entry of entries) {
+    const {key,kind,provider,baseUrlEnv,manifest,lifecycle,files} = entry
+    const [project,service,...rest] = safePath(key).split("/")
+    if (!ids.has(project) || !safeLabel(service) || rest.length || seen.has(key.toLowerCase()) ||
+        !safeLabel(kind) || !safeLabel(provider) || !["source","managed upstream"].includes(lifecycle) ||
+        (baseUrlEnv !== undefined && (typeof baseUrlEnv !== "string" || !/^(?:[a-zA-Z_]\w*)?$/.test(baseUrlEnv))) ||
+        Object.keys(entry).some(k => !["key","kind","provider","baseUrlEnv","manifest","lifecycle","files"].includes(k)) ||
+        !Array.isArray(files) || !files.length || new Set(files).size !== files.length)
+      throw new Error("Invalid or ambiguous source entry.")
+    if (manifest !== undefined) safePath(manifest)
+    files.forEach(safePath)
+    seen.add(key.toLowerCase())
+  }
+  return entries
+}
+function privateCatalog(file) {
+  const all = checkProjects(JSON.parse(readPrivate(resolve(file)).toString("utf8")),true)
+  const projects = values.project ? all.filter(p => p.id === values.project) : all
+  if (!projects.length) throw new Error("Unknown source project.")
+  const sources = Object.create(null)
+  const entries = projects.flatMap(p => {
+    if (git(p,["cat-file","-t",p.revision]).toString().trim() !== "commit")
+      throw new Error("Pin a Git commit for each project.")
+    return index(p,sources)
+  })
+  return {projects,sources,data:checkEntries(entries,projects)}
+}
+function readInventory(from) {
+  const base = folder(from)
   privateNode(base,true)
   const raw = readPrivate(join(base,"inventory.json"))
-  const layout = plan(JSON.parse(raw.toString("utf8")).project)
+  if (values.digest && sha256(raw) !== values.digest) throw new Error("Unexpected inventory SHA-256.")
+  return {base,raw,record:JSON.parse(raw.toString("utf8"))}
+}
+function detachedCatalog({version,project,projects,entries,files}) {
+  if (version !== 1 || !Array.isArray(files) || !files.length ||
+      (project !== null && (projects?.length !== 1 || projects[0].id !== project)))
+    throw new Error("Invalid private source inventory.")
+  checkProjects(projects,false)
+  checkEntries(entries,projects)
+  const sources = Object.create(null)
+  for (const {path,blob} of files) {
+    if (sources[safePath(path)] || typeof blob !== "string" || !sha1.test(blob))
+      throw new Error("Invalid source lock.")
+    sources[path] = blob
+  }
+  return {projects,sources,data:entries}
+}
+function offline({base,raw,record},target) {
+  if (target?.toLowerCase().startsWith(base.toLowerCase() + sep))
+    throw new Error("Export outside the source pack.")
+  const layout = plan(record.project)
   for (const [dir,names] of tree(["inventory.json",...layout.keys])) {
     const path = join(base,dir)
     privateNode(path,true)
@@ -195,7 +278,13 @@ function offline(target) {
       throw new Error("Unexpected or missing files in source pack.")
   }
   const content = new Map()
-  for (const key of layout.keys) content.set(key,verified(key,readPrivate(join(base,key))))
+  let total = 0
+  for (const key of layout.keys) {
+    const bytes = verified(key,readPrivate(join(base,key)))
+    total += bytes.length
+    if (values.digest && total > maxBuffer * 8) throw new Error("Source pack exceeds the offline size limit.")
+    content.set(key,bytes)
+  }
   const index = inventory(layout,content)
   if (!raw.equals(encoded(index))) throw new Error("Source inventory does not match the pinned catalog.")
   return {index,content}
@@ -210,9 +299,11 @@ function summary(index) {
   const entries = index.entries.length
   const files = index.files.length
   const action = values.pack ? "Packed" : "Verified"
-  process.stdout.write(values.json ? JSON.stringify({ok:true,version:index.version,projects,entries,files}) + "\n" :
+  const receipt = values.projects || values.digest ? { inventorySha256:sha256(encoded(index)) } : {}
+  process.stdout.write(values.json ? JSON.stringify({ok:true,version:index.version,projects,entries,files,...receipt}) + "\n" :
     action + " " + entries + " upstream " + (entries === 1 ? "entry" : "entries") + " and " + files + " distinct " +
-    (files === 1 ? "file" : "files") + " for " + projects.join(", ") + ".\n")
+    (files === 1 ? "file" : "files") + " for " + projects.join(", ") + ".\n" +
+    (receipt.inventorySha256 ? "Inventory SHA-256 " + receipt.inventorySha256 + "\n" : ""))
 }
 
 const { rebuild, verify, pack, from, directory, github } = values
@@ -224,22 +315,35 @@ if (values.help) {
 if (Object.values(values).some(v => typeof v === "string" && !v.trim()) ||
     [rebuild,verify,pack,values.export].filter(Boolean).length > 1 ||
     [directory,github,from].filter(Boolean).length > 1 ||
-    ((github || directory) && !writing) || (from && !verify && !values.export) ||
+    ((github || directory) && !writing) || (from && (rebuild || pack || (!verify && !values.export && !values.digest))) ||
+    (values.projects && (!pack || !directory)) || (values.digest && (!from || !/^[a-f0-9]{64}$/.test(values.digest))) ||
     (values.project && !pack) || ((pack || verify || rebuild) && positionals.length))
   throw new Error(usage)
 
-const data = rebuild ? [] : JSON.parse(readFileSync(path,"utf8"))
-const sources = rebuild ? {} : JSON.parse(readFileSync(hashes,"utf8"))
+const input = from ? readInventory(from) : undefined
+const {projects,sources,data} = values.projects ? privateCatalog(values.projects) :
+  values.digest ? detachedCatalog(input.record) : {
+    projects:defaults,
+    data:rebuild ? [] : JSON.parse(readFileSync(path,"utf8")),
+    sources:rebuild ? {} : JSON.parse(readFileSync(hashes,"utf8"))
+  }
+const trusted = input && offline(input,values.export ? folder(values.export,true) : undefined)
 if (pack) {
   const target = folder(pack,true)
   const layout = plan(values.project ?? null)
-  const content = new Map(layout.groups.flatMap(({p,files}) => load(p,files)))
+  const content = new Map()
+  let total = 0
+  for (const {p,files} of layout.groups) for (const [key,bytes] of load(p,files)) {
+    total += bytes.length
+    if (values.projects && total > maxBuffer * 8) throw new Error("Source pack exceeds the offline size limit.")
+    content.set(key,bytes)
+  }
   const index = inventory(layout,content)
   content.set("inventory.json",encoded(index))
   save(target,content)
   summary(index)
 } else if (from && verify) {
-  summary(offline().index)
+  summary(trusted.index)
 } else if (rebuild || verify) {
   const sources = {}
   const entries = projects.flatMap(project => index(project, sources))
@@ -263,7 +367,7 @@ if (pack) {
     const project = projects.find(p => entry.key.startsWith(p.id + "/"))
     const target = folder(values.export,true)
     if (!entry.files.length) throw new Error("No source files at the pinned revision.")
-    const content = from ? offline(target).content : new Map(load(project,entry.files))
+    const content = trusted?.content ?? new Map(load(project,entry.files))
     const output = new Map(entry.files.map(file => {
       const bytes = content.get(project.id + "/" + safePath(file))
       if (!bytes) throw new Error("Project missing from source pack.")

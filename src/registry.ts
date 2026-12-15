@@ -121,6 +121,18 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     <table><tbody><tr><th scope="row">${glyph("archive","Pack")}</th><td><code>pnpm upstream --pack "$HOME/vibestack-sources"</code></td></tr>
       <tr><th scope="row">${glyph("check","Verify")}</th><td><code>pnpm upstream --from "$HOME/vibestack-sources" --verify</code></td></tr>
       <tr><th scope="row">${glyph("filter","Options")}</th><td><code>--project ID</code> <code>--directory PATH</code> <code>--github</code></td></tr></tbody></table>
+    <details><summary>Share a private source pack</summary>
+      <p>Keep the pack and its checkout list outside the website. Only the public index below is served here.</p>
+      <p>In a private JSON file, list the checkouts under one parent folder. Pin a full commit for each. The CLI reads declared files from Git and leaves the working copies alone.</p>
+      <pre><code>[{"id":"demo","repo":"team/demo","revision":"FULL_COMMIT_ID"}]</code></pre>
+      <p>Optional <code>checkout</code> names the folder. Use <code>roots</code> for multiple manifest directories or <code>modules</code> to list relative files per service.</p>
+      <pre><code>chmod 600 "$HOME/projects.json"
+pnpm upstream --projects "$HOME/projects.json" --directory "$HOME/code" --pack "$HOME/team-pack"</code></pre>
+      <p>Share the inventory SHA-256 with authorized recipients separately through a trusted channel. Keep directories mode 700 and files mode 600. To verify, search and extract a service offline, set <code>INVENTORY_SHA256</code> to that trusted value and run</p>
+      <pre><code>pnpm upstream --from "$HOME/team-pack" --digest "$INVENTORY_SHA256" --verify
+pnpm upstream demo --from "$HOME/team-pack" --digest "$INVENTORY_SHA256" --json
+pnpm upstream demo/service --from "$HOME/team-pack" --digest "$INVENTORY_SHA256" --export "$HOME/service"</code></pre>
+    </details>
     <form action="/registry#sources" role="search" class="run"><input type="hidden" name="run" value="${run}">
     ${icon("search")}<input type="search" name="q" maxlength="100" value="${esc(query)}"${tip("Project, service or variable")}>
     <button class="icon-btn"${tip("Filter sources")}>${icon("filter")}</button>${query ? iconLink("/registry?run=" + run + "#sources","Clear","close") : ""}</form>

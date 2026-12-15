@@ -4,7 +4,7 @@ import { expect, test } from "vitest"
 import { startTwins } from "../src/server.ts"
 import { glyph } from "../src/ui.ts"
 
-test("the directory and API identify all nine pinned upstream catalogs", async () => {
+test("the directory and API identify public sources and keep owner checkout lists offline", async () => {
   const server = await startTwins({port:0})
   try {
     expect(await (await fetch(server.origin)).text()).toContain("/api/upstream")
@@ -188,6 +188,10 @@ test("the directory and API identify all nine pinned upstream catalogs", async (
     }
     expect(registry).toContain("pnpm upstream vibestack/leaderboard --github --export")
     expect(registry).toContain('pnpm upstream --pack "$HOME/vibestack-sources"')
+    expect(registry).toContain("Share a private source pack")
+    expect(registry).toContain('pnpm upstream --projects "$HOME/projects.json"')
+    expect(registry).toContain('--digest "$INVENTORY_SHA256" --verify')
+    expect(registry).toContain('demo/service --from "$HOME/team-pack"')
     expect(registry).toContain('pnpm upstream --from "$HOME/vibestack-sources" --verify')
     expect(registry).toContain('pnpm upstream vibestack/leaderboard --from "$HOME/vibestack-sources" --export')
     expect((await fetch(server.origin + "/inventory.json")).status).toBe(404)
