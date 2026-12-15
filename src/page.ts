@@ -485,7 +485,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     if (site.id === "linkedin" && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,controls+flash+body,"linkedin social viewing-profile ln-public",task)
     if ((site.id === "facebook" || site.id === "instagram") && s.view === "profile" && site.items.some(row => row.id === s.selected))
-      return documentPage(site.title,run,controls+flash+body,site.id,task)
+      return documentPage(site.title,run,site.id === "instagram" ? siteFirst(flash+body) : flash+body+controls,site.id,task)
     return shell(body)
   }
   if (site.id === "gmail" || site.id === "gcal") {

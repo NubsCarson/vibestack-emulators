@@ -223,6 +223,31 @@ function attachProfile(root) {
   if (story) {
     const prev = root.querySelector('[aria-label=Previous]')
     const next = root.querySelector('[aria-label=Next]')
+    const highlights = [...story.querySelectorAll("[data-photo]")]
+    for (const canvas of story.querySelectorAll("canvas")) {
+      const ring = canvas.getContext("2d")
+      if (!ring) continue
+      const gradient = ring.createLinearGradient(0,canvas.height,canvas.width,0)
+      gradient.addColorStop(0,"#ffcf40")
+      gradient.addColorStop(.5,"#ff3347")
+      gradient.addColorStop(1,"#cb00b9")
+      ring.strokeStyle = gradient
+      ring.lineWidth = 4
+      ring.arc(87,87,85,0,2*Math.PI)
+      ring.stroke()
+    }
+    story.addEventListener("keydown",event => {
+      const link = event.target.closest("[data-photo]")
+      if (!link || event.altKey || event.metaKey || event.ctrlKey) return
+      if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return
+      event.preventDefault()
+      const step = event.key === "ArrowLeft" ? -1 : 1
+      const target = event.key === "Home" ? highlights[0] : event.key === "End" ? highlights.at(-1) :
+        highlights[highlights.indexOf(link) + step]
+      if (!target) return
+      target.focus({preventScroll:true})
+      target.scrollIntoView({block:"nearest",inline:"nearest"})
+    })
     function update() {
       prev.hidden = story.scrollLeft <= 1
       next.hidden = Math.ceil(story.scrollLeft + story.clientWidth) >= story.scrollWidth

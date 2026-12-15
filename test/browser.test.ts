@@ -1652,11 +1652,32 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       }
       if (["instagram","linkedin","facebook"].includes(id)) {
         const original = await state()
+        if (id === "facebook" || id === "instagram") {
+          const viewport = page.viewport()!
+          const photo = id === "facebook" ? '.fb-cover a[aria-label="View profile cover photo"]' : '#ig-highlights a[aria-label="View Recent highlight"]'
+          for (const width of [320,390,768,970,1152,1440]) {
+            await page.setViewport({...viewport,width})
+            expect(await page.evaluate(() => document.documentElement.scrollWidth),id + " profile at " + width).toBe(width)
+            expect(await page.$eval(photo,link => {
+              link.scrollIntoView({block:"center",inline:"nearest"})
+              const box = link.getBoundingClientRect()
+              return link.contains(document.elementFromPoint(box.x + box.width / 2,box.y + box.height / 2))
+            }),id + " photo at " + width).toBe(true)
+          }
+          await page.setViewport(viewport)
+          await page.focus('a.profile-skip[href="#profile-content"]')
+          await page.keyboard.press("Enter")
+          await page.waitForSelector("#profile-content:focus")
+        }
         if (id === "facebook") {
           const main = 'body.facebook > div > div > div > div.social.viewing-profile > div > div > div > div > div > div > div[role=main]'
           expect(await page.$eval(main + ' .fb-feed span > div > div > h2.html-h2',el => el.textContent)).toBe("Intro")
           expect(await page.$$eval(main + ' [role=tablist] a[role=tab]',tabs => tabs.map(tab => (tab as HTMLElement).tabIndex))).toEqual([0,0,0])
           expect(await page.$(main + ' .fb-feed div[role=article] .fb-action-bar div[role=button]')).toBeTruthy()
+          await page.focus('a.profile-skip[href="#fb-posts"]')
+          await page.keyboard.press("Enter")
+          await page.waitForSelector("#fb-posts:focus")
+          expect(await page.$eval('#fb-posts .fb-action-bar button[data-action=selectItem]',el => el.textContent)).toBe("0 comments")
           const cover = await page.$('::-p-aria([role=link][name="View profile cover photo"])')
           await cover!.press("Enter")
           expect(await page.$eval('dialog[open] img',img => img.getAttribute("alt"))).toBe("Cover photo")
@@ -1765,6 +1786,19 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.waitForSelector('button[aria-label="Previous"]',{visible:true})
           await page.click('button[aria-label="Previous"]')
           expect(await page.$eval("#ig-highlights ul",el => el.scrollLeft)).toBe(0)
+          await page.focus('#ig-highlights a[aria-label="View Recent highlight"]')
+          const highlight = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+          await page.keyboard.press("End")
+          expect(await highlight()).toBe("View Films highlight")
+          await page.keyboard.press("ArrowRight")
+          expect(await highlight()).toBe("View Films highlight")
+          await page.keyboard.press("Home")
+          expect(await highlight()).toBe("View Recent highlight")
+          await page.keyboard.press("ArrowRight")
+          await page.keyboard.press("Space")
+          expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe("Orbit")
+          await page.keyboard.press("Escape")
+          expect(await highlight()).toBe("View Orbit highlight")
           expect(await page.$('._acup a[role=link] svg[aria-label=Instagram]')).toBeTruthy()
           expect(await page.$('header.xrvj5dj h2')).toBeTruthy()
           expect(await page.$('header.xrvj5dj svg[aria-label=Verified]')).toBeTruthy()
@@ -2092,6 +2126,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await page.locator('::-p-aria([name="Add a comment"])').setTimeout(30000).fill("Wonderful!")
       expect((await step("Comment","comment")).history.at(-1)?.text).toBe("Wonderful!")
       expect(await body()).toContain("Wonderful!")
+      if (id === "facebook") {
+        await step(row.author,"profile")
+        const reactions = () => page.$eval("#fb-posts .fb-action-bar > .x1n2onr6 span",el => el.textContent)
+        expect(await reactions()).toBe("0 likes")
+        expect((await step("Like","like",200,undefined,"Space")).history.at(-1)?.target).toBe(row.id)
+        expect(await reactions()).toBe("You like this")
+        await step("Unlike","unlike",200,undefined,"click")
+        expect(await reactions()).toBe("0 likes")
+        expect((await step("1 comment","selectItem")).selected).toBe(row.id)
+        expect(await page.$eval(".fb-comments-list .comment",el => el.textContent)).toContain("Wonderful!")
+      }
     }
     if (id === "spotify") {
       await fill("text","Late night")
