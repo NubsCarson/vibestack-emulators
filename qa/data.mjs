@@ -170,7 +170,7 @@ async function openMeteo({api}) {
   await api(path,post({}),405)
 }
 
-async function nominatim({api}) {
+async function nominatim({request,api}) {
   const path = "/search?format=jsonv2&addressdetails=1&q=San+Francisco,+CA"
   await api(path,{headers:{"user-agent":"curl"}},403)
   const [sf] = await api(path)
@@ -207,6 +207,39 @@ async function nominatim({api}) {
   await api("/lookup?osm_ids="+Array.from({length:51},(_,i) => "N"+i).join(","),{},400)
   await api("/search?format=xml&q=London",{},400)
   await api("/weatherapi/locationforecast/2.0/compact",{},404)
+  const [cafe] = await api("/nominatim/search?format=jsonv2&extratags=1&addressdetails=1&q=coffee+shop+Alderbrook")
+  assert.deepEqual([cafe.osm_type,cafe.category,cafe.type,cafe.address.road,cafe.address.house_number],["node","amenity","cafe","Lantern Avenue","201"])
+  assert.ok(cafe.extratags.phone && cafe.extratags.website && cafe.extratags.opening_hours)
+  assert.deepEqual((await api("/nominatim/search?q=201+Lantern+Avenue&layer=address")).map(row => [row.category,row.type]),[["building","house"]])
+  assert.deepEqual(await api("/nominatim/search?q=coffee&viewbox=-0.2,51.4,0,51.6&bounded=1"),[])
+  assert.equal((await api("/nominatim/reverse?zoom=18&lat="+cafe.lat+"&lon="+cafe.lon)).osm_id,cafe.osm_id)
+  assert.equal((await api("/nominatim/reverse?zoom=17&lat="+cafe.lat+"&lon="+cafe.lon)).category,"highway")
+  assert.equal((await api("/nominatim/lookup?osm_ids=N"+cafe.osm_id))[0].name,"Lantern Coffee")
+  assert.equal(await (await request("/osm/nominatim/status")).text(),"OK")
+  assert.equal((await api("/route",post({points:[[-120.108,36.893],[-120.092,36.906]],profile:"foot"}))).paths.length,1)
+  assert.equal((await api("/osm/route?key=local-routing-key",post({points:[[-120.108,36.893],[-120.092,36.906]],profile:"bike"}))).paths.length,1)
+  await api("/search?key=local-routing-key&q=London",{},400)
+}
+
+async function graphhopper({api}) {
+  const trip = {points:[[-120.108,36.893],[-120.092,36.906]],points_encoded:false}
+  const [car] = (await api("/graphhopper/route",post({...trip,profile:"car"}))).paths
+  assert.ok(car.distance > 2000 && car.time > 0)
+  assert.deepEqual(car.points.coordinates[0],[-120.108,36.8925])
+  assert.equal(car.instructions.at(-1).sign,4)
+  const walks = (await api("/route",post({...trip,profile:"foot",algorithm:"alternative_route","alternative_route.max_paths":3}))).paths
+  assert.equal(walks.length,3)
+  assert.ok(walks[0].time > car.time)
+  const bike = await api("/route?point=36.893,-120.108&point=36.906,-120.092&profile=bike&instructions=false")
+  assert.equal(typeof bike.paths[0].points,"string")
+  assert.equal(bike.paths[0].instructions,undefined)
+  assert.match((await api("/route",post({...trip,profile:"truck"}),400)).message,/profile 'truck' does not exist/)
+  assert.equal((await api("/route",post({points:[[-0.1,51.5],[-120.092,36.906]],profile:"car"}),400)).hints[0].details,"com.graphhopper.util.exceptions.PointOutOfBoundsException")
+  assert.deepEqual((await api("/info")).profiles.map(one => one.name),["car","bike","foot"])
+  assert.deepEqual(await api("/graphhopper/route?key=local-routing-key",post({...trip,profile:"car"})),await api("/graphhopper/route",post({...trip,profile:"car"})))
+  assert.deepEqual((await api("/info?key=")).bbox,(await api("/info")).bbox)
+  const live = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+  assert.match((await api("/graphhopper/route?key="+live,post({...trip,profile:"car"}),401)).message,/^Wrong credentials/)
 }
 
 async function met({api}) {
@@ -220,8 +253,15 @@ async function met({api}) {
   assert.equal(result.properties.timeseries.length,4)
 }
 
-async function maps({request,api}) {
+async function maps({request:send,api:bare}) {
+  const request = (path,options={},...rest) => send(path,{...options,headers:{"x-goog-api-key":"sim-google-maps-key",...options.headers}},...rest)
+  const api = async (...args) => (await request(...args)).json()
+  const live = "AIzaSy"+"0".repeat(33)
   const places = "/places.googleapis.com/v1/places"
+  const missing = await bare(places+":searchText",{...post({textQuery:"coffee"}),headers:{"content-type":"application/json","x-goog-fieldmask":"places.id"}},403)
+  assert.deepEqual(missing.error,{code:403,message:"The request is missing a valid API key.",status:"PERMISSION_DENIED"})
+  assert.equal((await bare("/routes.googleapis.com/directions/v2:computeRoutes",post({}),403)).error.status,"PERMISSION_DENIED")
+  assert.equal((await bare("/maps.googleapis.com/maps/api/geocode/json?address=Market")).status,"REQUEST_DENIED")
   const center = {latitude:38.9072,longitude:-77.0369}
   const query = post({textQuery:"Starbucks",rankPreference:"DISTANCE",locationBias:{circle:{center}}})
   query.headers["x-goog-fieldmask"] = "places.id,places.displayName"
@@ -253,8 +293,16 @@ async function maps({request,api}) {
   assert.equal((await api(geocode+"?latlng=38.9071,-77.0368")).status,"OK")
   assert.deepEqual(await api(geocode+"?address=Market&key=sim-google-maps-key"),await api(geocode+"?address=Market"))
   assert.deepEqual(await api(places+"/"+place.id,{headers:{"x-goog-api-key":"sim-google-maps-key"}}),place)
-  await api(geocode+"?address=Market&key=live-key",{},400)
-  await api(places+"/"+place.id,{headers:{"x-goog-api-key":"live-key"}},400)
+  assert.deepEqual(await api(geocode+"?address=Market&key="+live),{error_message:"The provided API key is invalid. ",results:[],status:"REQUEST_DENIED"})
+  assert.equal((await api(places+"/"+place.id,{headers:{"x-goog-api-key":live}},400)).error.details[0].reason,"API_KEY_INVALID")
+  assert.deepEqual(await api(places+"/"+place.id,{headers:{"x-goog-api-key":"any-local-key"}}),place)
+  const cafes = post({includedTypes:["cafe"],locationRestriction:{circle:{center,radius:400}}})
+  cafes.headers["x-goog-fieldmask"] = "places.id,places.types,places.priceLevel"
+  const found = (await api(places+":searchNearby",cafes)).places
+  assert.ok(found.some(one => one.id.startsWith("qa-")) && found.some(one => one.id.startsWith("venue_")))
+  const venue = found.find(one => one.id.startsWith("venue_"))
+  assert.ok(venue.types.includes("cafe") && venue.priceLevel)
+  assert.equal((await api(places+"/"+venue.id,{headers:{"x-goog-fieldmask":"priceLevel"}})).priceLevel,venue.priceLevel)
   const route = "/routes.googleapis.com/directions/v2:computeRoutes"
   const payload = {origin:{location:{latLng:center}},destination:{location:{latLng:place.location}}}
   const masked = (body,mask = "*") => ({...post(body),headers:{"content-type":"application/json","x-goog-fieldmask":mask}})
@@ -294,6 +342,10 @@ async function maps({request,api}) {
   await api(tile,{},401)
   const png = await request(tile+"?session="+session.session)
   assert.equal(png.headers.get("content-type"),"image/png")
+  assert.match(png.headers.get("cache-control"),/^public, max-age=\d+$/)
+  assert.match(png.headers.get("etag"),/^"[\w-]+"$/)
+  const cached = await request(tile+"?session="+session.session,{headers:{"if-none-match":png.headers.get("etag")}},304)
+  assert.equal((await cached.arrayBuffer()).byteLength,0)
   const bytes = Buffer.from(await png.arrayBuffer())
   assert.equal(bytes.toString("hex",0,8),"89504e470d0a1a0a")
   assert.equal(bytes.readUInt32BE(16),session.tileWidth)
@@ -311,7 +363,7 @@ async function maps({request,api}) {
   await api("/tile.googleapis.com/tile/v1/viewport?session="+session.session,{},400)
 }
 
-const tests = {radio,"connectivity-check":connectivity,"redis-rest":redis,"open-meteo":openMeteo,nominatim,met,"google-maps":maps,discovery:discoveryService}
+const tests = {radio,"connectivity-check":connectivity,"redis-rest":redis,"open-meteo":openMeteo,nominatim,met,"google-maps":maps,discovery:discoveryService,graphhopper}
 
 export async function runDataSmoke() {
   assert.deepEqual(Object.keys(tests).sort(),Object.keys(dataServices).sort())

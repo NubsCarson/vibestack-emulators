@@ -16,7 +16,7 @@ import { jsonResponse } from "./http.vibe"
 import { baseUrlPaths } from "../../environment.vibe"
 
 const examples = [
-  "/google/places/v1/places/gp_nyc_bleecker_roasters",
+  "/google/places/v1/places/gp_nyc_bleecker_roasters?key=sim-google-places-api-key",
   "/venues/yelp/v3/businesses/search?categories=coffee&limit=2",
   "/ats/greenhouse/v1/boards/all/jobs?content=true",
   "/ats/lever/v0/postings/all",
@@ -70,8 +70,8 @@ effect function dispatch(method:string,url:URL,payload:unknown,headers:IncomingH
       service:"discovery", mode:"synthetic",
       paths:baseUrlPaths.discovery, examples,
       queries:{
-        "/google/places/v1/places:searchText":{textQuery:"coffee",pageSize:3},
-        "/google/places/v1/places:searchNearby":{locationRestriction:{circle:{center:{latitude:40.7284,longitude:-74.0001},radius:500}}},
+        "/google/places/v1/places:searchText?key=sim-google-places-api-key":{textQuery:"coffee",pageSize:3},
+        "/google/places/v1/places:searchNearby?key=sim-google-places-api-key":{locationRestriction:{circle:{center:{latitude:40.7284,longitude:-74.0001},radius:500}}},
         "/mcp/yelp":{jsonrpc:"2.0",id:1,method:"tools/list"},
         "/mcp/jobs":{jsonrpc:"2.0",id:1,method:"tools/list"},
         "/events/meetup/gql-ext":{query:"{ eventSearch { count edges { node { id title } } } }"},

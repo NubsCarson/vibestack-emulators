@@ -17,7 +17,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 85 : 75)
+assert.equal(services.length,full ? 86 : 76)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
@@ -54,7 +54,7 @@ try {
   if (full) assert.match(registry,/pnpm gtm:provider apollo/)
   else assert.doesNotMatch(registry,/pnpm gtm:provider /)
   const launch = JSON.parse(await get("/api/emulators"))
-  assert.deepEqual(launch.baseUrlAliases["google-places"],["GOOGLE_PLACES_API_URL"])
+  assert.deepEqual(launch.baseUrlPaths["google-places"],{GOOGLE_PLACES_API_URL:"/v1"})
   assert.deepEqual(launch.baseUrlAliases.plc,["BLUESKY_API_BASE_URL"])
   assert.deepEqual(launch.baseUrlPaths["webhook-sink"],{SLACK_WEBHOOK_URL:"/slack"})
   assert.equal(launch.baseUrlPaths.discovery.ATS_GREENHOUSE_BASE_URL,"/ats/greenhouse")
@@ -206,8 +206,8 @@ for (const id of Object.keys(providers)) {
       const details = await fetch(url,{headers:{...headers,"x-goog-api-key":"demo-only","x-goog-fieldmask":"id,rating"},redirect:"error"})
       assert.equal(details.status,200)
       assert.deepEqual(await details.json(),{id:"place-riverview-plumbing",rating:4.9})
-      const barred = await fetch(url,{headers:{...headers,"x-goog-api-key":"invalid","x-goog-fieldmask":"*"},redirect:"error"})
-      assert.equal(barred.status,403)
+      const barred = await fetch(url,{headers:{...headers,"x-goog-api-key":"AIzaSy"+"0".repeat(33),"x-goog-fieldmask":"*"},redirect:"error"})
+      assert.equal(barred.status,400)
       await barred.body?.cancel()
     }
     if (id === "plc") {

@@ -1,5 +1,6 @@
 import { createFixtureServer } from "../data/fixture-server.vibe";
-import { fieldMask, metersBetween, openingHours, project, validPlaceId, type LatLng, type OpeningPeriod } from "../data/google-maps.vibe";
+import { fieldMask, googleKeyError, googleKeyProblem, metersBetween, openingHours, project, validPlaceId, type LatLng, type OpeningPeriod } from "../data/google-maps.vibe";
+import { nearbyVenues, placeFilter, textVenues, venueById } from "../data/venues.vibe";
 import { isMarker } from "../data/markers.vibe";
 import {
   asRecord,
@@ -21,6 +22,8 @@ export interface EmulatedPlace {
   readonly location: LatLng;
   readonly websiteUri?: string;
   readonly hours: readonly OpeningPeriod[];
+  readonly businessStatus?: string;
+  readonly accessible?: boolean;
 }
 
 export interface GooglePlacesEmulatorState {
@@ -135,6 +138,8 @@ function createSeedPlaces(): EmulatedPlace[] {
       keywords: ["hvac", "heating", "cooling", "heat pump", "furnace", "ac", "filter"],
       location: { latitude: 39.0921, longitude: -84.5187 },
       hours: weekdays("0730", "1900"),
+      businessStatus: "CLOSED_TEMPORARILY",
+      accessible: false,
     },
   ];
 }
@@ -143,8 +148,10 @@ const placeTypes = (place: EmulatedPlace) => [place.primaryType, "point_of_inter
 const publicPlace = (place: EmulatedPlace) => ({
   id: place.id, displayName: place.displayName, primaryType: place.primaryType, types: placeTypes(place), rating: place.rating,
   userRatingCount: place.userRatingCount, formattedAddress: place.formattedAddress, nationalPhoneNumber: place.nationalPhoneNumber,
-  location: place.location, businessStatus: "OPERATIONAL", ...(place.websiteUri === undefined ? {} : { websiteUri: place.websiteUri }),
-  ...openingHours(place.hours, -300), utcOffsetMinutes: -300,
+  location: place.location, businessStatus: place.businessStatus ?? "OPERATIONAL",
+  accessibilityOptions: { wheelchairAccessibleParking: place.accessible !== false, wheelchairAccessibleEntrance: place.accessible !== false },
+  ...(place.websiteUri === undefined ? {} : { websiteUri: place.websiteUri }),
+  ...openingHours(place.hours, -300, undefined, (place.businessStatus ?? "OPERATIONAL") === "OPERATIONAL"), utcOffsetMinutes: -300,
 });
 
 const googleError = (code: number, status: string, message: string) => ({ error: { code, message, status } });
@@ -162,14 +169,17 @@ function nearby(places: readonly EmulatedPlace[], body: Record<string, unknown> 
   if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 20) return googleError(400, "INVALID_ARGUMENT", "maxResultCount must be between 1 and 20, inclusively.");
   const at = { latitude: center.latitude, longitude: center.longitude };
   const [included, primary, excluded] = ["includedTypes", "includedPrimaryTypes", "excludedTypes"].map(types);
-  const found = places.filter(place => metersBetween(at, place.location) <= radius &&
+  const found = [...places.filter(place => metersBetween(at, place.location) <= radius &&
     (included.length === 0 || included.some(type => placeTypes(place).includes(type))) &&
     (primary.length === 0 || primary.includes(place.primaryType)) && !excluded.includes(place.primaryType))
-    .toSorted((a, b) => body?.rankPreference === "DISTANCE" ? metersBetween(at, a.location) - metersBetween(at, b.location) : b.userRatingCount - a.userRatingCount);
-  return found.length === 0 ? {} : { places: found.slice(0, count).map(publicPlace) };
+    .map(place => ({ at: place.location, count: place.userRatingCount, json: publicPlace(place) })),
+    ...nearbyVenues(at, radius, body ?? {}).map(place => ({ at: place.location, count: place.userRatingCount, json: place.json() }))]
+    .toSorted((a, b) => body?.rankPreference === "DISTANCE" ? metersBetween(at, a.at) - metersBetween(at, b.at) : b.count - a.count);
+  return found.length === 0 ? {} : { places: found.slice(0, count).map(place => place.json) };
 }
 
-const placesRoute = /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/;
+const placesRoute = /^(?:GET (?:\/[\w.-]+)*?(\/v1\/places\/[^/]+)|POST (?:\/[\w.-]+)*?(\/v1\/places:(?:searchText|searchNearby)))$/;
+const stopWords = new Set(["in", "near", "nearby", "the", "and", "for", "around", "me", "with", "best", "open", "now"]);
 
 export async function createGooglePlacesEmulator(
   options: GooglePlacesEmulatorOptions = {},
@@ -183,19 +193,27 @@ export async function createGooglePlacesEmulator(
       searches: [],
     }),
     onRequest: (req, res, ctx) => {
-      const detail = req.method === "GET" ? /^\/v1\/places\/([^/]+)$/.exec(req.pathname) : null;
-      if (placesRoute.test(req.method + " " + req.pathname)) {
+      const routed = placesRoute.exec(req.method + " " + req.pathname);
+      const pathname = routed?.[1] ?? routed?.[2] ?? req.pathname;
+      const detail = req.method === "GET" ? /^\/v1\/places\/([^/]+)$/.exec(pathname) : null;
+      if (routed !== null) {
         const { headers } = req;
         const origin = "http://127.0.0.1:" + res.socket?.localPort;
-        const marked = (name: string, value: string | undefined) => value === undefined || isMarker("google-places", req.method, req.pathname, name, value);
+        const marked = (name: string, value: string | undefined) => value === undefined || isMarker("google-places", req.method, pathname, name, value);
         const queried = [...req.url.searchParams.keys()].filter(key => /^(?:key|api[_-]?key|token|access_token)$/i.test(key));
+        const keys = [...(headers["x-goog-api-key"] === undefined ? [] : [headers["x-goog-api-key"]]), ...req.url.searchParams.getAll("key")];
         if (headers.host !== origin.slice(7) || (headers.origin && headers.origin !== origin) ||
             headers["sec-fetch-site"] === "cross-site" || headers.cookie !== undefined ||
             headers["x-api-key"] !== undefined || headers["proxy-authorization"] !== undefined ||
-            !marked("authorization", headers.authorization) || !marked("x-goog-api-key", headers["x-goog-api-key"]) ||
-            queried.some(key => key !== "key" || req.url.searchParams.getAll(key).length !== 1 || !marked("?key", req.url.searchParams.get(key) ?? "")) ||
-            (requireApiKey && headers["x-goog-api-key"] === undefined && headers.authorization === undefined && queried.length === 0)) {
-          sendJson(res, 403, { error: { code: 403, message: "Use a local fixture marker" } });
+            !marked("authorization", headers.authorization) || queried.some(key => key !== "key")) {
+          sendJson(res, 403, googleError(403, "PERMISSION_DENIED", "The caller does not have permission"));
+          return;
+        }
+        const problem = googleKeyProblem(keys);
+        if ((problem === "missing" && requireApiKey && headers.authorization === undefined) || problem === "invalid") {
+          const answer = googleKeyError(problem, "places.googleapis.com");
+          res.writeHead(answer.status, { "content-type": answer.type });
+          res.end(answer.body);
           return;
         }
         const mask = fieldMask(headers, req.url, detail ? "" : "places.");
@@ -206,13 +224,14 @@ export async function createGooglePlacesEmulator(
         const state = ctx.getState();
         if (detail) {
           const place = state.places.find(item => item.id === detail[1]);
+          const found = place === undefined ? venueById(detail[1])?.json() : publicPlace(place);
           if (!validPlaceId(detail[1])) sendJson(res, 400, googleError(400, "INVALID_ARGUMENT", `Not a valid Place ID: ${JSON.stringify(detail[1])}`));
-          else if (place) sendJson(res, 200, project(publicPlace(place), mask));
+          else if (found) sendJson(res, 200, project(found, mask));
           else sendJson(res, 404, googleError(404, "NOT_FOUND", "Place not found"));
           return;
         }
         const body = asRecord(req.body);
-        if (req.pathname === "/v1/places:searchNearby") {
+        if (pathname === "/v1/places:searchNearby") {
           const answer = nearby(state.places, body);
           sendJson(res, "error" in answer ? 400 : 200, "error" in answer ? answer : project(answer, mask));
           return;
@@ -220,14 +239,17 @@ export async function createGooglePlacesEmulator(
         const query = (asString(body?.textQuery) ?? "").trim();
         state.searches.push(query);
         const lower = query.toLowerCase();
-        const tokens = lower.split(/\s+/).filter(Boolean);
+        const tokens = lower.split(/[^\p{L}\p{N}_&-]+/u).filter(token => token.length > 1 && !stopWords.has(token));
         const matched = tokens.length === 0
           ? state.places
           : state.places.filter((place) => {
               const haystack = `${place.displayName.text} ${place.primaryType} ${place.keywords.join(" ")}`.toLowerCase();
               return tokens.some((token) => haystack.includes(token));
             });
-        sendJson(res, 200, matched.length === 0 ? {} : project({ places: matched.map(publicPlace) }, mask));
+        const size = body?.pageSize ?? body?.maxResultCount ?? 20;
+        const places = [...matched.map(publicPlace), ...textVenues(body ?? {}, query).toSorted((a, b) => b.userRatingCount - a.userRatingCount).map(place => place.json())]
+          .filter(placeFilter(body ?? {})).slice(0, typeof size === "number" && size >= 1 ? Math.min(20, size) : 20);
+        sendJson(res, 200, places.length === 0 ? {} : project({ places }, mask));
         return;
       }
 

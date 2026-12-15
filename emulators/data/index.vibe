@@ -1,23 +1,27 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { sendBytes, sendJson } from "vibestack/emulate"
-import { googleMaps } from "./google-maps.vibe"
+import { googleKeyError, googleKeyProblem, googleMaps } from "./google-maps.vibe"
 import { isStationRead, radio } from "./radio.vibe"
 import { cacheRequest, emptyCache, requestLimit } from "./redis-rest.vibe"
 import { weather } from "./weather.vibe"
+import { osm } from "./osm.vibe"
 import { invalidDiscoveryInput, discoveryControl, discoveryRequest } from "./discovery/index.vibe"
 import { discoveryWrites } from "./discovery/fixtures.vibe"
 import { isMarker } from "./markers.vibe"
 import { listen } from "./index.host.ts"
+
+const discoveryGoogle = /^(?:POST \/(?:google\/places|venues\/google)\/v1\/places:(?:searchNearby|searchText)|GET \/(?:google\/places|venues\/google)\/v1\/places\/[\w-]+)$/
 
 export const dataServices = {
   radio:["http","VITE_RADIO_STREAM_ORIGIN","GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges and play cross-origin like a public stream CDN."],
   "connectivity-check":["http","CONNECTIVITY_CHECK_BASE_URL","GET /generate_204 and POST /__control/mode with mode online or offline."],
   "redis-rest":["http","INFERENCE_CACHE_REST_URL","Upstash Redis REST with Authorization: Bearer sim-redis-token (or ?_token=); a missing or wrong token gets 401 Unauthorized. POST a JSON command array to /, arrays of commands to /pipeline or /multi-exec, or GET/POST path-style /{command}/{arg}... with a POST body as the last argument; Upstash-Encoding: base64 encodes string results. Requests up to 1 MiB; each namespace keeps 8 MiB and evicts least recently used keys. Strings, counters, expiry and hashes: GET, SET (NX XX GET KEEPTTL EX PX EXAT PXAT), SETNX, SETEX, PSETEX, GETDEL, GETSET, MGET, MSET, DEL, UNLINK, EXISTS, TYPE, INCR(BY), DECR(BY), EXPIRE, PEXPIRE, PERSIST, TTL, PTTL, HSET, HSETNX, HGET, HMGET, HDEL, HGETALL, HKEYS, HVALS, HLEN, HEXISTS, HINCRBY, KEYS, SCAN, DBSIZE and FLUSHDB. EVAL, EVAL_RO, EVALSHA, EVALSHA_RO and SCRIPT LOAD|EXISTS|FLUSH run a sandboxed Lua subset: local, assignment, if/elseif/else, numeric for, return, arithmetic, comparison, and/or/not, .., #, tables, KEYS, ARGV, redis.call/pcall with the supported commands, tonumber, tostring, type and math.floor|ceil|min|max|abs. Other scripts are refused with an ERR error."],
   "open-meteo":["http","OPEN_METEO_BASE_URL","GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather."],
-  nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London, /reverse?lat=51.5&lon=-0.12&zoom=10 or /lookup?osm_ids=R65606 with format json, jsonv2 or geojson and an identifying User-Agent such as VibestackTest/1.0."],
+  nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London, /reverse?lat=51.5&lon=-0.12&zoom=10, /lookup?osm_ids=R65606 or /status with format json, jsonv2 or geojson and an identifying User-Agent such as VibestackTest/1.0. Served under any path prefix (for example /nominatim/search). Boundaries for a few real places plus the synthetic town of Alderbrook, California: streets, house addresses and node POIs (cafes, restaurants, shops, a pharmacy, a library) whose extratags carry phone, website and opening_hours. Supports layer, viewbox, bounded, countrycodes and limit; /reverse at zoom 18 returns the nearest POI or address within 100 m, at zoom 16-17 the nearest street. GraphHopper /route and /info answer here too."],
   met:["http","MET_BASE_URL","GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
-  "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, Routes computeRoutes (X-Goog-FieldMask required; alternatives and TRANSIT) and per-tile PNG and viewport fixtures. Include the API hostname in the URL path."],
-  discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace. Reddit listings (/discovery/reddit/r/{sub}/new|hot|top.json) exist for any well-formed subreddit name. Meetup groupUrlname is nyc-builders, sf-builders, la-builders, chicago-builders or miami-builders; event(id){rsvps} and cancelEvent need the bearer token, and POST /__control/meetup/rsvps {eventId,name,status,answer} adds or changes an RSVP. Eventbrite organizations are org-nyc, org-sf, org-la, org-chicago and org-miami (GET /v3/users/me/organizations/), with the token in the Authorization header or ?token=. Luma POST /v2/webhooks/create {url,event_types} registers a loopback URL and returns its whsec_ secret; deliveries carry webhook-signature t={unix},v1={hex HMAC-SHA256 of t.body}. POST /__control/luma/guests {event_id,email,name,approval_status} registers a guest and sends guest.registered and guest.updated."],
+  "google-maps":["maps","GOOGLE_MAPS_BASE_URL","Local Places, geocoding, Routes computeRoutes (X-Goog-FieldMask required; alternatives and TRANSIT) and per-tile PNG and viewport fixtures. Include the API hostname in the URL path. Send any synthetic API key as X-Goog-API-Key or key=; a missing key answers 403 PERMISSION_DENIED (geocoding: 200 REQUEST_DENIED), a key in the live AIza... format answers 400 API_KEY_INVALID. Places API (New) also returns deterministic generated venues (cafe, coffee_shop, restaurant, bakery, bar, park, book_store, museum, library, gym) within 25 km of 15 major cities. Tiles carry cache-control and an ETag."],
+  discovery:["http","DISCOVERY_BASE_URL","GET / for local job boards, search, event feeds, public event pages, research feeds and map tiles. Use --json for prefixed URLs. Synthetic fixtures; Luma, Meetup, YC intro and Upwork proposal writes stay in the run namespace. Reddit listings (/discovery/reddit/r/{sub}/new|hot|top.json) exist for any well-formed subreddit name. Meetup groupUrlname is nyc-builders, sf-builders, la-builders, chicago-builders or miami-builders; event(id){rsvps} and cancelEvent need the bearer token, and POST /__control/meetup/rsvps {eventId,name,status,answer} adds or changes an RSVP. Eventbrite organizations are org-nyc, org-sf, org-la, org-chicago and org-miami (GET /v3/users/me/organizations/), with the token in the Authorization header or ?token=. Luma POST /v2/webhooks/create {url,event_types} registers a loopback URL and returns its whsec_ secret; deliveries carry webhook-signature t={unix},v1={hex HMAC-SHA256 of t.body}. POST /__control/luma/guests {event_id,email,name,approval_status} registers a guest and sends guest.registered and guest.updated. The Google Places aliases (/google/places/v1 and /venues/google/v1) take any synthetic API key as X-Goog-API-Key or key=; a missing key answers 403 PERMISSION_DENIED and a key in the live AIza... format 400 API_KEY_INVALID."],
+  graphhopper:["maps","GRAPHHOPPER_BASE_URL","GraphHopper routing over the synthetic town of Alderbrook (36.89 to 36.91, -120.11 to -120.09; the same streets, addresses and POIs Nominatim serves): POST /route with points [[lon,lat],...], profile car, bike or foot, points_encoded, instructions, calc_points and algorithm alternative_route (alternative_route.max_paths), GET /route?point=lat,lon&point=lat,lon&profile=foot and GET /info. Unroutable or unknown input answers GraphHopper 400 bodies {message,hints}. The key= query parameter of the hosted API is optional and any synthetic value is accepted; a key in the live UUID format answers 401. Served under any path prefix, for example /graphhopper/route; the nominatim service answers the same routes.",4460],
 } as const
 
 type Id = keyof typeof dataServices
@@ -73,9 +77,13 @@ async function startData(id: Id, { port }: { port: number }) {
         return sendJson(res,403,{error:"Local requests only"})
       }
       const cache = id === "redis-rest" && !url.pathname.startsWith("/__control/") && url.pathname !== "/health"
+      const googleApi = (id === "google-maps" && /^\/[a-z]+\.googleapis\.com\//.test(url.pathname)) || (id === "discovery" && discoveryGoogle.test(method+" "+url.pathname))
+      const routing = (id === "graphhopper" || id === "nominatim") && /\/(?:route|info)$/.test(url.pathname)
+      const keys = googleApi || routing ? [...(googleApi ? req.headersDistinct["x-goog-api-key"] ?? [] : []),...url.searchParams.getAll("key")] : []
+      if (googleApi || routing) url.searchParams.delete("key")
       const unsupportedHeader = [...(cache ? [] : ["authorization"]),"proxy-authorization","x-goog-api-key","x-api-key","x-luma-api-key","x-app-token"].some(name => {
         const value = headers[name]
-        if (value === undefined) return false
+        if (value === undefined || (googleApi && name === "x-goog-api-key")) return false
         return req.headersDistinct[name]?.length !== 1 || !isMarker(id,method,url.pathname,name,value)
       })
       const credentialQuery = [...url.searchParams.keys()].filter(key => /^(?:key|api[_-]?key|token|access_token|app[_-]?(?:id|key))$/i.test(key))
@@ -119,6 +127,11 @@ async function startData(id: Id, { port }: { port: number }) {
       if (control) return sendJson(res,control.status,control.body)
       if (path.startsWith("/__control/")) return sendJson(res,404,{error:"Unknown control"})
       state.requests++
+      const problem = googleApi ? googleKeyProblem(keys) : undefined
+      if (id === "discovery" && problem) {
+        const answer = googleKeyError(problem,"places.googleapis.com")
+        return sendBytes(res,answer.status,answer.body,answer.type)
+      }
       if (id === "discovery") return await discoveryRequest(res,method,url,payload,headers,state.writes)
       if (stream) return stream(res,method,path,headers.range,state.played)
       if (id === "connectivity-check") {
@@ -134,9 +147,14 @@ async function startData(id: Id, { port }: { port: number }) {
         return sendJson(res,answer.status,answer.body)
       }
       if (id === "google-maps") {
-        const answer = googleMaps(method,url,headers,payload)
-        return sendBytes(res,answer.status,answer.body,answer.type)
+        const answer = googleMaps(method,url,headers,payload,keys)
+        if (answer.headers?.etag !== undefined && headers["if-none-match"] === answer.headers.etag) {
+          res.writeHead(304,answer.headers)
+          return res.end()
+        }
+        return sendBytes(res,answer.status,answer.body,answer.type,answer.headers)
       }
+      if (id === "nominatim" || id === "graphhopper") return osm(res,method,url,payload,headers["user-agent"] ?? "",keys)
       return weather(id,res,method,url,headers["user-agent"] ?? "")
     } catch {
       if (!res.headersSent) sendJson(res,400,{error:"Invalid local fixture request"})

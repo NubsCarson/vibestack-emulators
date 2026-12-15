@@ -1,0 +1,260 @@
+export interface LatLng { readonly latitude: number; readonly longitude: number }
+
+export interface OpeningPeriod { readonly day: number; readonly open: string; readonly close: string }
+
+const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export function metersBetween(a: LatLng, b: LatLng): number {
+  const radians = Math.PI / 180;
+  const h = Math.sin((b.latitude - a.latitude) * radians / 2) ** 2 + Math.cos(a.latitude * radians) * Math.cos(b.latitude * radians) * Math.sin((b.longitude - a.longitude) * radians / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(2));
+const clock = (hhmm: string) => {
+  const hour = Number(hhmm.slice(0, 2));
+  return `${(hour + 11) % 12 + 1}:${hhmm.slice(2)} ${hour < 12 ? "AM" : "PM"}`;
+};
+
+export function openingHours(periods: readonly OpeningPeriod[], utcOffsetMinutes: number, now = Date.now(), operating = true) {
+  const local = new Date(now + utcOffsetMinutes * 60_000);
+  const today = local.getUTCDay();
+  const minute = today * 1440 + local.getUTCHours() * 60 + local.getUTCMinutes();
+  const spans = periods.map((period) => {
+    const start = period.day * 1440 + minutesOf(period.open);
+    const length = (minutesOf(period.close) - minutesOf(period.open) + 1440) % 1440 || 1440;
+    return { period, start, end: start + length };
+  });
+  const live = ({ start, end }: { start: number; end: number }) => [minute, minute + 10_080].some((at) => at >= start && at < end);
+  const openNow = operating && spans.some(live);
+  const point = (at: number, span: { start: number; end: number }, hhmm: string, dated: boolean) => {
+    const first = (Math.floor(span.start / 1440) - today + 7) % 7;
+    const ahead = (first > 0 && live(span) ? first - 7 : first) + Math.floor(at / 1440) - Math.floor(span.start / 1440);
+    const when = new Date(local.getTime() + ahead * 86_400_000);
+    return { day: Math.floor(at / 1440) % 7, hour: Number(hhmm.slice(0, 2)), minute: Number(hhmm.slice(2)),
+      ...(dated ? { date: { year: when.getUTCFullYear(), month: when.getUTCMonth() + 1, day: when.getUTCDate() } } : {}) };
+  };
+  const listed = (dated: boolean) => spans.map((span) =>
+    ({ open: point(span.start, span, span.period.open, dated), close: point(span.end, span, span.period.close, dated) }));
+  const weekdayDescriptions = [1, 2, 3, 4, 5, 6, 0].map((day) => {
+    const ranges = periods.filter((period) => period.day === day).map((period) => `${clock(period.open)} – ${clock(period.close)}`);
+    return `${weekdays[day]}: ${ranges.length === 0 ? "Closed" : ranges.join(", ")}`;
+  });
+  return {
+    regularOpeningHours: { openNow, periods: listed(false), weekdayDescriptions },
+    currentOpeningHours: operating ? { openNow, periods: listed(true), weekdayDescriptions } : { openNow },
+  };
+}
+
+type City = readonly [name: string, region: string, postal: string, country: string, code: string, lat: number, lng: number, area: string, dial: string, offset: number];
+type Kind = readonly [primary: readonly string[], also: readonly string[], label: string, nouns: readonly string[], density: number, prices: readonly number[], words: readonly string[], open: string, close: string, food: boolean];
+
+const cities: readonly City[] = [
+  ["New York", "NY", "100", "USA", "US", 40.7128, -74.0060, "212", "1", -300],
+  ["San Francisco", "CA", "941", "USA", "US", 37.7749, -122.4194, "415", "1", -480],
+  ["Los Angeles", "CA", "900", "USA", "US", 34.0522, -118.2437, "213", "1", -480],
+  ["Chicago", "IL", "606", "USA", "US", 41.8781, -87.6298, "312", "1", -360],
+  ["Washington", "DC", "200", "USA", "US", 38.9072, -77.0369, "202", "1", -300],
+  ["Boston", "MA", "021", "USA", "US", 42.3601, -71.0589, "617", "1", -300],
+  ["Seattle", "WA", "981", "USA", "US", 47.6062, -122.3321, "206", "1", -480],
+  ["Austin", "TX", "787", "USA", "US", 30.2672, -97.7431, "512", "1", -360],
+  ["Cincinnati", "OH", "452", "USA", "US", 39.1031, -84.5120, "513", "1", -300],
+  ["London", "", "EC1A ", "UK", "GB", 51.5074, -0.1278, "20", "44", 0],
+  ["Paris", "", "750", "France", "FR", 48.8566, 2.3522, "1", "33", 60],
+  ["Berlin", "", "101", "Germany", "DE", 52.5200, 13.4050, "30", "49", 60],
+  ["Toronto", "ON", "M5V ", "Canada", "CA", 43.6532, -79.3832, "416", "1", -300],
+  ["Sydney", "NSW", "20", "Australia", "AU", -33.8688, 151.2093, "2", "61", 600],
+  ["Tokyo", "", "100-", "Japan", "JP", 35.6762, 139.6503, "3", "81", 540],
+];
+
+const kinds: readonly Kind[] = [
+  [["cafe", "coffee_shop"], ["food"], "Café", ["Coffee", "Café", "Espresso Bar", "Coffee House", "Roasters"], 0.9, [1, 2], ["cafe", "café", "coffee", "espresso", "latte", "cappuccino"], "0700", "1800", true],
+  [["restaurant"], ["food"], "Restaurant", ["Kitchen", "Bistro", "Table", "Eatery", "Trattoria", "Grill"], 1.4, [1, 2, 3, 4], ["restaurant", "food", "dinner", "lunch", "brunch", "bistro", "eat"], "1130", "2200", true],
+  [["bakery"], ["food", "store"], "Bakery", ["Bakery", "Bakehouse", "Bread Co.", "Pâtisserie"], 0.35, [1, 2], ["bakery", "bread", "pastry", "pastries", "croissant"], "0630", "1600", true],
+  [["bar"], [], "Bar", ["Tavern", "Bar", "Taproom", "Lounge"], 0.5, [2, 3], ["bar", "pub", "drinks", "cocktail", "cocktails", "beer", "wine"], "1600", "0100", true],
+  [["park"], [], "Park", ["Park", "Commons", "Green", "Gardens"], 0.25, [], ["park", "parks", "garden", "playground", "green"], "0600", "2200", false],
+  [["book_store"], ["store"], "Book Store", ["Books", "Bookshop", "Book Exchange"], 0.15, [], ["book", "books", "bookstore", "bookshop", "bookstores"], "1000", "2000", false],
+  [["museum"], ["tourist_attraction"], "Museum", ["Museum", "Gallery", "History Center"], 0.06, [], ["museum", "museums", "gallery", "exhibit"], "1000", "1700", false],
+  [["library"], [], "Library", ["Branch Library", "Library"], 0.06, [], ["library", "libraries"], "0900", "2000", false],
+  [["gym"], ["health"], "Gym", ["Fitness", "Athletic Club", "Gym"], 0.2, [2], ["gym", "fitness", "workout"], "0500", "2300", false],
+];
+
+const adjectives = ["Bluebird", "Copper", "Juniper", "Lantern", "Harbor", "Meadow", "Saffron", "Willow", "Northside", "Golden", "Little", "Corner", "Fern", "Sparrow", "Hearth", "Quarry"];
+const streets = ["Maple", "Oak", "Cedar", "Elm", "Willow", "Juniper", "Linden", "Hawthorn", "Aspen", "Birch", "Chestnut", "Sycamore"];
+const suffixes = ["Street", "Avenue", "Lane", "Road"];
+const prices = ["PRICE_LEVEL_FREE", "PRICE_LEVEL_INEXPENSIVE", "PRICE_LEVEL_MODERATE", "PRICE_LEVEL_EXPENSIVE", "PRICE_LEVEL_VERY_EXPENSIVE"];
+const CELL = 0.004;
+const REACH = 25_000;
+
+const unit = (text: string) => {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
+  return ((hash ^ (hash >>> 12)) >>> 0) / 2 ** 32;
+};
+const pick = <T>(list: readonly T[], seed: string) => list[Math.floor(unit(seed) * list.length)];
+
+export const venueCity = (at: LatLng) => cities.find(city => metersBetween(at, { latitude: city[5], longitude: city[6] }) <= REACH);
+export const cityNamed = (text: string) => cities.find(city => text.toLowerCase().includes(city[0].toLowerCase()));
+export const cityCenter = (city: City): LatLng => ({ latitude: city[5], longitude: city[6] });
+
+export interface Venue {
+  readonly id: string;
+  readonly kind: number;
+  readonly primaryType: string;
+  readonly types: readonly string[];
+  readonly name: string;
+  readonly location: LatLng;
+  readonly rating: number;
+  readonly userRatingCount: number;
+  readonly priceLevel?: string;
+  readonly json: (now?: number) => Record<string, unknown>;
+}
+
+function venue(kindIndex: number, cy: number, cx: number, slot: number): Venue | undefined {
+  const kind = kinds[kindIndex];
+  if (kind === undefined || slot >= Math.floor(kind[4] + unit(`${kindIndex}/${cy}/${cx}`))) return undefined;
+  const id = `venue_${kindIndex}_${cy}_${cx}_${slot}`;
+  const roll = (what: string) => unit(id + "/" + what);
+  const location = { latitude: Number(((cy + roll("y")) * CELL).toFixed(6)), longitude: Number(((cx + roll("x")) * CELL).toFixed(6)) };
+  const city = venueCity(location);
+  if (city === undefined) return undefined;
+  const [primaries, also, label, nouns, , priceRange, , open, close, food] = kind;
+  const [cityName, region, postal, country, code, , , area, dial, offset] = city;
+  const primaryType = pick(primaries, id + "/primary");
+  const street = `${pick(streets, id + "/street")} ${pick(suffixes, id + "/suffix")}`;
+  const number = 10 + Math.floor(roll("number") * 1980);
+  const name = kind[0][0] === "park" ? `${pick(streets, id + "/name")} ${pick(nouns, id + "/noun")}` : `${pick(adjectives, id + "/name")} ${pick(nouns, id + "/noun")}`;
+  const line = code === "US" || code === "GB" || code === "CA" || code === "AU" ? `${number} ${street}` : `${street} ${number}`;
+  const zip = postal + String(Math.floor(roll("zip") * 9) + 1).padStart(code === "US" ? 2 : 1, "0") + (code === "GB" ? "AA" : code === "CA" ? "1A" : "");
+  const formattedAddress = code === "US" ? `${line}, ${cityName}, ${region} ${zip}, USA` : `${line}, ${zip} ${cityName}, ${country}`;
+  const digits = String(Math.floor(roll("phone") * 100)).padStart(2, "0");
+  const flag = (what: string, chance: number) => roll(what) < chance;
+  const priceLevel = priceRange.length === 0 ? undefined : prices[pick(priceRange, id + "/price")];
+  const status = roll("status");
+  const days = [0, 1, 2, 3, 4, 5, 6].filter(day => !(day === 1 && flag("monday", 0.2)));
+  const hours: OpeningPeriod[] = days.map(day => ({ day, open, close }));
+  const rating = Math.round((3.6 + roll("rating") * 1.4) * 10) / 10;
+  const userRatingCount = 8 + Math.floor(roll("count") * 252);
+  const slug = name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const served = (names: readonly string[], chance: number) => Object.fromEntries(names.map(field => [field, flag(field, chance)]));
+  const bar = kind[0][0] === "bar";
+  const restaurant = kind[0][0] === "restaurant";
+  const morning = kind[0][0] === "cafe" || kind[0][0] === "bakery";
+  const amenities = food ? {
+    outdoorSeating: flag("outdoor", 0.5), takeout: !bar, delivery: flag("delivery", restaurant ? 0.7 : 0.3), dineIn: true,
+    reservable: (restaurant || bar) && flag("reservable", 0.6), restroom: flag("restroom", 0.85),
+    servesVegetarianFood: flag("vegetarian", bar ? 0.3 : 0.75), servesCoffee: !bar, servesBreakfast: morning || flag("breakfast", 0.2),
+    servesLunch: !bar, servesDinner: restaurant || bar, servesBrunch: morning || flag("brunch", 0.3), servesDessert: !bar,
+    servesBeer: restaurant || bar, servesWine: restaurant || bar, servesCocktails: bar || (restaurant && flag("cocktails", 0.5)),
+    goodForChildren: !bar && flag("children", 0.7), goodForGroups: flag("groups", 0.6), goodForWatchingSports: bar && flag("sports", 0.6),
+    allowsDogs: flag("dogs", 0.4), menuForChildren: restaurant && flag("menu", 0.5), liveMusic: bar && flag("music", 0.3),
+  } : {
+    ...served(["goodForChildren", "restroom"], 0.7), ...(kind[0][0] === "park" ? { allowsDogs: flag("dogs", 0.7) } : {}),
+  };
+  const components = [
+    { longText: String(number), shortText: String(number), types: ["street_number"] },
+    { longText: street, shortText: street, types: ["route"] },
+    { longText: cityName, shortText: cityName, types: ["locality", "political"] },
+    ...(region === "" ? [] : [{ longText: region, shortText: region, types: ["administrative_area_level_1", "political"] }]),
+    { longText: country, shortText: code, types: ["country", "political"] },
+    { longText: zip, shortText: zip, types: ["postal_code"] },
+  ].map(component => ({ ...component, languageCode: "en" }));
+  const businessStatus = status < 0.05 ? "CLOSED_TEMPORARILY" : status < 0.07 ? "CLOSED_PERMANENTLY" : "OPERATIONAL";
+  const json = (now = Date.now()) => ({
+    id, name: "places/" + id, displayName: { text: name, languageCode: "en" }, primaryType,
+    primaryTypeDisplayName: { text: label, languageCode: "en" }, types: [...new Set([primaryType, ...primaries, ...also, "point_of_interest", "establishment"])],
+    formattedAddress, shortFormattedAddress: `${line}, ${cityName}`, addressComponents: components, location,
+    viewport: { low: { latitude: location.latitude - 0.0013, longitude: location.longitude - 0.0013 }, high: { latitude: location.latitude + 0.0013, longitude: location.longitude + 0.0013 } },
+    rating, userRatingCount, googleMapsUri: "https://maps.google.com/?q=place_id:" + id,
+    nationalPhoneNumber: dial === "1" ? `(${area}) 555-01${digits}` : `0${area} 5550 01${digits}`,
+    internationalPhoneNumber: `+${dial} ${area}-555-01${digits}`,
+    ...(flag("website", 0.7) ? { websiteUri: `https://${slug}.example/` } : {}),
+    businessStatus,
+    ...(priceLevel === undefined ? {} : { priceLevel }), ...openingHours(hours, offset, now, businessStatus === "OPERATIONAL"), utcOffsetMinutes: offset,
+    accessibilityOptions: { wheelchairAccessibleParking: flag("parking", 0.5), wheelchairAccessibleEntrance: flag("entrance", 0.8),
+      wheelchairAccessibleRestroom: flag("accessible-restroom", 0.6), wheelchairAccessibleSeating: flag("seating", 0.7) },
+    ...amenities,
+  });
+  return { id, kind: kindIndex, primaryType, types: [primaryType, ...primaries, ...also, "point_of_interest", "establishment"], name, location, rating, userRatingCount, priceLevel, json };
+}
+
+export function venueById(id: string): Venue | undefined {
+  const parts = /^venue_(\d)_(-?\d{1,6})_(-?\d{1,6})_(\d)$/.exec(id);
+  return parts === null ? undefined : venue(Number(parts[1]), Number(parts[2]), Number(parts[3]), Number(parts[4]));
+}
+
+export const venueKinds = (types: readonly string[]) => kinds.flatMap((kind, index) =>
+  types.some(type => kind[0].includes(type) || kind[1].includes(type) || type === "point_of_interest" || type === "establishment") ? [index] : []);
+
+export const kindsInText = (text: string) => {
+  const words = text.toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}_]+/u).filter(Boolean);
+  return kinds.flatMap((kind, index) => words.some(word => kind[6].includes(word) || kind[0].includes(word)) ? [index] : []);
+};
+
+export function venuesWithin(center: LatLng, radius: number, kindIndexes: readonly number[], enough = 60): Venue[] {
+  if (kindIndexes.length === 0 || !cities.some(city => metersBetween(center, cityCenter(city)) <= REACH + radius)) return [];
+  const span = Math.ceil(radius / 111_000 / CELL) + 1;
+  const reach = Math.ceil(radius / (111_000 * Math.max(0.1, Math.cos(center.latitude * Math.PI / 180))) / CELL) + 1;
+  const [cy0, cx0] = [Math.floor(center.latitude / CELL), Math.floor(center.longitude / CELL)];
+  const cells: [number, number, number][] = [];
+  for (let dy = -span; dy <= span; dy++) for (let dx = -reach; dx <= reach; dx++) {
+    const middle = { latitude: (cy0 + dy + 0.5) * CELL, longitude: (cx0 + dx + 0.5) * CELL };
+    const distance = metersBetween(center, middle);
+    if (distance <= radius + 400) cells.push([distance, cy0 + dy, cx0 + dx]);
+  }
+  const found: Venue[] = [];
+  for (const [, cy, cx] of cells.toSorted((a, b) => a[0] - b[0])) {
+    for (const kind of kindIndexes) for (let slot = 0; slot < 3; slot++) {
+      const place = venue(kind, cy, cx, slot);
+      if (place !== undefined && metersBetween(center, place.location) <= radius) found.push(place);
+    }
+    if (found.length >= enough) break;
+  }
+  return found;
+}
+
+const objectOf = (value: unknown): Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const pointOf = (value: unknown): LatLng | undefined => {
+  const point = objectOf(value);
+  return typeof point.latitude === "number" && typeof point.longitude === "number" && Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180
+    ? { latitude: point.latitude, longitude: point.longitude } : undefined;
+};
+const listOf = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+
+export function searchArea(asked: Record<string, unknown>, query: string): { center: LatLng; radius: number } | undefined {
+  for (const name of ["locationRestriction", "locationBias"]) {
+    const area = objectOf(asked[name]);
+    const circle = objectOf(area.circle);
+    const center = pointOf(circle.center);
+    if (center !== undefined) return { center, radius: typeof circle.radius === "number" && circle.radius > 0 ? Math.min(circle.radius, 50_000) : 5000 };
+    const [low, high] = [pointOf(objectOf(area.rectangle).low), pointOf(objectOf(area.rectangle).high)];
+    if (low !== undefined && high !== undefined) {
+      return { center: { latitude: (low.latitude + high.latitude) / 2, longitude: (low.longitude + high.longitude) / 2 }, radius: Math.min(50_000, metersBetween(low, high) / 2) };
+    }
+  }
+  const city = cityNamed(query);
+  return city === undefined ? undefined : { center: cityCenter(city), radius: 5000 };
+}
+
+export const placeFilter = (asked: Record<string, unknown>) => (place: Record<string, unknown>) => {
+  const levels = listOf(asked.priceLevels);
+  return (typeof asked.minRating !== "number" || (typeof place.rating === "number" && place.rating >= asked.minRating)) &&
+    (levels.length === 0 || levels.includes(String(place.priceLevel))) && (asked.openNow !== true || (place.businessStatus === "OPERATIONAL" && objectOf(place.currentOpeningHours).openNow === true));
+};
+
+export function nearbyVenues(center: LatLng, radius: number, asked: Record<string, unknown>): Venue[] {
+  const [included, primary, excluded, excludedPrimary] = ["includedTypes", "includedPrimaryTypes", "excludedTypes", "excludedPrimaryTypes"].map(name => listOf(asked[name]));
+  const wanted = [...included, ...primary];
+  return venuesWithin(center, radius, wanted.length === 0 ? kinds.map((_, index) => index) : venueKinds(wanted), 200).filter(place =>
+    (included.length === 0 || included.some(type => place.types.includes(type))) && (primary.length === 0 || primary.includes(place.primaryType)) &&
+    !excluded.some(type => place.types.includes(type)) && !excludedPrimary.includes(place.primaryType));
+}
+
+export function textVenues(asked: Record<string, unknown>, query: string): Venue[] {
+  const typed = typeof asked.includedType === "string" ? asked.includedType : undefined;
+  const wanted = [...new Set([...kindsInText(query), ...(typed === undefined ? [] : venueKinds([typed]))])];
+  const area = searchArea(asked, query);
+  if (area === undefined) return [];
+  return venuesWithin(area.center, area.radius, wanted, 200).filter(place => typed === undefined || place.types.includes(typed));
+}

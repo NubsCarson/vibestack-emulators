@@ -631,8 +631,9 @@ effect function withCommand<E>(service:string,exercise:(launch:Launch)=>void!E) 
 it.live("the Google Places command gives both client variable names the same resettable server", () => withCommand("google-places",effect (launch) => {
     const {origin,environment} = launch
     try Effect.try(() => expect(launch).toEqual({service:"google-places",origin,environment:{
-      GOOGLE_PLACES_BASE_URL:origin,GOOGLE_PLACES_API_URL:origin
+      GOOGLE_PLACES_BASE_URL:origin,GOOGLE_PLACES_API_URL:origin+"/v1"
     }}))
+    const liveShaped = "AIzaSy"+"0".repeat(33)
     const headers = {"x-vibestack-namespace":"places-demo","content-type":"application/json"}
     const search = (mask: string) => http(environment.GOOGLE_PLACES_API_URL+"/v1/places:searchText",{
       method:"POST",body:JSON.stringify({textQuery:"plumber"}),redirect:"error",
@@ -677,9 +678,11 @@ it.live("the Google Places command gives both client variable names the same res
     })
     const keyed = try http(environment.GOOGLE_PLACES_API_URL+"/v1/places/"+id+"?key=sim-google-places-api-key",{headers:{...headers,"x-goog-fieldmask":"id"},redirect:"error"})
     try assert(try readJson(keyed), (actual) => expect(actual).toEqual({id}))
-    const liveKey = try http(environment.GOOGLE_PLACES_API_URL+"/v1/places/"+id+"?key=test-denied",{headers:{...headers,"x-goog-fieldmask":"id"},redirect:"error"})
-    try Effect.try(() => expect(liveKey.status).toBe(403))
-    try assert(try readText(liveKey), (actual) => expect(actual).not.toContain("test-denied"))
+    const liveKey = try http(environment.GOOGLE_PLACES_API_URL+"/v1/places/"+id+"?key="+liveShaped,{headers:{...headers,"x-goog-fieldmask":"id"},redirect:"error"})
+    try Effect.try(() => expect(liveKey.status).toBe(400))
+    const refusal = try readText(liveKey)
+    try assert(try parse(refusal), (actual) => expect(actual).toMatchObject({error:{code:400,status:"INVALID_ARGUMENT",details:[{reason:"API_KEY_INVALID"},{}]}}))
+    try assert(refusal, (actual) => expect(actual).not.toContain(liveShaped))
     const nearby = (body:object,mask = "places.id,places.primaryType") => http(origin+"/v1/places:searchNearby",{method:"POST",
       headers:{...headers,"x-goog-api-key":"demo-only","x-goog-fieldmask":mask},body:JSON.stringify(body),redirect:"error"})
     const center = {latitude:39.1031,longitude:-84.5120}
@@ -697,8 +700,11 @@ it.live("the Google Places command gives both client variable names the same res
     const empty = try detail("")
     try Effect.try(() => expect(empty.status).toBe(400))
     try discard(empty)
+    const invalidKey = try detail("*",{"x-goog-api-key":liveShaped})
+    try Effect.try(() => expect(invalidKey.status).toBe(400))
+    try assert(try readText(invalidKey), (actual) => expect(actual).not.toContain(liveShaped))
     const blocked:Record<string,string>[] = [
-      {"x-goog-api-key":"test-denied"}, {cookie:"test-denied"}, {authorization:"Bearer test-denied"},
+      {cookie:"test-denied"}, {authorization:"Bearer test-denied"},
       {origin:"https://outside.invalid"}, {"x-api-key":"test-denied"}
     ]
     for (const input of blocked) {
@@ -707,18 +713,18 @@ it.live("the Google Places command gives both client variable names the same res
       try assert(try readText(denied), (actual) => expect(actual).not.toContain("test-denied"))
     }
     const rejected = try http(origin+"/v1/places:searchText",{method:"POST",
-      headers:{...headers,"x-goog-api-key":"test-denied","x-goog-fieldmask":"places.id"},
+      headers:{...headers,"x-goog-api-key":liveShaped,"x-goog-fieldmask":"places.id"},
       body:JSON.stringify({textQuery:"denied"}),redirect:"error"})
-    try Effect.try(() => expect(rejected.status).toBe(403))
+    try Effect.try(() => expect(rejected.status).toBe(400))
     try discard(rejected)
     try assert(try state(), (actual) => expect(actual).toMatchObject({namespace:"places-demo",state:{searches:["plumber"]}}))
     const history = try http(origin+"/__control/requests",{headers,redirect:"error"})
     const log = try readText(history)
     try Effect.try(() => {
       expect(log).toContain("/v1/places/"+id)
-      expect(log).not.toMatch(/test-denied|demo-only|x-goog-api-key|textQuery|gplaces-test-key|places-loopback-key/)
+      expect(log).not.toMatch(/test-denied|demo-only|x-goog-api-key|textQuery|gplaces-test-key|places-loopback-key|AIzaSy/)
     })
-    const reset = try http(environment.GOOGLE_PLACES_API_URL+"/__control/reset",{method:"POST",headers,body:"{}",redirect:"error"})
+    const reset = try http(environment.GOOGLE_PLACES_BASE_URL+"/__control/reset",{method:"POST",headers,body:"{}",redirect:"error"})
     try Effect.try(() => expect(reset.status).toBe(200))
     try discard(reset)
     try assert(try state(), (actual) => expect(actual).toMatchObject({namespace:"places-demo",state:{searches:[]}}))

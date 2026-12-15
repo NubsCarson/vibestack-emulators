@@ -1,0 +1,435 @@
+import type { ServerResponse } from "node:http";
+import { sendBytes, sendJson } from "vibestack/emulate";
+import { encodedPolyline } from "./google-maps.vibe";
+import { metersBetween, type LatLng } from "./venues.vibe";
+import { refuse } from "../environment.host.ts";
+
+type Address = Readonly<Record<string, string>>;
+type Area = readonly [osm: string, rank: number, kind: string, name: string, lat: string, lon: string, box: readonly [number, number, number, number], address: Address, importance: number, extratags: Address];
+
+const us = { country: "United States", country_code: "us" };
+const gb = { country: "United Kingdom", country_code: "gb" };
+const ph = { country: "Philippines", country_code: "ph" };
+const california = { state: "California", "ISO3166-2-lvl4": "US-CA", ...us };
+const areas: readonly Area[] = [
+  ["R13512345", 16, "town", "San Francisco", "10.6400123", "124.3700456", [10.58, 10.69, 124.31, 124.42], { town: "San Francisco", state: "Central Visayas", ...ph }, 0.45, { population: "59000" }],
+  ["R111968", 16, "city", "San Francisco", "37.7749295", "-122.4194155", [37.6403143, 37.9298443, -123.1738249, -122.2817799], { city: "San Francisco", ...california }, 0.82, { wikidata: "Q62", population: "864816" }],
+  ["R65606", 16, "city", "London", "51.5073219", "-0.1276474", [51.2867601, 51.6918741, -0.5103751, 0.3340155], { city: "London", state: "England", "ISO3166-2-lvl4": "GB-ENG", ...gb }, 0.91, { wikidata: "Q84", population: "8961989" }],
+  ["R165475", 8, "state", "California", "36.7014631", "-118.755997", [32.5121, 42.0126, -124.6509, -114.1315], california, 0.86, { wikidata: "Q99" }],
+  ["R58447", 8, "state", "England", "52.5310214", "-1.2649062", [49.8823, 55.8112, -6.4185, 1.7627], { state: "England", "ISO3166-2-lvl4": "GB-ENG", ...gb }, 0.88, { wikidata: "Q21" }],
+  ["R3658590", 8, "region", "Central Visayas", "10.0", "123.8", [9.03, 11.32, 122.98, 124.62], { region: "Central Visayas", ...ph }, 0.55, { wikidata: "Q13777" }],
+  ["R148838", 4, "country", "United States", "39.7837304", "-100.445882", [24.9493, 49.5904, -125.0011, -66.9326], us, 0.93, { wikidata: "Q30" }],
+  ["R62149", 4, "country", "United Kingdom", "54.7023545", "-3.2765753", [49.8823, 60.8606, -8.6493, 1.7627], gb, 0.92, { wikidata: "Q145" }],
+  ["R443174", 4, "country", "Philippines", "12.7503486", "122.7312101", [4.2259, 21.3217, 116.7, 126.8072], ph, 0.84, { wikidata: "Q928" }],
+  ["R19000001", 16, "town", "Alderbrook", "36.9000000", "-120.1000000", [36.8875, 36.9125, -120.1150, -120.0850], { town: "Alderbrook", ...california }, 0.35, { population: "8400" }],
+];
+
+const osmTypes: Readonly<Record<string, string>> = { N: "node", W: "way", R: "relation" };
+const licence = "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright";
+const town = { town: "Alderbrook", state: "California", "ISO3166-2-lvl4": "US-CA", postcode: "93999", ...us };
+const SOUTH = 36.8925;
+const WEST = -120.109;
+const avenues = ["Harbor Avenue", "Mill Avenue", "Main Street", "Orchard Avenue", "Lantern Avenue", "Ridge Avenue"];
+const crossings = ["Copper Street", "Ash Street", "Station Road", "Beacon Street", "Pier Street", "Willow Street"];
+const fixed = (value: number) => Number(value.toFixed(7));
+const nodes: readonly LatLng[] = Array.from({ length: 36 }, (_, index) => ({ latitude: fixed(SOUTH + Math.floor(index / 6) * 0.003), longitude: fixed(WEST + (index % 6) * 0.0036) }));
+const node = (row: number, column: number) => row * 6 + column;
+
+interface Way { readonly id: number; readonly name: string; readonly highway: string; readonly path: readonly number[]; readonly along: "row" | "column" }
+const stretch = (name: string, highway: string, path: readonly number[], along: "row" | "column") => ({ name, highway, path, along });
+const ways: readonly Way[] = [
+  ...avenues.flatMap((name, row) => (row === 2
+    ? [stretch(name, "primary", [0, 1, 2], "row"), stretch("Market Walk", "pedestrian", [2, 3], "row"), stretch(name, "primary", [3, 4, 5], "row")]
+    : [stretch(name, row === 0 ? "tertiary" : "residential", [0, 1, 2, 3, 4, 5], "row")]).map(way => ({ ...way, path: way.path.map(column => node(row, column)) }))),
+  ...crossings.map((name, column) => stretch(name, column === 2 ? "secondary" : "residential", [0, 1, 2, 3, 4, 5].map(row => node(row, column)), "column")),
+  stretch("Fernwood Path", "footway", [node(4, 0), node(5, 1)], "row"),
+].map((way, index) => ({ ...way, id: 9100001 + index }));
+
+const kindWords: Readonly<Record<string, string>> = {
+  cafe: "cafe café coffee coffee shop espresso", restaurant: "restaurant food dining", bakery: "bakery bread pastry", pharmacy: "pharmacy chemist drugstore",
+  library: "library books", supermarket: "supermarket grocery groceries", books: "bookshop bookstore books", fuel: "fuel gas station petrol",
+  fitness_centre: "gym fitness", hotel: "hotel lodging", museum: "museum", pub: "pub bar", bank: "bank", clinic: "clinic doctor",
+  park: "park", station: "station train railway", house: "address", residential: "street road", primary: "street road", secondary: "street road",
+  tertiary: "street road", pedestrian: "street walk", footway: "path",
+};
+
+interface Feature {
+  readonly place_id: number; readonly licence: string; readonly osm_type: string; readonly osm_id: number; readonly lat: string; readonly lon: string;
+  readonly category: string; readonly type: string; readonly place_rank: number; readonly importance: number; readonly addresstype: string;
+  readonly name: string; readonly display_name: string; readonly address: Address; readonly extratags: Address; readonly boundingbox: readonly string[];
+  readonly box: readonly [number, number, number, number]; readonly words: string; readonly line?: readonly LatLng[];
+}
+
+const displayName = (address: Address) => [...new Set(Object.entries(address).filter(([key]) => !key.startsWith("ISO") && key !== "country_code").map(([, value]) => value))].join(", ");
+const boxAround = (points: readonly LatLng[], pad = 0.0001): [number, number, number, number] => [
+  fixed(Math.min(...points.map(point => point.latitude)) - pad), fixed(Math.max(...points.map(point => point.latitude)) + pad),
+  fixed(Math.min(...points.map(point => point.longitude)) - pad), fixed(Math.max(...points.map(point => point.longitude)) + pad)];
+
+const houses = ways.filter(way => way.highway !== "pedestrian" && way.highway !== "footway").flatMap(way => way.path.slice(1).flatMap((end, index) => {
+  const [a, b] = [nodes[way.path[index]], nodes[end]];
+  const block = way.along === "row" ? end % 6 : Math.floor(end / 6);
+  return [[1 / 3, 1, 1], [1 / 3, 2, -1], [2 / 3, 3, 1], [2 / 3, 4, -1]].map(([share, unit, side]) => ({
+    road: way.name, number: String(block * 100 + unit),
+    at: { latitude: fixed(a.latitude + (b.latitude - a.latitude) * share + (way.along === "row" ? side * 0.0002 : 0)),
+      longitude: fixed(a.longitude + (b.longitude - a.longitude) * share - (way.along === "column" ? side * 0.0002 : 0)) },
+  }));
+}));
+const houseAt = (road: string, number: string) =>
+  houses.find(house => house.road === road && house.number === number) ?? refuse("Unknown fixture address " + number + " " + road);
+
+type Poi = readonly [name: string, key: string, value: string, road: string, number: string, hours: string, website: boolean, extra?: Address];
+const pois: readonly Poi[] = [
+  ["Lantern Coffee", "amenity", "cafe", "Lantern Avenue", "201", "Mo-Fr 07:00-18:00; Sa,Su 08:00-16:00", true],
+  ["Copper Kettle Café", "amenity", "cafe", "Copper Street", "302", "Mo-Su 06:30-15:00", false],
+  ["Harbor Bakehouse", "shop", "bakery", "Harbor Avenue", "303", "Tu-Su 06:00-14:00", true],
+  ["Main Street Diner", "amenity", "restaurant", "Main Street", "101", "Mo-Su 07:00-21:00", true, { cuisine: "american" }],
+  ["Orchard Trattoria", "amenity", "restaurant", "Orchard Avenue", "402", "Tu-Su 17:00-22:00", true, { cuisine: "italian" }],
+  ["Station Pharmacy", "amenity", "pharmacy", "Station Road", "203", "Mo-Sa 09:00-19:00", false],
+  ["Alderbrook Public Library", "amenity", "library", "Beacon Street", "301", "Mo-Th 10:00-20:00; Fr,Sa 10:00-17:00", true],
+  ["Alderbrook Market", "shop", "supermarket", "Mill Avenue", "404", "Mo-Su 07:00-22:00", true],
+  ["Beacon Books", "shop", "books", "Beacon Street", "104", "Mo-Sa 10:00-19:00; Su 11:00-17:00", true],
+  ["Mill Avenue Fuel", "amenity", "fuel", "Mill Avenue", "102", "24/7", false],
+  ["Ridge Fitness", "leisure", "fitness_centre", "Ridge Avenue", "302", "Mo-Fr 05:00-22:00; Sa,Su 07:00-20:00", true],
+  ["Alderbrook Inn", "tourism", "hotel", "Main Street", "403", "", true],
+  ["Alderbrook History Museum", "tourism", "museum", "Pier Street", "201", "We-Su 10:00-17:00", true],
+  ["Pier Street Tavern", "amenity", "pub", "Pier Street", "404", "Mo-Su 16:00-01:00", false],
+  ["Alderbrook Credit Union", "amenity", "bank", "Station Road", "401", "Mo-Fr 09:00-17:00", true],
+  ["Alderbrook Clinic", "amenity", "clinic", "Willow Street", "202", "Mo-Fr 08:00-18:00", true],
+];
+
+const slug = (text: string) => text.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const rows: Omit<Feature, "place_id" | "licence" | "display_name" | "boundingbox">[] = [
+  ...areas.map(([osm, rank, kind, name, lat, lon, box, address, importance, extratags]) => ({
+    osm_type: osmTypes[osm[0]], osm_id: Number(osm.slice(1)), lat, lon, category: "boundary", type: "administrative", place_rank: rank,
+    importance, addresstype: kind, name, address, extratags, box, words: "" })),
+  ...pois.map(([name, key, value, road, number, hours, website, extra = {}], index) => {
+    const { at } = houseAt(road, number);
+    return { osm_type: "node", osm_id: 9300001 + index, lat: String(at.latitude), lon: String(at.longitude), category: key, type: value, place_rank: 30,
+      importance: 0.12, addresstype: key, name, address: { [key]: name, house_number: number, road, ...town }, box: boxAround([at]), words: kindWords[value] ?? "",
+      extratags: { phone: `+1 559-555-01${String(10 + index)}`, ...(website ? { website: `https://${slug(name)}.example/` } : {}), ...(hours === "" ? {} : { opening_hours: hours }), wheelchair: index % 3 === 0 ? "limited" : "yes", ...extra } };
+  }),
+  ...[["Alderbrook Station", "railway", "station", nodes[node(0, 2)], 9300101, "node", [] as LatLng[]],
+    ["Fernwood Park", "leisure", "park", { latitude: fixed(SOUTH + 0.0135), longitude: fixed(WEST + 0.0018) }, 9100101, "way",
+      [nodes[node(4, 0)], nodes[node(4, 1)], nodes[node(5, 1)], nodes[node(5, 0)]]]].map(([name, key, value, at, id, type, outline]) => ({
+    osm_type: String(type), osm_id: Number(id), lat: String((at as LatLng).latitude), lon: String((at as LatLng).longitude), category: String(key), type: String(value),
+    place_rank: 30, importance: 0.15, addresstype: String(key), name: String(name), address: { [String(key)]: String(name), ...town }, extratags: {},
+    box: boxAround([at as LatLng, ...(outline as LatLng[])]), words: kindWords[String(value)] ?? "" })),
+  ...[...new Set(ways.map(way => way.name))].map(name => {
+    const parts = ways.filter(way => way.name === name);
+    const line = parts.flatMap(way => way.path.map(index => nodes[index]));
+    const middle = line[Math.floor(line.length / 2)];
+    const major = parts[0].highway === "primary" || parts[0].highway === "secondary";
+    return { osm_type: "way", osm_id: parts[0].id, lat: String(middle.latitude), lon: String(middle.longitude), category: "highway", type: parts[0].highway,
+      place_rank: major ? 26 : 27, importance: 0.1, addresstype: "road", name, address: { road: name, ...town }, extratags: {}, box: boxAround(line, 0), words: kindWords[parts[0].highway] ?? "", line };
+  }),
+  ...houses.map((house, index) => ({ osm_type: "way", osm_id: 9200001 + index, lat: String(house.at.latitude), lon: String(house.at.longitude), category: "building", type: "house",
+    place_rank: 30, importance: 0.05, addresstype: "building", name: "", address: { house_number: house.number, road: house.road, ...town }, extratags: {}, box: boxAround([house.at], 0.00005), words: "" })),
+];
+const features: readonly Feature[] = rows.map((row, index) => ({ ...row, place_id: index + 1, licence, display_name: displayName(row.address), boundingbox: row.box.map(String) }));
+
+const layers: Readonly<Record<string, readonly string[]>> = {
+  address: ["boundary", "place", "highway", "building"], poi: ["amenity", "shop", "tourism", "leisure", "craft", "office", "healthcare", "historic"],
+  railway: ["railway"], natural: ["natural", "water", "waterway"], manmade: ["man_made"],
+};
+const stopWords = new Set(["in", "near", "at", "the", "of", "around"]);
+const aliases: Readonly<Record<string, string>> = { ca: "california", ny: "new york", uk: "united kingdom", us: "united states", usa: "united states" };
+
+function matches(feature: Feature, query: string): boolean {
+  const tokens = query.trim().toLowerCase().split(/[,\s]+/).filter(token => token !== "" && !stopWords.has(token));
+  const haystack = [feature.name, feature.display_name, ...Object.values(feature.address), feature.words, feature.type].join(" ").toLowerCase();
+  const words = new Set(haystack.split(/[,\s]+/));
+  return tokens.length > 0 && tokens.every(token => /^\d+[a-z]?$/.test(token) ? words.has(token)
+    : haystack.includes(token) || (Object.hasOwn(aliases, token) && haystack.includes(aliases[token])));
+}
+
+const local = (point: LatLng, origin: LatLng) => [(point.longitude - origin.longitude) * 111_320 * Math.cos(origin.latitude * Math.PI / 180), (point.latitude - origin.latitude) * 110_540];
+function nearestOn(point: LatLng, a: LatLng, b: LatLng) {
+  const [[px, py], [bx, by]] = [local(point, a), local(b, a)];
+  const length = bx * bx + by * by;
+  const share = length === 0 ? 0 : Math.max(0, Math.min(1, (px * bx + py * by) / length));
+  return { share, meters: Math.hypot(px - share * bx, py - share * by) };
+}
+const distanceTo = (feature: Feature, point: LatLng) => feature.line === undefined
+  ? metersBetween(point, { latitude: Number(feature.lat), longitude: Number(feature.lon) })
+  : Math.min(...feature.line.slice(1).map((end, index) => nearestOn(point, feature.line?.[index] ?? end, end).meters));
+
+const zoomRanks = [[3, 4], [5, 8], [8, 12], [10, 16], [12, 18], [13, 20], [14, 22], [15, 24], [16, 26], [17, 27], [18, 30]];
+const nominatimError = (res: ServerResponse, message: string) => sendJson(res, 400, { error: { code: 400, message } });
+const without = (row: object, ...names: string[]) => Object.fromEntries(Object.entries(row).filter(([name]) => !names.includes(name)));
+
+function nominatimFormat(found: readonly Feature[], params: URLSearchParams, addressByDefault: boolean) {
+  const format = params.get("format") ?? "jsonv2";
+  const flag = (name: string, fallback: boolean) => (params.get(name) ?? (fallback ? "1" : "0")) === "1";
+  const formatted = found.map(place => ({
+    ...without(place, "box", "category", "address", "extratags", "boundingbox", "words", "line"), ...(format !== "json" ? { category: place.category } : { class: place.category }),
+    ...(flag("addressdetails", addressByDefault) ? { address: place.address } : {}),
+    ...(flag("extratags", false) ? { extratags: place.extratags } : {}),
+    ...(flag("namedetails", false) ? { namedetails: place.name === "" ? {} : { name: place.name } } : {}),
+    boundingbox: place.boundingbox,
+  }));
+  if (format !== "geojson") return formatted;
+  return { type: "FeatureCollection", licence, features: formatted.map((row, index) => ({
+    type: "Feature", properties: without(row, "licence", "lat", "lon", "boundingbox"),
+    bbox: [found[index].box[2], found[index].box[0], found[index].box[3], found[index].box[1]],
+    geometry: { type: "Point", coordinates: [Number(found[index].lon), Number(found[index].lat)] },
+  })) };
+}
+
+function inLayers(params: URLSearchParams) {
+  const asked = (params.get("layer") ?? "").split(",").map(layer => layer.trim()).filter(Boolean);
+  return (feature: Feature) => asked.length === 0 || asked.some(layer => layers[layer]?.includes(feature.category));
+}
+
+function nominatim(res: ServerResponse, endpoint: string, params: URLSearchParams) {
+  const format = params.get("format") ?? (endpoint === "status" ? "text" : "jsonv2");
+  if (endpoint === "status") {
+    if (format === "json") return sendJson(res, 200, { status: 0, message: "OK", data_updated: "2026-12-01T00:00:00+00:00", software_version: "4.5.0", database_version: "4.5.0-0" });
+    return format === "text" ? sendBytes(res, 200, new TextEncoder().encode("OK"), "text/plain; charset=utf-8") : nominatimError(res, "Parameter 'format' must be one of: text, json.");
+  }
+  if (!["json", "jsonv2", "geojson"].includes(format)) return nominatimError(res, "Parameter 'format' must be one of: json, jsonv2, geojson.");
+  const layered = inLayers(params);
+  if (endpoint === "search") {
+    const limit = Math.max(1, Math.min(Number(params.get("limit") ?? "10") || 10, 40));
+    const box = (params.get("viewbox") ?? "").split(",").map(Number);
+    const view = box.length === 4 && box.every(Number.isFinite)
+      ? { south: Math.min(box[1], box[3]), north: Math.max(box[1], box[3]), west: Math.min(box[0], box[2]), east: Math.max(box[0], box[2]) } : undefined;
+    const inside = (feature: Feature) => view !== undefined && Number(feature.lat) >= view.south && Number(feature.lat) <= view.north && Number(feature.lon) >= view.west && Number(feature.lon) <= view.east;
+    const codes = (params.get("countrycodes") ?? "").toLowerCase().split(",").map(code => code.trim()).filter(Boolean);
+    const found = features.filter(feature => matches(feature, params.get("q") ?? "") && layered(feature) && (params.get("bounded") !== "1" || view === undefined || inside(feature)) &&
+      (codes.length === 0 || codes.includes(feature.address.country_code ?? "")))
+      .toSorted((a, b) => Number(inside(b)) - Number(inside(a)) || b.importance - a.importance);
+    return sendJson(res, 200, nominatimFormat(found.slice(0, limit), params, false));
+  }
+  if (endpoint === "lookup") {
+    const ids = (params.get("osm_ids") ?? "").split(",").map(id => id.trim().toUpperCase()).filter(id => /^[NWR]\d+$/.test(id));
+    if (ids.length === 0) return nominatimError(res, "Parameter 'osm_ids' must list ids such as N123,W456,R789.");
+    if (ids.length > 50) return nominatimError(res, "Too many object IDs requested; at most 50 are allowed.");
+    const found = ids.flatMap(id => features.filter(place => place.osm_type === osmTypes[id[0]] && place.osm_id === Number(id.slice(1))));
+    return sendJson(res, 200, nominatimFormat(found, params, false));
+  }
+  const [lat, lon] = ["lat", "lon"].map(name => params.get(name)?.trim() || NaN).map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return nominatimError(res, "Parameter 'lat' and 'lon' must be numbers.");
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return nominatimError(res, "Invalid coordinates");
+  const zoom = Math.max(0, Math.min(18, Math.round(Number(params.get("zoom") ?? "18")) || 0));
+  const rank = zoomRanks.findLast(([level]) => level <= zoom)?.[1] ?? 2;
+  const point = { latitude: lat, longitude: lon };
+  const near = (ranks: readonly number[], meters: number) => features
+    .filter(feature => ranks.includes(feature.place_rank) && feature.place_rank <= rank && layered(feature) && distanceTo(feature, point) <= meters)
+    .toSorted((a, b) => distanceTo(a, point) - distanceTo(b, point) || a.place_id - b.place_id)[0];
+  const best = near([30], 100) ?? near([26, 27], 200) ?? features
+    .filter(({ box, place_rank, category }) => category === "boundary" && place_rank <= rank && layered({ category } as Feature) && lat >= box[0] && lat <= box[1] && lon >= box[2] && lon <= box[3])
+    .toSorted((a, b) => b.place_rank - a.place_rank)[0];
+  if (best === undefined) return sendJson(res, 200, { error: "Unable to geocode" });
+  const formatted = nominatimFormat([best], params, true);
+  sendJson(res, 200, Array.isArray(formatted) ? formatted[0] : formatted);
+}
+
+const profiles: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  car: { primary: 50, secondary: 40, tertiary: 35, residential: 30 },
+  bike: { primary: 18, secondary: 18, tertiary: 18, residential: 18, pedestrian: 6, footway: 10 },
+  foot: { primary: 5, secondary: 5, tertiary: 5, residential: 5, pedestrian: 5, footway: 5 },
+};
+const edges = ways.flatMap(way => way.path.slice(1).map((end, index) => ({ a: way.path[index], b: end, way, meters: metersBetween(nodes[way.path[index]], nodes[end]) })));
+type Edge = typeof edges[number];
+const bounds = { south: fixed(SOUTH - 0.0045), north: fixed(SOUTH + 0.0195), west: fixed(WEST - 0.0054), east: fixed(WEST + 0.0234) };
+const ghError = (message: string, details: string, extra: Record<string, unknown> = {}) => ({ status: 400, body: { message, hints: [{ message, details, ...extra }] } });
+
+interface Snap { readonly edge: Edge; readonly share: number; readonly at: LatLng }
+function snap(point: LatLng, profile: string): Snap | undefined {
+  return edges.filter(edge => profiles[profile][edge.way.highway] !== undefined).map(edge => {
+    const { share, meters } = nearestOn(point, nodes[edge.a], nodes[edge.b]);
+    const [a, b] = [nodes[edge.a], nodes[edge.b]];
+    return { edge, share, meters, at: { latitude: fixed(a.latitude + (b.latitude - a.latitude) * share), longitude: fixed(a.longitude + (b.longitude - a.longitude) * share) } };
+  }).filter(candidate => candidate.meters <= 500).toSorted((x, y) => x.meters - y.meters)[0];
+}
+
+interface Step { readonly from: LatLng; readonly to: LatLng; readonly name: string; readonly meters: number; readonly seconds: number; readonly key: string }
+function shortest(start: Snap, end: Snap, profile: string, penalty: ReadonlyMap<string, number>) {
+  const speed = (edge: Edge) => (profiles[profile][edge.way.highway] ?? 1) / 3.6;
+  const cost = (edge: Edge, meters: number) => meters / speed(edge) * (penalty.get(`${edge.a}-${edge.b}`) ?? 1);
+  const START = nodes.length;
+  const END = START + 1;
+  const links = new Map<number, { to: number; edge: Edge; meters: number; from: LatLng; target: LatLng }[]>();
+  const link = (from: number, to: number, edge: Edge, meters: number, at: LatLng, target: LatLng) => {
+    links.set(from, [...(links.get(from) ?? []), { to, edge, meters, from: at, target }]);
+  };
+  for (const edge of edges.filter(one => profiles[profile][one.way.highway] !== undefined)) {
+    link(edge.a, edge.b, edge, edge.meters, nodes[edge.a], nodes[edge.b]);
+    link(edge.b, edge.a, edge, edge.meters, nodes[edge.b], nodes[edge.a]);
+  }
+  link(START, start.edge.a, start.edge, start.edge.meters * start.share, start.at, nodes[start.edge.a]);
+  link(START, start.edge.b, start.edge, start.edge.meters * (1 - start.share), start.at, nodes[start.edge.b]);
+  link(end.edge.a, END, end.edge, end.edge.meters * end.share, nodes[end.edge.a], end.at);
+  link(end.edge.b, END, end.edge, end.edge.meters * (1 - end.share), nodes[end.edge.b], end.at);
+  if (start.edge === end.edge) link(START, END, start.edge, start.edge.meters * Math.abs(start.share - end.share), start.at, end.at);
+  const best = new Map<number, number>([[START, 0]]);
+  const previous = new Map<number, { node: number; step: Step }>();
+  const open = new Set([START]);
+  let visited = 0;
+  while (open.size > 0) {
+    const current = [...open].toSorted((x, y) => (best.get(x) ?? Infinity) - (best.get(y) ?? Infinity))[0];
+    open.delete(current);
+    visited++;
+    if (current === END) break;
+    for (const next of links.get(current) ?? []) {
+      const total = (best.get(current) ?? Infinity) + cost(next.edge, next.meters);
+      if (total < (best.get(next.to) ?? Infinity)) {
+        best.set(next.to, total);
+        open.add(next.to);
+        previous.set(next.to, { node: current, step: { from: next.from, to: next.target, name: next.edge.way.name, meters: next.meters, seconds: next.meters / speed(next.edge), key: `${next.edge.a}-${next.edge.b}` } });
+      }
+    }
+  }
+  const steps: Step[] = [];
+  for (let at = END; at !== START;) {
+    const back = previous.get(at);
+    if (back === undefined) return undefined;
+    steps.unshift(back.step);
+    at = back.node;
+  }
+  return { steps: steps.filter(step => step.meters > 0.01), visited };
+}
+
+const bearing = (a: LatLng, b: LatLng) => {
+  const [x, y] = local(b, a);
+  return (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+};
+const turns: readonly [number, number, string][] = [[20, 0, "Continue onto"], [60, 1, "Turn slight right onto"], [120, 2, "Turn right onto"], [180, 3, "Turn sharp right onto"]];
+
+function described(legs: readonly (readonly Step[])[], encoded: boolean, withInstructions: boolean, withPoints: boolean, waypoints: readonly LatLng[]) {
+  const points: LatLng[] = [];
+  const instructions: Record<string, unknown>[] = [];
+  legs.forEach((steps, leg) => {
+    if (points.length === 0 && steps[0] !== undefined) points.push(steps[0].from);
+    let heading: number | undefined;
+    for (const step of steps) {
+      const direction = bearing(step.from, step.to);
+      const last = instructions.at(-1);
+      if (last !== undefined && last.street_name === step.name && last.sign !== 5) {
+        last.distance = Number(last.distance) + step.meters;
+        last.time = Number(last.time) + step.seconds * 1000;
+        last.interval = [(last.interval as number[])[0], points.length];
+      } else {
+        const delta = heading === undefined ? 0 : ((direction - heading + 540) % 360) - 180;
+        const [, magnitude, text] = turns.find(([limit]) => Math.abs(delta) < limit) ?? turns[3];
+        const sign = delta < 0 ? -magnitude : magnitude;
+        instructions.push({ distance: step.meters, sign, interval: [points.length - 1, points.length], street_name: step.name,
+          text: `${sign < 0 ? text.replace("right", "left") : text} ${step.name}`, time: step.seconds * 1000,
+          ...(instructions.length === 0 ? { heading: Number(direction.toFixed(2)) } : {}) });
+      }
+      heading = direction;
+      points.push(step.to);
+    }
+    const end = points.length - 1;
+    instructions.push(leg === legs.length - 1
+      ? { distance: 0, sign: 4, interval: [end, end], text: "Arrive at destination", time: 0, street_name: "", ...(heading === undefined ? {} : { last_heading: Number(heading.toFixed(2)) }) }
+      : { distance: 0, sign: 5, interval: [end, end], text: `Waypoint ${leg + 1}`, time: 0, street_name: "" });
+  });
+  const all = legs.flat();
+  const distance = all.reduce((sum, step) => sum + step.meters, 0);
+  const seconds = all.reduce((sum, step) => sum + step.seconds, 0);
+  const line = (list: readonly LatLng[]) => encoded ? encodedPolyline(list) : { type: "LineString", coordinates: list.map(point => [point.longitude, point.latitude]) };
+  const box = boxAround(points.length > 0 ? points : waypoints, 0);
+  return {
+    distance: Number(distance.toFixed(3)), weight: Number(seconds.toFixed(6)), time: Math.round(seconds * 1000), transfers: 0, points_encoded: encoded,
+    ...(encoded ? { points_encoded_multiplier: 1e5 } : {}), bbox: [box[2], box[0], box[3], box[1]],
+    ...(withPoints ? { points: line(points), snapped_waypoints: line(waypoints) } : {}),
+    ...(withPoints && withInstructions ? { instructions: instructions.map(row => ({ ...row, distance: Number(Number(row.distance).toFixed(3)), time: Math.round(Number(row.time)) })) } : {}),
+    legs: [], details: {}, ascend: 0, descend: 0,
+  };
+}
+
+interface RouteAsk { readonly points: readonly LatLng[]; readonly profile?: string; readonly encoded: boolean; readonly instructions: boolean; readonly calcPoints: boolean; readonly alternatives: number }
+
+function route(asked: RouteAsk) {
+  if (asked.profile === undefined || asked.profile === "") return ghError("You need to specify a profile to perform a routing request, see docs/core/profiles.md", "java.lang.IllegalArgumentException");
+  if (!Object.hasOwn(profiles, asked.profile)) {
+    return ghError(`The requested profile '${asked.profile}' does not exist.\nAvailable profiles: [${Object.keys(profiles).join(", ")}]`, "java.lang.IllegalArgumentException");
+  }
+  if (asked.points.length < 2) return ghError(`At least 2 points have to be specified, but was:${asked.points.length}`, "java.lang.IllegalArgumentException");
+  if (asked.alternatives > 1 && asked.points.length > 2) {
+    return ghError(`Currently alternative_route works only with start and end point. You tried to use: ${asked.points.length} points`, "java.lang.IllegalArgumentException");
+  }
+  const snapped: Snap[] = [];
+  for (const [index, point] of asked.points.entries()) {
+    const label = `${point.latitude},${point.longitude}`;
+    if (point.latitude < bounds.south || point.latitude > bounds.north || point.longitude < bounds.west || point.longitude > bounds.east) {
+      return ghError(`Point ${index} is out of bounds: ${label}, the bounds are: ${bounds.west},${bounds.east},${bounds.south},${bounds.north}`, "com.graphhopper.util.exceptions.PointOutOfBoundsException", { point_index: index });
+    }
+    const found = snap(point, asked.profile);
+    if (found === undefined) return ghError(`Cannot find point ${index}: ${label}`, "com.graphhopper.util.exceptions.PointNotFoundException", { point_index: index });
+    snapped.push(found);
+  }
+  const paths: Step[][][] = [];
+  const penalty = new Map<string, number>();
+  let visited = 0;
+  for (let attempt = 0; attempt < asked.alternatives * 3 && paths.length < asked.alternatives; attempt++) {
+    const legs = snapped.slice(1).map((end, index) => shortest(snapped[index], end, asked.profile ?? "", penalty));
+    if (legs.some(leg => leg === undefined)) break;
+    const found = legs.flatMap(leg => leg === undefined ? [] : [leg]);
+    visited += found.reduce((sum, leg) => sum + leg.visited, 0);
+    const steps = found.map(leg => leg.steps);
+    const seconds = (candidate: readonly Step[][]) => candidate.flat().reduce((sum, step) => sum + step.seconds, 0);
+    const signature = (candidate: readonly Step[][]) => candidate.flat().map(step => step.key).join(",");
+    if (paths.length === 0 || (seconds(steps) <= seconds(paths[0]) * 1.4 && !paths.some(path => signature(path) === signature(steps)))) paths.push(steps);
+    for (const step of steps.flat()) penalty.set(step.key, (penalty.get(step.key) ?? 1) * 2);
+  }
+  if (paths.length === 0) return ghError("Connection between locations not found", "com.graphhopper.util.exceptions.ConnectionNotFoundException");
+  return { status: 200, body: {
+    hints: { "visited_nodes.sum": visited, "visited_nodes.average": visited / Math.max(1, paths.length) },
+    info: { copyrights: ["GraphHopper", "OpenStreetMap contributors"], took: 1, road_data_timestamp: "2026-12-01T00:00:00Z" },
+    paths: paths.map(path => described(path, asked.encoded, asked.instructions, asked.calcPoints, snapped.map(one => one.at))),
+  } };
+}
+
+const truthy = (value: unknown, fallback: boolean) => value === undefined || value === null ? fallback : value === true || value === "true";
+
+function graphhopper(method: string, params: URLSearchParams, payload: unknown) {
+  const body = method === "POST" && typeof payload === "object" && payload !== null && !Array.isArray(payload) ? payload as Record<string, unknown> : undefined;
+  const option = (name: string) => body === undefined ? params.get(name) ?? undefined : body[name];
+  const points: LatLng[] = [];
+  if (body === undefined) {
+    for (const value of params.getAll("point")) {
+      const parts = value.split(",").map(part => Number(part.trim()));
+      if (parts.length !== 2 || !parts.every(Number.isFinite)) return ghError(`Cannot parse point '${value}'`, "java.lang.IllegalArgumentException");
+      points.push({ latitude: parts[0], longitude: parts[1] });
+    }
+  } else {
+    const listed = Array.isArray(body.points) ? body.points : [];
+    for (const value of listed) {
+      if (!Array.isArray(value) || value.length < 2 || !value.slice(0, 2).every(part => typeof part === "number" && Number.isFinite(part))) {
+        return ghError(`Cannot parse point '${JSON.stringify(value)}'`, "java.lang.IllegalArgumentException");
+      }
+      points.push({ latitude: Number(value[1]), longitude: Number(value[0]) });
+    }
+  }
+  const algorithm = option("algorithm");
+  const most = Number(option("alternative_route.max_paths") ?? 2);
+  return route({
+    points, profile: typeof option("profile") === "string" ? String(option("profile")) : undefined,
+    encoded: truthy(option("points_encoded"), true), instructions: truthy(option("instructions"), true), calcPoints: truthy(option("calc_points"), true),
+    alternatives: algorithm === "alternative_route" ? Math.max(1, Math.min(5, Number.isInteger(most) ? most : 2)) : 1,
+  });
+}
+
+const identifying = (agent: string) => agent.trim().length >= 8 && !/^(?:node|undici|curl|wget|python|okhttp)/i.test(agent.trim());
+
+const liveKey = (key: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key) || key.length > 256 || /[^\x21-\x7e]/.test(key);
+
+export function osm(res: ServerResponse, method: string, url: URL, payload: unknown, agent: string, keys: readonly string[]) {
+  const endpoint = /\/(search|reverse|lookup|status|route|info)(?:\.php)?$/.exec(url.pathname)?.[1];
+  if (keys.some(liveKey)) return sendJson(res, 401, { message: "Wrong credentials. Register and get a valid API key at https://www.graphhopper.com/developers" });
+  if (endpoint === "route" || endpoint === "info") {
+    if (method !== "GET" && !(endpoint === "route" && method === "POST")) return sendJson(res, 405, { message: "Method not allowed" });
+    if (endpoint === "info") {
+      return sendJson(res, 200, { bbox: [bounds.west, bounds.south, bounds.east, bounds.north], profiles: Object.keys(profiles).map(name => ({ name })),
+        version: "9.1", elevation: false, import_date: "2026-12-01T00:00:00Z", data_date: "2026-12-01T00:00:00Z" });
+    }
+    const answer = graphhopper(method, url.searchParams, payload);
+    return sendJson(res, answer.status, answer.body);
+  }
+  if (endpoint === undefined) return sendJson(res, 404, { error: "Not found" });
+  if (method !== "GET") return sendJson(res, 405, { error: true, reason: "Method not allowed" });
+  if (!identifying(agent)) return sendJson(res, 403, { error: "Forbidden: identifying User-Agent header is required" });
+  return nominatim(res, endpoint, url.searchParams);
+}
