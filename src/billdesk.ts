@@ -9,6 +9,7 @@ type BillControls = {
   form(action: string, label: string, fields?: string, style?: string): string
   area(): string
   search: string
+  flash: string
   query: string
   nav: string
   matches: Item[]
@@ -79,21 +80,32 @@ export function billDesk(site: Site, state: Workspace["state"], c: BillControls)
     const item = quote(entry)
     return `<li>${glyph("check","Scheduled")}<div><strong>${esc(item.title)}</strong><p>${moment(item.description.split(" · ").at(-1) ?? "")}</p></div><b>${money(item.total)}</b></li>`
   }).reverse().join("")
-  const skip = `<div class="foundation_theme cpo_light_semantic_theme"><div class="sc-d7d7e3cb-0 cKJAcg">
-    <a href="#bill-main" class="lnvp3221vfdbab1 yr1870d1vfdbab0 wmlgtr01vfdbab5 i9bsq6a1vfdbab3 b9jg6a71vfdbab7 p1ri28c1d6nc7e0 sc-bfab4226-0 emqwLN">Skip to main content</a>
-  </div></div>`
+  const skip = `<a href="#bill-main" class="lnvp3221vfdbab1 yr1870d1vfdbab0 wmlgtr01vfdbab5 i9bsq6a1vfdbab3 b9jg6a71vfdbab7 p1ri28c1d6nc7e0 sc-bfab4226-0 emqwLN">Skip to main content</a>`
   const shortcut = `<ul class="sc-bf5a55d1-4 jjaBcm" role="menubar" aria-label="Shortcuts">
     <li role="none"><a role="menuitem" type="link" href="#payee-search-input-box" aria-label="Search"
       class="lnvp3221vfdbab1 yr1870d1vfdbab0 wmlgtr01vfdbab5 i9bsq6a1vfdbab3 b9jg6a71vfdbab7 p1ri28c1d6nc7e0 xpins-click chaseanalytics-track-link sc-bf5a55d1-2 fASFND">
       ${icon("search")}
     </a></li></ul>`
-  return `<div class="billdesk">${skip}
-    <header>${directoryMark(site.id)}<h1>${esc(site.title)}</h1>${shortcut}${c.nav}</header>
-    <div class="bill-tools">${home("Pay bills","tab-schedule-payment").replace("<button ",() => paying ? '<button aria-current="page" ' : "<button ")}<a id="tab-payment-activity" href="#payment-activity">Payment activity</a>${search}</div>
+  return `<div class="foundation_theme cpo_light_semantic_theme"><div class="sc-d7d7e3cb-0 cKJAcg billdesk">${skip}
+    <header class="sc-3f9fbb01-0 eQsmup">
+      <div class="tieminl4xfda00 m50scbp4xfda01x sc-cbfb06c2-0 dnYstR xgmd2gc4xfda06 q2mp3vb4xfda02 uo86kne4xfda01"><div class="sc-cbfb06c2-1 ehcUmE">
+        <div class="tieminl4xfda00 m50scbp4xfda01x xgmd2gc4xfda06 q2mp3vb4xfda02 uo86kne4xfda01 ps7ajg4xfda03">
+          <div class="tieminl4xfda00 m50scbp4xfda01x yl4npak4xfda05"><div class="sc-3f9fbb01-1 kuVRvk">
+            <div class="tieminl4xfda00 m50scbp4xfda01x xgmd2gc4xfda06 q2mp3vb4xfda02 uo86kne4xfda01 ps7ajg4xfda03">
+              <div class="tieminl4xfda00 rm88kbb4xfda013 yl4npak4xfda05">${directoryMark(site.id)}<h1>${esc(site.title)}</h1></div>
+              <div class="tieminl4xfda00 rm88kbb4xfda013 yl4npak4xfda05">
+                <nav class="sc-bf5a55d1-3 kTJISB" aria-label="Customer service">${shortcut}</nav>
+              </div>${c.nav}
+            </div>
+          </div></div>
+        </div>
+      </div></div>
+    </header>
+    <main>${c.flash}<div class="bill-tools">${home("Pay bills","tab-schedule-payment").replace("<button ",() => paying ? '<button aria-current="page" ' : "<button ")}<a id="tab-payment-activity" href="#payment-activity">Payment activity</a>${search}</div>
     <div class="bill-layout"><div class="bill-main" id="bill-main" tabindex="-1">${view()}</div>
       <aside aria-label="Balance"><div class="bill-balance"><span>Available balance</span><strong id="activity-available-balance">${money(balance(state))}</strong>
         <div><span title="Bills left">${icon("list")}${remaining.length}</span><b title="Left to pay">${money(total)}</b></div></div>
         <section id="payment-activity" tabindex="-1"><h2>Payment activity</h2>
         ${activity ? `<ul>${activity}</ul>` : empty("No payments","clock")}</section></aside>
-    </div></div>`
+    </div></main></div></div>`
 }

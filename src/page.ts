@@ -436,7 +436,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       default: return feed()
     }
   }
-  if (site.id === "chase") return shell(billDesk(site,s,{esc,button,form,area,search,query,nav,matches}))
+  if (site.id === "chase") return documentPage(site.title,run,billDesk(site,s,{esc,button,form,area,search,flash,query,nav,matches}),site.id,task,"hp-root")
   if (site.id === "tiktok" || site.id === "youtube") {
     return shell(videoLayout(site,s,{
       esc,button,form,localControl,hidden,toggle,thumbnail,person,socialTools,media,area,shortcuts,all,matches,query,search,nav
