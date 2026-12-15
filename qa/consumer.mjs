@@ -91,7 +91,17 @@ export async function practiceTasks(catalog) {
   })
 }
 
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Review and confirm"
 export async function websiteCommand({ browse = false, tasks = false, ...options } = {}) {
+  if (process.env.VIBESTACK_TWINS_PRACTICE !== undefined) {
+    if (browse !== true) throw new Error("Practice requires --browse.");
+    if (tasks) throw new Error("Run --tasks separately to inspect the attached run.");
+    const { practiceAgentCommand } = await import("./agent.mjs");
+    const { baseUrl, run, sites, readOnlySites } = options;
+    return practiceAgentCommand({ baseUrl, run, sites, readOnlySites });
+  }
   const catalog = await discoverWebsiteTwins(options);
   const lines = catalog.sites.map(({ id, title, url, readOnly }) => id + " (" + title + ")" + (readOnly ? " [read-only]" : "") + "  " + url);
   if (tasks) {
@@ -110,7 +120,7 @@ export async function websiteCommand({ browse = false, tasks = false, ...options
   return { ok: true, data: { ...catalog, verified }, lines };
 }
 
-if (import.meta.main) {
+async function main() {
   const json = process.argv.slice(2).includes("--json");
   try {
     const { values, positionals } = parseArgs({
@@ -132,3 +142,5 @@ if (import.meta.main) {
     process.exitCode = 1;
   }
 }
+
+if (import.meta.main) void main();
