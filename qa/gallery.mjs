@@ -213,6 +213,7 @@ try {
       if (area !== "sfbay") await capture(page,url+area+"/",id,"city-"+area,title+" · "+label)
       await capture(page,url+area+"/post",id,"post-"+area,title+" · Post an ad in "+label)
     }
+    if (id === "wikipedia") await capture(page,url+"wiki/Main_Page",id,"main-page",title+" · English main page")
     if (id === "gmail") await capture(page,url+"products/gmail/",id,"product",title+" · Product page")
     if (id === "gcal") await capture(page,url,id,"embed",title+" · Expanded calendar")
     if (id === "cloudflare") await capture(page,url+"dns/",id,"docs",title+" · DNS documentation")
@@ -291,7 +292,8 @@ try {
   assert.deepEqual(counts,{search:17,profile:9,cart:1,review:5,confirmation:5,inbox:11,thread:11,compose:11,embed:1,docs:1,product:1,jobs:1,job:1})
   assert.deepEqual(records.filter(row => row.stage.startsWith("city-") || row.stage.startsWith("post-")).map(row => row.stage),
     ["post-sfbay","city-seattle","post-seattle","city-portland","post-portland","city-austin","post-austin"])
-  assert.equal(images.length,238)
+  assert.deepEqual(records.filter(row => row.stage === "main-page").map(row => row.id),["wikipedia"])
+  assert.equal(images.length,240)
   assert.equal(new Set(images.map(image=>image.file)).size,images.length)
   const pointer = images.reduce((sum,frame) => sum + frame.checks.reach.pointer,0)
   const keyboard = images.reduce((sum,frame) => sum + frame.checks.reach.keyboard,0)

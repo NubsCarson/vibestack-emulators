@@ -17,7 +17,7 @@ const bindings = new Map(readFileSync(new URL("../src/buttons.html", import.meta
 let browser: Browser
 let server: Awaited<ReturnType<typeof startTwins>>
 type State = {
-  site: string, run: string, phase: string, query: string, history: { kind: string, target: string, text: string, detail: string }[],
+  site: string, run: string, version: string, phase: string, query: string, history: { kind: string, target: string, text: string, detail: string }[],
   selected: string, results: { id: string, author: string, title: string, body: string, links?: { item:string, profile?:string } }[], cart: string[], totalCents?: number,
   messages: { id: string, title: string }[], actions: string[], view: string, pending: string,
   receipts: { title: string, description: string, total: number }[]
@@ -255,6 +255,45 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       } finally { await page.setViewport(desktop) }
       const width = await page.$eval('img[src*="Wikipedia-logo"]',img => (img as HTMLImageElement).naturalWidth)
       expect(width).toBeGreaterThan(0)
+      const english = await page.$('nav[aria-label="Top languages"] ::-p-aria([role="link"][name="English 7,275,000+ articles"])')
+      const main = server.origin + "/sites/wikipedia/wiki/Main_Page?run=" + run
+      expect(await english?.evaluate(el => [(el as HTMLAnchorElement).href,el.getAttribute("data-story"),el.getAttribute("data-quint"),(el as HTMLAnchorElement).innerText.startsWith("English")]))
+        .toEqual([main,bindings.get("search"),"search",true])
+      await Promise.all([page.waitForNavigation({waitUntil:"load"}),english!.press("Enter")])
+      expect(page.url()).toBe(main)
+      expect(await page.$("#p-search > .vector-typeahead-search-container form#searchform[role=search] input#searchInput[name=search]")).toBeTruthy()
+      const columns = "main#content > #bodyContent > #mw-content-text > .mw-parser-output > section > #mp-upper"
+      expect(await page.$$eval(columns + " > .MainPageBG > h2.mp-h2",els => els.map(el=>el.id)))
+        .toEqual(["mp-tfa-h2","mp-dyk-h2","mp-afi-h2","mp-itn-h2","mp-otd-h2"])
+      await page.click('::-p-aria([role="button"][name="Close notice"])')
+      expect(await page.$("#centralNotice")).toBeNull()
+      expect(await page.$("main#content:focus")).toBeTruthy()
+      const beforeMain = await state()
+      try {
+        await page.setViewport({width:390,height:844})
+        expect(await page.$eval("#mp-upper",el => {
+          const [a,b] = Array.from(el.children,c => c.getBoundingClientRect())
+          return [a.left === b.left,a.bottom <= b.top,document.documentElement.scrollWidth]
+        })).toEqual([true,true,390])
+        const featured = await page.$('#mp-tfa ::-p-aria([role="link"][name="Solar System"])')
+        const article = server.origin + "/sites/wikipedia/wiki/Solar_System?run=" + run
+        expect(await featured?.evaluate(el => [(el as HTMLAnchorElement).href,el.getAttribute("data-story"),el.getAttribute("data-quint")]))
+          .toEqual([article,bindings.get("selectItem"),"selectItem"])
+        await Promise.all([page.waitForNavigation({waitUntil:"load"}),featured!.click()])
+        expect(page.url()).toBe(article)
+        expect((await state()).selected).toBe("solar")
+        expect(await page.$eval("#firstHeading",el => el.textContent)).toBe("Solar System")
+      } finally { await page.setViewport(desktop) }
+      await page.goto(main)
+      const restored = await state()
+      expect(restored).toMatchObject({view:"home",query:"",selected:"",history:beforeMain.history})
+      expect(restored.version).not.toBe(beforeMain.version)
+      await page.reload()
+      expect(await state()).toEqual(restored)
+      await page.locator("#searchform input#searchInput").fill("garden")
+      expect((await step("Search","search")).results.map(item=>item.id)).toEqual(["garden"])
+      await home()
+      expect(await page.$("form#search-form")).toBeTruthy()
     }
     const queryName = id === "wikipedia" || id === "taskrabbit" ? "search" : id === "youtube" ? "search_query" : "q"
     const queryLabel = id === "wikipedia" ? "Search Wikipedia" : id === "uber" ? "Dropoff location needs to be filled in"

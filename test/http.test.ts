@@ -674,6 +674,17 @@ test("search and post addresses preserve the creator and the active run across s
     expect((await read(service,"elsewhere")).phase).toBe("guest")
     expect((await visit(host,location.replace(service === "wikipedia" ? "Solar_System" : item,"missing"))).status).toBe(404)
   }
+  const main = "/wiki/Main_Page?run=" + run
+  const first = await visit("en.wikipedia.org",main)
+  expect(first.status).toBe(200)
+  expect(first.text).toContain('id="mp-welcome"')
+  const openMain = await read("wikipedia",run)
+  expect(openMain).toMatchObject({phase:"active",view:"home",selected:"",query:"",history:[]})
+  expect((await fetch(server.origin + "/sites/wikipedia" + main)).status).toBe(200)
+  expect((await visit("en.wikipedia.org","/wiki/Main_Page/extra?run=" + run)).status).toBe(404)
+  expect((await visit("en.wikipedia.org","/wiki/Main_Page?run=elsewhere")).text).toContain('action="/sites/wikipedia/wiki/Main_Page?run=elsewhere"')
+  expect((await read("wikipedia","elsewhere")).phase).toBe("guest")
+  expect(await read("wikipedia",run)).toEqual(openMain)
   expect((await visit("www.youtube.com","/results?search_query=north+star&run=" + run)).status).toBe(200)
   expect(await read("youtube",run)).toMatchObject({view:"home",query:"north star",selected:"",history:[]})
   expect((await visit("www.youtube.com","/watch?v=solar&v=eclipse&run=" + run)).status).toBe(400)

@@ -58,6 +58,7 @@ export const people = (site: Site) => [...new Set(site.items.map(row => row.auth
   ({ handle: slug(name), name, headline: headlines[name] ?? "", path: `${site.path}in/${slug(name)}/` }))
 export const jobResults = (site: Site, s: Session) =>
   jobs(site).filter(job => matching(s.query,[job.title,job.author,job.body]))
+export const wikiPath = (row: Item) => "wiki/" + row.title.replaceAll(" ","_")
 function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
   const user = authorHandle(row.author)
   switch (site.id) {
@@ -67,7 +68,7 @@ function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
     case "facebook": return {item:`${user}/posts/${row.id}`,profile:user}
     case "youtube": return {item:"watch?v="+row.id,profile:"@"+user}
     case "spotify": return {item:"track/"+row.id,profile:"artist/"+user}
-    case "wikipedia": return {item:"wiki/"+row.title.replaceAll(" ","_")}
+    case "wikipedia": return {item:wikiPath(row)}
     default: return {}
   }
 }
@@ -83,6 +84,8 @@ export function address(site: Site, s: Session, sub: string, query = ""): { sub:
   if (!parts.length) return { sub: "" }
   const canonical = parts.join("/") + "/"
   const active = s.phase === "Active"
+  if (site.id === "wikipedia" && canonical === "wiki/Main_Page/")
+    return {sub:active ? "wiki/Main_Page" : "", ...(active && !showsSearch(s,"") ? {event:{type:"search",q:""}} : {})}
   if (canonical === "search/" || site.id === "youtube" && canonical === "results/") {
     const q = query.trim()
     if (q.length > 1600 || q.includes("\u0000")) throw new Refusal("Invalid field length.")

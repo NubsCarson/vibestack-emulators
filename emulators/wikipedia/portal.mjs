@@ -30,5 +30,6 @@ export function renderPortal({ actionUrl, version, buttonHtml }) {
   if (attributes?.length !== 3 || !attributes.includes('data-quint="search"') || !attributes.includes('data-action="search"')
     || !attributes.some(attr => attr.startsWith("data-story="))) throw new Error("Missing search binding")
   return template.replace("{actionUrl}", actionUrl).replace("{version}", version)
+    .replace("{mainPage}", actionUrl.replace("/?","/wiki/Main_Page?"))
     .replace("{binding}", () => attributes.join(" "))
 }
