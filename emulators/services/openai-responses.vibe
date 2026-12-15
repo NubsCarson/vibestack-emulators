@@ -1,0 +1,185 @@
+import type { ServerResponse } from "node:http";
+import { Base64, Hex } from "effect/encoding";
+import { asNumber, asRecord, asString, pruneRecordCap, sendJson, sendSseStream, type SseEnvelope } from "vibestack/emulate";
+import { chatTools, formatContent, messageText, openAiError, planReply, tokenCount, type ScriptedReply } from "./shared.vibe";
+
+export interface OpenAiResponsesState {
+  requests: number;
+  scriptedReplies: ScriptedReply[];
+  responses: Record<string, Record<string, unknown>>;
+}
+
+type Item = Record<string, unknown>;
+
+const REASONING_MODEL = /^(?:o\d|gpt-5|gpt-oss|codex)/;
+const WEB_SEARCH = /^web_search(?:_preview)?(?:_\d{4}_\d{2}_\d{2})?$/;
+const ASKS_WEB = /\b(?:search|research|look\s*up|browse|web|online|latest|news|sources?|cite)\b/i;
+const ASKS_FILES = /\b(?:search|files?|documents?|docs|notes|uploads?|uploaded|knowledge base)\b/i;
+
+function inputItems(input: unknown): Item[] {
+  if (typeof input === "string") return [{ type: "message", role: "user", content: input }];
+  return Array.isArray(input) ? input.map((item) => asRecord(item) ?? {}) : [];
+}
+
+const isMessage = (item: Item) => (item.type === undefined || item.type === "message") && typeof item.role === "string";
+
+function requestProblem(body: Record<string, unknown> | undefined, model: string, tools: readonly Item[]): [string, string | null, string | null] | undefined {
+  if (!body) return ["We could not parse the JSON body of your request.", null, null];
+  if (!asString(body.model)) return ["Missing required parameter: 'model'.", "model", "missing_required_parameter"];
+  const limit = body.max_output_tokens;
+  if (limit !== undefined && limit !== null && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 16)) {
+    return [`Invalid 'max_output_tokens': integer below minimum value. Expected a value >= 16, but got ${String(limit)} instead.`, "max_output_tokens", "integer_below_min_value"];
+  }
+  if (body.reasoning !== undefined && body.reasoning !== null && !REASONING_MODEL.test(model)) {
+    return ["Unsupported parameter: 'reasoning.effort' is not supported with this model.", "reasoning.effort", "unsupported_parameter"];
+  }
+  for (const [index, tool] of tools.entries()) {
+    if (tool.type === "file_search" && !Array.isArray(tool.vector_store_ids)) {
+      return [`Missing required parameter: 'tools[${String(index)}].vector_store_ids'.`, `tools[${String(index)}].vector_store_ids`, "missing_required_parameter"];
+    }
+  }
+  const named = asString(asRecord(body.tool_choice)?.name);
+  if (named && !tools.some((tool) => tool.type === "function" && tool.name === named)) {
+    return [`Tool choice '${named}' not found in 'tools' parameter.`, "tool_choice", null];
+  }
+  return undefined;
+}
+
+function deltas(text: string): string[] {
+  return text.split(" ").map((word, index) => (index === 0 ? word : ` ${word}`));
+}
+
+function streamEvents(response: Item, output: readonly Item[]): SseEnvelope[] {
+  const events: Item[] = [];
+  const opening = { ...response, status: "in_progress", output: [], usage: null, incomplete_details: null };
+  events.push({ type: "response.created", response: opening }, { type: "response.in_progress", response: opening });
+  output.forEach((item, output_index) => {
+    const item_id = item.id;
+    const at = { item_id, output_index };
+    const started = item.type === "message" ? { ...item, status: "in_progress", content: [] }
+      : item.type === "function_call" ? { ...item, status: "in_progress", arguments: "" }
+      : item.type === "reasoning" ? { ...item, summary: [] } : { ...item, status: "in_progress" };
+    events.push({ type: "response.output_item.added", output_index, item: started });
+    if (item.type === "message") {
+      (Array.isArray(item.content) ? item.content : []).forEach((raw, content_index) => {
+        const part = asRecord(raw) ?? {};
+        const refusal = part.type === "refusal";
+        const text = String(refusal ? part.refusal : part.text);
+        events.push({ type: "response.content_part.added", ...at, content_index, part: refusal ? { type: "refusal", refusal: "" } : { type: "output_text", text: "", annotations: [], logprobs: [] } });
+        for (const delta of deltas(text)) events.push({ type: refusal ? "response.refusal.delta" : "response.output_text.delta", ...at, content_index, delta, ...(refusal ? {} : { logprobs: [] }) });
+        (Array.isArray(part.annotations) ? part.annotations : []).forEach((annotation, annotation_index) =>
+          events.push({ type: "response.output_text.annotation.added", ...at, content_index, annotation_index, annotation }));
+        events.push(refusal ? { type: "response.refusal.done", ...at, content_index, refusal: text } : { type: "response.output_text.done", ...at, content_index, text, logprobs: [] });
+        events.push({ type: "response.content_part.done", ...at, content_index, part });
+      });
+    } else if (item.type === "function_call") {
+      const args = String(item.arguments);
+      for (const delta of args.match(/[\s\S]{1,16}/g) ?? []) events.push({ type: "response.function_call_arguments.delta", ...at, delta });
+      events.push({ type: "response.function_call_arguments.done", ...at, arguments: args });
+    } else if (item.type === "reasoning") {
+      (Array.isArray(item.summary) ? item.summary : []).forEach((raw, summary_index) => {
+        const text = String(asRecord(raw)?.text);
+        events.push({ type: "response.reasoning_summary_part.added", ...at, summary_index, part: { type: "summary_text", text: "" } });
+        for (const delta of deltas(text)) events.push({ type: "response.reasoning_summary_text.delta", ...at, summary_index, delta });
+        events.push({ type: "response.reasoning_summary_text.done", ...at, summary_index, text });
+        events.push({ type: "response.reasoning_summary_part.done", ...at, summary_index, part: { type: "summary_text", text } });
+      });
+    } else {
+      const kind = String(item.type).replace(/_call$/, "");
+      for (const phase of ["in_progress", "searching", "completed"]) events.push({ type: `response.${kind}_call.${phase}`, ...at });
+    }
+    events.push({ type: "response.output_item.done", output_index, item });
+  });
+  events.push({ type: response.status === "incomplete" ? "response.incomplete" : "response.completed", response });
+  return events.map((data, sequence_number) => ({ event: String(data.type), data: { ...data, sequence_number } }));
+}
+
+export async function handleOpenAiResponses(req: { method: string; body: unknown }, path: string, res: ServerResponse, state: OpenAiResponsesState, defaultModel: string): Promise<boolean> {
+  const stored = /^\/responses\/([\w-]+)$/.exec(path);
+  if (req.method === "GET" && stored) {
+    const found = state.responses[stored[1] ?? ""];
+    sendJson(res, found ? 200 : 404, found ?? openAiError(`Response with id '${stored[1] ?? ""}' not found.`, null, null));
+    return true;
+  }
+  if (req.method !== "POST" || path !== "/responses") return false;
+  const body = asRecord(req.body);
+  const model = asString(body?.model) ?? defaultModel;
+  const tools = (Array.isArray(body?.tools) ? body.tools : []).map((tool) => asRecord(tool) ?? {});
+  const problem = requestProblem(body, model, tools);
+  if (problem) {
+    sendJson(res, 400, openAiError(...problem));
+    return true;
+  }
+  state.requests += 1;
+  const n = String(state.requests);
+  const id = `resp_emu_${n}`;
+  const items = inputItems(body?.input);
+  const messages = items.filter(isMessage);
+  const lastUser = messages.findLast((m) => m.role === "user") ?? messages.at(-1);
+  const prompt = messageText(lastUser?.content) || "ok";
+  const names = new Map(items.filter((item) => item.type === "function_call").map((item) => [asString(item.call_id) ?? "", asString(item.name) ?? "tool"]));
+  const userTurn = items.at(-1) !== undefined && isMessage(items.at(-1) ?? {}) && items.at(-1)?.role === "user";
+  const trailing = items.slice(items.findLastIndex((item) => item.type !== "function_call_output") + 1);
+  const textFormat = asRecord(asRecord(body?.text)?.format);
+  const reasoningModel = REASONING_MODEL.test(model);
+  const reasoningOptions = asRecord(body?.reasoning);
+  const plan = planReply({
+    id,
+    prompt,
+    tools: chatTools(tools),
+    choice: body?.tool_choice,
+    named: asString(asRecord(body?.tool_choice)?.name),
+    single: body?.parallel_tool_calls === false,
+    userTurn,
+    followUp: trailing.map((item) => `The ${names.get(asString(item.call_id) ?? "") ?? "tool"} tool returned: ${messageText(item.output)}`).join(" "),
+    limit: asNumber(body?.max_output_tokens),
+    effort: asString(reasoningOptions?.effort),
+    hidden: false,
+    guess: false,
+    format: (text) => formatContent(text, textFormat?.type === "json_schema" ? { type: "json_schema", json_schema: { schema: textFormat.schema } } : textFormat, messages),
+  }, { scriptedReplies: state.scriptedReplies, reply: (p) => `OpenAI response: ${p}`, reasoning: reasoningModel });
+  const forced = body?.tool_choice === "required" ? "any" : asString(asRecord(body?.tool_choice)?.type);
+  const searching = !plan.scripted && userTurn && plan.toolCalls.length === 0 && body?.tool_choice !== "none";
+  const wanted = (type: string, asks: RegExp) => forced === "any" || (forced ? forced === type || (type === "web_search" && WEB_SEARCH.test(forced)) : asks.test(prompt));
+  const web = searching && tools.some((tool) => WEB_SEARCH.test(String(tool.type))) && wanted("web_search", ASKS_WEB);
+  const files = searching && wanted("file_search", ASKS_FILES) ? tools.find((tool) => tool.type === "file_search") : undefined;
+  const include = Array.isArray(body?.include) ? body.include : [];
+  const source = `https://example.com/search?q=${encodeURIComponent(prompt.slice(0, 64))}`;
+  const fileId = `file-emu${Hex.encode(prompt).slice(0, 16)}`;
+  const link = web && plan.content && !String(textFormat?.type ?? "").startsWith("json") ? ` ([example.com](${source}))` : "";
+  const text = plan.content + link;
+  const annotations = [
+    ...(link ? [{ type: "url_citation", start_index: plan.content.length + 1, end_index: text.length, url: source, title: "Example search result" }] : []),
+    ...(files && plan.content ? [{ type: "file_citation", index: text.length, file_id: fileId, filename: "notes.txt" }] : []),
+  ];
+  const output: Item[] = [
+    ...(plan.reasoning ? [{ id: `rs_emu_${n}`, type: "reasoning", summary: reasoningOptions?.summary ? [{ type: "summary_text", text: plan.reasoning }] : [],
+      ...(include.includes("reasoning.encrypted_content") ? { encrypted_content: Base64.encode(plan.reasoning) } : {}) }] : []),
+    ...(web ? [{ id: `ws_emu_${n}`, type: "web_search_call", status: "completed", action: { type: "search", query: prompt, sources: [{ type: "url", url: source }] } }] : []),
+    ...(files ? [{ id: `fs_emu_${n}`, type: "file_search_call", status: "completed", queries: [prompt],
+      results: include.includes("file_search_call.results") ? [{ file_id: fileId, filename: "notes.txt", score: 0.92, text: prompt, attributes: {} }] : null }] : []),
+    ...plan.toolCalls.map((call, index) => ({ id: `fc_emu_${n}_${String(index)}`, type: "function_call", status: "completed", call_id: call.id, name: call.function.name, arguments: call.function.arguments })),
+    ...(plan.refusal !== undefined || text || plan.toolCalls.length === 0 ? [{ id: `msg_emu_${n}`, type: "message", status: plan.finish === "length" ? "incomplete" : "completed", role: "assistant",
+      content: plan.refusal !== undefined ? [{ type: "refusal", refusal: plan.refusal }] : [{ type: "output_text", text, annotations, logprobs: [] }] }] : []),
+  ];
+  const incomplete = plan.finish === "length" ? "max_output_tokens" : plan.finish === "content_filter" ? "content_filter" : undefined;
+  const instructions = asString(body?.instructions) ?? null;
+  const inputTokens = Math.max(1, tokenCount([instructions ?? "", ...items.map((item) => messageText(item.content) || messageText(item.output))].join("\n")));
+  const response: Item = {
+    id, object: "response", created_at: 1764000000 + state.requests, status: incomplete ? "incomplete" : "completed", background: body?.background === true,
+    error: null, incomplete_details: incomplete ? { reason: incomplete } : null, instructions, max_output_tokens: asNumber(body?.max_output_tokens) ?? null, model, output,
+    output_text: text, parallel_tool_calls: body?.parallel_tool_calls !== false, previous_response_id: asString(body?.previous_response_id) ?? null,
+    reasoning: { effort: asString(reasoningOptions?.effort) ?? (reasoningModel ? "medium" : null), summary: asString(reasoningOptions?.summary) ?? null },
+    store: body?.store !== false, temperature: asNumber(body?.temperature) ?? 1, text: { format: textFormat ?? { type: "text" } }, tool_choice: body?.tool_choice ?? "auto",
+    tools, top_p: asNumber(body?.top_p) ?? 1, truncation: asString(body?.truncation) ?? "disabled", user: null, metadata: asRecord(body?.metadata) ?? {},
+    usage: { input_tokens: inputTokens, input_tokens_details: { cached_tokens: 0 }, output_tokens: plan.usage.completion,
+      output_tokens_details: { reasoning_tokens: plan.usage.reasoning }, total_tokens: inputTokens + plan.usage.completion },
+  };
+  if (response.store) {
+    state.responses[id] = response;
+    pruneRecordCap(state.responses, 100);
+  }
+  if (body?.stream === true) await sendSseStream(res, streamEvents(response, output));
+  else sendJson(res, 200, response);
+  return true;
+}

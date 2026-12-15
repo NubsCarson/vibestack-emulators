@@ -1,6 +1,6 @@
 import { held, respond, respondJson } from "./platform.host.ts";
 
-export type ProviderRoute = "surplus-anthropic" | "surplus-openai" | "orbio";
+export type ProviderRoute = "surplus-anthropic" | "surplus-openai" | "orbio" | "surplus-chat";
 export type ProviderFailureMode = "spendDenied" | "rateLimited" | "unavailable" | "malformed" | "timeout" | "tooLarge";
 
 export interface ProviderMessage {
@@ -15,6 +15,7 @@ export interface ProviderCall {
   readonly messages: ReadonlyArray<ProviderMessage>;
   readonly maxTokens: number | null;
   readonly key: string | null;
+  readonly json?: { readonly schema?: unknown };
 }
 
 export type ProviderAnswer =
@@ -54,6 +55,7 @@ interface Scripted {
 }
 
 type Content = string | { type: string; text?: string }[];
+type Stream = { readonly on: boolean; readonly usage: boolean };
 type Message = { role: "user" | "assistant"; content: Content };
 
 function isContent(value: unknown): value is Content {
@@ -75,17 +77,53 @@ function text(content: Content): string {
   return typeof content === "string" ? content : content.flatMap((block) => block.text === undefined ? [] : [block.text]).join("\n");
 }
 
+function fields(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined;
+}
+
+function jsonMode(format: unknown): { readonly json?: { readonly schema?: unknown } } {
+  const spec = fields(format);
+  if (spec?.type === "json_object") return { json: {} };
+  return spec?.type === "json_schema" ? { json: { schema: fields(spec.json_schema)?.schema ?? spec.schema } } : {};
+}
+
+function sample(schema: unknown, reply: string, depth = 0): unknown {
+  const spec = fields(schema);
+  if (!spec || depth > 8) return reply;
+  if ("const" in spec) return spec.const;
+  if (Array.isArray(spec.enum)) return spec.enum[0];
+  const variants = Array.isArray(spec.anyOf) ? spec.anyOf : Array.isArray(spec.oneOf) ? spec.oneOf : undefined;
+  if (variants) return sample(variants.find((variant) => fields(variant)?.type !== "null") ?? variants[0], reply, depth + 1);
+  const type: unknown = Array.isArray(spec.type) ? spec.type.find((entry) => entry !== "null") : spec.type;
+  const properties = fields(spec.properties);
+  if (type === "object" || properties) return Object.fromEntries(Object.entries(properties ?? {}).map(([key, child]) => [key, sample(child, reply, depth + 1)]));
+  if (type === "array") return [sample(spec.items, reply, depth + 1)];
+  return type === "number" || type === "integer" ? 0 : type === "boolean" ? false : type === "null" ? null : reply;
+}
+
 function routeOf(url: URL, origins: { readonly surplus: string; readonly orbio: string }): ProviderRoute | undefined {
   if (url.origin === new URL(origins.orbio).origin && url.pathname.endsWith("/v1/messages")) return "orbio";
   if (url.origin !== new URL(origins.surplus).origin) return undefined;
   if (url.pathname.endsWith("/anthropic/v1/messages")) return "surplus-anthropic";
   if (url.pathname.endsWith("/v1/responses")) return "surplus-openai";
+  if (url.pathname.endsWith("/chat/completions")) return "surplus-chat";
   return undefined;
 }
 
 function decodedCall(route: ProviderRoute, body: unknown): ProviderCall | undefined {
   if (!body || typeof body !== "object" || !("model" in body) || typeof body.model !== "string") return;
   const model = body.model;
+  if (route === "surplus-chat") {
+    const raw = "messages" in body && Array.isArray(body.messages) ? body.messages : undefined;
+    const limit = "max_completion_tokens" in body ? body.max_completion_tokens : "max_tokens" in body ? body.max_tokens : null;
+    const turns = raw?.map((entry: unknown) => entry !== null && typeof entry === "object" && "role" in entry && "content" in entry
+      && typeof entry.role === "string" && (entry.content === null || isContent(entry.content)) ? { role: entry.role, content: entry.content === null ? "" : text(entry.content) } : undefined);
+    if (!turns?.length || turns.some((turn) => turn === undefined) || (limit !== null && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1))) return;
+    const said = turns.flatMap((turn) => turn ? [turn] : []);
+    const system = said.filter((turn) => turn.role === "system" || turn.role === "developer").map((turn) => turn.content).join("\n");
+    const messages = said.flatMap((turn): ProviderMessage[] => turn.role === "user" || turn.role === "assistant" ? [{ role: turn.role, content: turn.content }] : []);
+    return { route, model, system, messages, maxTokens: typeof limit === "number" ? limit : null, key: null, ...jsonMode("response_format" in body ? body.response_format : undefined) };
+  }
   if (route === "surplus-openai") {
     const input = "input" in body ? body.input : undefined;
     const system = "instructions" in body ? body.instructions : "";
@@ -93,7 +131,7 @@ function decodedCall(route: ProviderRoute, body: unknown): ProviderCall | undefi
     if (typeof system !== "string" || ("max_output_tokens" in body && typeof maxTokens !== "number")) return;
     if (typeof input !== "string" && !isMessages(input)) return;
     const messages = typeof input === "string" ? [{ role: "user" as const, content: input }] : input.map(message => ({ role: message.role, content: text(message.content) }));
-    return { route, model, system, messages, maxTokens: typeof maxTokens === "number" ? maxTokens : null, key: null };
+    return { route, model, system, messages, maxTokens: typeof maxTokens === "number" ? maxTokens : null, key: null, ...jsonMode(fields("text" in body ? body.text : undefined)?.format) };
   }
   const system = "system" in body ? body.system : "";
   if (!isContent(system) || !("messages" in body) || !isMessages(body.messages) || !("max_tokens" in body) || typeof body.max_tokens !== "number") return;
@@ -120,6 +158,7 @@ function spendDenied(route: ProviderRoute, resetsAt: string, status: 200 | 400, 
     case "surplus-anthropic":
       return respondJson({ type: "error", error: { type: "invalid_request_error", message: "Spending limit reached", detail }, usage: { buyer_cost_micro: 0 } }, { status, headers });
     case "surplus-openai":
+    case "surplus-chat":
       return respondJson({ error: { message: "Spending limit reached", type: "invalid_request_error", param: null, code: "budget_exceeded", detail }, usage: { buyer_cost_micro: 0 } }, { status, headers });
     case "orbio":
       return anthropicError(402, "billing_error", "Insufficient credits", {}, headers);
@@ -152,12 +191,42 @@ export function providerFake(options: ProviderFakeOptions = {}): ProviderFake {
   const unexpected: { method: string; url: string }[] = [];
   const scripts: Scripted[] = [];
 
-  function success(call: ProviderCall, answer: { readonly text: string; readonly model?: string; readonly stopReason?: string; readonly truncated?: boolean }, usage: Scripted["usage"], padding: number) {
+  function chat(reply: string, model: string, stopReason: string | undefined, usage: Scripted["usage"], headers: Readonly<Record<string, string>>, stream: Stream) {
+    const sequence = calls.length;
+    const id = `chatcmpl-fake-${sequence}`;
+    const created = Math.floor(Date.now() / 1000);
+    const finish = stopReason === undefined || stopReason === "end_turn" || stopReason === "stop" ? "stop"
+      : ["length", "max_tokens", "max_output_tokens"].includes(stopReason) ? "length" : stopReason;
+    const totals = {
+      prompt_tokens: usage.input + usage.cacheRead,
+      completion_tokens: usage.output,
+      total_tokens: usage.input + usage.cacheRead + usage.output,
+      prompt_tokens_details: { cached_tokens: usage.cacheRead },
+      buyer_cost_micro: usage.costMicro ?? 0,
+    };
+    if (!stream.on) {
+      return respondJson({ id, object: "chat.completion", created, model, choices: [{ index: 0, message: { role: "assistant", content: reply, refusal: null }, finish_reason: finish, logprobs: null }],
+        usage: totals }, { headers });
+    }
+    const frame = (choices: unknown[], extra: Readonly<Record<string, unknown>> = {}) =>
+      `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices, ...(stream.usage ? { usage: null } : {}), ...extra })}\n\n`;
+    const pieces = reply.split(/(?<= )/);
+    const body = [
+      ...pieces.map((piece, index) => frame([{ index: 0, delta: index === 0 ? { role: "assistant", content: piece } : { content: piece }, finish_reason: null }])),
+      frame([{ index: 0, delta: {}, finish_reason: finish }]),
+      ...(stream.usage ? [frame([], { usage: totals })] : []),
+      "data: [DONE]\n\n",
+    ].join("");
+    return respond(body, { headers: { ...headers, "content-type": "text/event-stream; charset=utf-8" } });
+  }
+
+  function success(call: ProviderCall, answer: { readonly text: string; readonly model?: string; readonly stopReason?: string; readonly truncated?: boolean }, usage: Scripted["usage"], padding: number, stream: Stream = { on: false, usage: false }) {
     const sequence = calls.length;
     const reply = answer.text + " ".repeat(padding);
     const model = answer.model ?? call.model;
     const truncated = answer.truncated === true && call.route !== "orbio";
     const headers = { "x-request-id": `req_fake_${sequence}`, ...costHeaders(usage.costHeader), ...(truncated ? { "x-si-truncated": "1" } : {}) };
+    if (call.route === "surplus-chat") return chat(reply, model, answer.stopReason, usage, headers, stream);
     if (call.route === "surplus-openai") {
       const incomplete = answer.stopReason === "max_output_tokens" || answer.stopReason === "content_filter";
       return respondJson({
@@ -199,11 +268,11 @@ export function providerFake(options: ProviderFakeOptions = {}): ProviderFake {
     }, { headers });
   }
 
-  async function answered(call: ProviderCall, scripted: Scripted, signal: AbortSignal): Promise<Response> {
+  async function answered(call: ProviderCall, scripted: Scripted, signal: AbortSignal, stream: Stream): Promise<Response> {
     const { answer, usage } = scripted;
     if ("raw" in answer) return rawReply(answer.raw);
-    if (!("failure" in answer)) return success(call, answer, usage, 0);
-    const openai = call.route === "surplus-openai";
+    if (!("failure" in answer)) return success(call, answer, usage, 0, stream);
+    const openai = call.route === "surplus-openai" || call.route === "surplus-chat";
     switch (answer.failure) {
       case "spendDenied":
         return spendDenied(call.route, answer.resetsAt ?? nextMonth(), answer.status ?? 400, costHeaders(usage.costHeader));
@@ -238,22 +307,27 @@ export function providerFake(options: ProviderFakeOptions = {}): ProviderFake {
       unexpected.push({ method: request.method, url: url.origin + url.pathname });
       return respond(`providerFake serves no model API at ${url.origin}${url.pathname}`, { status: 599 });
     }
-    const call = decodedCall(route, await request.json().catch(() => undefined));
+    const body: unknown = await request.json().catch(() => undefined);
+    const call = decodedCall(route, body);
+    const options = body !== null && typeof body === "object" && "stream_options" in body && body.stream_options !== null && typeof body.stream_options === "object" ? body.stream_options : undefined;
+    const stream = { on: route === "surplus-chat" && body !== null && typeof body === "object" && "stream" in body && body.stream === true,
+      usage: options !== undefined && "include_usage" in options && options.include_usage === true };
     if (call === undefined)
-      return route === "surplus-openai"
+      return route === "surplus-openai" || route === "surplus-chat"
         ? openaiError(400, "invalid_request_error", null, "Request body is invalid")
         : anthropicError(400, "invalid_request_error", "Request body is invalid");
     calls.push(call);
     const index = scripts.findIndex((candidate) => candidate.match(call));
     const [scripted] = index === -1 ? [] : scripts.splice(index, 1);
-    if (scripted !== undefined) return answered(call, scripted, request.signal);
+    if (scripted !== undefined) return answered(call, scripted, request.signal, stream);
     unanswered.push(call);
     const prompt = call.messages.findLast((message) => message.role === "user")?.content ?? "";
-    const reply = `Emulated reply: ${prompt}`;
+    const said = `Emulated reply: ${prompt}`;
+    const reply = call.json ? JSON.stringify(call.json.schema === undefined ? { reply: said } : sample(call.json.schema, said)) : said;
     const input = Math.ceil((call.system + call.messages.map((message) => message.content).join("")).length / 4);
     const output = Math.min(Math.ceil(reply.length / 4), call.maxTokens ?? Infinity);
-    return success(call, { text: reply.slice(0, output * 4), stopReason: output * 4 < reply.length ? (call.route === "surplus-openai" ? "max_output_tokens" : "max_tokens") : undefined },
-      { input: Math.max(1, input), output, cacheRead: 0, cacheWrite: 0 }, 0);
+    return success(call, { text: reply.slice(0, output * 4), stopReason: output * 4 < reply.length ? (call.route === "surplus-openai" ? "max_output_tokens" : call.route === "surplus-chat" ? "length" : "max_tokens") : undefined },
+      { input: Math.max(1, input), output, cacheRead: 0, cacheWrite: 0 }, 0, stream);
   };
 
   return {

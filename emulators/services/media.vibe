@@ -1,6 +1,6 @@
 import { createPngFixture, extractWavTranscriptTag } from "vibestack/emulate";
 import { mp3, synthesize, wav, type Format, type Word } from "./cartesia.vibe";
-import { bigint, Bytes, md5, sha256Hex } from "./media.host.ts";
+import { bigint, Bytes, md5, sha256Hex, utf16 } from "./media.host.ts";
 import { sha256 } from "./shared.host.ts";
 
 export type Rgb = readonly [number, number, number];
@@ -145,18 +145,79 @@ export function speech(container: string, words: readonly Word[], transcript: st
   return synthesize(words, format(container === "ulaw" ? "pcm_mulaw" : container === "alaw" ? "pcm_alaw" : "pcm_s16le"));
 }
 
+const TRANSCRIPT_TAGS = ["LYRICS", "UNSYNCEDLYRICS", "COMMENT", "DESCRIPTION", "TRANSCRIPT"];
+
+function id3Text(encoding: number, bytes: Buffer): string[] {
+  const wide = encoding === 1 || encoding === 2;
+  let end = 0;
+  while (end < bytes.length && (wide ? bytes[end] !== 0 || bytes[end + 1] !== 0 || end % 2 : bytes[end] !== 0)) end += 1;
+  const decode = (part: Buffer) => encoding === 0 ? part.toString("latin1") : encoding === 3 ? part.toString("utf8")
+    : utf16(part, encoding === 2 || part[0] === 0xfe).replace(/^\ufeff/, "");
+  const clean = (part: Buffer) => decode(part).replace(/\u0000+$/, "");
+  return [clean(bytes.subarray(0, end)), clean(bytes.subarray(Math.min(bytes.length, end + (wide ? 2 : 1))))];
+}
+
 function id3Transcript(audio: Buffer): [string | undefined, number] {
   if (audio.toString("latin1", 0, 3) !== "ID3" || audio.length < 10) return [undefined, 0];
+  const safe = audio[3] === 4;
   const size = 10 + ((audio[6] ?? 0) << 21 | (audio[7] ?? 0) << 14 | (audio[8] ?? 0) << 7 | (audio[9] ?? 0));
-  for (let at = 10; at + 10 <= size;) {
-    const length = ((audio[at + 4] ?? 0) << 21) | ((audio[at + 5] ?? 0) << 14) | ((audio[at + 6] ?? 0) << 7) | (audio[at + 7] ?? 0);
-    if (audio.toString("latin1", at, at + 4) === "USLT") {
-      const body = audio.subarray(at + 10, at + 10 + length);
-      return [body.subarray(body.indexOf(0, 4) + 1).toString("utf8"), size];
+  const found: Record<string, string> = {};
+  for (let at = 10; at + 10 <= Math.min(size, audio.length);) {
+    const length = safe ? ((audio[at + 4] ?? 0) << 21) | ((audio[at + 5] ?? 0) << 14) | ((audio[at + 6] ?? 0) << 7) | (audio[at + 7] ?? 0) : audio.readUInt32BE(at + 4);
+    const id = audio.toString("latin1", at, at + 4);
+    const body = audio.subarray(at + 10, at + 10 + length);
+    if (!length || !/^[A-Z0-9]{4}$/.test(id)) break;
+    if (id === "USLT" || id === "COMM") found[id] ??= id3Text(body[0] ?? 0, body.subarray(4))[1];
+    if (id === "TXXX") {
+      const [name = "", value = ""] = id3Text(body[0] ?? 0, body.subarray(1));
+      if (TRANSCRIPT_TAGS.includes(name.toUpperCase())) found.TXXX ??= value;
     }
     at += 10 + length;
   }
-  return [undefined, size];
+  return [found.USLT ?? found.COMM ?? found.TXXX, size];
+}
+
+function vorbisTranscript(audio: Buffer, start: number): string | undefined {
+  const tags: Record<string, string> = {};
+  if (start < 0 || start + 8 > audio.length) return undefined;
+  let at = start + 4 + audio.readUInt32LE(start);
+  const count = at + 4 <= audio.length ? audio.readUInt32LE(at) : 0;
+  at += 4;
+  for (let i = 0; i < count && at + 4 <= audio.length; i += 1) {
+    const length = audio.readUInt32LE(at);
+    const entry = audio.toString("utf8", at + 4, Math.min(audio.length, at + 4 + length));
+    const split = entry.indexOf("=");
+    if (split > 0) tags[entry.slice(0, split).toUpperCase()] ??= entry.slice(split + 1);
+    at += 4 + length;
+  }
+  return TRANSCRIPT_TAGS.map((tag) => tags[tag]).find((value) => value?.trim());
+}
+
+function oggSeconds(audio: Buffer): number | undefined {
+  let granule = -1n;
+  for (let at = 0; at + 27 <= audio.length && audio.toString("latin1", at, at + 4) === "OggS";) {
+    const segments = audio[at + 26] ?? 0;
+    const page = audio.readBigInt64LE(at + 6);
+    if (page >= 0n) granule = page;
+    at += 27 + segments + [...audio.subarray(at + 27, at + 27 + segments)].reduce((sum, lace) => sum + lace, 0);
+  }
+  const opus = audio.indexOf("OpusHead");
+  const vorbis = audio.indexOf("\x01vorbis", 0, "latin1");
+  if (granule < 0n) return undefined;
+  if (opus >= 0 && opus + 12 <= audio.length) return round(Math.max(0, Number(granule) - audio.readUInt16LE(opus + 10)) / 48000);
+  const rate = vorbis >= 0 && vorbis + 16 <= audio.length ? audio.readUInt32LE(vorbis + 12) : 0;
+  return rate ? round(Number(granule) / rate) : undefined;
+}
+
+function flacComment(audio: Buffer): number {
+  for (let at = 4; at + 4 <= audio.length;) {
+    const type = (audio[at] ?? 0) & 0x7f;
+    const length = ((audio[at + 1] ?? 0) << 16) | ((audio[at + 2] ?? 0) << 8) | (audio[at + 3] ?? 0);
+    if (type === 4) return at + 4;
+    if ((audio[at] ?? 0) & 0x80) break;
+    at += 4 + length;
+  }
+  return -1;
 }
 
 function mp3Seconds(audio: Buffer, from: number) {
@@ -172,8 +233,6 @@ function mp3Seconds(audio: Buffer, from: number) {
 }
 
 export function inspectAudio(audio: Buffer): { readonly transcript?: string; readonly seconds?: number } {
-  const lyric = audio.indexOf("LYRICS=");
-  const comment = lyric >= 4 ? audio.subarray(lyric + 7, lyric + audio.readUInt32LE(lyric - 4)).toString("utf8") : undefined;
   if (audio.toString("latin1", 0, 4) === "RIFF") {
     let byteRate = 0;
     for (let at = 12; at + 8 <= audio.length;) {
@@ -187,12 +246,15 @@ export function inspectAudio(audio: Buffer): { readonly transcript?: string; rea
     return { transcript: extractWavTranscriptTag(audio) };
   }
   if (audio.toString("latin1", 0, 4) === "fLaC") {
-    const packed = audio.readBigUInt64BE(18);
-    return { transcript: comment, seconds: round(Number(packed & 0xfffffffffn) / Number(packed >> 44n)) };
+    const packed = audio.length >= 26 ? audio.readBigUInt64BE(18) : 0n;
+    const rate = Number(packed >> 44n);
+    return { transcript: vorbisTranscript(audio, flacComment(audio)), ...(rate ? { seconds: round(Number(packed & 0xfffffffffn) / rate) } : {}) };
   }
   if (audio.toString("latin1", 0, 4) === "OggS") {
-    const last = audio.lastIndexOf("OggS");
-    return { transcript: comment, seconds: round(Math.max(0, Number(audio.readBigInt64LE(last + 6)) - 312) / 48000) };
+    const opusTags = audio.indexOf("OpusTags");
+    const vorbisTags = audio.indexOf("\x03vorbis", 0, "latin1");
+    const tags = opusTags >= 0 ? opusTags + 8 : vorbisTags >= 0 ? vorbisTags + 7 : -1;
+    return { transcript: vorbisTranscript(audio, tags), seconds: oggSeconds(audio) };
   }
   const [transcript, from] = id3Transcript(audio);
   if (from + 7 > audio.length) return { transcript };

@@ -281,7 +281,7 @@ it.live("HeyGen signs webhooks for finished avatar videos and Hedra renders uplo
 it.live("OpenAI images and audio return valid media, transcribe their own speech and refuse documented mistakes", () => effect {
   const server = try tryPromise(() => startProvider("openai"))
   try ensuring(effect {
-    const api = client(server.origin,{authorization:"Bearer sk-test"})
+    const api = client(server.origin,{authorization:"Bearer sim-openai-api-key"})
     const error = (param:string | null) => ({error:{message:expect.any(String),type:"invalid_request_error",param}})
     const url = try api.post("/v1/images/generations",{prompt:"A lighthouse at dusk",size:"256x256",n:2})
     try Effect.try(() => expect(url.data).toHaveLength(2))

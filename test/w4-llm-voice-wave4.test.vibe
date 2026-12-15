@@ -1,0 +1,368 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, connect, http, parse, readText } from "./journeys.vibe"
+import { blob, env, formData, launch, toBytes, toText } from "./journeys.host.ts"
+import { flac, id3Txxx, id3v23Comment, isForm, oggOpus, truncatedContainers } from "./w4-llm-voice-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { inspectAudio } from "../emulators/services/media.vibe"
+
+type Json = Awaited<ReturnType<Response["json"]>>
+
+function client(origin:string, key:string | undefined) {
+  const send = (path:string, data?:unknown, headers:Record<string,string> = {}) => http(origin + path,{redirect:"error",method:data === undefined ? "GET" : "POST",
+    headers:{"x-vibestack-namespace":"wave4",...(isForm(data) ? {} : {"content-type":"application/json"}),...(key ? {authorization:key} : {}),...headers},
+    ...(data === undefined ? {} : {body:isForm(data) ? data : JSON.stringify(data)})})
+  const json = effect (path:string, data?:unknown, status = 200, headers:Record<string,string> = {}) => {
+    const response = try send(path,data,headers)
+    const text = try readText(response)
+    try Effect.try(() => expect(response.status,path + " " + text).toBe(status))
+    const body:Json = try parse(text)
+    return body
+  }
+  const sse = effect (path:string, data:unknown) => {
+    const response = try send(path,data)
+    try Effect.try(() => {
+      expect(response.status).toBe(200)
+      expect(response.headers.get("content-type")).toContain("text/event-stream")
+    })
+    const text = try readText(response)
+    const frames:Json[] = try Effect.try(() => text.split("\n").filter(line => line.startsWith("data: ") && line !== "data: [DONE]").map(line => JSON.parse(line.slice(6))))
+    return frames
+  }
+  return {send,json,sse}
+}
+
+const ask = (content:unknown, extra:object = {}) => ({model:"gpt-5-mini",messages:[{role:"user",content}],...extra})
+
+const upload = (bytes:Uint8Array, name:string, model:string, type?:string, granularity?:string) =>
+  formData([["file",blob([new Uint8Array(bytes)],type ? {type} : {}),name],["model",model],...(granularity ? [["timestamp_granularities[]",granularity] as [string,string]] : [])])
+
+it.live("OpenAI-compatible chat refuses bad keys, serves scripted assistant messages, truncates at the token cap and reflects images", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const anonymous = client(server.origin,undefined)
+    try assert(try anonymous.json("/v1/chat/completions",ask("Hi"),401), (actual) => expect(actual.error).toMatchObject({type:"invalid_request_error",code:null,message:expect.stringContaining("didn't provide an API key")}))
+    const wrong = try anonymous.json("/v1/chat/completions",ask("Hi"),401,{authorization:"Bearer sk-live-wrong-key-0001"})
+    try Effect.try(() => {
+      expect(wrong.error.code).toBe("invalid_api_key")
+      expect(JSON.stringify(wrong)).not.toContain("sk-live-wrong-key-0001")
+    })
+    try assert(try anonymous.json("/api/tags"), (actual) => expect(actual.models[0]).toMatchObject({name:"qwen3:8b",details:{family:"qwen"}}))
+    try assert(try client(server.origin,"Bearer ollama").json("/v1/models"), (actual) => expect(actual.data.map((m:Json) => m.id)).toContain("qwen3:8b"))
+
+    const api = client(server.origin,"Bearer sim-openai-api-key")
+    try assert(try api.json("/__control/script",{replies:[
+      {content:null,tool_calls:[{id:"call_fixed_1",type:"function",function:{name:"lookup_order",arguments:{order:"A-17"}}}]},
+      {refusal:"I can't help with that."},
+      {content:"This answer stops early",finish_reason:"length"},
+      {reasoning:"Weigh the two options first.",content:"Option two."},
+      "Plain scripted text",
+    ]}), (actual) => expect(actual).toEqual({ok:true,queued:5}))
+    try assert((try api.json("/v1/chat/completions",ask("Where is my order?"))).choices[0], (actual) =>
+      expect(actual).toMatchObject({finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"call_fixed_1",type:"function",function:{name:"lookup_order",arguments:'{"order":"A-17"}'}}]}}))
+    const refusal = try api.sse("/v1/chat/completions",ask("Do something harmful",{stream:true}))
+    try Effect.try(() => {
+      expect(refusal.map(chunk => chunk.choices[0]?.delta?.refusal ?? "").join("")).toBe("I can't help with that.")
+      expect(refusal.at(-1)?.choices[0].finish_reason).toBe("stop")
+    })
+    try assert((try api.json("/v1/chat/completions",ask("Go on"))).choices[0], (actual) => expect(actual).toMatchObject({finish_reason:"length",message:{content:"This answer stops early"}}))
+    try assert((try api.json("/v1/chat/completions",ask("Pick one"))).choices[0].message, (actual) => expect(actual).toMatchObject({reasoning:"Weigh the two options first.",content:"Option two."}))
+    try assert(try api.sse("/v1/chat/completions",ask("Again",{stream:true})), (actual) => expect(actual.map(chunk => chunk.choices[0]?.delta?.content ?? "").join("")).toBe("Plain scripted text"))
+
+    const capped = try api.json("/v1/chat/completions",ask("Tell me a long story about the lighthouse keeper",{max_completion_tokens:3}))
+    try Effect.try(() => {
+      expect(capped.choices[0].finish_reason).toBe("length")
+      expect(capped.choices[0].message.content).toHaveLength(12)
+      expect(capped.usage.completion_tokens).toBe(3)
+    })
+    try assert((try api.json("/v1/chat/completions",ask("Short",{max_tokens:400}))).choices[0], (actual) => expect(actual.finish_reason).toBe("stop"))
+    try assert(try api.json("/v1/chat/completions",ask("Short",{max_tokens:0}),400), (actual) => expect(actual.error).toMatchObject({param:"max_tokens",code:"integer_below_min_value"}))
+
+    const seen = try api.json("/v1/chat/completions",ask([{type:"text",text:"Describe this image"},{type:"image_url",image_url:{url:"https://example.com/harbor.png"}},
+      {type:"image_url",image_url:{url:"data:image/jpeg;base64,/9j/4AAQ"}}]))
+    try Effect.try(() => {
+      expect(seen.choices[0].message.content).toContain("[image https://example.com/harbor.png]")
+      expect(seen.choices[0].message.content).toContain("[image data:image/jpeg]")
+    })
+
+    for (const base of ["/api/paas/v4","/api/coding/paas/v4","/coding/v1","/api/v1","/openai/v1"]) {
+      try assert(try api.json(base + "/models"), (actual) => expect(actual.object).toBe("list"))
+      try assert(try api.json(base + "/chat/completions",ask("Hello from " + base)), (actual) => expect(actual.choices[0].message.content).toContain("Hello from " + base))
+    }
+    try assert(try api.json("/api/v1/chat/completions",ask("Route me",{provider:{only:["Example Cloud"],allow_fallbacks:false,max_price:{prompt:1}}})), (actual) => expect(actual.provider).toBe("Example Cloud"))
+    try assert(try api.json("/api/v1/chat/completions",ask("Route me",{provider:"fastest"}),400), (actual) => expect(actual.error.param).toBe("provider"))
+    try assert(try api.json("/v2/chat/completions",ask("Nowhere"),404), (actual) => expect(actual.error.type).toBe("not_found"))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("Cerebras demands a documented key and reasoning_effort none turns reasoning off", () => effect {
+  const server = try tryPromise(() => startProvider("cerebras"))
+  try ensuring(effect {
+    const anonymous = client(server.origin,undefined)
+    try assert(try anonymous.json("/v1/chat/completions",ask("Hi"),401), (actual) => expect(actual).toMatchObject({type:"invalid_request_error",code:"wrong_api_key"}))
+    try assert(try anonymous.json("/v1/chat/completions",ask("Hi"),401,{authorization:"Bearer csk-not-a-test-key"}), (actual) => expect(actual).toMatchObject({message:"Wrong API Key",code:"wrong_api_key"}))
+    const api = client(server.origin,"Bearer sim-cerebras-api-key")
+    const model = {model:"qwen-3.8-27b"}
+    try assert((try api.json("/v1/chat/completions",ask("Say hi",{...model,reasoning_effort:"low"}))).choices[0].message, (actual) => expect(actual.reasoning).toBe("I will answer directly."))
+    const off = try api.json("/v1/chat/completions",ask("Say hi",{...model,reasoning_effort:"none"}))
+    try Effect.try(() => {
+      expect(off.choices[0].message).not.toHaveProperty("reasoning")
+      expect(off.usage.completion_tokens_details.reasoning_tokens).toBe(0)
+    })
+    try assert(try api.sse("/v1/chat/completions",ask("Say hi",{...model,reasoning_effort:"none",stream:true})), (actual) => expect(actual.some(chunk => chunk.choices[0]?.delta?.reasoning)).toBe(false))
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:[{function:{name:"find_free_slot",arguments:"{\"day\":\"tomorrow\"}"}}]}]})
+    const deltas = (try api.sse("/v1/chat/completions",ask("Anything",{...model,stream:true}))).flatMap(chunk => chunk.choices[0]?.delta?.tool_calls ?? [])
+    try Effect.try(() => {
+      expect(deltas[0]).toMatchObject({index:0,id:expect.stringMatching(/^call_/),function:{name:"find_free_slot"}})
+      expect(deltas.map((d:Json) => d.function.arguments).join("")).toBe("{\"day\":\"tomorrow\"}")
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("OpenAI media accepts model families and answers model_not_found outside them", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"Bearer sim-openai-api-key")
+    const input = "Meet me at the harbor at noon."
+    const spoken = try api.send("/v1/audio/speech",{model:"gpt-5-mini-tts",voice:"coral",input,instructions:"Speak warmly",response_format:"wav"})
+    try Effect.try(() => expect(spoken.status).toBe(200))
+    const wav = new Uint8Array(try tryPromise(() => spoken.arrayBuffer()))
+    try assert(try api.sse("/v1/audio/speech",{model:"gpt-5-mini-tts",voice:"coral",input,stream_format:"sse"}), (actual) => expect(actual.at(-1)).toMatchObject({type:"speech.audio.done"}))
+    try assert(try api.json("/v1/audio/speech",{model:"tts-1",voice:"coral",input,instructions:"Speak warmly"},400), (actual) => expect(actual.error.param).toBe("instructions"))
+    const form = (model:string) => upload(wav,"clip.wav",model,"audio/wav")
+    try assert(try api.json("/v1/audio/transcriptions",form("gpt-5-mini-transcribe")), (actual) => expect(actual.text).toBe(input))
+    try assert(try api.json("/v1/audio/transcriptions",form("gpt-4o-transcribe-2025-03-20")), (actual) => expect(actual.text).toBe(input))
+    const image = try api.json("/v1/images/generations",{model:"gpt-image-2",prompt:"A harbor at dusk"})
+    try Effect.try(() => expect(toText(toBytes(image.data[0].b64_json,"base64").subarray(1,4))).toBe("PNG"))
+    const missing = {type:"invalid_request_error",code:"model_not_found"}
+    try assert(try api.json("/v1/audio/speech",{model:"tts-9",voice:"coral",input},404), (actual) => expect(actual.error).toMatchObject({...missing,message:expect.stringContaining("tts-9")}))
+    try assert(try api.json("/v1/audio/transcriptions",form("whisper-2"),404), (actual) => expect(actual.error).toMatchObject(missing))
+    try assert(try api.json("/v1/images/generations",{model:"dall-e-4",prompt:"x"},404), (actual) => expect(actual.error).toMatchObject(missing))
+    try assert(try api.json("/v1/audio/translations",form("gpt-5-mini-transcribe"),400), (actual) => expect(actual.error.param).toBe("model"))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("the Responses API returns typed items, citations, function calls and an SSE stream", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"Bearer sim-openai-api-key")
+    const research = try api.json("/v1/responses",{model:"o3-deep-research",input:"Research tide tables for Example Bay",
+      tools:[{type:"web_search_preview"}],max_tool_calls:5,reasoning:{summary:"auto"},background:false})
+    try Effect.try(() => {
+      expect(research).toMatchObject({object:"response",status:"completed",created_at:expect.any(Number),error:null})
+      expect(research.output.map((item:Json) => item.type)).toEqual(["reasoning","web_search_call","message"])
+      expect(new Set(research.output.map((item:Json) => item.id)).size).toBe(3)
+      expect(research.output[0].summary[0]).toMatchObject({type:"summary_text",text:expect.stringContaining("tide tables")})
+      expect(research.output[1]).toMatchObject({status:"completed",action:{type:"search",query:"Research tide tables for Example Bay"}})
+      const part = research.output[2].content[0]
+      const [citation] = part.annotations
+      expect(citation).toMatchObject({type:"url_citation",url:expect.stringMatching(/^https:\/\/example\.com\//)})
+      expect(part.text.slice(citation.start_index,citation.end_index)).toContain(citation.url)
+      expect(research.output_text).toBe(part.text)
+    })
+    try assert(try api.json("/v1/responses/" + research.id), (actual) => expect(actual).toEqual(research))
+    try assert(try api.json("/v1/responses/resp_unknown",undefined,404), (actual) => expect(actual.error.message).toContain("resp_unknown"))
+
+    const files = try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"What do my notes say?",tools:[{type:"file_search",vector_store_ids:["vs_example"]}],include:["file_search_call.results"]})
+    try Effect.try(() => {
+      expect(files.output[0]).toMatchObject({type:"file_search_call",queries:["What do my notes say?"],results:[{filename:"notes.txt"}]})
+      expect(files.output[1].content[0].annotations[0]).toMatchObject({type:"file_citation",filename:"notes.txt"})
+    })
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"x",tools:[{type:"file_search"}]},400), (actual) => expect(actual.error.param).toBe("tools[0].vector_store_ids"))
+
+    const weather = {type:"function",name:"get_weather",parameters:{type:"object",properties:{city:{type:"string"}},required:["city"]}}
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"What is the weather in Example City?",tools:[weather]}), (actual) =>
+      expect(actual.output.map((item:Json) => item.type)).toEqual(["message"]))
+    const called = try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"What is the weather in Example City?",tools:[weather],tool_choice:"required"})
+    try Effect.try(() => expect(called.output).toEqual([expect.objectContaining({type:"function_call",id:expect.stringMatching(/^fc_/),call_id:expect.stringMatching(/^call_/),name:"get_weather",status:"completed"})]))
+    const call = called.output[0]
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",tools:[weather],input:[
+      {type:"message",role:"user",content:[{type:"input_text",text:"What is the weather in Example City?"}]},
+      {type:"function_call",call_id:call.call_id,name:"get_weather",arguments:call.arguments},
+      {type:"function_call_output",call_id:call.call_id,output:"18C and clear"}]}), (actual) => expect(actual.output_text).toBe("The get_weather tool returned: 18C and clear"))
+
+    const typed = try api.json("/v1/responses",{model:"gpt-5-codex",instructions:"You are a coding agent.",input:[
+      {type:"message",role:"developer",content:[{type:"input_text",text:"Work in the sandbox."}]},
+      {type:"message",role:"user",content:[{type:"input_text",text:"List the files in the project"}]}],reasoning:{effort:"low"}})
+    try Effect.try(() => {
+      expect(typed.output_text).toBe("OpenAI response: List the files in the project")
+      expect(typed.output[0]).toMatchObject({type:"reasoning",summary:[]})
+    })
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"x",reasoning:{effort:"high"}},400), (actual) => expect(actual.error.code).toBe("unsupported_parameter"))
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"x",max_output_tokens:8},400), (actual) => expect(actual.error.param).toBe("max_output_tokens"))
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"Write a very long essay about every lighthouse on the Example coast",max_output_tokens:16}), (actual) =>
+      expect(actual).toMatchObject({status:"incomplete",incomplete_details:{reason:"max_output_tokens"}}))
+
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:[{call_id:"x",function:{name:"shell",arguments:{command:["ls"]}}}]}]})
+    try assert(try api.json("/v1/responses",{model:"gpt-5-codex",input:"anything"}), (actual) =>
+      expect(actual.output.find((item:Json) => item.type === "function_call")).toMatchObject({name:"shell",arguments:'{"command":["ls"]}'}))
+
+    const response = try api.send("/v1/responses",{model:"gpt-5-codex",stream:true,input:[{type:"message",role:"user",content:[{type:"input_text",text:"Summarize the README"}]}]})
+    try Effect.try(() => expect(response.headers.get("content-type")).toContain("text/event-stream"))
+    const raw = try readText(response)
+    try Effect.try(() => {
+      const frames:Json[] = raw.split("\n\n").filter(Boolean).map(frame => {
+        const event = /^event: (.+)$/m.exec(frame)?.[1]
+        const data = JSON.parse(/^data: (.+)$/m.exec(frame)?.[1] ?? "null")
+        expect(data.type).toBe(event)
+        return data
+      })
+      expect(raw).not.toContain("[DONE]")
+      const types = frames.map(frame => frame.type)
+      expect(types.slice(0,3)).toEqual(["response.created","response.in_progress","response.output_item.added"])
+      expect(types).toContain("response.output_text.delta")
+      expect(types.at(-1)).toBe("response.completed")
+      expect(frames.map(frame => frame.sequence_number)).toEqual(frames.map((_,index) => index))
+      const done = frames.at(-1)?.response
+      expect(done.usage).toMatchObject({input_tokens:expect.any(Number),input_tokens_details:{cached_tokens:0},output_tokens:expect.any(Number),output_tokens_details:{reasoning_tokens:expect.any(Number)}})
+      expect(frames.filter(frame => frame.type === "response.output_text.delta").map(frame => frame.delta).join("")).toBe("OpenAI response: Summarize the README")
+      expect(done.output.at(-1).content[0].text).toBe("OpenAI response: Summarize the README")
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("the Surplus platform serves OpenAI chat completions from its reply queue", () => effect {
+  try scoped(effect {
+    const child = try acquireRelease(Effect.try(() => launch(["--import","vibelang/register","emulators/platform/serve.mjs","--service","surplusintelligence","--port","0"],
+      {SystemRoot:env("SystemRoot")},45000)), (child) => promise(() => child.stop()))
+    const line = try tryPromise(() => child.line(30000))
+    const origin = /http:\/\/127\.0\.0\.1:\d+$/.exec(line)?.[0] ?? ""
+    try Effect.try(() => expect(line).toBe("surplusintelligence · " + origin))
+    const api = client(origin,"Bearer synthetic-ignored")
+    try assert(try api.json("/v1/chat/completions",{model:"fixture-chat-model",messages:[{role:"system",content:"Be brief"},{role:"user",content:"Name a harbor"}]}), (actual) =>
+      expect(actual).toMatchObject({object:"chat.completion",model:"fixture-chat-model",choices:[{index:0,message:{role:"assistant",content:"Emulated reply: Name a harbor"},finish_reason:"stop"}],
+        usage:{prompt_tokens:expect.any(Number),completion_tokens:expect.any(Number),buyer_cost_micro:0}}))
+    const capped = try api.json("/v1/chat/completions",{model:"fixture-chat-model",max_tokens:2,messages:[{role:"user",content:"Name a harbor"}]})
+    try Effect.try(() => {
+      expect(capped.choices[0]).toMatchObject({finish_reason:"length",message:{content:"Emulated"}})
+      expect(capped.usage.completion_tokens).toBe(2)
+    })
+    const json = try api.json("/v1/chat/completions",{model:"fixture-chat-model",response_format:{type:"json_object"},messages:[{role:"user",content:"Name a harbor as JSON"}]})
+    try assert(try parse(json.choices[0].message.content), (actual) => expect(actual).toEqual({reply:"Emulated reply: Name a harbor as JSON"}))
+    const shaped = try api.json("/v1/chat/completions",{model:"fixture-chat-model",messages:[{role:"user",content:"Name a harbor"}],
+      response_format:{type:"json_schema",json_schema:{name:"harbor",strict:true,schema:{type:"object",properties:{name:{type:"string"},berths:{type:"integer"}},required:["name","berths"],additionalProperties:false}}}})
+    try assert(try parse(shaped.choices[0].message.content), (actual) => expect(actual).toEqual({name:"Emulated reply: Name a harbor",berths:0}))
+    try api.json("/__control/reply",{text:"Example Harbor",usage:{costMicro:42,input:9,output:3}})
+    const streamed = try api.sse("/v1/chat/completions",{model:"fixture-chat-model",stream:true,stream_options:{include_usage:true},messages:[{role:"user",content:"Name a harbor"}]})
+    try Effect.try(() => {
+      expect(streamed.map(chunk => chunk.choices[0]?.delta?.content ?? "").join("")).toBe("Example Harbor")
+      expect(streamed.at(-1)).toMatchObject({choices:[],usage:{prompt_tokens:9,completion_tokens:3,buyer_cost_micro:42}})
+    })
+    try api.json("/__control/reply",{failure:"rateLimited",retryAfterSeconds:3})
+    const limited = try api.send("/v1/chat/completions",{model:"fixture-chat-model",messages:[{role:"user",content:"Name a harbor"}]})
+    const refused = try parse(try readText(limited))
+    try Effect.try(() => expect([limited.status,limited.headers.get("retry-after"),refused.error.code]).toEqual([429,"3","rate_limit_exceeded"]))
+    try assert(try api.json("/v1/chat/completions",{model:"fixture-chat-model",max_tokens:0,messages:[{role:"user",content:"x"}]},400), (actual) => expect(actual.error.message).toBe("Request body is invalid"))
+  })
+}, 60000)
+
+it.live("Cartesia transcribes tagged Ogg, FLAC and MP3 uploads and reads turn thresholds from the query", () => effect {
+  const server = try tryPromise(() => startProvider("cartesia"))
+  try ensuring(effect {
+    const headers = {"x-api-key":"sim-cartesia-api-key","cartesia-version":"2025-04-16"}
+    const api = client(server.origin,undefined)
+    const stt = (bytes:Uint8Array, name:string, type:string) => api.json("/stt",upload(bytes,name,"ink-whisper",type,"word"),200,headers)
+    const ogg = try stt(oggOpus(2.4,["encoder=Lavf61","comment=The ferry leaves the harbor at nine."]),"clip.ogg","audio/ogg")
+    try Effect.try(() => {
+      expect(ogg).toMatchObject({text:"The ferry leaves the harbor at nine.",duration:2.4})
+      expect(ogg.words.at(-1).end).toBeCloseTo(2.4,2)
+    })
+    try assert(try stt(flac(1.5,["DESCRIPTION=Water the garden at six."]),"clip.flac","audio/flac"), (actual) => expect(actual).toMatchObject({text:"Water the garden at six.",duration:1.5}))
+    try assert(try stt(id3v23Comment("Call Avery back tomorrow."),"clip.mp3","audio/mpeg"), (actual) => expect(actual.text).toBe("Call Avery back tomorrow."))
+    try api.json("/__control/transcript",{transcript:"Book a table for two"},200,headers)
+    try assert(try stt(oggOpus(1,["encoder=Lavf61"]),"plain.ogg","audio/ogg"), (actual) => expect(actual.text).toBe("Book a table for two"))
+    try assert(try api.send("/tts/timestamps",{model_id:"sonic-3.6",transcript:"Hi",voice:{mode:"id",id:"voice-1"},output_format:{container:"wav",encoding:"pcm_s16le",sample_rate:16000}},headers), (actual) =>
+      expect(actual.status).toBe(404))
+
+    const auth = "cartesia_version=2026-08-14&api_key=sim-cartesia-api-key&model=ink-2&encoding=pcm_s16le&sample_rate=16000"
+    const open = effect (query:string) => {
+      const ws = try connect(server.origin.replace("http","ws") + "/stt/turns/websocket?" + auth + query)
+      return {...ws,opened:try ws.opened}
+    }
+    try assert(try open("&turn_start_threshold=0.4"), (actual) => expect(actual.opened).toBe(false))
+    try assert(try open("&turn_eager_end_threshold=0.3&turn_end_threshold=0.4"), (actual) => expect(actual.opened).toBe(false))
+    const turns = try open("&turn_start_threshold=0.7&turn_eager_end_threshold=0.4&turn_end_threshold=0.2&turn_end_timeout_ms=2000")
+    try Effect.try(() => expect(turns.opened).toBe(true))
+    try assert(try turns.next(), (actual) => expect(actual).toMatchObject({type:"connected"}))
+    try turns.send({type:"config",turn:{end_threshold:0.45}})
+    try assert(try turns.next(), (actual) => expect(actual).toMatchObject({type:"error",status_code:400,message:expect.stringContaining("end_threshold < eager_end_threshold")}))
+    const voiced = new Int16Array(3200).map((_,i) => Math.round(Math.sin(i / 3) * 8000))
+    try turns.send(new Uint8Array(voiced.buffer))
+    const started = try turns.next()
+    try Effect.try(() => expect(started).toMatchObject({type:"turn.start"}))
+    try turns.send(new Uint8Array(6400))
+    try assert(try turns.next(), (actual) => expect(actual).toMatchObject({type:"turn.update",turn_id:started.turn_id}))
+    try assert(try turns.next(), (actual) => expect(actual).toMatchObject({type:"turn.eager_end",turn_id:started.turn_id,transcript:expect.any(String)}))
+    try assert(try turns.next(), (actual) => expect(actual).toMatchObject({type:"turn.end",turn_id:started.turn_id}))
+    try turns.close()
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("the Responses API serves scripted agent replies verbatim and never guesses shell commands under tool_choice auto", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"Bearer sim-openai-api-key")
+    const exec = {type:"function",name:"exec_command",parameters:{type:"object",properties:{cmd:{type:"string"},workdir:{type:"string"}},required:["cmd"]}}
+    const agent = (input:unknown, extra:object = {}) => ({model:"gpt-5-codex",instructions:"You are a coding agent.",tools:[exec,{type:"web_search"}],tool_choice:"auto",parallel_tool_calls:false,
+      reasoning:{effort:"medium",summary:"auto"},store:false,stream:false,include:["reasoning.encrypted_content"],input,...extra})
+    const user = (text:string) => ({type:"message",role:"user",content:[{type:"input_text",text}]})
+    try api.json("/__control/script",{replies:["{\"status\":\"done\"}"]})
+    const scripted = try api.json("/v1/responses",agent([user("Reply with JSON")]))
+    try Effect.try(() => {
+      expect(scripted.output_text).toBe("{\"status\":\"done\"}")
+      expect(scripted.output.map((item:Json) => item.type)).toEqual(["reasoning","message"])
+      expect(scripted.output[1].content[0]).toMatchObject({text:"{\"status\":\"done\"}",annotations:[]})
+    })
+
+    const asked = try api.json("/v1/responses",agent([user("Use exec command to update the plan")]))
+    try Effect.try(() => {
+      expect(asked.output.some((item:Json) => item.type === "function_call" || item.type === "web_search_call")).toBe(false)
+      expect(asked.output_text).toBe("OpenAI response: Use exec command to update the plan")
+    })
+    try assert(try api.json("/v1/responses",agent([user("Use exec command to update the plan")],{tool_choice:{type:"function",name:"exec_command"}})), (actual) =>
+      expect(actual.output.find((item:Json) => item.type === "function_call")).toMatchObject({name:"exec_command"}))
+
+    try assert(try api.json("/v1/responses",agent([user("Search the web for the Example Bay ferry timetable")])), (actual) =>
+      expect(actual.output.map((item:Json) => item.type)).toEqual(["reasoning","web_search_call","message"]))
+    try assert(try api.json("/v1/responses",agent([user("Tell me about Example Bay")],{tool_choice:{type:"web_search"}})), (actual) =>
+      expect(actual.output.map((item:Json) => item.type)).toContain("web_search_call"))
+    const after = try api.json("/v1/responses",agent([user("Search the web for the ferry timetable"),
+      {type:"function_call",call_id:"call_1",name:"exec_command",arguments:"{\"cmd\":\"ls\"}"},{type:"function_call_output",call_id:"call_1",output:"README.md"}]))
+    try Effect.try(() => {
+      expect(after.output.map((item:Json) => item.type)).toEqual(["reasoning","message"])
+      expect(after.output_text).toBe("The exec_command tool returned: README.md")
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("Cartesia drops ID3 terminators and survives truncated containers over HTTP and the websocket", () => effect {
+  const server = try tryPromise(() => startProvider("cartesia"))
+  try ensuring(effect {
+    const headers = {"x-api-key":"sim-cartesia-api-key","cartesia-version":"2025-04-16"}
+    const api = client(server.origin,undefined)
+    const stt = (bytes:Uint8Array, name:string) => api.json("/stt",upload(bytes,name,"ink-whisper"),200,headers)
+    const line = "Welcome aboard. Let us get you set up."
+    try assert(try stt(id3Txxx("comment",line,false),"clip.mp3"), (actual) => expect(actual.text).toBe(line))
+    try assert(try stt(id3Txxx("comment",line,true),"clip.mp3"), (actual) => expect(actual.text).toBe(line))
+    try Effect.try(() => expect(inspectAudio(id3Txxx("comment",line,false)).transcript).toBe(line))
+
+    const truncated = truncatedContainers()
+    for (const bytes of truncated) {
+      const answer = try stt(bytes,"clip.bin")
+      try Effect.try(() => {
+        expect(answer.text).toEqual(expect.any(String))
+        expect(JSON.stringify(answer)).not.toContain("RangeError")
+      })
+    }
+    const ws = try connect(server.origin.replace("http","ws") + "/stt/websocket?model=ink-whisper&encoding=pcm_s16le&sample_rate=16000&api_key=sim-cartesia-api-key&cartesia_version=2025-04-16")
+    try assert(try ws.opened, (actual) => expect(actual).toBe(true))
+    for (const bytes of truncated) try ws.send(new Uint8Array(bytes))
+    try ws.send("done")
+    try ws.closed
+    const inbox:Json[] = []
+    for (let read = 0; read < truncated.length + 4 && inbox.at(-1)?.type !== "done"; read += 1) inbox.push(try ws.next())
+    try Effect.try(() => expect(inbox.at(-1)).toMatchObject({type:"done"}))
+    try Effect.try(() => expect(inbox.filter(message => message.type === "transcript").every(message => typeof message.text === "string")).toBe(true))
+    try assert(try api.json("/voices",undefined,200,headers), (actual) => expect(actual).toBeTruthy())
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})

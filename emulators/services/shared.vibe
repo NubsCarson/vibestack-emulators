@@ -1,4 +1,5 @@
 import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker } from "../data/markers.vibe";
 import { Hex } from "effect/encoding";
 import { formData, postJson, sha256 } from "./shared.host.ts";
 import type { ServerResponse } from "node:http";
@@ -15,18 +16,58 @@ import {
   type SseEnvelope,
 } from "vibestack/emulate";
 
+export type ToolCall = { readonly id: string; readonly type: "function"; readonly function: { readonly name: string; readonly arguments: string } }
+
+export interface ScriptedReply {
+  readonly content?: string;
+  readonly toolCalls?: readonly ToolCall[];
+  readonly refusal?: string;
+  readonly reasoning?: string;
+  readonly finishReason?: string;
+}
+
 interface ScriptableState {
-  scriptedReplies: string[];
+  scriptedReplies: ScriptedReply[];
 }
 
 type Message = Record<string, unknown>
-type Tool = { readonly name: string; readonly parameters: unknown; readonly strict: boolean }
+export type Tool = { readonly name: string; readonly parameters: unknown; readonly strict: boolean }
+
+const FINISH_REASONS = ["stop", "length", "tool_calls", "content_filter"];
+
+export const tokenCount = (text: string) => Math.ceil(text.length / 4);
+
+export const callId = (seed: string) => `call_${Hex.encode(sha256(seed)).slice(0, 24)}`;
+
+function scriptedReply(item: unknown, index: number): ScriptedReply | undefined {
+  if (typeof item === "string") return { content: item };
+  const rec = asRecord(item);
+  if (!rec) return undefined;
+  const calls = (Array.isArray(rec.tool_calls) ? rec.tool_calls : []).flatMap((raw, position): ToolCall[] => {
+    const call = asRecord(raw);
+    const fn = asRecord(call?.function) ?? call;
+    const name = asString(fn?.name);
+    const args = fn?.arguments;
+    if (!name) return [];
+    return [{ id: asString(call?.id) ?? callId(`script:${String(index)}:${String(position)}`), type: "function",
+      function: { name, arguments: typeof args === "string" ? args : JSON.stringify(args ?? {}) } }];
+  });
+  const finish = asString(rec.finish_reason);
+  const reply: ScriptedReply = {
+    ...(asString(rec.content) !== undefined ? { content: asString(rec.content) } : {}),
+    ...(calls.length ? { toolCalls: calls } : {}),
+    ...(asString(rec.refusal) !== undefined ? { refusal: asString(rec.refusal) } : {}),
+    ...(asString(rec.reasoning) ?? asString(rec.reasoning_content) ? { reasoning: asString(rec.reasoning) ?? asString(rec.reasoning_content) } : {}),
+    ...(finish && FINISH_REASONS.includes(finish) ? { finishReason: finish } : {}),
+  };
+  return Object.keys(reply).length ? reply : undefined;
+}
 
 export interface ChatCompletionOptions {
   readonly id: string;
   readonly model: string;
   readonly created: number;
-  readonly scriptedReplies: string[];
+  readonly scriptedReplies: ScriptedReply[];
   readonly reply: (prompt: string) => string;
   readonly reasoning?: boolean;
   readonly errorBody?: (message: string, param: string | null, code: string | null) => unknown;
@@ -39,10 +80,16 @@ export function openAiError(message: string, param: string | null, code: string 
   return { error: { message, type: "invalid_request_error", param, code } };
 }
 
+function imageNote(part: Record<string, unknown> | undefined): string {
+  const url = asString(asRecord(part?.image_url)?.url) ?? asString(part?.image_url);
+  if ((part?.type !== "image_url" && part?.type !== "input_image") || !url) return "";
+  return `[image ${url.startsWith("data:") ? url.slice(0, Math.max(5, url.search(/[;,]/))) : url}]`;
+}
+
 export function messageText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
-  return content.map((part) => asString(asRecord(part)?.text) ?? "").filter(Boolean).join("\n");
+  return content.map((part) => asString(asRecord(part)?.text) ?? imageNote(asRecord(part))).filter(Boolean).join("\n");
 }
 
 export function chatPrompt(messages: unknown): string {
@@ -257,7 +304,7 @@ function mirror(value: unknown, text: string): unknown {
   return record ? Object.fromEntries(Object.entries(record).map(([key, item]) => [key, mirror(item, text)])) : value;
 }
 
-function formatContent(reply: string, format: Record<string, unknown> | undefined, messages: readonly Message[]): string {
+export function formatContent(reply: string, format: Record<string, unknown> | undefined, messages: readonly Message[]): string {
   const type = asString(format?.type);
   if (type !== "json_object" && type !== "json_schema") return reply;
   const parsed = parseJson(reply.trim());
@@ -285,6 +332,12 @@ export function requestsTool(name: string, prompt: string): boolean {
 function chatRequestProblem(body: Record<string, unknown> | undefined, messages: readonly Message[], tools: readonly Tool[], jsonModeNeedsMention = false): [string, string | null, string | null] | undefined {
   if (body?.stream_options !== undefined && body.stream_options !== null && body.stream !== true) {
     return ["The 'stream_options' parameter is only allowed when 'stream' is enabled.", "stream_options", null];
+  }
+  for (const key of ["max_tokens", "max_completion_tokens"]) {
+    const value = body?.[key];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "number" || !Number.isInteger(value)) return [`Invalid type for '${key}': expected an integer.`, key, "invalid_type"];
+    if (value < 1) return [`Invalid '${key}': integer below minimum value. Expected a value >= 1, but got ${String(value)} instead.`, key, "integer_below_min_value"];
   }
   const choice = body?.tool_choice;
   if (choice !== undefined && choice !== null && tools.length === 0) {
@@ -333,59 +386,129 @@ function chatRequestProblem(body: Record<string, unknown> | undefined, messages:
   return undefined;
 }
 
-export async function sendChatCompletion(res: ServerResponse, body: Record<string, unknown> | undefined, options: ChatCompletionOptions): Promise<void> {
-  const { id, model, created } = options;
-  const messages = Array.isArray(body?.messages) ? body.messages.map((m) => asRecord(m) ?? {}) : [];
-  const tools: Tool[] = (Array.isArray(body?.tools) ? body.tools : []).flatMap((entry) => {
-    const fn = asRecord(asRecord(entry)?.function);
+export interface ReplyPlan {
+  readonly prompt: string;
+  readonly toolCalls: readonly ToolCall[];
+  readonly content: string;
+  readonly refusal?: string;
+  readonly reasoning?: string;
+  readonly finish: string;
+  readonly scripted: boolean;
+  readonly usage: { readonly prompt: number; readonly completion: number; readonly reasoning: number };
+}
+
+export interface ReplyRequest {
+  readonly id: string;
+  readonly prompt: string;
+  readonly tools: readonly Tool[];
+  readonly choice: unknown;
+  readonly named: string | undefined;
+  readonly single: boolean;
+  readonly userTurn: boolean;
+  readonly followUp: string;
+  readonly limit: number | undefined;
+  readonly effort: string | undefined;
+  readonly hidden: boolean;
+  readonly guess: boolean;
+  readonly format: (text: string) => string;
+}
+
+export function planReply(request: ReplyRequest, options: Pick<ChatCompletionOptions, "scriptedReplies" | "reply" | "reasoning">): ReplyPlan {
+  const { prompt, tools, choice, named, followUp, limit } = request;
+  const matched = tools.filter((tool) => requestsTool(tool.name, prompt));
+  const chosen = named
+    ? tools.filter((tool) => tool.name === named)
+    : choice === "required"
+      ? matched.length > 0 ? matched : tools.slice(0, 1)
+      : request.guess && choice !== "none" && request.userTurn && options.scriptedReplies.length === 0
+        ? matched
+        : [];
+  const heuristic = (request.single ? chosen.slice(0, 1) : chosen).map((tool, index): ToolCall => ({
+    id: callId(`${request.id}:${String(index)}`),
+    type: "function",
+    function: { name: tool.name, arguments: JSON.stringify(sampleSchema(tool.parameters, prompt)) },
+  }));
+  const scripted = options.scriptedReplies[0]?.toolCalls || heuristic.length === 0 ? options.scriptedReplies.shift() : undefined;
+  const toolCalls = scripted ? scripted.toolCalls ?? [] : heuristic;
+  const text = scripted
+    ? scripted.refusal === undefined && (scripted.content !== undefined || toolCalls.length === 0) ? request.format(scripted.content ?? "") : ""
+    : toolCalls.length > 0 ? "" : request.format(followUp || options.reply(prompt));
+  const plan = toolCalls.length > 0 ? `I will call ${toolCalls.map((t) => t.function.name).join(" and ")}.` : followUp ? "I will summarize the tool results." : "I will answer directly.";
+  const thinking = request.effort === "low" || request.effort === "minimal" ? plan
+    : request.effort === "high" || request.effort === "xhigh" ? `The user asked: ${prompt} ${plan} I checked the request again before answering.` : `The user asked: ${prompt} ${plan}`;
+  const thought = scripted?.reasoning ?? (options.reasoning && !request.hidden && request.effort !== "none" ? thinking : undefined);
+  const budget = (limit ?? Infinity) * 4;
+  const reasoning = thought?.slice(0, budget);
+  const content = text.slice(0, Math.max(0, budget - (reasoning?.length ?? 0)));
+  const refusal = scripted?.refusal;
+  const cut = content.length < text.length || (reasoning?.length ?? 0) < (thought?.length ?? 0);
+  const completion = tokenCount(content) + tokenCount(refusal ?? "") + toolCalls.reduce((sum, call) => sum + tokenCount(call.function.arguments), 0);
+  return {
+    prompt, toolCalls, content, reasoning, scripted: scripted !== undefined,
+    ...(refusal !== undefined ? { refusal } : {}),
+    finish: scripted?.finishReason ?? (cut ? "length" : toolCalls.length > 0 ? "tool_calls" : "stop"),
+    usage: { prompt: Math.max(1, tokenCount(prompt)), completion: Math.max(1, completion + tokenCount(reasoning ?? "")), reasoning: tokenCount(reasoning ?? "") },
+  };
+}
+
+export function chatTools(raw: unknown): Tool[] {
+  return (Array.isArray(raw) ? raw : []).flatMap((entry) => {
+    const rec = asRecord(entry);
+    const fn = asRecord(rec?.function) ?? (rec?.type === "function" ? rec : undefined);
     const name = asString(fn?.name);
     return name ? [{ name, parameters: fn?.parameters ?? { type: "object", properties: {} }, strict: fn?.strict === true }] : [];
   });
+}
+
+export const reasoningHidden = (body: Record<string, unknown> | undefined) =>
+  body?.reasoning_format === "hidden" || body?.reasoning_format === "none" || body?.disable_reasoning === true || body?.reasoning_effort === "none";
+
+export async function sendChatCompletion(res: ServerResponse, body: Record<string, unknown> | undefined, options: ChatCompletionOptions): Promise<void> {
+  const { id, model, created } = options;
+  const messages = Array.isArray(body?.messages) ? body.messages.map((m) => asRecord(m) ?? {}) : [];
+  const tools = chatTools(body?.tools);
   const problem = chatRequestProblem(body, messages, tools, options.jsonModeNeedsMention);
   if (problem) {
     sendJson(res, 400, (options.errorBody ?? openAiError)(...problem));
     return;
   }
-  const prompt = chatPrompt(messages);
-  const named = asString(asRecord(asRecord(body?.tool_choice)?.function)?.name);
-  const matched = tools.filter((tool) => requestsTool(tool.name, prompt));
-  const chosen = named
-    ? tools.filter((tool) => tool.name === named)
-    : body?.tool_choice === "required"
-      ? matched.length > 0 ? matched : tools.slice(0, 1)
-      : body?.tool_choice !== "none" && messages.at(-1)?.role === "user" && options.scriptedReplies.length === 0
-        ? matched
-        : [];
-  const calls = body?.parallel_tool_calls === false ? chosen.slice(0, 1) : chosen;
-  const toolCalls = calls.map((tool, index) => ({
-    id: `call_${Hex.encode(sha256(`${id}:${String(index)}`)).slice(0, 24)}`,
-    type: "function",
-    function: { name: tool.name, arguments: JSON.stringify(sampleSchema(tool.parameters, prompt)) },
-  }));
   const callNames = new Map(messages.flatMap((m) => (Array.isArray(m.tool_calls) ? m.tool_calls : []).map((call) => {
     const rec = asRecord(call);
     return [asString(rec?.id) ?? "", asString(asRecord(rec?.function)?.name) ?? "tool"] as const;
   })));
   const trailing = messages.slice(messages.findLastIndex((m) => m.role !== "tool") + 1);
-  const followUp = trailing.map((m) => `The ${callNames.get(asString(m.tool_call_id) ?? "") ?? "tool"} tool returned: ${messageText(m.content)}`).join(" ");
-  const content = toolCalls.length > 0
-    ? ""
-    : formatContent(options.scriptedReplies.shift() ?? (followUp || options.reply(prompt)), asRecord(body?.response_format), messages);
-  const hidden = body?.reasoning_format === "hidden" || body?.reasoning_format === "none" || body?.disable_reasoning === true;
-  const plan = toolCalls.length > 0 ? `I will call ${calls.map((t) => t.name).join(" and ")}.` : followUp ? "I will summarize the tool results." : "I will answer directly.";
-  const reasoning = options.reasoning && !hidden ? `The user asked: ${prompt} ${plan}` : undefined;
-  const completion = content.length + toolCalls.reduce((sum, call) => sum + call.function.arguments.length, 0);
+  const plan = planReply({
+    id,
+    prompt: chatPrompt(messages),
+    tools,
+    choice: body?.tool_choice,
+    named: asString(asRecord(asRecord(body?.tool_choice)?.function)?.name),
+    single: body?.parallel_tool_calls === false,
+    userTurn: messages.at(-1)?.role === "user",
+    followUp: trailing.map((m) => `The ${callNames.get(asString(m.tool_call_id) ?? "") ?? "tool"} tool returned: ${messageText(m.content)}`).join(" "),
+    limit: asNumber(body?.max_completion_tokens) ?? asNumber(body?.max_tokens),
+    effort: asString(body?.reasoning_effort),
+    hidden: reasoningHidden(body),
+    guess: true,
+    format: (text) => formatContent(text, asRecord(body?.response_format), messages),
+  }, options);
+  const { toolCalls, content, reasoning, refusal } = plan;
   const usage = {
-    prompt_tokens: Math.max(1, prompt.length),
-    completion_tokens: Math.max(1, completion + (reasoning?.length ?? 0)),
-    total_tokens: Math.max(2, prompt.length + completion + (reasoning?.length ?? 0)),
-    completion_tokens_details: { reasoning_tokens: reasoning?.length ?? 0 },
+    prompt_tokens: plan.usage.prompt,
+    completion_tokens: plan.usage.completion,
+    total_tokens: plan.usage.prompt + plan.usage.completion,
+    completion_tokens_details: { reasoning_tokens: plan.usage.reasoning },
     ...options.extraUsage,
   };
-  const finish = toolCalls.length > 0 ? "tool_calls" : "stop";
   if (body?.stream !== true) {
-    const message = { role: "assistant", content: toolCalls.length > 0 ? null : content, ...(reasoning ? { reasoning } : {}), ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}) };
-    sendJson(res, 200, { id, object: "chat.completion", created, model, choices: [{ index: 0, message, finish_reason: finish }], usage, ...options.extraFields });
+    const message = {
+      role: "assistant",
+      content: refusal !== undefined || (toolCalls.length > 0 && !content) ? null : content,
+      ...(refusal !== undefined ? { refusal } : {}),
+      ...(reasoning ? { reasoning } : {}),
+      ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+    };
+    sendJson(res, 200, { id, object: "chat.completion", created, model, choices: [{ index: 0, message, finish_reason: plan.finish }], usage, ...options.extraFields });
     return;
   }
   const includeUsage = asRecord(body.stream_options)?.include_usage === true;
@@ -395,15 +518,16 @@ export async function sendChatCompletion(res: ServerResponse, body: Record<strin
   });
   const deltas: Record<string, unknown>[] = [
     ...(reasoning ? words(reasoning).map((piece) => ({ reasoning: piece })) : []),
-    ...(toolCalls.length > 0
-      ? toolCalls.flatMap((call, index) => [
-          { ...(index === 0 ? { content: null } : {}), tool_calls: [{ index, id: call.id, type: "function", function: { name: call.function.name, arguments: "" } }] },
-          ...(call.function.arguments.match(/[\s\S]{1,16}/g) ?? []).map((piece) => ({ tool_calls: [{ index, function: { arguments: piece } }] })),
-        ])
-      : words(content).map((piece) => ({ content: piece }))),
+    ...(refusal !== undefined ? words(refusal).map((piece) => ({ content: null, refusal: piece })) : []),
+    ...(content ? words(content).map((piece) => ({ content: piece })) : []),
+    ...toolCalls.flatMap((call, index) => [
+      { ...(index === 0 && !content ? { content: null } : {}), tool_calls: [{ index, id: call.id, type: "function", function: { name: call.function.name, arguments: "" } }] },
+      ...(call.function.arguments.match(/[\s\S]{1,16}/g) ?? []).map((piece) => ({ tool_calls: [{ index, function: { arguments: piece } }] })),
+    ]),
   ];
+  if (deltas.length === 0) deltas.push({ content: "" });
   const frames = deltas.map((delta, index) => chunk([{ index: 0, delta: index === 0 ? { role: "assistant", ...delta } : delta, finish_reason: null }]));
-  frames.push(chunk([{ index: 0, delta: {}, finish_reason: finish }]));
+  frames.push(chunk([{ index: 0, delta: {}, finish_reason: plan.finish }]));
   if (includeUsage) frames.push(chunk([], { usage }));
   await sendSseStream(res, frames, { doneSentinel: true });
 }
@@ -428,9 +552,7 @@ export function handleScriptControl(
 ): boolean {
   if (req.pathname !== "/__control/script" || req.method !== "POST") return false;
   const body = asRecord(req.body);
-  const replies = Array.isArray(body?.replies)
-    ? body.replies.filter((item): item is string => typeof item === "string")
-    : [];
+  const replies = (Array.isArray(body?.replies) ? body.replies : []).flatMap((item, index) => scriptedReply(item, index) ?? []);
   ctx.getState().scriptedReplies = [...replies];
   sendJson(res, 200, { ok: true, queued: replies.length });
   return true;
@@ -570,6 +692,13 @@ export function requireBearerAuth(
 ): boolean {
   if (!required || bearerToken(req.headers)) return false;
   sendJson(res, 401, errorBody);
+  return true;
+}
+
+export function refuseCredential(req: ParsedRequest, res: ServerResponse, service: string, required: boolean, errorBody: (missing: boolean) => unknown): boolean {
+  const value = req.headers.authorization;
+  if (!required || isMarker(service, req.method, req.pathname, "authorization", value)) return false;
+  sendJson(res, 401, errorBody(value === undefined));
   return true;
 }
 

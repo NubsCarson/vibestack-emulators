@@ -106,6 +106,8 @@ export const markers: readonly Marker[] = [
   bearer("slack", /^(?:GET|POST) \/(?:api\/|files-pri\/)/, "demo-only"),
   { service: "slack", route: /^POST \/api\/apps\.connections\.open$/, name: "authorization", values: ["A01LOCAL", "A02ROTATE"].map(app => `Bearer xapp-1-${app}-demo-only`) },
   { service: "slack", route: /^POST \/api\/oauth\.v2\.access$/, name: "client_secret", values: ["demo-only"] },
+  { service: "openai", route: /^(?:GET|POST) \//, name: "authorization", values: ["Bearer sim-openai-api-key", "Bearer demo-only", "Bearer ollama"] },
+  { service: "cerebras", route: /^(?:GET|POST) \//, name: "authorization", values: ["Bearer sim-cerebras-api-key", "Bearer demo-only"] },
 ]
 
 export const markerValue = (service: string, name: string, index = 0) =>
