@@ -1,11 +1,13 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto"
 import { STATUS_CODES } from "node:http"
 
+export const Bytes: Pick<typeof Buffer, "alloc" | "from" | "concat" | "byteLength" | "isBuffer"> = Buffer
+/** @throws {never} */
 export const sha256 = (data: string | Uint8Array): Uint8Array => createHash("sha256").update(data).digest()
 export const uuid = () => randomUUID()
 type Text = "hex" | "base64" | "base64url"
 /** @throws {never} */
-export const digest = (algorithm: "md5" | "sha256", value: string | Uint8Array, encoding: Text = "hex") => createHash(algorithm).update(value).digest(encoding)
+export const digest = (algorithm: "md5" | "sha1" | "sha256", value: string | Uint8Array, encoding: Text = "hex") => createHash(algorithm).update(value).digest(encoding)
 /** @throws {never} */
 export const randomText = (size: number, encoding: Text) => randomBytes(size).toString(encoding)
 /** @throws {never} */

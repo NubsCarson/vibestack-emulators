@@ -10,7 +10,9 @@ export const baseUrlAliases: Readonly<Record<string,readonly string[]>> = {
   reddit:["REDDIT_URL"],
   s3:["AWS_ENDPOINT_URL_S3"],
   kms:["AWS_ENDPOINT_URL_KMS"],
-  video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"]
+  video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"],
+  evm:["ETH_RPC_URL"],
+  huggingface:["HF_ENDPOINT"]
 }
 
 export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:string}) {
@@ -69,5 +71,17 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
     THUMBTACK_API_BASE_URL:"/exchange/thumbtack/v1"
   },
   twilio:{ TWILIO_LOOKUPS_BASE_URL:"/lookups", TWILIO_VERIFY_BASE_URL:"/verify" },
-  "google-places":{ GOOGLE_PLACES_API_URL:"/v1" }
+  "google-places":{ GOOGLE_PLACES_API_URL:"/v1" },
+  evm:{ SEPOLIA_RPC_URL:"/11155111" },
+  geolocation:{ GEOLOCATE_URL:"/v1/geolocate", GOOGLE_GEOLOCATION_URL:"/geolocation/v1/geolocate" },
+  zoom:{ ZOOM_API_URL:"/v2" },
+  parallel:{ PARALLEL_MCP_URL:"/mcp" },
+  "threat-feeds":{
+    PHISHING_DOMAINS_FEED_URL:"/phish.co.za/latest/phishing-domains-ACTIVE.txt",
+    HAGEZI_TIF_MINI_URL:"/cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/tif.mini.txt",
+    CERT_PL_DOMAINS_URL:"/hole.cert.pl/domains/v2/domains.txt",
+    PHISHING_DATABASE_COMMITS_URL:"/github.com/Phishing-Database/Phishing.Database/commits/master.atom",
+    PHISHING_DATABASE_RAW_URL:"/raw.githubusercontent.com/Phishing-Database/Phishing.Database"
+  },
+  rentahuman:{ RENTAHUMAN_API_URL:"/api", RENTAHUMAN_MCP_URL:"/api/mcp" }
 }

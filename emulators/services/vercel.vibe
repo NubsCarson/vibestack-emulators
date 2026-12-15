@@ -1,0 +1,44 @@
+import type { ServerResponse } from "node:http";
+import { bearerToken, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker } from "../data/markers.vibe";
+import { isLoopbackHost } from "./shared.vibe";
+
+export interface VercelEmulatorState {
+  checks: { path: string; allowed: boolean }[];
+}
+
+const CREATED = Date.parse("2025-02-03T10:00:00Z");
+const TEAM = { id: "team_simExampleTeam000000001", slug: "example-team", name: "Example Team", avatar: null, createdAt: CREATED, membership: { role: "OWNER", confirmed: true } };
+export const vercelUser = {
+  id: "simVercelUser0000000000001", email: "riley@example.com", name: "Riley Example", username: "riley-example", avatar: null, defaultTeamId: TEAM.id,
+  version: "northstar", createdAt: CREATED, softBlock: null, billing: { plan: "hobby", period: null, trial: null, status: "active", addons: null },
+  resourceConfig: { nodeType: "standard", concurrentBuilds: 1 }, stagingPrefix: "riley-example", importFlowGitProvider: "github", importFlowGitNamespace: null,
+};
+
+const forbidden = (res: ServerResponse, missing: boolean) => sendJson(res, 403, { error: missing
+  ? { code: "forbidden", message: "The request is missing an authentication token", missingToken: true }
+  : { code: "forbidden", message: "Not authorized", invalidToken: true } });
+
+function route(req: ParsedRequest, res: ServerResponse) {
+  if (req.method !== "GET") return sendJson(res, 405, { error: { code: "method_not_allowed", message: "Method not allowed" } });
+  if (req.pathname === "/v2/user" || req.pathname === "/www/user") return sendJson(res, 200, { user: vercelUser });
+  if (req.pathname === "/v2/teams") return sendJson(res, 200, { teams: [TEAM], pagination: { count: 1, next: null, prev: null } });
+  if (req.pathname === "/v2/teams/" + TEAM.id || req.pathname === "/v2/teams/" + TEAM.slug) return sendJson(res, 200, TEAM);
+  return sendJson(res, 404, { error: { code: "not_found", message: "The requested resource was not found" } });
+}
+
+export async function createVercelEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<VercelEmulatorState>> {
+  return createFixtureServer<VercelEmulatorState>({
+    options,
+    createInitial: () => ({ checks: [] }),
+    onRequest: (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: { code: "forbidden", message: "Local requests only" } });
+      const token = bearerToken(req.headers);
+      const allowed = token !== undefined && isMarker("vercel", req.method, req.pathname, "authorization", "Bearer " + token);
+      ctx.getState().checks.push({ path: req.pathname, allowed });
+      if (!allowed) return forbidden(res, token === undefined);
+      return route(req, res);
+    },
+  });
+}

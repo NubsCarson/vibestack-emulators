@@ -1,0 +1,299 @@
+import type { ServerResponse } from "node:http";
+import { asBoolean, asNumber, asRecord, asString, bearerToken, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker } from "../data/markers.vibe";
+import { isLoopbackHost } from "./shared.vibe";
+import { Bytes, digest } from "./shared.host.ts";
+import { hashChain, hasher } from "./huggingface.host.ts";
+
+type RepoFile = { size: number; lfs: boolean; sha256: string; oid: string; content?: string };
+type Repo = { kind: "model" | "dataset"; id: string; gated: false | "auto" | "manual"; private: boolean; sha: string; files: Record<string, RepoFile> };
+
+export interface HuggingFaceEmulatorState {
+  repos: Record<string, Repo>;
+  downloads: { repo: string; path: string; range?: string }[];
+}
+
+function big(value: number): bigint {
+  try {
+    return BigInt(value);
+  } catch {
+    return 0n;
+  }
+}
+
+const MAX_SIZE = 512 * 1024 * 1024;
+const LAST_MODIFIED = "2026-10-01T12:00:00.000Z";
+const BLOCK = 64 * 1024;
+const LFS_SUFFIX = /\.(?:gguf|onnx|bin|safetensors|pt|pth|ckpt|h5|msgpack|tflite|mlmodel|zip|tar|gz|npz|wav|mp3|parquet|arrow)$/i;
+
+const sha = (algo: "sha1" | "sha256", data: Uint8Array | string) => digest(algo, data);
+const blockOf = (seed: string) => hashChain(seed, BLOCK / 32);
+
+function header(path: string): Buffer {
+  const str = (text: string) => {
+    const length = Bytes.alloc(8);
+    length.writeBigUInt64LE(big(Bytes.byteLength(text)));
+    return Bytes.concat([length, Bytes.from(text)]);
+  };
+  const u32 = (n: number) => Bytes.from(Uint32Array.of(n).buffer);
+  const u64 = (n: number) => Bytes.from(BigUint64Array.of(big(n)).buffer);
+  if (/\.gguf$/i.test(path)) return Bytes.concat([Bytes.from("GGUF"), u32(3), u64(0), u64(2), str("general.architecture"), u32(8), str("llama"), str("general.name"), u32(8), str("synthetic")]);
+  if (/\.onnx$/i.test(path)) return Bytes.concat([Bytes.from([0x08, 0x09, 0x12, 0x09]), Bytes.from("synthetic"), Bytes.from([0x1a, 0x03]), Bytes.from("1.0")]);
+  if (/\.safetensors$/i.test(path)) {
+    const meta = Bytes.from(JSON.stringify({ __metadata__: { format: "pt" } }));
+    return Bytes.concat([u64(meta.length), meta]);
+  }
+  return Bytes.alloc(0);
+}
+
+const blocks = new Map<string, Buffer>();
+
+function bytes(file: RepoFile, path: string, start: number, end: number): Buffer {
+  if (file.content !== undefined) return Bytes.from(file.content, "base64").subarray(start, end);
+  const head = header(path);
+  const seed = path + ":" + String(file.size);
+  const block = blocks.get(seed) ?? blockOf(seed);
+  blocks.set(seed, block);
+  const out = Bytes.alloc(Math.max(0, end - start));
+  for (let i = 0; i < out.length;) {
+    const at = start + i;
+    const [source, offset, limit] = at < head.length ? [head, at, head.length] : [block, at % BLOCK, BLOCK];
+    const count = Math.min(limit - offset, out.length - i);
+    source.copy(out, i, offset, offset + count);
+    i += count;
+  }
+  return out;
+}
+
+function makeFile(path: string, size: number, content?: Buffer, lfs = LFS_SUFFIX.test(path)): RepoFile {
+  const draft: RepoFile = { size: content?.length ?? size, lfs, sha256: "", oid: "", ...(content ? { content: content.toString("base64") } : {}) };
+  const hash = hasher("sha256");
+  const git = hasher("sha1");
+  git.update(`blob ${String(draft.size)}\0`);
+  for (let at = 0; at < draft.size; at += 4 * 1024 * 1024) {
+    const chunk = bytes(draft, path, at, Math.min(draft.size, at + 4 * 1024 * 1024));
+    hash.update(chunk);
+    if (!lfs) git.update(chunk);
+  }
+  draft.sha256 = hash.hex();
+  draft.oid = lfs ? sha("sha1", `blob ${String(pointer(draft).length)}\0${pointer(draft)}`) : git.hex();
+  return draft;
+}
+
+const pointer = (file: RepoFile) => `version https://git-lfs.github.com/spec/v1\noid sha256:${file.sha256}\nsize ${String(file.size)}\n`;
+const commit = (repo: Omit<Repo, "sha">) => sha("sha1", JSON.stringify([repo.id, Object.entries(repo.files).map(([path, file]) => [path, file.oid])]));
+
+function repo(kind: Repo["kind"], id: string, files: Record<string, RepoFile>, gated: Repo["gated"] = false): Repo {
+  const draft = { kind, id, gated, private: false, files };
+  return { ...draft, sha: commit(draft) };
+}
+
+const text = (value: string) => Bytes.from(value);
+const seed = (): HuggingFaceEmulatorState => {
+  const repos = [
+    repo("model", "example-org/tiny-llama-GGUF", {
+      "README.md": makeFile("README.md", 0, text("---\nlicense: apache-2.0\nlibrary_name: gguf\n---\n# Tiny Llama GGUF\n\nSynthetic weights for local testing.\n")),
+      "config.json": makeFile("config.json", 0, text(JSON.stringify({ architectures: ["LlamaForCausalLM"], model_type: "llama", hidden_size: 64, num_hidden_layers: 2 }, null, 2))),
+      "tiny-llama.Q4_K_M.gguf": makeFile("tiny-llama.Q4_K_M.gguf", 2 * 1024 * 1024),
+    }),
+    repo("model", "example-org/tiny-voice-onnx", {
+      "model.onnx": makeFile("model.onnx", 512 * 1024),
+      "voices.bin": makeFile("voices.bin", 128 * 1024),
+      "tokens.txt": makeFile("tokens.txt", 0, text("_ 0\na 1\nb 2\nc 3\n")),
+    }),
+    repo("model", "example-org/gated-model", { "model.safetensors": makeFile("model.safetensors", 64 * 1024) }, "manual"),
+    repo("dataset", "example-org/tiny-corpus", { "data/train.jsonl": makeFile("data/train.jsonl", 0, text('{"text":"hello world"}\n{"text":"synthetic sample"}\n')) }),
+  ];
+  return { repos: Object.fromEntries(repos.map((r) => [r.kind + "s/" + r.id, r])), downloads: [] };
+};
+
+const hubError = (res: ServerResponse, status: number, code: string, message: string) =>
+  sendJson(res, status, { error: message }, { "x-error-code": code, "x-error-message": message });
+
+function access(req: ParsedRequest, res: ServerResponse, found: Repo | undefined, label: string) {
+  const token = bearerToken(req.headers);
+  const valid = token !== undefined && isMarker("huggingface", req.method === "HEAD" ? "GET" : req.method, "/", "authorization", "Bearer " + token);
+  if (token !== undefined && !valid) {
+    hubError(res, 401, "", "Invalid credentials in Authorization header");
+    return false;
+  }
+  if (!found || (found.private && !valid)) {
+    hubError(res, 401, "RepoNotFound", "Repository not found");
+    return false;
+  }
+  if (found.gated && !valid) {
+    hubError(res, 401, "GatedRepo", `Access to ${found.kind} ${label} is restricted. You must have access to it and be authenticated to access it. Please log in.`);
+    return false;
+  }
+  return true;
+}
+
+function range(req: ParsedRequest, size: number): [number, number] | "invalid" | undefined {
+  const raw = req.headers.range;
+  if (!raw) return undefined;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(raw.trim());
+  if (!match || (match[1] === "" && match[2] === "")) return undefined;
+  const [first, last] = [match[1] ?? "", match[2] ?? ""];
+  const start = first === "" ? Math.max(0, size - Number(last)) : Number(first);
+  const end = first === "" || last === "" ? size - 1 : Math.min(size - 1, Number(last));
+  return start >= size || start > end ? "invalid" : [start, end];
+}
+
+function serve(req: ParsedRequest, res: ServerResponse, state: HuggingFaceEmulatorState, owner: Repo, path: string, file: RepoFile, extra: Record<string, string>) {
+  const etag = `"${file.lfs ? file.sha256 : file.oid}"`;
+  const base = { etag, "accept-ranges": "bytes", "last-modified": new Date(LAST_MODIFIED).toUTCString(), "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag, content-range, x-repo-commit, x-linked-size, x-linked-etag, accept-ranges",
+    "content-type": /\.(?:json)$/i.test(path) ? "application/json" : /\.(?:md|txt|jsonl)$/i.test(path) ? "text/plain; charset=utf-8" : "application/octet-stream",
+    "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(path.split("/").pop() ?? path)}; filename="${(path.split("/").pop() ?? path).replace(/[^\x20-\x7e]|"/g, "_")}"`, ...extra };
+  if (req.headers["if-none-match"] === etag) {
+    res.writeHead(304, base);
+    res.end();
+    return;
+  }
+  const wanted = req.headers["if-range"] && req.headers["if-range"] !== etag ? undefined : range(req, file.size);
+  if (wanted === "invalid") {
+    res.writeHead(416, { ...base, "content-range": `bytes */${String(file.size)}`, "content-length": "0" });
+    res.end();
+    return;
+  }
+  const [start, end] = wanted ?? [0, file.size - 1];
+  if (req.method === "GET") state.downloads.push({ repo: owner.id, path, ...(wanted ? { range: `${String(start)}-${String(end)}` } : {}) });
+  const length = Math.max(0, end - start + 1);
+  res.writeHead(wanted ? 206 : 200, { ...base, "content-length": String(length), ...(wanted ? { "content-range": `bytes ${String(start)}-${String(end)}/${String(file.size)}` } : {}) });
+  if (req.method === "HEAD") {
+    res.end();
+    return;
+  }
+  for (let at = start; at <= end; at += 1024 * 1024) res.write(bytes(file, path, at, Math.min(end + 1, at + 1024 * 1024)));
+  res.end();
+  return;
+}
+
+const cdnSignature = (key: string, sha256: string) => sha("sha256", "hf cdn " + key + " " + sha256).slice(0, 32);
+
+function siblings(found: Repo, metadata: boolean) {
+  return Object.entries(found.files).map(([rfilename, file]) => ({
+    rfilename, ...(metadata ? { size: file.size, blobId: file.oid, ...(file.lfs ? { lfs: { sha256: file.sha256, size: file.size, pointerSize: pointer(file).length } } : {}) } : {}),
+  }));
+}
+
+function info(found: Repo, req: ParsedRequest) {
+  const metadata = asBoolean(req.query.blobs) === true || req.url.searchParams.has("expand");
+  return {
+    _id: sha("sha1", found.id).slice(0, 24), id: found.id, ...(found.kind === "model" ? { modelId: found.id, pipeline_tag: "text-generation", library_name: "gguf" } : {}),
+    author: found.id.split("/")[0], sha: found.sha, lastModified: LAST_MODIFIED, createdAt: "2026-06-01T12:00:00.000Z", private: found.private, gated: found.gated,
+    disabled: false, downloads: 0, likes: 0, tags: ["synthetic"], siblings: siblings(found, metadata),
+    usedStorage: Object.values(found.files).reduce((sum, file) => sum + file.size, 0),
+  };
+}
+
+function pathParts(pathname: string): string[] | undefined {
+  try {
+    return pathname.split("/").filter(Boolean).map((part) => decodeURIComponent(part));
+  } catch {
+    return undefined;
+  }
+}
+
+function route(req: ParsedRequest, res: ServerResponse, state: HuggingFaceEmulatorState) {
+  const origin = "http://" + (req.headers.host ?? "");
+  const parts = pathParts(req.pathname);
+  if (!parts) return hubError(res, 400, "", "Invalid path encoding");
+  if (parts[0] === "cdn-lfs" && parts.length === 3) {
+    const [, key = "", sha256 = ""] = parts;
+    const owner = state.repos[Bytes.from(key, "base64url").toString("utf8")];
+    const entry = owner && Object.entries(owner.files).find(([, file]) => file.lfs && file.sha256 === sha256);
+    if (!owner || !entry || req.query.sig !== cdnSignature(key, sha256)) return sendJson(res, 403, { error: "AccessDenied", message: "Request has expired or the signature does not match" });
+    return serve(req, res, state, owner, entry[0], entry[1], {});
+  }
+  if (parts[0] === "api" && parts[1] === "whoami-v2") {
+    const token = bearerToken(req.headers);
+    if (!token || !isMarker("huggingface", "GET", "/", "authorization", "Bearer " + token)) return hubError(res, 401, "", "Invalid credentials in Authorization header");
+    return sendJson(res, 200, { type: "user", id: "66f0c0ffee0000000000aa01", name: "sim-hf-user", fullname: "Riley Example", email: "riley@example.com", emailVerified: true,
+      isPro: false, orgs: [{ type: "org", name: "example-org", fullname: "Example Org", roleInOrg: "read" }], auth: { type: "access_token", accessToken: { displayName: "sim-read-token", role: "read" } } });
+  }
+  if (parts[0] === "api" && (parts[1] === "models" || parts[1] === "datasets")) {
+    const kind = parts[1] === "models" ? "model" : "dataset";
+    const id = parts.slice(2, 4).join("/");
+    const found = state.repos[parts[1] + "/" + id];
+    if (!access(req, res, found, id) || !found) return;
+    const rest = parts.slice(4);
+    const revision = rest[0] === "revision" || rest[0] === "tree" ? rest[1] : undefined;
+    if (revision !== undefined && revision !== "main" && revision !== found.sha) return hubError(res, 404, "RevisionNotFound", "Invalid rev id: " + revision);
+    if (rest.length === 0 || (rest[0] === "revision" && rest.length === 2)) return sendJson(res, 200, info(found, req));
+    if (rest[0] === "tree" && rest.length >= 2) {
+      const prefix = rest.slice(2).join("/");
+      const entries = Object.entries(found.files).filter(([path]) => !prefix || path.startsWith(prefix + "/"));
+      const recursive = asBoolean(req.query.recursive) === true;
+      const folders = new Set<string>();
+      const listing = entries.flatMap(([path, file]) => {
+        const relative = prefix ? path.slice(prefix.length + 1) : path;
+        if (!recursive && relative.includes("/")) {
+          const folder = (prefix ? prefix + "/" : "") + relative.split("/")[0];
+          if (folders.has(folder)) return [];
+          folders.add(folder);
+          return [{ type: "directory", oid: sha("sha1", folder), size: 0, path: folder }];
+        }
+        return [{ type: "file", oid: file.oid, size: file.size, path, ...(file.lfs ? { lfs: { oid: file.sha256, size: file.size, pointerSize: pointer(file).length } } : {}) }];
+      });
+      return sendJson(res, 200, listing);
+    }
+    return hubError(res, 404, "", `Sorry, we can't find the page you are looking for. (${kind})`);
+  }
+  const dataset = parts[0] === "datasets";
+  const segments = dataset ? parts.slice(1) : parts;
+  const at = segments[1] === "resolve" ? 1 : segments[2] === "resolve" ? 2 : -1;
+  if (at < 0 || segments.length < at + 3) return hubError(res, 404, "", "Sorry, we can't find the page you are looking for.");
+  const id = segments.slice(0, at).join("/");
+  const found = state.repos[(dataset ? "datasets/" : "models/") + id];
+  if (!access(req, res, found, id) || !found) return;
+  const revision = segments[at + 1] ?? "";
+  if (revision !== "main" && revision !== found.sha) return hubError(res, 404, "RevisionNotFound", "Invalid rev id: " + revision);
+  const path = segments.slice(at + 2).join("/");
+  const file = found.files[path];
+  if (!file) return hubError(res, 404, "EntryNotFound", "Entry not found");
+  const common = { "x-repo-commit": found.sha, "x-linked-size": String(file.size), "x-linked-etag": `"${file.lfs ? file.sha256 : file.oid}"` };
+  if (!file.lfs) return serve(req, res, state, found, path, file, common);
+  const key = Bytes.from((dataset ? "datasets/" : "models/") + id).toString("base64url");
+  const location = `${origin}/cdn-lfs/${key}/${file.sha256}?sig=${cdnSignature(key, file.sha256)}&filename=${encodeURIComponent(path.split("/").pop() ?? path)}`;
+  res.writeHead(302, { ...common, location, etag: `"${file.sha256}"`, "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag, location, x-repo-commit, x-linked-size, x-linked-etag", "content-length": String(Bytes.byteLength("Found. Redirecting to " + location)) });
+  res.end(req.method === "HEAD" ? undefined : "Found. Redirecting to " + location);
+  return;
+}
+
+export async function createHuggingFaceEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<HuggingFaceEmulatorState>> {
+  return createFixtureServer<HuggingFaceEmulatorState>({
+    options,
+    createInitial: seed,
+    preflightHeaders: () => "authorization, range, if-range, if-none-match, content-type, user-agent",
+    onControl: (req, res, ctx) => {
+      if (req.method !== "POST" || req.pathname !== "/__control/files") return false;
+      const body = asRecord(req.body) ?? {};
+      const id = asString(body.repo) ?? "";
+      const path = asString(body.path) ?? "";
+      const kind = body.type === "dataset" ? "dataset" : "model";
+      const content = asString(body.content);
+      const size = asNumber(body.size) ?? 0;
+      if (!/^[\w.-]+\/[\w.-]+$/.test(id) || !path || path.split("/").some((part) => !part || part === "..") || (content === undefined && (!Number.isInteger(size) || size < 0 || size > MAX_SIZE))) {
+        sendJson(res, 400, { ok: false, error: "repo (org/name), path and size (0 to 512 MiB) or base64 content are required" });
+        return true;
+      }
+      const state = ctx.getState();
+      const key = kind + "s/" + id;
+      const current = state.repos[key] ?? repo(kind, id, {});
+      const file = makeFile(path, size, content === undefined ? undefined : Bytes.from(content, "base64"), asBoolean(body.lfs) ?? LFS_SUFFIX.test(path));
+      const gated = body.gated === "auto" || body.gated === "manual" ? body.gated : body.gated === false ? false : current.gated;
+      const next = { ...current, gated, private: asBoolean(body.private) ?? current.private, files: { ...current.files, [path]: file } };
+      state.repos[key] = { ...next, sha: commit(next) };
+      sendJson(res, 200, { ok: true, repo: id, path, size: file.size, sha256: file.sha256, oid: file.oid, lfs: file.lfs, commit: state.repos[key].sha });
+      return true;
+    },
+    onRequest: (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
+      if (req.method !== "GET" && req.method !== "HEAD") return hubError(res, 405, "", "Method not allowed");
+      return route(req, res, ctx.getState());
+    },
+  });
+}

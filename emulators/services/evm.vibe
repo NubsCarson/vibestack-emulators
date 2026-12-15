@@ -1,0 +1,589 @@
+import { sendJson, type EmulatorOptions, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { RpcError, requireParam, rpcError, serveJsonRpc, type RpcParams } from "./json-rpc.vibe";
+import { asRecord, asString } from "./json-rpc.host.ts";
+import { isLoopbackHost } from "./shared.vibe";
+import { Bytes } from "./shared.host.ts";
+import { secp256k1PublicKey } from "./evm.host.ts";
+
+type Rlp = Buffer | Rlp[];
+type Point = readonly [bigint, bigint] | undefined;
+type Log = { address: string; topics: string[]; data: string; logIndex: number };
+type Account = { balance: string; nonce: number };
+type Token = { name: string; symbol: string; decimals: number; supply: string; balances: Record<string, string>; allowances: Record<string, string> };
+type Mined = {
+  hash: string; type: number; from: string; to: string; nonce: number; value: string; input: string; gas: string; gasPrice: string;
+  maxFeePerGas?: string; maxPriorityFeePerGas?: string; chainId: string; v: string; r: string; s: string; accessList?: unknown[];
+  blockNumber: number; transactionIndex: number; gasUsed: string; status: number; logs: Log[];
+};
+type Block = { number: number; hash: string; parentHash: string; timestamp: number; gasUsed: string; transactions: string[] };
+type Chain = { chainId: number; accounts: Record<string, Account>; tokens: Record<string, Token>; blocks: Block[]; transactions: Record<string, Mined> };
+
+export interface EvmEmulatorState {
+  chains: Record<string, Chain>;
+}
+
+const P = 2n ** 256n - 2n ** 32n - 977n;
+const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const G: Point = [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n, 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n];
+const BASE_FEE = 1_000_000_000n;
+const TIP = 100_000_000n;
+const GAS_LIMIT = 30_000_000n;
+const GENESIS_TIME = 1_796_000_000;
+const DEFAULT_CHAIN = 11155111;
+const ZERO32 = "0x" + "0".repeat(64);
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const APPROVAL = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925";
+
+function parseBig(value: string | number | bigint): bigint | undefined {
+  try {
+    return BigInt(value);
+  } catch {
+    return undefined;
+  }
+}
+const big = (value: string | number | bigint) => parseBig(value) ?? 0n;
+
+const ROUNDS = (() => {
+  let r = 1;
+  return Array.from({ length: 24 }, () => {
+    let c = 0n;
+    for (let j = 0; j < 7; j += 1) {
+      r = ((r << 1) ^ ((r >> 7) * 0x71)) & 0xff;
+      if (r & 2) c ^= 1n << big((1 << j) - 1);
+    }
+    return c;
+  });
+})();
+const OFFSETS = Array<bigint>(25).fill(0n);
+for (let t = 0, x = 1, y = 0; t < 24; t += 1, [x, y] = [y, (2 * x + 3 * y) % 5]) OFFSETS[x + 5 * y] = big(((t + 1) * (t + 2) / 2) % 64);
+const rotl = (v: bigint, n: bigint) => (v << n) | (v >> (64n - n));
+
+function permute(s: BigUint64Array) {
+  const b = new BigUint64Array(25);
+  const c = new BigUint64Array(5);
+  for (const rc of ROUNDS) {
+    for (let x = 0; x < 5; x += 1) c[x] = s[x]! ^ s[x + 5]! ^ s[x + 10]! ^ s[x + 15]! ^ s[x + 20]!;
+    for (let x = 0; x < 5; x += 1) {
+      const d = c[(x + 4) % 5]! ^ rotl(c[(x + 1) % 5]!, 1n);
+      for (let y = 0; y < 25; y += 5) s[x + y] = s[x + y]! ^ d;
+    }
+    for (let x = 0; x < 5; x += 1) for (let y = 0; y < 5; y += 1) b[y + 5 * ((2 * x + 3 * y) % 5)] = rotl(s[x + 5 * y]!, OFFSETS[x + 5 * y]!);
+    for (let x = 0; x < 5; x += 1) for (let y = 0; y < 25; y += 5) s[x + y] = b[x + y]! ^ (~b[((x + 1) % 5) + y]! & b[((x + 2) % 5) + y]!);
+    s[0] = s[0]! ^ rc;
+  }
+}
+
+export function keccak(data: Uint8Array | string): Buffer {
+  const input = Bytes.from(data);
+  const padded = Bytes.alloc((Math.floor(input.length / 136) + 1) * 136);
+  input.copy(padded);
+  padded[input.length] = 0x01;
+  padded[padded.length - 1] = (padded[padded.length - 1] ?? 0) | 0x80;
+  const state = new BigUint64Array(25);
+  for (let at = 0; at < padded.length; at += 136) {
+    for (let lane = 0; lane < 17; lane += 1) state[lane] = state[lane]! ^ padded.readBigUInt64LE(at + lane * 8);
+    permute(state);
+  }
+  return Bytes.from(state.buffer, 0, 32);
+}
+const mod = (a: bigint, m = P) => ((a % m) + m) % m;
+const inverse = (a: bigint, m = P) => {
+  let [r0, r1, s0, s1] = [mod(a, m), m, 1n, 0n];
+  while (r1) {
+    const q = r0 / r1;
+    [r0, r1, s0, s1] = [r1, r0 - q * r1, s1, s0 - q * s1];
+  }
+  return mod(s0, m);
+};
+const power = (base: bigint, exp: bigint, m = P) => {
+  let result = 1n;
+  for (let b = mod(base, m), e = exp; e > 0n; e >>= 1n, b = (b * b) % m) if (e & 1n) result = (result * b) % m;
+  return result;
+};
+const add = (a: Point, b: Point): Point => {
+  if (!a) return b;
+  if (!b) return a;
+  if (a[0] === b[0] && mod(a[1] + b[1]) === 0n) return undefined;
+  const slope = a[0] === b[0] ? mod(3n * a[0] * a[0] * inverse(2n * a[1])) : mod((b[1] - a[1]) * inverse(b[0] - a[0]));
+  const x = mod(slope * slope - a[0] - b[0]);
+  return [x, mod(slope * (a[0] - x) - a[1])];
+};
+const multiply = (k: bigint, point: Point) => {
+  let result: Point;
+  for (let q = point, e = k; e > 0n; e >>= 1n, q = add(q, q)) if (e & 1n) result = add(result, q);
+  return result;
+};
+const bigOf = (bytes: Buffer) => (bytes.length ? big("0x" + bytes.toString("hex")) : 0n);
+const word = (value: bigint) => value.toString(16).padStart(64, "0");
+const quantity = (value: bigint | number) => "0x" + value.toString(16);
+const bytesOf = (value: bigint) => (value === 0n ? Bytes.alloc(0) : Bytes.from(value.toString(16).padStart(Math.ceil(value.toString(16).length / 2) * 2, "0"), "hex"));
+const addressOfPublicKey = (xy: Uint8Array) => "0x" + keccak(xy).subarray(12).toString("hex");
+
+export function recoverAddress(hash: Buffer, r: bigint, s: bigint, parity: number): string | undefined {
+  if (r <= 0n || r >= N || s <= 0n || s > N / 2n || (parity !== 0 && parity !== 1)) return undefined;
+  const y2 = mod(r ** 3n + 7n);
+  let y = power(y2, (P + 1n) / 4n);
+  if (mod(y * y) !== y2) return undefined;
+  if (Number(y & 1n) !== parity) y = P - y;
+  const rInv = inverse(r, N);
+  const q = add(multiply(mod(s * rInv, N), [r, y]), multiply(mod(-bigOf(hash) * rInv, N), G));
+  return q ? addressOfPublicKey(Bytes.from(word(q[0]) + word(q[1]), "hex")) : undefined;
+}
+
+export const evmAddressOf = (privateKeyHex: string) => addressOfPublicKey(secp256k1PublicKey(privateKeyHex));
+
+export const evmDevKeys = [
+  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+  "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+  "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
+].map((privateKey) => ({ privateKey, address: evmAddressOf(privateKey) }));
+export const evmTokenAddress = "0x" + keccak("vibestack synthetic test usd").subarray(12).toString("hex");
+
+function rlpItem(buf: Buffer, at: number): [Rlp, number] | undefined {
+  const lead = buf[at];
+  if (lead === undefined) return undefined;
+  const span = (offset: number, length: number): [number, number] | undefined => (offset + length > buf.length ? undefined : [offset, offset + length]);
+  const long = (size: number) => {
+    const bounds = span(at + 1, size);
+    return bounds ? Number(bigOf(buf.subarray(...bounds))) : undefined;
+  };
+  if (lead < 0x80) return [buf.subarray(at, at + 1), at + 1];
+  const size = lead < 0xc0 ? (lead < 0xb8 ? lead - 0x80 : long(lead - 0xb7)) : lead < 0xf8 ? lead - 0xc0 : long(lead - 0xf7);
+  const skip = lead < 0xc0 ? (lead < 0xb8 ? 0 : lead - 0xb7) : lead < 0xf8 ? 0 : lead - 0xf7;
+  const bounds = size === undefined ? undefined : span(at + 1 + skip, size);
+  if (!bounds) return undefined;
+  const [start, end] = bounds;
+  if (lead < 0xc0) return [buf.subarray(start, end), end];
+  const items: Rlp[] = [];
+  for (let cursor = start; cursor < end;) {
+    const item = rlpItem(buf.subarray(0, end), cursor);
+    if (!item) return undefined;
+    items.push(item[0]);
+    cursor = item[1];
+  }
+  return [items, end];
+}
+
+export function rlpDecode(buf: Buffer): Rlp | undefined {
+  const decoded = rlpItem(buf, 0);
+  return decoded && decoded[1] === buf.length ? decoded[0] : undefined;
+}
+
+export function rlpEncode(value: Rlp): Buffer {
+  const head = (base: number, length: number) => {
+    if (length < 56) return Bytes.from([base + length]);
+    const size = bytesOf(big(length));
+    return Bytes.concat([Bytes.from([base + 55 + size.length]), size]);
+  };
+  if (Bytes.isBuffer(value)) return value.length === 1 && (value[0] ?? 0) < 0x80 ? value : Bytes.concat([head(0x80, value.length), value]);
+  const body = Bytes.concat(value.map(rlpEncode));
+  return Bytes.concat([head(0xc0, body.length), body]);
+}
+
+type Decoded = {
+  type: number; chainId: bigint; nonce: bigint; maxFee: bigint; maxPriority: bigint; gas: bigint; to: Buffer;
+  value: bigint; data: Buffer; accessList: Rlp; v: bigint; r: bigint; s: bigint; parity: number; sighash: Buffer;
+};
+
+effect function decodeTransaction(raw: Buffer): Decoded!RpcError {
+  const invalid = () => rpcError(-32000, "rlp: expected input list for types.LegacyTx");
+  const fields = effect (bytes: Buffer, count: number) => {
+    const list = rlpDecode(bytes);
+    if (!Array.isArray(list) || list.length !== count) throw invalid();
+    const scalar = effect (index: number) => {
+      const item = list[index];
+      if (!Bytes.isBuffer(item)) throw invalid();
+      return item;
+    };
+    return { list, scalar };
+  };
+  const type = raw[0] ?? 0;
+  if (type === 2 || type === 1) {
+    const { list, scalar } = try fields(raw.subarray(1), type === 2 ? 12 : 11);
+    const offset = type === 2 ? 1 : 0;
+    const unsigned = list.slice(0, type === 2 ? 9 : 8);
+    const v = bigOf(try scalar(8 + offset));
+    return {
+      type, chainId: bigOf(try scalar(0)), nonce: bigOf(try scalar(1)), maxPriority: bigOf(try scalar(2)), maxFee: bigOf(try scalar(type === 2 ? 3 : 2)),
+      gas: bigOf(try scalar(3 + offset)), to: try scalar(4 + offset), value: bigOf(try scalar(5 + offset)), data: try scalar(6 + offset), accessList: list[7 + offset] ?? [],
+      v, parity: Number(v), r: bigOf(try scalar(9 + offset)), s: bigOf(try scalar(10 + offset)),
+      sighash: keccak(Bytes.concat([Bytes.from([type]), rlpEncode(unsigned)])),
+    };
+  }
+  if (type < 0xc0) throw rpcError(-32000, "transaction type not supported");
+  const { list, scalar } = try fields(raw, 9);
+  const v = bigOf(try scalar(6));
+  if (v < 35n) throw rpcError(-32000, "only replay-protected (EIP-155) transactions allowed over RPC");
+  const chainId = (v - 35n) / 2n;
+  const gasPrice = bigOf(try scalar(1));
+  return {
+    type: 0, chainId, nonce: bigOf(try scalar(0)), maxFee: gasPrice, maxPriority: gasPrice, gas: bigOf(try scalar(2)), to: try scalar(3), value: bigOf(try scalar(4)),
+    data: try scalar(5), accessList: [], v, parity: Number((v - 35n) % 2n), r: bigOf(try scalar(7)), s: bigOf(try scalar(8)),
+    sighash: keccak(rlpEncode([...list.slice(0, 6), bytesOf(chainId), Bytes.alloc(0), Bytes.alloc(0)])),
+  };
+}
+
+const accessListView = (list: Rlp) => (Array.isArray(list) ? list : []).flatMap((entry) => {
+  if (!Array.isArray(entry) || !Bytes.isBuffer(entry[0]) || !Array.isArray(entry[1])) return [];
+  return [{ address: "0x" + entry[0].toString("hex"), storageKeys: entry[1].filter((key) => Bytes.isBuffer(key)).map((key) => "0x" + key.toString("hex")) }];
+});
+
+function blockHash(chainId: number, number: number, transactions: readonly string[]) {
+  return "0x" + keccak(JSON.stringify([chainId, number, transactions])).toString("hex");
+}
+
+function genesis(chainId: number): Chain {
+  const accounts = Object.fromEntries(evmDevKeys.map(({ address }) => [address, { balance: quantity(10_000n * 10n ** 18n), nonce: 0 }]));
+  const units = 1_000_000n * 10n ** 6n;
+  const balances = Object.fromEntries(evmDevKeys.slice(0, 2).map(({ address }) => [address, quantity(units)]));
+  return {
+    chainId, accounts, transactions: {},
+    tokens: { [evmTokenAddress]: { name: "Test USD", symbol: "TUSD", decimals: 6, supply: quantity(units * 2n), balances, allowances: {} } },
+    blocks: [{ number: 0, hash: blockHash(chainId, 0, []), parentHash: ZERO32, timestamp: GENESIS_TIME, gasUsed: "0x0", transactions: [] }],
+  };
+}
+
+const chainOf = (state: EvmEmulatorState, chainId: number) => (state.chains[String(chainId)] ??= genesis(chainId));
+
+function mine(chain: Chain, transactions: string[], gasUsed = 0n) {
+  const parent = chain.blocks.at(-1) ?? chain.blocks[0];
+  const number = (parent?.number ?? 0) + 1;
+  const block = { number, hash: blockHash(chain.chainId, number, transactions), parentHash: parent?.hash ?? ZERO32, timestamp: GENESIS_TIME + number * 12, gasUsed: quantity(gasUsed), transactions };
+  chain.blocks.push(block);
+  return block;
+}
+
+effect function address(value: unknown, name: string): string!RpcError {
+  const text = asString(value)?.toLowerCase();
+  if (!text || !/^0x[0-9a-f]{40}$/.test(text)) throw rpcError(-32602, `invalid argument ${name}: hex string has length ${String(Math.max(0, (asString(value)?.length ?? 2) - 2))}, want 40 for common.Address`);
+  return text;
+}
+effect function hexValue(value: unknown, fallback = 0n): bigint!RpcError {
+  if (value === undefined || value === null) return fallback;
+  const text = asString(value);
+  if (!text || !/^0x[0-9a-fA-F]*$/.test(text)) throw rpcError(-32602, "invalid argument: hex string without 0x prefix");
+  return text === "0x" ? 0n : big(text);
+}
+const balanceOf = (chain: Chain, who: string) => big(chain.accounts[who]?.balance ?? "0x0");
+const account = (chain: Chain, who: string) => (chain.accounts[who] ??= { balance: "0x0", nonce: 0 });
+const tokenBalance = (token: Token, who: string) => big(token.balances[who] ?? "0x0");
+const revert = (reason: string) => {
+  const text = Bytes.from(reason);
+  const data = "0x08c379a0" + word(32n) + word(big(text.length)) + text.toString("hex").padEnd(Math.ceil(text.length / 32) * 64, "0");
+  return rpcError(3, "execution reverted: " + reason, data);
+};
+
+type Call = { from: string; to: string; value: bigint; data: Buffer };
+type Outcome = { gasUsed: bigint; logs: Omit<Log, "logIndex">[]; output: string; apply: () => void };
+
+effect function execute(chain: Chain, call: Call): Outcome!RpcError {
+  const token = chain.tokens[call.to];
+  const plain = 21_000n + [...call.data].reduce((sum, byte) => sum + (byte ? 16n : 4n), 0n);
+  if (!token) return { gasUsed: plain, logs: [], output: "0x", apply: () => undefined };
+  const selector = call.data.subarray(0, 4).toString("hex");
+  const arg = (index: number) => bigOf(call.data.subarray(4 + index * 32, 36 + index * 32));
+  const who = (index: number) => "0x" + word(arg(index)).slice(24);
+  const topic = (who: string) => "0x" + who.slice(2).padStart(64, "0");
+  const uint = (value: bigint) => "0x" + word(value);
+  const text = (value: string) => {
+    const bytes = Bytes.from(value);
+    return "0x" + word(32n) + word(big(bytes.length)) + bytes.toString("hex").padEnd(64, "0");
+  };
+  const read = (output: string): Outcome => ({ gasUsed: 24_000n, logs: [], output, apply: () => undefined });
+  if (call.value > 0n) throw revert("token does not accept ether");
+  if (selector === "70a08231") return read(uint(tokenBalance(token, who(0))));
+  if (selector === "313ce567") return read(uint(big(token.decimals)));
+  if (selector === "95d89b41") return read(text(token.symbol));
+  if (selector === "06fdde03") return read(text(token.name));
+  if (selector === "18160ddd") return read(uint(big(token.supply)));
+  if (selector === "dd62ed3e") return read(uint(big(token.allowances[who(0) + ":" + who(1)] ?? "0x0")));
+  if (selector === "095ea7b3") {
+    const [spender, amount] = [who(0), arg(1)];
+    return { gasUsed: 46_000n, output: uint(1n), logs: [{ address: call.to, topics: [APPROVAL, topic(call.from), topic(spender)], data: uint(amount) }],
+      apply: () => { token.allowances[call.from + ":" + spender] = quantity(amount); } };
+  }
+  if (selector === "a9059cbb" || selector === "23b872dd") {
+    const from = selector === "a9059cbb" ? call.from : who(0);
+    const [to, amount] = selector === "a9059cbb" ? [who(0), arg(1)] : [who(1), arg(2)];
+    const allowanceKey = from + ":" + call.from;
+    const allowance = big(token.allowances[allowanceKey] ?? "0x0");
+    if (from !== call.from && allowance < amount) throw revert("ERC20: insufficient allowance");
+    if (tokenBalance(token, from) < amount) throw revert("ERC20: transfer amount exceeds balance");
+    if (/^0x0{40}$/.test(to)) throw revert("ERC20: transfer to the zero address");
+    return { gasUsed: 52_000n, output: uint(1n), logs: [{ address: call.to, topics: [TRANSFER, topic(from), topic(to)], data: uint(amount) }],
+      apply: () => {
+        if (from !== call.from) token.allowances[allowanceKey] = quantity(allowance - amount);
+        token.balances[from] = quantity(tokenBalance(token, from) - amount);
+        token.balances[to] = quantity(tokenBalance(token, to) + amount);
+      } };
+  }
+  throw revert("function selector was not recognized");
+}
+
+effect function readCall(chain: Chain, raw: unknown) {
+  const call = asRecord(raw);
+  if (!call) throw rpcError(-32602, "missing value for required argument 0");
+  const to = call.to === undefined || call.to === null ? "" : try address(call.to, "to");
+  if (!to) throw rpcError(-32000, "contract creation is not supported by this node");
+  const from = call.from === undefined || call.from === null ? "0x" + "0".repeat(40) : try address(call.from, "from");
+  const data = Bytes.from((asString(call.input) ?? asString(call.data) ?? "0x").slice(2), "hex");
+  const value = try hexValue(call.value);
+  if (value > 0n && balanceOf(chain, from) < value) throw rpcError(-32000, "insufficient funds for transfer");
+  return { from, to, value, data, gas: call.gas === undefined ? undefined : try hexValue(call.gas) };
+}
+
+function bloom(logs: readonly Omit<Log, "logIndex">[]) {
+  const bits = Bytes.alloc(256);
+  for (const value of logs.flatMap((log) => [log.address, ...log.topics])) {
+    const hash = keccak(Bytes.from(value.slice(2), "hex"));
+    for (const at of [0, 2, 4]) {
+      const bit = (((hash[at] ?? 0) << 8) | (hash[at + 1] ?? 0)) & 2047;
+      bits[255 - (bit >> 3)] = (bits[255 - (bit >> 3)] ?? 0) | (1 << (bit & 7));
+    }
+  }
+  return "0x" + bits.toString("hex");
+}
+
+effect function blockTag(chain: Chain, raw: unknown): number!RpcError {
+  const latest = chain.blocks.length - 1;
+  if (raw === undefined || raw === null || raw === "latest" || raw === "pending") return latest;
+  if (raw === "earliest") return 0;
+  if (raw === "safe" || raw === "finalized") {
+    mine(chain, []);
+    return Math.max(0, chain.blocks.length - 1 - (raw === "safe" ? 1 : 2));
+  }
+  const record = asRecord(raw);
+  if (record?.blockHash !== undefined) {
+    const found = chain.blocks.findIndex((block) => block.hash === record.blockHash);
+    if (found < 0) throw rpcError(-32000, "header for hash not found");
+    return found;
+  }
+  const number = Number(try hexValue(record?.blockNumber ?? raw));
+  if (number > latest) throw rpcError(-32000, "header not found");
+  return number;
+}
+
+function transactionView(chain: Chain, tx: Mined) {
+  const block = chain.blocks[tx.blockNumber];
+  return {
+    hash: tx.hash, type: quantity(tx.type), nonce: quantity(tx.nonce), from: tx.from, to: tx.to, value: tx.value, input: tx.input, gas: tx.gas,
+    gasPrice: tx.gasPrice, ...(tx.type === 2 ? { maxFeePerGas: tx.maxFeePerGas, maxPriorityFeePerGas: tx.maxPriorityFeePerGas } : {}),
+    ...(tx.type ? { accessList: tx.accessList ?? [], yParity: tx.v } : {}), chainId: tx.chainId, v: tx.v, r: tx.r, s: tx.s,
+    blockHash: block?.hash ?? null, blockNumber: quantity(tx.blockNumber), transactionIndex: quantity(tx.transactionIndex),
+  };
+}
+
+function receiptView(chain: Chain, tx: Mined) {
+  const block = chain.blocks[tx.blockNumber];
+  const logs = tx.logs.map((log) => ({
+    ...log, logIndex: quantity(log.logIndex), blockNumber: quantity(tx.blockNumber), blockHash: block?.hash, transactionHash: tx.hash,
+    transactionIndex: quantity(tx.transactionIndex), removed: false,
+  }));
+  return {
+    transactionHash: tx.hash, transactionIndex: quantity(tx.transactionIndex), blockHash: block?.hash, blockNumber: quantity(tx.blockNumber), from: tx.from,
+    to: tx.to, cumulativeGasUsed: tx.gasUsed, gasUsed: tx.gasUsed, effectiveGasPrice: tx.gasPrice, contractAddress: null, logs, logsBloom: bloom(tx.logs),
+    status: quantity(tx.status), type: quantity(tx.type),
+  };
+}
+
+function blockView(chain: Chain, index: number, full: boolean) {
+  const block = chain.blocks[index];
+  if (!block) return null;
+  const mined = block.transactions.map((hash) => chain.transactions[hash]).filter((tx): tx is Mined => tx !== undefined);
+  const root = (label: string) => "0x" + keccak(label + block.hash).toString("hex");
+  return {
+    number: quantity(block.number), hash: block.hash, parentHash: block.parentHash, nonce: "0x0000000000000000", mixHash: root("mix"),
+    sha3Uncles: "0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347", logsBloom: bloom(mined.flatMap((tx) => tx.logs)),
+    transactionsRoot: root("tx"), stateRoot: root("state"), receiptsRoot: root("receipts"), miner: "0x" + "0".repeat(40), difficulty: "0x0", totalDifficulty: "0x0",
+    extraData: "0x", size: quantity(600 + mined.length * 120), gasLimit: quantity(GAS_LIMIT), gasUsed: block.gasUsed, timestamp: quantity(block.timestamp),
+    baseFeePerGas: quantity(BASE_FEE), withdrawals: [], withdrawalsRoot: root("withdrawals"), blobGasUsed: "0x0", excessBlobGas: "0x0",
+    parentBeaconBlockRoot: root("beacon"), uncles: [], transactions: full ? mined.map((tx) => transactionView(chain, tx)) : block.transactions,
+  };
+}
+
+effect function send(chain: Chain, rawHex: unknown): string!RpcError {
+  const text = asString(rawHex);
+  if (!text || !/^0x(?:[0-9a-fA-F]{2})+$/.test(text)) throw rpcError(-32602, "invalid argument 0: hex string has odd length");
+  const raw = Bytes.from(text.slice(2), "hex");
+  const tx = try decodeTransaction(raw);
+  const hash = "0x" + keccak(raw).toString("hex");
+  if (chain.transactions[hash]) throw rpcError(-32000, "already known");
+  if (tx.chainId !== big(chain.chainId)) throw rpcError(-32000, `invalid chain id for signer: have ${String(tx.chainId)} want ${String(chain.chainId)}`);
+  const from = recoverAddress(tx.sighash, tx.r, tx.s, tx.parity);
+  if (!from) throw rpcError(-32000, "invalid sender");
+  if (tx.to.length !== 20) throw rpcError(-32000, tx.to.length ? "rlp: input string too long for common.Address" : "contract creation is not supported by this node");
+  const sender = account(chain, from);
+  if (tx.nonce < big(sender.nonce)) throw rpcError(-32000, `nonce too low: address ${from}, tx: ${String(tx.nonce)} state: ${String(sender.nonce)}`);
+  if (tx.nonce > big(sender.nonce)) throw rpcError(-32000, `nonce too high: address ${from}, tx: ${String(tx.nonce)} state: ${String(sender.nonce)}`);
+  if (tx.maxPriority > tx.maxFee) throw rpcError(-32000, `max priority fee per gas higher than max fee per gas: address ${from}, maxPriorityFeePerGas: ${String(tx.maxPriority)}, maxFeePerGas: ${String(tx.maxFee)}`);
+  if (tx.maxFee < BASE_FEE) throw rpcError(-32000, `max fee per gas less than block base fee: address ${from}, maxFeePerGas: ${String(tx.maxFee)}, baseFee: ${String(BASE_FEE)}`);
+  if (tx.gas > GAS_LIMIT) throw rpcError(-32000, "exceeds block gas limit");
+  const intrinsic = 21_000n + [...tx.data].reduce((sum, byte) => sum + (byte ? 16n : 4n), 0n);
+  if (tx.gas < intrinsic) throw rpcError(-32000, `intrinsic gas too low: gas ${String(tx.gas)}, minimum needed ${String(intrinsic)}`);
+  const cost = tx.gas * tx.maxFee + tx.value;
+  const balance = big(sender.balance);
+  if (balance < cost) throw rpcError(-32000, `insufficient funds for gas * price + value: address ${from} have ${String(balance)} want ${String(cost)}`);
+  const to = "0x" + tx.to.toString("hex");
+  const price = tx.type === 2 ? (tx.maxFee < BASE_FEE + tx.maxPriority ? tx.maxFee : BASE_FEE + tx.maxPriority) : tx.maxFee;
+  const outcome = execute(chain, { from, to, value: tx.value, data: tx.data }) catch () => undefined;
+  const gasUsed = outcome && outcome.gasUsed <= tx.gas ? outcome.gasUsed : tx.gas;
+  const ok = outcome !== undefined && outcome.gasUsed <= tx.gas;
+  sender.nonce += 1;
+  sender.balance = quantity(balance - gasUsed * price - (ok ? tx.value : 0n));
+  if (ok) {
+    account(chain, to).balance = quantity(balanceOf(chain, to) + tx.value);
+    outcome.apply();
+  }
+  const block = mine(chain, [hash], gasUsed);
+  const v = tx.type ? quantity(tx.parity) : quantity(tx.v);
+  chain.transactions[hash] = {
+    hash, type: tx.type, from, to, nonce: Number(tx.nonce), value: quantity(tx.value), input: "0x" + tx.data.toString("hex"), gas: quantity(tx.gas),
+    gasPrice: quantity(price), ...(tx.type === 2 ? { maxFeePerGas: quantity(tx.maxFee), maxPriorityFeePerGas: quantity(tx.maxPriority) } : {}),
+    ...(tx.type ? { accessList: accessListView(tx.accessList) } : {}),
+    chainId: quantity(tx.chainId), v, r: quantity(tx.r), s: quantity(tx.s), blockNumber: block.number, transactionIndex: 0, gasUsed: quantity(gasUsed),
+    status: ok ? 1 : 0, logs: ok ? outcome.logs.map((log, logIndex) => ({ ...log, logIndex })) : [],
+  };
+  return hash;
+}
+
+effect function logs(chain: Chain, raw: unknown) {
+  const filter = asRecord(raw) ?? {};
+  const latest = chain.blocks.length - 1;
+  const [from, to] = filter.blockHash !== undefined ? [try blockTag(chain, { blockHash: filter.blockHash }), try blockTag(chain, { blockHash: filter.blockHash })]
+    : [try blockTag(chain, filter.fromBlock ?? "latest"), Math.min(latest, try blockTag(chain, filter.toBlock ?? "latest"))];
+  const addresses: string[] = [];
+  for (const entry of Array.isArray(filter.address) ? filter.address : filter.address === undefined ? [] : [filter.address]) addresses.push(try address(entry, "address"));
+  const topics = Array.isArray(filter.topics) ? filter.topics : [];
+  return chain.blocks.slice(from, to + 1).flatMap((block) => block.transactions.flatMap((hash) => {
+    const tx = chain.transactions[hash];
+    return tx ? receiptView(chain, tx).logs : [];
+  })).filter((log) => (!addresses.length || addresses.includes(log.address)) && topics.every((want, index) => {
+    if (want === null || want === undefined) return true;
+    const options = (Array.isArray(want) ? want : [want]).map((t) => String(t).toLowerCase());
+    return options.includes(log.topics[index] ?? "");
+  }));
+}
+
+effect function handle(chain: Chain, method: string, params: RpcParams): unknown!RpcError {
+  const p = (index: number) => params[index];
+  switch (method) {
+    case "web3_clientVersion": return "vibestack-evm/v1.0.0";
+    case "web3_sha3": return "0x" + keccak(Bytes.from((asString(p(0)) ?? "0x").slice(2), "hex")).toString("hex");
+    case "net_version": return String(chain.chainId);
+    case "net_listening": return true;
+    case "net_peerCount": return "0x0";
+    case "eth_chainId": return quantity(chain.chainId);
+    case "eth_syncing": return false;
+    case "eth_mining": return false;
+    case "eth_accounts": return [];
+    case "eth_blockNumber": return quantity(chain.blocks.length - 1);
+    case "eth_gasPrice": return quantity(BASE_FEE + TIP);
+    case "eth_maxPriorityFeePerGas": return quantity(TIP);
+    case "eth_blobBaseFee": return "0x1";
+    case "eth_feeHistory": {
+      const count = Math.min(1024, Math.max(1, Number(try hexValue(try requireParam(p(0), "blockCount")))));
+      const newest = try blockTag(chain, p(1));
+      const oldest = Math.max(0, newest - count + 1);
+      const span = newest - oldest + 1;
+      const percentiles = Array.isArray(p(2)) ? p(2) as unknown[] : [];
+      return {
+        oldestBlock: quantity(oldest), baseFeePerGas: Array.from({ length: span + 1 }, () => quantity(BASE_FEE)),
+        gasUsedRatio: chain.blocks.slice(oldest, newest + 1).map((block) => Number(big(block.gasUsed)) / Number(GAS_LIMIT)),
+        ...(percentiles.length ? { reward: Array.from({ length: span }, () => percentiles.map(() => quantity(TIP))) } : {}),
+        baseFeePerBlobGas: Array.from({ length: span + 1 }, () => "0x1"), blobGasUsedRatio: Array.from({ length: span }, () => 0),
+      };
+    }
+    case "eth_getBalance":
+      try blockTag(chain, p(1));
+      return quantity(balanceOf(chain, try address(try requireParam(p(0), "address"), "address")));
+    case "eth_getTransactionCount":
+      try blockTag(chain, p(1));
+      return quantity(chain.accounts[try address(try requireParam(p(0), "address"), "address")]?.nonce ?? 0);
+    case "eth_getCode":
+      return chain.tokens[try address(try requireParam(p(0), "address"), "address")] ? "0x608060405234801561001057600080fd5b50600436106100" : "0x";
+    case "eth_getStorageAt": return ZERO32;
+    case "eth_call": {
+      try blockTag(chain, p(1));
+      const call = try readCall(chain, p(0));
+      return (try execute(chain, call)).output;
+    }
+    case "eth_estimateGas": {
+      const call = try readCall(chain, p(0));
+      const { gasUsed } = try execute(chain, call);
+      if (call.gas !== undefined && call.gas < gasUsed) throw rpcError(-32000, `gas required exceeds allowance (${String(call.gas)})`);
+      return quantity(gasUsed);
+    }
+    case "eth_sendRawTransaction": return try send(chain, p(0));
+    case "eth_getTransactionByHash": {
+      const tx = chain.transactions[String(p(0)).toLowerCase()];
+      return tx ? transactionView(chain, tx) : null;
+    }
+    case "eth_getTransactionReceipt": {
+      const tx = chain.transactions[String(p(0)).toLowerCase()];
+      return tx ? receiptView(chain, tx) : null;
+    }
+    case "eth_getBlockByNumber": {
+      const index = blockTag(chain, p(0)) catch effect (error) => {
+        if (error.code === -32000) return -1;
+        throw error;
+      };
+      return blockView(chain, index, p(1) === true);
+    }
+    case "eth_getBlockByHash": return blockView(chain, chain.blocks.findIndex((block) => block.hash === String(p(0)).toLowerCase()), p(1) === true);
+    case "eth_getBlockTransactionCountByNumber": return quantity(chain.blocks[try blockTag(chain, p(0))]?.transactions.length ?? 0);
+    case "eth_getLogs": return try logs(chain, p(0));
+    default: throw rpcError(-32601, `the method ${method} does not exist/is not available`);
+  }
+}
+
+effect function control(chain: Chain, pathname: string, body: Record<string, unknown>) {
+  if (pathname === "/__control/mine") {
+    const blocks = Number(body.blocks ?? 1);
+    if (!Number.isInteger(blocks) || blocks < 1 || blocks > 1000) throw rpcError(400, "blocks must be an integer from 1 to 1000");
+    for (let i = 0; i < blocks; i += 1) mine(chain, []);
+    return { ok: true, blockNumber: chain.blocks.length - 1 };
+  }
+  const who = try address(body.address, "address");
+  const amount = parseBig(String(body.amount ?? body.wei ?? "0"));
+  if (amount === undefined) throw rpcError(400, "amount must be an integer string");
+  if (amount <= 0n) throw rpcError(400, "amount must be a positive integer string in the smallest unit");
+  const tokenAddress = body.token === undefined ? undefined : try address(body.token, "token");
+  if (tokenAddress) {
+    const token = (chain.tokens[tokenAddress] ??= { name: asString(body.name) ?? "Test Token", symbol: asString(body.symbol) ?? "TEST", decimals: Number(body.decimals ?? 18), supply: "0x0", balances: {}, allowances: {} });
+    token.balances[who] = quantity(tokenBalance(token, who) + amount);
+    token.supply = quantity(big(token.supply) + amount);
+    return { ok: true, address: who, token: tokenAddress, balance: String(tokenBalance(token, who)) };
+  }
+  account(chain, who).balance = quantity(balanceOf(chain, who) + amount);
+  return { ok: true, address: who, balance: String(balanceOf(chain, who)) };
+}
+
+export async function createEvmEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<EvmEmulatorState>> {
+  return createFixtureServer<EvmEmulatorState>({
+    options,
+    createInitial: () => ({ chains: { [String(DEFAULT_CHAIN)]: genesis(DEFAULT_CHAIN) } }),
+    onControl: (req, res, ctx) => {
+      if (req.method !== "POST" || !["/__control/fund", "/__control/mine"].includes(req.pathname)) return false;
+      const body = asRecord(req.body) ?? {};
+      const chainId = Number(body.chainId ?? DEFAULT_CHAIN);
+      if (!Number.isSafeInteger(chainId) || chainId < 1) {
+        sendJson(res, 400, { ok: false, error: "chainId must be a positive integer" });
+        return true;
+      }
+      const chain = chainOf(ctx.getState(), chainId);
+      const reply = runSync(effect {
+        return control(chain, req.pathname, body) catch (error) => ({ ok: false, error: error.message });
+      });
+      sendJson(res, reply.ok ? 200 : 400, reply);
+      return true;
+    },
+    onRequest: async (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
+      const match = /^\/(?:(\d{1,15})\/?)?$/.exec(req.pathname);
+      if (!match) return sendJson(res, 404, { jsonrpc: "2.0", id: null, error: { code: -32601, message: "Not found" } });
+      const chain = chainOf(ctx.getState(), Number(match[1] ?? DEFAULT_CHAIN));
+      return serveJsonRpc(req, res, (method, params) => handle(chain, method, params));
+    },
+  });
+}

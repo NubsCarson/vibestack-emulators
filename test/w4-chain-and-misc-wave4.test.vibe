@@ -1,0 +1,548 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, listen, parse, readBuffer, readJson, readText } from "./journeys.vibe"
+import { digest, hmac, toBytes, toText } from "./journeys.host.ts"
+import { DEV, addressOf, b58, concat, devWallet, filled, forge, freshWallet, hex, keccak, post, rawHash, rpc, rpcSocket, signedTx, solanaTx, transferData, u64, word } from "./w4-chain-and-misc-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { evmTokenAddress, keccak as moduleKeccak } from "../emulators/services/evm.vibe"
+import { associatedTokenAddress } from "../emulators/services/solana.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+
+const send = (url: string, body: unknown, headers: Record<string, string> = {}) => tryPromise(() => post(url, body, headers))
+const call = (url: string, method: string, params: unknown[] = []) => tryPromise(() => rpc(url, method, params))
+const json = effect (url: string, init?: RequestInit) => (try readJson(try http(url, init))) as Json
+const tx = (key: string, fields: Parameters<typeof signedTx>[1]) => Effect.try(() => signedTx(key, fields))
+const big = (value: string) => Effect.try(() => BigInt(value))
+
+it.live("an EVM wallet reads Sepolia state, signs EIP-1559 transfers and sees receipts finalize", () => effect {
+  const server = try tryPromise(() => startProvider("evm"))
+  try ensuring(effect {
+    const url = server.origin + "/"
+    const me = try Effect.try(() => addressOf(DEV))
+    try Effect.try(() => {
+      expect(me).toBe("0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266")
+      for (const size of [0, 3, 135, 136, 137, 300]) expect(hex(moduleKeccak(filled(size)))).toBe(hex(keccak(filled(size))))
+    })
+    try assert(try call(url, "eth_chainId"), (actual) => expect(actual.result).toBe("0xaa36a7"))
+    const batch = (try send(url, [{ jsonrpc: "2.0", id: 1, method: "net_version", params: [] }, { jsonrpc: "2.0", id: 2, method: "eth_nope", params: [] }])).json as Json[]
+    try Effect.try(() => {
+      expect(batch[0].result).toBe("11155111")
+      expect(batch[1].error.code).toBe(-32601)
+    })
+    try assert(try call(server.origin + "/31337", "eth_chainId"), (actual) => expect(actual.result).toBe("0x7a69"))
+    try assert(try big((try call(url, "eth_getBalance", [me, "latest"])).result), (actual) => expect(actual).toBe(10_000n * 10n ** 18n))
+    try assert(try call(url, "eth_getBlockByNumber", ["latest", false]), (actual) => expect(actual.result.baseFeePerGas).toBe("0x3b9aca00"))
+    try assert(try call(url, "eth_maxPriorityFeePerGas"), (actual) => expect(actual.result).toBe("0x5f5e100"))
+    const token = evmTokenAddress
+    const meWord = word(try big(me))
+    try assert(try call(url, "eth_call", [{ to: token, data: "0x313ce567" }, "latest"]), (actual) => expect(actual.result).toBe("0x" + word(6n)))
+    try assert(try big((try call(url, "eth_call", [{ to: token, data: "0x70a08231" + meWord }, "latest"])).result), (actual) => expect(actual).toBe(10n ** 12n))
+
+    const friend = "0x" + "be".repeat(20)
+    const friendWord = word(try big(friend))
+    try assert(try call(url, "eth_estimateGas", [{ from: me, to: friend, value: "0xde0b6b3a7640000" }]), (actual) => expect(actual.result).toBe("0x5208"))
+    const raw = try tx(DEV, { chainId: 11155111n, nonce: 0n, gas: 21_000n, to: friend, value: 10n ** 18n })
+    const hash = (try call(url, "eth_sendRawTransaction", [raw])).result as string
+    try Effect.try(() => expect(hash).toBe(rawHash(raw)))
+    const receipt = (try call(url, "eth_getTransactionReceipt", [hash])).result
+    try Effect.try(() => {
+      expect(receipt.status).toBe("0x1")
+      expect(receipt.from).toBe(me)
+      expect(receipt.gasUsed).toBe("0x5208")
+      expect(BigInt(receipt.effectiveGasPrice)).toBe(1_100_000_000n)
+    })
+    try assert(try big((try call(url, "eth_getBalance", [friend, "latest"])).result), (actual) => expect(actual).toBe(10n ** 18n))
+    try assert(try big((try call(url, "eth_getBalance", [me, "latest"])).result), (actual) => expect(actual).toBe(10_000n * 10n ** 18n - 10n ** 18n - 21_000n * 1_100_000_000n))
+    try assert(try call(url, "eth_getTransactionCount", [me, "pending"]), (actual) => expect(actual.result).toBe("0x1"))
+    try assert(try call(url, "eth_getTransactionByHash", [hash]), (actual) => expect(actual.result.maxFeePerGas).toBe("0xb2d05e00"))
+
+    try assert(try call(url, "eth_sendRawTransaction", [raw]), (actual) => expect(actual.error.message).toBe("already known"))
+    try assert(try call(url, "eth_sendRawTransaction", [try tx(DEV, { chainId: 11155111n, nonce: 0n, gas: 21_000n, to: friend, value: 1n })]), (actual) => expect(actual.error.message).toMatch(/^nonce too low/))
+    try assert(try call(url, "eth_sendRawTransaction", [try tx(DEV, { chainId: 1n, nonce: 1n, gas: 21_000n, to: friend })]), (actual) => expect(actual.error.message).toBe("invalid chain id for signer: have 1 want 11155111"))
+    try assert(try call(url, "eth_sendRawTransaction", [try tx(DEV, { chainId: 11155111n, nonce: 1n, gas: 21_000n, to: friend, maxFee: 10n, tip: 1n })]), (actual) => expect(actual.error.message).toMatch(/^max fee per gas less than block base fee/))
+    const broke = "0x" + "11".repeat(32)
+    try assert(try call(url, "eth_sendRawTransaction", [try tx(broke, { chainId: 11155111n, nonce: 0n, gas: 21_000n, to: friend })]), (actual) => expect(actual.error.message).toMatch(/^insufficient funds for gas \* price \+ value/))
+    try assert(try call(url, "eth_sendRawTransaction", [try tx(DEV, { chainId: 11155111n, nonce: 1n, gas: 20_000n, to: friend })]), (actual) => expect(actual.error.message).toBe("intrinsic gas too low: gas 20000, minimum needed 21000"))
+
+    const transfer = "0xa9059cbb" + friendWord + word(2_500_000n)
+    const gas = (try call(url, "eth_estimateGas", [{ from: me, to: token, data: transfer }])).result as string
+    const tokenHash = (try call(url, "eth_sendRawTransaction", [try tx(DEV, { chainId: 11155111n, nonce: 1n, gas: try big(gas), to: token, data: transfer })])).result as string
+    const tokenReceipt = (try call(url, "eth_getTransactionReceipt", [tokenHash])).result
+    try Effect.try(() => {
+      expect(tokenReceipt.status).toBe("0x1")
+      expect(tokenReceipt.logs[0].topics).toEqual(["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", "0x" + meWord, "0x" + friendWord])
+    })
+    try assert(try big((try call(url, "eth_call", [{ to: token, data: "0x70a08231" + friendWord }, "latest"])).result), (actual) => expect(actual).toBe(2_500_000n))
+    const logs = (try call(url, "eth_getLogs", [{ address: token, fromBlock: "0x0", toBlock: "latest", topics: [null, null, "0x" + friendWord] }])).result as Json[]
+    try Effect.try(() => expect(logs.map(log => log.transactionHash)).toEqual([tokenHash]))
+    const tooMuch = (try call(url, "eth_estimateGas", [{ from: friend, to: token, data: "0xa9059cbb" + meWord + word(10n ** 9n) }])).error
+    try Effect.try(() => {
+      expect(tooMuch.code).toBe(3)
+      expect(tooMuch.message).toBe("execution reverted: ERC20: transfer amount exceeds balance")
+      expect(tooMuch.data.startsWith("0x08c379a0")).toBe(true)
+    })
+
+    const mined = Number(tokenReceipt.blockNumber)
+    let finalized = -1
+    for (let poll = 0; poll < 5 && finalized < mined; poll += 1) finalized = Number((try call(url, "eth_getBlockByNumber", ["finalized", false])).result.number)
+    try Effect.try(() => expect(finalized).toBeGreaterThanOrEqual(mined))
+    try assert(try call(url, "eth_getTransactionReceipt", ["0x" + "00".repeat(32)]), (actual) => expect(actual.result).toBeNull())
+    try assert(try send(server.origin + "/__control/fund", { address: friend, amount: "5" }), (actual) => expect(actual.json.balance).toBe(String(10n ** 18n + 5n)))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("a Solana wallet on devnet transfers SOL and SPL tokens and watches signatures finalize", () => effect {
+  const server = try tryPromise(() => startProvider("solana"))
+  try ensuring(effect {
+    const url = server.origin
+    const system = "11111111111111111111111111111111"
+    const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    const ataProgram = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+    const me = try Effect.try(() => devWallet(0))
+    const friend = try Effect.try(() => freshWallet())
+    try assert(try call(url, "getGenesisHash"), (actual) => expect(actual.result).toBe("EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"))
+    try assert(try call(url, "getBalance", [me.address]), (actual) => expect(actual.result.value).toBe(100_000_000_000))
+    const accounts = (try call(url, "getTokenAccountsByOwner", [me.address, { programId: tokenProgram }, { encoding: "jsonParsed" }])).result.value as Json[]
+    const mint = accounts[0]?.account.data.parsed.info.mint as string
+    try Effect.try(() => {
+      expect(accounts).toHaveLength(1)
+      expect(accounts[0].account.data.parsed.info.tokenAmount).toEqual({ amount: "1000000000000", decimals: 6, uiAmount: 1000000, uiAmountString: "1000000" })
+      expect(accounts[0].pubkey).toBe(associatedTokenAddress(me.address, mint))
+    })
+    const rawResponse = try readText(try http(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [me.address, { encoding: "base64" }] }) }))
+    try Effect.try(() => expect(rawResponse).toContain('"rentEpoch":18446744073709551615'))
+    try assert(try call(url, "getMinimumBalanceForRentExemption", [165]), (actual) => expect(actual.result).toBe(2_039_280))
+
+    const { blockhash } = (try call(url, "getLatestBlockhash", [{ commitment: "confirmed" }])).result.value
+    const solana = (signers: Parameters<typeof solanaTx>[0], header: Parameters<typeof solanaTx>[1], keys: string[], hash: string, instructions: Parameters<typeof solanaTx>[4]) =>
+      Effect.try(() => solanaTx(signers, header, keys, hash, instructions))
+    const pay = try solana([me.key], [1, 0, 1], [me.address, friend.address, system], blockhash, [{ program: 2, accounts: [0, 1], data: transferData(1_000_000_000n) }])
+    try assert(try call(url, "getFeeForMessage", [pay.message]), (actual) => expect(actual.result.value).toBe(5000))
+    try assert(try call(url, "sendTransaction", [forge(pay.wire, 5), { encoding: "base64" }]), (actual) => expect(actual.error.code).toBe(-32003))
+    try assert(try call(url, "sendTransaction", [pay.wire, { encoding: "base64", preflightCommitment: "confirmed" }]), (actual) => expect(actual.result).toBe(pay.signature))
+    const statuses = effect () => (try call(url, "getSignatureStatuses", [[pay.signature, "1".repeat(88)]])).result.value as Json[]
+    const first = try statuses()
+    try Effect.try(() => {
+      expect(first[0].confirmationStatus).toBe("confirmed")
+      expect(first[0].err).toBeNull()
+      expect(first[1]).toBeNull()
+    })
+    try assert(try statuses(), (actual) => expect(actual[0].confirmationStatus).toBe("finalized"))
+    try assert(try call(url, "getBalance", [friend.address]), (actual) => expect(actual.result.value).toBe(1_000_000_000))
+    try assert(try call(url, "getBalance", [me.address]), (actual) => expect(actual.result.value).toBe(100_000_000_000 - 1_000_000_000 - 5000))
+    try assert(try call(url, "sendTransaction", [pay.wire, { encoding: "base64" }]), (actual) => expect(actual.error.data.err).toBe("AlreadyProcessed"))
+
+    const stranger = (try Effect.try(() => freshWallet())).address
+    const dust = try solana([me.key], [1, 0, 1], [me.address, stranger, system], blockhash, [{ program: 2, accounts: [0, 1], data: transferData(1000n) }])
+    const refused = try call(url, "sendTransaction", [dust.base58])
+    try Effect.try(() => {
+      expect(refused.error.code).toBe(-32002)
+      expect(refused.error.data.err).toEqual({ InsufficientFundsForRent: { account_index: 1 } })
+    })
+    const stale = try solana([me.key], [1, 0, 1], [me.address, friend.address, system], b58(filled(32, 7)), [{ program: 2, accounts: [0, 1], data: transferData(1n) }])
+    try assert(try call(url, "sendTransaction", [stale.wire, { encoding: "base64" }]), (actual) => expect(actual.error.data.err).toBe("BlockhashNotFound"))
+
+    const source = associatedTokenAddress(me.address, mint)
+    const target = associatedTokenAddress(friend.address, mint)
+    const fresh = (try call(url, "getLatestBlockhash")).result.value.blockhash as string
+    const tokens = try solana([me.key], [1, 0, 5], [me.address, target, source, friend.address, mint, system, tokenProgram, ataProgram], fresh, [
+      { program: 7, accounts: [0, 1, 3, 4, 5, 6], data: concat([1]) },
+      { program: 6, accounts: [2, 4, 1, 0], data: concat([12], u64(5_000_000n), [6]) },
+    ])
+    try assert(try call(url, "sendTransaction", [tokens.wire, { encoding: "base64" }]), (actual) => expect(actual.result).toBe(tokens.signature))
+    try assert(try call(url, "getTokenAccountBalance", [target]), (actual) => expect(actual.result.value.uiAmountString).toBe("5"))
+    try assert(try call(url, "getTokenAccountBalance", [source]), (actual) => expect(actual.result.value.amount).toBe("999995000000"))
+    const overdraw = try solana([friend.key], [1, 0, 2], [friend.address, source, target, tokenProgram], fresh, [
+      { program: 3, accounts: [1, 2, 0], data: concat([3], u64(1n)) }])
+    try assert(try call(url, "sendTransaction", [overdraw.wire, { encoding: "base64" }]), (actual) => expect(actual.error.data.err).toEqual({ InstructionError: [0, { Custom: 4 }] }))
+
+    const airdrop = (try call(url, "requestAirdrop", [stranger, 2_000_000_000])).result as string
+    try assert(try call(url, "getSignatureStatuses", [[airdrop]]), (actual) => expect(actual.result.value[0].err).toBeNull())
+    try assert(try call(url, "getBalance", [stranger]), (actual) => expect(actual.result.value).toBe(2_000_000_000))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("network location resolves Wi-Fi and cells, falls back by area and answers notFound otherwise", () => effect {
+  const server = try tryPromise(() => startProvider("geolocation"))
+  try ensuring(effect {
+    const url = server.origin + "/v1/geolocate"
+    const wifi = try send(url, { considerIp: false, wifiAccessPoints: [{ macAddress: "00:00:5E:00:53:01", signalStrength: -50, age: 0 }, { macAddress: "00-00-5e-00-53-02", signalStrength: -70 }] })
+    try Effect.try(() => {
+      expect(wifi.status).toBe(200)
+      expect(wifi.json.location.lat).toBeCloseTo(37.7702, 3)
+      expect(wifi.json.location.lng).toBeCloseTo(-122.4199, 3)
+      expect(wifi.json.accuracy).toBeLessThan(100)
+    })
+    const lone = try send(url, { considerIp: true, wifiAccessPoints: [{ macAddress: "00:00:5e:00:53:01" }] })
+    try Effect.try(() => {
+      expect(lone.status).toBe(404)
+      expect(lone.json).toEqual({ error: { errors: [{ domain: "geolocation", reason: "notFound", message: "Not found" }], code: 404, message: "Not found" } })
+    })
+    try assert(try send(url, { cellTowers: [{ radioType: "lte", mobileCountryCode: 1, mobileNetworkCode: 1, locationAreaCode: 2001, cellId: 1000101, signalStrength: -90 }] }),
+      (actual) => expect(actual.json).toEqual({ location: { lat: 37.7712, lng: -122.4188 }, accuracy: 1200 }))
+    const area = { cellTowers: [{ radioType: "lte", mobileCountryCode: 1, mobileNetworkCode: 1, locationAreaCode: 2001, cellId: 999 }] }
+    try assert(try send(url, area), (actual) => expect(actual.json.fallback).toBe("lacf"))
+    try assert(try send(url, { ...area, fallbacks: { lacf: false } }), (actual) => expect(actual.status).toBe(404))
+    try assert(try http(url, { method: "POST", body: "{" }), (actual) => expect(actual.status).toBe(400))
+    try assert(try send(server.origin + "/geolocation/v1/geolocate", { considerIp: false }), (actual) => expect(actual.json.error.status).toBe("INVALID_ARGUMENT"))
+    try assert(try send(server.origin + "/geolocation/v1/geolocate?key=sim-geolocation-api-key", { cellTowers: area.cellTowers.map(t => ({ ...t, cellId: 1000101 })) }), (actual) => expect(actual.status).toBe(200))
+    const learned = { wifiAccessPoints: [{ macAddress: "02:00:00:00:00:a1" }, { macAddress: "02:00:00:00:00:a2" }] }
+    try assert(try send(url, learned), (actual) => expect(actual.status).toBe(404))
+    try assert(try send(server.origin + "/v2/geosubmit", { items: [{ position: { latitude: 51.5, longitude: -0.12, accuracy: 20 }, ...learned }] }), (actual) => expect(actual.status).toBe(200))
+    try assert(try send(url, learned), (actual) => expect(actual.json.location).toEqual({ lat: 51.5, lng: -0.12 }))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("a Zoom importer authenticates, pages participants and downloads recordings", () => effect {
+  const server = try tryPromise(() => startProvider("zoom"))
+  try ensuring(effect {
+    const basic = (id: string, secret: string) => "Basic " + toText(toBytes(id + ":" + secret), "base64")
+    const form = (fields: Record<string, string>, auth = basic("sim-zoom-client-id", "sim-zoom-client-secret")) =>
+      http(server.origin + "/oauth/token", { method: "POST", headers: { authorization: auth, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) })
+    const bad = try form({ grant_type: "account_credentials", account_id: "sim-zoom-account-id" }, basic("sim-zoom-client-id", "wrong"))
+    try Effect.try(() => expect(bad.status).toBe(401))
+    try assert(try readJson(bad), (actual) => expect(actual).toEqual({ reason: "Invalid client_id or client_secret", error: "invalid_client" }))
+    const grant = (try readJson(try form({ grant_type: "account_credentials", account_id: "sim-zoom-account-id" }))) as Json
+    try Effect.try(() => expect(grant.token_type).toBe("bearer"))
+    const auth = { authorization: "Bearer " + String(grant.access_token) }
+    const get = (path: string, headers: Record<string, string> = auth) => http(server.origin + path, { headers })
+    const denied = try get("/v2/past_meetings/85746065432", {})
+    try Effect.try(() => expect(denied.status).toBe(401))
+    try assert(try readJson(denied), (actual) => expect(actual).toEqual({ code: 124, message: "Invalid access token." }))
+    const latest = try get("/v2/past_meetings/85746065432")
+    try Effect.try(() => expect(latest.headers.get("x-zm-trackingid")).toMatch(/^v=2\.0;clid=us06;rid=WEB_/))
+    try assert(try readJson(latest), (actual) => expect(actual).toMatchObject({ id: 85746065432, topic: "Quarterly planning", participants_count: 4 }))
+    const doubled = try Effect.try(() => encodeURIComponent(encodeURIComponent("4444AAAiAAAAAiAiAiiAii==")))
+    const first = (try readJson(try get("/v2/past_meetings/" + doubled + "/participants?page_size=30"))) as Json
+    try Effect.try(() => {
+      expect(first).toMatchObject({ page_size: 30, total_records: 36 })
+      expect(first.participants).toHaveLength(30)
+    })
+    const second = (try readJson(try get("/v2/past_meetings/4444AAAiAAAAAiAiAiiAii%3D%3D/participants?page_size=30&next_page_token=" + String(first.next_page_token)))) as Json
+    try Effect.try(() => {
+      expect(second.participants).toHaveLength(6)
+      expect(second.next_page_token).toBe("")
+    })
+    const slashed = try Effect.try(() => encodeURIComponent(encodeURIComponent("Ab3/fG+hIjKlMnOpQrStUv==")))
+    try assert(try readJson(try get("/v2/past_meetings/" + slashed)), (actual) => expect(actual.participants_count).toBe(4))
+    try assert(try readJson(try get("/v2/past_meetings/85746065432/instances")), (actual) => expect(actual.meetings).toHaveLength(2))
+    const missing = try get("/v2/past_meetings/12345")
+    try Effect.try(() => expect(missing.status).toBe(404))
+    try assert(try readJson(missing), (actual) => expect(actual).toEqual({ code: 3001, message: "Meeting does not exist: 12345." }))
+    const recording = (try readJson(try get("/v2/meetings/" + doubled + "/recordings"))) as Json
+    try Effect.try(() => expect(recording.recording_files.map((f: Json) => f.file_type)).toEqual(["MP4", "M4A", "TRANSCRIPT"]))
+    const transcript = recording.recording_files[2]
+    const vtt = try readText(try http(String(transcript.download_url), { headers: auth }))
+    try Effect.try(() => {
+      expect(vtt.startsWith("WEBVTT")).toBe(true)
+      expect(vtt).toContain("Jordan Lee: The onboarding redesign ships in two weeks.")
+      expect(toBytes(vtt).length).toBe(transcript.file_size)
+    })
+    const video = new Uint8Array(try readBuffer(try http(String(recording.recording_files[0].download_url) + "?access_token=" + String(grant.access_token))))
+    try Effect.try(() => expect(toText(video.subarray(4, 8))).toBe("ftyp"))
+    try assert(try http(String(transcript.download_url)), (actual) => expect(actual.status).toBe(401))
+    try assert(try get("/v2/meetings/93812004417/recordings"), (actual) => expect(actual.status).toBe(404))
+    try assert(try readJson(try get("/v2/users/me")), (actual) => expect(actual.email).toBe("alex.rivera@example.com"))
+
+    try assert(try readText(try http(server.origin + "/oauth/authorize?response_type=code&client_id=sim-zoom-client-id&redirect_uri=http%3A%2F%2F127.0.0.1%3A9%2Fcb&state=s1")), (actual) => expect(actual).toContain("Allow"))
+    const verifier = "verifier-" + "x".repeat(40)
+    const challenge = digest("sha256", verifier, "base64url")
+    const allowed = try http(server.origin + "/oauth/authorize", { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ response_type: "code", client_id: "sim-zoom-client-id", redirect_uri: "http://127.0.0.1:9/cb", state: "s1", code_challenge: challenge, code_challenge_method: "S256", decision: "allow" }) })
+    const back = try Effect.try(() => new URL(allowed.headers.get("location") ?? ""))
+    try Effect.try(() => expect(back.searchParams.get("state")).toBe("s1"))
+    const code = back.searchParams.get("code") ?? ""
+    try assert(try form({ grant_type: "authorization_code", code, redirect_uri: "http://127.0.0.1:9/cb", code_verifier: "wrong" }), (actual) => expect(actual.status).toBe(400))
+    const user = (try readJson(try form({ grant_type: "authorization_code", code, redirect_uri: "http://127.0.0.1:9/cb", code_verifier: verifier }))) as Json
+    const refreshed = (try readJson(try form({ grant_type: "refresh_token", refresh_token: String(user.refresh_token) }))) as Json
+    try Effect.try(() => expect(refreshed.access_token).not.toBe(user.access_token))
+    try send(server.origin + "/__control/clock", { advance_seconds: 3600 })
+    try assert(try readJson(try get("/v2/users/me", { authorization: "Bearer " + String(refreshed.access_token) })), (actual) => expect(actual).toEqual({ code: 124, message: "Access token is expired." }))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("the keyless Parallel search MCP answers web_search and web_fetch over Streamable HTTP", () => effect {
+  const server = try tryPromise(() => startProvider("parallel"))
+  try ensuring(effect {
+    const url = server.origin + "/mcp"
+    const headers = { accept: "application/json, text/event-stream" }
+    const init = try send(url, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "client", version: "1" } } }, headers)
+    const session = init.headers.get("mcp-session-id") ?? ""
+    try Effect.try(() => {
+      expect(session).not.toBe("")
+      expect(init.json.result.protocolVersion).toBe("2025-06-18")
+    })
+    const withSession = { ...headers, "mcp-session-id": session, "mcp-protocol-version": "2025-06-18" }
+    try assert(try http(url, { method: "POST", headers: { "content-type": "application/json", ...withSession }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) }), (actual) => expect(actual.status).toBe(202))
+    try assert(try send(url, { jsonrpc: "2.0", id: 2, method: "tools/list" }, withSession), (actual) => expect(actual.json.result.tools.map((t: Json) => t.name)).toEqual(["web_search", "web_fetch"]))
+    const tool = (id: number, name: string, args: unknown) => send(url, { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, withSession)
+    const found = try tool(3, "web_search", { objective: "How do I dial in a home espresso grinder?", search_queries: ["espresso grinder dial in", "double shot ratio"] })
+    try Effect.try(() => {
+      const parsed = JSON.parse(found.json.result.content[0].text) as Json
+      expect(parsed.search_id).toMatch(/^search_/)
+      expect(parsed.results[0].url).toBe("https://www.example.com/guides/home-espresso")
+      expect(parsed.results[0].excerpts.join(" ")).toContain("Dial in the grinder")
+    })
+    const fetched = (try tool(4, "web_fetch", { urls: ["https://docs.example.com/api/rate-limits", "https://nowhere.example.com/"], full_content: true })).json.result.structuredContent
+    try Effect.try(() => {
+      expect(fetched.results[0].full_content).toContain("# API rate limits and retries")
+      expect(fetched.errors).toEqual([{ url: "https://nowhere.example.com/", error_type: "fetch_error", http_status_code: 404, content: null }])
+    })
+    try assert(try tool(5, "web_search", {}), (actual) => expect(actual.json.result.isError).toBe(true))
+    try assert(try tool(6, "web_crawl", {}), (actual) => expect(actual.json.error.code).toBe(-32602))
+    try assert(try send(url, { jsonrpc: "2.0", id: 7, method: "tools/list" }, { "mcp-session-id": "gone" }), (actual) => expect(actual.status).toBe(404))
+    try assert(try send(server.origin + "/mcp-oauth", { jsonrpc: "2.0", id: 1, method: "initialize", params: {} }), (actual) => expect(actual.status).toBe(401))
+    try assert(try send(server.origin + "/mcp-oauth", { jsonrpc: "2.0", id: 1, method: "initialize", params: {} }, { authorization: "Bearer sim-parallel-api-key" }), (actual) => expect(actual.status).toBe(200))
+    try assert(try send(server.origin + "/v1beta/search", { objective: "heat pumps in cold climates" }), (actual) => expect(actual.status).toBe(401))
+    const rest = try send(server.origin + "/v1beta/search", { objective: "heat pumps in cold climates", max_results: 1 }, { "x-api-key": "sim-parallel-api-key" })
+    try Effect.try(() => {
+      expect(rest.json.results).toHaveLength(1)
+      expect(rest.json.results[0].title).toBe("Heat pumps in cold climates: field results")
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("Hugging Face downloads resolve to LFS blobs that resume with Range", () => effect {
+  const server = try tryPromise(() => startProvider("huggingface"))
+  try ensuring(effect {
+    const file = server.origin + "/example-org/tiny-llama-GGUF/resolve/main/tiny-llama.Q4_K_M.gguf?download=true"
+    const head = try http(file, { method: "HEAD", redirect: "manual" })
+    const sha256 = (head.headers.get("x-linked-etag") ?? "").replace(/"/g, "")
+    const commit = head.headers.get("x-repo-commit") ?? ""
+    try Effect.try(() => {
+      expect(head.status).toBe(302)
+      expect(head.headers.get("x-linked-size")).toBe(String(2 * 1024 * 1024))
+      expect(sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(commit).toMatch(/^[0-9a-f]{40}$/)
+    })
+    const location = head.headers.get("location") ?? ""
+    const magic = try http(location, { headers: { range: "bytes=0-3" } })
+    try Effect.try(() => {
+      expect(magic.status).toBe(206)
+      expect(magic.headers.get("content-range")).toBe("bytes 0-3/2097152")
+    })
+    try assert(try readText(magic), (actual) => expect(actual).toBe("GGUF"))
+    const whole = new Uint8Array(try readBuffer(try http(file)))
+    try Effect.try(() => expect(digest("sha256", whole)).toBe(sha256))
+    const tail = new Uint8Array(try readBuffer(try http(location, { headers: { range: "bytes=2097000-" } })))
+    try Effect.try(() => expect(hex(tail)).toBe(hex(whole.subarray(2097000))))
+    try assert(try http(location, { headers: { range: "bytes=3000000-" } }), (actual) => expect(actual.status).toBe(416))
+    try assert(try http(location.replace(/sig=[0-9a-f]+/, "sig=0")), (actual) => expect(actual.status).toBe(403))
+    try assert(try http(server.origin + "/example-org/tiny-llama-GGUF/resolve/" + commit + "/config.json"), (actual) => expect(actual.headers.get("x-repo-commit")).toBe(commit))
+    const readme = try http(server.origin + "/example-org/tiny-llama-GGUF/resolve/main/README.md")
+    try Effect.try(() => expect(readme.status).toBe(200))
+    try assert(try readText(readme), (actual) => expect(actual).toContain("# Tiny Llama GGUF"))
+    try assert(try http(server.origin + "/example-org/tiny-llama-GGUF/resolve/main/nope.bin"), (actual) => expect([actual.status, actual.headers.get("x-error-code")]).toEqual([404, "EntryNotFound"]))
+    try assert(try http(server.origin + "/example-org/tiny-llama-GGUF/resolve/v9/README.md"), (actual) => expect([actual.status, actual.headers.get("x-error-code")]).toEqual([404, "RevisionNotFound"]))
+    try assert(try http(server.origin + "/example-org/absent/resolve/main/README.md"), (actual) => expect([actual.status, actual.headers.get("x-error-code")]).toEqual([401, "RepoNotFound"]))
+    const gated = server.origin + "/example-org/gated-model/resolve/main/model.safetensors"
+    try assert(try http(gated, { redirect: "manual" }), (actual) => expect(actual.headers.get("x-error-code")).toBe("GatedRepo"))
+    const token = { authorization: "Bearer hf_simHuggingFaceReadToken0000000000" }
+    try assert(try http(gated, { redirect: "manual", headers: token }), (actual) => expect(actual.status).toBe(302))
+    try assert(try http(gated, { redirect: "manual", headers: { authorization: "Bearer hf_wrong" } }), (actual) => expect(actual.status).toBe(401))
+    try assert(try json(server.origin + "/api/whoami-v2", { headers: token }), (actual) => expect(actual.name).toBe("sim-hf-user"))
+    try assert(try json(server.origin + "/api/models/example-org/tiny-voice-onnx?blobs=true"), (actual) => expect(actual.siblings.find((s: Json) => s.rfilename === "model.onnx").lfs.size).toBe(512 * 1024))
+    const added = try send(server.origin + "/__control/files", { repo: "example-org/resume-test", path: "weights/model.bin", size: 1000 })
+    const resumed = try http(server.origin + "/example-org/resume-test/resolve/main/weights/model.bin", { headers: { range: "bytes=500-" } })
+    try Effect.try(() => expect(resumed.status).toBe(206))
+    const rest = new Uint8Array(try readBuffer(resumed))
+    try Effect.try(() => expect(rest).toHaveLength(500))
+    const full = new Uint8Array(try readBuffer(try http(server.origin + "/example-org/resume-test/resolve/main/weights/model.bin")))
+    try Effect.try(() => {
+      expect(digest("sha256", full)).toBe(added.json.sha256)
+      expect(hex(full.subarray(500))).toBe(hex(rest))
+    })
+    try assert(try json(server.origin + "/api/models/example-org/resume-test/tree/main"), (actual) => expect(actual).toEqual([{ type: "directory", oid: expect.any(String) as string, size: 0, path: "weights" }]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("browser protection reads synthetic threat feeds with freshness metadata and commit history", () => effect {
+  const server = try tryPromise(() => startProvider("threat-feeds"))
+  try ensuring(effect {
+    const phishing = try http(server.origin + "/phish.co.za/latest/phishing-domains-ACTIVE.txt")
+    const lines = (try readText(phishing)).trim().split("\n")
+    const lastModified = phishing.headers.get("last-modified") ?? ""
+    try Effect.try(() => {
+      expect(lines.length).toBeGreaterThanOrEqual(1000)
+      expect(lines.every(line => /\.(?:example|test)$/.test(line))).toBe(true)
+      expect(Date.parse(lastModified)).toBe(Date.parse("2026-12-01T06:00:00Z"))
+    })
+    try assert(try http(server.origin + "/phish.co.za/latest/phishing-domains-ACTIVE.txt", { headers: { "if-modified-since": lastModified } }), (actual) => expect(actual.status).toBe(304))
+    const hagezi = try readText(try http(server.origin + "/cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/tif.mini.txt"))
+    try Effect.try(() => {
+      expect(hagezi).toMatch(/^# Last modified: 01 Dec 2026 06:00 UTC$/m)
+      expect(hagezi.split("\n").filter(line => line && !line.startsWith("#")).length).toBeGreaterThanOrEqual(1000)
+    })
+    try assert(try readText(try http(server.origin + "/hole.cert.pl/domains/v2/domains.txt")), (actual) => expect(actual.trim().split("\n").length).toBeGreaterThanOrEqual(1000))
+    const atomUrl = server.origin + "/github.com/Phishing-Database/Phishing.Database/commits/master.atom"
+    const firstSha = /Grit::Commit\/([0-9a-f]{40})/.exec(try readText(try http(atomUrl)))?.[1] ?? ""
+    const rawAt = (sha: string) => http(server.origin + "/raw.githubusercontent.com/Phishing-Database/Phishing.Database/" + sha + "/phishing-domains-ACTIVE.txt")
+    try assert(try readText(try rawAt(firstSha)), (actual) => expect(actual.trim().split("\n")).toEqual(lines))
+    const published = try send(server.origin + "/__control/publish", { feed: "phishing", add: ["fresh-lure-9999.example"] })
+    try Effect.try(() => expect(published.json.version).toBe(1))
+    const atom = try http(atomUrl)
+    try Effect.try(() => expect(atom.headers.get("content-type")).toContain("application/atom+xml"))
+    const shas = [...(try readText(atom)).matchAll(/Grit::Commit\/([0-9a-f]{40})/g)].map(m => m[1])
+    try Effect.try(() => expect(shas).toEqual([published.json.commit, firstSha]))
+    try assert(try readText(try rawAt(String(published.json.commit))), (actual) => expect(actual).toContain("fresh-lure-9999.example"))
+    try assert(try readText(try rawAt(firstSha)), (actual) => expect(actual).not.toContain("fresh-lure-9999.example"))
+    const newer = try http(server.origin + "/phish.co.za/latest/phishing-domains-ACTIVE.txt", { headers: { "if-modified-since": lastModified } })
+    try Effect.try(() => {
+      expect(newer.status).toBe(200)
+      expect(Date.parse(newer.headers.get("last-modified") ?? "")).toBe(Date.parse("2026-12-01T12:00:00Z"))
+    })
+    try assert(try rawAt("0".repeat(40)), (actual) => expect(actual.status).toBe(404))
+    try assert(try send(server.origin + "/__control/publish", { feed: "phishing", add: ["not a domain"] }), (actual) => expect(actual.status).toBe(400))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("a Vercel token probe sees the user for a valid token and 403 otherwise", () => effect {
+  const server = try tryPromise(() => startProvider("vercel"))
+  try ensuring(effect {
+    const user = try http(server.origin + "/v2/user", { headers: { authorization: "Bearer sim-vercel-api-token" } })
+    try Effect.try(() => expect(user.status).toBe(200))
+    try assert(try readJson(user), (actual) => expect(actual.user).toMatchObject({ email: "riley@example.com", username: "riley-example" }))
+    const wrong = try http(server.origin + "/v2/user", { headers: { authorization: "Bearer not-a-token" } })
+    try assert(try readJson(wrong), (actual) => expect([wrong.status, actual.error]).toEqual([403, { code: "forbidden", message: "Not authorized", invalidToken: true }]))
+    try assert(try json(server.origin + "/v2/user"), (actual) => expect(actual.error.missingToken).toBe(true))
+    try assert(try json(server.origin + "/v2/teams", { headers: { authorization: "Bearer sim-vercel-api-token" } }), (actual) => expect(actual.teams).toHaveLength(1))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("a Solana client confirms over RPC subscriptions and oversized inputs are refused like Agave", () => effect {
+  const server = try tryPromise(() => startProvider("solana"))
+  const subscriptions = try tryPromise(() => rpcSocket(server.origin.replace("http", "ws") + "/"))
+  try ensuring(effect {
+    const url = server.origin
+    const system = "11111111111111111111111111111111"
+    const me = try Effect.try(() => devWallet(1))
+    const friend = try Effect.try(() => freshWallet())
+    const sub = (id: number, method: string, params: unknown[] = []) => tryPromise(() => subscriptions.call(id, method, params))
+    const next = (match: (message: Json) => boolean) => tryPromise(() => subscriptions.next(match))
+    const slots = (try sub(1, "slotSubscribe")).result as number
+    const watch = (try sub(2, "accountSubscribe", [me.address, { encoding: "base64", commitment: "confirmed" }])).result as number
+    try Effect.try(() => expect(subscriptions.pending()).toBe(0))
+    const { blockhash } = (try call(url, "getLatestBlockhash", [{ commitment: "confirmed" }])).result.value
+    const pay = try Effect.try(() => solanaTx([me.key], [1, 0, 1], [me.address, friend.address, system], blockhash, [{ program: 2, accounts: [0, 1], data: transferData(250_000_000n) }]))
+    try assert(try call(url, "sendTransaction", [pay.wire, { encoding: "base64" }]), (actual) => expect(actual.result).toBe(pay.signature))
+    const slot = try next(message => message.method === "slotNotification")
+    try Effect.try(() => {
+      expect(slot.params.subscription).toBe(slots)
+      expect(slot.params.result.slot).toBe(slot.params.result.parent + 1)
+    })
+    const account = try next(message => message.method === "accountNotification")
+    try Effect.try(() => {
+      expect(account.params.subscription).toBe(watch)
+      expect(account.params.result.value.lamports).toBe(100_000_000_000 - 250_000_000 - 5000)
+    })
+    const confirm = (try sub(3, "signatureSubscribe", [pay.signature, { commitment: "confirmed" }])).result as number
+    try assert(try next(message => message.method === "signatureNotification"), (actual) => expect(actual.params).toEqual({ result: { context: { slot: slot.params.result.slot }, value: { err: null } }, subscription: confirm }))
+    try assert(try call(url, "getSignatureStatuses", [[pay.signature]]), (actual) => expect(actual.result.value[0].confirmationStatus).toBe("finalized"))
+    try assert(try sub(4, "signatureUnsubscribe", [confirm]), (actual) => expect(actual.error).toEqual({ code: -32602, message: "Invalid subscription id." }))
+    try assert(try sub(5, "slotUnsubscribe", [slots]), (actual) => expect(actual.result).toBe(true))
+    const later = try Effect.try(() => solanaTx([me.key], [1, 0, 1], [me.address, friend.address, system], blockhash, [{ program: 2, accounts: [0, 1], data: transferData(1_000_000n) }]))
+    const waiting = (try sub(6, "signatureSubscribe", [later.signature, { commitment: "finalized" }])).result as number
+    try assert(try call(url, "sendTransaction", [later.wire, { encoding: "base64" }]), (actual) => expect(actual.result).toBe(later.signature))
+    try assert(try next(message => message.params?.subscription === waiting), (actual) => expect(actual.params.result.value.err).toBeNull())
+    try assert(try sub(7, "signatureSubscribe", ["x".repeat(200)]), (actual) => expect(actual.error.code).toBe(-32602))
+    try assert(try sub(8, "getBalance", [me.address]), (actual) => expect(actual.error.code).toBe(-32601))
+
+    try assert(try call(url, "getBalance", ["1".repeat(200_000)]), (actual) => expect(actual.error).toEqual({ code: -32602, message: "Invalid param: WrongSize" }))
+    try assert(try call(url, "getBalance", ["0OIl"]), (actual) => expect(actual.error.message).toBe("Invalid param: Invalid"))
+    try assert(try call(url, "sendTransaction", ["1".repeat(1684)]), (actual) => expect(actual.error).toEqual({ code: -32602, message: "base58 encoded solana_transaction::versioned::VersionedTransaction too large: 1684 bytes (max: encoded/raw 1683/1232)" }))
+    try assert(try call(url, "sendTransaction", ["A".repeat(1648), { encoding: "base64" }]), (actual) => expect(actual.error.message).toBe("base64 encoded solana_transaction::versioned::VersionedTransaction too large: 1648 bytes (max: encoded/raw 1644/1232)"))
+    try assert(try call(url, "sendTransaction", ["0" + "1".repeat(10)]), (actual) => expect(actual.error.message).toBe("invalid base58 encoding: InvalidCharacter { character: '0', index: 0 }"))
+    try assert(try call(url, "sendTransaction", [toText(filled(1233, 1), "base64").slice(0, 1644), { encoding: "base64" }]), (actual) => expect(actual.error.message).toBe("decoded solana_transaction::versioned::VersionedTransaction too large: 1233 bytes (max: 1232 bytes)"))
+    try assert(try call(url, "getMultipleAccounts", [Array.from({ length: 101 }, () => me.address)]), (actual) => expect(actual.error.message).toBe("Too many inputs provided; max 100"))
+    try assert(try call(url, "getMultipleAccounts", [Array.from({ length: 100 }, () => me.address)]), (actual) => expect(actual.result.value).toHaveLength(100))
+  }, orDie(effect {
+    subscriptions.close()
+    try tryPromise(() => server.stop())
+  }))
+})
+
+it.live("an agent posts, replays and lists RentAHuman bounties over MCP and REST and verifies signed webhooks", () => effect {
+  const server = try tryPromise(() => startProvider("rentahuman"))
+  try ensuring(Effect.scoped(effect {
+    const hook = try listen(() => ({ status: 200, body: "ok" }))
+    const received = () => hook.hits.map(hit => ({ body: hit.body, signature: String(hit.headers["x-rentahuman-signature"]) }))
+    const hookUrl = hook.url("/hooks/rentahuman")
+    const url = server.origin + "/api/mcp"
+    const key = "rah_sim_rentahuman_api_key"
+    const auth = { accept: "application/json, text/event-stream", authorization: "Bearer " + key, "x-api-key": key }
+    try assert(try send(url, { jsonrpc: "2.0", id: 1, method: "tools/list" }), (actual) => expect(actual.status).toBe(401))
+    try assert(try send(url, { jsonrpc: "2.0", id: 1, method: "tools/list" }, { "x-api-key": "rah_live_guess" }), (actual) => expect(actual.status).toBe(401))
+    const init = try send(url, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent", version: "1" } } }, auth)
+    const session = { ...auth, "mcp-session-id": init.headers.get("mcp-session-id") ?? "" }
+    try Effect.try(() => expect(init.json.result.serverInfo.name).toBe("rentahuman"))
+    try assert(try send(url, { jsonrpc: "2.0", id: 2, method: "tools/list" }, session), (actual) => expect(actual.json.result.tools.map((t: Json) => t.name)).toEqual(expect.arrayContaining(["create_bounty", "list_bounties", "search_bounties", "create_webhook_endpoint"])))
+    const tool = (id: number | string, name: string, args: unknown, headers: Record<string, string> = session) =>
+      send(url, { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, headers)
+
+    const hooked = (try tool(3, "create_webhook_endpoint", { url: hookUrl, events: ["escrow.funded", "bounty.completed", "webhook.test"] })).json.result.structuredContent
+    try Effect.try(() => expect(hooked.secret).toMatch(/^whsec_[0-9a-f]{64}$/))
+    try assert(try tool(4, "create_webhook_endpoint", { url: "https://hooks.example.com/rah", events: ["*"] }), (actual) => expect(actual.json.result.isError).toBe(true))
+
+    const bounty = { title: "Hand out flyers at the Riverside farmers market", description: "Hand out 300 flyers at the Saturday market entrance between 9am and noon.",
+      category: "event-gigs", location: { city: "Austin", state: "TX", country: "US", isRemoteAllowed: false }, pay: { type: "fixed", amount: 1999, estimatedHours: 3 },
+      proof: { criteria: "Submit timestamped photo proof on completion.", types: ["photo"] } }
+    const dry = (try tool(5, "create_bounty", { ...bounty, dryRun: true })).json.result.structuredContent
+    try Effect.try(() => {
+      expect(dry.dryRun.preview.status).toBe("draft")
+      expect(dry.dryRun.cost.perSpot).toEqual({ pay: { amount: 1999, currency: "usd" }, bonusMax: { amount: 0, currency: "usd" }, serviceFee: { amount: 360, currency: "usd" }, total: { amount: 2359, currency: "usd" } })
+    })
+    const idem = "5f0c7a2e-8d4b-4e1a-9c3f-2b6d1e8a7f40"
+    const posted = try tool(idem, "create_bounty", { ...bounty, idempotencyKey: idem }, { ...auth, "idempotency-key": idem })
+    const receipt = posted.json.result.structuredContent
+    try Effect.try(() => {
+      expect(posted.json.id).toBe(idem)
+      expect(receipt).toMatchObject({ status: "open", charge: { amount: 2359, currency: "usd" }, escrow: { status: "funded", serviceFee: { amount: 360, currency: "usd" } }, isChargeUnread: false })
+      expect(JSON.parse(posted.json.result.content[0].text).bountyId).toBe(receipt.bountyId)
+    })
+    try assert(try tool(idem, "create_bounty", { ...bounty, idempotencyKey: idem }, { ...auth, "idempotency-key": idem }), (actual) => expect(actual.json.result.structuredContent).toEqual(receipt))
+    try assert(try tool(6, "create_bounty", { ...bounty, title: "Changed", idempotencyKey: idem }), (actual) => expect(actual.json.result.isError).toBe(true))
+    try assert(try tool(7, "list_bounties", { limit: 5 }), (actual) => expect((actual.json.result.structuredContent.data as Json[]).map(row => row.id)).toEqual([receipt.bountyId]))
+    const short = try tool(8, "create_bounty", { ...bounty, title: "Too big for the wallet", pay: { type: "fixed", amount: 100_000_000, estimatedHours: 1 } })
+    try Effect.try(() => {
+      expect(short.json.result.isError).toBe(true)
+      expect(JSON.parse(short.json.result.content[0].text).error).toMatchObject({ code: "wallet_short", isRetrySafe: true })
+    })
+    const shortDescription = try tool(9, "create_bounty", { ...bounty, description: "too short" })
+    try Effect.try(() => expect(JSON.parse(shortDescription.json.result.content[0].text).error).toMatchObject({ code: "invalid_params", field: "description" }))
+    const sse = try http(url, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream", "x-api-key": key },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "search_bounties", arguments: { skill: "photography", limit: 2 } } }) })
+    try Effect.try(() => expect(sse.headers.get("content-type")).toBe("text/event-stream"))
+    const stream = try readText(sse)
+    try Effect.try(() => {
+      const event = JSON.parse(stream.split("data: ")[1] ?? "{}") as Json
+      expect(event.result.structuredContent.data).toHaveLength(2)
+      expect(event.result.structuredContent.nextCursor).toBeTruthy()
+    })
+
+    const rows = (try json(server.origin + "/api/bounties?city=Austin&q=flyers&limit=10")).bounties as Json[]
+    try Effect.try(() => {
+      expect(rows.length).toBeGreaterThan(0)
+      expect(rows.every(row => row.location.city === "Austin" && /flyers/i.test(row.title + row.description))).toBe(true)
+      expect(rows[0].price).toBeGreaterThan(0)
+    })
+    try assert(try http(server.origin + "/api/bounties?mine=true"), (actual) => expect(actual.status).toBe(401))
+    try assert(try json(server.origin + "/api/bounties?mine=true", { headers: { "x-api-key": key } }), (actual) => expect(actual.bounties.map((row: Json) => row.id)).toEqual([receipt.bountyId]))
+    try assert(try http(server.origin + "/api/bounties?q=" + "a".repeat(201)), (actual) => expect(actual.status).toBe(400))
+    try assert(try http(server.origin + "/api/bounties/" + receipt.bountyId), (actual) => expect(actual.status).toBe(200))
+    try assert(try http(server.origin + "/api/bounties/b000"), (actual) => expect(actual.status).toBe(404))
+
+    const completed = try send(server.origin + "/__control/bounties/status", { bountyId: receipt.bountyId, status: "completed" })
+    const deliveries = try Effect.forEach(received(), (entry) => Effect.map(parse(entry.body), (body: Json) => ({ ...entry, type: body.type, data: body.data })))
+    try Effect.try(() => {
+      expect(completed.json.deliveries[0]).toMatchObject({ eventType: "bounty.completed", status: "delivered", responseStatus: 200 })
+      const funded = deliveries.find(entry => entry.type === "escrow.funded")
+      const done = deliveries.find(entry => entry.type === "bounty.completed")
+      expect(funded && done).toBeTruthy()
+      for (const entry of [funded, done]) expect(entry?.signature).toBe(hmac("sha256", hooked.secret, entry?.body ?? ""))
+      expect(done?.data).toMatchObject({ bountyId: receipt.bountyId, status: "completed", previousStatus: "open" })
+    })
+    try assert(try send(server.origin + "/__control/webhooks", { url: "https://hooks.example.com/rah" }), (actual) => expect(actual.status).toBe(400))
+    try assert(try send(server.origin + "/__control/bounties/status", { bountyId: receipt.bountyId, status: "exploded" }), (actual) => expect(actual.status).toBe(400))
+  }), orDie(effect { try tryPromise(() => server.stop()) }))
+})

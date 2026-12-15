@@ -1,0 +1,151 @@
+import type { ServerResponse } from "node:http";
+import { bearerToken, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker } from "../data/markers.vibe";
+import { RpcError, rpcError, serveMcp } from "./json-rpc.vibe";
+import { asNumber, asRecord, asString, asStringArray } from "./json-rpc.host.ts";
+import { isLoopbackHost } from "./shared.vibe";
+import { digest } from "./shared.host.ts";
+
+type Page = { url: string; title: string; publish_date: string; content: string };
+
+export interface ParallelEmulatorState {
+  pages: Page[];
+  sessions: string[];
+  searches: { id: string; objective: string; queries: string[]; results: number }[];
+}
+
+export const parallelPages: readonly Page[] = [
+  { url: "https://www.example.com/guides/home-espresso", title: "A beginner's guide to home espresso", publish_date: "2026-03-14",
+    content: "Home espresso starts with fresh beans ground just before brewing.\n\nA standard double shot uses about 18 grams of coffee and yields 36 grams of espresso in 25 to 30 seconds.\n\nDial in the grinder first: finer grounds slow the shot, coarser grounds speed it up." },
+  { url: "https://www.example.org/research/heat-pumps-cold-climates", title: "Heat pumps in cold climates: field results", publish_date: "2026-01-09",
+    content: "Cold-climate heat pumps kept homes above 20 C at outdoor temperatures of -25 C in a two-winter field study.\n\nSeasonal coefficient of performance averaged 2.6 across 40 synthetic test homes.\n\nDefrost cycles accounted for less than 5 percent of runtime." },
+  { url: "https://news.example.net/2026/05/city-bike-share-expansion", title: "City bike share adds 120 stations", publish_date: "2026-05-02",
+    content: "The fictional city of Riverton expanded its bike share network by 120 stations this spring.\n\nRidership rose 18 percent year over year, with electric bikes making up half of all trips.\n\nNew stations focus on transit hubs and neighborhoods without rail service." },
+  { url: "https://docs.example.com/api/rate-limits", title: "API rate limits and retries", publish_date: "2025-11-20",
+    content: "Clients should retry 429 responses with exponential backoff and honour the Retry-After header.\n\nThe default limit is 600 requests per minute per API key.\n\nIdempotency keys make retried POST requests safe." },
+  { url: "https://www.example.org/health/sleep-and-memory", title: "How sleep consolidates memory", publish_date: "2025-09-30",
+    content: "Deep sleep helps move new memories from the hippocampus to long-term storage.\n\nAdults who slept seven to nine hours recalled 20 percent more word pairs in a synthetic study.\n\nShort naps of 20 minutes improved alertness without grogginess." },
+  { url: "https://blog.example.com/engineering/postgres-indexing", title: "Practical Postgres indexing", publish_date: "2026-02-11",
+    content: "B-tree indexes suit equality and range queries on sortable columns.\n\nPartial indexes keep small, hot subsets of a table fast to scan.\n\nUse EXPLAIN ANALYZE to confirm the planner chooses an index scan." },
+  { url: "https://www.example.net/travel/coastal-capital-three-days", title: "Three days in a coastal capital", publish_date: "2026-04-18",
+    content: "Start with the old quarter's tiled streets and a tram ride up the hill.\n\nSpend day two at the riverside museums and the waterfront market.\n\nEnd with a day trip to the palaces in the nearby hills." },
+  { url: "https://www.example.com/finance/emergency-fund", title: "Building an emergency fund", publish_date: "2025-12-05",
+    content: "Most planners suggest saving three to six months of essential expenses.\n\nKeep the fund in a liquid, low-risk account separate from everyday spending.\n\nAutomate a fixed transfer on payday to build the habit." },
+];
+
+const terms = (text: string) => [...new Set(text.toLowerCase().match(/[a-z0-9]+/g) ?? [])].filter((term) => term.length > 2);
+const hashId = (prefix: string, seed: string) => prefix + "_" + digest("sha256", seed).slice(0, 32);
+
+function rank(pages: readonly Page[], words: readonly string[], limit: number, maxChars: number) {
+  return pages.map((page) => {
+    const paragraphs = page.content.split(/\n{2,}/);
+    const scored = paragraphs.map((text) => ({ text, score: terms(text).filter((term) => words.includes(term)).length }));
+    const titleHits = terms(page.title).filter((term) => words.includes(term)).length;
+    return { page, score: titleHits * 2 + scored.reduce((sum, p) => sum + p.score, 0), excerpts: scored.filter((p) => p.score > 0).sort((a, b) => b.score - a.score).map((p) => p.text) };
+  }).filter((hit) => hit.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map((hit) => {
+    let budget = maxChars;
+    const excerpts = hit.excerpts.flatMap((text) => {
+      if (budget <= 0) return [];
+      const piece = text.slice(0, budget);
+      budget -= piece.length;
+      return [piece];
+    });
+    return { url: hit.page.url, title: hit.page.title, publish_date: hit.page.publish_date, excerpts };
+  });
+}
+
+effect function search(state: ParallelEmulatorState, args: Record<string, unknown>) {
+  const objective = asString(args.objective) ?? "";
+  const queries = asStringArray(args.search_queries) ?? [];
+  if (!objective.trim() && !queries.length) throw rpcError(-32602, "Provide an objective or at least one search query.");
+  const limit = Math.min(40, Math.max(1, Math.floor(asNumber(args.max_results) ?? 10)));
+  const maxChars = Math.max(100, asNumber(asRecord(args.excerpts)?.max_chars_per_result) ?? asNumber(args.max_chars_per_result) ?? 1500);
+  const results = rank(state.pages, terms([objective, ...queries].join(" ")), limit, maxChars);
+  const id = hashId("search", JSON.stringify([objective, queries, state.searches.length]));
+  state.searches.push({ id, objective, queries, results: results.length });
+  return { search_id: id, results, warnings: null, usage: [{ name: "sku_search", count: 1 }] };
+}
+
+effect function extract(state: ParallelEmulatorState, args: Record<string, unknown>) {
+  const urls = asStringArray(args.urls) ?? [];
+  if (!urls.length || urls.length > 20 || urls.some((url) => !/^https?:\/\//.test(url))) throw rpcError(-32602, "urls must list 1 to 20 http or https URLs.");
+  const words = terms([asString(args.objective) ?? "", ...(asStringArray(args.search_queries) ?? [])].join(" "));
+  const full = args.full_content === true || asRecord(args.full_content) !== undefined;
+  const found = urls.map((url) => ({ url, page: state.pages.find((page) => page.url === url || page.url === url.replace(/\/$/, "")) }));
+  return {
+    extract_id: hashId("extract", JSON.stringify(urls)),
+    results: found.flatMap(({ page }) => page ? [{
+      url: page.url, title: page.title, publish_date: page.publish_date,
+      excerpts: words.length ? page.content.split(/\n{2,}/).filter((p) => terms(p).some((term) => words.includes(term))) : page.content.split(/\n{2,}/).slice(0, 2),
+      ...(full ? { full_content: `# ${page.title}\n\n${page.content}` } : {}),
+    }] : []),
+    errors: found.filter(({ page }) => !page).map(({ url }) => ({ url, error_type: "fetch_error", http_status_code: 404, content: null })),
+    warnings: null, usage: [{ name: "sku_extract_excerpts", count: urls.length }],
+  };
+}
+
+const TOOLS = [
+  { name: "web_search", title: "Web search", description: "Search the web for an objective and return ranked results with relevant excerpts.",
+    inputSchema: { type: "object", required: ["objective", "search_queries"], properties: {
+      objective: { type: "string", description: "Natural-language goal for the search." },
+      search_queries: { type: "array", items: { type: "string" }, minItems: 1, description: "Keyword queries, 3-6 words each." },
+      session_id: { type: "string", maxLength: 100 }, model_name: { type: "string", maxLength: 100 } } } },
+  { name: "web_fetch", title: "Web fetch", description: "Fetch URLs and return token-efficient markdown excerpts, optionally with full page content.",
+    inputSchema: { type: "object", required: ["urls"], properties: {
+      urls: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20 }, objective: { type: ["string", "null"], maxLength: 200 },
+      search_queries: { type: ["array", "null"], items: { type: "string" } }, full_content: { type: "boolean", default: false },
+      allow_live_fetch: { type: "boolean", default: true }, session_id: { type: "string", maxLength: 100 }, model_name: { type: "string", maxLength: 100 } } } },
+];
+
+function mcp(req: ParsedRequest, res: ServerResponse, state: ParallelEmulatorState, requireKey: boolean) {
+  const token = bearerToken(req.headers);
+  if ((requireKey || token !== undefined) && !isMarker("parallel", "POST", "/mcp", "authorization", "Bearer " + (token ?? ""))) {
+    return sendJson(res, 401, { error: "invalid_token", error_description: "Missing or invalid API key" }, { "www-authenticate": 'Bearer realm="parallel", error="invalid_token"' });
+  }
+  return serveMcp(req, res, state, {
+    info: { name: "Parallel Search MCP", version: "1.0.0" }, instructions: "Use web_search to find sources and web_fetch to read specific URLs.", tools: TOOLS,
+    call: (name, args) => (name === "web_search" ? search(state, args) : extract(state, args)),
+  });
+}
+
+function rest(req: ParsedRequest, res: ServerResponse, state: ParallelEmulatorState) {
+  const fail = (status: number, message: string) => sendJson(res, status, { type: "error", error: { ref_id: hashId("ref", message + req.pathname), message, detail: null } });
+  if (!isMarker("parallel", req.method, req.pathname, "x-api-key", req.headers["x-api-key"])) return fail(401, "Unauthorized: invalid or missing API key.");
+  if (req.method !== "POST") return fail(405, "Method not allowed.");
+  const body = asRecord(req.body);
+  if (!body) return fail(422, "Request body must be a JSON object.");
+  const program: object!RpcError = req.pathname === "/v1beta/search" ? search(state, body) : extract(state, body);
+  const reply = runSync(effect {
+    return program catch (refused) => ({ refused });
+  });
+  return "refused" in reply ? fail(422, reply.refused.message) : sendJson(res, 200, reply);
+}
+
+export async function createParallelEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<ParallelEmulatorState>> {
+  return createFixtureServer<ParallelEmulatorState>({
+    options,
+    createInitial: () => ({ pages: parallelPages.map((page) => ({ ...page })), sessions: [], searches: [] }),
+    preflightHeaders: () => "content-type, authorization, mcp-session-id, mcp-protocol-version, x-api-key, last-event-id",
+    onControl: (req, res, ctx) => {
+      if (req.method !== "POST" || req.pathname !== "/__control/pages") return false;
+      const body = asRecord(req.body) ?? {};
+      const page = { url: asString(body.url) ?? "", title: asString(body.title) ?? "", publish_date: asString(body.publish_date) ?? "2026-12-01", content: asString(body.content) ?? "" };
+      if (!/^https?:\/\/[^/]+/.test(page.url) || !page.title || !page.content) {
+        sendJson(res, 400, { ok: false, error: "url (http or https), title and content are required" });
+        return true;
+      }
+      const state = ctx.getState();
+      state.pages = [...state.pages.filter((p) => p.url !== page.url), page];
+      sendJson(res, 200, { ok: true, page });
+      return true;
+    },
+    onRequest: (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
+      const state = ctx.getState();
+      if (req.pathname === "/mcp" || req.pathname === "/mcp-oauth") return mcp(req, res, state, req.pathname === "/mcp-oauth");
+      if (req.pathname === "/v1beta/search" || req.pathname === "/v1beta/extract") return rest(req, res, state);
+      return sendJson(res, 404, { type: "error", error: { ref_id: hashId("ref", req.pathname), message: "Not found.", detail: null } });
+    },
+  });
+}

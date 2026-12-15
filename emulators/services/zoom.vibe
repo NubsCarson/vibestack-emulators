@@ -1,0 +1,302 @@
+import type { ServerResponse } from "node:http";
+import { asNumber, asRecord, asString, bearerToken, escapeHtml, sendBytes, sendJson, sendRedirect, verifyPkceS256, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker, markerValue } from "../data/markers.vibe";
+import { sendPage } from "./callbacks.vibe";
+import { mp4, speech } from "./media.vibe";
+import { isLoopbackHost, isLoopbackUrl, readFormOrJson } from "./shared.vibe";
+import { Bytes, digest, sha256 } from "./shared.host.ts";
+
+type Participant = { id: string; user_id: string; name: string; user_email: string; join_time: string; leave_time: string; duration: number; status: string };
+type Line = { speaker: string; text: string };
+type Meeting = {
+  id: number; uuid: string; topic: string; start_time: string; duration: number; timezone: string; participants: Participant[]; transcript: Line[]; recorded: boolean;
+};
+type Grant = { token: string; refresh: string; scope: string; expires: number };
+
+export interface ZoomEmulatorState {
+  clock: number;
+  meetings: Meeting[];
+  grants: Grant[];
+  codes: Record<string, { client: string; redirect: string; challenge?: string; method?: string }>;
+  issued: number;
+}
+
+const CLIENT_ID = markerValue("zoom", "client_id") ?? "";
+const CLIENT_SECRET = markerValue("zoom", "client_secret") ?? "";
+const ACCOUNT_ID = markerValue("zoom", "account_id") ?? "";
+const START = Date.parse("2026-11-02T16:00:00Z");
+const SCOPES = "meeting:read:admin recording:read:admin user:read:admin report:read:admin cloud_recording:read:list_recording_files:admin";
+const HOST = { id: "zHostSim01AbCdEfGhIjKl", email: "alex.rivera@example.com", first_name: "Alex", last_name: "Rivera" };
+const NAMES = ["Alex Rivera", "Jordan Lee", "Priya Natarajan", "Sam Okafor", "Mina Park", "Diego Alvarez", "Hana Suzuki", "Omar Haddad", "Lena Novak", "Kai Mendes"];
+
+const uuidOf = (seed: string) => Bytes.from(sha256(seed).subarray(0, 16)).toString("base64");
+const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+function meeting(id: number, topic: string, startMs: number, minutes: number, people: number, transcript: Line[], uuid = uuidOf("meeting " + String(id) + String(startMs))): Meeting {
+  const participants = Array.from({ length: people }, (_, index) => {
+    const name = (NAMES[index % NAMES.length] ?? "Guest") + (index >= NAMES.length ? " " + String(Math.floor(index / NAMES.length) + 1) : "");
+    const join = startMs + (index % 7) * 30_000;
+    const leave = startMs + minutes * 60_000 - (index % 5) * 45_000;
+    return {
+      id: index === 0 ? HOST.id : "zPart" + digest("sha256", uuid + String(index)).slice(0, 16), user_id: String(16_778_240 + index), name,
+      user_email: name.toLowerCase().replace(/[^a-z0-9]+/g, ".") + "@example.com", join_time: iso(join), leave_time: iso(leave), duration: Math.round((leave - join) / 1000), status: "in_meeting",
+    };
+  });
+  return { id, uuid, topic, start_time: iso(startMs), duration: minutes, timezone: "America/Los_Angeles", participants, transcript, recorded: transcript.length > 0 };
+}
+
+const seed = (): ZoomEmulatorState => ({
+  clock: 0, grants: [], codes: {}, issued: 0,
+  meetings: [
+    meeting(85746065432, "Quarterly planning", START, 45, 36, [
+      { speaker: "Alex Rivera", text: "Thanks for joining. Let's review the plan for next quarter." },
+      { speaker: "Jordan Lee", text: "The onboarding redesign ships in two weeks." },
+      { speaker: "Priya Natarajan", text: "Support volume dropped twelve percent after the help center refresh." },
+      { speaker: "Alex Rivera", text: "Great. Jordan owns the launch checklist and Priya the support follow-up." },
+    ], "4444AAAiAAAAAiAiAiiAii=="),
+    meeting(85746065432, "Quarterly planning", START + 7 * 86_400_000, 30, 4, [
+      { speaker: "Alex Rivera", text: "Quick follow-up on the launch checklist." },
+      { speaker: "Jordan Lee", text: "Everything is on track for Thursday." },
+    ], "Ab3/fG+hIjKlMnOpQrStUv=="),
+    meeting(93812004417, "Design review", START + 86_400_000, 25, 3, []),
+  ],
+});
+
+const zoomError = (res: ServerResponse, status: number, code: number, message: string) => sendJson(res, status, { code, message }, tracking(code + message));
+const tracking = (seed: string): Record<string, string> => ({
+  "x-zm-trackingid": "v=2.0;clid=us06;rid=WEB_" + digest("sha256", seed).slice(0, 32),
+  "x-zm-ratelimit-category": "Light", "x-zm-ratelimit-limit": "80", "x-zm-ratelimit-remaining": "79",
+});
+
+const decodeId = (raw: string) => {
+  let value = raw;
+  for (let i = 0; i < 2 && /%[0-9a-f]{2}/i.test(value); i += 1) {
+    try {
+      value = decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+  return value;
+};
+
+function vtt(lines: readonly Line[]) {
+  const stamp = (seconds: number) => new Date(seconds * 1000).toISOString().slice(11, 23);
+  return "WEBVTT\n\n" + lines.map((line, index) => `${String(index + 1)}\n${stamp(index * 6 + 1)} --> ${stamp(index * 6 + 5)}\n${line.speaker}: ${line.text}\n`).join("\n");
+}
+
+function files(origin: string, instance: Meeting) {
+  const base = digest("sha256", instance.uuid);
+  const start = Date.parse(instance.start_time);
+  const end = iso(start + instance.duration * 60_000);
+  const seconds = Math.max(1, instance.transcript.length * 6);
+  const file = (kind: string, ext: string, type: string, size: number) => {
+    const id = base.slice(0, 8) + "-" + kind.toLowerCase() + "-" + base.slice(8, 20);
+    return {
+      id, meeting_id: instance.uuid, recording_start: instance.start_time, recording_end: end, file_type: kind, file_extension: ext, file_size: size,
+      play_url: `${origin}/rec/play/${id}`, download_url: `${origin}/rec/download/${id}`, status: "completed", recording_type: type,
+    };
+  };
+  return [
+    { meta: file("MP4", "MP4", "shared_screen_with_speaker_view", 0), bytes: () => mp4(64, 36, seconds, [40, 110, 220]), mime: "video/mp4" },
+    { meta: file("M4A", "M4A", "audio_only", 0), bytes: () => speech("aac", instance.transcript.map((_, i) => ({ word: "line", start: i * 6, end: i * 6 + 5 })), instance.transcript.map((l) => l.text).join(" "), 16000), mime: "audio/mp4" },
+    { meta: file("TRANSCRIPT", "VTT", "audio_transcript", 0), bytes: () => Bytes.from(vtt(instance.transcript)), mime: "text/vtt" },
+  ].map((entry) => {
+    const bytes = entry.bytes();
+    return { ...entry, bytes, meta: { ...entry.meta, file_size: bytes.length } };
+  });
+}
+
+function recordingView(origin: string, instance: Meeting) {
+  const list = files(origin, instance);
+  return {
+    uuid: instance.uuid, id: instance.id, account_id: ACCOUNT_ID, host_id: HOST.id, topic: instance.topic, type: 2, start_time: instance.start_time, timezone: instance.timezone,
+    duration: instance.duration, total_size: list.reduce((sum, f) => sum + f.meta.file_size, 0), recording_count: list.length,
+    share_url: `${origin}/rec/share/${encodeURIComponent(instance.uuid)}`, recording_files: list.map((f) => f.meta), password: "", recording_play_passcode: "",
+  };
+}
+
+function page<T>(req: ParsedRequest, items: readonly T[]) {
+  const size = Math.min(300, Math.max(1, Math.floor(asNumber(req.query.page_size) ?? 30)));
+  const offset = req.query.next_page_token ? Number(Bytes.from(req.query.next_page_token, "base64url").toString("utf8").replace(/^offset:/, "")) : 0;
+  if (!Number.isInteger(offset) || offset < 0) return undefined;
+  const next = offset + size < items.length ? Bytes.from("offset:" + String(offset + size)).toString("base64url") : "";
+  return { slice: items.slice(offset, offset + size), meta: { page_count: Math.max(1, Math.ceil(items.length / size)), page_size: size, total_records: items.length, next_page_token: next } };
+}
+
+function oauth(req: ParsedRequest, res: ServerResponse, state: ZoomEmulatorState) {
+  const form = readFormOrJson(req.body, req.rawBody);
+  const params = { ...req.query, ...form };
+  const basic = /^Basic (.+)$/i.exec(req.headers.authorization ?? "")?.[1];
+  const [client, secret] = basic ? Bytes.from(basic, "base64").toString("utf8").split(":") : [params.client_id, params.client_secret];
+  if (client !== CLIENT_ID || secret !== CLIENT_SECRET) return sendJson(res, 401, { reason: "Invalid client_id or client_secret", error: "invalid_client" });
+  const issue = () => {
+    state.issued += 1;
+    const token = "sim-zoom-at-" + digest("sha256", "zoom token " + String(state.issued)).slice(0, 40);
+    const grant = { token, refresh: "sim-zoom-rt-" + digest("sha256", "zoom refresh " + String(state.issued)).slice(0, 40), scope: SCOPES, expires: state.clock + 3600 };
+    state.grants.push(grant);
+    return grant;
+  };
+  const origin = "http://" + (req.headers.host ?? "");
+  const grantType = params.grant_type;
+  if (grantType === "account_credentials") {
+    if (params.account_id !== ACCOUNT_ID) return sendJson(res, 400, { reason: "Invalid request : Account ID is invalid.", error: "invalid_request" });
+    const grant = issue();
+    return sendJson(res, 200, { access_token: grant.token, token_type: "bearer", expires_in: 3600, scope: grant.scope, api_url: origin });
+  }
+  if (grantType === "authorization_code") {
+    const code = state.codes[params.code ?? ""];
+    if (!code || code.client !== client || code.redirect !== params.redirect_uri) return sendJson(res, 400, { reason: "Invalid authorization code " + (params.code ?? ""), error: "invalid_grant" });
+    if (code.challenge && !(code.method === "plain" ? params.code_verifier === code.challenge : verifyPkceS256(params.code_verifier ?? "", code.challenge))) {
+      return sendJson(res, 400, { reason: "Invalid code_verifier", error: "invalid_request" });
+    }
+    delete state.codes[params.code ?? ""];
+    const grant = issue();
+    return sendJson(res, 200, { access_token: grant.token, token_type: "bearer", refresh_token: grant.refresh, expires_in: 3599, scope: grant.scope, api_url: origin });
+  }
+  if (grantType === "refresh_token") {
+    const old = state.grants.find((grant) => grant.refresh === params.refresh_token);
+    if (!old) return sendJson(res, 400, { reason: "Invalid Token!", error: "invalid_request" });
+    state.grants = state.grants.filter((grant) => grant !== old);
+    const grant = issue();
+    return sendJson(res, 200, { access_token: grant.token, token_type: "bearer", refresh_token: grant.refresh, expires_in: 3599, scope: grant.scope, api_url: origin });
+  }
+  return sendJson(res, 400, { reason: "Unsupported grant type", error: "unsupported_grant_type" });
+}
+
+function authorize(req: ParsedRequest, res: ServerResponse, state: ZoomEmulatorState) {
+  const params = req.method === "POST" ? { ...req.query, ...readFormOrJson(req.body, req.rawBody) } : req.query;
+  const redirect = params.redirect_uri ?? "";
+  if (params.client_id !== CLIENT_ID) return sendPage(res, 400, "Zoom", "<p>Invalid client_id: " + escapeHtml(params.client_id ?? "") + "</p>");
+  if (params.response_type !== "code" || !isLoopbackUrl(redirect)) return sendPage(res, 400, "Zoom", "<p>Invalid redirect: " + escapeHtml(redirect) + "</p>");
+  if (req.method === "GET") {
+    const hidden = Object.entries(params).map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`).join("");
+    return sendPage(res, 200, "Zoom", `<h1>Allow this app to use your Zoom account?</h1><p>${escapeHtml(HOST.email)}</p><form method="post">${hidden}<button name="decision" value="allow">Allow</button> <button name="decision" value="deny">Decline</button></form>`);
+  }
+  const target = new URL(redirect);
+  if (params.decision !== "allow") target.searchParams.set("error", "access_denied");
+  else {
+    state.issued += 1;
+    const code = "sim-zoom-code-" + digest("sha256", "zoom code " + String(state.issued)).slice(0, 24);
+    state.codes[code] = { client: params.client_id, redirect, ...(params.code_challenge ? { challenge: params.code_challenge, method: params.code_challenge_method ?? "plain" } : {}) };
+    target.searchParams.set("code", code);
+  }
+  if (params.state) target.searchParams.set("state", params.state);
+  return sendRedirect(res, target.toString());
+}
+
+const participantView = (p: Participant) => ({ ...p, registrant_id: "", failover: false });
+
+function api(req: ParsedRequest, res: ServerResponse, state: ZoomEmulatorState) {
+  const origin = "http://" + (req.headers.host ?? "");
+  const token = bearerToken(req.headers) ?? (req.pathname.startsWith("/rec/") ? req.query.access_token : undefined);
+  const grant = state.grants.find((g) => g.token === token);
+  const staticToken = isMarker("zoom", req.method, req.pathname, "authorization", "Bearer " + (token ?? ""));
+  if (!token || (!staticToken && !grant)) return zoomError(res, 401, 124, "Invalid access token.");
+  if (grant && grant.expires <= state.clock) return zoomError(res, 401, 124, "Access token is expired.");
+  const ok = (body: unknown) => sendJson(res, 200, body, tracking(req.pathname + JSON.stringify(req.query)));
+  const parts = req.pathname.split("/").filter(Boolean).map(decodeId);
+  const [root, a, b, c] = parts.slice(0, 4);
+  const instancesOf = (id: string) => {
+    const byUuid = state.meetings.filter((m) => m.uuid === id);
+    return byUuid.length ? byUuid : state.meetings.filter((m) => String(m.id) === id).sort((x, y) => y.start_time.localeCompare(x.start_time));
+  };
+  if (req.method !== "GET") return zoomError(res, 405, 405, "Method not allowed.");
+  if (root === "rec" && a === "download" && b) {
+    for (const instance of state.meetings.filter((m) => m.recorded)) {
+      const hit = files(origin, instance).find((f) => f.meta.id === b);
+      if (hit) return sendBytes(res, 200, hit.bytes, hit.mime, { "content-disposition": `attachment; filename="${hit.meta.id}.${hit.meta.file_extension.toLowerCase()}"`, ...tracking(b) });
+    }
+    return zoomError(res, 404, 3301, "This recording does not exist.");
+  }
+  if (root !== "v2") return zoomError(res, 404, 404, "No route.");
+  if (a === "users" && b && !c && parts.length === 3) {
+    if (b !== "me" && b !== HOST.id && b !== HOST.email) return zoomError(res, 404, 1001, "User does not exist: " + b + ".");
+    return ok({ ...HOST, display_name: HOST.first_name + " " + HOST.last_name, type: 2, role_name: "Owner", pmi: 5550100123, timezone: "America/Los_Angeles", verified: 1,
+      dept: "", created_at: "2024-01-08T17:00:00Z", account_id: ACCOUNT_ID, account_number: 100200300, status: "active", language: "en-US" });
+  }
+  if (a === "users" && b && c === "meetings" && parts.length === 4) {
+    const unique = [...new Map(state.meetings.map((m) => [m.id, m])).values()];
+    const listed = page(req, unique);
+    if (!listed) return zoomError(res, 400, 300, "Invalid next_page_token.");
+    return ok({ ...listed.meta, meetings: listed.slice.map((m) => ({ uuid: m.uuid, id: m.id, host_id: HOST.id, topic: m.topic, type: 2, start_time: m.start_time, duration: m.duration, timezone: m.timezone, join_url: `${origin}/j/${String(m.id)}` })) });
+  }
+  if (a === "users" && b && c === "recordings" && parts.length === 4) {
+    const from = req.query.from ?? iso(START - 30 * 86_400_000).slice(0, 10);
+    const to = req.query.to ?? iso(START + 30 * 86_400_000).slice(0, 10);
+    const inRange = state.meetings.filter((m) => m.recorded && m.start_time.slice(0, 10) >= from && m.start_time.slice(0, 10) <= to);
+    const listed = page(req, inRange);
+    if (!listed) return zoomError(res, 400, 300, "Invalid next_page_token.");
+    return ok({ from, to, ...listed.meta, meetings: listed.slice.map((m) => recordingView(origin, m)) });
+  }
+  if (a === "meetings" && b && parts.length === 3) {
+    const instance = state.meetings.find((m) => String(m.id) === b);
+    if (!instance) return zoomError(res, 404, 3001, "Meeting does not exist: " + b + ".");
+    return ok({ uuid: instance.uuid, id: instance.id, host_id: HOST.id, host_email: HOST.email, topic: instance.topic, type: 2, status: "waiting", start_time: instance.start_time,
+      duration: instance.duration, timezone: instance.timezone, created_at: instance.start_time, join_url: `${origin}/j/${String(instance.id)}`, settings: { auto_recording: "cloud" } });
+  }
+  if (a === "meetings" && b && c === "recordings" && parts.length === 4) {
+    const instance = instancesOf(b).find((m) => m.recorded);
+    if (!instance) return zoomError(res, 404, 3301, "This recording does not exist.");
+    return ok(recordingView(origin, instance));
+  }
+  if (a === "past_meetings" && b) {
+    const instances = instancesOf(b);
+    const instance = instances[0];
+    if (!instance) return zoomError(res, 404, 3001, "Meeting does not exist: " + b + ".");
+    if (parts.length === 3) {
+      return ok({ uuid: instance.uuid, id: instance.id, host_id: HOST.id, type: 2, topic: instance.topic, user_name: HOST.first_name + " " + HOST.last_name, user_email: HOST.email,
+        start_time: instance.start_time, end_time: iso(Date.parse(instance.start_time) + instance.duration * 60_000), duration: instance.duration,
+        total_minutes: instance.participants.reduce((sum, p) => sum + Math.round(p.duration / 60), 0), participants_count: instance.participants.length, dept: "", source: "Zoom" });
+    }
+    if (c === "participants" && parts.length === 4) {
+      const listed = page(req, instance.participants);
+      if (!listed) return zoomError(res, 400, 300, "Invalid next_page_token.");
+      return ok({ ...listed.meta, participants: listed.slice.map(participantView) });
+    }
+    if (c === "instances" && parts.length === 4) return ok({ meetings: instances.map((m) => ({ uuid: m.uuid, start_time: m.start_time })) });
+  }
+  return zoomError(res, 404, 404, "No route.");
+}
+
+export async function createZoomEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<ZoomEmulatorState>> {
+  return createFixtureServer<ZoomEmulatorState>({
+    options,
+    createInitial: seed,
+    onControl: (req, res, ctx) => {
+      if (req.method !== "POST" || !["/__control/meetings", "/__control/clock"].includes(req.pathname)) return false;
+      const state = ctx.getState();
+      const body = asRecord(req.body) ?? {};
+      if (req.pathname === "/__control/clock") {
+        const seconds = asNumber(body.advance_seconds);
+        if (seconds === undefined || seconds < 0) sendJson(res, 400, { ok: false, error: "advance_seconds must be a non-negative number" });
+        else {
+          state.clock += seconds;
+          sendJson(res, 200, { ok: true, clock: state.clock });
+        }
+        return true;
+      }
+      const id = asNumber(body.id) ?? 81_000_000_000 + state.meetings.length;
+      const start = Date.parse(asString(body.start_time) ?? iso(START + state.meetings.length * 3_600_000));
+      const transcript = (Array.isArray(body.transcript) ? body.transcript : []).map((raw) => ({ speaker: asString(asRecord(raw)?.speaker) ?? "", text: asString(asRecord(raw)?.text) ?? "" }))
+        .filter((line) => line.speaker && line.text);
+      const people = asNumber(body.participants) ?? 3;
+      if (!Number.isSafeInteger(id) || id <= 0 || Number.isNaN(start) || !Number.isInteger(people) || people < 1 || people > 1000) {
+        sendJson(res, 400, { ok: false, error: "id, start_time, participants (1-1000) and transcript [{speaker,text}] must be valid" });
+        return true;
+      }
+      const created = meeting(id, asString(body.topic) ?? "Meeting", start, asNumber(body.duration) ?? 30, people, transcript);
+      state.meetings.push(created);
+      sendJson(res, 200, { ok: true, id: created.id, uuid: created.uuid });
+      return true;
+    },
+    onRequest: (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
+      const state = ctx.getState();
+      if (req.pathname === "/oauth/token") return req.method === "POST" ? oauth(req, res, state) : sendJson(res, 405, { reason: "Method not allowed", error: "invalid_request" });
+      if (req.pathname === "/oauth/authorize") return authorize(req, res, state);
+      return api(req, res, state);
+    },
+  });
+}

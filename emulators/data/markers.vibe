@@ -108,6 +108,16 @@ export const markers: readonly Marker[] = [
   { service: "slack", route: /^POST \/api\/oauth\.v2\.access$/, name: "client_secret", values: ["demo-only"] },
   { service: "openai", route: /^(?:GET|POST) \//, name: "authorization", values: ["Bearer sim-openai-api-key", "Bearer demo-only", "Bearer ollama"] },
   { service: "cerebras", route: /^(?:GET|POST) \//, name: "authorization", values: ["Bearer sim-cerebras-api-key", "Bearer demo-only"] },
+  { service: "geolocation", route: /^POST \/(?:v1|geolocation\/v1)\/geolocate$/, name: "?key", values: ["sim-geolocation-api-key", "sim-google-maps-key"] },
+  ...[["client_id", "sim-zoom-client-id"], ["client_secret", "sim-zoom-client-secret"], ["account_id", "sim-zoom-account-id"]]
+    .map(([name = "", value = ""]) => ({ service: "zoom", route: /^POST \/oauth\/token$/, name, values: [value] })),
+  bearer("zoom", /^GET \/(?:v2|rec)\//, "sim-zoom-access-token"),
+  bearer("parallel", /^(?:POST|DELETE) \/mcp(?:-oauth)?$/, "sim-parallel-api-key"),
+  { service: "parallel", route: /^POST \/v1beta\/(?:search|extract)$/, name: "x-api-key", values: ["sim-parallel-api-key"] },
+  bearer("huggingface", /^GET \//, "hf_simHuggingFaceReadToken0000000000"),
+  bearer("vercel", /^GET \/(?:v2|www)\//, "sim-vercel-api-token"),
+  { service: "rentahuman", route: /^(?:GET|POST|DELETE) \/api\//, name: "x-api-key", values: ["rah_sim_rentahuman_api_key"] },
+  bearer("rentahuman", /^(?:GET|POST|DELETE) \/api\//, "rah_sim_rentahuman_api_key"),
 ]
 
 export const markerValue = (service: string, name: string, index = 0) =>

@@ -1,0 +1,113 @@
+import type { ServerResponse } from "node:http";
+import { sendJson, type ParsedRequest } from "vibestack/emulate";
+import { parseJson } from "./shared.vibe";
+import { Bytes, digest } from "./shared.host.ts";
+import { asRecord } from "./json-rpc.host.ts";
+
+export error RpcError { code: number; message: string; data?: unknown }
+export const rpcError = (code: number, message: string, data?: unknown) => new RpcError({ code, message, data });
+
+export type RpcParams = readonly unknown[];
+export type RpcHandler = (method: string, params: RpcParams, raw: unknown) => unknown!RpcError;
+
+const envelope = (id: unknown, body: Record<string, unknown>) => ({ jsonrpc: "2.0", id: id ?? null, ...body });
+const failure = (id: unknown, error: RpcError) =>
+  envelope(id, { error: { code: error.code, message: error.message, ...(error.data === undefined ? {} : { data: error.data }) } });
+
+effect function call(input: unknown, handle: RpcHandler): unknown!! {
+  const request = asRecord(input);
+  const id = request?.id;
+  if (!request || request.jsonrpc !== "2.0" || typeof request.method !== "string" || (id !== undefined && id !== null && typeof id !== "string" && typeof id !== "number")) {
+    return envelope(id, { error: { code: -32600, message: "Invalid Request" } });
+  }
+  const method = request.method;
+  const raw = request.params ?? [];
+  const params = Array.isArray(raw) ? raw : [raw];
+  return effect {
+    const result = try handle(method, params, raw);
+    return id === undefined ? undefined : envelope(id, { result: result ?? null });
+  } catch (error) => failure(id, error);
+}
+
+export effect function answerJsonRpc(rawBody: string, handle: RpcHandler): unknown!! {
+  const parsed = parseJson(rawBody);
+  if (parsed === undefined) return envelope(null, { error: { code: -32700, message: "Parse error" } });
+  if (!Array.isArray(parsed)) return try call(parsed, handle);
+  if (parsed.length === 0) return envelope(null, { error: { code: -32600, message: "Invalid Request" } });
+  const replies: unknown[] = [];
+  for (const item of parsed) {
+    const reply = try call(item, handle);
+    if (reply !== undefined) replies.push(reply);
+  }
+  return replies.length ? replies : undefined;
+}
+
+export async function serveJsonRpc(req: ParsedRequest, res: ServerResponse, handle: RpcHandler, encode: (text: string) => string = (text) => text) {
+  if (req.method !== "POST") return sendJson(res, 405, envelope(null, { error: { code: -32600, message: "JSON-RPC requests must use POST" } }));
+  const reply = await runPromise(answerJsonRpc(req.rawBody, handle));
+  if (reply === undefined) {
+    res.writeHead(200, { "access-control-allow-origin": "*", "content-length": "0" });
+    res.end();
+    return;
+  }
+  const text = encode(JSON.stringify(reply));
+  res.writeHead(200, { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "content-length": String(Bytes.byteLength(text)) });
+  res.end(text);
+}
+
+export effect function requireParam<T>(value: T | undefined, name: string): T!RpcError {
+  if (value === undefined) throw rpcError(-32602, "invalid params: missing value for required argument " + name);
+  return value;
+}
+
+export type McpServer = {
+  readonly info: { readonly name: string; readonly version: string };
+  readonly instructions: string;
+  readonly tools: readonly { readonly name: string }[];
+  readonly call: (name: string, args: Record<string, unknown>) => unknown!RpcError;
+};
+
+const MCP_PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+export async function serveMcp(req: ParsedRequest, res: ServerResponse, store: { sessions: string[] }, server: McpServer) {
+  const session = req.headers["mcp-session-id"];
+  if (req.method === "DELETE") {
+    store.sessions = store.sessions.filter((id) => id !== session);
+    return sendJson(res, 200, {});
+  }
+  if (req.method !== "POST") return sendJson(res, 405, { jsonrpc: "2.0", id: null, error: { code: -32000, message: "Method not allowed." } }, { allow: "POST, DELETE" });
+  if (session !== undefined && !store.sessions.includes(session)) return sendJson(res, 404, { jsonrpc: "2.0", id: null, error: { code: -32001, message: "Session not found" } });
+  let opened: string | undefined;
+  const reply = await runPromise(answerJsonRpc(req.rawBody, effect (method, _params, raw) => {
+    const params = asRecord(raw) ?? {};
+    if (method === "initialize") {
+      const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
+      opened = "mcp_" + digest("sha256", JSON.stringify([requested, store.sessions.length, req.rawBody])).slice(0, 32);
+      store.sessions.push(opened);
+      return { protocolVersion: MCP_PROTOCOLS.includes(requested) ? requested : MCP_PROTOCOLS[0], capabilities: { tools: { listChanged: false } }, serverInfo: server.info, instructions: server.instructions };
+    }
+    if (method === "ping" || method.startsWith("notifications/")) return {};
+    if (method === "tools/list") return { tools: server.tools };
+    if (method !== "tools/call") throw rpcError(-32601, "Method not found: " + method);
+    const name = typeof params.name === "string" ? params.name : undefined;
+    if (!server.tools.some((tool) => tool.name === name)) throw rpcError(-32602, "Unknown tool: " + String(name));
+    return effect {
+      const result = try server.call(name ?? "", asRecord(params.arguments) ?? {});
+      return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: false };
+    } catch (error) => ({ content: [{ type: "text", text: error.data === undefined ? error.message : JSON.stringify(error.data) }], isError: true });
+  }));
+  const headers: Record<string, string> = { "access-control-expose-headers": "mcp-session-id", ...(opened ? { "mcp-session-id": opened } : {}) };
+  if (reply === undefined) {
+    res.writeHead(202, { "access-control-allow-origin": "*", ...headers });
+    res.end();
+    return;
+  }
+  const accept = req.headers.accept ?? "";
+  if (accept.includes("text/event-stream") && !accept.includes("application/json")) {
+    const text = "event: message\ndata: " + JSON.stringify(reply) + "\n\n";
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "access-control-allow-origin": "*", "content-length": String(Bytes.byteLength(text)), ...headers });
+    res.end(text);
+    return;
+  }
+  return sendJson(res, 200, reply, headers);
+}
