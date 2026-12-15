@@ -107,9 +107,10 @@ async function searchWithWalkthrough(page, { id, url, query, searchLabel, search
 async function drive(browser, driver, task) {
   const { origin } = new URL(task.url);
   const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
+  const failures = [];
+  let result;
   try {
     context.setDefaultTimeout(10_000);
-    const failures = [];
     await context.routeWebSocket("**/*", (socket) => socket.close());
     await context.route("**/*", async (route) => {
       const incoming = route.request();
@@ -141,15 +142,20 @@ async function drive(browser, driver, task) {
     const page = await context.newPage();
     page.on("pageerror", (error) => failures.push(error.message));
     assert.equal((await page.goto(task.url, { waitUntil: "domcontentloaded" }))?.status(), 200);
-    const result = driver.walkthrough
+    result = driver.walkthrough
       ? await searchWithWalkthrough(page, task, driver.walkthrough)
       : await driver.search(page, task);
     assert.equal(new URL(page.url()).origin, origin);
-    assert.deepEqual(failures, []);
-    return result;
   } finally {
-    await context.close();
+    try {
+      await Promise.all(context.pages().map(page => page.close()));
+      await context.unrouteAll({ behavior: "wait" });
+    } finally {
+      await context.close();
+    }
   }
+  assert.deepEqual(failures, []);
+  return result;
 }
 
 const taskSetup = "Agent handoff needs /api/tasks. Update your vibestack-emulators checkout or bundle, restart the local server and retry.";
