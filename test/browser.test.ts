@@ -4814,9 +4814,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           await page.keyboard.press("Tab")
           expect(await page.$eval(to,el => el instanceof HTMLSelectElement && el.value)).toBe("Alex Morgan")
           expect(await page.$('.chat-compose input[name=detail]:focus')).toBeTruthy()
+          await page.keyboard.type("Plans")
+          expect(await page.$eval('.chat-compose input[aria-label=Subject]:focus',el => (el as HTMLInputElement).value)).toBe("Plans")
+          await page.keyboard.press("Tab")
+          const message = '.chat-compose textarea[name=text][aria-label=Message]:focus'
+          await page.waitForSelector(message,{visible:true})
+          await page.keyboard.type("Meet at the garden.")
+          expect(await page.$eval(message,el => (el as HTMLTextAreaElement).value)).toBe("Meet at the garden.")
+        } else {
+          await fill("detail","Plans")
+          await fill("text","Meet at the garden.")
         }
-        await fill("detail","Plans")
-        await fill("text","Meet at the garden.")
       }
       const outgoing = await step(id === "gmail" ? "Send (Ctrl-Enter)" : "Send","writeMessage")
       expect(outgoing.history.at(-1)).toMatchObject({detail:"Plans",text:"Meet at the garden."})
