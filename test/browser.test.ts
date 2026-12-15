@@ -721,6 +721,97 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$("#results:not([hidden])")).toBeTruthy()
       const slot = await page.$eval('table[role=grid] td[role=gridcell]:has([data-eventid=planning])',day => day.getAttribute("aria-label"))
       expect(slot).toBe("2026-12-14")
+      // spec/index.md, "Story: Find and select"
+      const widget = "#calendar-widget"
+      const named = (role:string,name:string) => `${widget} ::-p-aria([role="${role}"][name="${name}"])`
+      const unobstructed = (selector:string) => page.$$eval(selector,nodes => nodes.filter(el => el.checkVisibility()).map(el => {
+        el.scrollIntoView({block:"nearest",inline:"nearest"})
+        const {x,y,width,height} = el.getBoundingClientRect()
+        return {x,width,height,hit:el.contains(document.elementFromPoint(x + width/2,y + height/2))}
+      }))
+      const chips = () => page.$$eval(widget + " .kbf0gd [data-eventid]",nodes => nodes.length)
+      const narrowDesktop = page.viewport()
+      const unchanged = await state()
+      try {
+        for (const width of [320,390,768,850,970,1152]) {
+          await page.setViewport({width,height:844})
+          const row = await unobstructed(widget + " .oQzrCd button:not([popover] *)")
+          expect(row.length).toBeGreaterThanOrEqual(6)
+          expect(row.every(box => box.hit && box.x >= 0 && box.x + box.width <= width)).toBe(true)
+        }
+        for (const width of [390,320]) {
+          await page.setViewport({width,height:844})
+          await page.click('::-p-aria([role="link"][name="Expand calendar"])')
+          await page.waitForSelector(widget + ":target")
+          expect(await page.$("#results:not([hidden])")).toBeTruthy()
+          await page.click(named("button","Schedule"))
+          await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Month"])')
+          await page.waitForSelector(widget + " .Kr9IMe:not([hidden])",{visible:true})
+          expect(await page.$("#results[hidden]")).toBeTruthy()
+          expect(await summary()).toBe(announcement)
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+          const layout = await page.evaluate(() => {
+            const box = (selector:string) => document.querySelector(selector)!.getBoundingClientRect()
+            const [bar,header,grid,footer] = [".bar","#calendar-widget header.XO0AXd","#calendar-widget .RAaXne[role=grid]","#calendar-widget footer.RWN8Nc"].map(box)
+            const rows = [...document.querySelectorAll("#calendar-widget .kbf0gd > .FLFkR[role=row]")].map(row => row.getBoundingClientRect())
+            return {masked:header.top < bar.bottom,sizes:[header,grid,footer].map(rect => [rect.width,rect.height]),
+              rows:rows.length,filled:rows.every(row => row.height > 140 && row.bottom <= grid.bottom + 1)}
+          })
+          expect(layout).toEqual({masked:false,sizes:[[width-8,38],[width-8,778],[width-8,28]],rows:5,filled:true})
+          expect((await unobstructed(widget + " .wuX2hf [role=columnheader]")).map(box => box.hit)).toEqual(Array(7).fill(true))
+          expect((await unobstructed(widget + " .kbf0gd h2.w48V4c")).map(box => box.hit)).toEqual(Array(35).fill(true))
+          const controls = await unobstructed(widget + " header.XO0AXd button")
+          expect(controls.map(box => [box.height,box.hit])).toEqual([[30,true],[30,true],[30,true],[28,true],[30,true],[30,true]])
+          for (const [i,box] of controls.slice(1).entries()) expect(box.x).toBeGreaterThanOrEqual(controls[i].x + controls[i].width)
+          expect(controls.at(-1)!.x + controls.at(-1)!.width).toBeLessThanOrEqual(width - 4)
+          expect(await page.$(named("button","Dec 2026"))).toBeTruthy()
+          await page.click(named("button","Next month"))
+          expect(await summary()).toBe("January 2027, 0 events")
+          expect(await page.$(named("button","Jan 2027"))).toBeTruthy()
+          await page.click(named("button","Previous month"))
+          expect(await summary()).toBe(announcement)
+          await page.focus(widget + ' [data-date="2026-12-14"]')
+          await page.keyboard.press("PageDown")
+          expect([await summary(),await day()]).toEqual(["January 2027, 0 events",["2027-01-14","0"]])
+          await page.keyboard.press("PageUp")
+          expect([await summary(),await day()]).toEqual([announcement,["2026-12-14","0"]])
+          await page.click(named("button","Dec 2026"))
+          await page.locator("#month-picker input").fill("2027-02")
+          await page.click('#month-picker ::-p-aria([role="button"][name="Go"])')
+          expect(await page.$eval(widget + " .RAaXne[role=grid]",el => el.getAttribute("aria-label"))).toBe("February 2027")
+          expect(await page.$(named("button","Feb 2027"))).toBeTruthy()
+          await page.click(named("button","Today, Monday, December 14"))
+          expect(await summary()).toBe(announcement)
+          const shown = await chips()
+          expect(shown).toBeGreaterThan(0)
+          for (const expected of [0,shown]) {
+            await page.click(named("button","Select calendar"))
+            await page.click('#calendar-list ::-p-aria([role="option"][name="Riley Park"])')
+            expect(await chips()).toBe(expected)
+          }
+          const planning = await page.$(named("button","Planning meeting"))
+          expect(await planning!.evaluate(el => {
+            const {x,y,width,height} = el.getBoundingClientRect()
+            return [el.getAttribute("data-story"),el.getAttribute("data-quint"),height,el.contains(document.elementFromPoint(x + width/2,y + height/2))]
+          })).toEqual([bindings.get("selectItem"),"selectItem",22,true])
+          const footer = await unobstructed(widget + " footer.RWN8Nc :is(button,a)")
+          expect(footer.map(box => box.hit)).toEqual([true,true])
+          expect([footer[0].width,footer[0].height]).toEqual([18,18])
+          const editor = context.waitForTarget(target => target.url() === root + "#event-editor",{timeout:30000})
+          await page.click(named("button","Add to Google Calendar (opens a new tab)"))
+          const opened = await (await editor).page()
+          try { await opened!.waitForSelector("#event-editor:target",{visible:true}) } finally { await opened?.close() }
+          await page.click(named("button","Month"))
+          await page.click('#calendar-views ::-p-aria([role="menuitem"][name="Schedule"])')
+          expect(await page.$("#results:not([hidden])")).toBeTruthy()
+          await page.click(named("link","Back to calendar"))
+          await page.waitForSelector(".productivity .mast",{visible:true})
+          expect(page.url()).toBe(root + "#mainContent")
+          expect(await state()).toEqual(unchanged)
+        }
+      } finally { if (narrowDesktop) await page.setViewport(narrowDesktop) }
+      expect((await home()).query).toBe("")
+      expect(page.url()).toBe(root)
     }
     if (id === "uber") {
       const pickup = "#rv-pudo-select-pickup"
