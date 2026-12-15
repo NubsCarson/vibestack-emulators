@@ -432,7 +432,7 @@
       {
         "stage": "profile",
         "slot": "followers summary",
-        "selector": "header.xrvj5dj ul.x78zum5.x1q0g3np",
+        "selector": "header.xrvj5dj ul.x78zum5.x1q0g3np.xieb3on",
         "source": "Public Instagram profile",
         "capture": "ig-public",
         "node": 72,
@@ -672,6 +672,274 @@
         "size": [
           310.65625,
           414.203125
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile home",
+        "selector": "div._acum ._acup a[role=link]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 22,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "label": "Instagram",
+        "size": [
+          103,
+          34
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile wordmark",
+        "selector": "div._acum ._acup a[role=link] svg[aria-label=Instagram]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 25,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x5n08af",
+          "role": "img",
+          "aria-label": "Instagram"
+        },
+        "label": "Instagram",
+        "size": [
+          103,
+          26
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile header",
+        "selector": "header.xrvj5dj.xl463y0",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 45,
+        "tag": "header",
+        "attrs": {
+          "class": "xrvj5dj xl463y0 x1ec4g5p xdj266r xwy3nlu xh8yej3"
+        },
+        "size": [
+          935,
+          462.671875
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "verified badge",
+        "selector": "header.xrvj5dj svg[aria-label=Verified]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 60,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6",
+          "role": "img",
+          "aria-label": "Verified"
+        },
+        "label": "Verified",
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "followers link",
+        "selector": "header.xrvj5dj ul.x1q0g3np li:nth-child(1) > div > a[role=link]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 75,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "size": [
+          111.46875,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "following link",
+        "selector": "header.xrvj5dj ul.x1q0g3np li:nth-child(2) > div > a[role=link]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 81,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "size": [
+          89.078125,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "threads icon",
+        "selector": "header.xrvj5dj a[role=link] svg[aria-label=Threads]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 93,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x5n08af",
+          "role": "img",
+          "aria-label": "Threads"
+        },
+        "label": "Threads",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile links",
+        "selector": "header.xrvj5dj button._aswp._aswq",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 102,
+        "tag": "button",
+        "attrs": {
+          "class": " _aswp _aswq _asws _aswu _asx0 _asx2"
+        },
+        "size": [
+          623.34375,
+          22
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "profile link icon",
+        "selector": "header.xrvj5dj button._aswp svg[aria-label=\"Link icon\"]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 105,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x7l2uk3",
+          "role": "img",
+          "aria-label": "Link icon"
+        },
+        "label": "Link icon",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "highlights section",
+        "selector": "header.xrvj5dj section.xc3tme8.xcrlgei:has(div[role=menu])",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 113,
+        "tag": "section",
+        "size": [
+          935,
+          174
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "story button",
+        "selector": "div[role=menu] a[role=link] > div[role=button]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 126,
+        "tag": "div",
+        "attrs": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          85,
+          108
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "story thumbnail button",
+        "selector": "div[role=menu] a[role=link] > div[role=button] > div.x1upo8f9[role=button]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 127,
+        "tag": "div",
+        "attrs": {
+          "class": "x1upo8f9 xpdipgo xamitd3 x1n2onr6 x87ps6o x1ypdohk",
+          "role": "button",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          77,
+          77
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "carousel icon",
+        "selector": "._ac7v a[role=link] svg[aria-label=Carousel]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 255,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x9bdzbf",
+          "role": "img",
+          "aria-label": "Carousel"
+        },
+        "many": true,
+        "label": "Carousel",
+        "size": [
+          20,
+          20
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "clip preview link",
+        "selector": "._ac7v a[role=link]:has(svg[aria-label=Clip])",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 259,
+        "tag": "a",
+        "attrs": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "many": true,
+        "size": [
+          310.671875,
+          414.21875
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "clip icon",
+        "selector": "._ac7v a[role=link] svg[aria-label=Clip]",
+        "source": "Public Instagram profile",
+        "capture": "ig-public",
+        "node": 268,
+        "tag": "svg",
+        "attrs": {
+          "class": "x1lliihq x1n2onr6 x9bdzbf",
+          "role": "img",
+          "aria-label": "Clip"
+        },
+        "many": true,
+        "label": "Clip",
+        "size": [
+          20,
+          20
         ]
       }
     ],
@@ -4388,6 +4656,732 @@
           40
         ],
         "variant": "paused"
+      },
+      {
+        "stage": "results",
+        "slot": "guide toggle",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-masthead #start yt-icon-button#guide-button > button#button",
+        "capture": "yt-search",
+        "node": 695,
+        "tag": "button",
+        "attrs": {
+          "class": "style-scope yt-icon-button",
+          "id": "button",
+          "aria-label": "Guide"
+        },
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "creator avatar link",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-video-renderer #channel-info > a#channel-thumbnail",
+        "capture": "yt-search",
+        "node": 1146,
+        "tag": "a",
+        "attrs": {
+          "class": "style-scope ytd-video-renderer",
+          "id": "channel-thumbnail"
+        },
+        "size": [
+          32,
+          26
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "creator badge",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-video-renderer #channel-info > a#channel-thumbnail > yt-img-shadow",
+        "capture": "yt-search",
+        "node": 1147,
+        "tag": "yt-img-shadow",
+        "attrs": {
+          "class": "style-scope ytd-video-renderer no-transition"
+        },
+        "size": [
+          24,
+          24
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "clear query wrapper",
+        "source": "Anonymous Chrome",
+        "selector": "yt-searchbox .ytSearchboxComponentInputBox > .ytSearchboxComponentClearButtonWrapper",
+        "capture": "yt-search",
+        "node": 764,
+        "tag": "div",
+        "attrs": {
+          "class": "ytSearchboxComponentClearButtonWrapper"
+        },
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "clear query button",
+        "source": "Anonymous Chrome",
+        "selector": "yt-searchbox .ytSearchboxComponentInputBox > .ytSearchboxComponentClearButtonWrapper > button.ytSearchboxComponentClearButton",
+        "capture": "yt-search",
+        "node": 765,
+        "tag": "button",
+        "attrs": {
+          "class": "ytSearchboxComponentClearButton",
+          "aria-label": "Clear search query"
+        },
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "clear query icon",
+        "source": "Anonymous Chrome",
+        "selector": "yt-searchbox .ytSearchboxComponentInputBox > .ytSearchboxComponentClearButtonWrapper > button > span.ytSearchboxComponentClearButtonIcon",
+        "capture": "yt-search",
+        "node": 766,
+        "tag": "span",
+        "attrs": {
+          "class": "ytIconWrapperHost ytSearchboxComponentClearButtonIcon"
+        },
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "search results header",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-search #header > ytd-search-header-renderer",
+        "capture": "yt-search",
+        "node": 925,
+        "tag": "ytd-search-header-renderer",
+        "attrs": {
+          "class": "style-scope ytd-search"
+        },
+        "size": [
+          1250,
+          56
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "filter strip",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-search-header-renderer > #chip-bar",
+        "capture": "yt-search",
+        "node": 927,
+        "tag": "div",
+        "attrs": {
+          "class": "style-scope ytd-search-header-renderer",
+          "id": "chip-bar"
+        },
+        "size": [
+          1148.828125,
+          50
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "filter cloud",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-search-header-renderer > #chip-bar > yt-chip-cloud-renderer",
+        "capture": "yt-search",
+        "node": 928,
+        "tag": "yt-chip-cloud-renderer",
+        "attrs": {
+          "class": "style-scope ytd-search-header-renderer"
+        },
+        "size": [
+          1148.828125,
+          50
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "selected filter",
+        "source": "Anonymous Chrome",
+        "selector": "yt-chip-cloud-renderer #scroll-container > iron-selector#chips > yt-chip-cloud-chip-renderer.iron-selected",
+        "capture": "yt-search",
+        "node": 947,
+        "tag": "yt-chip-cloud-chip-renderer",
+        "attrs": {
+          "class": "style-scope yt-chip-cloud-renderer iron-selected"
+        },
+        "size": [
+          40.421875,
+          32
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "all filter",
+        "source": "Anonymous Chrome",
+        "selector": "yt-chip-cloud-renderer #scroll-container > iron-selector#chips > yt-chip-cloud-chip-renderer.iron-selected #chip-shape-container > chip-shape > button",
+        "capture": "yt-search",
+        "node": 950,
+        "tag": "button",
+        "attrs": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab"
+        },
+        "size": [
+          40.421875,
+          32
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "unwatched filter",
+        "source": "Anonymous Chrome",
+        "selector": "yt-chip-cloud-renderer #scroll-container > iron-selector#chips > yt-chip-cloud-chip-renderer:nth-child(3) #chip-shape-container > chip-shape > button",
+        "capture": "yt-search",
+        "node": 968,
+        "tag": "button",
+        "attrs": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab"
+        },
+        "size": [
+          94.046875,
+          32
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "search filters button",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-search-header-renderer > #filter-button > ytd-button-renderer > yt-button-shape > button",
+        "capture": "yt-search",
+        "node": 1020,
+        "tag": "button",
+        "attrs": {
+          "aria-label": "Search filters"
+        },
+        "size": [
+          101.171875,
+          40
+        ]
+      },
+      {
+        "stage": "results",
+        "slot": "video title and menu",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-video-renderer #meta > #title-wrapper",
+        "capture": "yt-search",
+        "node": 1089,
+        "tag": "div",
+        "attrs": {
+          "class": "style-scope ytd-video-renderer",
+          "id": "title-wrapper"
+        },
+        "size": [
+          734,
+          26
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "result menu",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-video-renderer #title-wrapper > #menu > ytd-menu-renderer",
+        "capture": "yt-search",
+        "node": 1097,
+        "tag": "ytd-menu-renderer",
+        "attrs": {
+          "class": "style-scope ytd-video-renderer"
+        },
+        "size": [
+          40,
+          40
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "result menu trigger",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-video-renderer #title-wrapper > #menu > ytd-menu-renderer > yt-icon-button#button",
+        "capture": "yt-search",
+        "node": 1100,
+        "tag": "yt-icon-button",
+        "attrs": {
+          "class": "dropdown-trigger style-scope ytd-menu-renderer",
+          "id": "button"
+        },
+        "size": [
+          40,
+          40
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "video action menu",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-video-renderer #title-wrapper > #menu > ytd-menu-renderer > yt-icon-button > button#button",
+        "capture": "yt-search",
+        "node": 1101,
+        "tag": "button",
+        "attrs": {
+          "class": "style-scope yt-icon-button",
+          "id": "button",
+          "aria-label": "Action menu"
+        },
+        "size": [
+          40,
+          40
+        ],
+        "many": true
+      },
+      {
+        "stage": "results",
+        "slot": "video menu icon",
+        "source": "Anonymous Chrome",
+        "selector": "ytd-video-renderer #title-wrapper > #menu > ytd-menu-renderer > yt-icon-button > button > yt-icon",
+        "capture": "yt-search",
+        "node": 1102,
+        "tag": "yt-icon",
+        "attrs": {
+          "class": "style-scope ytd-menu-renderer"
+        },
+        "size": [
+          24,
+          24
+        ],
+        "many": true
+      },
+      {
+        "stage": "item",
+        "slot": "large play control",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#movie_player > .ytp-cued-thumbnail-overlay > button.ytp-large-play-button.ytp-button",
+        "capture": "yt-idle",
+        "node": 1185,
+        "tag": "button",
+        "attrs": {
+          "class": "ytp-large-play-button ytp-button",
+          "title": "Play",
+          "aria-label": "Play"
+        },
+        "size": [
+          68,
+          48
+        ],
+        "variant": "paused"
+      },
+      {
+        "stage": "item",
+        "slot": "paused seek slider",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-progress-bar-container > .ytp-progress-bar",
+        "capture": "yt-idle",
+        "node": 1556,
+        "tag": "div",
+        "attrs": {
+          "class": "ytp-progress-bar",
+          "role": "slider",
+          "aria-label": "Seek slider",
+          "tabindex": "0"
+        },
+        "size": [
+          972,
+          6
+        ],
+        "variant": "paused"
+      },
+      {
+        "stage": "item",
+        "slot": "paused settings",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-chrome-controls > .ytp-right-controls > .ytp-right-controls-left > button.ytp-settings-button",
+        "capture": "yt-idle",
+        "node": 1689,
+        "tag": "button",
+        "attrs": {
+          "class": "ytp-button ytp-settings-button",
+          "aria-label": "Settings",
+          "aria-expanded": "false",
+          "aria-haspopup": "true",
+          "aria-controls": "ytp-id-5"
+        },
+        "size": [
+          48,
+          40
+        ],
+        "variant": "paused"
+      },
+      {
+        "stage": "item",
+        "slot": "paused theater mode",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-chrome-controls > .ytp-right-controls > .ytp-right-controls-right > button.ytp-size-button",
+        "capture": "yt-idle",
+        "node": 1693,
+        "tag": "button",
+        "attrs": {
+          "class": "ytp-size-button ytp-button",
+          "aria-label": "Theater mode (t)"
+        },
+        "size": [
+          48,
+          40
+        ],
+        "variant": "paused"
+      },
+      {
+        "stage": "play",
+        "slot": "playing seek slider",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-progress-bar-container > .ytp-progress-bar",
+        "capture": "yt-watch",
+        "node": 1439,
+        "tag": "div",
+        "attrs": {
+          "class": "ytp-progress-bar",
+          "role": "slider",
+          "tabindex": "0",
+          "aria-label": "Seek slider"
+        },
+        "size": [
+          972,
+          6
+        ],
+        "variant": "playing"
+      },
+      {
+        "stage": "play",
+        "slot": "playing settings",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-chrome-controls > .ytp-right-controls > .ytp-right-controls-left > button.ytp-settings-button",
+        "capture": "yt-watch",
+        "node": 1572,
+        "tag": "button",
+        "attrs": {
+          "class": "ytp-button ytp-settings-button",
+          "aria-label": "Settings",
+          "aria-expanded": "false"
+        },
+        "size": [
+          48,
+          40
+        ],
+        "variant": "playing"
+      },
+      {
+        "stage": "play",
+        "slot": "playing theater mode",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-chrome-controls > .ytp-right-controls > .ytp-right-controls-right > button.ytp-size-button",
+        "capture": "yt-watch",
+        "node": 1576,
+        "tag": "button",
+        "attrs": {
+          "class": "ytp-size-button ytp-button",
+          "aria-label": "Theater mode (t)"
+        },
+        "size": [
+          48,
+          40
+        ],
+        "variant": "playing"
+      },
+      {
+        "stage": "play",
+        "slot": "player controls",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#movie_player > .ytp-chrome-bottom > .ytp-chrome-controls",
+        "capture": "yt-watch",
+        "node": 1513,
+        "tag": "div",
+        "attrs": {
+          "class": "ytp-chrome-controls"
+        },
+        "size": [
+          972,
+          56
+        ],
+        "variant": "playing"
+      },
+      {
+        "stage": "play",
+        "slot": "related videos",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#secondary ytd-item-section-renderer > #contents > yt-lockup-view-model",
+        "capture": "yt-watch",
+        "node": 4206,
+        "tag": "yt-lockup-view-model",
+        "attrs": {
+          "class": "ytd-item-section-renderer lockup ytLockupViewModelWrapper"
+        },
+        "size": [
+          396,
+          139.21875
+        ],
+        "many": true,
+        "variant": "playing"
+      },
+      {
+        "stage": "play",
+        "slot": "related thumbnail",
+        "source": "Public Chrome https://www.youtube.com/watch?v=libKVRa01L8",
+        "selector": "#secondary yt-lockup-view-model .ytLockupViewModelHorizontal > a.ytLockupViewModelContentImage > yt-thumbnail-view-model",
+        "capture": "yt-watch",
+        "node": 4213,
+        "tag": "yt-thumbnail-view-model",
+        "attrs": {
+          "class": "ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModelMedium"
+        },
+        "size": [
+          247.5,
+          139.21875
+        ],
+        "many": true,
+        "variant": "playing"
+      },
+      {
+        "stage": "profile",
+        "slot": "channel headline",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "yt-page-header-view-model > .ytPageHeaderViewModelContent > div > .ytPageHeaderViewModelHeadline",
+        "capture": "yt-public",
+        "node": 936,
+        "tag": "div",
+        "attrs": {
+          "class": "ytPageHeaderViewModelHeadline"
+        },
+        "size": [
+          1284,
+          196
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "creator avatar",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "yt-page-header-view-model > .ytPageHeaderViewModelContent > div > .ytPageHeaderViewModelHeadline > yt-decorated-avatar-view-model",
+        "capture": "yt-public",
+        "node": 937,
+        "tag": "yt-decorated-avatar-view-model",
+        "attrs": {
+          "class": "ytDecoratedAvatarViewModelHost ytPageHeaderViewModelHeadlineImage"
+        },
+        "size": [
+          160,
+          160
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel details",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "yt-page-header-view-model > .ytPageHeaderViewModelContent > div > .ytPageHeaderViewModelHeadline > .ytPageHeaderViewModelHeadlineInfo",
+        "capture": "yt-public",
+        "node": 946,
+        "tag": "div",
+        "attrs": {
+          "class": "ytPageHeaderViewModelHeadlineInfo"
+        },
+        "size": [
+          1108,
+          196
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel name",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "yt-page-header-view-model > .ytPageHeaderViewModelContent > div > .ytPageHeaderViewModelHeadline > .ytPageHeaderViewModelHeadlineInfo > yt-dynamic-text-view-model",
+        "capture": "yt-public",
+        "node": 947,
+        "tag": "yt-dynamic-text-view-model",
+        "attrs": {
+          "class": "ytPageHeaderViewModelTitle ytPageHeaderViewModelTitleLarge dynamicTextViewModelHost"
+        },
+        "size": [
+          1108,
+          50
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel controls",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "yt-page-header-view-model > .ytPageHeaderViewModelContent > div > .ytPageHeaderViewModelHeadline > .ytPageHeaderViewModelHeadlineInfo > yt-flexible-actions-view-model",
+        "capture": "yt-public",
+        "node": 1003,
+        "tag": "yt-flexible-actions-view-model",
+        "attrs": {},
+        "size": [
+          1108,
+          40
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel subscription slot",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "yt-page-header-view-model > .ytPageHeaderViewModelContent > div > .ytPageHeaderViewModelHeadline yt-flexible-actions-view-model > .ytFlexibleActionsViewModelAction",
+        "capture": "yt-public",
+        "node": 1004,
+        "tag": "div",
+        "attrs": {
+          "class": "ytFlexibleActionsViewModelAction"
+        },
+        "size": [
+          94.546875,
+          40
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel subscription wrapper",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "yt-page-header-view-model > .ytPageHeaderViewModelContent > div > .ytPageHeaderViewModelHeadline .ytFlexibleActionsViewModelAction > button-view-model",
+        "capture": "yt-public",
+        "node": 1005,
+        "tag": "button-view-model",
+        "attrs": {
+          "class": "ytSpecButtonViewModelHost"
+        },
+        "size": [
+          94.546875,
+          40
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel tab container",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "#tabs > #tabsContainer",
+        "capture": "yt-public",
+        "node": 1027,
+        "tag": "div",
+        "attrs": {
+          "class": "style-scope tp-yt-paper-tabs",
+          "id": "tabsContainer"
+        },
+        "size": [
+          1284,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "videos tab",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "#tabs .tabGroupShapeTabs > yt-tab-shape[tabindex=\"0\"]",
+        "capture": "yt-public",
+        "node": 1035,
+        "tag": "yt-tab-shape",
+        "attrs": {
+          "class": "ytTabShapeHost ytTabShapeHostClickable",
+          "role": "tab",
+          "tabindex": "0"
+        },
+        "size": [
+          49.3125,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel sort options",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "ytd-rich-grid-renderer > #header > chip-bar-view-model",
+        "capture": "yt-public",
+        "node": 1117,
+        "tag": "chip-bar-view-model",
+        "attrs": {
+          "class": "ytChipBarViewModelHost ytd-rich-grid-renderer chip-bar"
+        },
+        "size": [
+          1308,
+          48
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "sort by latest",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "ytd-rich-grid-renderer > #header > chip-bar-view-model chip-view-model > chip-shape > button[aria-label=Latest]",
+        "capture": "yt-public",
+        "node": 1122,
+        "tag": "button",
+        "attrs": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab",
+          "aria-label": "Latest"
+        },
+        "size": [
+          63.15625,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "sort by popular",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "ytd-rich-grid-renderer > #header > chip-bar-view-model chip-view-model > chip-shape > button[aria-label=Popular]",
+        "capture": "yt-public",
+        "node": 1131,
+        "tag": "button",
+        "attrs": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab",
+          "aria-label": "Popular"
+        },
+        "size": [
+          72.515625,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "sort by oldest",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "ytd-rich-grid-renderer > #header > chip-bar-view-model chip-view-model > chip-shape > button[aria-label=Oldest]",
+        "capture": "yt-public",
+        "node": 1140,
+        "tag": "button",
+        "attrs": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab",
+          "aria-label": "Oldest"
+        },
+        "size": [
+          64.484375,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "channel video thumbnails",
+        "source": "Public Chrome https://www.youtube.com/@NASA/videos",
+        "selector": "ytd-rich-grid-renderer #contents ytd-rich-item-renderer yt-lockup-view-model .ytLockupViewModelVertical > a.ytLockupViewModelContentImage > yt-thumbnail-view-model",
+        "capture": "yt-public",
+        "node": 1161,
+        "tag": "yt-thumbnail-view-model",
+        "attrs": {
+          "class": "ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModelLarge"
+        },
+        "size": [
+          419.984375,
+          236.234375
+        ],
+        "many": true
       }
     ],
     "instacart": [
@@ -6263,6 +7257,218 @@
           142.5,
           36
         ]
+      },
+      {
+        "stage": "home",
+        "slot": "about",
+        "selector": "div.CoM3Df[role=navigation] > a.w5hRs:first-of-type",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 27,
+        "tag": "a",
+        "size": [
+          46.59375,
+          26
+        ],
+        "attrs": {
+          "class": "w5hRs"
+        },
+        "label": "About"
+      },
+      {
+        "stage": "home",
+        "slot": "store",
+        "selector": "div.CoM3Df[role=navigation] > a.w5hRs:nth-of-type(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 28,
+        "tag": "a",
+        "size": [
+          43.46875,
+          26
+        ],
+        "attrs": {
+          "class": "w5hRs"
+        },
+        "label": "Store"
+      },
+      {
+        "stage": "home",
+        "slot": "mail",
+        "selector": "header#gb .gb_R > .gb_ea:first-child > a.gb_da",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 34,
+        "tag": "a",
+        "size": [
+          33.953125,
+          24
+        ],
+        "attrs": {
+          "class": "gb_da",
+          "aria-label": "Gmail "
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "images",
+        "selector": "header#gb .gb_R > .gb_ea:nth-child(2) > a.gb_da",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 36,
+        "tag": "a",
+        "size": [
+          42.640625,
+          24
+        ],
+        "attrs": {
+          "class": "gb_da",
+          "aria-label": "Search for Images "
+        }
+      },
+      {
+        "stage": "home",
+        "slot": "apps launcher",
+        "selector": "#gbwa .gb_D > a.gb_C[role=button][aria-label=\"Google apps\"]",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 39,
+        "tag": "a",
+        "size": [
+          40,
+          40
+        ],
+        "attrs": {
+          "class": "gb_C",
+          "role": "button",
+          "aria-label": "Google apps",
+          "aria-expanded": "false",
+          "tabindex": "0"
+        },
+        "label": "Google apps"
+      },
+      {
+        "stage": "home",
+        "slot": "advertising",
+        "selector": ".Ij8KCd .osh6F > a.eQtdDf:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 276,
+        "tag": "a",
+        "size": [
+          99.265625,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Advertising"
+      },
+      {
+        "stage": "home",
+        "slot": "business",
+        "selector": ".Ij8KCd .osh6F > a.eQtdDf:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 277,
+        "tag": "a",
+        "size": [
+          86.8125,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Business"
+      },
+      {
+        "stage": "home",
+        "slot": "how search works",
+        "selector": ".Ij8KCd .osh6F > a.eQtdDf:nth-child(3)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 278,
+        "tag": "a",
+        "size": [
+          146.703125,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "How Search works"
+      },
+      {
+        "stage": "home",
+        "slot": "tools",
+        "selector": ".Ij8KCd .Z849od > a.eQtdDf",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 280,
+        "tag": "a",
+        "size": [
+          353.734375,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Build, create, and do more with AI tools from Google"
+      },
+      {
+        "stage": "home",
+        "slot": "privacy",
+        "selector": ".Ij8KCd .rWLVme > a.eQtdDf:nth-child(1)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 283,
+        "tag": "a",
+        "size": [
+          75.90625,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Privacy"
+      },
+      {
+        "stage": "home",
+        "slot": "terms",
+        "selector": ".Ij8KCd .rWLVme > a.eQtdDf:nth-child(2)",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 284,
+        "tag": "a",
+        "size": [
+          68.125,
+          46
+        ],
+        "attrs": {
+          "class": "eQtdDf"
+        },
+        "label": "Terms"
+      },
+      {
+        "stage": "home",
+        "slot": "settings",
+        "selector": ".Ij8KCd g-popup > div.CcNe6e[role=button][aria-haspopup=true][tabindex=\"0\"]",
+        "source": "Anonymous Chrome",
+        "capture": "home-google",
+        "node": 290,
+        "tag": "div",
+        "size": [
+          80.59375,
+          46
+        ],
+        "attrs": {
+          "class": "CcNe6e",
+          "role": "button",
+          "aria-expanded": "false",
+          "aria-haspopup": "true",
+          "tabindex": "0"
+        },
+        "label": "Settings"
       }
     ],
     "cloudflare": [
@@ -8390,6 +9596,510 @@
         "size": [
           320,
           24
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "tab container",
+        "selector": "div[role=tablist] > div.x14ju556",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 142,
+        "tag": "div",
+        "attrs": {
+          "class": "x14ju556 x1n2onr6"
+        },
+        "size": [
+          828,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "tab row",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 153,
+        "tag": "div",
+        "attrs": {
+          "class": "x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"
+        },
+        "size": [
+          828,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "posts tab content",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(2) > div.html-div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 162,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "size": [
+          72.03125,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "posts tab label",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(2) > div.html-div > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 163,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f x1qq9wsj"
+        },
+        "size": [
+          40.03125,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "selected tab underline",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(2) > div.html-div > div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 164,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk xl8spv7"
+        },
+        "size": [
+          72.03125,
+          3
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "about tab content",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(3) > div.html-div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 166,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "size": [
+          75.390625,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "about tab label",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(3) > div.html-div > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 167,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "size": [
+          43.390625,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "photos tab content",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(4) > div.html-div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 171,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "size": [
+          82.21875,
+          60
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "photos tab label",
+        "selector": "div[role=tablist] > div.x14ju556 > div.x1ey2m1c.x9f619 > a[role=tab]:nth-child(4) > div.html-div > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 172,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "size": [
+          50.21875,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "menu background",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"] > div[role=none]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 201,
+        "tag": "div",
+        "attrs": {
+          "class": "x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x6s0dn4 xozqiw3 x1q0g3np x14ldlfn x1b1wa69 xws8118 x5fzff1 x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1qhmfi1 x1r1pt67 x7at6mh xkde5i4",
+          "role": "none"
+        },
+        "size": [
+          48,
+          36
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "menu spacing",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"] > div[role=none] > div.html-div",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 202,
+        "tag": "div",
+        "attrs": {
+          "class": "html-div xdj266r xat24cr xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k x14ayic xwyz465 x1n2onr6 x1e0frkt x1vjfegm"
+        },
+        "size": [
+          22,
+          16
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "menu icon frame",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"] > div[role=none] > div.html-div > div[role=none]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 203,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x6s0dn4 x78zum5 x2lah0s xsqbvy7 xb9jzoj",
+          "role": "none"
+        },
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "menu icon",
+        "selector": "div[role=button][aria-label=\"Profile settings see more options\"] > div[role=none] > div.html-div > div[role=none] > svg",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 204,
+        "tag": "svg",
+        "attrs": {
+          "class": "x14rh7hd x1lliihq x1tzjh5l x1k90msu x2h7rmj x1qfuztq"
+        },
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "post actions",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 654,
+        "tag": "div",
+        "attrs": {
+          "class": "x78zum5 xdj266r x1ys307a xat24cr xyqm7xq x21xpn4 x1iorvi4 xyri2b xjkvuk6 x1c1uobl"
+        },
+        "size": [
+          468,
+          40
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "action row",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 655,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli x1qughib x1qjc9v5 xozqiw3 x1q0g3np xyri2b x1c1uobl x18d9i69 xexx8yu x11lt19s xe9ewy2 x4cne27 xifccgj"
+        },
+        "size": [
+          472,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like column",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 656,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x14vy60q xyiysdx x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          236,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like action",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 657,
+        "tag": "div",
+        "attrs": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "label": "Like",
+        "size": [
+          232,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like content",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 658,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli xl56j7k x6s0dn4 xozqiw3 x1q0g3np xpdmqnj x1g0dm76 x18d9i69 xexx8yu x1lxpwgx x165d6jo x4cne27 xifccgj xn3w4p2 xuxw1ft"
+        },
+        "size": [
+          240,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like icon frame",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child > div:first-child",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 659,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          26,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like icon",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child > div:first-child > i",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 660,
+        "tag": "i",
+        "attrs": {
+          "class": "x15mokao x1ga7v0g x16uus16 xbiv7yw x1b0d499 x1d69dk1"
+        },
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like text frame",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child > div:nth-child(2)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 661,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          37.125,
+          23.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like label",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div.x9f619:first-child > div:nth-child(2) > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 662,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "size": [
+          29.125,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "like highlight",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(1) > div[role=button] > div[role=none]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 663,
+        "tag": "div",
+        "attrs": {
+          "class": "x1ey2m1c xtijo5x x1o0tod xg01cxk x47corl x10l6tqk x13vifvy x1ebt8du x19991ni x1dhq9h x1fmog5m xu25z0z x140muxe xo1y3bh",
+          "role": "none"
+        },
+        "size": [
+          232,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment column",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 664,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x14vy60q xyiysdx x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          236,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment action",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 665,
+        "tag": "div",
+        "attrs": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "label": "Comment",
+        "size": [
+          232,
+          32
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment content",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 666,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli xl56j7k x6s0dn4 xozqiw3 x1q0g3np xpdmqnj x1g0dm76 x18d9i69 xexx8yu x1lxpwgx x165d6jo x4cne27 xifccgj xn3w4p2 xuxw1ft"
+        },
+        "size": [
+          240,
+          44
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment icon frame",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child > div:first-child",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 667,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          26,
+          30
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment icon",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child > div:first-child > i",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 668,
+        "tag": "i",
+        "attrs": {
+          "class": "x15mokao x1ga7v0g x16uus16 xbiv7yw x1b0d499 x1d69dk1"
+        },
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment text frame",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child > div:nth-child(2)",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 669,
+        "tag": "div",
+        "attrs": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "size": [
+          77.84375,
+          23.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment label",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div.x9f619:first-child > div:nth-child(2) > span",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 670,
+        "tag": "span",
+        "attrs": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "size": [
+          69.84375,
+          11.984375
+        ]
+      },
+      {
+        "stage": "profile",
+        "slot": "comment highlight",
+        "selector": "div.x78zum5.xdj266r.x1ys307a.xat24cr.xyqm7xq > div.x9f619.x1ja2u2z > div.x9f619:nth-child(2) > div[role=button] > div[role=none]",
+        "source": "Public Facebook profile",
+        "capture": "fb-public",
+        "node": 671,
+        "tag": "div",
+        "attrs": {
+          "class": "x1ey2m1c xtijo5x x1o0tod xg01cxk x47corl x10l6tqk x13vifvy x1ebt8du x19991ni x1dhq9h x1fmog5m xu25z0z x140muxe xo1y3bh",
+          "role": "none"
+        },
+        "size": [
+          232,
+          32
         ]
       }
     ],

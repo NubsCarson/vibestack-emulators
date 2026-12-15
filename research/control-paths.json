@@ -6291,7 +6291,11 @@
         "attributes": {
           "class": "x14ju556 x1n2onr6"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          828,
+          60
+        ]
       },
       {
         "node": 153,
@@ -6301,7 +6305,11 @@
         "attributes": {
           "class": "x1ey2m1c x9f619 xtijo5x x1o0tod x10l6tqk x13vifvy"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          828,
+          60
+        ]
       },
       {
         "node": 161,
@@ -6320,6 +6328,48 @@
         "label": "Posts"
       },
       {
+        "node": 162,
+        "par": 161,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "visible": true,
+        "size": [
+          72.03125,
+          60
+        ]
+      },
+      {
+        "node": 163,
+        "par": 162,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f x1qq9wsj"
+        },
+        "visible": true,
+        "size": [
+          40.03125,
+          11.984375
+        ]
+      },
+      {
+        "node": 164,
+        "par": 162,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x91jh78 xkqq1k2 x1ey2m1c x13np604 xtijo5x x1o0tod x10l6tqk xl8spv7"
+        },
+        "visible": true,
+        "size": [
+          72.03125,
+          3
+        ]
+      },
+      {
         "node": 165,
         "par": 153,
         "ordinal": 2,
@@ -6336,6 +6386,34 @@
         "label": "About"
       },
       {
+        "node": 166,
+        "par": 165,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "visible": true,
+        "size": [
+          75.390625,
+          60
+        ]
+      },
+      {
+        "node": 167,
+        "par": 166,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "visible": true,
+        "size": [
+          43.390625,
+          11.984375
+        ]
+      },
+      {
         "node": 170,
         "par": 153,
         "ordinal": 3,
@@ -6350,6 +6428,34 @@
           60
         ],
         "label": "Photos"
+      },
+      {
+        "node": 171,
+        "par": 170,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu x18d9i69 x6s0dn4 x9f619 x78zum5 x2lah0s x1hshjfz x1n2onr6 xng8ra xf7dkkf xv54qhq"
+        },
+        "visible": true,
+        "size": [
+          82.21875,
+          60
+        ]
+      },
+      {
+        "node": 172,
+        "par": 171,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "visible": true,
+        "size": [
+          50.21875,
+          11.984375
+        ]
       },
       {
         "node": 198,
@@ -6386,6 +6492,64 @@
         "size": [
           48,
           36
+        ]
+      },
+      {
+        "node": 201,
+        "par": 200,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1ja2u2z x78zum5 x2lah0s x1n2onr6 xl56j7k x6s0dn4 xozqiw3 x1q0g3np x14ldlfn x1b1wa69 xws8118 x5fzff1 x972fbf x10w94by x1qhh985 x14e42zd x9f619 x1qhmfi1 x1r1pt67 x7at6mh xkde5i4",
+          "role": "none"
+        },
+        "visible": true,
+        "size": [
+          48,
+          36
+        ]
+      },
+      {
+        "node": 202,
+        "par": 201,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r xat24cr xexx8yu xyri2b x18d9i69 x1c1uobl x6s0dn4 x78zum5 xl56j7k x14ayic xwyz465 x1n2onr6 x1e0frkt x1vjfegm"
+        },
+        "visible": true,
+        "size": [
+          22,
+          16
+        ]
+      },
+      {
+        "node": 203,
+        "par": 202,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x193iq5w xeuugli x6s0dn4 x78zum5 x2lah0s xsqbvy7 xb9jzoj",
+          "role": "none"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "node": 204,
+        "par": 203,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x14rh7hd x1lliihq x1tzjh5l x1k90msu x2h7rmj x1qfuztq"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
         ]
       },
       {
@@ -6588,6 +6752,465 @@
           24
         ],
         "label": "Intro"
+      },
+      {
+        "node": 426,
+        "par": 215,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z xeuugli x1iyjqo2 xs83m0k xjl7jj x1xmf6yo x1xegmmw x1e56ztr x13fj5qh x19h7ccj x65f84u"
+        },
+        "visible": true
+      },
+      {
+        "node": 427,
+        "par": 426,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 428,
+        "par": 427,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 429,
+        "par": 428,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 430,
+        "par": 429,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1yztbdb x1n2onr6 xh8yej3 x1ja2u2z"
+        },
+        "visible": true
+      },
+      {
+        "node": 431,
+        "par": 430,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1n2onr6 x1ja2u2z"
+        },
+        "visible": true
+      },
+      {
+        "node": 432,
+        "par": 431,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 433,
+        "par": 432,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 434,
+        "par": 433,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1a2a7pz",
+          "role": "article"
+        },
+        "visible": true
+      },
+      {
+        "node": 435,
+        "par": 434,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x78zum5 xdt5ytf"
+        },
+        "visible": true
+      },
+      {
+        "node": 436,
+        "par": 435,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z"
+        },
+        "visible": true
+      },
+      {
+        "node": 437,
+        "par": 436,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x78zum5 x1n2onr6 xh8yej3"
+        },
+        "visible": true
+      },
+      {
+        "node": 438,
+        "par": 437,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1n2onr6 x1ja2u2z x1jx94hy xw5cjc7 x1dmpuos x1vsv7so xau1kf4 x9f619 xh8yej3 x6ikm8r x10wlt62 xquyuld"
+        },
+        "visible": true
+      },
+      {
+        "node": 439,
+        "par": 438,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 441,
+        "par": 439,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl"
+        },
+        "visible": true
+      },
+      {
+        "node": 442,
+        "par": 441,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl"
+        },
+        "visible": true
+      },
+      {
+        "node": 443,
+        "par": 442,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "html-div xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl"
+        },
+        "visible": true
+      },
+      {
+        "node": 611,
+        "par": 443,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 612,
+        "par": 611,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "xabvvm4 xeyy32k x1ia1hqs x1a2w583 x6ikm8r x10wlt62"
+        },
+        "visible": true
+      },
+      {
+        "node": 613,
+        "par": 612,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 614,
+        "par": 613,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 615,
+        "par": 614,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 654,
+        "par": 615,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x78zum5 xdj266r x1ys307a xat24cr xyqm7xq x21xpn4 x1iorvi4 xyri2b xjkvuk6 x1c1uobl"
+        },
+        "visible": true,
+        "size": [
+          468,
+          40
+        ]
+      },
+      {
+        "node": 655,
+        "par": 654,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli x1qughib x1qjc9v5 xozqiw3 x1q0g3np xyri2b x1c1uobl x18d9i69 xexx8yu x11lt19s xe9ewy2 x4cne27 xifccgj"
+        },
+        "visible": true,
+        "size": [
+          472,
+          44
+        ]
+      },
+      {
+        "node": 656,
+        "par": 655,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x14vy60q xyiysdx x10b6aqq x1yrsyyn"
+        },
+        "visible": true,
+        "size": [
+          236,
+          44
+        ]
+      },
+      {
+        "node": 657,
+        "par": 656,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          232,
+          32
+        ],
+        "label": "Like"
+      },
+      {
+        "node": 658,
+        "par": 657,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli xl56j7k x6s0dn4 xozqiw3 x1q0g3np xpdmqnj x1g0dm76 x18d9i69 xexx8yu x1lxpwgx x165d6jo x4cne27 xifccgj xn3w4p2 xuxw1ft"
+        },
+        "visible": true,
+        "size": [
+          240,
+          44
+        ]
+      },
+      {
+        "node": 659,
+        "par": 658,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "visible": true,
+        "size": [
+          26,
+          30
+        ]
+      },
+      {
+        "node": 660,
+        "par": 659,
+        "ordinal": 0,
+        "tag": "i",
+        "attributes": {
+          "class": "x15mokao x1ga7v0g x16uus16 xbiv7yw x1b0d499 x1d69dk1"
+        },
+        "visible": true,
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "node": 661,
+        "par": 658,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "visible": true,
+        "size": [
+          37.125,
+          23.984375
+        ]
+      },
+      {
+        "node": 662,
+        "par": 661,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "visible": true,
+        "size": [
+          29.125,
+          11.984375
+        ]
+      },
+      {
+        "node": 663,
+        "par": 657,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x1ey2m1c xtijo5x x1o0tod xg01cxk x47corl x10l6tqk x13vifvy x1ebt8du x19991ni x1dhq9h x1fmog5m xu25z0z x140muxe xo1y3bh",
+          "role": "none"
+        },
+        "visible": true,
+        "size": [
+          232,
+          32
+        ]
+      },
+      {
+        "node": 664,
+        "par": 655,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x193iq5w xeuugli x1r8uery x1iyjqo2 xs83m0k x14vy60q xyiysdx x10b6aqq x1yrsyyn"
+        },
+        "visible": true,
+        "size": [
+          236,
+          44
+        ]
+      },
+      {
+        "node": 665,
+        "par": 664,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "role": "button",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          232,
+          32
+        ],
+        "label": "Comment"
+      },
+      {
+        "node": 666,
+        "par": 665,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1ja2u2z x78zum5 x1n2onr6 x1r8uery x1iyjqo2 xs83m0k xeuugli xl56j7k x6s0dn4 xozqiw3 x1q0g3np xpdmqnj x1g0dm76 x18d9i69 xexx8yu x1lxpwgx x165d6jo x4cne27 xifccgj xn3w4p2 xuxw1ft"
+        },
+        "visible": true,
+        "size": [
+          240,
+          44
+        ]
+      },
+      {
+        "node": 667,
+        "par": 666,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "visible": true,
+        "size": [
+          26,
+          30
+        ]
+      },
+      {
+        "node": 668,
+        "par": 667,
+        "ordinal": 0,
+        "tag": "i",
+        "attributes": {
+          "class": "x15mokao x1ga7v0g x16uus16 xbiv7yw x1b0d499 x1d69dk1"
+        },
+        "visible": true,
+        "size": [
+          18,
+          18
+        ]
+      },
+      {
+        "node": 669,
+        "par": 666,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x9f619 x1n2onr6 x1ja2u2z x78zum5 xdt5ytf x2lah0s x193iq5w xeuugli x11lfxj5 x135b78x x10b6aqq x1yrsyyn"
+        },
+        "visible": true,
+        "size": [
+          77.84375,
+          23.984375
+        ]
+      },
+      {
+        "node": 670,
+        "par": 669,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "x193iq5w xeuugli x13faqbe x1vvkbs xlh3980 xvmahel x1n0sxbx x1lliihq x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x4zkp8e x3x7a5m x6prxxf xvq8zen x1s688f xi81zsa"
+        },
+        "visible": true,
+        "size": [
+          69.84375,
+          11.984375
+        ]
+      },
+      {
+        "node": 671,
+        "par": 665,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x1ey2m1c xtijo5x x1o0tod xg01cxk x47corl x10l6tqk x13vifvy x1ebt8du x19991ni x1dhq9h x1fmog5m xu25z0z x140muxe xo1y3bh",
+          "role": "none"
+        },
+        "visible": true,
+        "size": [
+          232,
+          32
+        ]
       }
     ],
     "observed": [
@@ -6615,6 +7238,99 @@
       [
         232,
         306
+      ],
+      [
+        142
+      ],
+      [
+        153
+      ],
+      [
+        162
+      ],
+      [
+        163
+      ],
+      [
+        164
+      ],
+      [
+        166
+      ],
+      [
+        167
+      ],
+      [
+        171
+      ],
+      [
+        172
+      ],
+      [
+        201
+      ],
+      [
+        202
+      ],
+      [
+        203
+      ],
+      [
+        204
+      ],
+      [
+        654
+      ],
+      [
+        655
+      ],
+      [
+        656
+      ],
+      [
+        657
+      ],
+      [
+        658
+      ],
+      [
+        659
+      ],
+      [
+        660
+      ],
+      [
+        661
+      ],
+      [
+        662
+      ],
+      [
+        663
+      ],
+      [
+        664
+      ],
+      [
+        665
+      ],
+      [
+        666
+      ],
+      [
+        667
+      ],
+      [
+        668
+      ],
+      [
+        669
+      ],
+      [
+        670
+      ],
+      [
+        671
       ]
     ]
   },
@@ -6737,6 +7453,95 @@
         "visible": true
       },
       {
+        "node": 18,
+        "par": 17,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "_acum"
+        },
+        "visible": true
+      },
+      {
+        "node": 19,
+        "par": 18,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "_acun"
+        },
+        "visible": true
+      },
+      {
+        "node": 20,
+        "par": 19,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "_acup"
+        },
+        "visible": true
+      },
+      {
+        "node": 21,
+        "par": 20,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 22,
+        "par": 21,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          103,
+          34
+        ],
+        "label": "Instagram"
+      },
+      {
+        "node": 23,
+        "par": 22,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 24,
+        "par": 23,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1qjc9v5 x9f619 x78zum5 xdt5ytf xln7xf2 xk390pu x1xmf6yo x1n2onr6 x1y2wqyl x11njtxf"
+        },
+        "visible": true
+      },
+      {
+        "node": 25,
+        "par": 24,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x5n08af",
+          "role": "img",
+          "aria-label": "Instagram"
+        },
+        "visible": true,
+        "size": [
+          103,
+          26
+        ],
+        "label": "Instagram"
+      },
+      {
         "node": 42,
         "par": 17,
         "ordinal": 1,
@@ -6773,7 +7578,11 @@
         "attributes": {
           "class": "xrvj5dj xl463y0 x1ec4g5p xdj266r xwy3nlu xh8yej3"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          935,
+          462.671875
+        ]
       },
       {
         "node": 46,
@@ -6867,6 +7676,49 @@
         "visible": true
       },
       {
+        "node": 54,
+        "par": 53,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 55,
+        "par": 54,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x78zum5 x193iq5w x6ikm8r x10wlt62"
+        },
+        "visible": true
+      },
+      {
+        "node": 59,
+        "par": 55,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 60,
+        "par": 59,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6",
+          "role": "img",
+          "aria-label": "Verified"
+        },
+        "visible": true,
+        "size": [
+          18,
+          18
+        ],
+        "label": "Verified"
+      },
+      {
         "node": 63,
         "par": 53,
         "ordinal": 1,
@@ -6943,6 +7795,200 @@
         ]
       },
       {
+        "node": 73,
+        "par": 72,
+        "ordinal": 0,
+        "tag": "li",
+        "attributes": {
+          "class": "xl565be x11gldyt x1pwwqoy x1j53mea"
+        },
+        "visible": true
+      },
+      {
+        "node": 74,
+        "par": 73,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 75,
+        "par": 74,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          111.46875,
+          20
+        ]
+      },
+      {
+        "node": 79,
+        "par": 72,
+        "ordinal": 1,
+        "tag": "li",
+        "attributes": {
+          "class": "xl565be x11gldyt x1pwwqoy x1j53mea"
+        },
+        "visible": true
+      },
+      {
+        "node": 80,
+        "par": 79,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 81,
+        "par": 80,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          89.078125,
+          20
+        ]
+      },
+      {
+        "node": 85,
+        "par": 45,
+        "ordinal": 3,
+        "tag": "section",
+        "attributes": {
+          "class": "xc3tme8 x1xdureb x18wylqe x1vnunu7 x1iom2gc x172qv1o x1jfgfrl x69nqbv x2wt2w x6ikm8r x10wlt62"
+        },
+        "visible": true
+      },
+      {
+        "node": 86,
+        "par": 85,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x7a106z x972fbf x10w94by x1qhh985 x14e42zd x9f619 x78zum5 xdt5ytf x2lah0s xdj266r x14z9mp xat24cr x1lziwak xexx8yu xyri2b x18d9i69 x1c1uobl x1n2onr6 x11njtxf x1fkh5qu x1ddbhtg x1dlrdel"
+        },
+        "visible": true
+      },
+      {
+        "node": 89,
+        "par": 86,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 90,
+        "par": 89,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x1dc814f x1yrsyyn x10b6aqq"
+        },
+        "visible": true
+      },
+      {
+        "node": 91,
+        "par": 90,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true
+      },
+      {
+        "node": 92,
+        "par": 91,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "xlup9mm x1im30kd x1kky2od"
+        },
+        "visible": true
+      },
+      {
+        "node": 93,
+        "par": 92,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x5n08af",
+          "role": "img",
+          "aria-label": "Threads"
+        },
+        "visible": true,
+        "size": [
+          16,
+          16
+        ],
+        "label": "Threads"
+      },
+      {
+        "node": 102,
+        "par": 86,
+        "ordinal": 3,
+        "tag": "button",
+        "attributes": {
+          "class": " _aswp _aswq _asws _aswu _asx0 _asx2",
+          "type": "button"
+        },
+        "visible": true,
+        "size": [
+          623.34375,
+          22
+        ]
+      },
+      {
+        "node": 103,
+        "par": 102,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x3nfvp2 x193iq5w"
+        },
+        "visible": true
+      },
+      {
+        "node": 104,
+        "par": 103,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "xcknrev xyqdw3p"
+        },
+        "visible": true
+      },
+      {
+        "node": 105,
+        "par": 104,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x7l2uk3",
+          "role": "img",
+          "aria-label": "Link icon"
+        },
+        "visible": true,
+        "size": [
+          12,
+          12
+        ],
+        "label": "Link icon"
+      },
+      {
         "node": 113,
         "par": 45,
         "ordinal": 6,
@@ -6950,7 +7996,11 @@
         "attributes": {
           "class": "xc3tme8 xcrlgei x12vvn0u xvxrpd7"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          935,
+          174
+        ]
       },
       {
         "node": 114,
@@ -7071,7 +8121,11 @@
           "role": "button",
           "tabindex": "0"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          85,
+          108
+        ]
       },
       {
         "node": 127,
@@ -7083,7 +8137,11 @@
           "role": "button",
           "tabindex": "0"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          77,
+          77
+        ]
       },
       {
         "node": 129,
@@ -7418,6 +8476,133 @@
           310.65625,
           414.203125
         ]
+      },
+      {
+        "node": 251,
+        "par": 246,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 252,
+        "par": 251,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 253,
+        "par": 252,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x78zum5 x5t5anx"
+        },
+        "visible": true
+      },
+      {
+        "node": 254,
+        "par": 253,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 255,
+        "par": 254,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x9bdzbf",
+          "role": "img",
+          "aria-label": "Carousel"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ],
+        "label": "Carousel"
+      },
+      {
+        "node": 258,
+        "par": 244,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 xh8yej3 x4gyw5p x14z9mp xhe4ym4 xaudc5v x1j53mea"
+        },
+        "visible": true
+      },
+      {
+        "node": 259,
+        "par": 258,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "role": "link",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          310.671875,
+          414.21875
+        ]
+      },
+      {
+        "node": 264,
+        "par": 259,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 265,
+        "par": 264,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 266,
+        "par": 265,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "x78zum5 x5t5anx"
+        },
+        "visible": true
+      },
+      {
+        "node": 267,
+        "par": 266,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 268,
+        "par": 267,
+        "ordinal": 0,
+        "tag": "svg",
+        "attributes": {
+          "class": "x1lliihq x1n2onr6 x9bdzbf",
+          "role": "img",
+          "aria-label": "Clip"
+        },
+        "visible": true,
+        "size": [
+          20,
+          20
+        ],
+        "label": "Clip"
       }
     ],
     "observed": [
@@ -7447,8 +8632,7 @@
         66
       ],
       [
-        72,
-        119
+        72
       ],
       [
         114
@@ -7522,6 +8706,71 @@
         351,
         358,
         371
+      ],
+      [
+        22
+      ],
+      [
+        25
+      ],
+      [
+        45
+      ],
+      [
+        60
+      ],
+      [
+        75
+      ],
+      [
+        81
+      ],
+      [
+        93
+      ],
+      [
+        102
+      ],
+      [
+        105
+      ],
+      [
+        113
+      ],
+      [
+        126,
+        138,
+        150,
+        162,
+        174,
+        186,
+        198
+      ],
+      [
+        127,
+        139,
+        151,
+        163,
+        175,
+        187,
+        199
+      ],
+      [
+        255,
+        302,
+        364
+      ],
+      [
+        259,
+        272,
+        314,
+        334
+      ],
+      [
+        268,
+        281,
+        323,
+        343
       ]
     ]
   },
@@ -9250,6 +10499,33 @@
         "visible": true
       },
       {
+        "node": 694,
+        "par": 686,
+        "ordinal": 2,
+        "tag": "yt-icon-button",
+        "attributes": {
+          "class": "style-scope ytd-masthead",
+          "id": "guide-button"
+        },
+        "visible": true
+      },
+      {
+        "node": 695,
+        "par": 694,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "style-scope yt-icon-button",
+          "id": "button",
+          "aria-label": "Guide"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
         "node": 704,
         "par": 686,
         "ordinal": 3,
@@ -9358,6 +10634,59 @@
         "visible": true
       },
       {
+        "node": 761,
+        "par": 760,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytSearchboxComponentInputBox"
+        },
+        "visible": true
+      },
+      {
+        "node": 764,
+        "par": 761,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytSearchboxComponentClearButtonWrapper"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "node": 765,
+        "par": 764,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytSearchboxComponentClearButton",
+          "aria-label": "Clear search query"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "node": 766,
+        "par": 765,
+        "ordinal": 0,
+        "tag": "span",
+        "attributes": {
+          "class": "ytIconWrapperHost ytSearchboxComponentClearButtonIcon"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
         "node": 774,
         "par": 760,
         "ordinal": 1,
@@ -9441,6 +10770,235 @@
           "id": "container"
         },
         "visible": true
+      },
+      {
+        "node": 924,
+        "par": 923,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-search",
+          "id": "header"
+        },
+        "visible": true
+      },
+      {
+        "node": 925,
+        "par": 924,
+        "ordinal": 0,
+        "tag": "ytd-search-header-renderer",
+        "attributes": {
+          "class": "style-scope ytd-search"
+        },
+        "visible": true,
+        "size": [
+          1250,
+          56
+        ]
+      },
+      {
+        "node": 927,
+        "par": 925,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-search-header-renderer",
+          "id": "chip-bar"
+        },
+        "visible": true,
+        "size": [
+          1148.828125,
+          50
+        ]
+      },
+      {
+        "node": 928,
+        "par": 927,
+        "ordinal": 0,
+        "tag": "yt-chip-cloud-renderer",
+        "attributes": {
+          "class": "style-scope ytd-search-header-renderer"
+        },
+        "visible": true,
+        "size": [
+          1148.828125,
+          50
+        ]
+      },
+      {
+        "node": 929,
+        "par": 928,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope yt-chip-cloud-renderer",
+          "id": "container"
+        },
+        "visible": true
+      },
+      {
+        "node": 945,
+        "par": 929,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope yt-chip-cloud-renderer",
+          "id": "scroll-container"
+        },
+        "visible": true
+      },
+      {
+        "node": 946,
+        "par": 945,
+        "ordinal": 0,
+        "tag": "iron-selector",
+        "attributes": {
+          "class": "style-scope yt-chip-cloud-renderer",
+          "id": "chips",
+          "role": "tablist"
+        },
+        "visible": true
+      },
+      {
+        "node": 947,
+        "par": 946,
+        "ordinal": 0,
+        "tag": "yt-chip-cloud-chip-renderer",
+        "attributes": {
+          "class": "style-scope yt-chip-cloud-renderer iron-selected"
+        },
+        "visible": true,
+        "size": [
+          40.421875,
+          32
+        ]
+      },
+      {
+        "node": 948,
+        "par": 947,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope yt-chip-cloud-chip-renderer",
+          "id": "chip-shape-container"
+        },
+        "visible": true
+      },
+      {
+        "node": 949,
+        "par": 948,
+        "ordinal": 0,
+        "tag": "chip-shape",
+        "attributes": {
+          "class": "ytChipShapeHost",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 950,
+        "par": 949,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab"
+        },
+        "visible": true,
+        "size": [
+          40.421875,
+          32
+        ]
+      },
+      {
+        "node": 965,
+        "par": 946,
+        "ordinal": 2,
+        "tag": "yt-chip-cloud-chip-renderer",
+        "attributes": {
+          "class": "style-scope yt-chip-cloud-renderer"
+        },
+        "visible": true
+      },
+      {
+        "node": 966,
+        "par": 965,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope yt-chip-cloud-chip-renderer",
+          "id": "chip-shape-container"
+        },
+        "visible": true
+      },
+      {
+        "node": 967,
+        "par": 966,
+        "ordinal": 0,
+        "tag": "chip-shape",
+        "attributes": {
+          "class": "ytChipShapeHost",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 968,
+        "par": 967,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab"
+        },
+        "visible": true,
+        "size": [
+          94.046875,
+          32
+        ]
+      },
+      {
+        "node": 1017,
+        "par": 925,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-search-header-renderer",
+          "id": "filter-button"
+        },
+        "visible": true
+      },
+      {
+        "node": 1018,
+        "par": 1017,
+        "ordinal": 0,
+        "tag": "ytd-button-renderer",
+        "attributes": {
+          "class": "style-scope ytd-search-header-renderer"
+        },
+        "visible": true
+      },
+      {
+        "node": 1019,
+        "par": 1018,
+        "ordinal": 0,
+        "tag": "yt-button-shape",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 1020,
+        "par": 1019,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "aria-label": "Search filters"
+        },
+        "visible": true,
+        "size": [
+          101.171875,
+          40
+        ]
       },
       {
         "node": 1034,
@@ -9590,7 +11148,11 @@
           "class": "style-scope ytd-video-renderer",
           "id": "title-wrapper"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          734,
+          26
+        ]
       },
       {
         "node": 1090,
@@ -9620,6 +11182,76 @@
         ]
       },
       {
+        "node": 1096,
+        "par": 1089,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-video-renderer",
+          "id": "menu"
+        },
+        "visible": true
+      },
+      {
+        "node": 1097,
+        "par": 1096,
+        "ordinal": 0,
+        "tag": "ytd-menu-renderer",
+        "attributes": {
+          "class": "style-scope ytd-video-renderer"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "node": 1100,
+        "par": 1097,
+        "ordinal": 2,
+        "tag": "yt-icon-button",
+        "attributes": {
+          "class": "dropdown-trigger style-scope ytd-menu-renderer",
+          "id": "button"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "node": 1101,
+        "par": 1100,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "style-scope yt-icon-button",
+          "id": "button",
+          "aria-label": "Action menu"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "node": 1102,
+        "par": 1101,
+        "ordinal": 0,
+        "tag": "yt-icon",
+        "attributes": {
+          "class": "style-scope ytd-menu-renderer"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
         "node": 1111,
         "par": 1088,
         "ordinal": 1,
@@ -9646,6 +11278,36 @@
         "size": [
           734,
           50
+        ]
+      },
+      {
+        "node": 1146,
+        "par": 1145,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "style-scope ytd-video-renderer",
+          "id": "channel-thumbnail",
+          "aria-label": "Go to channel National Geographic"
+        },
+        "visible": true,
+        "size": [
+          32,
+          26
+        ]
+      },
+      {
+        "node": 1147,
+        "par": 1146,
+        "ordinal": 0,
+        "tag": "yt-img-shadow",
+        "attributes": {
+          "class": "style-scope ytd-video-renderer no-transition"
+        },
+        "visible": true,
+        "size": [
+          24,
+          24
         ]
       },
       {
@@ -9830,6 +11492,175 @@
         6198,
         6335,
         6686
+      ],
+      [
+        695
+      ],
+      [
+        1146,
+        1492,
+        2025,
+        2369,
+        2607,
+        3076,
+        3409,
+        3746,
+        3869,
+        4193,
+        4522,
+        4783,
+        4885,
+        5216,
+        5338,
+        5695,
+        6062,
+        6193,
+        6330,
+        6681
+      ],
+      [
+        1147,
+        1493
+      ],
+      [
+        764
+      ],
+      [
+        765
+      ],
+      [
+        766
+      ],
+      [
+        925
+      ],
+      [
+        927
+      ],
+      [
+        928
+      ],
+      [
+        947
+      ],
+      [
+        950
+      ],
+      [
+        968
+      ],
+      [
+        1020
+      ],
+      [
+        1089,
+        1435,
+        1977,
+        2312,
+        2550,
+        3019,
+        3361,
+        3698,
+        3821,
+        4145,
+        4474,
+        4735,
+        4837,
+        5168,
+        5281,
+        5638,
+        6005,
+        6136,
+        6273,
+        6624
+      ],
+      [
+        1097,
+        1443,
+        1985,
+        2320,
+        2558,
+        3027,
+        3369,
+        3706,
+        3829,
+        4153,
+        4482,
+        4743,
+        4845,
+        5176,
+        5289,
+        5646,
+        6013,
+        6144,
+        6281,
+        6632
+      ],
+      [
+        1100,
+        1446,
+        1988,
+        2323,
+        2561,
+        3030,
+        3372,
+        3709,
+        3832,
+        4156,
+        4485,
+        4746,
+        4848,
+        5179,
+        5292,
+        5649,
+        6016,
+        6147,
+        6284,
+        6635
+      ],
+      [
+        1101,
+        1447,
+        1989,
+        2324,
+        2562,
+        3031,
+        3373,
+        3710,
+        3833,
+        4157,
+        4486,
+        4747,
+        4849,
+        5180,
+        5293,
+        5650,
+        6017,
+        6148,
+        6285,
+        6636
+      ],
+      [
+        1102,
+        1448,
+        1990,
+        2325,
+        2563,
+        3032,
+        3374,
+        3711,
+        3834,
+        4158,
+        4487,
+        4748,
+        4850,
+        5181,
+        5294,
+        5651,
+        6018,
+        6149,
+        6286,
+        6637
       ]
     ]
   },
@@ -10093,6 +11924,33 @@
         "visible": true
       },
       {
+        "node": 1364,
+        "par": 1363,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-progress-bar-container"
+        },
+        "visible": true
+      },
+      {
+        "node": 1439,
+        "par": 1364,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-progress-bar",
+          "role": "slider",
+          "tabindex": "0",
+          "aria-label": "Seek slider"
+        },
+        "visible": true,
+        "size": [
+          972,
+          6
+        ]
+      },
+      {
         "node": 1513,
         "par": 1363,
         "ordinal": 1,
@@ -10100,7 +11958,11 @@
         "attributes": {
           "class": "ytp-chrome-controls"
         },
-        "visible": true
+        "visible": true,
+        "size": [
+          972,
+          56
+        ]
       },
       {
         "node": 1514,
@@ -10138,6 +12000,32 @@
         "visible": true
       },
       {
+        "node": 1561,
+        "par": 1560,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-right-controls-left"
+        },
+        "visible": true
+      },
+      {
+        "node": 1572,
+        "par": 1561,
+        "ordinal": 3,
+        "tag": "button",
+        "attributes": {
+          "class": "ytp-button ytp-settings-button",
+          "aria-label": "Settings",
+          "aria-expanded": "false"
+        },
+        "visible": true,
+        "size": [
+          48,
+          40
+        ]
+      },
+      {
         "node": 1575,
         "par": 1560,
         "ordinal": 1,
@@ -10146,6 +12034,21 @@
           "class": "ytp-right-controls-right"
         },
         "visible": true
+      },
+      {
+        "node": 1576,
+        "par": 1575,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytp-size-button ytp-button",
+          "aria-label": "Theater mode (t)"
+        },
+        "visible": true,
+        "size": [
+          48,
+          40
+        ]
       },
       {
         "node": 1582,
@@ -10321,6 +12224,130 @@
           94.546875,
           40
         ]
+      },
+      {
+        "node": 2888,
+        "par": 916,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-watch-flexy",
+          "id": "secondary"
+        },
+        "visible": true
+      },
+      {
+        "node": 2890,
+        "par": 2888,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "box style-scope ytd-watch-flexy",
+          "id": "secondary-inner"
+        },
+        "visible": true
+      },
+      {
+        "node": 4187,
+        "par": 2890,
+        "ordinal": 6,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-watch-flexy",
+          "id": "related"
+        },
+        "visible": true
+      },
+      {
+        "node": 4192,
+        "par": 4187,
+        "ordinal": 2,
+        "tag": "ytd-watch-next-secondary-results-renderer",
+        "attributes": {
+          "class": "style-scope ytd-watch-flexy"
+        },
+        "visible": true
+      },
+      {
+        "node": 4194,
+        "par": 4192,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-watch-next-secondary-results-renderer",
+          "id": "items"
+        },
+        "visible": true
+      },
+      {
+        "node": 4195,
+        "par": 4194,
+        "ordinal": 0,
+        "tag": "ytd-item-section-renderer",
+        "attributes": {
+          "class": "style-scope ytd-watch-next-secondary-results-renderer"
+        },
+        "visible": true
+      },
+      {
+        "node": 4205,
+        "par": 4195,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": " style-scope ytd-item-section-renderer style-scope ytd-item-section-renderer",
+          "id": "contents"
+        },
+        "visible": true
+      },
+      {
+        "node": 4206,
+        "par": 4205,
+        "ordinal": 0,
+        "tag": "yt-lockup-view-model",
+        "attributes": {
+          "class": "ytd-item-section-renderer lockup ytLockupViewModelWrapper"
+        },
+        "visible": true,
+        "size": [
+          396,
+          139.21875
+        ]
+      },
+      {
+        "node": 4207,
+        "par": 4206,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytLockupViewModelHost ytLockupViewModelHorizontal content-id-e8YzKyot4Pc ytLockupViewModelCompact ytLockupViewModelUpdatedCompactPadding ytLockupViewModelFlexNone ytLockupViewModelResponsiveTypography"
+        },
+        "visible": true
+      },
+      {
+        "node": 4212,
+        "par": 4207,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "ytLockupViewModelContentImage",
+          "tabindex": "-1"
+        },
+        "visible": true
+      },
+      {
+        "node": 4213,
+        "par": 4212,
+        "ordinal": 0,
+        "tag": "yt-thumbnail-view-model",
+        "attributes": {
+          "class": "ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModelMedium"
+        },
+        "visible": true,
+        "size": [
+          247.5,
+          139.21875
+        ]
       }
     ],
     "observed": [
@@ -10359,6 +12386,62 @@
       ],
       [
         1582
+      ],
+      [
+        1439
+      ],
+      [
+        1572
+      ],
+      [
+        1576
+      ],
+      [
+        1513
+      ],
+      [
+        4206,
+        4260,
+        4319,
+        4378,
+        4447,
+        4506,
+        4565,
+        4629,
+        4688,
+        4747,
+        4801,
+        4860,
+        4914,
+        4973,
+        5032,
+        5091,
+        5150,
+        5209,
+        5268,
+        5327
+      ],
+      [
+        4213,
+        4267,
+        4326,
+        4385,
+        4454,
+        4513,
+        4572,
+        4636,
+        4695,
+        4754,
+        4808,
+        4867,
+        4921,
+        4980,
+        5039,
+        5098,
+        5157,
+        5216,
+        5275,
+        5334
       ]
     ]
   },
@@ -10577,6 +12660,120 @@
         ]
       },
       {
+        "node": 934,
+        "par": 933,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytPageHeaderViewModelContent"
+        },
+        "visible": true
+      },
+      {
+        "node": 935,
+        "par": 934,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": true
+      },
+      {
+        "node": 936,
+        "par": 935,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytPageHeaderViewModelHeadline"
+        },
+        "visible": true,
+        "size": [
+          1284,
+          196
+        ]
+      },
+      {
+        "node": 937,
+        "par": 936,
+        "ordinal": 0,
+        "tag": "yt-decorated-avatar-view-model",
+        "attributes": {
+          "class": "ytDecoratedAvatarViewModelHost ytPageHeaderViewModelHeadlineImage"
+        },
+        "visible": true,
+        "size": [
+          160,
+          160
+        ]
+      },
+      {
+        "node": 946,
+        "par": 936,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytPageHeaderViewModelHeadlineInfo"
+        },
+        "visible": true,
+        "size": [
+          1108,
+          196
+        ]
+      },
+      {
+        "node": 947,
+        "par": 946,
+        "ordinal": 0,
+        "tag": "yt-dynamic-text-view-model",
+        "attributes": {
+          "class": "ytPageHeaderViewModelTitle ytPageHeaderViewModelTitleLarge dynamicTextViewModelHost"
+        },
+        "visible": true,
+        "size": [
+          1108,
+          50
+        ]
+      },
+      {
+        "node": 1003,
+        "par": 946,
+        "ordinal": 4,
+        "tag": "yt-flexible-actions-view-model",
+        "attributes": {},
+        "visible": true,
+        "size": [
+          1108,
+          40
+        ]
+      },
+      {
+        "node": 1004,
+        "par": 1003,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytFlexibleActionsViewModelAction"
+        },
+        "visible": true,
+        "size": [
+          94.546875,
+          40
+        ]
+      },
+      {
+        "node": 1005,
+        "par": 1004,
+        "ordinal": 0,
+        "tag": "button-view-model",
+        "attributes": {
+          "class": "ytSpecButtonViewModelHost"
+        },
+        "visible": true,
+        "size": [
+          94.546875,
+          40
+        ]
+      },
+      {
         "node": 1015,
         "par": 924,
         "ordinal": 1,
@@ -10624,6 +12821,360 @@
           1284,
           48
         ]
+      },
+      {
+        "node": 1027,
+        "par": 1019,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope tp-yt-paper-tabs",
+          "id": "tabsContainer"
+        },
+        "visible": true,
+        "size": [
+          1284,
+          48
+        ]
+      },
+      {
+        "node": 1028,
+        "par": 1027,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "tabs-content scrollable style-scope tp-yt-paper-tabs style-scope tp-yt-paper-tabs",
+          "id": "tabsContent"
+        },
+        "visible": true
+      },
+      {
+        "node": 1030,
+        "par": 1028,
+        "ordinal": 1,
+        "tag": "yt-tab-group-shape",
+        "attributes": {
+          "class": "tabGroupShapeHost tabGroupShapeOverflowHidden"
+        },
+        "visible": true
+      },
+      {
+        "node": 1031,
+        "par": 1030,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "tabGroupShapeTabs",
+          "role": "tablist"
+        },
+        "visible": true
+      },
+      {
+        "node": 1035,
+        "par": 1031,
+        "ordinal": 1,
+        "tag": "yt-tab-shape",
+        "attributes": {
+          "class": "ytTabShapeHost ytTabShapeHostClickable",
+          "role": "tab",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          49.3125,
+          48
+        ]
+      },
+      {
+        "node": 1113,
+        "par": 911,
+        "ordinal": 11,
+        "tag": "ytd-two-column-browse-results-renderer",
+        "attributes": {
+          "class": "style-scope ytd-browse grid grid-6-columns"
+        },
+        "visible": true
+      },
+      {
+        "node": 1114,
+        "par": 1113,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-two-column-browse-results-renderer",
+          "id": "primary"
+        },
+        "visible": true
+      },
+      {
+        "node": 1115,
+        "par": 1114,
+        "ordinal": 0,
+        "tag": "ytd-rich-grid-renderer",
+        "attributes": {
+          "class": "style-scope ytd-two-column-browse-results-renderer"
+        },
+        "visible": true
+      },
+      {
+        "node": 1116,
+        "par": 1115,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-rich-grid-renderer",
+          "id": "header"
+        },
+        "visible": true
+      },
+      {
+        "node": 1117,
+        "par": 1116,
+        "ordinal": 0,
+        "tag": "chip-bar-view-model",
+        "attributes": {
+          "class": "ytChipBarViewModelHost ytd-rich-grid-renderer chip-bar"
+        },
+        "visible": true,
+        "size": [
+          1308,
+          48
+        ]
+      },
+      {
+        "node": 1118,
+        "par": 1117,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytChipBarViewModelChipBarScrollContainer",
+          "role": "tablist"
+        },
+        "visible": true
+      },
+      {
+        "node": 1119,
+        "par": 1118,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytChipBarViewModelChipWrapper",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1120,
+        "par": 1119,
+        "ordinal": 0,
+        "tag": "chip-view-model",
+        "attributes": {
+          "class": "ytChipViewModelHost",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1121,
+        "par": 1120,
+        "ordinal": 0,
+        "tag": "chip-shape",
+        "attributes": {
+          "class": "ytChipShapeHost",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1122,
+        "par": 1121,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab",
+          "aria-label": "Latest"
+        },
+        "visible": true,
+        "size": [
+          63.15625,
+          32
+        ]
+      },
+      {
+        "node": 1128,
+        "par": 1118,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytChipBarViewModelChipWrapper",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1129,
+        "par": 1128,
+        "ordinal": 0,
+        "tag": "chip-view-model",
+        "attributes": {
+          "class": "ytChipViewModelHost",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1130,
+        "par": 1129,
+        "ordinal": 0,
+        "tag": "chip-shape",
+        "attributes": {
+          "class": "ytChipShapeHost",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1131,
+        "par": 1130,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab",
+          "aria-label": "Popular"
+        },
+        "visible": true,
+        "size": [
+          72.515625,
+          32
+        ]
+      },
+      {
+        "node": 1137,
+        "par": 1118,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "ytChipBarViewModelChipWrapper",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1138,
+        "par": 1137,
+        "ordinal": 0,
+        "tag": "chip-view-model",
+        "attributes": {
+          "class": "ytChipViewModelHost",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1139,
+        "par": 1138,
+        "ordinal": 0,
+        "tag": "chip-shape",
+        "attributes": {
+          "class": "ytChipShapeHost",
+          "role": "presentation"
+        },
+        "visible": true
+      },
+      {
+        "node": 1140,
+        "par": 1139,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytChipShapeButtonReset",
+          "role": "tab",
+          "aria-label": "Oldest"
+        },
+        "visible": true,
+        "size": [
+          64.484375,
+          32
+        ]
+      },
+      {
+        "node": 1151,
+        "par": 1115,
+        "ordinal": 5,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-rich-grid-renderer",
+          "id": "contents"
+        },
+        "visible": true
+      },
+      {
+        "node": 1152,
+        "par": 1151,
+        "ordinal": 0,
+        "tag": "ytd-rich-item-renderer",
+        "attributes": {
+          "class": "style-scope ytd-rich-grid-renderer"
+        },
+        "visible": true
+      },
+      {
+        "node": 1153,
+        "par": 1152,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "style-scope ytd-rich-item-renderer",
+          "id": "content"
+        },
+        "visible": true
+      },
+      {
+        "node": 1154,
+        "par": 1153,
+        "ordinal": 0,
+        "tag": "yt-lockup-view-model",
+        "attributes": {
+          "class": "ytd-rich-item-renderer lockup ytLockupViewModelWrapper"
+        },
+        "visible": true
+      },
+      {
+        "node": 1155,
+        "par": 1154,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytLockupViewModelHost ytLockupViewModelVertical content-id-Lbnb_HZP9io ytLockupViewModelRichGridLegacyMargin ytLockupViewModelFlexNone"
+        },
+        "visible": true
+      },
+      {
+        "node": 1160,
+        "par": 1155,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "ytLockupViewModelContentImage",
+          "tabindex": "-1"
+        },
+        "visible": true
+      },
+      {
+        "node": 1161,
+        "par": 1160,
+        "ordinal": 0,
+        "tag": "yt-thumbnail-view-model",
+        "attributes": {
+          "class": "ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModelLarge"
+        },
+        "visible": true,
+        "size": [
+          419.984375,
+          236.234375
+        ]
       }
     ],
     "observed": [
@@ -10641,6 +13192,83 @@
       ],
       [
         1019
+      ],
+      [
+        936
+      ],
+      [
+        937
+      ],
+      [
+        946
+      ],
+      [
+        947
+      ],
+      [
+        1003
+      ],
+      [
+        1004
+      ],
+      [
+        1005
+      ],
+      [
+        1027
+      ],
+      [
+        1032,
+        1035,
+        1038,
+        1041,
+        1044,
+        1047,
+        1050
+      ],
+      [
+        1117
+      ],
+      [
+        1122
+      ],
+      [
+        1131
+      ],
+      [
+        1140
+      ],
+      [
+        1161,
+        1210,
+        1273,
+        1322,
+        1371,
+        1420,
+        1469,
+        1518,
+        1567,
+        1616,
+        1665,
+        1714,
+        1763,
+        1812,
+        1861,
+        1910,
+        1959,
+        2008,
+        2057,
+        2106,
+        2155,
+        2204,
+        2253,
+        2302,
+        2351,
+        2400,
+        2449,
+        2498,
+        2547,
+        2596
       ]
     ]
   },
@@ -16829,6 +19457,177 @@
         "visible": false
       },
       {
+        "node": 25,
+        "par": 21,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "acUsEb Qi40Vc CoM3Df",
+          "role": "navigation"
+        },
+        "visible": true
+      },
+      {
+        "node": 27,
+        "par": 25,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "w5hRs"
+        },
+        "visible": true,
+        "size": [
+          46.59375,
+          26
+        ],
+        "label": "About"
+      },
+      {
+        "node": 28,
+        "par": 25,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "w5hRs"
+        },
+        "visible": true,
+        "size": [
+          43.46875,
+          26
+        ],
+        "label": "Store"
+      },
+      {
+        "node": 29,
+        "par": 25,
+        "ordinal": 3,
+        "tag": "div",
+        "attributes": {
+          "class": "AorTac"
+        },
+        "visible": false
+      },
+      {
+        "node": 30,
+        "par": 29,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 31,
+        "par": 30,
+        "ordinal": 0,
+        "tag": "header",
+        "attributes": {
+          "id": "gb",
+          "class": "gb_y gb_2d",
+          "role": "none"
+        },
+        "visible": true
+      },
+      {
+        "node": 32,
+        "par": 31,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "gb_R gb_fa gb_dg gb_kg"
+        },
+        "visible": false
+      },
+      {
+        "node": 33,
+        "par": 32,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "gb_ea gb_fa"
+        },
+        "visible": false
+      },
+      {
+        "node": 34,
+        "par": 33,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "gb_da",
+          "aria-label": "Gmail "
+        },
+        "visible": true,
+        "size": [
+          33.953125,
+          24
+        ]
+      },
+      {
+        "node": 35,
+        "par": 32,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "gb_ea gb_fa"
+        },
+        "visible": false
+      },
+      {
+        "node": 36,
+        "par": 35,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "gb_da",
+          "aria-label": "Search for Images "
+        },
+        "visible": true,
+        "size": [
+          42.640625,
+          24
+        ]
+      },
+      {
+        "node": 37,
+        "par": 31,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "id": "gbwa",
+          "class": "gb_L gb_Td gb_fa"
+        },
+        "visible": false
+      },
+      {
+        "node": 38,
+        "par": 37,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "gb_D"
+        },
+        "visible": false
+      },
+      {
+        "node": 39,
+        "par": 38,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "gb_C",
+          "role": "button",
+          "aria-label": "Google apps",
+          "aria-expanded": "false",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          40,
+          40
+        ],
+        "label": "Google apps"
+      },
+      {
         "node": 48,
         "par": 21,
         "ordinal": 4,
@@ -17032,6 +19831,200 @@
           142.5,
           36
         ]
+      },
+      {
+        "node": 271,
+        "par": 21,
+        "ordinal": 8,
+        "tag": "div",
+        "attributes": {
+          "class": "acUsEb"
+        },
+        "visible": false
+      },
+      {
+        "node": 272,
+        "par": 271,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "Ij8KCd",
+          "role": "contentinfo"
+        },
+        "visible": true
+      },
+      {
+        "node": 274,
+        "par": 272,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "g55egf xQQEXb"
+        },
+        "visible": false
+      },
+      {
+        "node": 275,
+        "par": 274,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "g55egf osh6F"
+        },
+        "visible": false
+      },
+      {
+        "node": 276,
+        "par": 275,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          99.265625,
+          46
+        ],
+        "label": "Advertising"
+      },
+      {
+        "node": 277,
+        "par": 275,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          86.8125,
+          46
+        ],
+        "label": "Business"
+      },
+      {
+        "node": 278,
+        "par": 275,
+        "ordinal": 2,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          146.703125,
+          46
+        ],
+        "label": "How Search works"
+      },
+      {
+        "node": 279,
+        "par": 274,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "g55egf Z849od"
+        },
+        "visible": false
+      },
+      {
+        "node": 280,
+        "par": 279,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          353.734375,
+          46
+        ],
+        "label": "Build, create, and do more with AI tools from Google"
+      },
+      {
+        "node": 282,
+        "par": 274,
+        "ordinal": 2,
+        "tag": "div",
+        "attributes": {
+          "class": "g55egf rWLVme"
+        },
+        "visible": false
+      },
+      {
+        "node": 283,
+        "par": 282,
+        "ordinal": 0,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          75.90625,
+          46
+        ],
+        "label": "Privacy"
+      },
+      {
+        "node": 284,
+        "par": 282,
+        "ordinal": 1,
+        "tag": "a",
+        "attributes": {
+          "class": "eQtdDf"
+        },
+        "visible": true,
+        "size": [
+          68.125,
+          46
+        ],
+        "label": "Terms"
+      },
+      {
+        "node": 285,
+        "par": 282,
+        "ordinal": 2,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 287,
+        "par": 285,
+        "ordinal": 1,
+        "tag": "span",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 289,
+        "par": 287,
+        "ordinal": 1,
+        "tag": "g-popup",
+        "attributes": {},
+        "visible": false
+      },
+      {
+        "node": 290,
+        "par": 289,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "CcNe6e",
+          "role": "button",
+          "aria-expanded": "false",
+          "aria-haspopup": "true",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          80.59375,
+          46
+        ],
+        "label": "Settings"
       }
     ],
     "observed": [
@@ -17049,6 +20042,42 @@
       ],
       [
         229
+      ],
+      [
+        27
+      ],
+      [
+        28
+      ],
+      [
+        34
+      ],
+      [
+        36
+      ],
+      [
+        39
+      ],
+      [
+        276
+      ],
+      [
+        277
+      ],
+      [
+        278
+      ],
+      [
+        280
+      ],
+      [
+        283
+      ],
+      [
+        284
+      ],
+      [
+        290
       ]
     ]
   },
@@ -17549,6 +20578,32 @@
         "visible": false
       },
       {
+        "node": 1183,
+        "par": 1126,
+        "ordinal": 8,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-cued-thumbnail-overlay"
+        },
+        "visible": false
+      },
+      {
+        "node": 1185,
+        "par": 1183,
+        "ordinal": 1,
+        "tag": "button",
+        "attributes": {
+          "class": "ytp-large-play-button ytp-button",
+          "title": "Play",
+          "aria-label": "Play"
+        },
+        "visible": true,
+        "size": [
+          68,
+          48
+        ]
+      },
+      {
         "node": 1552,
         "par": 1126,
         "ordinal": 34,
@@ -17557,6 +20612,33 @@
           "class": "ytp-chrome-bottom"
         },
         "visible": false
+      },
+      {
+        "node": 1553,
+        "par": 1552,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-progress-bar-container"
+        },
+        "visible": false
+      },
+      {
+        "node": 1556,
+        "par": 1553,
+        "ordinal": 1,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-progress-bar",
+          "role": "slider",
+          "aria-label": "Seek slider",
+          "tabindex": "0"
+        },
+        "visible": true,
+        "size": [
+          972,
+          6
+        ]
       },
       {
         "node": 1630,
@@ -17604,6 +20686,34 @@
         "visible": false
       },
       {
+        "node": 1678,
+        "par": 1677,
+        "ordinal": 0,
+        "tag": "div",
+        "attributes": {
+          "class": "ytp-right-controls-left"
+        },
+        "visible": false
+      },
+      {
+        "node": 1689,
+        "par": 1678,
+        "ordinal": 3,
+        "tag": "button",
+        "attributes": {
+          "class": "ytp-button ytp-settings-button",
+          "aria-label": "Settings",
+          "aria-expanded": "false",
+          "aria-haspopup": "true",
+          "aria-controls": "ytp-id-5"
+        },
+        "visible": true,
+        "size": [
+          48,
+          40
+        ]
+      },
+      {
         "node": 1692,
         "par": 1677,
         "ordinal": 1,
@@ -17612,6 +20722,21 @@
           "class": "ytp-right-controls-right"
         },
         "visible": false
+      },
+      {
+        "node": 1693,
+        "par": 1692,
+        "ordinal": 0,
+        "tag": "button",
+        "attributes": {
+          "class": "ytp-size-button ytp-button",
+          "aria-label": "Theater mode (t)"
+        },
+        "visible": true,
+        "size": [
+          48,
+          40
+        ]
       },
       {
         "node": 1699,
@@ -17635,6 +20760,18 @@
       ],
       [
         1699
+      ],
+      [
+        1185
+      ],
+      [
+        1556
+      ],
+      [
+        1689
+      ],
+      [
+        1693
       ]
     ]
   },
