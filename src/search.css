@@ -102,8 +102,8 @@ form[hidden] { display:none; }
   .google .xQQEXb .Z849od { order:-1; width:100%; }
   .google .xQQEXb :is(.osh6F,.rWLVme) { flex:auto; justify-content:center; }
 }
-.craigslist:has(.cl-desktop-homepage) main { max-width:995.921875px; padding:10px 17px; }
-.craigslist .mast.cl-desktop-homepage { -webkit-font-smoothing:antialiased; background:none; border:0; padding:0; margin:0 auto 20px; font:14px "Open Sans",Helvetica,Arial,sans-serif; }
+.craigslist:has(.cl-desktop-homepage) main { max-width:995.921875px; padding:0 17px 10px; }
+.craigslist .mast.cl-desktop-homepage { -webkit-font-smoothing:antialiased; background:none; border:0; max-width:995.921875px; padding:10px 17px 0; margin:0 auto 20px; font:14px "Open Sans",Helvetica,Arial,sans-serif; }
 .cl-desktop-homepage .content { width:100%; display:grid; grid-template-columns:214.08px minmax(0,1fr) 126.71px; gap:20px; }
 .cl-desktop-homepage a,.cl-desktop-homepage button { color:#00e; text-decoration:none; border-radius:0; }
 .cl-desktop-homepage a:hover,.cl-desktop-homepage button:hover { text-decoration:underline; background:#eee; }

@@ -152,6 +152,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await page.$('form[role="search"] ' + observed.searchControl + '[name="' + queryName + '"]')).toBeTruthy()
     }
     if (id === "craigslist") {
+      expect(await page.$("body.en.desktop > div.cl-desktop-homepage > .content > div.left .cl-goto-post")).toBeTruthy()
+      expect(await page.$("body > .cl-desktop-homepage > footer.cl-footer")).toBeTruthy()
       const count = await page.$$(".cl-content ol.cl-static-search-results > li.cl-static-search-result > a > .title + .details > .price + .location")
       expect(count).toHaveLength(active.results.length)
       await page.click(".cl-goto-favorites")
@@ -644,12 +646,18 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       expect(await expanded()).toBe("false")
     }
     if (id === "google") {
+      expect(await page.$("body > div.plsC5e.RqyYHe > div.acUsEb.Q6KTif > form[role=search] textarea.gLFyf")).toBeTruthy()
+      expect(await page.$("body > div.plsC5e.RqyYHe > #sI1XGe")).toBeTruthy()
       const initial = await state()
       expect(await page.$$eval(".CoM3Df a.w5hRs,.gb_R .gb_da,.Ij8KCd a.eQtdDf",nodes => nodes.map(el => el.textContent))).toEqual([
         "About","Store","Gmail","Images","Advertising","Business","How Search works",
         "Build, create, and do more with AI tools from Google","Privacy","Terms"
       ])
       const focusedText = () => page.evaluate(() => document.activeElement?.textContent?.trim())
+      expect(await page.$$eval("#google-apps[hidden] img",images => images.map(img => {
+        const icon = img as HTMLImageElement
+        return icon.complete && icon.naturalWidth > 0
+      }))).toEqual([true,true,true,true])
       const apps = await page.$('::-p-aria([role="button"][name="Google apps"])')
       expect(apps).toBeTruthy()
       await apps!.press("Enter")

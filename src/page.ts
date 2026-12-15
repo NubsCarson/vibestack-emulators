@@ -474,5 +474,10 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)
   const activity = `<aside aria-label="Activity"${site.id === "craigslist" ? ' id="cl-saved" tabindex="-1"' : ""}>${saved.length ? `<h3>Saved</h3>${saved.map(r => button("selectItem",r.title,r.id)).join("")}` : ""}
     ${past.length ? `<h3>Activity</h3>${past.map((e,i) => `<p class="past">${latest(s,String(i+1),"cancelBooking") ? glyph("close","Cancelled") : glyph("check","Confirmed")}${esc(quote(e).title)}<b>${money(quote(e).total)}</b></p>`).join("")}` : ""}</aside>`
-  return shell(mast + `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`)
+  const workspace = `<div class="workspace"><section>${area()}</section>${saved.length || past.length ? activity : ""}</div>${site.id === "craigslist" && landing && !saved.length && supports("save") ? `<section class="cl-empty" id="cl-saved" tabindex="-1">${icon("star")}No favorites yet</section>` : ""}`
+  if (landing && (site.id === "google" || site.id === "craigslist")) {
+    const classes = site.id === "craigslist" ? "craigslist en desktop" : site.id
+    return documentPage(site.title,run,`${controls}${flash}${mast}<main>${workspace}</main>`,classes,task)
+  }
+  return shell(mast + workspace)
 }

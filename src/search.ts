@@ -50,7 +50,7 @@ export function googleControls(input: string, control: string, select: string) {
 
 function googleHeader(nav: string, run: string) {
   const apps = [["google","Search","png"],["youtube","YouTube","png"],["gmail","Gmail","svg"],["gcal","Calendar","svg"]]
-  const tiles = apps.map(([site,title,extension]) => `<a href="/sites/${site}/?run=${run}"><img loading="lazy" src="/marks/${site}.${extension}" alt="">${title}</a>`)
+  const tiles = apps.map(([site,title,extension]) => `<a href="/sites/${site}/?run=${run}"><img src="/marks/${site}.${extension}" alt="">${title}</a>`)
   const dots = [6,12,18].map(y => [6,12,18].map(x => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join("")).join("")
   return `<div class="acUsEb Qi40Vc CoM3Df" role="navigation">
     <a class="w5hRs" href="/guide?run=${run}">About</a><a class="w5hRs" href="#store" data-local-dialog="store">Store</a>
@@ -101,9 +101,9 @@ export function googleLayout(nav: string, search: string, form: Form, home: bool
   const advanced = form("search","Advanced Search",`<input type="hidden" name="q">
     <label>all these words<input id="as_q" type="text" required maxlength="160"></label>
     <label>site or domain<input id="as_sitesearch" type="text" placeholder="lantern.test" maxlength="100"></label>`,"stack")
-  return `<section class="mast plsC5e RqyYHe ${home ? "google-landing" : "google-results"}">
+  return `<div class="plsC5e RqyYHe mast ${home ? "google-landing" : "google-results"}">
     ${googleHeader(nav,run)}${brand}<div class="acUsEb Q6KTif KEY6ib">${finder}</div><div hidden>${go}</div>
-    ${home ? googleFooter(run) : ""}</section>
+    ${home ? googleFooter(run) : ""}</div>
     ${dialog("voice","Search by voice",example("Lantern Observatory"),'<span class="google-art">' + graphic("google-voice") + '</span>')}
     ${dialog("lens","Search by image",example("Solar System"),'<span class="google-art">' + graphic("google-image") + '</span>')}
     ${dialog("store","Store",`<p>Try shopping with the local demo catalog.</p><a href="/sites/instacart/?run=${run}">Open Instacart</a>`)}
