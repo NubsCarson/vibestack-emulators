@@ -159,7 +159,8 @@ export function createLabPages<T extends Entry>({
     const mail = site.section === "Mail";
     const heading = kind === "comment" ? (site.id === "instagram" ? "Add a comment…" : "Add a comment") :
       kind === "reply" ? "Reply" : kind === "message" || kind === "send" ? "Message" : site.prompt;
-    const copy = "The workshop starts at 10 on Saturday." + (mail ? "\n\nField Notes\n100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out." : "");
+    const copy = kind === "clip" ? "Watch the preview of Saturday’s workshop." :
+      "The workshop starts at 10 on Saturday." + (mail ? "\n\nField Notes\n100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out." : "");
     const title = mail || (kind === "post" && ["youtube", "pinterest"].includes(site.id));
     const options = kind === "message" ? ["positive", "stop", "negative", "bounce", "silent", "reject", "timeout"] :
       kind === "send" ? ["silent", "positive", "stop"] : ["silent", "timeout"];

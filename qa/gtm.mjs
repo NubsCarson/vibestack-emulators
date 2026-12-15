@@ -703,6 +703,9 @@ function labPages() {
   const entry = { packet, result: { state: "confirmed", text: "Accepted", receipt: "sim-1", reply: "STOP", metrics: { impressions: 5, clicks: 1 } }, refunded: false };
   const email = sites.get("email");
   const linkedin = sites.get("linkedin");
+  const x = sites.get("x");
+  assert.match(pages.composePage(x, "post", ""), /The workshop starts at 10 on Saturday\./u);
+  assert.match(pages.composePage(x, "clip", ""), /Watch the preview of Saturday’s workshop\./u);
   const rendered = [
     ...["out", "challenge", "consent"].map(phase => pages.accessPage(email, phase, phase === "challenge")),
     pages.workspacePage(email, [entry], pages.feedPage(email, workspaceExamples(email), [entry], "", false)),
