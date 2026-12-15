@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve, join } from "node:path"
 import { gzipSync } from "node:zlib"
 import puppeteer from "puppeteer-core"
 import { inspectDocument, openWorkspaceSearch } from "./snapshot.mjs"
-import { compareControls, examples, primary, selectorDigest, summarize } from "./observations.mjs"
+import { compareControls, compareProfileGraphics, examples, primary, selectorDigest, summarize } from "./observations.mjs"
 
 const approved = {
   craigslist:"https://sfbay.craigslist.org", linkedin:"https://www.linkedin.com", x:"https://x.com",
@@ -79,6 +79,10 @@ try {
       if (original.selectors.length) {
         info.selectorDigest = selectorDigest(original.selectors)
         info.comparison = await page.evaluate(compareControls,original.selectors)
+      }
+      if (id === "ig-public" && new URL(page.url()).origin === url.origin) {
+        const {icons} = JSON.parse(readFileSync(new URL("../emulators/marks/instagram-profile.json",import.meta.url),"utf8"))
+        info.profileIcons = await page.evaluate(compareProfileGraphics,icons)
       }
       const {publicHTML,...frame} = await inspectDocument(page)
       if (/<script[ >]|<input[^>]+type="(?:hidden|password|email)"| (?:value|href|src|srcset|on[a-z]+|action)="/i.test(publicHTML))

@@ -446,7 +446,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const body = social(site,s,{
       esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden,run
     })
-    if (site.id === "facebook" && s.view === "profile" && site.items.some(row => row.id === s.selected))
+    if ((site.id === "facebook" || site.id === "instagram") && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,controls+flash+body,site.id,task)
     return shell(body)
   }

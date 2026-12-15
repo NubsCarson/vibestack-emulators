@@ -1317,11 +1317,17 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
         }
         if (id === "instagram") {
           expect(await body()).toContain("No reels")
+          const instagram = 'body.instagram > div > div > div > div#scrollview > div > div > div > div > div > section'
+          expect(await page.$(instagram + ' > div._acum ._acup a[role=link] svg[aria-label=Instagram] > polygon')).toBeTruthy()
+          expect(await page.$$(instagram + ' > div._acum svg[aria-label=Instagram][viewBox="0 0 600 150"] > path')).toHaveLength(6)
+          const profile = instagram + ' > main[role=main] > div > div.ig-profile'
+          expect(await page.$(profile + ' > header > section.xc3tme8.xcrlgei.x12vvn0u.xvxrpd7 > div[role=menu]')).toBeTruthy()
+          expect(await page.$(profile + ' > div#panel-0 > div > div > div > div > div._ac7v > div > a > div > div > div > div > svg[aria-label=Carousel]')).toBeTruthy()
           await page.click('button[aria-label="Next"]')
-          expect(await page.$eval(".ig-highlights ul",el => el.scrollLeft)).toBeGreaterThan(0)
+          expect(await page.$eval("#ig-highlights ul",el => el.scrollLeft)).toBeGreaterThan(0)
           await page.waitForSelector('button[aria-label="Previous"]',{visible:true})
           await page.click('button[aria-label="Previous"]')
-          expect(await page.$eval(".ig-highlights ul",el => el.scrollLeft)).toBe(0)
+          expect(await page.$eval("#ig-highlights ul",el => el.scrollLeft)).toBe(0)
           expect(await page.$('._acup a[role=link] svg[aria-label=Instagram]')).toBeTruthy()
           expect(await page.$('header.xrvj5dj h2')).toBeTruthy()
           expect(await page.$('header.xrvj5dj svg[aria-label=Verified]')).toBeTruthy()
@@ -1350,7 +1356,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe(row.author)
           expect(await page.$("dialog[open] .ig-skip:not([hidden])")).toBeNull()
           await page.keyboard.press("Escape")
-          await page.click('.ig-highlights a[aria-label="View Recent highlight"]')
+          await page.click('#ig-highlights a[aria-label="View Recent highlight"]')
           await page.keyboard.press("ArrowRight")
           expect(await page.$eval("dialog[open] img",el => el.getAttribute("alt"))).toBe("Orbit")
           await page.click('dialog[open] [aria-label="Previous photo"]')
@@ -1393,7 +1399,7 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           expect(await page.$eval('[role=tab][aria-selected=true]',el => el.textContent)).toBe("Photos")
         }
         if (id !== "linkedin") {
-          const photo = id === "instagram" ? '.ig-highlights a[aria-label="View Recent highlight"]' : "#panel-2 .fb-album a"
+          const photo = id === "instagram" ? '#ig-highlights a[aria-label="View Recent highlight"]' : "#panel-2 .fb-album a"
           await page.click(photo)
           expect(await page.$eval("dialog[open] img",el => el.getAttribute("src"))).toBe(await page.$eval(photo + " img",el => el.getAttribute("src")))
           await page.keyboard.press("Escape")

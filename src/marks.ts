@@ -18,6 +18,13 @@ for (const item of JSON.parse(index.toString()) as Mark[]) {
 
 export const publicMark = (path:string) => publicFiles.get(path)
 
+// spec/index.md, "Story: Find and select"
+type Graphic = "Instagram" | "Verified" | "Options" | "Threads" | "Link icon" | "Posts" | "Reels" | "Tagged" | "Carousel" | "Clip"
+const artwork = readFileSync(new URL("../emulators/marks/instagram-profile.json",import.meta.url))
+if (createHash("sha256").update(artwork).digest("hex") !== "cbe411c3e7ce0bf71092bf02cf8674b64705414d10ad1109c3476ad5ddd4c5e6")
+  throw new Error("Unexpected Instagram profile artwork.")
+export const instagram = (JSON.parse(artwork.toString()) as { icons: Record<Graphic,string> }).icons
+
 // spec/index.md, "Story: Enter a simulation"
 export function directoryMark(id:string) {
   const src = paths.get(id)

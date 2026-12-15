@@ -217,7 +217,7 @@ function attachProfile(root) {
     event.preventDefault()
     select(tabs[1])
   })
-  const story = root.querySelector(".ig-highlights ul")
+  const story = root.querySelector("#ig-highlights ul")
   if (story) {
     const prev = root.querySelector('[aria-label=Previous]')
     const next = root.querySelector('[aria-label=Next]')

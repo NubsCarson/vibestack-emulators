@@ -23,6 +23,22 @@ const sources = [...primary,...examples]
 const hash = data => createHash("sha256").update(data).digest("hex")
 export const selectorDigest = checks => hash(JSON.stringify(checks))
 
+export function compareProfileGraphics(icons) {
+  const root = document.querySelector("._acum")?.closest("section")
+  const geometry = ["d","fill","points","stroke","stroke-width","stroke-linejoin","fill-rule","stroke-linecap","clip-rule","x","y","width","height","cx","cy","r","rx","ry","x1","x2","y1","y2","transform"]
+  const attributes = (element,allowed) => [...element.attributes].filter(attr => allowed.includes(attr.name))
+    .map(attr => ' '+attr.name+'="'+attr.value+'"').join("")
+  return Object.entries(icons).map(([label,reference]) => {
+    const svg = root?.querySelector('svg[aria-label="'+CSS.escape(label)+'"][role="img"]')
+    if (!svg) return {label,status:"missing"}
+    const outer = attributes(svg,["class","fill","width","height"])
+    const inner = [...svg.children].map(node => node.localName === "title" ? "<title>"+node.textContent+"</title>" :
+      "<"+node.localName+attributes(node,geometry)+"/>").join("")
+    const markup = '<svg aria-label="'+label+'"'+outer+' role="img" viewBox="'+svg.getAttribute("viewBox")+'">'+inner+'</svg>'
+    return {label,status:reference === markup ? "matched" : "changed"}
+  })
+}
+
 export function compareControls(checks) {
   const roots = [document]
   for (const root of roots)
@@ -135,6 +151,12 @@ export function summarize(folder) {
       preview = `<a href="${id}/screen.png"><img loading="lazy" alt="Public ${id} page in Chrome" src="${id}/screen.png"></a>
         <p>${summary.elements} elements · ${summary.controls} visible controls · ${summary.scripts} script hashes</p>
         <p class="links"><a href="${id}/rendered.html.txt">Sanitized HTML</a><a href="${id}/resources.json">Asset hashes</a><a href="${id}/elements.json.gz">DOM data</a></p>`
+    }
+    if (trace.profileIcons && id === "ig-public") {
+      summary.profileIcons = trace.profileIcons
+      const changed = trace.profileIcons.filter(row => row.status !== "matched")
+      preview += `<p>${trace.profileIcons.length-changed.length} of ${trace.profileIcons.length} public profile icons matched their SVG elements and geometry.</p>`
+      if (changed.length) preview += "<ul>"+changed.map(row => "<li>"+esc(row.label)+" · "+esc(row.status)+"</li>").join("")+"</ul>"
     }
     const score = coverage(selectors,trace)
     summary.selectorCoverage = score
