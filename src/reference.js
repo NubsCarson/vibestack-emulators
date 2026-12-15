@@ -411,3 +411,81 @@ if (wikiList) {
     })
   }
 }
+
+// spec/index.md, "Story: Find and select"
+const wikiFind = document.querySelector(".mw-special-search #search")
+if (wikiFind) {
+  const articles = [...document.querySelectorAll(".mw-search-results > li")]
+  const results = document.querySelector(".mw-search-results-container")
+  const exists = document.querySelector(".mw-search-exists")
+  const pager = document.querySelector(".mw-search-pager-top")
+  const size = pager.querySelector("select")
+  const jumps = pager.querySelectorAll("a[data-page]")
+  const titleOnly = wikiFind.querySelector("#wp-titles")
+  let page = 0
+  function refresh() {
+    const terms = id => wikiFind.querySelector(id).value.toLowerCase().split(/\s+/).filter(Boolean)
+    const wanted = terms("#wp-all"), excluded = terms("#wp-except")
+    const query = wikiFind.querySelector("#ooui-php-1").defaultValue.toLowerCase().trim().split(/\s+/)
+    const matching = articles.filter(row => {
+      const heading = row.querySelector(".mw-search-result-heading").textContent.toLowerCase()
+      const text = titleOnly.checked ? heading : row.querySelector(".searchResultImage-text").textContent.toLowerCase()
+      return (!titleOnly.checked || query.every(word => heading.includes(word))) &&
+        wanted.every(word => text.includes(word)) && !excluded.some(word => text.includes(word))
+    })
+    const limit = Number(size.value)
+    page = Math.max(0,Math.min(page,Math.ceil(matching.length / limit)-1))
+    const start = page * limit
+    const visible = matching.slice(start,start+limit)
+    for (const item of articles) item.hidden = !visible.includes(item)
+    for (const jump of jumps) {
+      const off = jump.dataset.page === "next" ? start + limit >= matching.length : page === 0
+      jump.setAttribute("aria-disabled",String(off))
+      jump.classList.toggle("cdx-button--fake-button--disabled",off)
+      jump.classList.toggle("cdx-button--fake-button--enabled",!off)
+    }
+    const prefix = matching.length ? (start+1) + " – " + (start+visible.length) + " of " : ""
+    wikiFind.querySelector(".results-info b").textContent = prefix + matching.length
+    results.querySelector(".wiki-no-match").hidden = !articles.length || matching.length > 0
+    if (exists) exists.hidden = !visible.some(item=>item.querySelector(".mw-search-result-heading").textContent === exists.querySelector("button").textContent)
+  }
+  for (const anchor of document.querySelectorAll(".mw-advancedSearch-container a[role=button], .mw-search-pager-top a[role=button]")) {
+    anchor.addEventListener("keydown",event=>{
+      if (event.key === " ") {
+        event.preventDefault()
+        if (!event.repeat) anchor.click()
+      }
+    })
+    anchor.addEventListener("click",event=>{
+      event.preventDefault()
+      const panel = document.getElementById(anchor.getAttribute("aria-controls"))
+      if (panel) {
+        panel.hidden = !panel.hidden
+        anchor.setAttribute("aria-expanded",String(!panel.hidden))
+      } else if (anchor.getAttribute("aria-disabled") !== "true") {
+        const action = anchor.dataset.page
+        page = action === "first" ? 0 : page + (action === "previous" ? -1 : 1)
+        refresh()
+        results.querySelector("li:not([hidden]) .mw-search-result-heading a")?.focus()
+      }
+    })
+  }
+  for (const field of [size,...wikiFind.querySelectorAll(".mw-advancedSearch-container input")])
+    field.addEventListener("input",() => {
+      page = 0
+      refresh()
+    })
+  wikiFind.querySelector(".mw-advancedSearch-container").addEventListener("keydown",event=>{
+    if (event.key === "Escape") {
+      const pane = event.target.closest(".mw-advancedSearch-panel")
+      if (!pane) return
+      const control = document.querySelector('[aria-controls="' + pane.id + '"]')
+      control.click()
+      control.focus()
+    } else if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+      event.preventDefault()
+      results.querySelector("li:not([hidden]) .mw-search-result-heading a")?.focus()
+    }
+  })
+  refresh()
+}

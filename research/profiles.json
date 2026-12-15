@@ -4054,6 +4054,497 @@
           130.1875,
           22
         ]
+      },
+      {
+        "stage": "results",
+        "slot": "search results title",
+        "selector": "main#content > header > h1#firstHeading",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 177,
+        "tag": "h1",
+        "size": [
+          979.5,
+          39.59375
+        ],
+        "label": "Search results",
+        "attrs": {
+          "id": "firstHeading",
+          "class": "firstHeading mw-first-heading"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "refine query",
+        "selector": "form#search",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1370,
+        "tag": "form",
+        "size": [
+          1132,
+          110.234375
+        ],
+        "attrs": {
+          "id": "search"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "query input",
+        "selector": "#search #searchText > input.oo-ui-inputWidget-input",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1379,
+        "tag": "input",
+        "size": [
+          628.296875,
+          32
+        ],
+        "label": "Search Wikipedia",
+        "attrs": {
+          "id": "ooui-php-1",
+          "class": "oo-ui-inputWidget-input",
+          "name": "search",
+          "type": "search",
+          "role": "combobox",
+          "title": "Search Wikipedia",
+          "autocomplete": "off",
+          "aria-expanded": "false",
+          "aria-autocomplete": "list",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "search these articles",
+        "selector": "#search button.oo-ui-inputWidget-input",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1384,
+        "tag": "button",
+        "size": [
+          72.703125,
+          32
+        ],
+        "label": "Search",
+        "attrs": {
+          "class": "oo-ui-inputWidget-input oo-ui-buttonElement-button",
+          "type": "submit",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "advanced words",
+        "selector": "#search a[aria-controls=mw-advancedSearch-expandable-options]",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1410,
+        "tag": "a",
+        "size": [
+          700,
+          33.34375
+        ],
+        "attrs": {
+          "class": "oo-ui-buttonElement-button",
+          "role": "button",
+          "aria-expanded": "false",
+          "aria-controls": "mw-advancedSearch-expandable-options",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article scope",
+        "selector": "#search a[aria-controls=mw-advancedSearch-expandable-namespaces]",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1752,
+        "tag": "a",
+        "size": [
+          700,
+          34.34375
+        ],
+        "attrs": {
+          "class": "oo-ui-buttonElement-button",
+          "role": "button",
+          "aria-expanded": "false",
+          "aria-controls": "mw-advancedSearch-expandable-namespaces",
+          "tabindex": "0"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "next results",
+        "selector": ".mw-search-pager-top a[title=\"Next page\"]",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1838,
+        "tag": "a",
+        "size": [
+          32,
+          32
+        ],
+        "label": "Next page",
+        "attrs": {
+          "role": "button",
+          "title": "Next page",
+          "aria-label": "Next page",
+          "class": "cdx-button cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--weight-quiet cdx-button--icon-only"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "open first thumbnail",
+        "selector": ".mw-search-results > li:first-child .searchResultImage-thumbnail a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1845,
+        "tag": "a",
+        "size": [
+          92,
+          18
+        ],
+        "attrs": {
+          "title": "Solar System"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "solar thumbnail",
+        "selector": ".mw-search-results > li:first-child .searchResultImage-thumbnail > a img",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1846,
+        "tag": "img",
+        "size": [
+          92,
+          92
+        ],
+        "attrs": {
+          "alt": "Thumbnail for Solar System"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 1",
+        "selector": ".mw-search-results > li:nth-child(1) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1849,
+        "tag": "a",
+        "size": [
+          101.140625,
+          18
+        ],
+        "attrs": {
+          "title": "Solar System"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 2",
+        "selector": ".mw-search-results > li:nth-child(2) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1864,
+        "tag": "a",
+        "size": [
+          257.265625,
+          18
+        ],
+        "attrs": {
+          "title": "List of Solar System objects by size"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 3",
+        "selector": ".mw-search-results > li:nth-child(3) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1878,
+        "tag": "a",
+        "size": [
+          321.171875,
+          18
+        ],
+        "attrs": {
+          "title": "Formation and evolution of the Solar System"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 4",
+        "selector": ".mw-search-results > li:nth-child(4) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1894,
+        "tag": "a",
+        "size": [
+          146.40625,
+          18
+        ],
+        "attrs": {
+          "title": "Photovoltaic system"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 5",
+        "selector": ".mw-search-results > li:nth-child(5) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1913,
+        "tag": "a",
+        "size": [
+          163.265625,
+          18
+        ],
+        "attrs": {
+          "title": "Sweden Solar System"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 6",
+        "selector": ".mw-search-results > li:nth-child(6) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1929,
+        "tag": "a",
+        "size": [
+          71,
+          18
+        ],
+        "attrs": {
+          "title": "Exoplanet"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 7",
+        "selector": ".mw-search-results > li:nth-child(7) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1945,
+        "tag": "a",
+        "size": [
+          200.484375,
+          18
+        ],
+        "attrs": {
+          "title": "Lists of astronomical objects"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 8",
+        "selector": ".mw-search-results > li:nth-child(8) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1966,
+        "tag": "a",
+        "size": [
+          149.046875,
+          18
+        ],
+        "attrs": {
+          "title": "Solar System model"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 9",
+        "selector": ".mw-search-results > li:nth-child(9) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1980,
+        "tag": "a",
+        "size": [
+          203.171875,
+          18
+        ],
+        "attrs": {
+          "title": "List of Solar System objects"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 10",
+        "selector": ".mw-search-results > li:nth-child(10) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 1994,
+        "tag": "a",
+        "size": [
+          200.515625,
+          18
+        ],
+        "attrs": {
+          "title": "Outline of the Solar System"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 11",
+        "selector": ".mw-search-results > li:nth-child(11) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2011,
+        "tag": "a",
+        "size": [
+          209.40625,
+          18
+        ],
+        "attrs": {
+          "title": "Passive solar building design"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 12",
+        "selector": ".mw-search-results > li:nth-child(12) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2028,
+        "tag": "a",
+        "size": [
+          412.5625,
+          18
+        ],
+        "attrs": {
+          "title": "List of gravitationally rounded objects of the Solar System"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 13",
+        "selector": ".mw-search-results > li:nth-child(13) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2044,
+        "tag": "a",
+        "size": [
+          292.796875,
+          18
+        ],
+        "attrs": {
+          "title": "List of hypothetical Solar System objects"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 14",
+        "selector": ".mw-search-results > li:nth-child(14) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2062,
+        "tag": "a",
+        "size": [
+          183.609375,
+          18
+        ],
+        "attrs": {
+          "title": "Solar System (TV series)"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 15",
+        "selector": ".mw-search-results > li:nth-child(15) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2076,
+        "tag": "a",
+        "size": [
+          265.5625,
+          18
+        ],
+        "attrs": {
+          "title": "Timeline of Solar System exploration"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 16",
+        "selector": ".mw-search-results > li:nth-child(16) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2092,
+        "tag": "a",
+        "size": [
+          140.1875,
+          18
+        ],
+        "attrs": {
+          "title": "Solar water heating"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 17",
+        "selector": ".mw-search-results > li:nth-child(17) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2106,
+        "tag": "a",
+        "size": [
+          28.40625,
+          18
+        ],
+        "attrs": {
+          "title": "Sun"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 18",
+        "selector": ".mw-search-results > li:nth-child(18) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2123,
+        "tag": "a",
+        "size": [
+          223.5625,
+          18
+        ],
+        "attrs": {
+          "title": "Solar System (disambiguation)"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 19",
+        "selector": ".mw-search-results > li:nth-child(19) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2145,
+        "tag": "a",
+        "size": [
+          201.390625,
+          18
+        ],
+        "attrs": {
+          "title": "List of Solar System probes"
+        }
+      },
+      {
+        "stage": "results",
+        "slot": "article 20",
+        "selector": ".mw-search-results > li:nth-child(20) .mw-search-result-heading > a",
+        "source": "Anonymous Chrome",
+        "capture": "wiki-search",
+        "node": 2159,
+        "tag": "a",
+        "size": [
+          87.828125,
+          18
+        ],
+        "attrs": {
+          "title": "Solar power"
+        }
       }
     ],
     "craigslist": [
@@ -15577,6 +16068,21 @@
         900
       ],
       "entry": "ic-product"
+    },
+    "wiki-search": {
+      "site": "wikipedia",
+      "url": "https://en.wikipedia.org/w/index.php?fulltext=1&search=solar+system&title=Special%3ASearch",
+      "at": "2026-12-15T09:06:55.988Z",
+      "browser": "Chrome/159.0.8154.59",
+      "status": 200,
+      "sha256": "7bf0c2a7d1e402079117020662832733c66cf283466eafe6aa9d1339e4936997",
+      "nodes": 3247,
+      "screen": "c392eb0538b05e20d9201f884195a3e78abfcdc3361dc35a2dfef3af360b61dd",
+      "viewport": [
+        1440,
+        900
+      ],
+      "entry": "wiki-search"
     }
   }
 }

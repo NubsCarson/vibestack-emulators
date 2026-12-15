@@ -646,16 +646,16 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   if (site.id === "wikipedia" && !portal) {
     const session = iconize(form("signOut","Sign out"),"Sign out","signOut") + reset
     const shared = {search,home,session,flash,esc,button}
+    const link = (row: Item, label = row.title, section = "") => {
+      const path = site.path + wikiPath(row) + "?run=" + run + (section ? "#"+section : "")
+      return localControl("selectItem",label).replace('<button type="submit"',() => `<a href="${esc(path)}" title="${esc(row.title)}"`).replace("</button>","</a>")
+    }
     if (mainPage) {
-      const link = (row: Item, label = row.title, section = "") => {
-        const path = site.path + wikiPath(row) + "?run=" + run + (section ? "#"+section : "")
-        return localControl("selectItem",label).replace('<button type="submit"',() => `<a href="${esc(path)}" title="${esc(row.title)}"`).replace("</button>","</a>")
-      }
       const edits = s.history.filter(e => e.kind === "editArticle").map(e => e.target)
       const html = wikiMain(shared,all,edits,supports("comment"),link)
       return documentPage(site.title,run,siteFirst(html),"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns-0 ns-subject page-Main_Page rootpage-Main_Page skin--responsive skin-vector",task)
     }
-    const html = wikiResults(shared,query,matches,saved,empty)
+    const html = wikiResults(shared,s.query,matches,saved,empty,link,form)
     return documentPage(site.title,run,siteFirst(html),"wikipedia mediawiki ltr sitedir-ltr action-view skin-vector-2022 ns--1 page-Special_Search skin--responsive skin-vector",task)
   }
   const past = receipts(s).slice(0,s.view === "receipt" ? -1 : undefined)

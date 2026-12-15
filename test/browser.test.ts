@@ -430,7 +430,8 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
           const {left,right} = range.getBoundingClientRect()
           return Math.abs((left + right) / 2 - 195) < 1 && left >= 16 && right <= 374
         }))).toEqual([true,true])
-        expect(await page.$$eval("#articlecount > ul > li",list=>list.map(el=>el.textContent))).toEqual(["0 local edits","3 example articles in English"])
+        expect(await page.$$eval("#articlecount > ul > li",list=>list.map(el=>el.textContent))).toEqual(["0 local edits","24 example articles in English"])
+        expect(await page.$$eval("#mp-other-content li a",links=>new Set(links.map(el=>el.getAttribute("href"))).size)).toBe(24)
         expect(await page.$eval('#articlecount a[href="#history"]',el => el.getAttribute('href'))).toBe("#history")
         await wordmark!.click()
         expect(await page.$("main#content:target:focus")).toBeTruthy()
@@ -3353,6 +3354,10 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
       await home()
     }
     expect((await search("unmatched123xyz")).results).toHaveLength(0)
+    if (id === "wikipedia") {
+      expect(await page.$eval('#search [role=status] q',el=>el.textContent)).toBe("unmatched123xyz")
+      expect(await page.$eval('#search [role=status] b',el=>el.textContent)).toBe("0")
+    }
     if (id === "instacart") {
       const title = "Honeycrisp apples"
       const result = (name:string) => `#results ::-p-aria([role="button"][name="${name}"])`
@@ -3492,7 +3497,115 @@ test.for(scenarios)("exercise every advertised control on %s", {timeout:240000},
     const row = found.results[0]
     if (id === "wikipedia") {
       expect(await page.$("body.mediawiki > .vector-header-container > header .vector-header-end > #p-search .cdx-typeahead-search > form#searchform > button.cdx-button")).toBeTruthy()
-      expect(await page.$eval("#mw-content-text #results > .mw-search-results > .mw-search-result .mw-search-result-heading button",el => el.textContent)).toBe(row.title)
+      const container = "#mw-content-text #results > .mw-search-results > .mw-search-result"
+      const heading = container + " .mw-search-result-heading > a"
+      const article = server.origin + "/sites/wikipedia/wiki/Solar_System?run=" + run
+      const field = "#search #searchText > input#ooui-php-1.oo-ui-inputWidget-input"
+      const submit = "#search button.oo-ui-inputWidget-input"
+      const attributes = (selector:string) => page.$eval(selector,el=>
+        [el.localName,el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action"),el.textContent?.trim()])
+      expect(await attributes(".mw-search-exists button")).toEqual(["button",bindings.get("selectItem"),"selectItem","selectItem",row.title])
+      expect(await attributes(heading)).toEqual(["a",bindings.get("selectItem"),"selectItem","selectItem",row.title])
+      expect(await page.$eval(heading,el => [(el as HTMLAnchorElement).href,el.getAttribute("title")])).toEqual([article,row.title])
+      expect(await page.$eval(field,el=>[el.type,el.name,el.value,el.title,el.getAttribute("role"),el.getAttribute("aria-controls")]))
+        .toEqual(["search","search",term,"Search Wikipedia","combobox","wiki-local-options"])
+      expect(await attributes(submit)).toEqual(["button",bindings.get("search"),"search","search","Search"])
+      expect(await page.$eval('#search [role=status] q',el=>el.textContent)).toBe(term)
+      expect(await page.$('#search ::-p-aria([role="combobox"][name="Search Wikipedia"])')).toBeTruthy()
+      const showArticle = async (selector:string,keyboard:boolean) => {
+        const [response] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),
+          keyboard ? page.focus(selector).then(()=>page.keyboard.press("Enter")) : page.click(selector)])
+        expect(response?.status()).toBe(200)
+        expect(page.url()).toBe(article)
+        expect(await page.$eval("#firstHeading",el=>el.textContent)).toBe(row.title)
+        const selected = await state()
+        expect(selected).toMatchObject({view:"item",selected:row.id,history:found.history})
+        await page.reload({waitUntil:"load"})
+        expect(await state()).toEqual(selected)
+      }
+      const special = server.origin + "/sites/wikipedia/w/index.php?fulltext=1&search=solar+system&title=Special%3ASearch&run=" + run
+      await showArticle(heading,true)
+      expect((await page.goto(special))?.status()).toBe(200)
+      const queried = await state()
+      expect(queried).toMatchObject({view:"home",selected:"",query:"solar system",history:found.history})
+      expect(queried.results).toHaveLength(22)
+      const thumb = container + " .searchResultImage-thumbnail a"
+      expect(await page.$eval(thumb,el => [(el as HTMLAnchorElement).href,el.querySelector("img")?.alt])).toEqual([article,"Thumbnail for Solar System"])
+      await showArticle(thumb,false)
+      await page.goto(special)
+      const loaded = await state()
+      const viewport = page.viewport()
+      const visible = () => page.$$eval("#results li:not([hidden]) .mw-search-result-heading > a",links=>links.map(el=>el.textContent))
+      const range = () => page.$eval("#search .results-info b",el => el.textContent)
+      const size = '.cdx-table-pager select[aria-label="Results per page"]'
+      const jump = (page:string) => '.cdx-table-pager ::-p-aria([role="button"][name="' + page + ' page"])'
+      const key = async (selector:string,name:"Space"|"Enter"|"Escape"|"ArrowDown") => {
+        await page.focus(selector)
+        await page.keyboard.press(name)
+      }
+      for (const width of [320,390,768,1440]) {
+        await page.setViewport({width,height:850})
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth - innerWidth),String(width)).toBeLessThanOrEqual(1)
+        expect(await range()).toBe("1 – 20 of 22")
+        expect(await visible()).toEqual(queried.results.slice(0,20).map(item=>item.title))
+        expect(await page.$eval(jump("Previous"),el=>el.getAttribute("aria-disabled"))).toBe("true")
+        await key(jump("Next"),"Space")
+        expect(await range()).toBe("21 – 22 of 22")
+        expect(await visible()).toEqual(["Orbit","Asteroid belt"])
+        expect(await page.evaluate(()=>document.activeElement?.textContent)).toBe("Orbit")
+        expect(await page.$eval(jump("Next"),el=>el.getAttribute("aria-disabled"))).toBe("true")
+        await key(jump("Next"),"Enter")
+        expect(await range()).toBe("21 – 22 of 22")
+        await page.click(jump(width === 390 ? "First" : "Previous"))
+        expect(await range()).toBe("1 – 20 of 22")
+      }
+      await page.select(size,"50")
+      expect(await visible()).toHaveLength(22)
+      expect(await range()).toBe("1 – 22 of 22")
+      await page.select(size,"20")
+      const advanced = '#search a[aria-controls="mw-advancedSearch-expandable-options"]'
+      const namespaces = '#search a[aria-controls="mw-advancedSearch-expandable-namespaces"]'
+      await key(advanced,"Space")
+      expect(await page.$(advanced + '[aria-expanded=true]')).toBeTruthy()
+      await page.locator("#wp-all").fill("TV series")
+      expect(await visible()).toEqual(["Solar System (TV series)"])
+      await page.locator("#wp-except").fill("series")
+      expect(await visible()).toEqual([])
+      expect(await page.$eval(".wiki-no-match",el=>(el as HTMLElement).innerText)).toBe("No matches")
+      await page.locator("#wp-except").fill("")
+      await page.locator("#wp-all").fill("")
+      await key("#wp-all","Escape")
+      expect(await page.$(advanced + '[aria-expanded=false]:focus')).toBeTruthy()
+      await page.click(namespaces)
+      await page.click("#wp-titles")
+      const titles = await visible()
+      expect(titles).toContain("Solar System")
+      expect(titles).not.toContain("Sun")
+      expect(titles.every(title=>/solar/i.test(title!) && /system/i.test(title!))).toBe(true)
+      await key("#wp-titles","Escape")
+      expect(await page.$(namespaces + ":focus")).toBeTruthy()
+      expect(page.url()).toBe(special)
+      expect(await state()).toEqual(loaded)
+      await page.setViewport(viewport)
+      await page.locator(field).fill("solar system model")
+      expect(await page.$eval(field,el=>el.getAttribute("aria-expanded"))).toBe("true")
+      await key(field,"ArrowDown")
+      expect(await page.$eval("#wiki-local-options [aria-selected=true]",el=>el.textContent)).toBe("Solar System model")
+      await page.keyboard.press("Enter")
+      expect(await page.$eval(field,el=>el.value)).toBe("Solar System model")
+      expect(await state()).toEqual(loaded)
+      await page.locator(field).fill("garden")
+      const [submitted] = await Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click(submit)])
+      expect(submitted?.status()).toBe(200)
+      expect(submitted?.request().redirectChain().map(request=>request.method())).toEqual(["POST"])
+      expect(await visible()).toEqual(["Community garden"])
+      const garden = await state()
+      expect(garden).toMatchObject({query:"garden",selected:"",history:found.history})
+      await page.reload({waitUntil:"load"})
+      expect(await state()).toEqual(garden)
+      expect(await visible()).toEqual(["Community garden"])
+      await home()
+      await search(term)
     }
     await open(row)
     if (id === "instagram") expect(await page.$('.ig-comments-list .ig-comment-textarea[data-comment-input="' + row.id + '"]')).toBeTruthy()

@@ -125,7 +125,8 @@ export function address(site: Site, s: Session, sub: string, query = ""): { sub:
     const q = "Furniture Assembly"
     return {sub:"", ...(active && !showsSearch(s,q) ? {event:{type:"search",q}} : {})}
   }
-  if (canonical === "search/" || site.id === "youtube" && canonical === "results/") {
+  if (canonical === "search/" || site.id === "youtube" && canonical === "results/" ||
+    site.id === "wikipedia" && (canonical === "w/index.php/" || canonical === "wiki/Special:Search/")) {
     const q = query.trim()
     if (q.length > 1600 || q.includes("\u0000")) throw new Refusal("Invalid field length.")
     return { sub: "", ...(active && !showsSearch(s,q) ? { event: { type: "search", q } } : {}) }

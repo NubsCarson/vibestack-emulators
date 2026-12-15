@@ -23,6 +23,7 @@ import { registry, serviceCatalog, upstream } from "./registry.ts"
 const css = Buffer.concat(["./styles.css","./music.css","./conversations.css","./social.css","./search.css","./video.css","./market.css","./productivity.css","./reference.css","./cloudflare.css","./billdesk.css","./calendar.css"].map(file => readFileSync(new URL(file, import.meta.url))))
 const controls = ["./controls.js","./music.js","./suggestions.js","./social.js","./tools.js","./video.js","./ride.js","./productivity.js","./reference.js","./cloudflare.js","./calendar.js"].map(file => readFileSync(new URL(file,import.meta.url),"utf8")).join("\n")
 const loopback = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+const wikiRoute = /^\/(?:w\/index\.php|wiki\/(?:Special:Search|[a-zA-Z0-9_-]+_\([a-zA-Z0-9_-]+\)))\/?$/
 const addressed = /^\/(?!(?:sites|api|guide|registry|references|health)(?:\/|$))(?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*$/
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume"])
 async function requestText(req: IncomingMessage, html: boolean) {
@@ -115,7 +116,7 @@ export async function startTwins({ port = 4319, tls, frame }: { port?: number, t
       if (url.origin !== base || (req.headers.origin && req.headers.origin !== base) ||
           (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
         throw new Refusal("Local requests only.", 403)
-      const path = mapped && addressed.test(url.pathname) ? mapped.path + url.pathname.slice(1) : url.pathname
+      const path = mapped && (addressed.test(url.pathname) || (mapped.id === "wikipedia" && wikiRoute.test(url.pathname))) ? mapped.path + url.pathname.slice(1) : url.pathname
       const scope = req.headers["x-vibestack-namespace"]
       if (scope !== undefined && (typeof scope !== "string" || (url.searchParams.has("run") && url.searchParams.get("run") !== scope)))
         throw new Refusal("Ambiguous run.")
@@ -198,6 +199,8 @@ export async function startTwins({ port = 4319, tls, frame }: { port?: number, t
         return send(res,status,response)
       }
       const match = /^\/(?:sites\/([a-z]+)(?:\/((?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*))?|api\/([a-z]+)\/(state|actions|reset))$/.exec(path)
+        ?? (path.startsWith("/sites/wikipedia/") && wikiRoute.test(path.slice("/sites/wikipedia".length))
+          ? /^\/sites\/(wikipedia)\/(.+)$/.exec(path) : null)
       const html = !!match?.[1]
       const target = sites.find(s => s.id === (match?.[1] || match?.[3]))
       if (!match || !target) throw new Refusal("Unknown site.", 404)
@@ -217,15 +220,19 @@ export async function startTwins({ port = 4319, tls, frame }: { port?: number, t
       // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
       const before = current().state
       const part = match[2] ?? ""
-      const field = site.id === "youtube" && /^watch\/?$/.test(part) ? "v" :
+      const field = site.id === "wikipedia" && /^(?:w\/index\.php|wiki\/Special:Search)\/?$/.test(part) ? "search" :
+        site.id === "youtube" && /^watch\/?$/.test(part) ? "v" :
         site.id === "youtube" && /^results\/?$/.test(part) ? "search_query" : /^search\/?$/.test(part) ? "q" : ""
       if (field && url.searchParams.getAll(field).length > 1) throw new Refusal("Ambiguous address.")
       const q = field ? url.searchParams.get(field) ?? "" : ""
+      if (field === "search" && (url.searchParams.getAll("title").length > 1 ||
+        url.searchParams.has("title") && url.searchParams.get("title") !== "Special:Search"))
+        throw new Refusal("Expected Special:Search.")
       const {sub,event} = html && !classified ? address(site, before, part, q) : {sub:""}
       const resume = !classified && part && !sub && before.phase !== "Active"
         ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
       const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
-        [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field)
+        [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key))
       const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume,
         ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
       if (req.method === "GET" && html) {

@@ -76,6 +76,10 @@ test("the 17 primary pages only compare controls recorded at their own entry and
     expect(planned.map(c => c.selector)).toEqual(recorded.map(c => c.selector))
   }
   expect(primary.flatMap(p => p.selectors).length).toBeGreaterThanOrEqual(56)
+  const search = examples.find(p => p.id === "wiki-search")
+  expect(search.url).toBe("https://en.wikipedia.org/w/index.php?fulltext=1&search=solar+system&title=Special%3ASearch")
+  expect(search.selectors.filter(row => row.selector.includes(".mw-search-result-heading"))).toHaveLength(20)
+  expect(search.selectors.some(row => row.attrs?.id === "ooui-php-1")).toBe(true)
   const shelf = examples.find(p => p.id === "ic-apples")
   const apple = examples.find(p => p.id === "ic-product")
   expect(shelf.url).toBe("https://www.instacart.com/store/s?k=apples")
