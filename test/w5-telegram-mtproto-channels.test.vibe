@@ -1,0 +1,141 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { Long } from "@mtcute/core"
+import type { TelegramClient } from "@mtcute/web"
+import { assert, http, readJson } from "./journeys.vibe"
+import { nextMessage, rejection, sendCode, signIn, tcpClient, webClient } from "./w4-telegram-mtproto-wave4.host.ts"
+import { unknownObject } from "./w5-telegram-mtproto-layers.host.ts"
+import { channelUpdatesOf, withAccessHash, dialogs, difference, forbiddenOf, fullChannel, history, participants, resolveChannel, send, textsOf } from "./w5-telegram-mtproto-channels.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+const refused = (run: () => Promise<unknown>) => tryPromise(() => rejection(run))
+const call = <A>(run: () => Promise<A>) => tryPromise(run)
+const destroy = (clients: readonly TelegramClient[]) => orDie(effect {
+  for (const client of clients) try tryPromise(() => client.destroy())
+})
+effect function control(origin: string, body: object) {
+  const response = try http(origin + "/__control/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  return { status: response.status, body: (try readJson(response)) as Record<string, unknown> }
+}
+
+it.live("a seeded broadcast channel and supergroup resolve by username, appear in dialogs and serve history, messages, full info and participants, and private or foreign channels are refused", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const riley = try tryPromise(() => webClient(server)), avery = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    try call(() => signIn(riley, "9996620001"))
+    try call(() => signIn(avery, "9996621234"))
+    const news = try call(() => resolveChannel(riley, "example_announcements")), readers = try call(() => resolveChannel(riley, "example_readers"))
+    try assert(news.resolved.peer, (actual) => expect(actual).toEqual({ _: "peerChannel", channelId: 1000000101 }))
+    try assert(news.chat, (actual) => expect(actual).toMatchObject({ _: "channel", broadcast: true, megagroup: false, username: "example_announcements", title: "Example Announcements" }))
+    try assert(readers.chat, (actual) => expect(actual).toMatchObject({ _: "channel", broadcast: false, megagroup: true, username: "example_readers", participantsCount: 3 }))
+
+    const listed = try call(() => dialogs(riley))
+    try assert(listed, (actual) => expect(actual).toEqual([
+      { chat: "peerChat" }, { chat: "peerUser" },
+      { chat: "channelForbidden:Example Editors", pts: 3, unread: 0 },
+      { chat: "channel:Example Readers", pts: 3, unread: 0 },
+      { chat: "channel:Example Announcements", pts: 3, unread: 2 },
+    ]))
+    const names = try call(async () => {
+      const found: string[] = []
+      for await (const dialog of riley.iterDialogs()) found.push(dialog.peer.displayName)
+      return found
+    })
+    try assert(names, (actual) => expect(actual).toEqual(["Example Book Club", "Avery Example", "Example Editors", "Example Readers", "Example Announcements"]))
+
+    const posts = try call(() => history(riley, news.channel))
+    try assert(posts, (actual) => expect(actual).toMatchObject({ _: "messages.channelMessages", pts: 3, count: 2 }))
+    try assert(textsOf(posts), (actual) => expect(actual).toEqual(["The spring reading list is out.", "Welcome to Example Announcements."]))
+    try assert(posts.messages[0], (actual) => expect(actual).toMatchObject({ _: "message", post: true, fromId: undefined, peerId: { _: "peerChannel", channelId: 1000000101 }, views: 2 }))
+    try assert(textsOf(try call(() => history(avery, news.channel))), (actual) => expect(actual).toHaveLength(2))
+    const picked = try call(() => riley.call({ _: "channels.getMessages", channel: readers.channel, id: [{ _: "inputMessageID", id: 2 }, { _: "inputMessageID", id: 99 }] }))
+    try assert(textsOf(picked), (actual) => expect(actual).toEqual(["Hi, I'm Riley.", "messageEmpty"]))
+    try assert(try refused(() => riley.call({ _: "channels.getMessages", channel: readers.channel, id: [] })), (actual) => expect(actual).toMatchObject({ code: 400, text: "MESSAGE_IDS_EMPTY" }))
+
+    const full = try call(() => fullChannel(riley, readers.channel))
+    try assert(full.full, (actual) => expect(actual).toMatchObject({ id: 1000000102, about: "A public fictional reading group for local testing.", participantsCount: 3, readInboxMaxId: 2, unreadCount: 0, pts: 3, canViewParticipants: true }))
+    try assert(try call(() => participants(riley, readers.channel, { _: "channelParticipantsRecent" })), (actual) => expect(actual).toEqual({ count: 3, kinds: ["channelParticipantCreator:6000000002", "channelParticipantSelf:6000000003", "channelParticipant:7000000001"] }))
+    try assert(try call(() => participants(riley, readers.channel, { _: "channelParticipantsSearch", q: "jor" })), (actual) => expect(actual).toEqual({ count: 1, kinds: ["channelParticipantCreator:6000000002"] }))
+    try assert(try call(() => participants(riley, readers.channel, { _: "channelParticipantsBots" })), (actual) => expect(actual.kinds).toEqual(["channelParticipant:7000000001"]))
+
+    try assert(try call(() => riley.call({ _: "channels.readHistory", channel: news.channel, maxId: 0 })), (actual) => expect(actual).toBe(true))
+    try assert((try call(() => fullChannel(riley, news.channel))).full, (actual) => expect(actual).toMatchObject({ readInboxMaxId: 2, unreadCount: 0, canViewParticipants: false }))
+
+    try assert(try refused(() => participants(riley, news.channel, { _: "channelParticipantsRecent" })), (actual) => expect(actual).toMatchObject({ code: 403, text: "CHAT_ADMIN_REQUIRED" }))
+    try assert(try refused(() => send(riley, news.channel, "Can I post here?", 1)), (actual) => expect(actual).toMatchObject({ code: 403, text: "CHAT_ADMIN_REQUIRED" }))
+    try assert(try refused(() => riley.call({ _: "channels.deleteMessages", channel: news.channel, id: [1] })), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHAT_ADMIN_REQUIRED" }))
+    try assert(try refused(() => send(avery, readers.channel, "Hello from outside", 2)), (actual) => expect(actual).toMatchObject({ code: 403, text: "CHAT_WRITE_FORBIDDEN" }))
+    try assert(try refused(() => riley.call({ _: "channels.deleteMessages", channel: readers.channel, id: [1] })), (actual) => expect(actual).toMatchObject({ code: 403, text: "MESSAGE_DELETE_FORBIDDEN" }))
+    const deleted = try call(() => riley.call({ _: "channels.deleteMessages", channel: readers.channel, id: [2] }))
+    try assert(deleted, (actual) => expect(actual).toEqual({ _: "messages.affectedMessages", pts: 4, ptsCount: 1 }))
+    try assert(textsOf(try call(() => history(riley, readers.channel))), (actual) => expect(actual).toEqual(["Introduce yourselves here."]))
+
+    const wrong = withAccessHash(news.channel, 12345)
+    try assert(try refused(() => riley.call({ _: "channels.getFullChannel", channel: wrong })), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHANNEL_INVALID" }))
+    try assert(try refused(() => history(riley, { ...news.channel, channelId: 1000009999 })), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHANNEL_INVALID" }))
+    const editors = try call(async () => forbiddenOf(await riley.call({ _: "messages.getDialogs", offsetDate: 0, offsetId: 0, offsetPeer: { _: "inputPeerEmpty" }, limit: 50, hash: Long.ZERO })))
+    try assert(try refused(() => history(riley, editors)), (actual) => expect(actual).toMatchObject({ code: 406, text: "CHANNEL_PRIVATE" }))
+    try assert(try refused(() => fullChannel(riley, editors)), (actual) => expect(actual).toMatchObject({ code: 406, text: "CHANNEL_PRIVATE" }))
+    try assert(try refused(() => riley.call({ _: "channels.getParticipants", channel: editors, filter: { _: "channelParticipantsRecent" }, offset: 0, limit: 10, hash: Long.ZERO })), (actual) => expect(actual).toMatchObject({ code: 406, text: "CHANNEL_PRIVATE" }))
+    try assert(try call(() => riley.call({ _: "channels.getChannels", id: [editors] })), (actual) => expect(actual.chats[0]).toMatchObject({ _: "channelForbidden", title: "Example Editors", megagroup: true }))
+  }, effect {
+    try destroy([riley, avery])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("each channel keeps its own pts, members receive updateNewChannelMessage live and updates.getChannelDifference replays the gap", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const riley = try tryPromise(() => webClient(server)), avery = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    try call(() => signIn(riley, "9996620001"))
+    try call(() => signIn(avery, "9996621234"))
+    const news = (try call(() => resolveChannel(riley, "example_announcements"))).channel, readers = (try call(() => resolveChannel(riley, "example_readers"))).channel
+    const common = try call(() => riley.call({ _: "updates.getState" }))
+
+    const sent = try call(() => send(riley, readers, "Reading chapter three tonight.", 11))
+    try assert(channelUpdatesOf(sent), (actual) => expect(actual).toEqual(["updateMessageID", "updateNewChannelMessage:4:1"]))
+    try assert(try refused(() => send(riley, readers, "Reading chapter three tonight.", 11)), (actual) => expect(actual).toMatchObject({ text: "RANDOM_ID_DUPLICATE" }))
+    try assert((try call(() => fullChannel(riley, news))).full.pts, (actual) => expect(actual).toBe(3))
+    try assert((try call(() => riley.call({ _: "updates.getState" }))).pts, (actual) => expect(actual).toBe(common.pts))
+
+    const live = try Effect.try(() => nextMessage(riley, (m) => m.text === "Book fair on Saturday."))
+    const posted = try control(server.origin, { from: "jordan_sample", channel: "example_announcements", text: "Book fair on Saturday." })
+    try assert(posted, (actual) => expect(actual).toMatchObject({ status: 200, body: { ok: true, channel: 1000000101, id: 3, pts: 4 } }))
+    try assert(try call(() => live), (actual) => expect([actual.chat.id, actual.isOutgoing, actual.chat.displayName]).toEqual([-1001000000101, false, "Example Announcements"]))
+    try assert((try control(server.origin, { from: "riley_fictional", channel: "example_announcements", text: "Not an admin" })).status, (actual) => expect(actual).toBe(400))
+    try control(server.origin, { from: "jordan_sample", channel: "example_announcements", text: "Doors open at ten." })
+
+    const replay = try call(() => difference(avery, news, 3))
+    try assert(replay, (actual) => expect(actual).toMatchObject({ _: "updates.channelDifference", final: true, pts: 5, otherUpdates: [] }))
+    try assert(textsOf(replay), (actual) => expect(actual).toEqual(["Book fair on Saturday.", "Doors open at ten."]))
+    const first = try call(() => difference(avery, news, 3, 1))
+    try assert(first, (actual) => expect(actual).toMatchObject({ _: "updates.channelDifference", final: false, pts: 4 }))
+    try assert(textsOf(first), (actual) => expect(actual).toEqual(["Book fair on Saturday."]))
+    try assert(try call(() => difference(avery, news, 5)), (actual) => expect(actual).toMatchObject({ _: "updates.channelDifferenceEmpty", final: true, pts: 5 }))
+    try assert(try refused(() => difference(avery, news, 6)), (actual) => expect(actual).toMatchObject({ code: 400, text: "PERSISTENT_TIMESTAMP_INVALID" }))
+    try assert(try refused(() => difference(avery, news, 0)), (actual) => expect(actual).toMatchObject({ code: 400, text: "PERSISTENT_TIMESTAMP_EMPTY" }))
+
+    const removed = try call(() => riley.call({ _: "channels.deleteMessages", channel: readers, id: [3] }))
+    try assert(removed, (actual) => expect(actual).toMatchObject({ pts: 5, ptsCount: 1 }))
+    const deletions = try call(() => difference(riley, readers, 4))
+    try assert(deletions, (actual) => expect(actual).toMatchObject({ _: "updates.channelDifference", final: true, pts: 5, newMessages: [], otherUpdates: [{ _: "updateDeleteChannelMessages", channelId: 1000000102, messages: [3], pts: 5, ptsCount: 1 }] }))
+    try assert((try call(() => history(riley, readers))).pts, (actual) => expect(actual).toBe(5))
+  }, effect {
+    try destroy([riley, avery])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("a client on an older layer receives that layer's channel constructor", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const old = try tryPromise(() => tcpClient(server, 216))
+  try ensuring(effect {
+    const sent = try call(() => sendCode(old, "9996621234"))
+    try refused(() => old.call({ _: "auth.signIn", phoneNumber: "9996621234", phoneCodeHash: sent.phoneCodeHash, phoneCode: "22222" }))
+    try assert(unknownObject(try refused(() => old.call({ _: "contacts.resolveUsername", username: "example_announcements" }))), (actual) => expect(actual).toBe("fe685355"))
+  }, effect {
+    try destroy([old])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
