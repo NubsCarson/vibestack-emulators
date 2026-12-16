@@ -116,8 +116,13 @@ it.live("Twilio Lookup and the website twins answer on their real hosts over HTT
     const refused = await fetch("https://lookups.twilio.com/v2/PhoneNumbers/+14155550123", { headers: { authorization: "Basic " + Buffer.from(process.env.SID + ":wrong").toString("base64") } })
     const search = await fetch("https://www.google.com/search?q=observatory")
     const wiki = await fetch("https://en.wikipedia.org/")
+    const meet = await fetch("https://meet.google.com/xqf-mbrt-kzn?run=front")
+    const launch = await fetch("https://zoom.us/j/85512345678?pwd=Zx9.1&run=front")
+    const client = await fetch("https://app.zoom.us/wc/join/85512345678?run=front")
+    const crossed = await fetch("https://meet.google.com/j/85512345678?run=front")
     process.stdout.write(JSON.stringify({ lookup: await lookup.json(), refused: (await refused.json()).code, search: search.status, searchType: search.headers.get("content-type"),
-      wiki: (await wiki.text()).includes("Wikipedia") }))
+      wiki: (await wiki.text()).includes("Wikipedia"), meet: (await meet.text()).includes("What's your name?"),
+      launch: (await launch.text()).includes('href="/wc/join/85512345678?pwd=Zx9.1&amp;run=front"'), client: (await client.text()).includes('id="input-for-pwd"'), crossed: crossed.status }))
   `, { SID: twilioAccount.sid, TOKEN: twilioAccount.authToken })
   try Effect.try(() => {
     expect((result.lookup as { phone_number: string, line_type_intelligence: { type: string } }).line_type_intelligence.type).toBe("mobile")
@@ -126,6 +131,7 @@ it.live("Twilio Lookup and the website twins answer on their real hosts over HTT
     expect(result.search).toBe(200)
     expect(result.searchType).toMatch(/^text\/html/)
     expect(result.wiki).toBe(true)
+    expect([result.meet, result.launch, result.client, result.crossed]).toEqual([true, true, true, 404])
   })
 })
 
@@ -149,7 +155,7 @@ it.live("the front tunnels only routed hosts on port 443 and serves its CA, PAC 
     expect(answered).toContain('"service":"github"')
     expect(pac).toContain(`PROXY 127.0.0.1:${String(front.port)}`)
     expect(pac).toContain('"accounts.google.com"')
-    expect(state.state.hosts).toEqual(expect.arrayContaining(["api.github.com", "gmail.googleapis.com", "lookups.twilio.com", "www.google.com"]))
+    expect(state.state.hosts).toEqual(expect.arrayContaining(["api.github.com", "gmail.googleapis.com", "lookups.twilio.com", "www.google.com", "meet.google.com", "zoom.us", "app.zoom.us"]))
     expect(stray.status).toBe(400)
   })
 })

@@ -10,10 +10,10 @@ function parseSurfaces(text: string): Record<string,Surface> {
 }
 export const surfaces = parseSurfaces(repoText("src/surfaces.json"))
 
-export type Item = { id: string, title: string, author: string, body: string, cents: number, city?: string, category?: string, contact?: { postal: string, privacy: string, phone: string } }
+export type Item = { id: string, title: string, author: string, body: string, cents: number, city?: string, category?: string, contact?: { postal: string, privacy: string, phone: string }, conference?: string }
 export type Site = {
   id: string, title: string, category: string, heading: string, prompt: string,
-  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, hosts: string[], readOnly?: true, jobs?: Item[], network?: Item[]
+  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, hosts: string[], joinHosts?: string[], readOnly?: true, jobs?: Item[], network?: Item[]
 }
 
 // spec/index.md, "Story: Find and select"
@@ -92,6 +92,7 @@ const hostnames: Record<string,string> = {
   taskrabbit:"taskrabbit.com www.taskrabbit.com", wikipedia:"wikipedia.org www.wikipedia.org en.wikipedia.org",
   google:"google.com www.google.com", cloudflare:"dash.cloudflare.com", gmail:"mail.google.com", gcal:"calendar.google.com"
 }
+export const joinHosts: Record<string,string[]> = { "meet.google.com":["meet"], "zoom.us":["launch","join"], "app.zoom.us":["join"] }
 const messaging = "messages readMessage reply compose writeMessage"
 const social = `${messaging} profile follow unfollow post comment like unlike save unsave`
 const media = "play pause"
@@ -370,11 +371,11 @@ export const sites: Site[] = [
     row("harbor", "harbor.test", "Active", "DNS · A · www · 192.0.2.21")
   ]),
   site("gmail", "Gmail", "Productivity", "Inbox", "Search mail", `${messaging} archive star unstar profile`, mail, mail),
-  site("gcal", "Google Calendar", "Productivity", "Calendar", "Search calendar", "createEvent deleteEvent respond", [
-    row("planning", "Planning meeting", "Maya Chen", "2026-12-14 09:00 · Design studio"),
+  {...site("gcal", "Google Calendar", "Productivity", "Calendar", "Search calendar", "createEvent deleteEvent respond join leave", [
+    {...row("planning", "Planning meeting", "Maya Chen", "2026-12-14 09:00 · Design studio"), conference:"https://meet.google.com/xqf-mbrt-kzn"},
     row("club", "Book club", "Sam Rivera", "2026-12-17 10:00 · Garden room"),
     row("lantern", "Observatory open night", "Maya Chen", "2026-12-18 18:00 · Lantern Observatory")
-  ])
+  ]), joinHosts:Object.keys(joinHosts)}
 ]
 
 // spec/index.md, "Story: Find and select"
@@ -385,6 +386,6 @@ export function scopedSite(site: Site, readOnlySites?: ReadonlySet<string>): Sit
 }
 
 export function catalog(available: Site[]) {
-  return { version: 1, sites: available.map(({ id, title, category, path, apiPath, hosts, actions, search, readOnly }) =>
-    ({ id, title, category, path, apiPath, hosts, actions, search, readOnly })) }
+  return { version: 1, sites: available.map(({ id, title, category, path, apiPath, hosts, joinHosts, actions, search, readOnly }) =>
+    ({ id, title, category, path, apiPath, hosts, joinHosts, actions, search, readOnly })) }
 }

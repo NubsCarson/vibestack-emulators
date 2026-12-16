@@ -14,7 +14,7 @@ it.live("the directory and API identify public sources and keep owner checkout l
     const guide = effect () => try readText(try http(server.origin + path))
     const initial = try guide()
     try Effect.try(() => {
-      expect(initial).toContain(glyph("list","Site and action combinations") + "<b>259</b>")
+      expect(initial).toContain(glyph("list","Site and action combinations") + "<b>261</b>")
       expect(initial).toContain("/references?run=sample")
       expect(initial).toContain("pnpm share")
       expect(initial).toContain("dist/share/index.html")

@@ -1,5 +1,6 @@
 import { sites, type Item } from "./catalog.vibe"
 import { city } from "./classifieds.vibe"
+import { conferenceData } from "./meetings.vibe"
 import type { Session } from "../gen/index.ts"
 import { authorHandle, balance, dnsRecords, marked, pick, refuse, tiers, latest, mailAddress as address, mailFilter, mailLabels, records, results, signedInName, type Fields, type Refusal, type Workspaces } from "./workspace.vibe"
 import { base64url as encode, fromBase64url, repoText, uuid } from "./platform.host.ts"
@@ -110,7 +111,8 @@ function event(s: Session, row: Item) {
   return {
     kind:"calendar#event", id:row.id, status:"confirmed",summary:row.title,location:location.join(" · "),
     start:{ dateTime:start.toISOString() },end:{ dateTime:new Date(+start + 3600000).toISOString() },
-    attendees:[{ email:"riley@example.test",self:true,responseStatus }]
+    attendees:[{ email:"riley@example.test",self:true,responseStatus }],
+    ...(row.conference ? conferenceData(row.conference) : {})
   }
 }
 

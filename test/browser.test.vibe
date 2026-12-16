@@ -5416,6 +5416,33 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     if (id === "gcal") {
       try assert(try step("Yes","respond"), (actual) => expect(actual.history.at(-1)?.text).toBe("Yes"))
       try assert(try tryPromise(() => page.$eval('.rsvp button[value="Yes"]',el => el.getAttribute("aria-pressed"))), (actual) => expect(actual).toBe("true"))
+      // spec/index.md, "Story: Participate on a site"
+      const meet = server.origin + "/sites/gcal/xqf-mbrt-kzn?run=" + run
+      const conference = try tryPromise(() => page.$('::-p-aria([role="link"][name="Join with Google Meet"])'))
+      try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),conference!.click()]))
+      try Effect.try(() => expect(page.url()).toBe(meet))
+      try assert(try tryPromise(() => page.$eval(".meeting-join h1",el => el.textContent)), (actual) => expect(actual).toBe("Ready to join?"))
+      try tryPromise(() => page.click('::-p-aria([role="button"][name="Turn off microphone"])'))
+      try assert(try tryPromise(() => page.$eval('button[data-device="Microphone"]',el => [el.getAttribute("aria-label"),el.getAttribute("data-is-muted")])), (actual) => expect(actual)
+        .toEqual(["Turn on microphone","true"]))
+      try assert(try step("Join now","join",200,meet), (actual) => expect(actual.history.at(-1))
+        .toEqual({kind:"join",target:"meet.google.com/xqf-mbrt-kzn",text:"Riley Park",detail:"Microphone off · Camera on"}))
+      try assert(try tryPromise(() => page.$eval(".meeting-tile small",el => el.textContent)), (actual) => expect(actual).toBe("Microphone off · Camera on"))
+      try assert(try step("Leave call","leave",200,meet), (actual) => expect(actual.history.at(-1)).toMatchObject({kind:"leave",target:"meet.google.com/xqf-mbrt-kzn"}))
+      try assert(try tryPromise(() => page.$eval(".meeting-join h1",el => el.textContent)), (actual) => expect(actual).toBe("You left the meeting"))
+      const zoom = server.origin + "/sites/gcal/wc/join/85512345678?pwd=Zx9.1&run=" + run
+      try tryPromise(() => page.goto(server.origin + "/sites/gcal/j/85512345678?pwd=Zx9.1&run=" + run,{waitUntil:"load"}))
+      const browserJoin = try tryPromise(() => page.$('::-p-aria([role="link"][name="Join from your browser"])'))
+      try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),browserJoin!.click()]))
+      try Effect.try(() => expect(page.url()).toBe(zoom))
+      try assert(try tryPromise(() => page.$eval("#input-for-name",el => (el as HTMLInputElement).value)), (actual) => expect(actual).toBe("Riley Park"))
+      try assert(try tryPromise(() => page.$("#input-for-pwd")), (actual) => expect(actual).toBeNull())
+      try tryPromise(() => page.click("#preview-video-control-button"))
+      try assert(try tryPromise(() => page.$eval("#preview-video-control-button",el => el.textContent)), (actual) => expect(actual).toBe("Start Video"))
+      try assert(try step("Join","join",200,zoom), (actual) => expect(actual.history.at(-1))
+        .toEqual({kind:"join",target:"zoom.us/j/85512345678",text:"Riley Park",detail:"Microphone on · Camera off"}))
+      try assert(try step("Leave","leave",200,zoom), (actual) => expect(actual.history.at(-1)).toMatchObject({kind:"leave",target:"zoom.us/j/85512345678"}))
+      try tryPromise(() => page.goto(root,{waitUntil:"load"}))
       try home()
       try tryPromise(() => page.click('a[href="#event-editor"]'))
       try fill("text","Team lunch")
@@ -5751,6 +5778,19 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     try Effect.try(() => expect(reset).toMatchObject({phase:"guest",query:"",history:[],cart:[]}))
     try verifyTask(false)
     try Effect.try(() => expect([...covered].sort()).toEqual(active.actions.toSorted()))
+    if (id === "gcal") {
+      // spec/index.md, "Story: Participate on a site"
+      const meet = server.origin + "/sites/gcal/xqf-mbrt-kzn?run=" + run
+      try assert(try tryPromise(() => page.goto(meet,{waitUntil:"load"})), (actual) => expect(actual?.status()).toBe(200))
+      try tryPromise(() => page.locator('input[aria-label="Your name"]').fill("Guest"))
+      try assert(try step("Ask to join","join",403,meet), (actual) => expect(actual).toMatchObject({phase:"guest",history:[]}))
+      try assert(try tryPromise(() => body()), (actual) => expect(actual).toContain("Sign in first."))
+      try assert(try step("Sign in","signIn",200,meet), (actual) => expect(actual.phase).toBe("challenge"))
+      try assert(try step("Approve","verify",200,meet), (actual) => expect(actual).toMatchObject({phase:"active",history:[]}))
+      try assert(try tryPromise(() => page.$eval(".meeting-join h1",el => el.textContent)), (actual) => expect(actual).toBe("Ready to join?"))
+      try tryPromise(() => page.goto(root,{waitUntil:"load"}))
+      try assert(try step("Reset run","reset"), (actual) => expect(actual.phase).toBe("guest"))
+    }
     if (id === "instacart") {
       try step("Sign in","signIn")
       try step("Approve","verify")

@@ -69,6 +69,7 @@ const paths = {
   drop:"M12 3Q4 13 5 16a7 7 0 0 0 14 0Q20 13 12 3Z",
   music:"M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   video:"M3 6h13v12H3ZM16 10l5-3v10l-5-3",
+  mic:"M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3",
   image:"M3 4h18v16H3ZM3 16l5-5 5 5 3-3 5 5M17 8.5v.01",
   grid:"M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z",
   upload:"M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4",

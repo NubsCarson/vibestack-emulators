@@ -256,3 +256,15 @@ function enableMonthWidget(widget) {
 
 const monthWidget = document.querySelector(".gcal c-wiz > .ymR7fe")
 if (monthWidget) enableMonthWidget(monthWidget)
+
+// spec/index.md, "Story: Participate on a site"
+for (const toggle of document.querySelectorAll(".meeting button[data-device]")) toggle.addEventListener("click",() => {
+  const muted = toggle.dataset.isMuted !== "true"
+  const [on,off] = toggle.dataset.labels.split("|")
+  toggle.dataset.isMuted = String(muted)
+  toggle.setAttribute("aria-label",muted ? off : on)
+  toggle.querySelector("span").textContent = muted ? off : on
+  const form = toggle.form
+  form.elements.namedItem("detail").value = [...document.querySelectorAll(`.meeting button[data-device][form="${form.id}"]`)]
+    .map(device => device.dataset.device + (device.dataset.isMuted === "true" ? " off" : " on")).join(" · ")
+})

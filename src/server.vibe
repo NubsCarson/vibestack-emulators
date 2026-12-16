@@ -13,6 +13,7 @@ import { directory, documentPage, page } from "./page.vibe"
 import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
 import { cityPath, classifiedArea, hostCity, searchPath } from "./classifieds.vibe"
+import { hostServes, meeting } from "./meetings.vibe"
 import { redirectNotice } from "./search.vibe"
 import { codeCategory, listingCities, redirectsTo, servesHost, showsCategory } from "../gen/index.effect.vibe"
 import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location, mailbox, videoId, geoFilter, staysOnPage, resultAddress } from "./workspace.vibe"
@@ -25,7 +26,7 @@ const controls = sourceText(["controls","music","suggestions","social","tools","
 const loopback = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
 const wikiRoute = /^\/(?:w\/index\.php|wiki\/(?:Special:Search|[a-zA-Z0-9_-]+_\([a-zA-Z0-9_-]+\)))\/?$/
 const addressed = /^\/(?!(?:sites|api|guide|registry|references|health)(?:\/|$))(?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*$/
-const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume", "geographic_area", "postal", "Privacy", "show_phone_ok", "contact_phone"])
+const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume", "geographic_area", "postal", "Privacy", "show_phone_ok", "contact_phone", "pwd"])
 effect function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
   if (type !== (html ? "application/x-www-form-urlencoded" : "application/json"))
@@ -103,7 +104,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
   const host = (req.headers.host ?? "").toLowerCase()
   const [, name = "", port = ""] = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host) ?? []
-  const mapped = tls || parent ? undefined : sites.find(site => site.hosts.includes(name))
+  const mapped = tls || parent ? undefined : sites.find(site => site.hosts.includes(name) || !!site.joinHosts?.includes(name))
   if (!servesHost(name, port, String(req.socket.localPort), !!mapped, loopback.has(req.socket.remoteAddress ?? "")))
     throw refuse("Loopback host required.", 403)
   const base = protocol + "//" + host
@@ -113,6 +114,9 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     throw refuse("Local requests only.", 403)
   const path = mapped && (addressed.test(url.pathname) || (mapped.id === "wikipedia" && wikiRoute.test(url.pathname)))
     ? mapped.path + (mapped.id === "craigslist" ? hostCity(name, url.pathname) : "") + url.pathname.slice(1) : url.pathname
+  const joined = path !== url.pathname && !!mapped?.joinHosts?.includes(name)
+  if (mapped?.joinHosts && !hostServes(name, path.startsWith(mapped.path) ? path.slice(mapped.path.length) : "", joined,
+    /^\/(?:media\/.+|[\w/.-]*\.[a-z0-9]+)$/i.test(url.pathname))) throw refuse("Unknown page.", 404)
   const scope = req.headers["x-vibestack-namespace"]
   if (scope !== undefined && (typeof scope !== "string" || (url.searchParams.has("run") && url.searchParams.get("run") !== scope)))
     throw refuse("Ambiguous run.")
@@ -257,12 +261,18 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const geo = field === "keywords" ? try geoFilter(url.searchParams.getAll("geoUrn")) : []
   const {sub,events = []} = html && !classified ? try locate(site, before, part, q)
     : typed !== null && before.phase === "Active" && !showsCategory(before, typed) ? {sub:"",events:[{type:"search" as const,q:typed}]} : {sub:""}
-  const resume = (!classified && part && !sub || typed !== null) && before.phase !== "Active"
+  // spec/index.md, "Story: Participate on a site"
+  const call = site.id === "gcal" ? meeting(sub) : undefined
+  if (call && url.searchParams.getAll("pwd").length > 1) throw refuse("Ambiguous address.")
+  const pwd = call?.kind === "meet" ? "" : url.searchParams.get("pwd") ?? ""
+  const root = joined ? "/" : site.path
+  const resume = call ? root + sub + "?" + new URLSearchParams(pwd ? {pwd,run} : {run})
+    : (!classified && part && !sub || typed !== null) && before.phase !== "Active"
     ? site.path + part + "?" + new URLSearchParams([...(field ? [[field,q.trim()]] : typed ? [["query",typed]] : []),...(geo.length ? [["geoUrn",JSON.stringify(geo)]] : []),["run",run]]) : undefined
   const currentAddress = before.phase === "Active" && html && url.searchParams.has("run") && (!classified && part &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key) || field === "keywords")
     || typed !== null && [...url.searchParams.keys()].every(key => key === "run" || key === "query"))
-  const place = { city, posting, sub, origin:base, code, category, geo, resume:currentAddress ? url.pathname + url.search : resume, home:mapped === target ? "/" : site.path,
+  const place = { city, posting, sub, origin:base, code, category, geo, pwd, root, hosted:!!mapped, resume:currentAddress && !call ? url.pathname + url.search : resume, home:mapped === target ? "/" : site.path,
     ...(/^search\/?$/.test(part) && before.phase === "Guest" ? {query:q.trim()} : {}),
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
@@ -276,6 +286,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   if (!payload) throw refuse("Method not allowed.", 405)
   if (operation === "reset") payload.action = "reset"
   payload.city = city
+  if (call && pwd) payload.passcode = pwd
   const refused = runs.attempt(key, site, payload) catch (error) => error
   if (refused) {
     if (html) return send(res, refused.status, page(site, run, current(), refused.message, place), "text/html")

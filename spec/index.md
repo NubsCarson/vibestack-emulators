@@ -206,10 +206,11 @@ pure def sometimesInThread(s: Session): bool = s.view == "thread"
 > Where a site offers it, I follow or connect with people, post, publish a
 > classified listing in a city with a category, compensation, location and
 > reply options, comment, like, save, play media, build a playlist, edit an
-> article, star or archive mail, answer an invitation, and manage calendar
-> events or DNS records. On a professional network a connection request can
-> carry a short note, and I can withdraw it while it is pending. I can undo a
-> follow, like, save or star, and cancel a booking.
+> article, star or archive mail, answer an invitation, join or leave a Meet or
+> Zoom call from its link, and manage calendar events or DNS records. On a
+> professional network a connection request can carry a short note, and I can
+> withdraw it while it is pending. I can undo a follow, like, save or star, and
+> cancel a booking.
 
 ### Only supported actions on valid local targets can be recorded
 

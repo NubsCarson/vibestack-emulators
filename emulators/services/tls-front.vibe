@@ -23,7 +23,7 @@ export const frontHosts: Readonly<Record<string, string>> = {
   "uber-health": "api.uber.com auth.uber.com", rxnav: "rxnav.nlm.nih.gov", openfda: "api.fda.gov", openfreemap: "tiles.openfreemap.org",
   "open-meteo": "api.open-meteo.com geocoding-api.open-meteo.com", nominatim: "nominatim.openstreetmap.org", met: "api.met.no",
   video: "api.dev.runwayml.com api.klingai.com api.heygen.com api.hedra.com", apollo: "api.apollo.io",
-  websites: sites.flatMap(site => site.hosts).join(" "),
+  websites: sites.flatMap(site => [...site.hosts, ...site.joinHosts ?? []]).join(" "),
   beacondb: "api.beacondb.net"
 }
 
