@@ -17,10 +17,13 @@ test("a plain Node app can request a task from an embedded checkout without a lo
   const client = new URL("./consumer.mjs",import.meta.url).href;
   const frame = new URL("./frame.mjs",import.meta.url).href;
   const device = new URL("./device.mjs",import.meta.url).href;
+  const practice = new URL("./practice.mjs",import.meta.url).href;
   const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module","-e",[
-    "const [entry,client,frame,device] = process.argv.slice(1)",
+    "const [entry,client,frame,device,practice] = process.argv.slice(1)",
+    "const { practiceWebsiteTasks } = await import(practice)",
     "const [{ startWebsiteTwins }] = await Promise.all([import(entry),import(device)])",
     "const assert = await import('node:assert/strict')",
+    "await assert.rejects(practiceWebsiteTasks({sites:['gmail']}), /Approval callback required/)",
     "await assert.rejects(startWebsiteTwins({port:'bad'}), RangeError)",
     "const isolated = await startWebsiteTwins()",
     "try {",
@@ -35,7 +38,7 @@ test("a plain Node app can request a task from an embedded checkout without a lo
     "  const result = await websiteCommand({baseUrl:server.origin,run:'import_test',sites:['gmail'],tasks:true})",
     "  process.stdout.write(JSON.stringify(result.data.tasks))",
     "} finally { await server.close() }"
-  ].join("\n"),entry,client,frame,device],{cwd:tmpdir(),env:{...process.env,NODE_OPTIONS:""}});
+  ].join("\n"),entry,client,frame,device,practice],{cwd:tmpdir(),env:{...process.env,NODE_OPTIONS:""}});
   expect(JSON.parse(stdout)).toMatchObject([{id:"gmail",prompt:expect.stringContaining("Observatory open night")}]);
 },180000);
 

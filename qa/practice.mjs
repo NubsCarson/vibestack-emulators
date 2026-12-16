@@ -9,7 +9,6 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { closeBrowser } from "./close-browser.ts";
 import { localResultLink, performWithWalkthrough } from "./practice-walkthrough.mjs";
-import { startTwins } from "../src/server.vibe";
 import { discoverWebsiteTwins, practiceTasks } from "./consumer.mjs";
 import { approvals, compactGoogleSubmit, journeys, researchResult, researchSteps, revealSearch, searchField } from "./practice-actions.mjs";
 
@@ -257,6 +256,7 @@ export async function practiceWebsiteTasks(options = {}) {
   }
   assert.ok(sites.length, "Select at least one practice site");
   if (sites.some(id => approvals[id] && !readOnlySites.includes(id))) assert.equal(typeof approve, "function", "Approval callback required for practice writes");
+  const { startTwins } = await import("../src/server.vibe");
   const service = await startTwins({ port: 0 });
   let browser;
   try {
