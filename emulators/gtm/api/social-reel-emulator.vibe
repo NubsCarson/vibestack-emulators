@@ -7,11 +7,15 @@ const scenario = S.Literals([
   "ambiguous", "unlinked", "same-id", "wrong-caption", "wrong-account", "wrong-media", "wrong-surface", "wrong-type",
   "unexpected-feed", "stale", "delayed", "partial", "status-auth", "read-auth", "status-offline",
 ]);
+const text = S.optionalKey(S.String);
 const submission = S.Struct({
-  media_type: S.Literal("REELS"), share_to_feed: S.Literal(false),
-  caption: S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(2200)),
-  video_url: S.String.check(S.isPattern(/^https:\/\/media\.example\.com\/(?:[\w-]+\/)*[a-f0-9]{64}\.mp4$/)),
+  media_type: S.Literal("REELS"), share_to_feed: S.optionalKey(S.Boolean),
+  caption: S.optionalKey(S.String.check(S.isMaxLength(2200))),
+  video_url: S.String.check(S.isPattern(/^https:\/\/[^\s/?#]+\/\S*$/)),
+  cover_url: text, thumb_offset: S.optionalKey(S.Union([S.Number, S.String])), audio_name: text, location_id: text,
+  collaborators: S.optionalKey(S.Array(S.String)), trial_params: S.optionalKey(S.Record(S.String, S.Unknown)),
 });
+const named = /\/([a-f0-9]{64})\.mp4$/;
 const count = S.Int.check(S.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }));
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
 const jobRecord = S.Struct({
@@ -51,7 +55,7 @@ export effect function reelEmulator(owner: string, input: unknown, seed?: typeof
     effect create(id: string, value: unknown) {
       const request = try S.decodeUnknownEffect(submission, { onExcessProperty: "error" })(value);
       requests.set(id, request);
-      jobs.set(id, { id, captionDigest: captionDigest(request.caption), videoDigest: request.video_url.slice(-68, -4),
+      jobs.set(id, { id, captionDigest: captionDigest(request.caption ?? ""), videoDigest: named.exec(request.video_url)?.[1] ?? captionDigest(request.video_url),
         timestamp: new Date().toISOString(), status: initial.get(mode) ?? "FINISHED",
         statusReads: 0, lookups: 0 });
       return { id };
@@ -82,13 +86,14 @@ export effect function reelEmulator(owner: string, input: unknown, seed?: typeof
       if (mode === "delayed" && job.lookups === 1) return {};
       const request = requests.get(job.id);
       const caption = mode === "partial" ? {} : mode === "wrong-caption" ? { caption: "Different caption" }
-        : request ? { caption: request.caption } : { rehearsal_caption_sha256: job.captionDigest };
+        : request ? request.caption === undefined ? {} : { caption: request.caption } : { rehearsal_caption_sha256: job.captionDigest };
+      const shared = request ? request.share_to_feed ?? true : false;
       return {
         id: mode === "wrong-media" ? id + "1" : id, owner: { id: mode === "wrong-account" ? owner + "1" : owner },
         ...caption,
         timestamp: mode === "stale" ? "2000-01-01T00:00:00+0000" : job.timestamp,
         media_type: mode === "wrong-type" ? "IMAGE" : "VIDEO", media_product_type: mode === "wrong-surface" ? "STORY" : "REELS",
-        is_shared_to_feed: mode === "unexpected-feed",
+        is_shared_to_feed: mode === "unexpected-feed" ? !shared : shared,
       };
     },
     retryIdentity() {

@@ -12,6 +12,7 @@ export interface DubEmulatorState {
   leads: Conversion[];
   sales: Conversion[];
   customers: Json[];
+  domains: Json[];
   hooks: Hook[];
   deliveries: Delivery[];
 }
@@ -45,10 +46,17 @@ function linkProblem(input: Json): [string, string] | undefined {
   return undefined;
 }
 
+const shortLink = (link: Json) => `https://${String(link.domain)}/${String(link.key)}`;
+
 function present(link: Json, base: string) {
   const rest = omit(link, ["createdAtMs"]);
-  const short = `${base}/${String(link.domain)}/${String(link.key)}`;
-  return { ...rest, shortLink: short, qrCode: `${base}/qr?url=${encodeURIComponent(`${short}?qr=1`)}` };
+  return { ...rest, shortLink: shortLink(link), qrCode: `${base}/qr?url=${encodeURIComponent(`${shortLink(link)}?qr=1`)}` };
+}
+
+const hostname = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+function domainView(domain: Json) {
+  return omit(domain, ["createdAtMs"]);
 }
 
 function device(ua: string) {
@@ -83,7 +91,7 @@ function nextBucket(at: number, unit: "hour" | "day" | "month") {
   return unit === "hour" ? at + 3_600_000 : unit === "day" ? at + 86_400_000 : Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
 }
 
-function analytics(state: DubEmulatorState, req: ParsedRequest, res: ServerResponse, base: string) {
+function analytics(state: DubEmulatorState, req: ParsedRequest, res: ServerResponse) {
   const q = req.query;
   const kind = q.event ?? "clicks";
   const group = q.groupBy ?? "count";
@@ -138,7 +146,7 @@ function analytics(state: DubEmulatorState, req: ParsedRequest, res: ServerRespo
   return sendJson(res, 200, rows.map(([key, r]) => {
     if (group === "top_links") {
       const link = state.links.find((l) => l.id === key) ?? {};
-      return { link: key, id: key, domain: link.domain, key: link.key, shortLink: `${base}/${String(link.domain)}/${String(link.key)}`, url: link.url, createdAt: link.createdAt, ...values(r) };
+      return { link: key, id: key, domain: link.domain, key: link.key, shortLink: shortLink(link), url: link.url, createdAt: link.createdAt, ...values(r) };
     }
     const click: Json = clicks.find((c) => c[field] === key) ?? {};
     const place = group === "countries" ? { city: "*", region: "*" } : group === "cities" ? { country: click.country, region: click.region } : {};
@@ -149,7 +157,7 @@ function analytics(state: DubEmulatorState, req: ParsedRequest, res: ServerRespo
 export async function createDubEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<DubEmulatorState>> {
   return createLoopbackService<DubEmulatorState>({
     options,
-    createInitial: () => ({ seq: 0, links: [], clicks: [], leads: [], sales: [], customers: [], hooks: [], deliveries: [] }),
+    createInitial: () => ({ seq: 0, links: [], clicks: [], leads: [], sales: [], customers: [], domains: [], hooks: [], deliveries: [] }),
     onControl: (req, res, ctx) => {
       if (req.pathname === "/__control/webhooks" && req.method === "POST") return registerHook(req, res, ctx.getState().hooks, "wh_", EVENTS);
       return undefined;
@@ -196,6 +204,7 @@ export async function createDubEmulator(options: EmulatorOptions = {}): Promise<
       const auth = req.headers.authorization;
       if (auth === undefined) return fail(res, 401, "unauthorized", "Missing Authorization header.");
       if (!isMarker("dub", req.method, req.pathname, "authorization", auth)) return fail(res, 401, "unauthorized", "Unauthorized: Invalid API key.");
+      const owned = (domain: string) => DOMAINS.includes(domain) || state.domains.some((d) => d.slug === domain && d.archived !== true);
       const find = (id: string) => state.links.find((l) => id.startsWith("ext_") ? l.externalId === id.slice(4) : l.id === id);
       const create = (input: Json): Json | [number, string, string] => {
         const problem = linkProblem(input);
@@ -203,7 +212,7 @@ export async function createDubEmulator(options: EmulatorOptions = {}): Promise<
         if (typeof input.url !== "string") return [422, "unprocessable_entity", 'Validation error: Required at "url"'];
         if (!web(input.url)) return [400, "bad_request", "Invalid destination URL"];
         const domain = String(input.domain ?? "dub.sh").toLowerCase();
-        if (!DOMAINS.includes(domain)) return [403, "forbidden", "Domain does not belong to workspace."];
+        if (!owned(domain)) return [403, "forbidden", "Domain does not belong to workspace."];
         const key = typeof input.key === "string" ? input.key : `${String(input.prefix ?? "")}${digest(`${ctx.namespace}:key:${String(state.seq + 1)}`, 7)}`;
         if (state.links.some((l) => l.domain === domain && l.key === key)) return [409, "conflict", "Duplicate key: This short link already exists."];
         if (typeof input.externalId === "string" && state.links.some((l) => l.externalId === input.externalId)) return [409, "conflict", "A link with this externalId already exists."];
@@ -224,7 +233,7 @@ export async function createDubEmulator(options: EmulatorOptions = {}): Promise<
         if (input.url !== undefined && !web(input.url)) return [400, "bad_request", "Invalid destination URL"];
         const domain = String(input.domain ?? link.domain).toLowerCase();
         const key = String(input.key ?? link.key);
-        if (!DOMAINS.includes(domain)) return [403, "forbidden", "Domain does not belong to workspace."];
+        if (!owned(domain)) return [403, "forbidden", "Domain does not belong to workspace."];
         if (state.links.some((l) => l !== link && l.domain === domain && l.key === key)) return [409, "conflict", "Duplicate key: This short link already exists."];
         if (typeof input.externalId === "string" && state.links.some((l) => l !== link && l.externalId === input.externalId)) return [409, "conflict", "A link with this externalId already exists."];
         const picked = Object.fromEntries([...Object.keys(DEFAULTS), "url"].filter((k) => input[k] !== undefined).map((k) => [k, input[k]]));
@@ -288,7 +297,47 @@ export async function createDubEmulator(options: EmulatorOptions = {}): Promise<
         await emit("link.deleted", shown(link));
         return sendJson(res, 200, { id: link.id });
       }
-      if (path === "/analytics" && method === "GET") return analytics(state, req, res, base);
+      if (path === "/analytics" && method === "GET") return analytics(state, req, res);
+      const domainFields = ["expiredUrl", "notFoundUrl", "logo"];
+      const domainProblem = (input: Json): [string, string] | undefined => {
+        for (const key of domainFields) if (input[key] !== undefined && input[key] !== null && !web(input[key])) return [key, "Invalid URL"];
+        if (input.archived !== undefined && typeof input.archived !== "boolean") return ["archived", "Expected boolean"];
+        return input.placeholder !== undefined && input.placeholder !== null && !web(input.placeholder) ? ["placeholder", "Invalid URL"] : undefined;
+      };
+      if (path === "/domains" && method === "POST") {
+        const input = body(req);
+        const slug = String(input.slug ?? "").toLowerCase();
+        if (typeof input.slug !== "string") return invalid(res, "slug", "Required");
+        if (!hostname.test(slug)) return invalid(res, "slug", "Invalid domain");
+        const problem = domainProblem(input);
+        if (problem) return invalid(res, problem[0], problem[1]);
+        if (DOMAINS.includes(slug) || state.domains.some((d) => d.slug === slug)) return fail(res, 409, "conflict", "This domain is already in use.");
+        const at = now();
+        const domain: Json = { id: `dom_${next("dom")}`, slug, verified: false, primary: state.domains.length === 0, archived: input.archived === true,
+          placeholder: input.placeholder ?? null, expiredUrl: input.expiredUrl ?? null, notFoundUrl: input.notFoundUrl ?? null,
+          logo: input.logo ?? null, assetLinks: null, appleAppSiteAssociation: null, registeredDomain: null, createdAt: at, updatedAt: at, createdAtMs: Date.now() };
+        state.domains.push(domain);
+        return sendJson(res, 201, domainView(domain));
+      }
+      if (path === "/domains" && method === "GET") {
+        const term = req.query.search?.toLowerCase();
+        return sendJson(res, 200, state.domains.filter((d) => (req.query.archived === "true") === (d.archived === true) && (term === undefined || String(d.slug).includes(term))).map(domainView));
+      }
+      const domainPath = /^\/domains\/([^/]+)$/.exec(path);
+      if (domainPath && (method === "PATCH" || method === "DELETE")) {
+        const domain = state.domains.find((d) => d.slug === decodeURIComponent(domainPath[1] ?? "").toLowerCase());
+        if (!domain) return fail(res, 404, "not_found", "Domain not found.");
+        if (method === "DELETE") {
+          state.domains = state.domains.filter((d) => d !== domain);
+          state.links = state.links.filter((l) => l.domain !== domain.slug);
+          return sendJson(res, 200, { slug: domain.slug });
+        }
+        const input = body(req);
+        const problem = domainProblem(input);
+        if (problem) return invalid(res, problem[0], problem[1]);
+        const picked = Object.fromEntries([...domainFields, "archived", "placeholder"].filter((k) => input[k] !== undefined).map((k) => [k, input[k]]));
+        return sendJson(res, 200, domainView(Object.assign(domain, picked, { updatedAt: now() })));
+      }
       const customerOf = (c: Json) => ({ id: c.id, name: c.name, email: c.email, avatar: c.avatar, externalId: c.externalId });
       if (path === "/track/lead" && method === "POST") {
         const input = body(req);

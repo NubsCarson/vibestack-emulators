@@ -23,14 +23,14 @@ type Problem = { code: string; message: string; parameter?: string };
 
 export const percent = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
-async function verifyOAuth(req: ParsedRequest): Promise<boolean> {
+export async function verifyOAuth1(req: ParsedRequest, service = "x-ads"): Promise<boolean> {
   const header = req.headers.authorization ?? "";
   if (!header.startsWith("OAuth ")) return false;
   const oauth = Object.fromEntries([...header.slice(6).matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k = "", v = ""]) => [decodeURIComponent(k), decodeURIComponent(v)]));
-  const [consumerSecret] = markerValues("x-ads", "oauth consumer secret");
-  const [tokenSecret] = markerValues("x-ads", "oauth token secret");
+  const [consumerSecret] = markerValues(service, "oauth consumer secret");
+  const [tokenSecret] = markerValues(service, "oauth token secret");
   if (!consumerSecret || !tokenSecret || oauth.oauth_signature_method !== "HMAC-SHA1" || typeof oauth.oauth_signature !== "string") return false;
-  if (!isMarker("x-ads", req.method, req.pathname, "oauth_consumer_key", oauth.oauth_consumer_key) || !isMarker("x-ads", req.method, req.pathname, "oauth_token", oauth.oauth_token)) return false;
+  if (!isMarker(service, req.method, req.pathname, "oauth_consumer_key", oauth.oauth_consumer_key) || !isMarker(service, req.method, req.pathname, "oauth_token", oauth.oauth_token)) return false;
   const form = (req.headers["content-type"] ?? "").includes("application/x-www-form-urlencoded") ? [...new URLSearchParams(req.rawBody)] : [];
   const params = [...Object.entries(oauth).filter(([k]) => k !== "oauth_signature" && k !== "realm"), ...req.url.searchParams, ...form]
     .map(([k, v]) => [percent(k), percent(v)]).sort(([a = "", x = ""], [b = "", y = ""]) => a.localeCompare(b) || x.localeCompare(y)).map(([k, v]) => `${k ?? ""}=${v ?? ""}`).join("&");
@@ -46,7 +46,7 @@ export async function createXAdsEmulator(options: EmulatorOptions = {}): Promise
       const echo: Json = {};
       const send = (status: number, payload: Json) => sendJson(res, status, { request: { params: echo }, ...payload });
       const fail = (status: number, errors: Problem[]) => send(status, { errors });
-      if (!(await verifyOAuth(req))) return fail(401, [{ code: "UNAUTHORIZED_ACCESS", message: "This request is not properly authenticated" }]);
+      if (!(await verifyOAuth1(req))) return fail(401, [{ code: "UNAUTHORIZED_ACCESS", message: "This request is not properly authenticated" }]);
       const state = ctx.getState();
       const params: Record<string, string> = Object.fromEntries(Object.entries({ ...req.query, ...((req.headers["content-type"] ?? "").includes("form") ? asRecord(req.body) : {}) }).map(([k, v]) => [k, String(v)]));
       const path = req.pathname.replace(/^\/\d+(?=\/)/, "");

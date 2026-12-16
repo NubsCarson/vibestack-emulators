@@ -1,0 +1,193 @@
+import { XProblem, xBase64Bytes, xConcat, xDimensions, xSniff } from "./x-media.host.ts";
+
+export { XProblem };
+export const xTooMany = { title: "Too Many Requests", type: "about:blank", status: 429, detail: "Too Many Requests" };
+export type Shape<T> = { readonly check: (value: unknown, path: string) => string | undefined; readonly optional?: true; readonly type?: T };
+type Infer<V> = V extends Shape<infer T> ? T : never;
+type Fields = Record<string, Shape<unknown>>;
+type Decoded<F extends Fields> = { [K in keyof F as F[K] extends { optional: true } ? never : K]: Infer<F[K]> } &
+  { [K in keyof F as F[K] extends { optional: true } ? K : never]?: Infer<F[K]> };
+const jsonType = (value: unknown) => value === null ? "null" : Array.isArray(value) ? "array" : Number.isInteger(value) ? "integer" : typeof value;
+const plain = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Uint8Array);
+const typed = <T>(name: string, test: (value: unknown) => boolean): Shape<T> =>
+  ({ check: (value, path) => test(value) ? undefined : path + ": " + jsonType(value) + " found, " + name + " expected" });
+export const S = {
+  String: typed<string>("string", value => typeof value === "string"),
+  Number: typed<number>("number", value => typeof value === "number" && Number.isFinite(value)),
+  Boolean: typed<boolean>("boolean", value => typeof value === "boolean"),
+  Unknown: { check: () => undefined } as Shape<unknown>,
+  Record: typed<Record<string, unknown>>("object", plain),
+  Literals: <const L extends string>(values: readonly L[]): Shape<L> => ({ check: (value, path) => values.some(item => item === value) ? undefined
+    : path + ": does not have a value in the enumeration [" + values.join(", ") + "]" }),
+  Array: <T>(item: Shape<T>): Shape<T[]> => ({ check: (value, path) => Array.isArray(value)
+    ? value.map((entry, index) => item.check(entry, path + "[" + String(index) + "]")).find(Boolean)
+    : path + ": " + jsonType(value) + " found, array expected" }),
+  optionalKey: <T>(shape: Shape<T>): Shape<T> & { optional: true } => ({ ...shape, optional: true }),
+  Struct: <F extends Fields>(fields: F): Shape<Decoded<F>> => ({ check: (value, path) => {
+    if (!plain(value)) return path + ": " + jsonType(value) + " found, object expected";
+    const extra = Object.keys(value).find(key => !Object.hasOwn(fields, key));
+    if (extra !== undefined) return path + "." + extra + ": is not defined in the schema and the schema does not allow additional properties";
+    return Object.entries(fields).map(([key, shape]) => value[key] === undefined
+      ? shape.optional ? undefined : path + "." + key + ": is missing but it is required"
+      : shape.check(value[key], path + "." + key)).find(Boolean);
+  } }),
+};
+
+export effect function decodeShape<T>(shape: Shape<T>, input: unknown, invalid: (message: string) => XProblem) {
+  const problem = shape.check(input, "$");
+  if (problem !== undefined) throw invalid(problem);
+  return input as T;
+}
+
+const kinds = { tweet_image: "image", dm_image: "image", tweet_gif: "gif", dm_gif: "gif", tweet_video: "video", dm_video: "video",
+  amplify_video: "video" } as const;
+type Category = keyof typeof kinds;
+type Kind = (typeof kinds)[Category];
+const formats: Record<string, readonly Kind[]> = {
+  "image/jpeg": ["image"], "image/pjpeg": ["image"], "image/png": ["image"], "image/webp": ["image"], "image/bmp": ["image"],
+  "image/tiff": ["image"], "image/gif": ["image", "gif"], "video/mp4": ["video"], "video/quicktime": ["video"],
+  "video/webm": ["video"], "video/mp2t": ["video"],
+};
+const caps: Record<Kind, number> = { image: 5_242_880, gif: 15_728_640, video: 536_870_912 };
+const prefixes: Record<Kind, string> = { image: "3_", gif: "16_", video: "7_" };
+const types: Record<Kind, string> = { image: "photo", gif: "animated_gif", video: "video" };
+const extensions: Record<string, string> = { "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp" };
+const category = S.optionalKey(S.Literals(["tweet_image", "dm_image", "tweet_gif", "dm_gif", "tweet_video", "dm_video", "amplify_video"]));
+const mime = S.Literals(["image/jpeg", "image/pjpeg", "image/png", "image/webp", "image/bmp", "image/tiff", "image/gif",
+  "video/mp4", "video/quicktime", "video/webm", "video/mp2t"]);
+const shared = { additional_owners: S.optionalKey(S.Array(S.String)), shared: S.optionalKey(S.Boolean) };
+const oneShot = S.Struct({ media: S.Unknown, media_category: category, media_type: S.optionalKey(mime), ...shared });
+const init = S.Struct({ media_type: mime, total_bytes: S.Number, media_category: category, ...shared });
+const chunk = S.Struct({ media: S.Unknown, segment_index: S.Number });
+
+export type XMedia = {
+  id: string; key: string; kind: Kind; category: Category; mime: string; total: number; chunks: Map<number, Uint8Array>;
+  done: boolean; reads: number; at: number; size: number; width?: number; height?: number;
+};
+type Options = {
+  mint: () => string; now: () => number;
+  invalid: (message: string, parameters?: Record<string, unknown[]>) => XProblem;
+};
+
+export function xFields(input: unknown) {
+  if (!plain(input)) return {};
+  return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, typeof value !== "string" ? value
+    : key === "media_category" ? value.replace(/(?<=[a-z])(?=[A-Z])/g, "_").toLowerCase()
+    : ["total_bytes", "segment_index"].includes(key) && /^\d{1,12}$/.test(value) ? Number(value)
+      : key === "shared" && /^(?:true|false)$/.test(value) ? value === "true"
+        : key === "additional_owners" ? value.split(",") : value]));
+}
+
+export function xMediaStore({ mint, now, invalid }: Options) {
+  const items = new Map<string, XMedia>();
+  const left = (item: XMedia) => Math.max(0, 86_400 - Math.floor((now() - item.at) / 1000));
+  const buffered = () => [...items.values()].reduce((sum, item) => sum + [...item.chunks.values()].reduce((size, part) => size + part.length, 0), 0);
+  const fields = effect <T>(shape: Shape<T>, input: unknown) => try decodeShape(shape, xFields(input), message => invalid(message));
+  const room = effect (adding: number) => {
+    for (const [id, item] of items) if (left(item) === 0) items.delete(id);
+    if (adding === 0 && items.size >= 1000) throw new XProblem(429, xTooMany);
+    if (buffered() + adding > 67_108_864) throw new XProblem(413, { title: "Payload Too Large", type: "about:blank", status: 413,
+      detail: "Pending media uploads exceed the local 64 MiB buffer. Finalize or let earlier uploads expire first." });
+  };
+  const bytesOf = effect (value: unknown) => {
+    if (value instanceof Uint8Array) return value;
+    if (typeof value === "string" && /^[A-Za-z0-9+/]*={0,2}$/.test(value) && value.length % 4 === 0) return xBase64Bytes(value);
+    throw invalid("$.media: is not valid base64 media data", { media: [] });
+  };
+  const open = effect (type: string | undefined, wanted: Category | undefined, total: number, sample?: Uint8Array) => {
+    const sniffed = type ?? Object.keys(formats).find(name => sample && sample.length >= 12 && xSniff(name, sample));
+    if (!sniffed) throw invalid("$.media_type: media type unrecognized.", { media_type: [] });
+    const chosen = wanted ?? (sniffed === "image/gif" ? "tweet_gif" : sniffed.startsWith("video/") ? "tweet_video" : "tweet_image");
+    const kind = kinds[chosen];
+    if (!formats[sniffed].includes(kind)) {
+      throw invalid("$.media_category: " + chosen + " does not accept media_type " + sniffed, { media_category: [chosen] });
+    }
+    if (!Number.isSafeInteger(total) || total < 1 || total > caps[kind]) {
+      throw invalid("$.total_bytes: must be between 1 and " + caps[kind] + " for " + chosen, { total_bytes: [total] });
+    }
+    try room(0);
+    const id = mint();
+    const item: XMedia = { id, key: (chosen === "amplify_video" ? "13_" : prefixes[kind]) + id, kind, category: chosen, mime: sniffed,
+      total, chunks: new Map(), done: false, reads: 0, at: now(), size: 0 };
+    items.set(id, item);
+    return item;
+  };
+  const find = effect (id: string) => {
+    const item = items.get(id);
+    if (!item || left(item) === 0) throw invalid("$.media_id: Media id " + id + " is invalid or expired.", { media_id: [id] });
+    return item;
+  };
+  const finish = effect (item: XMedia) => {
+    if (item.done) throw invalid("$.media_id: Media id " + item.id + " was already finalized.", { media_id: [item.id] });
+    const bytes = xConcat([...item.chunks].sort(([a], [b]) => a - b).map(([, part]) => part));
+    if (bytes.length !== item.total) throw invalid("Segments do not add up to provided total file size.", { total_bytes: [item.total] });
+    if (bytes.length < 12 || !xSniff(item.mime, bytes)) throw invalid("$.media: media type unrecognized.", { media: [] });
+    item.chunks.clear();
+    Object.assign(item, { done: true, size: bytes.length }, item.kind === "video" ? {} : xDimensions(bytes));
+    return item;
+  };
+  const state = (item: XMedia) => !item.done ? "pending" : item.kind === "image" || item.reads > 1 ? "succeeded" :
+    item.reads === 1 ? "in_progress" : "pending";
+  function processing(item: XMedia) {
+    const current = state(item);
+    return item.kind === "image" ? undefined : { state: current, ...(current === "succeeded" ? { progress_percent: 100 } :
+      { check_after_secs: 1, ...(current === "in_progress" ? { progress_percent: 50 } : {}) }) };
+  }
+  function view(item: XMedia) {
+    const info = processing(item);
+    return { id: item.id, media_key: item.key, size: item.size, expires_after_secs: left(item), ...(info ? { processing_info: info } : {}) };
+  }
+  function legacy(item: XMedia) {
+    const info = processing(item);
+    return { media_id: Number(item.id), media_id_string: item.id, media_key: item.key, size: item.size, expires_after_secs: left(item),
+      ...(item.done && item.kind !== "video" ? { image: { image_type: item.mime, w: item.width ?? 0, h: item.height ?? 0 } } : {}),
+      ...(item.done && item.kind === "video" ? { video: { video_type: item.mime } } : {}), ...(info ? { processing_info: info } : {}) };
+  }
+  return {
+    view, legacy,
+    upload: effect (input: unknown) => {
+      const decoded = try fields(oneShot, input);
+      const bytes = try bytesOf(decoded.media);
+      try room(bytes.length);
+      const item = try open(decoded.media_type, decoded.media_category, bytes.length, bytes);
+      item.chunks.set(0, bytes);
+      return try finish(item);
+    },
+    initialize: effect (input: unknown) => {
+      const decoded = try fields(init, input);
+      return try open(decoded.media_type, decoded.media_category, decoded.total_bytes);
+    },
+    append: effect (id: string, input: unknown) => {
+      const item = try find(id);
+      const { media, segment_index } = try fields(chunk, input);
+      if (item.done || !Number.isInteger(segment_index) || segment_index < 0 || segment_index > 999) {
+        throw invalid("$.segment_index: must be an integer between 0 and 999 before finalize", { segment_index: [segment_index] });
+      }
+      const bytes = try bytesOf(media);
+      try room(bytes.length - (item.chunks.get(segment_index)?.length ?? 0));
+      item.chunks.set(segment_index, bytes);
+      if ([...item.chunks.values()].reduce((sum, part) => sum + part.length, 0) > item.total) {
+        throw invalid("Segments do not add up to provided total file size.", { total_bytes: [item.total] });
+      }
+      return { expires_at: Math.floor(item.at / 1000) + 86_400 };
+    },
+    finalize: effect (id: string) => try finish(try find(id)),
+    status: effect (id: string) => {
+      const item = try find(id);
+      if (!item.done) throw invalid("$.media_id: Media id " + id + " has not been finalized.", { media_id: [id] });
+      item.reads++;
+      return item;
+    },
+    has: (id: string) => items.has(id),
+    usable(id: string, direct: boolean) {
+      const item = items.get(id);
+      return item && left(item) > 0 && state(item) === "succeeded" && (direct || !item.category.startsWith("dm_")) ? item : undefined;
+    },
+    described(key: string) {
+      const item = [...items.values()].find(entry => entry.key === key);
+      return item && { media_key: key, type: types[item.kind], width: item.width, height: item.height,
+        ...(item.kind === "image" ? { url: "https://media.example.com/x/" + item.id + (extensions[item.mime] ?? ".jpg") }
+          : { preview_image_url: "https://media.example.com/x/" + item.id + "-preview.jpg" }) };
+    },
+  };
+}

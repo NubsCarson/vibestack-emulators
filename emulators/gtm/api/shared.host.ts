@@ -28,12 +28,4 @@ export const closeServer = (server: Server) => new Promise<void>((resolve, rejec
   server.closeAllConnections();
 });
 
-export class ApiError extends Error {
-  readonly status: number;
-  readonly body: object;
-  constructor(status: number, body: object) {
-    super("Provider error " + status);
-    this.status = status;
-    this.body = body;
-  }
-}
+export { ApiError } from "./api-error.host.ts";

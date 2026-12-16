@@ -2,7 +2,7 @@ import { Schema as S } from "effect";
 import { createFixtureServer } from "../../data/fixture-server.vibe";
 import { sendJson } from "vibestack/emulate";
 import {
-  apolloApiKey, bulkMatchPath, domainSchema, enrichPath, invalid, matchOptions, matchPath, maxQueryBytes, readDetail,
+  apolloApiKey, bulkMatchPath, domainSchema, enrichPath, invalid, legacySearchPath, matchOptions, matchPath, maxQueryBytes, readDetail,
   readFilters, searchPath, type MatchDetail,
 } from "./apollo-query.vibe";
 import { digest } from "./shared.host.ts";
@@ -18,9 +18,9 @@ function wireQuery(url: URL) {
 
 effect function wireParams(req: WireRequest) {
   const values: Record<string, unknown> = {};
-  const add = effect (key: string, value: unknown) => {
+  const add = effect (key: string, value: unknown, merge = false) => {
     const name = key.replace(/\[\]$/, "");
-    if (Object.hasOwn(values, name) || !/^[a-z_]+$/.test(name)) throw invalid();
+    if ((!merge && Object.hasOwn(values, name)) || !/^[a-z_]+$/.test(name)) throw invalid();
     values[name] = value;
   };
   if (req.url.search) {
@@ -38,7 +38,7 @@ effect function wireParams(req: WireRequest) {
       catch: () => invalid(),
     });
     if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid();
-    for (const [key, value] of Object.entries(body)) try add(key, value);
+    for (const [key, value] of Object.entries(body)) try add(key, value, true);
   }
   return values;
 }
@@ -79,11 +79,22 @@ function searchSamples(query: Filters) {
     (!query.q_organization_domains_list || query.q_organization_domains_list.some(domain => domain.toLowerCase() === row.domain)) &&
     matches(row.company + " " + row.title, query.q_keywords ? [query.q_keywords] : undefined));
   const offset = (query.page - 1) * query.per_page;
-  const people = rows.slice(offset, offset + query.per_page).map(row => ({
+  return { rows: rows.slice(offset, offset + query.per_page), total: rows.length };
+}
+
+function obfuscated({ rows, total }: ReturnType<typeof searchSamples>) {
+  return { total_entries: total, people: rows.map(row => ({
     id: row.id, first_name: row.first_name, last_name_obfuscated: row.last_name.slice(0, 1) + "***",
     title: row.title, has_email: true, organization: { name: row.company },
-  }));
-  return { total_entries: rows.length, people };
+  })) };
+}
+
+function legacy({ rows, total }: ReturnType<typeof searchSamples>, query: Filters) {
+  return {
+    breadcrumbs: [], partial_results_only: false, disable_eu_prospecting: false, partial_results_limit: 10000,
+    pagination: { page: query.page, per_page: query.per_page, total_entries: total, total_pages: Math.ceil(total / query.per_page) },
+    contacts: [], people: rows.map(row => ({ ...personView(row, false), email: "email_not_unlocked@domain.com", email_status: null })),
+  };
 }
 
 const organizations = [
@@ -110,25 +121,33 @@ function organizationView(domain: string) {
   };
 }
 
-const slug = (url: string) => /\/in\/([\w-]+)/i.exec(url)?.[1].toLowerCase();
+const profile = (url: string) => url.toLowerCase().replace(/^https?:\/\//, "").replace(/^(?:[a-z]{2,3}\.)?linkedin\.com/, "").replace(/\/+$/, "");
+const linkedinOf = (row: (typeof samples)[number]) => "http://www.linkedin.com/in/fixture-" + row.first_name.toLowerCase();
 const same = (value: string | undefined, actual: string) => value === undefined || value.toLowerCase() === actual.toLowerCase();
+const like = (value: string | undefined, actual: string) => value === undefined || (value.includes("*")
+  ? actual.toLowerCase().startsWith(value.replace(/\*+$/, "").toLowerCase()) : same(value, actual));
 
 function findPerson(detail: MatchDetail) {
   const { id, email, hashed_email, linkedin_url, first_name, last_name, name, organization_name, domain } = detail;
+  const hashes = (row: (typeof samples)[number]) => (["md5", "sha256"] as const).map(kind => digest(kind, row.email.toLowerCase()));
+  const strong = [
+    id && samples.find(row => row.id === id),
+    email && samples.find(row => same(email, row.email)),
+    hashed_email && samples.find(row => hashes(row).includes(hashed_email.toLowerCase())),
+    linkedin_url && samples.find(row => profile(linkedinOf(row)) === profile(linkedin_url)),
+  ].find(row => row);
+  if (strong) return strong;
   const named = name !== undefined || (first_name !== undefined && last_name !== undefined);
-  if (!id && !email && !hashed_email && !linkedin_url && !(named && (organization_name || domain))) return undefined;
-  return samples.find(row => same(id, row.id) && same(email, row.email) && same(first_name, row.first_name) &&
-    same(last_name, row.last_name) && same(name, row.first_name + " " + row.last_name) &&
-    same(organization_name, row.company) && same(domain, row.domain) &&
-    (!linkedin_url || slug(linkedin_url) === "fixture-" + row.first_name.toLowerCase()) &&
-    (!hashed_email || (["md5", "sha256"] as const).some(algorithm => digest(algorithm, row.email) === hashed_email.toLowerCase())));
+  if (!named || !(organization_name || domain)) return undefined;
+  return samples.find(row => like(first_name, row.first_name) && like(last_name, row.last_name) &&
+    same(name, row.first_name + " " + row.last_name) && same(organization_name, row.company) && same(domain, row.domain));
 }
 
 function personView(row: (typeof samples)[number], personal: boolean) {
   const organization = organizationView(row.domain);
   return {
     id: row.id, first_name: row.first_name, last_name: row.last_name, name: row.first_name + " " + row.last_name,
-    linkedin_url: "http://www.linkedin.com/in/fixture-" + row.first_name.toLowerCase(), title: row.title,
+    linkedin_url: linkedinOf(row), title: row.title,
     email_status: row.email_status, photo_url: null, twitter_url: null, facebook_url: null, extrapolated_email_confidence: null,
     headline: row.title + " at " + row.company, email: row.email, organization_id: organization?.id ?? null,
     match_confidence: "high", employment_history: [], state: null, city: row.location, country: "United States",
@@ -200,7 +219,7 @@ function lookup(state: EmulatorState, request_id_str: string, detail: MatchDetai
 
 effect function route(req: ApolloRequest, localPort: number | undefined, ctx: Context): Reply!! {
   if (req.method === "GET" && req.pathname === "/health") return reply(200, { service: "apollo" });
-  const routes = [searchPath, matchPath, bulkMatchPath, enrichPath];
+  const routes = [searchPath, legacySearchPath, matchPath, bulkMatchPath, enrichPath];
   if (!routes.includes(req.pathname)) return reply(404, { error: "Unknown route" });
   if (req.method !== (req.pathname === enrichPath ? "GET" : "POST")) return reply(405, { error: "Method not allowed" });
   if ("origin" in req.headers || "cookie" in req.headers || "transfer-encoding" in req.headers ||
@@ -214,12 +233,12 @@ effect function route(req: ApolloRequest, localPort: number | undefined, ctx: Co
   const values = wireParams(req) catch () => undefined;
   if (!values) return reply(422, { error: "Invalid parameters" });
   const state = ctx.getState();
-  if (req.pathname === searchPath) {
+  if (req.pathname === searchPath || req.pathname === legacySearchPath) {
     const query = readSearch(values) catch () => undefined;
     if (!query) return reply(422, { error: "Invalid parameters" });
-    const result = searchSamples(query);
+    const found = searchSamples(query);
     state.searches++;
-    return reply(200, result);
+    return reply(200, req.pathname === searchPath ? obfuscated(found) : legacy(found, query));
   }
   if (req.pathname === enrichPath) {
     const { domain, ...rest } = values;

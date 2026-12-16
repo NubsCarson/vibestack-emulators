@@ -92,6 +92,34 @@ const reader = /^\/rest\/posts\/(urn%3Ali%3A(?:share|ugcPost)%3A[1-9]\d{0,18})\?
 const analytics = /^\/rest\/memberCreatorPostAnalytics\?q=entity&entity=\((share|ugc):(urn%3Ali%3A(share|ugcPost)%3A[1-9]\d{0,18})\)&queryType=(COMMENT|RESHARE)&aggregation=TOTAL$/;
 
 type Item = typeof item.Type;
+type Invitation = { id: string; invitee: string; message?: string; status: "PENDING" | "ACCEPTED" | "IGNORED" | "WITHDRAWN"; createdAt: number };
+const people = [
+  ["k3TzP0aXbN", "Jordan", "Kale", "Community lead at Harbor Bakery", "jordan-kale", true],
+  ["q8LmR2vYcT", "Morgan", "Ash", "Program organizer at Riverside Library", "morgan-ash", false],
+  ["w5NdE7hGsU", "Casey", "Lind", "Studio manager at Field Notes Workshop", "casey-lind", false],
+] as const;
+const personUrn = S.String.check(S.isPattern(/^urn:li:person:[\w-]{1,100}$/));
+const invitationBody = S.Struct({
+  invitee: S.String.check(S.isPattern(/^urn:li:(?:person:[\w-]{1,100}|email:[^\s@]+@[^\s@]+\.[a-z]{2,63})$/i)),
+  message: S.optionalKey(S.Struct({ "com.linkedin.invitations.InvitationMessage": S.Struct({ body: S.String.check(S.isMaxLength(300)) }) })),
+});
+const messageBody = S.Struct({
+  recipients: S.Array(personUrn).check(S.isMinLength(1), S.isMaxLength(50)), subject: S.optionalKey(S.String.check(S.isMaxLength(200))),
+  body: S.NonEmptyString.check(S.isMaxLength(8000)), messageType: S.optionalKey(S.Literals(["MEMBER_TO_MEMBER", "INMAIL"])),
+  attachments: S.optionalKey(S.Array(S.String).check(S.isMaxLength(0))),
+});
+
+function member([id, first, last, headline, vanity]: (typeof people)[number]) {
+  const localized = (value: string) => ({ localized: { en_US: value }, preferredLocale: { country: "US", language: "en" } });
+  return { id, localizedFirstName: first, localizedLastName: last, localizedHeadline: headline, vanityName: vanity,
+    firstName: localized(first), lastName: localized(last), headline: localized(headline) };
+}
+
+effect function decodeWith<T>(schema: S.Decoder<T>, input: unknown) {
+  const decoded = S.decodeUnknownOption(schema, { onExcessProperty: "error" })(input);
+  if (decoded._tag === "None") throw refuse(422, "UNPROCESSABLE_ENTITY", "Request body does not match the schema");
+  return decoded.value;
+}
 type Mode = typeof modes.Type;
 
 function receipt(row: Item) {
@@ -113,7 +141,7 @@ function initial(first: number, seed: unknown, scenario: unknown) {
   }
   return {
     mode: mode.value, posts, sequence: last, text: new Map<string, string>(), posted: new Map<string, Posted>(),
-    requests: Array<string>(),
+    requests: Array<string>(), invitations: new Map<string, Invitation>(), messages: 0,
   };
 }
 type State = NonNullable<ReturnType<typeof initial>>;
@@ -131,7 +159,7 @@ function log(state: State, step: string) {
   state.requests.push(step);
 }
 
-effect function body(req: IncomingMessage) {
+effect function readJson(req: IncomingMessage) {
   const size = Number(req.headers["content-length"]);
   if (req.headers["content-type"] !== "application/json" || !Number.isInteger(size) || size < 2 || size > 16384) {
     throw refuse(400, "ILLEGAL_ARGUMENT", "Request body could not be converted to data map");
@@ -141,7 +169,11 @@ effect function body(req: IncomingMessage) {
   const input = parseJson(bytes) catch effect () => {
     throw refuse(400, "ILLEGAL_ARGUMENT", "Request body could not be converted to data map");
   };
-  const post = try decodePost(input);
+  return input;
+}
+
+effect function body(req: IncomingMessage) {
+  const post = try decodePost(try readJson(req));
   const { commentary, author, visibility, isReshareDisabledByAuthor = false, reshareContext } = post;
   const extras = Object.fromEntries(Object.entries(post).filter(([key]) => ["container", "contentLandingPage", "contentCallToActionLabel"].includes(key)));
   const reserved = "\\|{}[]()<>#*_~";
@@ -227,6 +259,7 @@ effect function handle(state: State, origin: string, req: IncomingMessage) {
   if (req.headersDistinct.authorization?.length !== 1 || req.headers.authorization !== "Bearer rehearsal-linkedin") {
     return answer(401);
   }
+  if ((url.startsWith("/v2/") && url !== "/v2/me?projection=(id)") || url.startsWith("/__control/")) return try network(state, req);
   try requireThat(req.headers["x-restli-protocol-version"] === "2.0.0");
   if (req.method === "GET" && url === "/v2/me?projection=(id)") {
     log(state, "member");
@@ -269,6 +302,88 @@ effect function handle(state: State, origin: string, req: IncomingMessage) {
     return totals(state.mode, key, id, metric);
   }
   return answer(404);
+}
+
+const connected = (state: State, id: string) => people.some(row => row[0] === id && row[5]) ||
+  [...state.invitations.values()].some(row => row.invitee === "urn:li:person:" + id && row.status === "ACCEPTED");
+const invitationView = (row: Invitation) => ({ id: row.id, inviter: owner, invitee: row.invitee,
+  ...(row.message === undefined ? {} : { message: { "com.linkedin.invitations.InvitationMessage": { body: row.message } } }),
+  status: row.status, createdAt: row.createdAt });
+
+effect function network(state: State, req: IncomingMessage) {
+  const url = try Effect.try(() => new URL(req.url ?? "/", "http://local"));
+  const path = url.pathname;
+  const created = (id: string): Answer => ({ status: 201, headers: { "x-restli-id": id, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  if (req.method === "GET" && path === "/v2/me") {
+    return answer(200, { id: state.mode === "account-mismatch" ? "another-member" : linkedinExample.accountId,
+      localizedFirstName: "Field", localizedLastName: "Notes", localizedHeadline: "Workshops and studio notes", vanityName: "field-notes" });
+  }
+  if (req.method === "GET" && path === "/v2/people") {
+    const list = /^List\(((?:\(id:[\w-]{1,100}\),?)+)\)$/.exec(url.searchParams.get("ids") ?? "");
+    if (!list) throw refuse(400, "ILLEGAL_ARGUMENT", "Batch get requires ids=List((id:{person id}),...)");
+    const keys = [...list[1].matchAll(/\(id:([\w-]{1,100})\)/g)].map(([, id]) => id);
+    const found = keys.flatMap(id => people.filter(row => row[0] === id).map(row => ["(id:" + id + ")", member(row)] as const));
+    const missing = keys.filter(id => !people.some(row => row[0] === id));
+    return answer(200, { results: Object.fromEntries(found), statuses: Object.fromEntries([...found.map(([key]) => [key, 200]),
+      ...missing.map(id => ["(id:" + id + ")", 404])]), errors: Object.fromEntries(missing.map(id => ["(id:" + id + ")",
+      { status: 404, message: "Member " + id + " does not exist" }])) });
+  }
+  const single = /^\/v2\/people\/\(id:([\w-]{1,100})\)$/.exec(path);
+  if (req.method === "GET" && single) {
+    const row = people.find(entry => entry[0] === single[1]);
+    return row ? answer(200, member(row)) : answer(404, { status: 404, serviceErrorCode: 0, message: "Member " + single[1] + " does not exist" });
+  }
+  if (req.method === "POST" && path === "/v2/invitations") {
+    const input = try decodeWith(invitationBody, try readJson(req));
+    const personId = input.invitee.startsWith("urn:li:person:") ? input.invitee.slice(14) : undefined;
+    if (personId !== undefined && !people.some(row => row[0] === personId)) {
+      return answer(404, { status: 404, serviceErrorCode: 0, message: "Invitee " + input.invitee + " does not exist" });
+    }
+    if (personId !== undefined && connected(state, personId)) {
+      return answer(422, { status: 422, serviceErrorCode: 100, code: "UNPROCESSABLE_ENTITY", message: "Invitee is already a connection" });
+    }
+    if ([...state.invitations.values()].some(row => row.invitee === input.invitee && row.status === "PENDING")) {
+      return answer(409, { status: 409, serviceErrorCode: 100, code: "DUPLICATE_INVITATION", message: "A pending invitation to this invitee already exists" });
+    }
+    if (state.invitations.size >= 1000) return answer(429);
+    const id = "urn:li:invitation:" + String(7_100_000_000 + state.invitations.size + 1);
+    state.invitations.set(id, { id, invitee: input.invitee, message: input.message?.["com.linkedin.invitations.InvitationMessage"].body,
+      status: "PENDING", createdAt: Date.now() });
+    log(state, "invitation");
+    return created(id);
+  }
+  if (req.method === "GET" && path === "/v2/invitations") {
+    const rows = [...state.invitations.values()].toReversed().map(invitationView);
+    const start = Number(url.searchParams.get("start") ?? 0);
+    const count = Number(url.searchParams.get("count") ?? 10);
+    if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(count) || count < 1 || count > 100) {
+      throw refuse(400, "ILLEGAL_ARGUMENT", "start and count must be non-negative integers and count at most 100");
+    }
+    return answer(200, { elements: rows.slice(start, start + count), paging: { start, count, total: rows.length, links: [] } });
+  }
+  const invitation = /^\/(?:v2|__control)\/invitations\/([^/]+)$/.exec(path);
+  const row = invitation ? state.invitations.get(try uriComponent(invitation[1])) : undefined;
+  if (invitation && path.startsWith("/v2/") && req.method === "GET") {
+    return row ? answer(200, invitationView(row)) : answer(404, { status: 404, serviceErrorCode: 0, message: "Invitation not found" });
+  }
+  if (invitation && req.method === "POST") {
+    const { status } = try decodeWith(S.Struct({ status: S.Literals(["ACCEPTED", "IGNORED", "WITHDRAWN"]) }), try readJson(req));
+    if (!row || row.status !== "PENDING") return answer(404, { status: 404, serviceErrorCode: 0, message: "Pending invitation not found" });
+    row.status = status;
+    return answer(200, invitationView(row));
+  }
+  if (req.method === "POST" && path === "/v2/messages") {
+    const input = try decodeWith(messageBody, try readJson(req));
+    const stranger = input.recipients.find(urn => !connected(state, urn.slice(14)));
+    if (stranger) {
+      return answer(403, { status: 403, serviceErrorCode: 100, code: "ACCESS_DENIED", message: "Not enough permissions to message " + stranger });
+    }
+    if (state.messages >= 1000) return answer(429);
+    state.messages++;
+    log(state, "message");
+    return created("urn:li:message:" + String(7_200_000_000 + state.messages));
+  }
+  return answer(req.method === "GET" || req.method === "POST" ? 404 : 405);
 }
 
 function write(res: ServerResponse, result: Answer) {

@@ -48,16 +48,16 @@ const igMessage = S.Struct({
 });
 const latestGraph = 27;
 const graphDocs = "Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api";
-error GraphError { body: object }
+export error GraphError { body: object }
 error InvalidRequest
-function graphError(message: string, type: string, code: number, subcode?: number) {
+export function graphError(message: string, type: string, code: number, subcode?: number) {
   const error = { message, type, code, ...(subcode ? { error_subcode: subcode } : {}), fbtrace_id: randomText(12, "base64url") };
   return new GraphError({ body: { error } });
 }
-const unsupported = (method: string, id: string) => graphError("Unsupported " + method + " request. " + (/^\d{1,30}$/.test(id)
+export const unsupported = (method: string, id: string) => graphError("Unsupported " + method + " request. " + (/^\d{1,30}$/.test(id)
   ? "Object with ID '" + id + "' does not exist, cannot be loaded due to missing permissions, or does not support this operation. " : "") +
   graphDocs, "GraphMethodException", 100, 33);
-const invalidParameter = (detail = "Invalid parameter") => graphError("(#100) " + detail, "OAuthException", 100);
+export const invalidParameter = (detail = "Invalid parameter") => graphError("(#100) " + detail, "OAuthException", 100);
 effect function requireRequest(value: unknown) {
   if (!value) throw new InvalidRequest();
 }
@@ -82,9 +82,8 @@ effect function fixture(state: State, channel: Channel, input: unknown) {
   const target = try decode(seedRequest, input);
   try requireRequest(target.channel === channel);
   if ("sender" in target) {
-    if (state.messages.length >= 1000) return answer({}, 429);
-    state.messages.push({ id: messageId(state), igsid: target.sender, inbound: true, text: "Is the workshop still open?", at: Date.now() });
-    return answer({ ...target, seeded: true, messages: state.messages.filter(row => row.igsid === target.sender).length });
+    const messages = inbound(state, target.sender);
+    return messages ? answer({ ...target, seeded: true, messages }) : answer({}, 429);
   }
   const { receipt } = target;
   const posts = state.posts[channel];
@@ -105,6 +104,12 @@ effect function fixture(state: State, channel: Channel, input: unknown) {
   posts.set(receipt, rows);
   state.fixtures.add(key);
   return answer({ ...target, seeded: true, comments: rows.length });
+}
+
+function inbound(state: State, sender: string) {
+  if (state.messages.length >= 1000) return 0;
+  state.messages.push({ id: messageId(state), igsid: sender, inbound: true, text: "Is the workshop still open?", at: Date.now() });
+  return state.messages.filter(row => row.igsid === sender).length;
 }
 
 function tag(value: unknown) {
@@ -188,7 +193,7 @@ function participant(id: string) {
   return { username: id === socialExamples.instagram.accountId ? "workshop" : "visitor" + id, id };
 }
 
-effect function graphRoute(path: string) {
+export effect function graphRoute(path: string) {
   const match = /^\/v([1-9]\d?)\.(\d{1,2})\/([^/]+)(?:\/([a-z_]+))?$/.exec(path);
   const major = Number(match?.[1]);
   if (!match || major < 2 || major > latestGraph) throw graphError("Unknown path components", "OAuthException", 2500);
@@ -350,6 +355,18 @@ effect function handle(state: State, origin: string, req: IncomingMessage) {
   try requireRequest(url.pathname === "/youtube/v3/comments" && url.search === "?part=snippet");
   const { snippet } = try decode(S.Struct({ snippet: S.Struct({ parentId: S.NonEmptyString, textOriginal: S.NonEmptyString }) }), try read(req));
   return answer(try reply(state, channel, snippet.parentId, snippet.textOriginal));
+}
+
+export function instagramInbox() {
+  const state: State = { posts: { youtube: new Map(), instagram: new Map() }, fixtures: new Set(), replies: [], messages: [], privateReplies: new Set(), sequence: 900000000000 };
+  return {
+    route: (method: "GET" | "POST", url: URL, input: unknown) => instagram(state, method, url, input),
+    seed: effect (input: unknown) => {
+      const target = try decode(seedRequest, input);
+      if (target.channel !== "instagram" || !("sender" in target)) throw new InvalidRequest();
+      return { ...target, seeded: true, messages: inbound(state, target.sender) };
+    },
+  };
 }
 
 export async function startCommunityEmulator(port = 0) {

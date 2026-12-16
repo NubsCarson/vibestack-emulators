@@ -1,10 +1,11 @@
 import { sha256 } from "./shared.vibe";
 import { decodeBase64 } from "./shared.host.ts";
+import { xOwner } from "./x-fixtures.vibe";
 
 const videoBase64 = "AAAAGGZ0eXBpc29tAAACAGlzb21pc28y";
 const text = "Our community workshop opens on Saturday. The schedule is now available.";
 export const socialExamples = {
-  x: { channel: "x", accountId: "101", text },
+  x: { channel: "x", accountId: xOwner.id, text },
   facebook: { channel: "facebook", accountId: "102", text },
   instagram: { channel: "instagram", accountId: "103", text, imageUrl: "https://media.example.com/workshop.jpg" },
   mastodon: { channel: "mastodon", accountId: "104", text },

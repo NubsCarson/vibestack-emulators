@@ -7,7 +7,10 @@ import { concat, latin1 } from "./social-bytes.vibe";
 import { socialExamples } from "./social-fixtures.vibe";
 import { nextSocialId, SocialRefused, socialSnapshot, socialState, type State as StoredState } from "./social-snapshot.vibe";
 import type { SocialChannel } from "./social-fixtures.vibe";
-import { xApi, xUnauthorized, type RetainXText, type XHooks } from "./x-api.vibe";
+import { xApi, xNotFound, xTooMany, xUnauthorized, type RetainXText, type XHooks } from "./x-api.vibe";
+import { xFields } from "./x-media.vibe";
+import { xBytesBase64, xMultipart } from "./x-media.host.ts";
+import { GraphError, graphError, graphRoute, instagramInbox, invalidParameter, unsupported } from "./community-emulator.vibe";
 
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
 const uploadProof = S.Struct({
@@ -21,7 +24,7 @@ const uploadScenario = S.Literals(["pending","processed-pending","uploaded-publi
   "wrong-owner","wrong-video","wrong-visibility","wrong-request","wrong-bytes","stale","missing-time","future-time","changed-time","later-ambiguous","read-auth","ambiguous","missing-address"]);
 type Proof = typeof uploadProof.Type;
 type State = StoredState & {
-  x:ReturnType<typeof xApi>; measured:Set<string>; downloaded:Set<string>; proofs:Map<string,Proof>; scenario:typeof uploadScenario.Type;
+  x:ReturnType<typeof xApi>; inbox:ReturnType<typeof instagramInbox>; measured:Set<string>; downloaded:Set<string>; proofs:Map<string,Proof>; scenario:typeof uploadScenario.Type;
 };
 type Upload = StoredState["uploads"] extends Map<string, infer T> ? T : never;
 
@@ -55,7 +58,7 @@ effect function restore(sequence:number, seed:unknown, reels:unknown, x:unknown,
     const job = jobs.find(item => item.postId === id);
     api.adopt(id,job ? "13_"+job.id : undefined);
   }
-  const restored:State = {...state,proofs,x:api,measured:new Set<string>(),downloaded:new Set<string>(),scenario:try decode(uploadScenario,scenario)};
+  const restored:State = {...state,proofs,x:api,inbox:instagramInbox(),measured:new Set<string>(),downloaded:new Set<string>(),scenario:try decode(uploadScenario,scenario)};
   return restored;
 }
 
@@ -73,6 +76,7 @@ function json(res: ServerResponse, data: object, code = 200, headers: Record<str
 
 function unauthorized(res: ServerResponse, path: string) {
   if (path.startsWith("/2/")) return json(res, xUnauthorized, 401);
+  if (/^\/v\d{1,2}\.\d{1,2}\//.test(path)) return json(res, graphError("Invalid OAuth access token - Cannot parse access token", "OAuthException", 190).body, 401);
   if (path.startsWith("/v2/")) return json(res, { error: { code: "access_token_invalid",
     message: "The access token is invalid or not found in the request.", log_id: "local" } }, 401);
   if (/^\/(?:upload\/)?youtube\//.test(path)) return json(res, { error: { code: 401, status: "UNAUTHENTICATED",
@@ -90,9 +94,9 @@ effect function parseJson(bytes: Uint8Array) {
 
 async function read(req: IncomingMessage) {
   const append = req.method === "POST" && req.headers.authorization === "Bearer rehearsal-x" &&
-    /^\/2\/media\/upload\/[1-9]\d{0,18}\/append$/.test(req.url ?? "");
+    /^\/(?:2\/media\/upload(?:\/[1-9]\d{0,18}\/append)?|1\.1\/media\/upload\.json)(?:\?|$)/.test(req.url ?? "");
   const media = req.method === "POST" && /^\/upload\/youtube\/v3\/videos\?(?:.*&)?uploadType=(?:multipart|media)(?:&|$)/.test(req.url ?? "");
-  const max = req.method === "PUT" ? 16777216 : append ? 1_400_000 : media ? 16_842_752 : 65536;
+  const max = req.method === "PUT" ? 16777216 : append ? 8_000_000 : media ? 16_842_752 : 65536;
   const declared = req.headers["content-length"];
   const length = declared === undefined ? max : Number(declared);
   if (!(Number.isSafeInteger(length) && length >= 0 && length <= max)) throw new BadRequest();
@@ -106,6 +110,38 @@ async function read(req: IncomingMessage) {
   }
   if (declared !== undefined && length !== size) throw new BadRequest();
   return concat(parts);
+}
+
+effect function decodeInput(bytes: Uint8Array, type: string | undefined, forms: boolean) {
+  if (!bytes.length) return undefined;
+  const multipart = forms ? xMultipart(bytes, type ?? "") : undefined;
+  if (multipart) return multipart;
+  if (forms && /^application\/x-www-form-urlencoded/i.test(type ?? "")) return Object.fromEntries(new URLSearchParams(utf8(bytes)));
+  if (!type?.startsWith("application/json")) throw new BadRequest();
+  return try parseJson(bytes);
+}
+
+effect function loose(value: unknown) {
+  if (typeof value !== "string" || !/^(?:true|false|\{.*\}|\[.*\])$/s.test(value)) return value;
+  const parsed: unknown = Effect.try(() => JSON.parse(value)) catch () => value;
+  return parsed;
+}
+
+effect function graphParams(req: IncomingMessage, url: URL, bytes: Uint8Array) {
+  const body = req.method === "POST" ? try decodeInput(bytes, req.headers["content-type"], true) : undefined;
+  const typed = req.headers["content-type"]?.startsWith("application/json");
+  const fields: Record<string, unknown> = {};
+  for (const [key, value] of url.searchParams) fields[key] = try loose(value);
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    for (const [key, value] of Object.entries(body)) fields[key] = typed ? value : try loose(value);
+  }
+  const { access_token: token, ...input } = fields;
+  return { token: typeof token === "string" ? token : undefined, input: req.method === "POST" && (body !== undefined || url.search) ? input : undefined };
+}
+
+function videoChunk(input: unknown) {
+  const fields = xFields(input);
+  return fields.media instanceof Uint8Array ? { ...fields, media: xBytesBase64(fields.media) } : fields;
 }
 
 const words = S.NonEmptyString;
@@ -163,8 +199,9 @@ effect function query(state: State, channel: SocialChannel, url: URL, res: Serve
     const code = state.reels.interruptStatus(last);
     return code ? json(res,{},code) : json(res,status);
   }
-  if (channel === "instagram" && state.containers.has(last) && path === "/v27.0/" + last && fields === "status_code") {
-    return json(res, { id: last, status_code: "FINISHED" });
+  if (channel === "instagram" && state.containers.has(last) && path === "/v27.0/" + last && fields?.split(",").includes("status_code")) {
+    const status = { id: last, status_code: "FINISHED", status: "Finished: Media has been uploaded and it is ready to be published." };
+    return json(res, Object.fromEntries(Object.entries(status).filter(([key]) => key === "id" || fields.split(",").includes(key))));
   }
   if (channel === "youtube" && path === "/youtube/v3/videos" && query.get("part") === "snippet,status,statistics") {
     const id = query.get("id");
@@ -197,6 +234,7 @@ effect function query(state: State, channel: SocialChannel, url: URL, res: Serve
     }] });
   }
   const id = channel === "bluesky" ? query.get("uris") : last === "insights" ? path.split("/").at(-2) : last;
+  if (graph(channel) && !(id && state.posts.get(id) === channel)) throw unsupported("get", id ?? "");
   if (!id || state.posts.get(id) !== channel) throw new BadRequest();
   if (channel === "facebook" && path === "/v27.0/" + id && fields === "id,reactions.type(LIKE).limit(0).summary(total_count),comments.limit(0).summary(true),shares") {
     return json(res, { id, reactions: { summary: { total_count: likes } }, comments: { summary: { total_count: comments } }, shares: { count: shares } });
@@ -211,6 +249,7 @@ effect function query(state: State, channel: SocialChannel, url: URL, res: Serve
       return json(res, { data: Object.entries(counts).map(([name, value]) => ({ name, period: "lifetime", values: [{ value }] })) });
     }
   }
+  if (graph(channel)) throw invalidParameter();
   if (channel === "mastodon" && path === "/api/v1/statuses/" + id) {
     return json(res, { id, account: { id: owner }, favourites_count: likes, replies_count: comments, reblogs_count: shares });
   }
@@ -220,35 +259,56 @@ effect function query(state: State, channel: SocialChannel, url: URL, res: Serve
   json(res, {}, 404);
 }
 
+const graph = (channel: SocialChannel) => channel === "instagram" || channel === "facebook";
+const https = S.String.check(S.isPattern(/^https:\/\/[^\s/?#]+\/\S*$/));
+const image = S.Struct({ image_url: https, caption: S.optionalKey(S.String.check(S.isMaxLength(2200))), alt_text: text,
+  media_type: S.optionalKey(S.Literal("IMAGE")), is_carousel_item: flag, location_id: text, user_tags: S.optionalKey(S.Array(S.Unknown)) });
+const feed = S.Struct({ message: text, link: S.optionalKey(https), published: S.optionalKey(S.Literal(true)) });
+
+effect function graphInput<T>(schema: S.Decoder<T>, input: unknown) {
+  const decoded = S.decodeUnknownOption(schema, { onExcessProperty: "error" })(input);
+  if (decoded._tag === "None") throw invalidParameter();
+  return decoded.value;
+}
+
 effect function createPost(state: State, channel: SocialChannel, path: string, input: unknown, res: ServerResponse) {
   const owner = socialExamples[channel].accountId;
   const id = try nextSocialId(state);
   if (channel === "facebook" && path === "/v27.0/" + owner + "/feed") {
-    try S.decodeUnknownEffect(S.Struct({ message: words, published: S.Literal(true) }))(input);
+    const post = try graphInput(feed, input);
+    if (!post.message?.trim() && !post.link) throw invalidParameter("Either message or link must be supplied");
     const postId = owner + "_" + id;
     state.posts.set(postId, channel);
     return json(res, { id: postId });
   }
   if (channel === "instagram") {
     if (path === "/v27.0/" + owner + "/media") {
-      if (input && typeof input === "object" && "media_type" in input) return json(res, try state.reels.create(id, input));
-      try S.decodeUnknownEffect(S.Struct({ image_url: words, caption: words }), { onExcessProperty: "error" })(input);
+      const kind = input && typeof input === "object" && "media_type" in input ? input.media_type : undefined;
+      if (kind !== undefined && kind !== "IMAGE") {
+        if (kind !== "REELS") throw invalidParameter("The parameter media_type " + String(kind) + " is not supported");
+        const container = state.reels.create(id, input) catch effect () => {
+          throw invalidParameter();
+        };
+        return json(res, container);
+      }
+      try graphInput(image, input);
       state.containers.add(id);
       return json(res, { id });
     }
     if (path === "/v27.0/" + owner + "/media_publish") {
-      const { creation_id } = try S.decodeUnknownEffect(S.Struct({ creation_id: words }), { onExcessProperty: "error" })(input);
+      const { creation_id } = try graphInput(S.Struct({ creation_id: words }), input);
       if (state.reels.has(creation_id)) {
         if (state.reels.publishLimited()) return json(res,{},429);
         const receipt = try state.reels.publish(creation_id, id);
         state.posts.set(id, channel);
         return json(res, receipt);
       }
-      if (!state.containers.delete(creation_id)) throw new BadRequest();
+      if (!state.containers.delete(creation_id)) throw unsupported("post", creation_id);
       state.posts.set(id, channel);
       return json(res, { id });
     }
   }
+  if (graph(channel)) throw unsupported("post", path.split("/")[2] ?? "");
   if (channel === "mastodon" && path === "/api/v1/statuses") {
     try S.decodeUnknownEffect(form)(input);
     state.posts.set(id, channel);
@@ -560,20 +620,38 @@ const videoLookup = "attachments,author_id,created_at,entities,public_metrics";
 effect function handle(state: State, origin: string, req: IncomingMessage, res: ServerResponse) {
   const path = req.url;
   if ("http://" + req.headers.host !== origin || req.headers.origin || !path || !path.startsWith("/")) throw new BadRequest();
-  const url = try Effect.try(() => new URL(path, origin));
-  if (url.origin !== origin) throw new BadRequest();
-  if (req.method === "GET" && url.pathname === "/health") return json(res, { service: "social" });
+  const raw = try Effect.try(() => new URL(path, origin));
+  if (raw.origin !== origin) throw new BadRequest();
+  if (req.method === "GET" && raw.pathname === "/health") return json(res, { service: "social" });
   const bytes = try tryPromise(() => read(req));
-  if (req.method === "PUT") return try putVideo(state, url, bytes, req, res);
-  const channel = Object.values(socialExamples).find(item => req.headers.authorization === "Bearer rehearsal-" + item.channel)?.channel;
-  if (!channel) return unauthorized(res, url.pathname);
+  if (req.method === "PUT") return try putVideo(state, raw, bytes, req, res);
+  const params = /^\/v\d{1,2}\.\d{1,2}\//.test(raw.pathname) ? (graphParams(req, raw, bytes) catch () => undefined) : undefined;
+  const channel = Object.values(socialExamples).find(item => req.headers.authorization === "Bearer rehearsal-" + item.channel)?.channel ??
+    Object.values(socialExamples).find(item => graph(item.channel) && params?.token === "rehearsal-" + item.channel)?.channel;
+  if (!channel) return unauthorized(res, raw.pathname);
+  const url = params && raw.searchParams.has("access_token")
+    ? new URL(raw.pathname + raw.search.replace(/(?<=[?&])access_token=[^&]*&?/, "").replace(/[?&]$/, ""), origin) : raw;
+  if (channel === "x") {
+    const quota = state.x.limit(req.method ?? "", url.pathname);
+    for (const [name, value] of Object.entries(quota?.headers ?? {})) res.setHeader(name, value);
+    if (quota?.limited) return json(res, xTooMany, 429);
+  }
   const x = effect (input?: unknown) => {
-    const result = try Effect.try({ try: () => state.x.route(req.method ?? "", url, input, xHooks(state)), catch: cause => cause instanceof ApiError ? cause : new BadRequest() });
+    const result = (try Effect.try({ try: () => state.x.route(req.method ?? "", url, input, xHooks(state)), catch: cause => cause instanceof ApiError ? cause : new BadRequest() })) ??
+      (url.pathname.startsWith("/2/") ? { status: 404, body: xNotFound } : undefined);
     if (result) json(res, result.body, result.status);
     return !!result;
   };
+  const videoJob = (id: string | null) => state.xVideos.history().some(job => job.id === id);
+  const owner = socialExamples[channel].accountId;
+  const node = graph(channel) && /^\/v\d/.test(url.pathname) ? try graphRoute(url.pathname) : undefined;
+  const tail = node?.edge ? "/" + node.edge : "";
+  const versioned = node ? "/v27.0/" + node.node + tail : url.pathname;
+  const resolved = node ? "/v27.0/" + (node.node === "me" ? owner : node.node) + tail : url.pathname;
+  const canonical = new URL(resolved + url.search, origin);
+  const publishing = (id: string) => state.reels.has(id) || state.containers.has(id) || state.posts.get(id) === channel;
   if (req.method === "GET") {
-    if (channel === "x" && url.pathname === "/2/media/upload") {
+    if (channel === "x" && url.pathname === "/2/media/upload" && videoJob(url.searchParams.get("media_id"))) {
       const id = url.searchParams.get("media_id");
       if (!id || url.searchParams.size !== 2 || url.searchParams.get("command") !== "STATUS") throw new BadRequest();
       return json(res,try state.xVideos.status(id));
@@ -585,14 +663,16 @@ effect function handle(state: State, origin: string, req: IncomingMessage, res: 
       return json(res,try state.xVideos.lookup(tweet));
     }
     if (channel === "x" && try x()) return;
-    if (channel === "instagram" && path === "/v27.0/me?fields=instagram_business_account") {
+    if (channel === "instagram" && versioned + url.search === "/v27.0/me?fields=instagram_business_account") {
       const fault = state.reels.retryIdentity();
       if (fault === "limited") return json(res,{},429);
       if (fault === "changed") return json(res,{instagram_business_account:{id:socialExamples.instagram.accountId+"1"}});
     }
-    identity(res, channel, path);
-    if (!res.writableEnded) try query(state, channel, url, res);
-    return;
+    identity(res, channel, versioned + url.search);
+    if (!res.writableEnded) identity(res, channel, resolved + url.search);
+    if (res.writableEnded) return;
+    if (channel === "instagram" && node && !publishing(resolved.split("/")[2] ?? "")) return json(res, try state.inbox.route("GET", url, undefined));
+    return try query(state, channel, canonical, res);
   }
   if (channel === "x" && req.method === "DELETE") {
     if (bytes.length) throw new BadRequest();
@@ -600,18 +680,19 @@ effect function handle(state: State, origin: string, req: IncomingMessage, res: 
     return;
   }
   const upload = channel === "x" && /^\/2\/media\/upload\/([1-9]\d{0,18})\/(append|finalize)$/.exec(path);
-  if (upload && upload[2] === "finalize") {
+  const video = upload && videoJob(upload[1]);
+  if (upload && video && upload[2] === "finalize") {
     if (req.method !== "POST" || bytes.length) throw new BadRequest();
     return json(res,try state.xVideos.finalize(upload[1]));
   }
   if (req.method !== "POST") throw new BadRequest();
   if (channel === "youtube" && url.pathname !== "/_rehearsal/publish") return try startYouTube(state, url, bytes, req, res);
-  if (bytes.length && !req.headers["content-type"]?.startsWith("application/json")) throw new BadRequest();
-  const input = bytes.length ? try parseJson(bytes) : undefined;
-  if (channel === "x" && path === "/2/media/upload/initialize") {
+  const input = graph(channel) && params?.input ? params.input : try decodeInput(bytes, req.headers["content-type"], channel === "x");
+  const fields = xFields(input);
+  if (channel === "x" && path === "/2/media/upload/initialize" && fields.media_category === "tweet_video" && fields.media_type === "video/mp4") {
     return json(res,try state.xVideos.initialize(try nextSocialId(state),input));
   }
-  if (upload) return json(res,try state.xVideos.append(upload[1],input));
+  if (upload && video) return json(res,try state.xVideos.append(upload[1],videoChunk(input)));
   if (url.pathname === "/_rehearsal/publish") {
     const { receipt } = try S.decodeUnknownEffect(S.Struct({ receipt: words }))(input);
     const upload = [...state.uploads.values()].find(entry => entry.receipt === receipt && entry.channel === channel);
@@ -619,9 +700,11 @@ effect function handle(state: State, origin: string, req: IncomingMessage, res: 
     try publishUpload(state,upload.id,channel);
     return json(res, { id: upload.id });
   }
+  if (channel === "instagram" && url.pathname === "/__control/seed") return json(res, try state.inbox.seed(input));
   if (channel === "x" && try x(input)) return;
   if (channel === "tiktok") return try tiktok(state, url, input, res);
-  try createPost(state, channel, url.pathname, input, res);
+  if (channel === "instagram" && node && !["media", "media_publish"].includes(node.edge ?? "")) return json(res, try state.inbox.route("POST", url, input));
+  try createPost(state, channel, resolved, input, res);
 }
 
 export async function startSocialEmulator(
@@ -633,7 +716,9 @@ export async function startSocialEmulator(
   const instance = randomText(16, "hex");
   const server = httpServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
     if (req.url === "/health") res.setHeader("x-emulator-instance",instance);
-    void runPromise(handle(state, origin, req, res)).catch((cause: unknown) => cause instanceof ApiError ? json(res, cause.body, cause.status) : json(res, {}, 400));
+    void runPromise(handle(state, origin, req, res)).catch((cause: unknown) => cause instanceof ApiError ? json(res, cause.body, cause.status) :
+      cause instanceof GraphError ? json(res, cause.body, 400) :
+      /^Bearer rehearsal-(?:instagram|facebook)$/.test(req.headers.authorization ?? "") ? json(res, invalidParameter().body, 400) : json(res, {}, 400));
   });
   await listen(server, port);
   const address = server.address();

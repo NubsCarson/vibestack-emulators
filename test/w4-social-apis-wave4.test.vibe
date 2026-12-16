@@ -1,0 +1,438 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readText } from "./journeys.vibe"
+import { blob, formData, toBytes, toText } from "./journeys.host.ts"
+import { basic, isForm, oauth1, pkce, sdkForm } from "./w4-social-apis-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { startGtmService } from "../emulators/gtm/service.vibe"
+import { ApiError } from "../emulators/gtm/api/shared.vibe"
+import { XProblem, xApi } from "../emulators/gtm/api/x-api.vibe"
+
+type Provider = Awaited<ReturnType<typeof startProvider>>
+type Service = Awaited<ReturnType<typeof startGtmService>>
+
+const png = toBytes("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kvYsAAAAASUVORK5CYII=", "base64")
+const gif = toBytes("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64")
+const base64 = (bytes: Uint8Array) => toText(bytes, "base64")
+
+function caller(origin: string, base: Record<string,string> = {}) {
+  return effect (method: string, path: string, data?: unknown, headers: Record<string,string> = {}) => {
+    const encoded = data instanceof URLSearchParams || isForm(data)
+    const response = try http(origin + path, { method, redirect: "manual",
+      headers: { ...(data === undefined || isForm(data) ? {} : { "content-type": encoded ? "application/x-www-form-urlencoded" : "application/json" }), ...base, ...headers },
+      ...(data === undefined ? {} : { body: isForm(data) ? data : encoded ? data.toString() : JSON.stringify(data) }) })
+    const text = try readText(response)
+    const body = text && /json/.test(response.headers.get("content-type") ?? "") ? try parse(text) : text
+    return { status: response.status, body, headers: response.headers }
+  }
+}
+
+effect function upload(origin: string, authorization: string, path: string, fields: Record<string, string | Uint8Array>) {
+  const form = sdkForm(fields)
+  const response = try http(origin + path, { method: "POST", headers: { authorization, "content-type": form.type }, body: form.body })
+  const text = try readText(response)
+  return { status: response.status, body: text ? try parse(text) : {}, headers: response.headers }
+}
+
+effect function run<E>(id: string, journey: (provider: Provider) => void!E!Scope) {
+  try scoped(effect {
+    const provider = try acquireRelease(tryPromise(() => startProvider(id)),(provider) => promise(() => provider.stop()))
+    try journey(provider)
+  })
+}
+
+effect function gtm<E>(name: string, journey: (service: Service) => void!E!Scope) {
+  try scoped(effect {
+    const service = try acquireRelease(tryPromise(() => startGtmService(name)),(service) => promise(() => service.close()))
+    try journey(service)
+  })
+}
+
+it.live("X API signs users in with OAuth 2.0 PKCE, OAuth 1.0a and app-only tokens and keeps tokens fresh", () => run("x", effect (provider) => {
+  const call = caller(provider.origin)
+  const { verifier, challenge } = pkce()
+  const redirect = "http://127.0.0.1:8765/callback"
+  const query = new URLSearchParams({ response_type: "code", client_id: "sim-x-client-id", redirect_uri: redirect,
+    scope: "tweet.read tweet.write users.read offline.access", state: "s-42", code_challenge: challenge, code_challenge_method: "S256" })
+  const consent = try call("GET", "/i/oauth2/authorize?" + query.toString())
+  try Effect.try(() => {
+    expect(consent.status).toBe(200)
+    expect(consent.body).toContain("Authorize app")
+  })
+  try assert(try call("GET", "/i/oauth2/authorize?" + new URLSearchParams({ ...Object.fromEntries(query), redirect_uri: "https://app.example.com/cb" }).toString()),
+    (actual) => expect(actual.status).toBe(400))
+  const denied = try call("POST", "/i/oauth2/authorize", new URLSearchParams({ ...Object.fromEntries(query), decision: "cancel" }))
+  try Effect.try(() => expect(new URL(denied.headers.get("location") ?? "").searchParams.get("error")).toBe("access_denied"))
+  const allowed = try call("POST", "/i/oauth2/authorize", new URLSearchParams({ ...Object.fromEntries(query), decision: "allow" }))
+  const back = new URL(allowed.headers.get("location") ?? "")
+  try Effect.try(() => expect([back.origin + back.pathname, back.searchParams.get("state")]).toEqual([redirect, "s-42"]))
+  const code = back.searchParams.get("code") ?? ""
+  const exchange = (fields: Record<string,string>) => call("POST", "/2/oauth2/token", new URLSearchParams(fields))
+  try assert(try exchange({ grant_type: "authorization_code", code, redirect_uri: redirect, code_verifier: "x".repeat(43), client_id: "sim-x-client-id" }),
+    (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_request" } }))
+  try assert(try exchange({ grant_type: "authorization_code", code, redirect_uri: redirect, code_verifier: verifier, client_id: "sim-x-client-id" }),
+    (actual) => expect(actual.status).toBe(400))
+  const again = try call("POST", "/i/oauth2/authorize", new URLSearchParams({ ...Object.fromEntries(query), decision: "allow" }))
+  const granted = try exchange({ grant_type: "authorization_code", code: new URL(again.headers.get("location") ?? "").searchParams.get("code") ?? "",
+    redirect_uri: redirect, code_verifier: verifier, client_id: "sim-x-client-id" })
+  try Effect.try(() => expect(granted.body).toMatchObject({ token_type: "bearer", expires_in: 7200, scope: "tweet.read tweet.write users.read offline.access" }))
+  const me = try call("GET", "/2/users/me", undefined, { authorization: "Bearer " + granted.body.access_token })
+  try Effect.try(() => {
+    expect(me.body.data).toMatchObject({ id: "101", username: "studio_rehearse" })
+    expect(me.headers.get("x-rate-limit-limit")).toBe("75")
+    expect(me.headers.get("x-rate-limit-remaining")).toBe("74")
+    expect(Number(me.headers.get("x-rate-limit-reset"))).toBeGreaterThan(Date.now() / 1000)
+  })
+  try assert(try call("POST", "/__control/clock", { advance_ms: 7_300_000 }), (actual) => expect(actual.status).toBe(200))
+  try assert(try call("GET", "/2/users/me", undefined, { authorization: "Bearer " + granted.body.access_token }), (actual) => expect(actual.status).toBe(401))
+  const refreshed = try exchange({ grant_type: "refresh_token", refresh_token: granted.body.refresh_token, client_id: "sim-x-client-id" })
+  try Effect.try(() => expect(refreshed.body.refresh_token).not.toBe(granted.body.refresh_token))
+  try assert(try exchange({ grant_type: "refresh_token", refresh_token: granted.body.refresh_token, client_id: "sim-x-client-id" }),
+    (actual) => expect(actual.status).toBe(400))
+  const user = { authorization: "Bearer " + refreshed.body.access_token }
+  try assert(try call("POST", "/2/tweets", { text: "Signed in through PKCE." }, user), (actual) => expect(actual.status).toBe(201))
+  try assert(try call("POST", "/2/oauth2/revoke", new URLSearchParams({ token: refreshed.body.access_token, client_id: "sim-x-client-id" })),
+    (actual) => expect(actual.body).toEqual({ revoked: true }))
+  try assert(try call("GET", "/2/users/me", undefined, user), (actual) => expect(actual.status).toBe(401))
+  try assert(try call("POST", "/2/oauth2/token", new URLSearchParams({ grant_type: "refresh_token", refresh_token: "r" }),
+    { authorization: basic("sim-x-confidential-client-id", "wrong") }), (actual) => expect(actual.status).toBe(401))
+
+  const signed = try call("POST", "/2/tweets", { text: "Signed with OAuth 1.0a." }, { authorization: oauth1("POST", provider.origin + "/2/tweets") })
+  try Effect.try(() => expect(signed.status).toBe(201))
+  const forged = oauth1("POST", provider.origin + "/2/tweets").replace(/oauth_signature="[^"]+"/, 'oauth_signature="forged"')
+  try assert(try call("POST", "/2/tweets", { text: "Forged." }, { authorization: forged }), (actual) => expect(actual.status).toBe(401))
+  const read = oauth1("GET", provider.origin + "/2/tweets/" + signed.body.data.id + "?tweet.fields=author_id")
+  try assert(try call("GET", "/2/tweets/" + signed.body.data.id + "?tweet.fields=author_id", undefined, { authorization: read }),
+    (actual) => expect(actual.body.data.author_id).toBe("101"))
+
+  const app = try call("POST", "/oauth2/token", new URLSearchParams({ grant_type: "client_credentials" }), { authorization: basic("sim-x-api-key", "sim-x-api-key-secret") })
+  try Effect.try(() => expect(app.body.token_type).toBe("bearer"))
+  const appOnly = { authorization: "Bearer " + app.body.access_token }
+  try assert(try call("GET", "/2/users/by/username/harbor_bakery", undefined, appOnly), (actual) => expect(actual.body.data.id).toBe("2001"))
+  try assert(try call("POST", "/2/tweets", { text: "App only." }, appOnly), (actual) => expect(actual.body).toMatchObject({ status: 403, title: "Unsupported Authentication" }))
+  try assert(try call("POST", "/oauth2/token", new URLSearchParams({ grant_type: "client_credentials" }), { authorization: basic("sim-x-api-key", "nope") }),
+    (actual) => expect(actual.body.errors[0].code).toBe(99))
+}), 60000)
+
+it.live("X API uploads photos, GIFs and video through v2 and v1.1 media endpoints and attaches up to four photos", () => run("x", effect (provider) => {
+  const x = caller(provider.origin, { authorization: "Bearer sim-x-user-access-token" })
+  const photo = effect () => (try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image", media_type: "image/png" })).body.data
+  const first = try photo()
+  try Effect.try(() => {
+    expect(first).toMatchObject({ media_key: "3_" + first.id, size: png.length, expires_after_secs: 86400 })
+    expect(first.processing_info).toBeUndefined()
+  })
+  const legacyKeys = try x("POST", "/2/media/upload", { media_data_base64: base64(png), size: png.length }, {})
+  try Effect.try(() => {
+    expect(legacyKeys.status).toBe(400)
+    expect(legacyKeys.body.errors[0].message).toContain("$.media_data_base64: is not defined in the schema")
+  })
+  try assert(try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_gif", media_type: "image/png" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try x("POST", "/2/media/upload", { media: base64(gif), media_type: "image/png" }), (actual) => expect(actual.status).toBe(400))
+  const form = formData([["media", blob([png], { type: "image/png" }), "photo.png"], ["media_category", "tweet_image"]])
+  const multipart = (try x("POST", "/2/media/upload", form)).body.data
+  try Effect.try(() => expect(multipart.media_key).toBe("3_" + multipart.id))
+  const photos = [first.id, multipart.id, (try photo()).id, (try photo()).id]
+  const posted = try x("POST", "/2/tweets", { text: "Four photos from the workshop.", media: { media_ids: photos } })
+  try Effect.try(() => expect(posted.status).toBe(201))
+  const looked = try x("GET", "/2/tweets/" + posted.body.data.id + "?tweet.fields=attachments&expansions=attachments.media_keys&media.fields=type,width,height,url")
+  try Effect.try(() => {
+    expect(looked.body.data.attachments.media_keys).toEqual(photos.map(id => "3_" + id))
+    expect(looked.body.includes.media[0]).toMatchObject({ type: "photo", width: 1, height: 1, url: expect.stringMatching(/^https:\/\/media\.example\.com\//) })
+  })
+  const fifth = (try photo()).id
+  try assert(try x("POST", "/2/tweets", { text: "Five photos.", media: { media_ids: [...photos, fifth] } }),
+    (actual) => expect(actual.body.errors[0].message).toBe("Your media IDs are invalid."))
+  const start = try x("POST", "/2/media/upload/initialize", { media_category: "tweet_gif", media_type: "image/gif", total_bytes: gif.length })
+  const id = start.body.data.id
+  try Effect.try(() => expect(start.body.data.media_key).toBe("16_" + id))
+  const chunk = formData([["media", blob([gif.subarray(0, 20)]), "blob"], ["segment_index", "0"]])
+  try assert(try x("POST", "/2/media/upload/" + id + "/append", chunk), (actual) => expect(actual.status).toBe(200))
+  try assert(try x("POST", "/2/media/upload/" + id + "/append", { media: base64(gif.subarray(20)), segment_index: 1 }), (actual) => expect(actual.status).toBe(200))
+  try assert(try x("POST", "/2/media/upload/" + id + "/finalize"), (actual) => expect(actual.body.data.processing_info.state).toBe("pending"))
+  try assert(try x("POST", "/2/tweets", { text: "Still processing.", media: { media_ids: [id] } }), (actual) => expect(actual.status).toBe(400))
+  try assert(try x("GET", "/2/media/upload?command=STATUS&media_id=" + id), (actual) => expect(actual.body.data.processing_info.state).toBe("in_progress"))
+  try assert(try x("GET", "/2/media/upload?command=STATUS&media_id=" + id), (actual) => expect(actual.body.data.processing_info.state).toBe("succeeded"))
+  try assert(try x("POST", "/2/tweets", { text: "A GIF and a photo.", media: { media_ids: [id, first.id] } }), (actual) => expect(actual.status).toBe(400))
+  try assert(try x("POST", "/2/tweets", { text: "A GIF.", media: { media_ids: [id] } }), (actual) => expect(actual.status).toBe(201))
+  const init = try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "INIT", total_bytes: String(png.length), media_type: "image/png" }))
+  try Effect.try(() => expect(init.status).toBe(202))
+  const legacy = init.body.media_id_string
+  const append = formData([["command", "APPEND"], ["media_id", legacy], ["segment_index", "0"], ["media", blob([png]), "blob"]])
+  try assert(try x("POST", "/1.1/media/upload.json", append), (actual) => expect(actual.status).toBe(204))
+  try assert(try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "FINALIZE", media_id: legacy })),
+    (actual) => expect(actual).toMatchObject({ status: 201, body: { media_id_string: legacy, size: png.length, image: { image_type: "image/png", w: 1, h: 1 } } }))
+  try assert(try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "FINALIZE", media_id: "1" })), (actual) => expect(actual.body.errors[0].code).toBe(324))
+  try assert(try x("GET", "/1.1/media/upload.json?command=STATUS&media_id=" + legacy),
+    (actual) => expect(actual).toMatchObject({ status: 200, body: { media_id_string: legacy } }))
+  try assert(try x("GET", "/1.1/media/upload.json?command=STATUS&media_id=1"), (actual) => expect(actual.body.errors[0].code).toBe(324))
+  const simple = try x("POST", "/1.1/media/upload.json", new URLSearchParams({ media_data: base64(png) }))
+  try Effect.try(() => expect(simple.body.media_key).toBe("3_" + simple.body.media_id_string))
+}), 60000)
+
+it.live("X API reads home timelines, follow graphs and engagement lists, opens group DMs and enforces rate windows", () => run("x", effect (provider) => {
+  const x = caller(provider.origin, { authorization: "Bearer sim-x-user-access-token" })
+  const home = try x("GET", "/2/users/101/timelines/reverse_chronological?max_results=100&exclude=replies&tweet.fields=author_id&expansions=author_id&user.fields=username")
+  try Effect.try(() => {
+    expect(home.body.data.map((tweet: { author_id: string }) => tweet.author_id)).toEqual(["2002", "2002", "2001"])
+    expect(home.body.includes.users.map((u: { username: string }) => u.username).sort()).toEqual(["harbor_bakery", "riverside_books"])
+  })
+  try assert(try x("GET", "/2/users/2001/timelines/reverse_chronological"), (actual) => expect(actual.status).toBe(403))
+  const following = try x("GET", "/2/users/101/following?max_results=50&user.fields=id,name,username,description")
+  try Effect.try(() => {
+    expect(following.body.data.map((u: { id: string }) => u.id)).toEqual(["2002", "2001"])
+    expect(following.body.data[0].description).toContain("Books")
+  })
+  try assert(try x("GET", "/2/users/101/followers"), (actual) => expect(actual.body.data.map((u: { id: string }) => u.id)).toEqual(["2002"]))
+  try assert(try x("GET", "/2/users/2003/followers"), (actual) => expect(actual.body.errors[0].title).toBe("Authorization Error"))
+  try assert(try x("GET", "/2/users/2002/following?max_results=1"), (actual) => expect(actual.body.meta).toMatchObject({ result_count: 1, next_token: expect.any(String) }))
+  try assert(try x("POST", "/2/users/101/likes", { tweet_id: "1860000000000000101" }), (actual) => expect(actual.body.data.liked).toBe(true))
+  try assert(try x("GET", "/2/tweets/1860000000000000101/liking_users"), (actual) => expect(actual.body.data.map((u: { id: string }) => u.id)).toEqual(["101"]))
+  try assert(try x("GET", "/2/users/101/liked_tweets"), (actual) => expect(actual.body.data.map((t: { id: string }) => t.id)).toEqual(["1860000000000000101"]))
+  try x("POST", "/2/users/101/retweets", { tweet_id: "1860000000000000102" })
+  try assert(try x("GET", "/2/tweets/1860000000000000102/retweeted_by?user.fields=username"), (actual) => expect(actual.body.data[0].username).toBe("studio_rehearse"))
+  try assert(try x("GET", "/2/tweets/1860000000000000104/retweeted_by"), (actual) => expect(actual.body.errors[0].title).toBe("Authorization Error"))
+  const group = try x("POST", "/2/dm_conversations", { conversation_type: "Group", participant_ids: ["2001", "2002"], message: { text: "Workshop crew, Saturday at 10." } })
+  try Effect.try(() => expect(group.status).toBe(201))
+  const events = try x("GET", "/2/dm_conversations/" + group.body.data.dm_conversation_id + "/dm_events?dm_event.fields=participant_ids,sender_id&expansions=participant_ids")
+  try Effect.try(() => {
+    expect(events.body.data[0].text).toBe("Workshop crew, Saturday at 10.")
+    expect(events.body.includes.users.map((u: { id: string }) => u.id).sort()).toEqual(["101", "2001", "2002"])
+  })
+  try assert(try x("POST", "/2/dm_conversations/" + group.body.data.dm_conversation_id + "/messages", { text: "Bring aprons." }), (actual) => expect(actual.status).toBe(201))
+  try assert(try x("POST", "/2/dm_conversations", { conversation_type: "Group", participant_ids: ["2001"], message: { text: "Hi" } }), (actual) => expect(actual.status).toBe(400))
+  try assert(try x("POST", "/2/dm_conversations", { conversation_type: "OneToOne", participant_ids: ["2001", "2002"], message: { text: "Hi" } }),
+    (actual) => expect(actual.status).toBe(400))
+  try assert(try x("GET", "/2/users/101/bookmarks/folders/1"),
+    (actual) => expect(actual.body).toEqual({ title: "Not Found Error", type: "about:blank", status: 404, detail: "Sorry, that page does not exist." }))
+  for (let used = 0; used < 12; used++) try x("GET", "/2/users/2001/followers")
+  try assert(try x("GET", "/2/users/2001/followers"), (actual) => expect([actual.status, actual.headers.get("x-rate-limit-remaining")]).toEqual([200, "0"]))
+  try assert(try x("GET", "/2/users/2001/following"), (actual) => expect(actual.headers.get("x-rate-limit-remaining")).toBe("12"))
+  const spent = try x("GET", "/2/users/2001/followers")
+  try Effect.try(() => {
+    expect(spent.status).toBe(429)
+    expect(spent.body).toEqual({ title: "Too Many Requests", type: "about:blank", status: 429, detail: "Too Many Requests" })
+    expect(spent.headers.get("x-rate-limit-limit")).toBe("15")
+  })
+  try x("POST", "/__control/clock", { advance_ms: 900_000 })
+  try assert(try x("GET", "/2/users/2001/followers"), (actual) => expect(actual.headers.get("x-rate-limit-remaining")).toBe("14"))
+}), 60000)
+
+it.live("Social Graph serves any Instagram and Facebook version, resolves me, relaxes Reels and answers DMs on the same origin", () => gtm("social", effect (service) => {
+  const ig = caller(service.origin, { authorization: "Bearer rehearsal-instagram" })
+  const container = try ig("POST", "/v22.0/me/media", { image_url: "https://cdn.example.com/workshop.jpg", caption: "Saturday workshop" })
+  try Effect.try(() => expect(container.status).toBe(200))
+  try assert(try ig("GET", "/v22.0/" + container.body.id + "?fields=status_code"), (actual) => expect(actual.body).toEqual({ id: container.body.id, status_code: "FINISHED" }))
+  const published = try ig("POST", "/v23.0/103/media_publish", { creation_id: container.body.id })
+  try Effect.try(() => expect(published.body.id).toMatch(/^\d+$/))
+  try assert(try ig("GET", "/v22.0/" + published.body.id + "?fields=id,owner"), (actual) => expect(actual.body).toEqual({ id: published.body.id, owner: { id: "103" } }))
+  const reel = try ig("POST", "/v22.0/me/media", { caption: "Studio tour", media_type: "REELS", video_url: "https://media.example.com/a.mp4" })
+  try Effect.try(() => expect(reel.status).toBe(200))
+  try assert(try ig("GET", "/v22.0/" + reel.body.id + "?fields=status_code"), (actual) => expect(actual.body.status_code).toBe("FINISHED"))
+  const reelPost = try ig("POST", "/v22.0/me/media_publish", { creation_id: reel.body.id })
+  try assert(try ig("GET", "/v22.0/" + reelPost.body.id + "?fields=id,owner,media_type,media_product_type,is_shared_to_feed,caption,timestamp"),
+    (actual) => expect(actual.body).toMatchObject({ media_product_type: "REELS", is_shared_to_feed: true, caption: "Studio tour" }))
+  const refused = try ig("POST", "/v22.0/me/media", { media_type: "REELS", video_url: "ftp://media.example.com/a.mp4" })
+  try Effect.try(() => {
+    expect(refused.status).toBe(400)
+    expect(refused.body.error).toMatchObject({ type: "OAuthException", code: 100 })
+  })
+  try assert(try ig("POST", "/v22.0/me/media_publish", { creation_id: "999" }), (actual) => expect(actual.body.error).toMatchObject({ type: "GraphMethodException", error_subcode: 33 }))
+  try assert(try ig("GET", "/v28.0/me/media"), (actual) => expect(actual.body.error.code).toBe(2500))
+  try assert(try caller(service.origin)("GET", "/v22.0/me?fields=id"), (actual) => expect(actual.body.error.code).toBe(190))
+  const dm = { recipient: { id: "17841400000000001" }, message: { text: "See you Saturday." } }
+  try assert(try ig("POST", "/v22.0/me/messages", dm), (actual) => expect(actual.body.error).toMatchObject({ code: 100, error_subcode: 2018001 }))
+  try assert(try ig("POST", "/__control/seed", { channel: "instagram", sender: "17841400000000001" }), (actual) => expect(actual.body.seeded).toBe(true))
+  try assert(try ig("POST", "/v22.0/me/messages", dm), (actual) => expect(actual.body).toMatchObject({ recipient_id: "17841400000000001", message_id: expect.any(String) }))
+  try assert(try ig("GET", "/v22.0/me/conversations?platform=instagram"), (actual) => expect(actual.body.data).toHaveLength(1))
+  try assert(try ig("GET", "/v22.0/me?fields=id,username"), (actual) => expect(actual.body).toEqual({ id: "103", username: "workshop" }))
+  const fb = caller(service.origin, { authorization: "Bearer rehearsal-facebook" })
+  try assert(try fb("GET", "/v21.0/me?fields=id"), (actual) => expect(actual.body).toEqual({ id: "102" }))
+  try assert(try fb("POST", "/v21.0/me/feed", { message: "Open studio this weekend." }), (actual) => expect(actual.body.id).toMatch(/^102_\d+$/))
+  try assert(try fb("POST", "/v21.0/me/feed", { published: true }), (actual) => expect(actual.body.error.code).toBe(100))
+  const x = caller(service.origin, { authorization: "Bearer rehearsal-x" })
+  try assert(try x("POST", "/2/tweets", { text: "Rate limited post." }),
+    (actual) => expect([actual.status, actual.headers.get("x-rate-limit-limit"), actual.headers.get("x-rate-limit-remaining")]).toEqual([201, "100", "99"]))
+  const photo = try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image" })
+  try assert(try x("POST", "/2/tweets", { text: "Photo post.", media: { media_ids: [photo.body.data.id] } }), (actual) => expect(actual.status).toBe(201))
+  try assert(try x("GET", "/2/users/101/timelines/reverse_chronological"), (actual) => expect(actual.status).toBe(200))
+}), 60000)
+
+it.live("LinkedIn invitations, messages and people follow the member's connections", () => gtm("professional", effect (service) => {
+  const li = caller(service.origin, { authorization: "Bearer rehearsal-linkedin" })
+  try assert(try li("GET", "/v2/people/(id:q8LmR2vYcT)"), (actual) => expect(actual.body).toMatchObject({ id: "q8LmR2vYcT", localizedFirstName: "Morgan" }))
+  try assert(try li("GET", "/v2/people/(id:nobody)"), (actual) => expect(actual.status).toBe(404))
+  try assert(try li("GET", "/v2/people?ids=List((id:k3TzP0aXbN),(id:nobody))"), (actual) => expect(actual.body.statuses).toEqual({ "(id:k3TzP0aXbN)": 200, "(id:nobody)": 404 }))
+  try assert(try li("GET", "/v2/people?q=search"), (actual) => expect(actual.status).toBe(400))
+  try assert(try li("POST", "/v2/messages", { recipients: ["urn:li:person:q8LmR2vYcT"], body: "Hello Morgan" }),
+    (actual) => expect(actual).toMatchObject({ status: 403, body: { code: "ACCESS_DENIED" } }))
+  const invite = { invitee: "urn:li:person:q8LmR2vYcT", message: { "com.linkedin.invitations.InvitationMessage": { body: "Let's connect about the workshop." } } }
+  const created = try li("POST", "/v2/invitations", invite)
+  const id = created.headers.get("x-restli-id") ?? ""
+  try Effect.try(() => {
+    expect(created.status).toBe(201)
+    expect(id).toMatch(/^urn:li:invitation:\d+$/)
+  })
+  try assert(try li("POST", "/v2/invitations", invite), (actual) => expect(actual.status).toBe(409))
+  try assert(try li("POST", "/v2/invitations", { invitee: "urn:li:person:k3TzP0aXbN" }), (actual) => expect(actual.status).toBe(422))
+  try assert(try li("POST", "/v2/invitations", { invitee: "urn:li:person:q8LmR2vYcT", note: "extra" }), (actual) => expect(actual.status).toBe(422))
+  try assert(try li("GET", "/v2/invitations"), (actual) => expect(actual.body.elements[0]).toMatchObject({ id, status: "PENDING" }))
+  try assert(try li("POST", "/__control/invitations/" + encodeURIComponent(id), { status: "ACCEPTED" }), (actual) => expect(actual.body.status).toBe("ACCEPTED"))
+  try assert(try li("GET", "/v2/invitations/" + encodeURIComponent(id)), (actual) => expect(actual.body.status).toBe("ACCEPTED"))
+  const message = try li("POST", "/v2/messages", { recipients: ["urn:li:person:q8LmR2vYcT", "urn:li:person:k3TzP0aXbN"], subject: "Workshop", body: "Saturday at 10.", messageType: "MEMBER_TO_MEMBER" })
+  try Effect.try(() => expect([message.status, message.headers.get("x-restli-id")]).toEqual([201, expect.stringMatching(/^urn:li:message:\d+$/)]))
+  try assert(try caller(service.origin)("GET", "/v2/invitations"), (actual) => expect(actual.status).toBe(401))
+}), 60000)
+
+it.live("Apollo matches on the strongest identifier, merges query and body flags and keeps the legacy search", () => gtm("apollo", effect (service) => {
+  const apollo = caller(service.origin, { "x-api-key": "sim-apollo-api-key" })
+  const search = try apollo("POST", "/api/v1/mixed_people/api_search", { person_titles: ["Founder"] })
+  const row = search.body.people[0]
+  try Effect.try(() => expect(row.last_name_obfuscated).toBe("R***"))
+  const flags = { reveal_personal_emails: false, reveal_phone_number: false, run_waterfall_email: false, run_waterfall_phone: false }
+  try assert(try apollo("POST", "/api/v1/people/match", { id: row.id, first_name: row.first_name, last_name: row.last_name_obfuscated, organization_name: "Orbit Tools", ...flags }),
+    (actual) => expect(actual.body.person).toMatchObject({ id: row.id, email: "avery@orbit.example" }))
+  try assert(try apollo("POST", "/api/v1/people/match", { first_name: "Avery", last_name: "R***", domain: "orbit.example" }), (actual) => expect(actual.body.person.id).toBe(row.id))
+  try assert(try apollo("POST", "/api/v1/people/match", { first_name: "Avery", last_name: "S***", domain: "orbit.example" }), (actual) => expect(actual.body.person).toBeNull())
+  try assert(try apollo("POST", "/api/v1/people/match", { linkedin_url: "linkedin.com/in/fixture-sam/" }), (actual) => expect(actual.body.person.first_name).toBe("Sam"))
+  try assert(try apollo("POST", "/api/v1/people/match", { linkedin_url: "https://www.linkedin.com/in/someone-else" }), (actual) => expect(actual.body.person).toBeNull())
+  try assert(try apollo("POST", "/api/v1/people/bulk_match?reveal_personal_emails=false&reveal_phone_number=false",
+    { details: [{ id: row.id, last_name: "R***", organization_name: "Orbit Tools" }, { email: "devin@pine.example" }], reveal_personal_emails: false, reveal_phone_number: false }),
+    (actual) => expect(actual.body).toMatchObject({ status: "success", unique_enriched_records: 2, missing_records: 0 }))
+  try assert(try apollo("POST", "/api/v1/people/bulk_match?reveal_phone_number=true", { details: [{ email: "devin@pine.example" }], reveal_phone_number: false }),
+    (actual) => expect(actual.status).toBe(200))
+  try assert(try apollo("POST", "/api/v1/people/bulk_match?reveal_phone_number=false", { details: [{ email: "devin@pine.example" }], reveal_phone_number: true }),
+    (actual) => expect(actual.status).toBe(400))
+  const legacy = try apollo("POST", "/api/v1/mixed_people/search", { person_titles: ["Founder"], page: 1, per_page: 10 })
+  try Effect.try(() => {
+    expect(legacy.body.pagination).toEqual({ page: 1, per_page: 10, total_entries: 1, total_pages: 1 })
+    expect(legacy.body.people[0]).toMatchObject({ id: row.id, last_name: "Rowan", email: "email_not_unlocked@domain.com" })
+  })
+  try assert(try apollo("POST", "/api/v1/mixed_people/search", { person_titles: "Founder" }), (actual) => expect(actual.status).toBe(422))
+  try assert(try caller(service.origin)("POST", "/api/v1/mixed_people/search", { person_titles: ["Founder"] }), (actual) => expect(actual.status).toBe(401))
+}), 60000)
+
+it.live("Dub returns https short links, registers custom domains and resolves external ids with reserved characters", () => run("dub", effect (provider) => {
+  const dub = caller(provider.origin, { authorization: "Bearer dub_sim_workspace_key", "x-vibestack-namespace": "domains" })
+  try assert(try dub("POST", "/links", { url: "https://shop.example.com/a", domain: "go.example.org", key: "coast" }), (actual) => expect(actual.status).toBe(403))
+  try assert(try dub("POST", "/domains", { slug: "go.example.org", notFoundUrl: "https://shop.example.com/404" }),
+    (actual) => expect(actual).toMatchObject({ status: 201, body: { id: expect.stringMatching(/^dom_/), slug: "go.example.org", verified: false, primary: true } }))
+  try assert(try dub("POST", "/domains", { slug: "go.example.org" }), (actual) => expect(actual.status).toBe(409))
+  try assert(try dub("POST", "/domains", { slug: "not a domain" }), (actual) => expect(actual.status).toBe(422))
+  try assert(try dub("GET", "/domains"), (actual) => expect(actual.body.map((d: { slug: string }) => d.slug)).toEqual(["go.example.org"]))
+  const link = try dub("POST", "/links?workspaceId=ws_fictional", { url: "https://shop.example.com/coast", domain: "go.example.org", key: "coast", externalId: "crm:7:coast-001" })
+  try Effect.try(() => expect(link.body).toMatchObject({ shortLink: "https://go.example.org/coast", domain: "go.example.org" }))
+  try assert(try dub("PATCH", "/links/" + encodeURIComponent("ext_crm:7:coast-001"), { title: "Coast" }), (actual) => expect(actual.body).toMatchObject({ id: link.body.id, title: "Coast" }))
+  try assert(try dub("PATCH", "/links/" + encodeURIComponent("ext_crm:7:missing"), { title: "x" }), (actual) => expect(actual.status).toBe(404))
+  try assert(try http(provider.origin + "/go.example.org/coast", { redirect: "manual", headers: { "x-vibestack-namespace": "domains" } }),
+    (actual) => expect([actual.status, actual.headers.get("location")]).toEqual([302, "https://shop.example.com/coast"]))
+  try assert(try dub("PATCH", "/domains/go.example.org", { archived: true }), (actual) => expect(actual.body.archived).toBe(true))
+  try assert(try dub("POST", "/links", { url: "https://shop.example.com/b", domain: "go.example.org" }), (actual) => expect(actual.status).toBe(403))
+  try assert(try dub("DELETE", "/domains/go.example.org"), (actual) => expect(actual.body).toEqual({ slug: "go.example.org" }))
+  try assert(try dub("GET", "/domains", undefined, { authorization: "Bearer dub_live_other" }), (actual) => expect(actual.status).toBe(401))
+}), 60000)
+
+effect function sdkUploads(origin: string, authorization: string) {
+  const x = caller(origin, { authorization })
+  const oneShot = try upload(origin, authorization, "/2/media/upload", { media: png, media_category: "tweet_image" })
+  try Effect.try(() => expect(oneShot.body.data).toMatchObject({ media_key: "3_" + oneShot.body.data.id, size: png.length }))
+  try assert(try upload(origin, authorization, "/2/media/upload", { media: "not base64!", media_category: "tweet_image" }), (actual) => expect(actual.status).toBe(400))
+  const started = try x("POST", "/2/media/upload/initialize", { media_type: "image/gif", total_bytes: gif.length, media_category: "tweet_gif" })
+  const id = started.body.data.id
+  try assert(try upload(origin, authorization, "/2/media/upload/" + id + "/append", { segment_index: "0", media: gif }), (actual) => expect(actual.status).toBe(200))
+  try assert(try x("POST", "/2/media/upload/" + id + "/finalize"), (actual) => expect(actual.body.data.media_key).toBe("16_" + id))
+  const init = try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "INIT", total_bytes: String(png.length), media_type: "image/png", media_category: "TweetImage" }))
+  try Effect.try(() => expect(init.status).toBe(202))
+  const legacy = init.body.media_id_string
+  try assert(try upload(origin, authorization, "/1.1/media/upload.json", { command: "APPEND", media_id: legacy, segment_index: "0", media: png }), (actual) => expect(actual.status).toBe(204))
+  try assert(try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "FINALIZE", media_id: legacy })),
+    (actual) => expect(actual).toMatchObject({ status: 201, body: { media_id_string: legacy, image: { image_type: "image/png", w: 1, h: 1 } } }))
+  try assert(try x("POST", "/2/tweets", { text: "Uploaded the SDK way from " + origin, media: { media_ids: [legacy, oneShot.body.data.id] } }), (actual) => expect(actual.status).toBe(201))
+  const dm = try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "INIT", total_bytes: String(gif.length), media_type: "image/gif", media_category: "DmGif" }))
+  try Effect.try(() => expect(dm.body.media_key).toBe("16_" + dm.body.media_id_string))
+  try assert(try x("POST", "/1.1/media/upload.json", new URLSearchParams({ command: "INIT", total_bytes: String(png.length), media_type: "image/png", media_category: "StoryImage" })),
+    (actual) => expect(actual).toMatchObject({ status: 400, body: { errors: [{ code: 324, message: expect.stringContaining("$.media_category: does not have a value in the enumeration") }] } }))
+}
+
+it.live("X media uploads accept twitter-api-v2's filename-less octet-stream parts and legacy CamelCase categories", () => run("x", effect (provider) => {
+  try gtm("social", effect (social) => {
+    try sdkUploads(provider.origin, "Bearer sim-x-user-access-token")
+    try sdkUploads(social.origin, "Bearer rehearsal-x")
+  })
+}), 60000)
+
+it.live("X media uploads stop at 1000 live items and 64 MiB of pending chunks and free expired items", () => run("x", effect (provider) => {
+  const authorization = "Bearer sim-x-user-access-token"
+  const x = caller(provider.origin, { authorization })
+  const init = () => x("POST", "/2/media/upload/initialize", { media_type: "image/png", total_bytes: png.length, media_category: "tweet_image" })
+  for (let made = 0; made < 1000; made++) {
+    if (made === 500) try x("POST", "/__control/clock", { advance_ms: 900_000 })
+    try assert(try init(), (actual) => expect(actual.status).toBe(200))
+  }
+  try x("POST", "/__control/clock", { advance_ms: 900_000 })
+  const crowded = try init()
+  try Effect.try(() => {
+    expect(crowded.body).toEqual({ title: "Too Many Requests", type: "about:blank", status: 429, detail: "Too Many Requests" })
+    expect(crowded.headers.get("x-rate-limit-remaining")).toBe("499")
+  })
+  try x("POST", "/__control/clock", { advance_ms: 86_400_000 })
+  const video = try x("POST", "/2/media/upload/initialize", { media_type: "video/mp4", total_bytes: 100_000_000, media_category: "tweet_video" })
+  try Effect.try(() => expect(video.status).toBe(200))
+  const part = new Uint8Array(7_900_000)
+  for (let index = 0; index < 8; index++) {
+    try assert(try upload(provider.origin, authorization, "/2/media/upload/" + video.body.data.id + "/append", { segment_index: String(index), media: part }),
+      (actual) => expect(actual.status).toBe(200))
+  }
+  try assert(try upload(provider.origin, authorization, "/2/media/upload/" + video.body.data.id + "/append", { segment_index: "8", media: part }),
+    (actual) => expect(actual).toMatchObject({ status: 413, body: { title: "Payload Too Large", status: 413 } }))
+  try assert(try x("POST", "/1.1/media/upload.json", new URLSearchParams({ media_data: base64(png) })), (actual) => expect(actual.status).toBe(200))
+  const app = (secret: string) => x("POST", "/oauth2/token", new URLSearchParams({ grant_type: "client_credentials" }), { authorization: basic("sim-x-api-key", secret) })
+  const once = try app("sim-x-api-key-secret")
+  try assert(try app("sim-x-api-key-secret"), (actual) => expect(actual.body.access_token).toBe(once.body.access_token))
+}), 120000)
+
+it.live("Meta Graph publishing takes parameters from the query string or a form body and access_token as a parameter", () => gtm("social", effect (service) => {
+  const ig = caller(service.origin, { authorization: "Bearer rehearsal-instagram" })
+  const anonymous = caller(service.origin)
+  const queried = try ig("POST", "/v22.0/me/media?" + new URLSearchParams({ image_url: "https://cdn.example.com/a.jpg", caption: "hi" }).toString())
+  try Effect.try(() => expect(queried.body.id).toMatch(/^\d+$/))
+  try assert(try ig("POST", "/v22.0/me/media", new URLSearchParams({ image_url: "https://cdn.example.com/b.jpg", caption: "Form body", is_carousel_item: "false" })),
+    (actual) => expect(actual.body.id).toMatch(/^\d+$/))
+  const token = "access_token=rehearsal-instagram"
+  const tokened = try anonymous("POST", "/v22.0/me/media?" + token, { image_url: "https://cdn.example.com/c.jpg", caption: "Token in the query" })
+  try Effect.try(() => expect(tokened.body.id).toMatch(/^\d+$/))
+  try assert(try anonymous("GET", "/v22.0/" + tokened.body.id + "?fields=status_code&" + token), (actual) => expect(actual.body).toEqual({ id: tokened.body.id, status_code: "FINISHED" }))
+  try assert(try anonymous("POST", "/v22.0/me/media_publish", new URLSearchParams({ creation_id: queried.body.id, access_token: "rehearsal-instagram" })),
+    (actual) => expect(actual.body.id).toMatch(/^\d+$/))
+  try assert(try anonymous("GET", "/v22.0/me?fields=id,username&" + token), (actual) => expect(actual.body).toEqual({ id: "103", username: "workshop" }))
+  try assert(try ig("POST", "/v22.0/me/media?caption=no+image"), (actual) => expect(actual.body.error.code).toBe(100))
+  try assert(try anonymous("POST", "/v22.0/me/media?access_token=EAAforged", { image_url: "https://cdn.example.com/d.jpg" }),
+    (actual) => expect([actual.status, actual.body.error.code]).toEqual([401, 190]))
+  try assert(try caller(service.origin, { authorization: "Bearer EAAforged" })("GET", "/v22.0/me?fields=id&" + token), (actual) => expect(actual.body.id).toBe("103"))
+  try assert(try anonymous("POST", "/v21.0/me/feed", new URLSearchParams({ message: "Open studio.", published: "true", access_token: "rehearsal-facebook" })),
+    (actual) => expect(actual.body.id).toMatch(/^102_\d+$/))
+  try assert(try anonymous("POST", "/v21.0/me/feed", new URLSearchParams({ message: "Open studio.", access_token: "rehearsal-x" })), (actual) => expect(actual.status).toBe(401))
+  try ig("POST", "/__control/seed", { channel: "instagram", sender: "17841400000000002" })
+  try assert(try anonymous("POST", "/v22.0/me/messages?" + token,
+    new URLSearchParams({ recipient: JSON.stringify({ id: "17841400000000002" }), message: JSON.stringify({ text: "See you Saturday." }) })),
+    (actual) => expect(actual.body).toMatchObject({ recipient_id: "17841400000000002", message_id: expect.any(String) }))
+}), 60000)
+
+error Thrown { cause: unknown }
+
+it.live("The GTM X twin keeps ApiError errors and lets unknown routes fall through", () => effect {
+  const twin = xApi({ impression_count: 0, like_count: 0, reply_count: 0, retweet_count: 0, quote_count: 0, bookmark_count: 0 })
+  const hooks = { account: () => ({ id: "101", protected: false }), mint: () => "1870000000000000001", posted: () => undefined,
+    video: () => ({}), media: () => false }
+  try Effect.try(() => {
+    expect(twin.route("GET", new URL("http://127.0.0.1/2/users/101/bookmarks/folders/1"), undefined, hooks)).toBeUndefined()
+    expect(twin.route("GET", new URL("http://127.0.0.1/2/users/me"), undefined, hooks)?.body).toMatchObject({ data: { id: "101" } })
+  })
+  const thrown: unknown = Effect.try({ try: () => twin.route("POST", new URL("http://127.0.0.1/2/tweets"), { text: "" }, hooks), catch: (cause) => new Thrown({ cause }) })
+    catch (failure) => failure.cause
+  try Effect.try(() => {
+    expect(thrown).toBeInstanceOf(ApiError)
+    expect(thrown).toBeInstanceOf(XProblem)
+    expect(thrown).toMatchObject({ status: 400, body: { title: "Invalid Request" } })
+  })
+})

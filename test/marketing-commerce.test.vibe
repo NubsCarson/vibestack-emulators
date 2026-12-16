@@ -73,7 +73,7 @@ it.live("Dub shortens links, redirects with click tracking, tracks leads and sal
   try Effect.try(() => {
     expect(created.status).toBe(200)
     expect(created.body).toMatchObject({id:expect.stringMatching(/^link_/),domain:"dub.sh",key:"spring",trackConversion:true,externalId:"promo-1",
-      shortLink:provider.origin + "/dub.sh/spring",clicks:0,workspaceId:expect.stringMatching(/^ws_/),utm_source:"newsletter"})
+      shortLink:"https://dub.sh/spring",clicks:0,workspaceId:expect.stringMatching(/^ws_/),utm_source:"newsletter"})
     expect(created.body).not.toHaveProperty("createdAtMs")
   })
   try assert(try call("POST","/links",{url:"https://shop.example.com/other",key:"spring"}), (actual) => expect(actual.body).toMatchObject({error:{code:"conflict"}}))
@@ -92,7 +92,8 @@ it.live("Dub shortens links, redirects with click tracking, tracks leads and sal
   try assert(try call("GET","/links/info?externalId=promo-1"), (actual) => expect(actual.body.id).toBe(created.body.id))
   try assert(try call("GET","/links/info?linkId=link_missing"), (actual) => expect(actual.status).toBe(404))
   try assert(try call("GET","/links/info"), (actual) => expect(actual.status).toBe(400))
-  const redirect = try http(created.body.shortLink,{redirect:"manual",headers:{"x-vibestack-namespace":"desk",
+  const short = new URL(created.body.shortLink)
+  const redirect = try http(provider.origin + "/" + short.host + short.pathname,{redirect:"manual",headers:{"x-vibestack-namespace":"desk",
     "user-agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",referer:"https://news.example.net/post"}})
   try Effect.try(() => expect(redirect.status).toBe(302))
   const location = new URL(redirect.headers.get("location") ?? "")

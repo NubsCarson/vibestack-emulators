@@ -12,7 +12,8 @@ export const baseUrlAliases: Readonly<Record<string,readonly string[]>> = {
   kms:["AWS_ENDPOINT_URL_KMS"],
   video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"],
   evm:["ETH_RPC_URL"],
-  huggingface:["HF_ENDPOINT"]
+  huggingface:["HF_ENDPOINT"],
+  x:["TWITTER_API_BASE_URL","X_UPLOAD_BASE_URL"]
 }
 
 export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:string}) {
