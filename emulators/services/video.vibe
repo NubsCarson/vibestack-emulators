@@ -97,8 +97,8 @@ const HEYGEN_VOICES = [
   ["hv_emu_clear_en_f", "Clear", "English", "female"],
   ["hv_emu_steady_en_m", "Steady", "English", "male"],
   ["hv_emu_bright_es_f", "Brillante", "Spanish", "female"],
-  ["1bd001e7e50f421d891986aad5158bc8", "Stock English voice", "English", "female"],
-  ["2d5b0e6cf36f460aa7fc47e3eee4ba54", "Stock English narrator", "English", "female"],
+  ["1bd001e7e50f421d891986aad5158bc8", "Public example voice 1bd001e7", "English", "female"],
+  ["2d5b0e6cf36f460aa7fc47e3eee4ba54", "Public example voice 2d5b0e6c", "English", "female"],
 ] as const;
 const HEDRA_MODELS = [{
   id: "d1dd37a3-e39a-4854-a298-6510289f9cf2", slug: "character-3", name: "Character-3", type: "video",
