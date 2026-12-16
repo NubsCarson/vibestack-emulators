@@ -1,0 +1,142 @@
+import { asNumber, asRecord, asString, sendJson, type EmulatorOptions, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker } from "../data/markers.vibe";
+import { isLoopbackHost } from "./shared.vibe";
+
+type Wifi = { mac: string; lat: number; lng: number; range: number };
+type Cell = { radio: string; mcc: number; mnc: number; lac: number; cid: number; lat: number; lng: number; range: number };
+type Located = { lat: number; lng: number; accuracy: number; source: "wifi" | "cell" | "lacf" };
+
+export interface GeolocationEmulatorState {
+  wifi: Wifi[];
+  cells: Cell[];
+  submissions: number;
+  lookups: { found: boolean; source?: string }[];
+}
+
+const RADIOS = ["gsm", "wcdma", "lte", "nr"];
+const MAC = /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/;
+const normalMac = (value: unknown) => {
+  const text = (asString(value) ?? "").toLowerCase().replace(/-/g, ":");
+  return /^[0-9a-f]{12}$/.test(text) ? text.match(/../g)?.join(":") ?? "" : text;
+};
+
+export const geolocationFixtures = {
+  wifi: [
+    { mac: "00:00:5e:00:53:01", lat: 37.7701, lng: -122.4201, range: 40 },
+    { mac: "00:00:5e:00:53:02", lat: 37.7704, lng: -122.4196, range: 40 },
+    { mac: "00:00:5e:00:53:03", lat: 37.7698, lng: -122.4192, range: 50 },
+    { mac: "00:00:5e:00:53:11", lat: 37.7752, lng: -122.4132, range: 60 },
+    { mac: "00:00:5e:00:53:12", lat: 37.7755, lng: -122.4127, range: 60 },
+  ],
+  cells: [
+    { radio: "lte", mcc: 1, mnc: 1, lac: 2001, cid: 1_000_101, lat: 37.7712, lng: -122.4188, range: 1200 },
+    { radio: "gsm", mcc: 1, mnc: 1, lac: 2001, cid: 3101, lat: 37.7689, lng: -122.4241, range: 3000 },
+    { radio: "nr", mcc: 1, mnc: 1, lac: 2002, cid: 5_000_001, lat: 37.7761, lng: -122.4105, range: 500 },
+  ],
+} as const;
+
+const fail = (code: number, reason: string, message: string) => ({ error: { errors: [{ domain: code === 404 ? "geolocation" : "global", reason, message }], code, message } });
+const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
+
+function cellOf(raw: unknown, fallbackRadio: string | undefined) {
+  const cell = asRecord(raw) ?? {};
+  const radio = (asString(cell.radioType) ?? asString(cell.radio) ?? fallbackRadio ?? "").toLowerCase();
+  const [mcc, mnc, lac, cid] = [cell.mobileCountryCode, cell.mobileNetworkCode, cell.locationAreaCode, cell.cellId].map((value) => asNumber(value));
+  return { radio: radio === "umts" ? "wcdma" : radio, mcc, mnc, lac, cid, signal: asNumber(cell.signalStrength) ?? -80 };
+}
+
+function locate(state: GeolocationEmulatorState, body: Record<string, unknown>): Located | undefined {
+  const fallbacks = asRecord(body.fallbacks) ?? {};
+  const seen = (Array.isArray(body.wifiAccessPoints) ? body.wifiAccessPoints : []).map((raw) => {
+    const ap = asRecord(raw) ?? {};
+    return { mac: normalMac(ap.macAddress), signal: asNumber(ap.signalStrength) ?? -80, ssid: asString(ap.ssid) ?? "" };
+  }).filter((ap) => MAC.test(ap.mac) && !ap.ssid.endsWith("_nomap"));
+  const known = seen.flatMap((ap) => {
+    const hit = state.wifi.find((wifi) => wifi.mac === ap.mac);
+    return hit ? [{ ...hit, weight: 1 / Math.max(1, -ap.signal - 30) }] : [];
+  });
+  if (known.length >= 2) {
+    const total = known.reduce((sum, ap) => sum + ap.weight, 0);
+    const lat = known.reduce((sum, ap) => sum + ap.lat * ap.weight, 0) / total;
+    const lng = known.reduce((sum, ap) => sum + ap.lng * ap.weight, 0) / total;
+    const spread = Math.max(...known.map((ap) => Math.hypot((ap.lat - lat) * 111_000, (ap.lng - lng) * 88_000) + ap.range));
+    return { lat: round(lat, 7), lng: round(lng, 7), accuracy: Math.round(spread), source: "wifi" };
+  }
+  const towers = (Array.isArray(body.cellTowers) ? body.cellTowers : []).map((raw) => cellOf(raw, asString(body.radioType)));
+  const cell = towers.map((tower) => state.cells.find((c) => c.radio === tower.radio && c.mcc === tower.mcc && c.mnc === tower.mnc && c.lac === tower.lac && c.cid === tower.cid))
+    .find((hit) => hit !== undefined);
+  if (cell) return { lat: cell.lat, lng: cell.lng, accuracy: cell.range, source: "cell" };
+  if (fallbacks.lacf === false) return undefined;
+  const area = towers.flatMap((tower) => state.cells.filter((c) => c.radio === tower.radio && c.mcc === tower.mcc && c.mnc === tower.mnc && c.lac === tower.lac));
+  if (!area.length) return undefined;
+  const lat = area.reduce((sum, c) => sum + c.lat, 0) / area.length;
+  const lng = area.reduce((sum, c) => sum + c.lng, 0) / area.length;
+  return { lat: round(lat, 7), lng: round(lng, 7), accuracy: Math.max(10_000, ...area.map((c) => c.range * 2)), source: "lacf" };
+}
+
+function learn(state: GeolocationEmulatorState, item: Record<string, unknown>) {
+  const position = asRecord(item.position) ?? {};
+  const lat = asNumber(position.latitude);
+  const lng = asNumber(position.longitude);
+  if (lat === undefined || lng === undefined || Math.abs(lat) > 90 || Math.abs(lng) > 180) return false;
+  const range = Math.max(10, Math.round(asNumber(position.accuracy) ?? 50));
+  for (const raw of Array.isArray(item.wifiAccessPoints) ? item.wifiAccessPoints : []) {
+    const mac = normalMac(asRecord(raw)?.macAddress);
+    if (!MAC.test(mac)) continue;
+    state.wifi = [...state.wifi.filter((wifi) => wifi.mac !== mac), { mac, lat, lng, range }];
+  }
+  for (const raw of Array.isArray(item.cellTowers) ? item.cellTowers : []) {
+    const tower = cellOf(raw, asString(item.radioType));
+    if (!RADIOS.includes(tower.radio) || [tower.mcc, tower.mnc, tower.lac, tower.cid].some((n) => n === undefined || !Number.isInteger(n) || n < 0)) continue;
+    const cell = { radio: tower.radio, mcc: tower.mcc ?? 0, mnc: tower.mnc ?? 0, lac: tower.lac ?? 0, cid: tower.cid ?? 0, lat, lng, range: Math.max(range, 500) };
+    state.cells = [...state.cells.filter((c) => !(c.radio === cell.radio && c.mcc === cell.mcc && c.mnc === cell.mnc && c.lac === cell.lac && c.cid === cell.cid)), cell];
+  }
+  return true;
+}
+
+export async function createGeolocationEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<GeolocationEmulatorState>> {
+  return createFixtureServer<GeolocationEmulatorState>({
+    options,
+    createInitial: () => ({ wifi: geolocationFixtures.wifi.map((wifi) => ({ ...wifi })), cells: geolocationFixtures.cells.map((cell) => ({ ...cell })), submissions: 0, lookups: [] }),
+    onControl: (req, res, ctx) => {
+      if (req.method !== "POST" || req.pathname !== "/__control/networks") return false;
+      const accepted = learn(ctx.getState(), asRecord(req.body) ?? {});
+      sendJson(res, accepted ? 200 : 400, accepted ? { ok: true } : { ok: false, error: "position.latitude and position.longitude are required" });
+      return true;
+    },
+    onRequest: (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
+      const state = ctx.getState();
+      const google = req.pathname === "/geolocation/v1/geolocate";
+      if (req.pathname === "/v2/geosubmit") {
+        if (req.method !== "POST") return sendJson(res, 405, fail(405, "methodNotAllowed", "Method not allowed"));
+        const items = asRecord(req.body)?.items;
+        if (!Array.isArray(items) || !items.every((item) => learn(state, asRecord(item) ?? {}))) return sendJson(res, 400, fail(400, "parseError", "Parse Error"));
+        state.submissions += items.length;
+        return sendJson(res, 200, {});
+      }
+      if (req.pathname !== "/v1/geolocate" && !google) return sendJson(res, 404, fail(404, "notFound", "Not found"));
+      if (req.method !== "POST") return sendJson(res, 405, fail(405, "methodNotAllowed", "Method not allowed"));
+      if (google && !isMarker("geolocation", req.method, req.pathname, "?key", req.query.key)) {
+        return sendJson(res, 400, { error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT",
+          errors: [{ message: "API key not valid. Please pass a valid API key.", domain: "global", reason: "badRequest" }] } });
+      }
+      if (!google && req.query.key !== undefined && !isMarker("geolocation", req.method, req.pathname, "?key", req.query.key)) {
+        return sendJson(res, 400, fail(400, "keyInvalid", "Missing or invalid API key."));
+      }
+      let body: Record<string, unknown> = {};
+      if (req.rawBody.trim()) {
+        try {
+          body = asRecord(JSON.parse(req.rawBody)) ?? {};
+        } catch {
+          return sendJson(res, 400, fail(400, "parseError", "Parse Error"));
+        }
+      }
+      const found = locate(state, body);
+      state.lookups.push(found ? { found: true, source: found.source } : { found: false });
+      if (!found) return sendJson(res, 404, fail(404, "notFound", "Not found"));
+      return sendJson(res, 200, { location: { lat: found.lat, lng: found.lng }, accuracy: found.accuracy, ...(found.source === "lacf" ? { fallback: "lacf" } : {}) });
+    },
+  });
+}

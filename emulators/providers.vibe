@@ -57,6 +57,15 @@ import { createXAdsEmulator } from "./services/x-ads.vibe"
 import { createElevenLabsEmulator } from "./services/elevenlabs.vibe"
 import { exampleProviders } from "./services/examples.vibe"
 import { createVideoEmulator } from "./services/video.vibe"
+import { createEvmEmulator } from "./services/evm.vibe"
+import { createSolanaEmulator } from "./services/solana.vibe"
+import { createGeolocationEmulator } from "./services/geolocation.vibe"
+import { createZoomEmulator } from "./services/zoom.vibe"
+import { createParallelEmulator } from "./services/parallel.vibe"
+import { createHuggingFaceEmulator } from "./services/huggingface.vibe"
+import { createThreatFeedsEmulator } from "./services/threat-feeds.vibe"
+import { createVercelEmulator } from "./services/vercel.vibe"
+import { createRentAHumanEmulator } from "./services/rentahuman.vibe"
 
 export const providers = {
   ...dataProviders,
@@ -119,7 +128,16 @@ export const providers = {
   "reddit-ads": createRedditAdsEmulator,
   "x-ads": createXAdsEmulator,
   elevenlabs: createElevenLabsEmulator,
-  video: createVideoEmulator
+  video: createVideoEmulator,
+  evm: createEvmEmulator,
+  solana: createSolanaEmulator,
+  geolocation: createGeolocationEmulator,
+  zoom: createZoomEmulator,
+  parallel: createParallelEmulator,
+  huggingface: createHuggingFaceEmulator,
+  "threat-feeds": createThreatFeedsEmulator,
+  vercel: createVercelEmulator,
+  rentahuman: createRentAHumanEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

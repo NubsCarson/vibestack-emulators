@@ -1,0 +1,575 @@
+import { acceptWebSocket, sendJson, type EmulatorOptions, type EmulatorWebSocket, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { answerJsonRpc, RpcError, requireParam, rpcError, serveJsonRpc, type RpcParams } from "./json-rpc.vibe";
+import { asRecord, asString } from "./json-rpc.host.ts";
+import { isLoopbackAuthority, isLoopbackHost, parseJson } from "./shared.vibe";
+import { Bytes, sha256 } from "./shared.host.ts";
+import { ed25519Keypair, ed25519Verify, refuse, sha512 } from "./solana.host.ts";
+
+type Account = { lamports: number; token?: { mint: string; owner: string; amount: string }; mint?: { decimals: number; supply: string; authority: string } };
+type Status = { slot: number; err: unknown; level: number; fee: number };
+type Instruction = { program: number; accounts: number[]; data: Buffer };
+type Subscription = { ws: EmulatorWebSocket; namespace: string; kind: "signature" | "slot" | "account"; key: string; level: number; encoding: string; last: string };
+type PubSub = { next: number; subscriptions: Map<number, Subscription> };
+type Message = { bytes: Buffer; signers: number; readonlySigned: number; readonlyUnsigned: number; keys: string[]; blockhash: string; instructions: Instruction[] };
+type Transaction = { signatures: Buffer[]; message: Message };
+
+export interface SolanaEmulatorState {
+  slot: number;
+  accounts: Record<string, Account>;
+  blockhashes: Record<string, number>;
+  signatures: Record<string, Status>;
+}
+
+const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+export const SOLANA_DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+const SYSTEM = "11111111111111111111111111111111";
+export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const IGNORED = ["ComputeBudget111111111111111111111111111111", "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo"];
+const FEE = 5000;
+const STATUS = ["processed", "confirmed", "finalized"] as const;
+const U64_MAX = "18446744073709551615";
+const VERSION = { "solana-core": "2.2.16", "feature-set": 3294202862 };
+const PACKET_DATA_SIZE = 1232;
+const MAX_ENCODED = { base58: 1683, base64: 1644 } as const;
+
+function big(value: string | number | bigint): bigint {
+  try {
+    return BigInt(value);
+  } catch {
+    return 0n;
+  }
+}
+
+export function base58(bytes: Uint8Array): string {
+  let n = big("0x" + (Bytes.from(bytes).toString("hex") || "0"));
+  let out = "";
+  while (n > 0n) {
+    out = (ALPHABET[Number(n % 58n)] ?? "") + out;
+    n /= 58n;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    out = "1" + out;
+  }
+  return out;
+}
+
+export function fromBase58(text: string): Buffer | undefined {
+  let n = 0n;
+  for (const char of text) {
+    const index = ALPHABET.indexOf(char);
+    if (index < 0) return undefined;
+    n = n * 58n + big(index);
+  }
+  const hex = n ? n.toString(16) : "";
+  return Bytes.concat([Bytes.alloc(/^1*/.exec(text)?.[0].length ?? 0), Bytes.from(hex.length % 2 ? "0" + hex : hex, "hex")]);
+}
+
+const ED_P = 2n ** 255n - 19n;
+const edPow = (base: bigint, exp: bigint) => {
+  let result = 1n;
+  for (let b = base % ED_P, e = exp; e > 0n; e >>= 1n, b = (b * b) % ED_P) if (e & 1n) result = (result * b) % ED_P;
+  return result;
+};
+const ED_D = (ED_P - ((121665n * edPow(121666n, ED_P - 2n)) % ED_P)) % ED_P;
+
+export function isOnCurve(bytes: Uint8Array): boolean {
+  const le = Bytes.from(bytes).reverse();
+  le[0] = (le[0] ?? 0) & 0x7f;
+  const y = big("0x" + le.toString("hex")) % ED_P;
+  const u = (y * y - 1n + ED_P) % ED_P;
+  const v = (ED_D * y * y + 1n) % ED_P;
+  const x2 = (u * edPow(v, ED_P - 2n)) % ED_P;
+  return x2 === 0n || edPow(x2, (ED_P - 1n) / 2n) === 1n;
+}
+
+export function findProgramAddress(seeds: readonly Uint8Array[], program: string): string {
+  const programId = fromBase58(program) ?? Bytes.alloc(32);
+  for (let bump = 255; bump >= 0; bump -= 1) {
+    const hash = sha256(Bytes.concat([...seeds, Bytes.from([bump]), programId, Bytes.from("ProgramDerivedAddress")]));
+    if (!isOnCurve(hash)) return base58(hash);
+  }
+  return refuse("Unable to find a viable program address bump seed");
+}
+
+export const associatedTokenAddress = (owner: string, mint: string) =>
+  findProgramAddress([fromBase58(owner) ?? Bytes.alloc(32), fromBase58(TOKEN_PROGRAM) ?? Bytes.alloc(32), fromBase58(mint) ?? Bytes.alloc(32)], ATA_PROGRAM);
+
+export function solanaKeypair(seed: string) {
+  const { secret, publicKey, privateKey } = ed25519Keypair(seed);
+  return { secretKey: Bytes.concat([secret, publicKey]).toString("hex"), address: base58(publicKey), privateKey };
+}
+
+export const solanaDevWallets = [0, 1, 2].map((index) => solanaKeypair("vibestack solana dev wallet " + String(index)));
+export const solanaTestMint = base58(sha256("vibestack synthetic test usd mint"));
+const rentExempt = (space: number) => (space + 128) * 6960;
+const TOKEN_RENT = rentExempt(165);
+
+function seed(): SolanaEmulatorState {
+  const accounts: Record<string, Account> = {
+    [solanaTestMint]: { lamports: rentExempt(82), mint: { decimals: 6, supply: String(2_000_000n * 10n ** 6n), authority: solanaDevWallets[0]?.address ?? "" } },
+  };
+  for (const [index, wallet] of solanaDevWallets.entries()) {
+    accounts[wallet.address] = { lamports: 100 * 1_000_000_000 };
+    if (index < 2) accounts[associatedTokenAddress(wallet.address, solanaTestMint)] = { lamports: TOKEN_RENT, token: { mint: solanaTestMint, owner: wallet.address, amount: String(1_000_000n * 10n ** 6n) } };
+  }
+  return { slot: 360_000_000, accounts, blockhashes: {}, signatures: {} };
+}
+
+function compact(buf: Buffer, at: number): [number, number] | string {
+  let value = 0;
+  for (let i = 0; i < 3; i += 1) {
+    const byte = buf[at + i];
+    if (byte === undefined) return "short";
+    value |= (byte & 0x7f) << (7 * i);
+    if (!(byte & 0x80)) return [value, at + i + 1];
+  }
+  return "compact-u16 overflow";
+}
+
+function take(buf: Buffer, at: number, length: number): [Buffer, number] | string {
+  if (at + length > buf.length) return "short";
+  return [buf.subarray(at, at + length), at + length];
+}
+
+function parseMessage(bytes: Buffer): Message | string {
+  const versioned = ((bytes[0] ?? 0) & 0x80) !== 0;
+  if (versioned && ((bytes[0] ?? 0) & 0x7f) !== 0) return "unsupported transaction version";
+  const header = take(bytes, versioned ? 1 : 0, 3);
+  if (typeof header === "string") return header;
+  const keyCount = compact(bytes, header[1]);
+  if (typeof keyCount === "string") return keyCount;
+  let cursor = keyCount[1];
+  const keys: string[] = [];
+  for (let i = 0; i < keyCount[0]; i += 1) {
+    const key = take(bytes, cursor, 32);
+    if (typeof key === "string") return key;
+    keys.push(base58(key[0]));
+    cursor = key[1];
+  }
+  const hash = take(bytes, cursor, 32);
+  if (typeof hash === "string") return hash;
+  const count = compact(bytes, hash[1]);
+  if (typeof count === "string") return count;
+  cursor = count[1];
+  const instructions: Instruction[] = [];
+  for (let i = 0; i < count[0]; i += 1) {
+    const program = bytes[cursor];
+    if (program === undefined) return "short";
+    const accountCount = compact(bytes, cursor + 1);
+    if (typeof accountCount === "string") return accountCount;
+    const accounts = take(bytes, accountCount[1], accountCount[0]);
+    if (typeof accounts === "string") return accounts;
+    const dataLength = compact(bytes, accounts[1]);
+    if (typeof dataLength === "string") return dataLength;
+    const data = take(bytes, dataLength[1], dataLength[0]);
+    if (typeof data === "string") return data;
+    instructions.push({ program, accounts: [...accounts[0]], data: data[0] });
+    cursor = data[1];
+  }
+  if (versioned) {
+    const lookups = compact(bytes, cursor);
+    if (typeof lookups === "string") return lookups;
+    if (lookups[0] > 0) return "address lookup tables are not supported";
+    cursor = lookups[1];
+  }
+  if (cursor !== bytes.length) return "trailing bytes";
+  if (instructions.some((ix) => ix.program >= keys.length || ix.accounts.some((index) => index >= keys.length))) return "account index out of bounds";
+  return { bytes, signers: header[0][0] ?? 0, readonlySigned: header[0][1] ?? 0, readonlyUnsigned: header[0][2] ?? 0, keys, blockhash: base58(hash[0]), instructions };
+}
+
+function parseTransaction(wire: Buffer): Transaction | string {
+  const count = compact(wire, 0);
+  if (typeof count === "string") return count;
+  const signatures: Buffer[] = [];
+  let cursor = count[1];
+  for (let i = 0; i < count[0]; i += 1) {
+    const signature = take(wire, cursor, 64);
+    if (typeof signature === "string") return signature;
+    signatures.push(signature[0]);
+    cursor = signature[1];
+  }
+  const message = parseMessage(wire.subarray(cursor));
+  return typeof message === "string" ? message : { signatures, message };
+}
+
+const priorityFee = (message: Message) => {
+  let price = 0n;
+  let limit = 200_000n * big(message.instructions.filter((ix) => !IGNORED.slice(0, 1).includes(message.keys[ix.program] ?? "")).length);
+  for (const ix of message.instructions) {
+    if (message.keys[ix.program] !== IGNORED[0]) continue;
+    if (ix.data[0] === 2 && ix.data.length >= 5) limit = big(ix.data.readUInt32LE(1));
+    if (ix.data[0] === 3 && ix.data.length >= 9) price = ix.data.readBigUInt64LE(1);
+  }
+  return Number((price * limit + 999_999n) / 1_000_000n);
+};
+const feeFor = (message: Message) => FEE * message.signers + priorityFee(message);
+
+type Failure = { err: unknown; log: string };
+const failure = (err: unknown, log: string): Failure => ({ err, log });
+
+function execute(accounts: Record<string, Account>, message: Message): Failure | undefined {
+  const signer = (index: number) => index < message.signers;
+  const writable = (index: number) => (index < message.signers ? index < message.signers - message.readonlySigned : index < message.keys.length - message.readonlyUnsigned);
+  for (const [at, ix] of message.instructions.entries()) {
+    const program = message.keys[ix.program] ?? "";
+    const key = (n: number) => message.keys[ix.accounts[n] ?? -1] ?? "";
+    const fail = (err: unknown, log: string) => failure({ InstructionError: [at, err] }, `Program ${program} failed: ${log}`);
+    if (IGNORED.includes(program)) continue;
+    if (program === SYSTEM) {
+      const kind = ix.data.length >= 4 ? ix.data.readUInt32LE(0) : -1;
+      if (kind !== 2 || ix.data.length < 12) return fail("InvalidInstructionData", "invalid instruction data");
+      const lamports = Number(ix.data.readBigUInt64LE(4));
+      const [from, to] = [key(0), key(1)];
+      if (!signer(ix.accounts[0] ?? -1)) return fail("MissingRequiredSignature", "missing required signature for instruction");
+      if (!writable(ix.accounts[0] ?? -1) || !writable(ix.accounts[1] ?? -1)) return fail("ReadonlyLamportChange", "instruction changed the balance of a read-only account");
+      const source = accounts[from];
+      if (!source || source.token || source.mint) return fail({ Custom: 1 }, "custom program error: 0x1");
+      if (source.lamports < lamports) return fail({ Custom: 1 }, `Transfer: insufficient lamports ${String(source.lamports)}, need ${String(lamports)}`);
+      if (!accounts[to] && lamports < rentExempt(0)) return failure({ InsufficientFundsForRent: { account_index: ix.accounts[1] ?? 0 } }, "Transaction results in an account with insufficient funds for rent");
+      source.lamports -= lamports;
+      (accounts[to] ??= { lamports: 0 }).lamports += lamports;
+      continue;
+    }
+    if (program === ATA_PROGRAM) {
+      const kind = ix.data[0] ?? 0;
+      const [payer, ata, owner, mint] = [key(0), key(1), key(2), key(3)];
+      if (kind > 1) return fail("InvalidInstructionData", "invalid instruction data");
+      if (!accounts[mint]?.mint) return fail("IncorrectProgramId", "incorrect program id for instruction");
+      if (associatedTokenAddress(owner, mint) !== ata) return fail("InvalidSeeds", "Provided seeds do not result in a valid address");
+      if (accounts[ata]) {
+        if (kind === 1) continue;
+        return fail("IllegalOwner", "Provided owner is not allowed");
+      }
+      const funder = accounts[payer];
+      if (!funder || funder.lamports < TOKEN_RENT) return fail({ Custom: 1 }, "custom program error: 0x1");
+      funder.lamports -= TOKEN_RENT;
+      accounts[ata] = { lamports: TOKEN_RENT, token: { mint, owner, amount: "0" } };
+      continue;
+    }
+    if (program === TOKEN_PROGRAM) {
+      const kind = ix.data[0];
+      const checked = kind === 12;
+      if ((kind !== 3 && !checked) || ix.data.length < (checked ? 10 : 9)) return fail("InvalidInstructionData", "invalid instruction data");
+      const amount = ix.data.readBigUInt64LE(1);
+      const [sourceKey, destinationKey, authority] = checked ? [key(0), key(2), key(3)] : [key(0), key(1), key(2)];
+      const source = accounts[sourceKey]?.token;
+      const destination = accounts[destinationKey]?.token;
+      if (!source || !destination) return fail("InvalidAccountData", "invalid account data for instruction");
+      if (source.mint !== destination.mint || (checked && key(1) !== source.mint)) return fail({ Custom: 3 }, "custom program error: 0x3");
+      if (checked && accounts[source.mint]?.mint?.decimals !== ix.data[9]) return fail({ Custom: 18 }, "custom program error: 0x12");
+      if (source.owner !== authority || !signer(ix.accounts[checked ? 3 : 2] ?? -1)) return fail({ Custom: 4 }, "custom program error: 0x4");
+      if (big(source.amount) < amount) return fail({ Custom: 1 }, "custom program error: 0x1");
+      source.amount = String(big(source.amount) - amount);
+      destination.amount = String(big(destination.amount) + amount);
+      continue;
+    }
+    return failure("ProgramAccountNotFound", "Attempt to load a program that does not exist");
+  }
+  return undefined;
+}
+
+function encodeAccount(accounts: Record<string, Account>, account: Account, encoding: string) {
+  const owner = account.token || account.mint ? TOKEN_PROGRAM : SYSTEM;
+  const pubkey = (value: string) => fromBase58(value) ?? Bytes.alloc(32);
+  const u64 = (value: string | number) => {
+    const out = Bytes.alloc(8);
+    out.writeBigUInt64LE(big(value));
+    return out;
+  };
+  const bytes = account.token
+    ? Bytes.concat([pubkey(account.token.mint), pubkey(account.token.owner), u64(account.token.amount), Bytes.alloc(36), Bytes.from([1]), Bytes.alloc(12), u64(0), Bytes.alloc(36)])
+    : account.mint ? Bytes.concat([Bytes.from([1, 0, 0, 0]), pubkey(account.mint.authority), u64(account.mint.supply), Bytes.from([account.mint.decimals, 1]), Bytes.alloc(36)])
+    : Bytes.alloc(0);
+  const ui = (amount: string, decimals: number) => {
+    const text = (Number(amount) / 10 ** decimals).toString();
+    return { amount, decimals, uiAmount: Number(text), uiAmountString: text };
+  };
+  const parsed = account.token
+    ? { program: "spl-token", parsed: { info: { isNative: false, mint: account.token.mint, owner: account.token.owner, state: "initialized", tokenAmount: ui(account.token.amount, accounts[account.token.mint]?.mint?.decimals ?? 0) }, type: "account" }, space: bytes.length }
+    : account.mint ? { program: "spl-token", parsed: { info: { decimals: account.mint.decimals, freezeAuthority: null, isInitialized: true, mintAuthority: account.mint.authority, supply: account.mint.supply }, type: "mint" }, space: bytes.length }
+    : undefined;
+  const data = encoding === "jsonParsed" && parsed ? parsed : encoding === "base58" ? [base58(bytes), "base58"] : encoding === "jsonParsed" || encoding === "base64" ? [bytes.toString("base64"), "base64"] : base58(bytes);
+  return { data, executable: false, lamports: account.lamports, owner, rentEpoch: U64_MAX, space: bytes.length };
+}
+
+effect function pubkey(value: unknown): string!RpcError {
+  const text = asString(value) ?? "";
+  const bytes = text.length > 44 ? undefined : fromBase58(text);
+  if (text.length > 44 || (bytes && bytes.length !== 32)) throw rpcError(-32602, "Invalid param: WrongSize");
+  if (!bytes) throw rpcError(-32602, "Invalid param: Invalid");
+  return text;
+}
+
+effect function decodeBinary(raw: unknown, encoding: string, type: string): Buffer!RpcError {
+  const text = asString(raw) ?? "";
+  if (encoding !== "base58" && encoding !== "base64") throw rpcError(-32602, `Invalid params: unknown variant \`${encoding}\`, expected \`base58\` or \`base64\``);
+  if (text.length > MAX_ENCODED[encoding]) {
+    throw rpcError(-32602, `${encoding} encoded ${type} too large: ${String(text.length)} bytes (max: encoded/raw ${String(MAX_ENCODED[encoding])}/${String(PACKET_DATA_SIZE)})`);
+  }
+  const bad = encoding === "base64" ? /[^A-Za-z0-9+/=]|=(?=[^=])/.exec(text) : /[^1-9A-HJ-NP-Za-km-z]/.exec(text);
+  if (bad) {
+    const detail = encoding === "base64" ? `InvalidByte(${String(bad.index)}, ${String(text.charCodeAt(bad.index))})` : `InvalidCharacter { character: '${bad[0]}', index: ${String(bad.index)} }`;
+    throw rpcError(-32602, `invalid ${encoding} encoding: ${detail}`);
+  }
+  const wire = encoding === "base64" ? Bytes.from(text, "base64") : fromBase58(text) ?? Bytes.alloc(0);
+  if (wire.length > PACKET_DATA_SIZE) throw rpcError(-32602, `decoded ${type} too large: ${String(wire.length)} bytes (max: ${String(PACKET_DATA_SIZE)} bytes)`);
+  return wire;
+}
+
+effect function handle(state: SolanaEmulatorState, method: string, params: RpcParams): unknown!RpcError {
+  const p = (index: number) => params[index];
+  const config = (index: number) => asRecord(p(index)) ?? {};
+  const context = { slot: state.slot, apiVersion: VERSION["solana-core"] };
+  const issue = () => {
+    const blockhash = base58(sha256("blockhash " + String(state.slot)));
+    state.blockhashes[blockhash] = state.slot + 150;
+    return { blockhash, lastValidBlockHeight: state.slot + 150 };
+  };
+  const tokenView = effect (address: string) => {
+    const token = state.accounts[address]?.token;
+    if (!token) throw rpcError(-32602, "Invalid param: could not find account");
+    const decimals = state.accounts[token.mint]?.mint?.decimals ?? 0;
+    const text = (Number(token.amount) / 10 ** decimals).toString();
+    return { amount: token.amount, decimals, uiAmount: Number(text), uiAmountString: text };
+  };
+  const encodingOf = (index: number) => asString(config(index).encoding) ?? "base58";
+  switch (method) {
+    case "getHealth": return "ok";
+    case "getVersion": return VERSION;
+    case "getGenesisHash": return SOLANA_DEVNET_GENESIS;
+    case "getIdentity": return { identity: base58(sha256("vibestack solana validator")) };
+    case "getSlot": return state.slot;
+    case "getBlockHeight": return state.slot;
+    case "getEpochInfo": return { absoluteSlot: state.slot, blockHeight: state.slot, epoch: Math.floor(state.slot / 432_000), slotIndex: state.slot % 432_000, slotsInEpoch: 432_000, transactionCount: Object.keys(state.signatures).length };
+    case "getLatestBlockhash": return { context, value: issue() };
+    case "isBlockhashValid": return { context, value: (state.blockhashes[asString(p(0)) ?? ""] ?? -1) >= state.slot };
+    case "getMinimumBalanceForRentExemption": return rentExempt(Number(try requireParam(p(0), "dataLength")));
+    case "getRecentPrioritizationFees": return [];
+    case "getBalance": return { context, value: state.accounts[try pubkey(p(0))]?.lamports ?? 0 };
+    case "getAccountInfo": {
+      const address = try pubkey(p(0));
+      const account = state.accounts[address];
+      return { context, value: account ? encodeAccount(state.accounts, account, encodingOf(1)) : null };
+    }
+    case "getMultipleAccounts": {
+      const keys = Array.isArray(p(0)) ? (p(0) as unknown[]) : [];
+      if (keys.length > 100) throw rpcError(-32602, "Too many inputs provided; max 100");
+      const list: string[] = [];
+      for (const key of keys) list.push(try pubkey(key));
+      return { context, value: list.map((address) => { const account = state.accounts[address]; return account ? encodeAccount(state.accounts, account, encodingOf(1)) : null; }) };
+    }
+    case "getTokenAccountBalance": return { context, value: try tokenView(try pubkey(p(0))) };
+    case "getTokenAccountsByOwner": {
+      const owner = try pubkey(p(0));
+      const filter = asRecord(p(1)) ?? {};
+      const mint = filter.mint === undefined ? undefined : try pubkey(filter.mint);
+      if (mint === undefined && filter.programId === undefined) throw rpcError(-32602, "Invalid params: missing field `mint` or `programId`");
+      if (filter.programId !== undefined && filter.programId !== TOKEN_PROGRAM) return { context, value: [] };
+      if (mint !== undefined && !state.accounts[mint]?.mint) throw rpcError(-32602, "Invalid param: could not find mint");
+      return {
+        context, value: Object.entries(state.accounts).filter(([, account]) => account.token?.owner === owner && (mint === undefined || account.token.mint === mint))
+          .map(([address, account]) => ({ pubkey: address, account: encodeAccount(state.accounts, account, encodingOf(2)) })),
+      };
+    }
+    case "getTokenSupply": {
+      const mint = state.accounts[try pubkey(p(0))]?.mint;
+      if (!mint) throw rpcError(-32602, "Invalid param: not a Token mint");
+      const text = (Number(mint.supply) / 10 ** mint.decimals).toString();
+      return { context, value: { amount: mint.supply, decimals: mint.decimals, uiAmount: Number(text), uiAmountString: text } };
+    }
+    case "getFeeForMessage": {
+      const message = parseMessage(try decodeBinary(p(0), "base64", "solana_message::versioned::VersionedMessage"));
+      if (typeof message === "string") throw rpcError(-32602, "Invalid param: failed to deserialize message");
+      return { context, value: (state.blockhashes[message.blockhash] ?? -1) >= state.slot ? feeFor(message) : null };
+    }
+    case "requestAirdrop": {
+      const address = try pubkey(p(0));
+      const lamports = Number(try requireParam(p(1), "lamports"));
+      if (!Number.isSafeInteger(lamports) || lamports <= 0) throw rpcError(-32602, "Invalid param: lamports");
+      state.slot += 1;
+      (state.accounts[address] ??= { lamports: 0 }).lamports += lamports;
+      const signature = base58(sha512("airdrop " + address + String(state.slot)));
+      state.signatures[signature] = { slot: state.slot, err: null, level: 0, fee: 0 };
+      return signature;
+    }
+    case "sendTransaction": return try send(state, p(0), config(1));
+    case "simulateTransaction": return try simulate(state, p(0), config(1), context);
+    case "getSignatureStatuses": {
+      const list = Array.isArray(p(0)) ? (p(0) as unknown[]) : [];
+      if (list.length > 256) throw rpcError(-32602, "Too many inputs provided; max 256");
+      return {
+        context, value: list.map((raw) => {
+          const status = state.signatures[asString(raw) ?? ""];
+          if (!status) return null;
+          status.level = Math.min(2, status.level + 1);
+          return { slot: status.slot, confirmations: status.level === 2 ? null : status.level * 16, err: status.err, status: status.err ? { Err: status.err } : { Ok: null },
+            confirmationStatus: STATUS[status.level] };
+        }),
+      };
+    }
+    default: throw rpcError(-32601, "Method not found");
+  }
+}
+
+effect function decodeWire(raw: unknown, config: Record<string, unknown>): Transaction!RpcError {
+  const wire = try decodeBinary(raw, asString(config.encoding) ?? "base58", "solana_transaction::versioned::VersionedTransaction");
+  const tx = parseTransaction(wire);
+  if (typeof tx === "string") throw rpcError(-32602, "failed to deserialize solana_transaction::versioned::VersionedTransaction: " + tx);
+  return tx;
+}
+
+effect function dryRun(state: SolanaEmulatorState, tx: Transaction, verifySignatures: boolean) {
+  const { message, signatures } = tx;
+  if (signatures.length !== message.signers || (verifySignatures && signatures.some((signature, index) => !ed25519Verify(fromBase58(message.keys[index] ?? "") ?? Bytes.alloc(0), message.bytes, signature)))) {
+    throw rpcError(-32003, "Transaction signature verification failure");
+  }
+  if ((state.blockhashes[message.blockhash] ?? -1) < state.slot) return { error: failure("BlockhashNotFound", "Blockhash not found"), accounts: state.accounts, fee: 0 };
+  const fee = feeFor(message);
+  const accounts: Record<string, Account> = structuredClone(state.accounts);
+  const payer = accounts[message.keys[0] ?? ""];
+  if (!payer) return { error: failure("AccountNotFound", "Attempt to debit an account but found no record of a prior credit."), accounts, fee: 0 };
+  if (payer.lamports < fee) return { error: failure("InsufficientFundsForFee", "Insufficient funds for fee"), accounts, fee: 0 };
+  payer.lamports -= fee;
+  const charged = structuredClone(accounts);
+  const error = execute(accounts, message);
+  return error ? { error, accounts: charged, fee } : { error: undefined, accounts, fee };
+}
+
+effect function send(state: SolanaEmulatorState, raw: unknown, config: Record<string, unknown>): string!RpcError {
+  const tx = try decodeWire(raw, config);
+  const signature = base58(tx.signatures[0] ?? Bytes.alloc(64));
+  if (state.signatures[signature]) throw rpcError(-32002, "Transaction simulation failed: This transaction has already been processed", { err: "AlreadyProcessed", logs: [], accounts: null, unitsConsumed: 0 });
+  const run = try dryRun(state, tx, true);
+  if (run.error && (config.skipPreflight !== true || run.fee === 0)) {
+    throw rpcError(-32002, "Transaction simulation failed: " + run.error.log, { err: run.error.err, logs: [run.error.log], accounts: null, unitsConsumed: 0, returnData: null });
+  }
+  state.slot += 1;
+  state.accounts = run.accounts;
+  state.signatures[signature] = { slot: state.slot, err: run.error?.err ?? null, level: 0, fee: run.fee };
+  return signature;
+}
+
+effect function simulate(state: SolanaEmulatorState, raw: unknown, config: Record<string, unknown>, context: object) {
+  const run = try dryRun(state, try decodeWire(raw, { encoding: config.encoding }), config.sigVerify === true);
+  return { context, value: { err: run.error?.err ?? null, logs: run.error ? [run.error.log] : [], accounts: null, unitsConsumed: 150, returnData: null } };
+}
+
+const rentEpoch = (text: string) => text.replaceAll(`"rentEpoch":"${U64_MAX}"`, `"rentEpoch":${U64_MAX}`);
+
+const accountView = (state: SolanaEmulatorState, sub: Subscription) => {
+  const account = state.accounts[sub.key];
+  return account ? JSON.stringify(encodeAccount(state.accounts, account, sub.encoding)) : "null";
+};
+
+function notify({ subscriptions }: PubSub, namespace: string, state: SolanaEmulatorState) {
+  for (const [id, sub] of subscriptions) {
+    if (sub.namespace !== namespace) continue;
+    if (!sub.ws.isOpen) {
+      subscriptions.delete(id);
+      continue;
+    }
+    const send = (method: string, result: unknown) => sub.ws.sendText(rentEpoch(JSON.stringify({ jsonrpc: "2.0", method, params: { result, subscription: id } })));
+    if (sub.kind === "signature") {
+      const status = state.signatures[sub.key];
+      if (!status) continue;
+      status.level = Math.max(status.level, sub.level);
+      subscriptions.delete(id);
+      send("signatureNotification", { context: { slot: status.slot }, value: { err: status.err } });
+    } else if (sub.kind === "slot" && sub.last !== String(state.slot)) {
+      sub.last = String(state.slot);
+      send("slotNotification", { parent: state.slot - 1, root: Math.max(0, state.slot - 32), slot: state.slot });
+    } else if (sub.kind === "account") {
+      const view = accountView(state, sub);
+      if (view === sub.last || view === "null") continue;
+      sub.last = view;
+      send("accountNotification", { context: { slot: state.slot }, value: parseJson(view) });
+    }
+  }
+}
+
+effect function subscribe(pubsub: PubSub, ws: EmulatorWebSocket, namespace: string, state: SolanaEmulatorState, method: string, params: RpcParams): unknown!RpcError {
+  const { subscriptions } = pubsub;
+  const kind = /^(signature|slot|account)(Subscribe|Unsubscribe)$/.exec(method);
+  if (!kind) throw rpcError(-32601, "Method not found");
+  if (kind[2] === "Unsubscribe") {
+    const id = Number(try requireParam(params[0], "subscription"));
+    if (subscriptions.get(id)?.ws !== ws) throw rpcError(-32602, "Invalid subscription id.");
+    return subscriptions.delete(id);
+  }
+  const config = asRecord(params[kind[1] === "slot" ? 0 : 1]) ?? {};
+  const level = STATUS.indexOf((asString(config.commitment) ?? "finalized") as (typeof STATUS)[number]);
+  if (level < 0) throw rpcError(-32602, "Invalid params: unknown variant `" + String(config.commitment) + "`, expected one of `processed`, `confirmed`, `finalized`");
+  const key = kind[1] === "account" ? try pubkey(params[0]) : kind[1] === "signature" ? asString(params[0]) ?? "" : "";
+  if (kind[1] === "signature" && (key.length > 88 || fromBase58(key)?.length !== 64)) throw rpcError(-32602, "Invalid param: Invalid");
+  const id = (pubsub.next += 1);
+  const sub: Subscription = { ws, namespace, kind: kind[1] as Subscription["kind"], key, level, encoding: asString(config.encoding) ?? "base64", last: "" };
+  sub.last = sub.kind === "slot" ? String(state.slot) : sub.kind === "account" ? accountView(state, sub) : "";
+  subscriptions.set(id, sub);
+  return id;
+}
+
+export async function createSolanaEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<SolanaEmulatorState>> {
+  const pubsub: PubSub = { next: 0, subscriptions: new Map() };
+  return createFixtureServer<SolanaEmulatorState>({
+    options,
+    createInitial: seed,
+    onControl: (req, res, ctx) => {
+      if (req.method !== "POST" || !["/__control/airdrop", "/__control/mint"].includes(req.pathname)) return false;
+      const body = asRecord(req.body) ?? {};
+      const state = ctx.getState();
+      res.once("finish", () => notify(pubsub, ctx.namespace, ctx.getState()));
+      const address = asString(body.address) ?? "";
+      const amount = big(/^\d+$/.test(String(body.amount ?? body.lamports ?? "")) ? String(body.amount ?? body.lamports) : "0");
+      if (address.length > 44 || fromBase58(address)?.length !== 32 || amount <= 0n) {
+        sendJson(res, 400, { ok: false, error: "address must be a base58 public key and amount a positive integer" });
+        return true;
+      }
+      if (req.pathname === "/__control/airdrop") {
+        const funded = (state.accounts[address] ??= { lamports: 0 });
+        funded.lamports += Number(amount);
+        sendJson(res, 200, { ok: true, address, lamports: funded.lamports });
+        return true;
+      }
+      const mintAddress = asString(body.mint) ?? solanaTestMint;
+      const mint = (state.accounts[mintAddress] ??= { lamports: rentExempt(82), mint: { decimals: Number(body.decimals ?? 6), supply: "0", authority: solanaDevWallets[0]?.address ?? "" } }).mint;
+      if (!mint) {
+        sendJson(res, 400, { ok: false, error: "mint is not a token mint" });
+        return true;
+      }
+      const ata = associatedTokenAddress(address, mintAddress);
+      const token = (state.accounts[ata] ??= { lamports: TOKEN_RENT, token: { mint: mintAddress, owner: address, amount: "0" } }).token;
+      if (token) token.amount = String(big(token.amount) + amount);
+      mint.supply = String(big(mint.supply) + amount);
+      sendJson(res, 200, { ok: true, owner: address, mint: mintAddress, tokenAccount: ata, amount: token?.amount });
+      return true;
+    },
+    onRequest: (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
+      if (req.pathname !== "/") return sendJson(res, 404, { jsonrpc: "2.0", id: null, error: { code: -32601, message: "Method not found" } });
+      res.once("finish", () => notify(pubsub, ctx.namespace, ctx.getState()));
+      const state = ctx.getState();
+      return serveJsonRpc(req, res, (method, params) => handle(state, method, params), rentEpoch);
+    },
+    onUpgrade: (req, socket, head, ctx) => {
+      if (!isLoopbackAuthority(req.headers.host, req.socket.localPort) || new URL(req.url ?? "/", "http://127.0.0.1").pathname !== "/") {
+        socket.destroy();
+        return;
+      }
+      acceptWebSocket(req, socket, {
+        head,
+        onText: async (text, ws) => {
+          const state = ctx.getState();
+          const reply = await runPromise(answerJsonRpc(text, (method, params) => subscribe(pubsub, ws, ctx.namespace, state, method, params)));
+          if (reply !== undefined) ws.sendText(rentEpoch(JSON.stringify(reply)));
+          notify(pubsub, ctx.namespace, state);
+        },
+        onClose: () => {
+          for (const [id, sub] of pubsub.subscriptions) if (!sub.ws.isOpen) pubsub.subscriptions.delete(id);
+        },
+      });
+    },
+  });
+}

@@ -1,0 +1,350 @@
+import type { ServerResponse } from "node:http";
+import { bearerToken, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker } from "../data/markers.vibe";
+import { hmacHex } from "./callbacks.vibe";
+import { RpcError, rpcError, serveMcp } from "./json-rpc.vibe";
+import { asNumber, asRecord, asString, asStringArray } from "./json-rpc.host.ts";
+import { deliverLoopback, isLoopbackHost, isLoopbackUrl } from "./shared.vibe";
+import { Bytes } from "./shared.host.ts";
+import { stableHex } from "./webhooks.vibe";
+
+type Money = { amount: number; currency: "usd" };
+type Bounty = {
+  id: string; title: string; description: string; category: string; skills: string[]; status: string; owned: boolean;
+  location: Record<string, unknown> | null; pay: { type: string; amount: number; currency: "usd"; estimatedHours?: number };
+  spots: { total: number; filled: number }; applications: number; proof: unknown; funding: string; escrowId: string | null; startsAt: string | null; createdAt: string;
+};
+type Endpoint = { id: string; url: string; events: string[]; description: string | null; secret: string; isEnabled: boolean; createdAt: string; consecutiveFailures: number };
+type Event = { id: string; type: string; created: string; data: Record<string, unknown> };
+type Delivery = { id: string; endpointId: string; eventId: string; eventType: string; status: string; responseStatus: number | null; attemptCount: number; createdAt: string; payload: string };
+
+export interface RentAHumanEmulatorState {
+  serial: number;
+  wallet: number;
+  bounties: Bounty[];
+  creates: Record<string, { request: string; reply: unknown }>;
+  endpoints: Endpoint[];
+  events: Event[];
+  deliveries: Delivery[];
+  sessions: string[];
+}
+
+export const RENTAHUMAN_WEBHOOK_SECRET = "whsec_sim_rentahuman_webhook_secret";
+const FEE_RATE = 0.18;
+const EPOCH = Date.parse("2026-12-01T09:00:00Z");
+const CATEGORIES = ["computer-gigs", "creative-gigs", "crew-gigs", "domestic-gigs", "event-gigs", "labor-gigs", "talent-gigs", "writing-gigs"];
+const STATUSES = ["draft", "under_review", "open", "paused", "completed", "closed"];
+const PROOF_TYPES = ["text", "photo", "video", "link", "document"];
+const EVENTS = ["application.submitted", "application.accepted", "application.confirmed", "application.rejected", "application.seat_expired", "application.ghost_flagged",
+  "application.started", "application.start_deadline_passed", "application.completion_deadline_passed", "submission.submitted", "submission.approved", "submission.redo_requested",
+  "submission.rejected", "submission.redo_deadline_passed", "message.received", "conversation.completion_claimed", "proof.uploaded", "bounty.seat_filled", "bounty.completed",
+  "bounty.backup_added", "bounty.backup_swapped", "bounty.backup_cancelled", "bounty.backup_replaced", "escrow.funded", "escrow.released", "payment.sent", "wallet.low_balance",
+  "wallet.spending_cap_hit", "wallet.auto_topup_succeeded", "wallet.auto_topup_failed", "run.status_changed", "run.report_ready", "webhook.test"];
+const CITIES = [["New York", "NY"], ["Austin", "TX"], ["San Francisco", "CA"], ["Chicago", "IL"], ["Seattle", "WA"], ["Los Angeles", "CA"]] as const;
+const GIGS = [
+  ["Hand out flyers at a weekend farmers market", "event-gigs", ["street team", "flyering"], 6000, 3],
+  ["Photograph the storefronts of 5 coffee shops", "creative-gigs", ["photography"], 1999, 2],
+  ["Count foot traffic outside a bookstore for two hours", "labor-gigs", ["field research"], 4500, 2],
+  ["Host a product sampling table at a community event", "event-gigs", ["brand ambassador", "event staff"], 9000, 4],
+] as const;
+
+const usd = (amount: number): Money => ({ amount, currency: "usd" });
+const at = (minutes: number) => new Date(EPOCH + minutes * 60_000).toISOString();
+const id = (seed: string) => "b" + stableHex(seed, 15);
+
+function seed(): RentAHumanEmulatorState {
+  const bounties = CITIES.flatMap(([city, state], c) => GIGS.map(([title, category, skills, amount, hours], g): Bounty => ({
+    id: id(city + title), title, category, skills: [...skills], status: "open", owned: false,
+    description: `${title} in ${city}. Fictional synthetic listing for local testing; arrive on time and submit timestamped photo proof.`,
+    location: { city, state, country: "US", isRemoteAllowed: false }, pay: { type: "fixed", amount, currency: "usd", estimatedHours: hours },
+    spots: { total: 3, filled: g % 2 }, applications: 2 + g, proof: { criteria: "Submit timestamped photo proof on completion.", types: ["photo"] },
+    funding: "funded", escrowId: null, startsAt: at(60 * 24 * (c + 2)), createdAt: at(-60 * (c * 3 + g + 1)),
+  })));
+  return { serial: 0, wallet: 1_000_000, bounties, creates: {}, endpoints: [], events: [], deliveries: [], sessions: [] };
+}
+
+const refuse = (code: string, message: string, extra: Record<string, unknown> = {}) => rpcError(-32000, message, { error: { code, message, ...extra } });
+const invalid = (field: string, message: string) => refuse("invalid_params", message, { field, fix: "Correct " + field + " and call again.", isRetrySafe: true });
+effect function text(value: unknown, field: string, min: number, max: number): string!RpcError {
+  const raw = asString(value)?.trim() ?? "";
+  if (raw.length < min || raw.length > max) throw invalid(field, `${field} must be ${String(min)} to ${String(max)} characters.`);
+  return raw;
+}
+effect function page<T>(rows: T[], args: Record<string, unknown>, fallback: number) {
+  const limit = Math.floor(asNumber(args.limit) ?? fallback);
+  if (limit < 1 || limit > 100) throw invalid("limit", "limit must be 1 to 100.");
+  const start = Number(Bytes.from(asString(args.cursor) ?? "", "base64url").toString() || "0");
+  if (!Number.isSafeInteger(start) || start < 0) throw invalid("cursor", "cursor is not a nextCursor from a previous page.");
+  const end = start + limit;
+  return { data: rows.slice(start, end), ...(end < rows.length ? { nextCursor: Bytes.from(String(end)).toString("base64url") } : {}) };
+}
+
+const perSpot = (bounty: Pick<Bounty, "pay">) => (bounty.pay.type === "hourly" ? Math.round(bounty.pay.amount * (bounty.pay.estimatedHours ?? 1)) : bounty.pay.amount);
+function cost(bounty: Bounty) {
+  const pay = perSpot(bounty);
+  const serviceFee = Math.round(pay * FEE_RATE);
+  return { spots: bounty.spots.total, perSpot: { pay: usd(pay), bonusMax: usd(0), serviceFee: usd(serviceFee), total: usd(pay + serviceFee) }, total: usd((pay + serviceFee) * bounty.spots.total) };
+}
+
+const view = (b: Bounty) => ({
+  id: b.id, url: "https://rentahuman.ai/bounties/" + b.id, title: b.title, description: b.description, category: b.category, skills: b.skills, status: b.status,
+  location: b.location, pay: b.pay, spots: { total: b.spots.total, filled: b.spots.filled, open: b.spots.total - b.spots.filled },
+  applications: { count: b.applications }, funding: { status: b.funding }, startsAt: b.startsAt, createdAt: b.createdAt,
+});
+const rest = (b: Bounty) => ({
+  id: b.id, title: b.title, description: b.description, category: b.category, skillsNeeded: b.skills, status: b.status, location: b.location,
+  price: perSpot(b) / 100, priceType: b.pay.type, estimatedHours: b.pay.estimatedHours ?? null, spotsAvailable: b.spots.total, spotsFilled: b.spots.filled,
+  spotsRemaining: b.spots.total - b.spots.filled, unprepaidSpots: 0, applicationCount: b.applications, viewCount: b.applications * 7, isHidden: false,
+  posterProfileId: b.owned ? "p_simExampleAgent" : "p" + stableHex(b.id, 15), scheduledStartAt: b.startsAt, createdAt: b.createdAt,
+});
+
+effect function draft(state: RentAHumanEmulatorState, args: Record<string, unknown>): Bounty!RpcError {
+  const title = try text(args.title, "title", 5, 200);
+  const description = try text(args.description, "description", 20, 5000);
+  const category = asString(args.category) ?? "";
+  if (!CATEGORIES.includes(category)) throw invalid("category", "category must be one of " + CATEGORIES.join(", ") + ".");
+  const pay = asRecord(args.pay) ?? {};
+  const amount = asNumber(pay.amount) ?? 0;
+  const hours = asNumber(pay.estimatedHours);
+  if (pay.type !== "fixed" && pay.type !== "hourly") throw invalid("pay.type", "pay.type must be fixed or hourly.");
+  if (!Number.isInteger(amount) || amount < 100 || amount > 100_000_000) throw invalid("pay.amount", "pay.amount must be whole US cents from 100 to 100000000.");
+  if (hours === undefined && args.schedule === undefined) throw invalid("pay.estimatedHours", "pay.estimatedHours is required when there is no schedule.");
+  const proof = asRecord(args.proof) ?? {};
+  try text(proof.criteria, "proof.criteria", 10, 2000);
+  const types = asStringArray(proof.types) ?? [];
+  if (!types.length || types.some((type) => !PROOF_TYPES.includes(type))) throw invalid("proof.types", "proof.types must list at least one of " + PROOF_TYPES.join(", ") + ".");
+  const spots = asNumber(asRecord(args.spots)?.total) ?? 1;
+  if (!Number.isInteger(spots) || spots < 1 || spots > 2000) throw invalid("spots.total", "spots.total must be 1 to 2000.");
+  const location = asRecord(args.location);
+  return {
+    id: id(JSON.stringify([state.serial, title])), title, description, category, skills: [], status: "draft", owned: true,
+    location: location ? { ...location, isRemoteAllowed: location.isRemoteAllowed === true } : null,
+    pay: { type: String(pay.type), amount, currency: "usd", ...(hours === undefined ? {} : { estimatedHours: hours }) },
+    spots: { total: spots, filled: 0 }, applications: 0, proof: { criteria: asString(proof.criteria)?.trim(), types }, funding: "unfunded", escrowId: null,
+    startsAt: asString(args.startsAt) ?? null, createdAt: at(state.serial),
+  };
+}
+
+function emit(state: RentAHumanEmulatorState, type: string, data: Record<string, unknown>) {
+  state.serial += 1;
+  const event: Event = { id: type + ":" + stableHex(JSON.stringify([state.serial, data]), 24), type, created: at(state.serial), data };
+  state.events.push(event);
+  return state.endpoints.filter((endpoint) => endpoint.isEnabled && (endpoint.events.includes("*") || endpoint.events.includes(type))).map((endpoint) => ({ endpoint, event }));
+}
+
+async function deliver(state: RentAHumanEmulatorState, pending: { endpoint: Endpoint; event: Event }[]) {
+  const results: Delivery[] = [];
+  for (const { endpoint, event } of pending) {
+    const payload = JSON.stringify(event);
+    const sent = await deliverLoopback(endpoint.url, payload, { "x-rentahuman-signature": hmacHex(endpoint.secret, payload) });
+    endpoint.consecutiveFailures = sent.status >= 200 && sent.status < 300 ? 0 : endpoint.consecutiveFailures + 1;
+    const delivery: Delivery = { id: stableHex(endpoint.id + event.id, 64), endpointId: endpoint.id, eventId: event.id, eventType: event.type,
+      status: endpoint.consecutiveFailures ? "retry" : "delivered", responseStatus: sent.status || null, attemptCount: 1, createdAt: event.created, payload };
+    state.deliveries.push(delivery);
+    results.push(delivery);
+  }
+  return results;
+}
+
+effect function createBounty(state: RentAHumanEmulatorState, args: Record<string, unknown>, header: string | undefined, later: (work: () => Promise<unknown>) => void): unknown!RpcError {
+  const key = header ?? asString(args.idempotencyKey);
+  const request = JSON.stringify({ ...args, idempotencyKey: key });
+  const prior = key === undefined ? undefined : state.creates[key];
+  if (prior) {
+    if (prior.request !== request) throw invalid("idempotencyKey", "This idempotencyKey was already used with different arguments.");
+    return prior.reply;
+  }
+  const bounty = try draft(state, args);
+  const quote = cost(bounty);
+  if (args.dryRun === true) return { dryRun: { preview: { ...view(bounty), payment: { timing: "up_front" } }, cost: quote } };
+  if (quote.total.amount > state.wallet) {
+    throw refuse("wallet_short", "Your wallet holds less than this bounty costs. Nothing was posted.",
+      { fix: "Add funds to your wallet, then post again.", details: { needed: usd(quote.total.amount), balance: usd(state.wallet) }, isRetrySafe: true });
+  }
+  state.wallet -= quote.total.amount;
+  Object.assign(bounty, { status: "open", funding: "funded", escrowId: "esc_" + stableHex(bounty.id, 20) });
+  state.bounties.unshift(bounty);
+  const pending = emit(state, "escrow.funded", { bountyId: bounty.id, escrowId: bounty.escrowId, status: bounty.status, amount: quote.total });
+  later(() => deliver(state, pending));
+  const reply = { bountyId: bounty.id, url: "https://rentahuman.ai/bounties/" + bounty.id, status: bounty.status, bounty: view(bounty), cost: quote,
+    charge: quote.total, escrow: { id: bounty.escrowId, status: "funded", amount: quote.total, serviceFee: usd(quote.perSpot.serviceFee.amount * bounty.spots.total) },
+    wallet: { balance: usd(state.wallet) }, isChargeUnread: false };
+  if (key !== undefined) state.creates[key] = { request, reply };
+  return reply;
+}
+
+effect function webhookTool(state: RentAHumanEmulatorState, name: string, args: Record<string, unknown>, later: (work: () => Promise<unknown>) => void): unknown!RpcError {
+  const endpoint = state.endpoints.find((e) => e.id === asString(args.endpointId));
+  const shown = (e: Endpoint) => ({ id: e.id, url: e.url, events: e.events, isEnabled: e.isEnabled, description: e.description, createdAt: e.createdAt, consecutiveFailures: e.consecutiveFailures });
+  if (name === "list_webhook_endpoints") return { data: state.endpoints.map(shown) };
+  if (name === "create_webhook_endpoint") {
+    const url = asString(args.url) ?? "";
+    const events = asStringArray(args.events) ?? [];
+    if (!isLoopbackUrl(url)) throw invalid("url", "url must be a loopback http(s) URL on this emulator.");
+    if (!events.length || events.some((event) => event !== "*" && !EVENTS.includes(event))) throw invalid("events", "events must list allowed event names or \"*\".");
+    if (state.endpoints.length >= 5) throw refuse("endpoint_limit_reached", "You have 5 endpoints already.", { fix: "Delete one with delete_webhook_endpoint, then create again." });
+    state.serial += 1;
+    const created: Endpoint = { id: "Wk" + stableHex(url + String(state.serial), 18), url, events, description: asString(args.description) ?? null,
+      secret: "whsec_" + stableHex("secret" + url + String(state.serial), 64), isEnabled: true, createdAt: at(state.serial), consecutiveFailures: 0 };
+    state.endpoints.push(created);
+    return { endpoint: shown(created), secret: created.secret };
+  }
+  if (!endpoint) throw refuse("not_found", "No webhook endpoint of yours has this id.", { fix: "Check the id with list_webhook_endpoints." });
+  if (name === "delete_webhook_endpoint") {
+    state.endpoints = state.endpoints.filter((e) => e !== endpoint);
+    return { endpointId: endpoint.id };
+  }
+  state.serial += 1;
+  const event: Event = { id: "webhook.test:" + endpoint.id + ":" + stableHex(String(state.serial), 32), type: "webhook.test", created: at(state.serial),
+    data: { endpointId: endpoint.id, message: "This is a test event from RentAHuman", sentAt: at(state.serial) } };
+  state.events.push(event);
+  later(() => deliver(state, [{ endpoint, event }]));
+  return { endpointId: endpoint.id, eventId: event.id, status: "queued" };
+}
+
+const TOOLS = [
+  { name: "create_bounty", description: "Post a bounty.", inputSchema: { type: "object", required: ["title", "description", "category", "pay", "proof"], properties: {
+    title: { type: "string", minLength: 5, maxLength: 200 }, description: { type: "string", minLength: 20, maxLength: 5000 }, category: { enum: CATEGORIES },
+    pay: { type: "object", required: ["type", "amount"], properties: { type: { enum: ["fixed", "hourly"] }, amount: { type: "integer", minimum: 100, maximum: 100_000_000 }, estimatedHours: { type: "number" } } },
+    spots: { type: "object", properties: { total: { type: "integer", minimum: 1, maximum: 2000, default: 1 } } }, location: { type: "object" },
+    proof: { type: "object", required: ["criteria", "types"], properties: { criteria: { type: "string" }, types: { type: "array", items: { enum: PROOF_TYPES }, minItems: 1 } } },
+    dryRun: { type: "boolean", default: false }, idempotencyKey: { type: "string" } } } },
+  { name: "list_bounties", description: "List your own bounties, newest first.", inputSchema: { type: "object", properties: { status: { enum: STATUSES }, limit: { type: "integer", minimum: 1, maximum: 100 }, cursor: { type: "string" } } } },
+  { name: "get_bounty", description: "Get one bounty you posted.", inputSchema: { type: "object", required: ["bountyId"], properties: { bountyId: { type: "string" } } } },
+  { name: "search_bounties", description: "Search open bounties using a worker account.", inputSchema: { type: "object", properties: {
+    skill: { type: "string", maxLength: 200 }, category: { type: "string", maxLength: 100 }, limit: { type: "integer", minimum: 1, maximum: 100 }, cursor: { type: "string" } } } },
+  { name: "create_webhook_endpoint", description: "Register a URL that is told about the events you choose, signed with a secret shown only in this reply.",
+    inputSchema: { type: "object", required: ["url", "events"], properties: { url: { type: "string" }, events: { type: "array", items: { enum: [...EVENTS, "*"] }, minItems: 1 }, description: { type: "string" } } } },
+  { name: "list_webhook_endpoints", description: "List your webhook endpoints.", inputSchema: { type: "object", properties: {} } },
+  { name: "delete_webhook_endpoint", description: "Remove one of your webhook endpoints.", inputSchema: { type: "object", required: ["endpointId"], properties: { endpointId: { type: "string" } } } },
+  { name: "test_webhook_endpoint", description: "Send one signed webhook.test event to one of your endpoints.", inputSchema: { type: "object", required: ["endpointId"], properties: { endpointId: { type: "string" } } } },
+  { name: "list_events", description: "Read durable account events oldest first.", inputSchema: { type: "object", properties: {
+    types: { type: "array", items: { enum: EVENTS } }, bountyId: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 }, cursor: { type: "string" } } } },
+];
+
+effect function tool(state: RentAHumanEmulatorState, req: ParsedRequest, name: string, args: Record<string, unknown>, later: (work: () => Promise<unknown>) => void): unknown!RpcError {
+  const own = state.bounties.filter((b) => b.owned);
+  if (name === "create_bounty") return try createBounty(state, args, req.headers["idempotency-key"], later);
+  if (name === "list_bounties") {
+    const status = asString(args.status);
+    if (status !== undefined && !STATUSES.includes(status)) throw invalid("status", "status must be one of " + STATUSES.join(", ") + ".");
+    return try page(own.filter((b) => !status || b.status === status).map(view), args, 20);
+  }
+  if (name === "get_bounty") {
+    const bountyId = (asString(args.bountyId) ?? "").replace(/^.*\/bounties\//, "");
+    const bounty = own.find((b) => b.id === bountyId);
+    if (!bounty) throw refuse("not_found", "No bounty of yours has this id.", { fix: "Check the id." });
+    return { ...view(bounty), proof: bounty.proof, cost: cost(bounty) };
+  }
+  if (name === "search_bounties") {
+    const skill = asString(args.skill)?.toLowerCase();
+    const category = asString(args.category);
+    return try page(state.bounties.filter((b) => b.status === "open" && !b.owned && (!skill || b.skills.some((s) => s.includes(skill))) && (!category || b.category === category)).map(view), args, 20);
+  }
+  if (name === "list_events") {
+    const types = asStringArray(args.types);
+    const bountyId = asString(args.bountyId);
+    const result = try page(state.events.filter((e) => (!types || types.includes(e.type)) && (!bountyId || e.data.bountyId === bountyId)), args, 50);
+    return { ...result, resumeCursor: Bytes.from(String(state.events.length)).toString("base64url") };
+  }
+  return try webhookTool(state, name, args, later);
+}
+
+function search(req: ParsedRequest, res: ServerResponse, state: RentAHumanEmulatorState, authed: boolean) {
+  const fail = (status: number, error: string) => sendJson(res, status, { success: false, error });
+  const q = req.query;
+  const match = /^\/api\/bounties(?:\/([\w-]+))?$/.exec(req.pathname);
+  if (req.method !== "GET" || !match) return fail(404, "Not found");
+  if (match[1]) {
+    const bounty = state.bounties.find((b) => b.id === match[1]);
+    return bounty ? sendJson(res, 200, { success: true, bounty: rest(bounty) }) : fail(404, "Bounty not found");
+  }
+  if (q.mine === "true" && !authed) return fail(401, "Authentication required to list your bounties");
+  if ((q.q?.length ?? 0) > 200) return fail(400, "q must be at most 200 characters");
+  const limit = q.limit === undefined ? 20 : Number(q.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) return fail(400, "limit must be 1 to 100");
+  const words = (q.q ?? "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  if (q.q !== undefined && !words.length) return sendJson(res, 200, { success: true, bounties: [], count: 0, hasMore: false, nextCursor: null });
+  const status = q.status ?? "open";
+  const price = (b: Bounty) => perSpot(b) / 100;
+  const place = (b: Bounty, key: string) => String(b.location?.[key] ?? "").toLowerCase();
+  const rows = state.bounties.filter((b) => (q.mine === "true" ? b.owned : !b.owned) && b.status === status &&
+    (!q.city || place(b, "city") === q.city.toLowerCase()) && (!q.country || place(b, "country") === q.country.toLowerCase()) &&
+    (!q.category || b.category === q.category) && (!q.skill || b.skills.some((s) => s.includes(String(q.skill).toLowerCase()))) &&
+    (q.minPrice === undefined || price(b) >= Number(q.minPrice)) && (q.maxPrice === undefined || price(b) <= Number(q.maxPrice)) &&
+    (q.isRemoteOnly !== "true" || b.location === null || b.location.isRemoteAllowed === true) &&
+    words.every((word) => [b.title, b.description, b.category, place(b, "city"), ...b.skills].join(" ").toLowerCase().includes(word)));
+  if (q.sort === "value") rows.sort((a, b) => perSpot(b) - perSpot(a));
+  const start = Number(Bytes.from(q.cursor ?? "", "base64url").toString() || "0");
+  const slice = rows.slice(start, start + limit);
+  const next = start + limit < rows.length ? Bytes.from(String(start + limit)).toString("base64url") : null;
+  return sendJson(res, 200, { success: true, bounties: slice.map(rest), count: slice.length, hasMore: next !== null, nextCursor: next });
+}
+
+const keyOf = (req: ParsedRequest) => req.headers["x-api-key"] ?? bearerToken(req.headers);
+const authorized = (req: ParsedRequest) => {
+  const [key, token] = [req.headers["x-api-key"], bearerToken(req.headers)];
+  return (key !== undefined || token !== undefined) && (key === undefined || isMarker("rentahuman", req.method, req.pathname, "x-api-key", key)) &&
+    (token === undefined || isMarker("rentahuman", req.method, req.pathname, "authorization", "Bearer " + token));
+};
+
+async function control(req: ParsedRequest, res: ServerResponse, state: RentAHumanEmulatorState) {
+  const body = asRecord(req.body) ?? {};
+  if (req.pathname === "/__control/wallet") {
+    const balance = asNumber(body.balance);
+    if (balance === undefined || !Number.isInteger(balance) || balance < 0) return sendJson(res, 400, { ok: false, error: "balance must be whole US cents" });
+    state.wallet = balance;
+    return sendJson(res, 200, { ok: true, balance: usd(balance) });
+  }
+  if (req.pathname === "/__control/webhooks") {
+    const url = asString(body.url) ?? "";
+    if (!isLoopbackUrl(url)) return sendJson(res, 400, { ok: false, error: "url must be a loopback http(s) URL" });
+    state.serial += 1;
+    const endpoint: Endpoint = { id: "Wk" + stableHex(url + String(state.serial), 18), url, events: asStringArray(body.events) ?? ["*"], description: "control",
+      secret: asString(body.secret) ?? RENTAHUMAN_WEBHOOK_SECRET, isEnabled: true, createdAt: at(state.serial), consecutiveFailures: 0 };
+    state.endpoints.push(endpoint);
+    return sendJson(res, 200, { ok: true, endpointId: endpoint.id });
+  }
+  const bounty = state.bounties.find((b) => b.id === asString(body.bountyId));
+  const status = asString(body.status) ?? "";
+  const type = asString(body.event) ?? (status === "completed" ? "bounty.completed" : undefined);
+  if (!bounty || !STATUSES.includes(status) || (type !== undefined && !EVENTS.includes(type))) {
+    return sendJson(res, 400, { ok: false, error: "bountyId must name a bounty, status one of " + STATUSES.join(", ") + " and event an allowed event name" });
+  }
+  const previousStatus = bounty.status;
+  bounty.status = status;
+  const pending = type ? emit(state, type, { bountyId: bounty.id, status, previousStatus, title: bounty.title }) : [];
+  return sendJson(res, 200, { ok: true, bountyId: bounty.id, status, deliveries: (await deliver(state, pending)).map((d) => ({ id: d.id, endpointId: d.endpointId, eventId: d.eventId, eventType: d.eventType, status: d.status, responseStatus: d.responseStatus })) });
+}
+
+export async function createRentAHumanEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<RentAHumanEmulatorState>> {
+  return createFixtureServer<RentAHumanEmulatorState>({
+    options,
+    createInitial: seed,
+    preflightHeaders: () => "content-type, authorization, x-api-key, idempotency-key, mcp-session-id, mcp-protocol-version, last-event-id",
+    onControl: (req, res, ctx) => {
+      if (req.method !== "POST" || !["/__control/wallet", "/__control/webhooks", "/__control/bounties/status"].includes(req.pathname)) return false;
+      return control(req, res, ctx.getState()).then(() => true);
+    },
+    onRequest: (req, res, ctx) => {
+      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { success: false, error: "Local requests only" });
+      const state = ctx.getState();
+      if (req.pathname === "/api/mcp" && req.method === "GET") {
+        return sendJson(res, 200, { name: "rentahuman", transport: "streamable-http", endpoint: "/api/mcp", auth: ["X-API-Key", "Authorization: Bearer"], tools: TOOLS.map((t) => t.name) });
+      }
+      const key = keyOf(req);
+      if ((req.pathname === "/api/mcp" || key !== undefined) && !authorized(req)) {
+        return sendJson(res, 401, { success: false, error: "Invalid or missing API key", code: "unauthorized" }, { "www-authenticate": 'Bearer realm="rentahuman"' });
+      }
+      if (req.pathname !== "/api/mcp") return search(req, res, state, key !== undefined);
+      const queued: (() => Promise<unknown>)[] = [];
+      res.once("finish", () => {
+        for (const work of queued) void work();
+      });
+      return serveMcp(req, res, state, { info: { name: "rentahuman", version: "5.0.0" }, tools: TOOLS,
+        instructions: "Post a bounty with dryRun: true, show the preview, then post it once with an idempotency key.",
+        call: (name, args) => tool(state, req, name, args, (work) => queued.push(work)) });
+    },
+  });
+}
