@@ -4871,9 +4871,18 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       }
       if (id === "x" || id === "instagram" || id === "tiktok" || id === "linkedin") {
         if (id === "linkedin") try tryPromise(() => page.setViewport({width:1440,height:900}))
-        if (id === "x") try assert(try tryPromise(() => page.$('button[role=button][data-testid=sendDMFromProfile]')), (actual) => expect(actual).toBeTruthy())
-        try assert(try step("Message","compose"), (actual) => expect(actual.view).toBe("compose"))
-        try assert(try tryPromise(() => page.$eval('[name=item]',el => (el as HTMLSelectElement).value)), (actual) => expect(actual).toBe(row.author))
+        if (id === "x") {
+          try assert(try tryPromise(() => page.$('button[role=button][data-testid=sendDMFromProfile][data-action=readMessage]')), (actual) => expect(actual).toBeTruthy())
+          try assert(try step("Message","readMessage"), (actual) => expect(actual).toMatchObject({view:"thread",selected:"m1",address:"/sites/x/messages/1550000000000000101-1550000000000000102"}))
+          try tryPromise(() => page.goto(server.origin + "/sites/x/lena_ortiz?run=" + run))
+          try assert(try tryPromise(() => page.$('button[role=button][data-testid=sendDMFromProfile][data-action=compose]')), (actual) => expect(actual).toBeTruthy())
+          try assert(try step("Message","compose"), (actual) => expect(actual).toMatchObject({view:"compose",selected:"long-run",address:"/sites/x/messages/1550000000000000101-1550000000000000108"}))
+          try assert(try tryPromise(() => page.$eval('.chat-thread form:has(textarea[data-testid=dmComposerTextInput]) [name=item]',el => (el as HTMLInputElement).value)), (actual) => expect(actual).toBe("lena_ortiz"))
+          try assert(try tryPromise(() => page.$eval('.chat-thread h2',el => el.textContent)), (actual) => expect(actual).toBe("Lena Ortiz"))
+        } else {
+          try assert(try step("Message","compose"), (actual) => expect(actual.view).toBe("compose"))
+          try assert(try tryPromise(() => page.$eval('[name=item]',el => (el as HTMLSelectElement).value)), (actual) => expect(actual).toBe(row.author))
+        }
         try home()
         try open(row)
         try step(row.author,"profile")
