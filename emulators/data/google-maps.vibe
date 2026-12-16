@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { createPngFixture } from "vibestack/emulate";
 import { etagOf, sha256 } from "./google-maps.host.ts";
-import { kindLabel, kindsInText, metersBetween, nearbyVenues, openingHours, placeFilter, placePhotos, placeStory, textRestriction, textVenues, venueById, venueCity, venueKinds, zoneAt, type LatLng, type OpeningPeriod } from "./venues.vibe";
+import { kindLabel, kindsInText, metersBetween, nearbyVenues, openingHours, placeFilter, placePhotos, placeStory, textRestriction, textVenues, venueById, venueCity, venueKinds, zoneAt, zoneOffset, type LatLng, type OpeningPeriod } from "./venues.vibe";
 
 export { metersBetween, openingHours, type LatLng, type OpeningPeriod };
 
@@ -70,7 +70,7 @@ const googlePlace = (place: SeededPlace): Record<string, unknown> => ({
   id: place.id, displayName: { text: place.name, languageCode: "en" }, formattedAddress: place.address, location: place.at, businessStatus: "OPERATIONAL",
   ...(place.website === undefined ? {} : { websiteUri: place.website }),
   ...(place.phone === undefined ? {} : { internationalPhoneNumber: place.phone }),
-  ...(place.hours === undefined ? {} : openingHours(place.hours, zoneAt(place.at))),
+  ...(place.hours === undefined ? { utcOffsetMinutes: zoneOffset(zoneAt(place.at)) } : openingHours(place.hours, zoneAt(place.at))),
   ...(place.kinds.length === 0 ? {} : placeStory(place.id, place.name, kindLabel(place.kinds), venueCity(place.at)?.[0], 4.4)),
 });
 
@@ -350,8 +350,8 @@ export function photoImage(known: boolean, id: string, index: number, width: num
   return { status: 200, type: "image/png", body: createPngFixture({ width, height, rgba: [64 + digest[0] % 160, 64 + digest[1] % 160, 64 + digest[2] % 160, 255] }), headers: { "cache-control": "public, max-age=86400" } };
 }
 
-export const photoMediaPath = /^\/v1\/places\/([A-Za-z0-9_-]{1,256})\/photos\/(\d{1,2})\/media$/;
-export const photoImagePath = /^\/place-photos\/([A-Za-z0-9_-]{1,256})\/(\d{1,2})\/w(\d{1,4})-h(\d{1,4})\.png$/;
+export const photoMediaPath = /^\/v1\/places\/([A-Za-z0-9_-]{1,256})\/photos\/(0|[1-9]\d?)\/media$/;
+export const photoImagePath = /^\/place-photos\/([A-Za-z0-9_-]{1,256})\/(0|[1-9]\d?)\/w(\d{1,4})-h(\d{1,4})\.png$/;
 
 export const validPlaceId = (id: string) => /^[A-Za-z0-9_-]{1,256}$/.test(id);
 
@@ -367,8 +367,10 @@ export function googleMaps(method: string, url: URL, headers: IncomingHttpHeader
   }
   if (route === "POST /places.googleapis.com/v1/places:searchText") return searched(qaMaps, asked, fieldMask(headers, url, "places."));
   if (route === "POST /places.googleapis.com/v1/places:searchNearby") return nearby(qaMaps, asked, fieldMask(headers, url, "places."));
-  const media = method === "GET" && url.pathname.startsWith("/places.googleapis.com/") ? photoMediaPath.exec(url.pathname.slice(22)) : null;
-  if (media !== null) return photoMedia(seeded(media[1]), media[1], Number(media[2]), url, url.origin + "/lh3.googleusercontent.com");
+  if (method === "GET" && /^\/places\.googleapis\.com\/v1\/places\/[^/]+\/photos\/[^/]+\/media$/.test(url.pathname)) {
+    const media = photoMediaPath.exec(url.pathname.slice(22));
+    return photoMedia(media !== null && seeded(media[1]), media?.[1] ?? "", Number(media?.[2] ?? 0), url, url.origin + "/lh3.googleusercontent.com");
+  }
   const detail = /^\/places\.googleapis\.com\/v1\/places\/([^/]+)$/.exec(url.pathname);
   if (method === "GET" && detail !== null) {
     const id = decoded(detail[1]);

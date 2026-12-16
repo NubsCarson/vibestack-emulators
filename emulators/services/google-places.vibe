@@ -231,6 +231,10 @@ export async function createGooglePlacesEmulator(
           sendAnswer(res, photoMedia(media !== null && known(media[1]), media?.[1] ?? "", Number(media?.[2] ?? 0), req.url, origin));
           return;
         }
+        if (req.method === "POST" && req.rawBody.trim() !== "" && asRecord(req.body) === undefined) {
+          sendJson(res, 400, googleError(400, "INVALID_ARGUMENT", "Invalid JSON payload received."));
+          return;
+        }
         const mask = fieldMask(headers, req.url, detail ? "" : "places.");
         if (mask === undefined) {
           sendJson(res, 400, googleError(400, "INVALID_ARGUMENT", "FieldMask is a required parameter. See https://cloud.google.com/apis/docs/system-parameters on how to provide it."));

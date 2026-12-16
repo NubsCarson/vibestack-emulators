@@ -115,7 +115,7 @@ export const zoneAt = (at: LatLng) => {
   return venueCity(at)?.[9] ?? `Etc/GMT${hours <= 0 ? "+" : "-"}${Math.abs(hours)}`;
 };
 
-const reviewers = ["Avery", "Jordan", "Priya", "Mateo", "Hana", "Sam", "Noor", "Lucas", "Grace", "Omar", "Elena", "Theo", "Maya", "Kenji", "Ruth", "Diego"];
+const reviewers = ["Avery", "Jordan", "Priya", "Mateo", "Hana", "Sam", "Noor", "Lucas", "Iris", "Omar", "Elena", "Theo", "Maya", "Kenji", "Ruth", "Diego"];
 const tones = ["Relaxed", "Friendly", "Busy", "Popular", "Cozy", "Long-running", "Welcoming", "Neighborhood"];
 const tails = [" popular with locals", " with friendly service", " with a loyal following", " known for consistent quality"];
 const praise = ["Great experience at {name}. Friendly staff and quick service.", "One of the best {kind} options around. Would come back.", "Clean, welcoming and well run. Highly recommend.", "Everything was exactly as described. Very happy."];
@@ -303,7 +303,9 @@ export function searchArea(asked: Record<string, unknown>, query: string): { cen
   return city === undefined ? undefined : { center: cityCenter(city), radius: 5000 };
 }
 
-export function textRestriction(asked: Record<string, unknown>): { readonly error: string } | { readonly within: (at: unknown) => boolean } {
+interface Viewport { readonly low: LatLng; readonly high: LatLng }
+
+export function textRestriction(asked: Record<string, unknown>): { readonly error: string } | { readonly within: (at: unknown) => boolean; readonly viewport?: Viewport } {
   if (asked.locationRestriction === undefined || asked.locationRestriction === null) return { within: () => true };
   if (asked.locationBias !== undefined && asked.locationBias !== null) return { error: "Only one of locationBias and locationRestriction may be set." };
   const area = objectOf(asked.locationRestriction);
@@ -311,7 +313,8 @@ export function textRestriction(asked: Record<string, unknown>): { readonly erro
   const [low, high] = [pointOf(objectOf(area.rectangle).low), pointOf(objectOf(area.rectangle).high)];
   if (low === undefined || high === undefined) return { error: "locationRestriction.rectangle.low and locationRestriction.rectangle.high are required." };
   if (low.latitude > high.latitude || (low.longitude === 180 && high.longitude === -180)) return { error: "locationRestriction.rectangle must not be an empty viewport." };
-  return { within: (value) => {
+  if ((low.longitude === -180 && high.longitude === 180 ? 360 : (high.longitude - low.longitude + 360) % 360) > 180) return { error: "locationRestriction.rectangle cannot be wider than 180 degrees." };
+  return { viewport: { low, high }, within: (value) => {
     const at = pointOf(value);
     return at !== undefined && at.latitude >= low.latitude && at.latitude <= high.latitude && (low.longitude <= high.longitude
       ? at.longitude >= low.longitude && at.longitude <= high.longitude : at.longitude >= low.longitude || at.longitude <= high.longitude);
@@ -332,10 +335,34 @@ export function nearbyVenues(center: LatLng, radius: number, asked: Record<strin
     !excluded.some(type => place.types.includes(type)) && !excludedPrimary.includes(place.primaryType));
 }
 
+const spans = (low: number, high: number): (readonly [number, number])[] => low <= high ? [[low, high]] : [[low, 180], [-180, high]];
+
+function viewportAreas({ low, high }: Viewport, query: string): { center: LatLng; radius: number }[] {
+  const named = cityNamed(query);
+  return cities.filter(city => named === undefined || city === named).flatMap(city => {
+    const reach = REACH / 111_000;
+    const wide = REACH / (111_000 * Math.max(0.1, Math.cos(city[5] * Math.PI / 180)));
+    const south = Math.max(low.latitude, city[5] - reach);
+    const north = Math.min(high.latitude, city[5] + reach);
+    if (south > north) return [];
+    return spans(low.longitude, high.longitude).flatMap(([west, east]) => {
+      const [left, right] = [Math.max(west, city[6] - wide), Math.min(east, city[6] + wide)];
+      if (left > right) return [];
+      const center = { latitude: (south + north) / 2, longitude: (left + right) / 2 };
+      const radius = Math.max(...[south, north].map(latitude => metersBetween({ latitude, longitude: left }, center)));
+      return [{ center, radius: Math.min(50_000, radius + 1) }];
+    });
+  });
+}
+
 export function textVenues(asked: Record<string, unknown>, query: string): Venue[] {
   const typed = typeof asked.includedType === "string" ? asked.includedType : undefined;
   const wanted = [...new Set([...kindsInText(query), ...(typed === undefined ? [] : venueKinds([typed]))])];
-  const area = searchArea(asked, query);
-  if (area === undefined) return [];
-  return venuesWithin(area.center, area.radius, wanted, 200).filter(place => typed === undefined || place.types.includes(typed));
+  const restricted = textRestriction(asked);
+  if ("error" in restricted) return [];
+  const viewport = restricted.viewport;
+  const area = viewport === undefined ? searchArea(asked, query) : undefined;
+  const areas = viewport === undefined ? (area === undefined ? [] : [area]) : viewportAreas(viewport, query);
+  return [...new Map(areas.flatMap(({ center, radius }) => venuesWithin(center, radius, wanted, 200)).map(place => [place.id, place])).values()]
+    .filter(place => (typed === undefined || place.types.includes(typed)) && restricted.within(place.location));
 }
