@@ -1,0 +1,160 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readText } from "./journeys.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+type Time = { dateTime?: string, date?: string, timeZone?: string }
+type Item = { id: string, status: string, start: Time, end: Time, originalStartTime?: Time, recurringEventId?: string }
+
+function api(origin: string, ns: string) {
+  const call = (path: string, init: RequestInit = {}) => http(origin + path, { redirect: "manual", ...init, headers: { "x-vibestack-namespace": ns, ...init.headers } })
+  const json = effect (path: string, status = 200, data?: unknown, method = data === undefined ? "GET" : "POST") => {
+    const response = try call(path, { method, headers: { authorization: "Bearer ya29.emu-default-token", "content-type": "application/json" }, ...(data === undefined ? {} : { body: JSON.stringify(data) }) })
+    const text = try readText(response)
+    try Effect.try(() => expect(response.status, method + " " + path + " " + text).toBe(status))
+    const body: Json = text ? try parse(text) : {}
+    return body
+  }
+  return { call, json }
+}
+
+type Api = ReturnType<typeof api>
+
+effect function google<E>(ns: string, exercise: (calls: Api) => void!E!Scope) {
+  const provider = try tryPromise(() => startProvider("google"))
+  try ensuring(scoped(effect { try exercise(api(provider.origin, ns)) }), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+const events = "/calendar/v3/calendars/primary/events"
+const fullSyncRequired = { error: { code: 410, message: "Sync token is no longer valid, a full sync is required.", errors: [{ domain: "calendar", reason: "fullSyncRequired", message: "Sync token is no longer valid, a full sync is required.", locationType: "parameter", location: "syncToken" }] } }
+
+it.live("Calendar events.list ends a full sync with nextSyncToken and returns only changes, deletions included, for that token", () => google("calendar-sync", effect ({ call, json }) => {
+  const first = try json(`${events}?maxResults=1`)
+  try Effect.try(() => {
+    expect(first).toMatchObject({ kind: "calendar#events", items: [{ id: "planning" }], nextSyncToken: expect.any(String) })
+    expect(first).not.toHaveProperty("nextPageToken")
+  })
+  const base = { start: { dateTime: "2026-12-14T10:00:00Z" }, end: { dateTime: "2026-12-14T10:30:00Z" } }
+  const extra = try json(events, 200, { ...base, summary: "Second" })
+  const paged = try json(`${events}?maxResults=1`)
+  try Effect.try(() => {
+    expect(paged).toMatchObject({ items: [{ id: "planning" }], nextPageToken: expect.any(String) })
+    expect(paged).not.toHaveProperty("nextSyncToken")
+  })
+  const last = try json(`${events}?maxResults=1&pageToken=${paged.nextPageToken}`)
+  try Effect.try(() => {
+    expect(last).toMatchObject({ items: [{ id: extra.id }], nextSyncToken: expect.any(String) })
+    expect(last).not.toHaveProperty("nextPageToken")
+  })
+  const token: string = last.nextSyncToken
+  const synced = (query: string) => json(`${events}?syncToken=${encodeURIComponent(token)}${query}`)
+  try assert(try synced(""), (actual) => expect(actual).toMatchObject({ kind: "calendar#events", items: [], nextSyncToken: token }))
+
+  const added = try json(events, 200, { ...base, summary: "Added after sync" })
+  try json(`${events}/${extra.id}`, 200, { summary: "Renamed" }, "PATCH")
+  try json(`${events}/planning`, 204, undefined, "DELETE")
+  const changed = (body: { items: Item[] }) => body.items.map((item) => `${item.id}:${item.status}`).sort()
+  const delta = try synced("")
+  try Effect.try(() => {
+    expect(changed(delta)).toEqual([`${added.id}:confirmed`, `${extra.id}:confirmed`, "planning:cancelled"].sort())
+    expect(delta.nextSyncToken).not.toBe(token)
+  })
+  try assert(try synced("&showDeleted=false"), (actual) => expect(changed(actual)).toContain("planning:cancelled"))
+  try assert(try json(events), (actual) => expect(actual.items.map((item: Item) => item.id)).not.toContain("planning"))
+  try assert(try json(`${events}?syncToken=${encodeURIComponent(delta.nextSyncToken)}`), (actual) => expect(actual).toMatchObject({ items: [], nextSyncToken: delta.nextSyncToken }))
+
+  const series = try json(events, 200, { ...base, summary: "Standup", recurrence: ["RRULE:FREQ=DAILY;COUNT=3"] })
+  const singles = try json(`${events}?singleEvents=true&syncToken=${encodeURIComponent(delta.nextSyncToken)}`)
+  try Effect.try(() => expect(singles.items.map((item: Item) => [item.recurringEventId, item.start.dateTime]))
+    .toEqual([[series.id, "2026-12-14T10:00:00Z"], [series.id, "2026-12-15T10:00:00Z"], [series.id, "2026-12-16T10:00:00Z"]]))
+
+  for (const filter of ["iCalUID=planning%40google.com", "orderBy=updated", "q=standup", "timeMin=2026-12-01T00:00:00Z", "timeMax=2027-01-01T00:00:00Z", "updatedMin=2026-01-01T00:00:00Z", "privateExtendedProperty=a%3Db", "sharedExtendedProperty=a%3Db"]) {
+    const refused = try json(`${events}?syncToken=${encodeURIComponent(token)}&${filter}`, 400)
+    try Effect.try(() => expect([filter, refused.error.code, refused.error.errors[0].reason, refused.error.message]).toEqual([filter, 400, "invalid", `Invalid combination of parameters: syncToken and ${filter.split("=")[0]}.`]))
+  }
+  try assert(try json(`${events}?syncToken=not-a-sync-token`, 410), (actual) => expect(actual).toEqual(fullSyncRequired))
+  const other = try json("/calendar/v3/calendars", 200, { summary: "Other" })
+  const otherToken: string = (try json(`/calendar/v3/calendars/${encodeURIComponent(other.id)}/events`)).nextSyncToken
+  try assert(try json(`${events}?syncToken=${encodeURIComponent(otherToken)}`, 410), (actual) => expect(actual).toEqual(fullSyncRequired))
+  try assert(try json(`${events}?syncToken=${"A".repeat(5000)}`, 410), (actual) => expect(actual).toEqual(fullSyncRequired))
+  try json(`${events}?maxResults=0`, 400)
+  try json(`${events}?maxResults=2501`, 400)
+  try assert(try json(`${events}?maxResults=2500`), (actual) => expect(actual).toHaveProperty("nextSyncToken"))
+  const reset = try call("/__control/reset", { method: "POST" })
+  try Effect.try(() => expect(reset.status).toBe(200))
+  try assert(try json(`${events}?syncToken=${encodeURIComponent(delta.nextSyncToken)}`, 410), (actual) => expect(actual).toEqual(fullSyncRequired))
+}), 30000)
+
+it.live("Calendar events.instances expands a series with originalStartTime, windows, paging, originalStart and zoned RFC 3339 times", () => google("calendar-instances", effect ({ json }) => {
+  const zoned = { start: { dateTime: "2026-12-14T09:00:00-05:00", timeZone: "America/New_York" }, end: { dateTime: "2026-12-14T09:30:00-05:00", timeZone: "America/New_York" } }
+  const series = try json(events, 200, { ...zoned, summary: "Standup", recurrence: ["RRULE:FREQ=DAILY;COUNT=5"] })
+  const instances = `${events}/${series.id}/instances`
+  const list = effect (query = "") => {
+    const body = try json(instances + query)
+    const items: Item[] = body.items
+    return { body, items }
+  }
+  const all = try list()
+  try Effect.try(() => {
+    expect(all.body).toMatchObject({ kind: "calendar#events", summary: "riley@example.test", timeZone: "UTC", accessRole: "owner" })
+    expect(all.body).not.toHaveProperty("nextPageToken")
+    expect(all.items.map((item) => [item.id, item.recurringEventId, item.start, item.end, item.originalStartTime])).toEqual([14, 15, 16, 17, 18].map((day) => [
+      `${series.id}_202612${String(day)}T140000Z`, series.id,
+      { dateTime: `2026-12-${String(day)}T09:00:00-05:00`, timeZone: "America/New_York" },
+      { dateTime: `2026-12-${String(day)}T09:30:00-05:00`, timeZone: "America/New_York" },
+      { dateTime: `2026-12-${String(day)}T09:00:00-05:00`, timeZone: "America/New_York" },
+    ]))
+    expect(all.items.every((item) => !("recurrence" in item))).toBe(true)
+  })
+  try assert(try list("?timeZone=Europe/Berlin"), (actual) => expect(actual.items[0]?.start.dateTime).toBe("2026-12-14T15:00:00+01:00"))
+  try assert(try list("?timeMin=2026-12-15T15:00:00Z&timeMax=2026-12-17T14:00:00Z"), (actual) => expect(actual.items.map((item) => item.start.dateTime)).toEqual(["2026-12-16T09:00:00-05:00"]))
+  try assert(try list("?originalStart=2026-12-17T09:00:00-05:00"), (actual) => expect(actual.items.map((item) => item.id)).toEqual([`${series.id}_20261217T140000Z`]))
+  try assert(try list("?originalStart=2026-12-17T10:00:00-05:00"), (actual) => expect(actual.items).toEqual([]))
+
+  const pageOne = try list("?maxResults=2")
+  const pageTwo = try list(`?maxResults=2&pageToken=${pageOne.body.nextPageToken}`)
+  const pageThree = try list(`?maxResults=2&pageToken=${pageTwo.body.nextPageToken}`)
+  try Effect.try(() => {
+    expect([pageOne.items.length, pageTwo.items.length, pageThree.items.length]).toEqual([2, 2, 1])
+    expect([...pageOne.items, ...pageTwo.items, ...pageThree.items].map((item) => item.id)).toEqual(all.items.map((item) => item.id))
+    expect(pageThree.body).not.toHaveProperty("nextPageToken")
+  })
+
+  const movedId = `${series.id}_20261215T140000Z`
+  const moved = try json(`${events}/${movedId}`, 200, { start: { dateTime: "2026-12-15T11:00:00-05:00", timeZone: "America/New_York" }, end: { dateTime: "2026-12-15T11:30:00-05:00", timeZone: "America/New_York" } }, "PATCH")
+  try Effect.try(() => expect(moved.originalStartTime).toEqual({ dateTime: "2026-12-15T09:00:00-05:00", timeZone: "America/New_York" }))
+  try json(`${events}/${series.id}_20261217T140000Z`, 204, undefined, "DELETE")
+  const after = try list()
+  try Effect.try(() => expect(after.items.map((item) => [item.originalStartTime?.dateTime, item.start.dateTime])).toEqual([
+    ["2026-12-14T09:00:00-05:00", "2026-12-14T09:00:00-05:00"], ["2026-12-15T09:00:00-05:00", "2026-12-15T11:00:00-05:00"],
+    ["2026-12-16T09:00:00-05:00", "2026-12-16T09:00:00-05:00"], ["2026-12-18T09:00:00-05:00", "2026-12-18T09:00:00-05:00"],
+  ]))
+  try assert(try list("?showDeleted=true"), (actual) => expect(actual.items.map((item) => `${item.id}:${item.status}`)).toContain(`${series.id}_20261217T140000Z:cancelled`))
+  try assert(try list("?originalStart=2026-12-15T14:00:00Z"), (actual) => expect(actual.items.map((item) => item.start.dateTime)).toEqual(["2026-12-15T11:00:00-05:00"]))
+
+  const utc = try json(events, 200, { summary: "UTC", start: { dateTime: "2026-12-14T10:00:00Z" }, end: { dateTime: "2026-12-14T10:15:00Z" }, recurrence: ["RRULE:FREQ=WEEKLY;COUNT=2"] })
+  try assert(try json(`${events}/${utc.id}/instances`), (actual) => expect(actual.items.map((item: Item) => [item.start.dateTime, item.end.dateTime, item.originalStartTime?.dateTime])).toEqual([
+    ["2026-12-14T10:00:00Z", "2026-12-14T10:15:00Z", "2026-12-14T10:00:00Z"], ["2026-12-21T10:00:00Z", "2026-12-21T10:15:00Z", "2026-12-21T10:00:00Z"],
+  ]))
+  try assert(try json(`${events}?singleEvents=true&orderBy=startTime&timeMin=2026-12-20T00:00:00Z&timeMax=2026-12-22T00:00:00Z`), (actual) => expect(actual.items.map((item: Item) => item.start.dateTime)).toEqual(["2026-12-21T10:00:00Z"]))
+  try assert(try json(`${events}/${utc.id}_20261221T100000Z`), (actual) => expect(actual).toMatchObject({ start: { dateTime: "2026-12-21T10:00:00Z" }, originalStartTime: { dateTime: "2026-12-21T10:00:00Z" } }))
+  const kolkata = try json("/calendar/v3/calendars", 200, { summary: "Office", timeZone: "Asia/Kolkata" })
+  const office = `/calendar/v3/calendars/${encodeURIComponent(kolkata.id)}/events`
+  const local = try json(office, 200, { summary: "Sync", start: { dateTime: "2026-12-14T10:00:00Z" }, end: { dateTime: "2026-12-14T11:00:00Z" }, recurrence: ["RRULE:FREQ=DAILY;COUNT=1"] })
+  try assert(try json(`${office}/${local.id}/instances`), (actual) => expect(actual.items.map((item: Item) => [item.start.dateTime, item.end.dateTime])).toEqual([["2026-12-14T15:30:00+05:30", "2026-12-14T16:30:00+05:30"]]))
+  const allDay = try json(events, 200, { summary: "Holiday", start: { date: "2026-12-24" }, end: { date: "2026-12-25" }, recurrence: ["RRULE:FREQ=YEARLY;COUNT=2"] })
+  try assert(try json(`${events}/${allDay.id}/instances`), (actual) => expect(actual.items.map((item: Item) => [item.start, item.originalStartTime])).toEqual([
+    [{ date: "2026-12-24" }, { date: "2026-12-24" }], [{ date: "2027-12-24" }, { date: "2027-12-24" }],
+  ]))
+  try assert(try json(`${events}/${allDay.id}/instances?originalStart=2027-12-24`), (actual) => expect(actual.items.map((item: Item) => item.id)).toEqual([`${allDay.id}_20271224T000000Z`]))
+
+  for (const query of ["maxResults=0", "maxResults=2501", "timeMin=yesterday", "originalStart=soon", "timeZone=Mars/Olympus"]) {
+    try assert(try json(`${instances}?${query}`, 400), (actual) => expect([query, actual.error.code]).toEqual([query, 400]))
+  }
+  try assert(try json(`${instances}?timeMin=2026-12-16T00:00:00Z&timeMax=2026-12-15T00:00:00Z`, 400), (actual) => expect(actual.error.errors[0].reason).toBe("timeRangeEmpty"))
+  try assert(try json(`${events}/missing/instances`, 404), (actual) => expect(actual.error.errors[0].reason).toBe("notFound"))
+  try json(`${events}/${movedId}/instances`, 404)
+  try json(`/calendar/v3/calendars/nobody%40example.test/events/${series.id}/instances`, 404)
+  try assert(try json(`${instances}?fields=items(id,originalStartTime)&maxResults=1`), (actual) => expect(actual).toEqual({ items: [{ id: `${series.id}_20261214T140000Z`, originalStartTime: { dateTime: "2026-12-14T09:00:00-05:00", timeZone: "America/New_York" } }] }))
+}), 30000)

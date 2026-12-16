@@ -48,14 +48,20 @@ import {
   calendarSyncPoint,
   calendarSyncToken,
   canWrite,
+  eventChange,
+  eventInstances,
   eventOverlapsWindow,
   eventsEnvelope,
+  eventsSyncPoint,
+  eventsSyncToken,
   ownCalendar,
   parseCalendarEntry,
   parseEventOptions,
   primaryCalendar,
   parseReminders,
   resolveOccurrence,
+  sameOriginalStart,
+  syncTokenConflict,
   validCalendarEvent,
   validCalendarZone,
   wireEvent,
@@ -172,6 +178,7 @@ export interface GoogleCalendarEvent {
   readonly attendees?: readonly GoogleCalendarAttendee[];
   readonly recurrence?: readonly string[];
   readonly recurringEventId?: string;
+  readonly originalStartTime?: GoogleCalendarTime;
   readonly reminders?: GoogleCalendarReminders;
   readonly visibility?: string;
   readonly transparency?: string;
@@ -1264,7 +1271,10 @@ async function handleCalendarListRoutes(req: ParsedRequest, res: ServerResponse,
     if (minAccessRole !== undefined && !calendarAccessRoles.includes(minAccessRole)) return failure(400, "invalid", "Invalid value for: minAccessRole");
     if (syncToken !== undefined && minAccessRole !== undefined) return failure(400, "invalid", "Invalid combination of parameters: syncToken and minAccessRole.");
     const since = syncToken === undefined ? undefined : calendarSyncPoint(state, syncToken);
-    if (syncToken !== undefined && since === undefined) return failure(410, "fullSyncRequired", "Sync token is no longer valid, a full sync is required.");
+    if (syncToken !== undefined && since === undefined) {
+      sendJson(res, 410, calendarError(410, "fullSyncRequired", "Sync token is no longer valid, a full sync is required.", "syncToken"));
+      return true;
+    }
     const rank = calendarAccessRoles.indexOf(minAccessRole ?? "freeBusyReader");
     const entries = [primaryCalendar(state), ...state.calendars].filter((entry) => since !== undefined ? entry.seq > since
       : calendarAccessRoles.indexOf(entry.accessRole) >= rank && (req.query.showHidden === "true" || !entry.hidden) && (req.query.showDeleted === "true" || !entry.deleted));
@@ -1345,6 +1355,39 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
     return true;
   };
   if (await handleCalendarListRoutes(req, res, state)) return true;
+  const pageSize = () => {
+    const maxResults = req.query.maxResults === undefined ? 250 : Number(req.query.maxResults);
+    return Number.isInteger(maxResults) && maxResults >= 1 && maxResults <= 2500 ? maxResults : undefined;
+  };
+  const viewFor = (calendar: GoogleCalendarEntry) => (event: GoogleCalendarEvent) => calendar.accessRole === "freeBusyReader"
+    ? { kind: "calendar#event", etag: event.etag, id: event.id, status: event.status, start: event.start, end: event.end }
+    : wireEvent(event, state.email);
+
+  const instancesMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/([^/]+)\/instances$/.exec(req.pathname);
+  if (instancesMatch && req.method === "GET") {
+    const calendar = ownCalendar(state, decodeURIComponent(instancesMatch[1] ?? ""));
+    if (!calendar) return notFound();
+    const calendarId = calendarKey(calendar);
+    const id = decodeURIComponent(instancesMatch[2] ?? "");
+    const master = state.events.find((event) => event.calendarId === calendarId && event.id === id && event.recurringEventId === undefined);
+    if (!master) return notFound();
+    const { timeMin, timeMax, originalStart, timeZone } = req.query;
+    for (const [name, value] of [["timeMin", timeMin], ["timeMax", timeMax], ["originalStart", originalStart]] as const) {
+      if (value !== undefined && !Number.isFinite(Date.parse(value))) return invalid(`Invalid value for: ${name}`);
+    }
+    if (timeMin !== undefined && timeMax !== undefined && !(Date.parse(timeMin) < Date.parse(timeMax))) return invalid("The specified time range is empty.", "timeRangeEmpty");
+    if (!validCalendarZone(timeZone)) return invalid("Invalid time zone definition for start time.");
+    const size = pageSize();
+    if (size === undefined) return invalid(`Invalid value '${String(req.query.maxResults)}'. Values must be within the range: [1, 2500]`);
+    const through = originalStart !== undefined ? Date.parse(originalStart) + 86_400_000 : timeMax !== undefined ? Date.parse(timeMax) : Infinity;
+    const items = eventInstances(state, calendarId, master, through, timeZone)
+      .filter((event) => req.query.showDeleted === "true" || event.status !== "cancelled")
+      .filter((event) => originalStart === undefined || sameOriginalStart(event, originalStart))
+      .filter((event) => eventOverlapsWindow(event, timeMin, timeMax, timeZone));
+    const page = paginateSlice(items, req.query.pageToken, size);
+    sendSelected(res, { ...eventsEnvelope(calendar), items: page.items.map(viewFor(calendar)), ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}) });
+    return true;
+  }
 
   const listMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(req.pathname);
   if (listMatch) {
@@ -1352,13 +1395,24 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
     if (!calendar) return notFound();
     const calendarId = calendarKey(calendar);
     if (req.method === "GET") {
+      const conflict = syncTokenConflict(req.url.searchParams);
+      if (conflict !== undefined) return invalid(`Invalid combination of parameters: syncToken and ${conflict}.`);
+      const syncToken = req.query.syncToken;
+      const changedAfter = syncToken === undefined ? undefined : eventsSyncPoint(state, calendarId, syncToken);
+      if (syncToken !== undefined && changedAfter === undefined) {
+        sendJson(res, 410, calendarError(410, "fullSyncRequired", "Sync token is no longer valid, a full sync is required.", "syncToken"));
+        return true;
+      }
+      const size = pageSize();
+      if (size === undefined) return invalid(`Invalid value '${String(req.query.maxResults)}'. Values must be within the range: [1, 2500]`);
       const until = req.query.timeMax ? Date.parse(req.query.timeMax) : Infinity;
       const since = req.query.timeMin ? Date.parse(req.query.timeMin) : -Infinity;
       const updatedMin = req.query.updatedMin ? Date.parse(req.query.updatedMin) : undefined;
       if (!(since < until)) return invalid("The specified time range is empty.", "timeRangeEmpty");
       if (!validCalendarZone(req.query.timeZone)) return invalid("Invalid time zone definition for start time.");
       if (updatedMin !== undefined && !Number.isFinite(updatedMin)) return invalid("Invalid value for: updatedMin");
-      const items = calendarItems(state, calendarId, req.query.singleEvents === "true", until, req.query.showDeleted === "true" || updatedMin !== undefined, req.query.timeZone)
+      const items = calendarItems(state, calendarId, req.query.singleEvents === "true", until, req.query.showDeleted === "true" || updatedMin !== undefined || changedAfter !== undefined, req.query.timeZone)
+        .filter((event) => changedAfter === undefined || eventChange(event) > changedAfter)
         .filter((event) => eventOverlapsWindow(event, req.query.timeMin, req.query.timeMax, req.query.timeZone))
         .filter((event) => updatedMin === undefined || Date.parse(event.updated) >= updatedMin)
         .filter((event) => matchesExtendedProperties(req, event));
@@ -1366,15 +1420,11 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
         const at = (event: GoogleCalendarEvent) => Date.parse(event.start.dateTime ?? event.start.date ?? "");
         items.sort((a, b) => at(a) - at(b) || a.id.localeCompare(b.id));
       }
-      const maxResults = asNumber(req.query.maxResults) ?? 250;
-      const page = paginateSlice(items, req.query.pageToken, maxResults);
-      const view = (event: GoogleCalendarEvent) => calendar.accessRole === "freeBusyReader"
-        ? { kind: "calendar#event", etag: event.etag, id: event.id, status: event.status, start: event.start, end: event.end }
-        : wireEvent(event, state.email);
+      const page = paginateSlice(items, req.query.pageToken, size);
       sendSelected(res, {
         ...eventsEnvelope(calendar),
-        items: page.items.map(view),
-        ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
+        items: page.items.map(viewFor(calendar)),
+        ...(page.hasMore ? { nextPageToken: page.nextCursor } : { nextSyncToken: eventsSyncToken(calendarId, state.seq) }),
       });
       return true;
     }
@@ -1429,7 +1479,7 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
     const calendarId = calendarKey(calendar);
     const id = decodeURIComponent(evtMatch[2] ?? "");
     const idx = state.events.findIndex((e) => e.id === id && e.calendarId === calendarId);
-    const current = idx < 0 ? resolveOccurrence(state, calendarId, id) : state.events[idx];
+    const current = idx < 0 ? resolveOccurrence(state, calendarId, id, validCalendarZone(req.query.timeZone) ? req.query.timeZone : undefined) : state.events[idx];
     if (!current) return notFound();
     if (req.method === "GET") {
       sendSelected(res, wireEvent(current, state.email), { etag: current.etag });
