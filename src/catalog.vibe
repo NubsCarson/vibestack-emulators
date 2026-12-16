@@ -103,7 +103,7 @@ export function hostPaths(host: string, port: string): Paths {
   }
 }
 
-export const joinHosts: Record<string,string[]> = { "meet.google.com":["meet"], "zoom.us":["launch","join"], "app.zoom.us":["join"] }
+export const joinHosts: Record<string,string[]> = { "meet.google.com":["meet"], "app.zoom.us":["join"] }
 const messaging = "messages readMessage reply compose writeMessage"
 const social = `${messaging} profile follow unfollow post comment like unlike save unsave`
 const media = "play pause"

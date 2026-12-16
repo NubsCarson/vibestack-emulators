@@ -6,9 +6,11 @@ import { joinHosts } from "./catalog.vibe"
 export type Meeting = { kind: "meet" | "launch" | "join", id: string, ref: string }
 export function meeting(sub: string): Meeting | undefined {
   const path = sub.replace(/\/$/,"")
-  const zoom = /^(j|wc\/join)\/(\d{9,11})$/.exec(path)
+  const launch = /^j\/(\d{9,11})$/.exec(path)?.[1]
+  const client = /^wc\/(?:join\/(\d{9,11})|(\d{9,11})\/join)$/.exec(path)
+  const zoom = launch ?? client?.[1] ?? client?.[2]
   const m: Meeting | undefined = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(path) ? { kind:"meet", id:path, ref:"meet.google.com/" + path }
-    : zoom ? { kind:zoom[1] === "j" ? "launch" : "join", id:zoom[2], ref:"zoom.us/j/" + zoom[2] } : undefined
+    : zoom ? { kind:launch ? "launch" : "join", id:zoom, ref:"zoom.us/j/" + zoom } : undefined
   return m && isMeeting(m.ref) ? m : undefined
 }
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
@@ -28,7 +30,8 @@ export function conferenceLink(uri: string, path: string, run: string, hosted: b
   const url = new URL(uri)
   url.searchParams.set("run",run)
   const meet = url.hostname === "meet.google.com"
-  return `<li>${icon("video")}<a class="join-conference" href="${esc((hosted ? "//" + url.host : path.slice(0,-1)) + url.pathname + url.search)}" ${story}>${meet ? "Join with Google Meet" : "Join Zoom Meeting"}</a><small>${esc(url.hostname + url.pathname)}</small></li>`
+  const address = !hosted ? path.slice(0,-1) + url.pathname : meet ? "//" + url.host + url.pathname : "//app.zoom.us/wc/" + url.pathname.split("/").at(-1) + "/join"
+  return `<li>${icon("video")}<a class="join-conference" href="${esc(address + url.search)}" ${story}>${meet ? "Join with Google Meet" : "Join Zoom Meeting"}</a><small>${esc(url.hostname + url.pathname)}</small></li>`
 }
 
 export function conferenceData(uri: string) {

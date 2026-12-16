@@ -913,31 +913,33 @@ it.live("Meet and Zoom links open their join pages on their real hostnames and o
     expect(guest.text).not.toContain(`<a href="/?run=${run}"`)
   })
   for (const path of ["/xqf-mbrt","/XQF-MBRT-KZN","/j/1234","/wc/join/abc","/abc-defg-hij"]) try assert(try visit("meet.google.com",path + "?run=" + run), (actual) => expect(actual.status,path).toBe(404))
-  for (const [host,path] of [["zoom.us","/j/99999999999"],["app.zoom.us","/wc/join/99999999999"],["127.0.0.1:" + new URL(server.origin).port,"/sites/gcal/abc-defg-hij"],
+  for (const [host,path] of [["app.zoom.us","/wc/99999999999/join"],["app.zoom.us","/wc/join/99999999999"],["127.0.0.1:" + new URL(server.origin).port,"/sites/gcal/abc-defg-hij"],
     ["x.com","/sites/gcal/j/85512345678"],["www.google.com","/sites/gcal/xqf-mbrt-kzn"]])
     try assert(try visit(host,path + "?run=" + run), (actual) => expect(actual.status,host + path).toBe(404))
-  for (const [host,path] of [["meet.google.com","/"],["zoom.us","/"],["zoom.us","/?run=" + run],["app.zoom.us","/"],["meet.google.com","/j/85512345678"],["zoom.us","/xqf-mbrt-kzn"],
+  for (const [host,path] of [["meet.google.com","/"],["app.zoom.us","/?run=" + run],["app.zoom.us","/"],["meet.google.com","/j/85512345678"],["app.zoom.us","/xqf-mbrt-kzn"],
     ["app.zoom.us","/j/85512345678"],["calendar.google.com","/xqf-mbrt-kzn"],["calendar.google.com","/j/85512345678"],["calendar.google.com","/wc/join/85512345678"],
-    ["calendar.google.com","/sites/gcal/xqf-mbrt-kzn"],["meet.google.com","/sites/gcal/?run=" + run],["meet.google.com","/sites/gcal/j/85512345678"],["zoom.us","/sites/gcal/xqf-mbrt-kzn"],
-    ["zoom.us","/sites/youtube/"],["app.zoom.us","/api/gcal/state?run=" + run],["meet.google.com","/api/catalog"],["meet.google.com","/guide"]])
+    ["calendar.google.com","/sites/gcal/xqf-mbrt-kzn"],["meet.google.com","/sites/gcal/?run=" + run],["meet.google.com","/sites/gcal/j/85512345678"],["app.zoom.us","/sites/gcal/xqf-mbrt-kzn"],
+    ["app.zoom.us","/sites/youtube/"],["app.zoom.us","/api/gcal/state?run=" + run],["meet.google.com","/api/catalog"],["meet.google.com","/guide"]])
     try assert(try visit(host,path), (actual) => {
       expect(actual.status,host + path).toBe(404)
       expect(actual.text).not.toContain("Google Calendar")
     })
+  for (const path of ["/j/85512345678?pwd=Zx9.1&run=" + run,"/wc/85512345678/join?run=" + run,"/?run=" + run])
+    try assert(try visit("zoom.us",path), (actual) => expect(actual.status,path).toBe(403))
   try assert(try visit("calendar.google.com","/?run=" + run), (actual) => expect(actual.text).toContain("<h1>Google Calendar</h1>"))
-  for (const host of ["meet.google.com","zoom.us","app.zoom.us"]) try assert(try visit(host,"/styles.css"), (actual) => expect(actual.status,host).toBe(200))
+  for (const host of ["meet.google.com","app.zoom.us"]) try assert(try visit(host,"/styles.css"), (actual) => expect(actual.status,host).toBe(200))
   const {sites} = (try readJson(try http(server.origin + "/api/catalog"))) as {sites:{id:string,hosts:string[],joinHosts?:string[]}[]}
-  try assert(sites.find(site => site.id === "gcal"), (actual) => expect(actual).toMatchObject({hosts:["calendar.google.com"],joinHosts:["meet.google.com","zoom.us","app.zoom.us"]}))
-  const launch = try visit("zoom.us","/j/85512345678?pwd=Zx9.1&run=" + run)
+  try assert(sites.find(site => site.id === "gcal"), (actual) => expect(actual).toMatchObject({hosts:["calendar.google.com"],joinHosts:["meet.google.com","app.zoom.us"]}))
+  const launch = try visit("127.0.0.1:" + new URL(server.origin).port,"/sites/gcal/j/85512345678?pwd=Zx9.1&run=" + run)
   try Effect.try(() => {
     expect(launch.status).toBe(200)
     expect(launch.text).toContain("Meeting ID: 855 1234 5678")
     expect(launch.text).toContain("<title>Zoom · Simulation</title>")
     expect(launch.text).not.toContain("Google Calendar")
-    expect(launch.text).toContain(`href="/wc/join/85512345678?pwd=Zx9.1&amp;run=${run}"`)
+    expect(launch.text).toContain(`href="/sites/gcal/wc/join/85512345678?pwd=Zx9.1&amp;run=${run}"`)
   })
-  for (const host of ["app.zoom.us","zoom.us"]) {
-    const form = try visit(host,"/wc/join/85512345678?run=" + run)
+  for (const path of ["/wc/join/85512345678","/wc/85512345678/join"]) {
+    const form = try visit("app.zoom.us",path + "?run=" + run)
     try Effect.try(() => {
       expect(form.status).toBe(200)
       expect(form.text).toContain('id="input-for-name" name="text"')
@@ -959,7 +961,7 @@ it.live("Meet and Zoom links open their join pages on their real hostnames and o
     .toContain(`<a class="join-conference" href="/sites/gcal/xqf-mbrt-kzn?run=${run}" data-story='spec/index.md, "Story: Participate on a site"'>Join with Google Meet</a>`))
   try assert(try post("gcal",run,{action:"selectItem",item:"club"}), (actual) => expect(actual.status).toBe(200))
   try assert(try visit("calendar.google.com","/?run=" + run), (actual) => expect(actual.text)
-    .toContain(`<a class="join-conference" href="//zoom.us/j/85512345678?pwd=Zx9.1&amp;run=${run}" data-story='spec/index.md, "Story: Participate on a site"'>Join Zoom Meeting</a>`))
+    .toContain(`<a class="join-conference" href="//app.zoom.us/wc/85512345678/join?pwd=Zx9.1&amp;run=${run}" data-story='spec/index.md, "Story: Participate on a site"'>Join Zoom Meeting</a>`))
   for (const [data,status] of [[{item:"meet.google.com/xqf-mbrt",text:"Riley Park"},404],[{item:"meet.google.com/abc-defg-hij",text:"Riley Park"},404],
     [{item:"zoom.us/j/99999999999",text:"Riley Park",pwd:"Zx9.1"},404],[{item:zoom,text:"Riley Park",pwd:"Zx9.2"},403],[{item:meet,text:" "},400],[{item:meet,text:"Riley Park",detail:"Camera on"},400],
     [{item:zoom,text:"Riley Park"},400],[{item:zoom,text:"Riley Park",pwd:"has space"},400]] as const)
@@ -968,11 +970,11 @@ it.live("Meet and Zoom links open their join pages on their real hostnames and o
   try assert(try post("gcal",run,{action:"join",item:meet,text:"Riley Park",detail:"Microphone off · Camera off"}), (actual) => expect(actual.status).toBe(200))
   try assert(try post("gcal",run,{action:"join",item:meet,text:"Riley Park"}), (actual) => expect(actual.status).toBe(409))
   try assert(try visit("meet.google.com","/xqf-mbrt-kzn?run=" + run), (actual) => expect(actual.text).toMatch(/Microphone off · Camera off[\s\S]*jsname="CQylAd" aria-label="Leave call"/))
-  const webClient = "/wc/join/85512345678?pwd=Zx9.1&run=" + run
+  const webClient = "/wc/85512345678/join?pwd=Zx9.1&run=" + run
   const joined = try read("gcal",run)
   const {version} = joined
   const wrong = try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path:webClient,method:"POST",
-    headers:{host:"zoom.us","content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({version,operation:"join",item:zoom,detail:"Microphone on · Camera on",text:"Riley P.",pwd:"Zx9.2"}).toString()})
+    headers:{host:"app.zoom.us","content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({version,operation:"join",item:zoom,detail:"Microphone on · Camera on",text:"Riley P.",pwd:"Zx9.2"}).toString()})
   try Effect.try(() => {
     expect(wrong.status).toBe(403)
     expect(wrong.body).toContain("Passcode wrong. Please try again.")
@@ -987,9 +989,9 @@ it.live("Meet and Zoom links open their join pages on their real hostnames and o
   })
   try assert(try read("gcal",run), (actual) => expect(actual).toEqual(joined))
   try assert(try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path:webClient,method:"POST",
-    headers:{host:"zoom.us","content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({version,operation:"join",item:zoom,detail:"Microphone on · Camera on",text:"Riley P.",pwd:"Zx9.1"}).toString()}),
+    headers:{host:"app.zoom.us","content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({version,operation:"join",item:zoom,detail:"Microphone on · Camera on",text:"Riley P.",pwd:"Zx9.1"}).toString()}),
     (actual) => expect([actual.status,actual.headers.location]).toEqual([303,webClient]))
-  try assert(try visit("zoom.us",webClient), (actual) => expect(actual.text).toMatch(/Riley P\.[\s\S]*action="\/wc\/join\/85512345678\?pwd=Zx9\.1&amp;run=meetings"[\s\S]*class="footer__leave-btn"/))
+  try assert(try visit("app.zoom.us",webClient), (actual) => expect(actual.text).toMatch(/Riley P\.[\s\S]*action="\/wc\/85512345678\/join\?pwd=Zx9\.1&amp;run=meetings"[\s\S]*class="footer__leave-btn"/))
   try assert(try post("gcal",run,{action:"leave",item:meet}), (actual) => expect(actual.status).toBe(200))
   try assert(try read("gcal",run), (actual) => expect(actual.history).toEqual([
     {kind:"join",target:meet,text:"Riley Park",detail:"Microphone off · Camera off"},
@@ -1006,7 +1008,7 @@ it.live("Meet and Zoom links open their join pages on their real hostnames and o
   }))
   try assert(try http(server.origin + "/api/policy?run=" + run,{method:"POST",body:JSON.stringify({readOnlySites:["gcal"]}),headers:{"content-type":"application/json"}}), (actual) => expect(actual.status).toBe(200))
   try assert(try post("gcal",run,{action:"leave",item:zoom}), (actual) => expect(actual.status).toBe(403))
-  try assert(try visit("zoom.us","/wc/join/85512345678?run=" + run), (actual) => expect(actual.text).not.toContain('data-action="leave"'))
+  try assert(try visit("app.zoom.us","/wc/join/85512345678?run=" + run), (actual) => expect(actual.text).not.toContain('data-action="leave"'))
 })
 
 // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
