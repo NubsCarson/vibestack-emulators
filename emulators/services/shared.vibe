@@ -37,6 +37,20 @@ const FINISH_REASONS = ["stop", "length", "tool_calls", "content_filter"];
 
 export const tokenCount = (text: string) => Math.ceil(text.length / 4);
 
+export interface PromptCache {
+  latestPrompt?: string;
+}
+
+export function cachedTokens(cache: PromptCache, prompt: string): number {
+  const latest = cache.latestPrompt ?? "";
+  cache.latestPrompt = prompt;
+  const end = Math.min(latest.length, prompt.length);
+  let shared = 0;
+  while (shared < end && latest.charCodeAt(shared) === prompt.charCodeAt(shared)) shared += 1;
+  const tokens = Math.floor(shared / 4);
+  return tokens < 1024 ? 0 : tokens - (tokens % 128);
+}
+
 export const callId = (seed: string) => `call_${Hex.encode(sha256(seed)).slice(0, 24)}`;
 
 function scriptedReply(item: unknown, index: number): ScriptedReply | undefined {
@@ -74,6 +88,7 @@ export interface ChatCompletionOptions {
   readonly extraFields?: Readonly<Record<string, unknown>>;
   readonly extraUsage?: Readonly<Record<string, unknown>>;
   readonly jsonModeNeedsMention?: boolean;
+  readonly promptCache?: PromptCache;
 }
 
 export function openAiError(message: string, param: string | null, code: string | null = null): unknown {
@@ -493,10 +508,13 @@ export async function sendChatCompletion(res: ServerResponse, body: Record<strin
     format: (text) => formatContent(text, asRecord(body?.response_format), messages),
   }, options);
   const { toolCalls, content, reasoning, refusal } = plan;
+  const transcript = messages.map((m) => [messageText(m.content), ...(Array.isArray(m.tool_calls) ? m.tool_calls : []).map((call) => asString(asRecord(asRecord(call)?.function)?.arguments) ?? "")].join("")).join("\n");
+  const promptTokens = options.promptCache ? Math.max(1, tokenCount(transcript)) : plan.usage.prompt;
   const usage = {
-    prompt_tokens: plan.usage.prompt,
+    prompt_tokens: promptTokens,
     completion_tokens: plan.usage.completion,
-    total_tokens: plan.usage.prompt + plan.usage.completion,
+    total_tokens: promptTokens + plan.usage.completion,
+    ...(options.promptCache ? { prompt_tokens_details: { cached_tokens: cachedTokens(options.promptCache, transcript), audio_tokens: 0 } } : {}),
     completion_tokens_details: { reasoning_tokens: plan.usage.reasoning },
     ...options.extraUsage,
   };

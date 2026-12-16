@@ -1,15 +1,24 @@
 import type { ServerResponse } from "node:http";
 import { Base64, Hex } from "effect/encoding";
-import { asNumber, asRecord, asString, pruneRecordCap, sendJson, sendSseStream, type SseEnvelope } from "vibestack/emulate";
-import { chatTools, formatContent, messageText, openAiError, planReply, tokenCount, type ScriptedReply } from "./shared.vibe";
-
-export interface OpenAiResponsesState {
-  requests: number;
-  scriptedReplies: ScriptedReply[];
-  responses: Record<string, Record<string, unknown>>;
-}
+import { asNumber, asRecord, asString, ownGet, pruneRecordCap, sendJson, sendSseStream, type EmulatorWebSocket } from "vibestack/emulate";
+import { cachedTokens, chatTools, formatContent, messageText, openAiError, parseJson, planReply, tokenCount, type PromptCache, type ScriptedReply } from "./shared.vibe";
 
 type Item = Record<string, unknown>;
+
+export interface OpenAiResponsesState extends PromptCache {
+  requests: number;
+  scriptedReplies: ScriptedReply[];
+  responses: Record<string, Item>;
+  inputItems: Record<string, Item[]>;
+}
+
+type Refused = { readonly status: number; readonly error: Item };
+type Created = { readonly response: Item; readonly context: readonly Item[]; readonly events: readonly Item[] };
+
+const CONTEXT_WINDOW = 1_047_576;
+const STREAM_ID = /^[A-Za-z0-9_.-]{1,256}$/;
+const STREAM_LIMIT = 32;
+const CONNECTION_MS = 60 * 60 * 1000;
 
 const REASONING_MODEL = /^(?:o\d|gpt-5|gpt-oss|codex)/;
 const WEB_SEARCH = /^web_search(?:_preview)?(?:_\d{4}_\d{2}_\d{2})?$/;
@@ -49,7 +58,7 @@ function deltas(text: string): string[] {
   return text.split(" ").map((word, index) => (index === 0 ? word : ` ${word}`));
 }
 
-function streamEvents(response: Item, output: readonly Item[]): SseEnvelope[] {
+function streamEvents(response: Item, output: readonly Item[]): Item[] {
   const events: Item[] = [];
   const opening = { ...response, status: "in_progress", output: [], usage: null, incomplete_details: null };
   events.push({ type: "response.created", response: opening }, { type: "response.in_progress", response: opening });
@@ -91,38 +100,32 @@ function streamEvents(response: Item, output: readonly Item[]): SseEnvelope[] {
     events.push({ type: "response.output_item.done", output_index, item });
   });
   events.push({ type: response.status === "incomplete" ? "response.incomplete" : "response.completed", response });
-  return events.map((data, sequence_number) => ({ event: String(data.type), data: { ...data, sequence_number } }));
+  return events.map((data, sequence_number) => ({ ...data, sequence_number }));
 }
 
-export async function handleOpenAiResponses(req: { method: string; body: unknown }, path: string, res: ServerResponse, state: OpenAiResponsesState, defaultModel: string): Promise<boolean> {
-  const stored = /^\/responses\/([\w-]+)$/.exec(path);
-  if (req.method === "GET" && stored) {
-    const found = state.responses[stored[1] ?? ""];
-    sendJson(res, found ? 200 : 404, found ?? openAiError(`Response with id '${stored[1] ?? ""}' not found.`, null, null));
-    return true;
-  }
-  if (req.method !== "POST" || path !== "/responses") return false;
-  const body = asRecord(req.body);
-  const model = asString(body?.model) ?? defaultModel;
-  const tools = (Array.isArray(body?.tools) ? body.tools : []).map((tool) => asRecord(tool) ?? {});
-  const problem = requestProblem(body, model, tools);
-  if (problem) {
-    sendJson(res, 400, openAiError(...problem));
-    return true;
-  }
-  state.requests += 1;
-  const n = String(state.requests);
+type Shape = { readonly body: Item | undefined; readonly tools: readonly Item[]; readonly textFormat: Item | undefined; readonly reasoningModel: boolean; readonly reasoningOptions: Item | undefined };
+type Generated = { readonly output: Item[]; readonly text: string; readonly finish: string; readonly completion: number; readonly reasoning: number };
+
+const itemText = (item: Item) => messageText(item.content) || messageText(item.output) || (asString(item.arguments) ?? "");
+
+function storedItems(items: readonly Item[], n: string): Item[] {
+  return items.map((item, index) => {
+    const id = asString(item.id) ?? `${isMessage(item) ? "msg" : "item"}_emu_${n}_in${String(index)}`;
+    if (!isMessage(item)) return { id, ...item };
+    const content = typeof item.content === "string" ? [{ type: item.role === "assistant" ? "output_text" : "input_text", text: item.content }] : item.content;
+    return { id, type: "message", ...item, content };
+  });
+}
+
+function generate(shape: Shape, items: readonly Item[], n: string, state: OpenAiResponsesState): Generated {
+  const { body, tools, textFormat, reasoningModel, reasoningOptions } = shape;
   const id = `resp_emu_${n}`;
-  const items = inputItems(body?.input);
   const messages = items.filter(isMessage);
   const lastUser = messages.findLast((m) => m.role === "user") ?? messages.at(-1);
   const prompt = messageText(lastUser?.content) || "ok";
   const names = new Map(items.filter((item) => item.type === "function_call").map((item) => [asString(item.call_id) ?? "", asString(item.name) ?? "tool"]));
   const userTurn = items.at(-1) !== undefined && isMessage(items.at(-1) ?? {}) && items.at(-1)?.role === "user";
   const trailing = items.slice(items.findLastIndex((item) => item.type !== "function_call_output") + 1);
-  const textFormat = asRecord(asRecord(body?.text)?.format);
-  const reasoningModel = REASONING_MODEL.test(model);
-  const reasoningOptions = asRecord(body?.reasoning);
   const plan = planReply({
     id,
     prompt,
@@ -162,24 +165,143 @@ export async function handleOpenAiResponses(req: { method: string; body: unknown
     ...(plan.refusal !== undefined || text || plan.toolCalls.length === 0 ? [{ id: `msg_emu_${n}`, type: "message", status: plan.finish === "length" ? "incomplete" : "completed", role: "assistant",
       content: plan.refusal !== undefined ? [{ type: "refusal", refusal: plan.refusal }] : [{ type: "output_text", text, annotations, logprobs: [] }] }] : []),
   ];
-  const incomplete = plan.finish === "length" ? "max_output_tokens" : plan.finish === "content_filter" ? "content_filter" : undefined;
+  return { output, text, finish: plan.finish, completion: plan.usage.completion, reasoning: plan.usage.reasoning };
+}
+
+const refused = (message: string, param: string | null, code: string | null, status = 400): Refused => ({ status, error: { message, type: "invalid_request_error", param, code } });
+
+export function storedContext(state: OpenAiResponsesState, id: string): Item[] | undefined {
+  const response = ownGet(state.responses, id);
+  const items = ownGet(state.inputItems, id);
+  return response && items ? [...items, ...(Array.isArray(response.output) ? response.output.map((item) => asRecord(item) ?? {}) : [])] : undefined;
+}
+
+export function createResponse(body: Item | undefined, state: OpenAiResponsesState, defaultModel: string, chained: (id: string) => readonly Item[] | undefined, generating = true): Created | Refused {
+  const model = asString(body?.model) ?? defaultModel;
+  const tools = (Array.isArray(body?.tools) ? body.tools : []).map((tool) => asRecord(tool) ?? {});
+  const problem = requestProblem(body, model, tools);
+  if (problem) return refused(...problem);
+  const previous = body?.previous_response_id ?? undefined;
+  if (previous !== undefined && typeof previous !== "string") {
+    return refused(`Invalid type for 'previous_response_id': expected a string, but got ${typeof previous} instead.`, "previous_response_id", "invalid_type");
+  }
+  const history = previous === undefined ? [] : chained(previous);
+  if (!history) return refused(`Previous response with id '${previous ?? ""}' not found.`, "previous_response_id", "previous_response_not_found");
+  const n = String(state.requests + 1);
+  const items = [...history, ...storedItems(inputItems(body?.input), n)];
   const instructions = asString(body?.instructions) ?? null;
-  const inputTokens = Math.max(1, tokenCount([instructions ?? "", ...items.map((item) => messageText(item.content) || messageText(item.output))].join("\n")));
+  const texts = [instructions ?? "", ...items.map(itemText)];
+  if (Math.ceil(texts.reduce((sum, text) => sum + text.length + 1, 0) / 4) > CONTEXT_WINDOW) {
+    return refused("Your input exceeds the context window of this model. Please adjust your input and try again.", "input", "context_length_exceeded");
+  }
+  state.requests += 1;
+  const id = `resp_emu_${n}`;
+  const textFormat = asRecord(asRecord(body?.text)?.format);
+  const reasoningModel = REASONING_MODEL.test(model);
+  const reasoningOptions = asRecord(body?.reasoning);
+  const made = generating ? generate({ body, tools, textFormat, reasoningModel, reasoningOptions }, items, n, state) : { output: [], text: "", finish: "stop", completion: 0, reasoning: 0 };
+  const { output, text } = made;
+  const incomplete = made.finish === "length" ? "max_output_tokens" : made.finish === "content_filter" ? "content_filter" : undefined;
+  const prompt = texts.join("\n");
+  const inputTokens = Math.max(1, tokenCount(prompt));
   const response: Item = {
     id, object: "response", created_at: 1764000000 + state.requests, status: incomplete ? "incomplete" : "completed", background: body?.background === true,
     error: null, incomplete_details: incomplete ? { reason: incomplete } : null, instructions, max_output_tokens: asNumber(body?.max_output_tokens) ?? null, model, output,
-    output_text: text, parallel_tool_calls: body?.parallel_tool_calls !== false, previous_response_id: asString(body?.previous_response_id) ?? null,
+    output_text: text, parallel_tool_calls: body?.parallel_tool_calls !== false, previous_response_id: previous ?? null,
     reasoning: { effort: asString(reasoningOptions?.effort) ?? (reasoningModel ? "medium" : null), summary: asString(reasoningOptions?.summary) ?? null },
     store: body?.store !== false, temperature: asNumber(body?.temperature) ?? 1, text: { format: textFormat ?? { type: "text" } }, tool_choice: body?.tool_choice ?? "auto",
     tools, top_p: asNumber(body?.top_p) ?? 1, truncation: asString(body?.truncation) ?? "disabled", user: null, metadata: asRecord(body?.metadata) ?? {},
-    usage: { input_tokens: inputTokens, input_tokens_details: { cached_tokens: 0 }, output_tokens: plan.usage.completion,
-      output_tokens_details: { reasoning_tokens: plan.usage.reasoning }, total_tokens: inputTokens + plan.usage.completion },
+    usage: { input_tokens: inputTokens, input_tokens_details: { cached_tokens: cachedTokens(state, prompt) }, output_tokens: made.completion,
+      output_tokens_details: { reasoning_tokens: made.reasoning }, total_tokens: inputTokens + made.completion },
   };
   if (response.store) {
     state.responses[id] = response;
+    state.inputItems[id] = items;
     pruneRecordCap(state.responses, 100);
+    pruneRecordCap(state.inputItems, 100);
   }
-  if (body?.stream === true) await sendSseStream(res, streamEvents(response, output));
-  else sendJson(res, 200, response);
+  return { response, context: [...items, ...output], events: streamEvents(response, output) };
+}
+
+function listInputItems(res: ServerResponse, query: Readonly<Record<string, string>>, items: readonly Item[]): void {
+  const fail = (problem: Refused) => sendJson(res, problem.status, { error: problem.error });
+  const limit = query.limit === undefined ? 20 : Number(query.limit);
+  const order = query.order ?? "desc";
+  if (!Number.isInteger(limit) || limit < 1) return fail(refused(`Invalid 'limit': integer below minimum value. Expected a value >= 1, but got ${query.limit ?? ""} instead.`, "limit", "integer_below_min_value"));
+  if (limit > 100) return fail(refused(`Invalid 'limit': integer above maximum value. Expected a value <= 100, but got ${String(limit)} instead.`, "limit", "integer_above_max_value"));
+  if (order !== "asc" && order !== "desc") return fail(refused(`Invalid value: '${order}'. Supported values are: 'asc' and 'desc'.`, "order", "invalid_value"));
+  const ordered = order === "asc" ? items : [...items].reverse();
+  const cursor = query.after === undefined ? -1 : ordered.findIndex((item) => item.id === query.after);
+  const from = query.after !== undefined && cursor < 0 ? ordered.length : cursor + 1;
+  const data = ordered.slice(from, from + limit);
+  sendJson(res, 200, { object: "list", data, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null, has_more: from + limit < ordered.length });
+}
+
+export async function handleOpenAiResponses(req: { method: string; body: unknown; query: Readonly<Record<string, string>> }, path: string, res: ServerResponse, state: OpenAiResponsesState, defaultModel: string): Promise<boolean> {
+  const listed = /^\/responses\/([\w-]+)\/input_items$/.exec(path);
+  if (req.method === "GET" && listed) {
+    const items = ownGet(state.inputItems, listed[1]);
+    if (items) listInputItems(res, req.query, items);
+    else sendJson(res, 404, openAiError(`Response with id '${listed[1] ?? ""}' not found.`, null, null));
+    return true;
+  }
+  const stored = /^\/responses\/([\w-]+)$/.exec(path);
+  if (req.method === "GET" && stored) {
+    const found = ownGet(state.responses, stored[1]);
+    sendJson(res, found ? 200 : 404, found ?? openAiError(`Response with id '${stored[1] ?? ""}' not found.`, null, null));
+    return true;
+  }
+  if (req.method !== "POST" || path !== "/responses") return false;
+  const body = asRecord(req.body);
+  if (body && "stream_id" in body) {
+    sendJson(res, 400, openAiError("Unknown parameter: 'stream_id'.", "stream_id", "unknown_parameter"));
+    return true;
+  }
+  const result = createResponse(body, state, defaultModel, (id) => storedContext(state, id));
+  if ("error" in result) sendJson(res, result.status, { error: result.error });
+  else if (body?.stream === true) await sendSseStream(res, result.events.map((data) => ({ event: String(data.type), data })));
+  else sendJson(res, 200, result.response);
   return true;
+}
+
+export function responsesSocket(state: () => OpenAiResponsesState, defaultModel: string, now: () => number) {
+  const opened = now();
+  const named = new Set<string>();
+  const latest = new Map<string, { readonly id: string; readonly context: readonly Item[] }>();
+  return (text: string, ws: EmulatorWebSocket) => {
+    const send = (event: Item) => ws.sendText(JSON.stringify(event));
+    const fail = (problem: Refused, lane?: string) => send({ type: "error", status: problem.status, ...(lane === undefined ? {} : { stream_id: lane }), error: problem.error });
+    if (now() - opened >= CONNECTION_MS) {
+      send({ type: "error", status: 400, error: { type: "invalid_request_error", code: "websocket_connection_limit_reached",
+        message: "Responses websocket connection limit reached (60 minutes). Create a new websocket connection to continue." } });
+      ws.close(1000, "websocket_connection_limit_reached");
+      return;
+    }
+    const message = asRecord(parseJson(text));
+    if (!message) return fail(refused("We could not parse the JSON body of your request.", null, null));
+    if (message.type !== "response.create") return fail(refused(`Invalid value: '${String(message.type)}'. Supported values are: 'response.create'.`, "type", "invalid_value"));
+    const lane = message.stream_id ?? undefined;
+    if (lane !== undefined && (typeof lane !== "string" || !STREAM_ID.test(lane))) {
+      return fail(refused("The 'stream_id' field must be a non-empty string with at most 256 characters and may only contain letters, numbers, underscores, hyphens, and periods.", "stream_id", "invalid_stream_id"));
+    }
+    if (lane !== undefined && !named.has(lane)) {
+      if (named.size >= STREAM_LIMIT) {
+        return fail(refused(`This WebSocket connection has reached its maximum number of distinct stream IDs (${String(STREAM_LIMIT)}). Reuse an existing stream_id or open a new WebSocket connection.`, "stream_id", "websocket_stream_limit_reached"), lane);
+      }
+      named.add(lane);
+    }
+    if (message.generate !== undefined && typeof message.generate !== "boolean") {
+      return fail(refused(`Invalid type for 'generate': expected a boolean, but got ${typeof message.generate} instead.`, "generate", "invalid_type"), lane);
+    }
+    const key = lane ?? "";
+    const body = Object.fromEntries(Object.entries(message).filter(([field]) => !["type", "stream_id", "generate", "stream"].includes(field)));
+    const result = createResponse(body, state(), defaultModel,
+      (id) => [...latest.values()].find((entry) => entry.id === id)?.context ?? storedContext(state(), id), message.generate !== false);
+    if ("error" in result) {
+      if (latest.get(key)?.id === body.previous_response_id) latest.delete(key);
+      return fail(result, lane);
+    }
+    latest.set(key, { id: String(result.response.id), context: result.context });
+    for (const event of result.events) send(lane === undefined ? event : { ...event, stream_id: lane });
+  };
 }
