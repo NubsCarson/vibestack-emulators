@@ -253,10 +253,10 @@ it.live("Uber Health issues sandbox-scoped tokens and still refuses unknown scop
   const one = (try call("POST", "/v1/health/trips", ride, { "idempotency-key": "ride-1" })).body
   const two = (try call("POST", "/v1/health/trips", ride, { "x-uber-idempotency-key": "ride-2" })).body
   try Effect.try(() => expect(one.request_id).not.toBe(two.request_id))
-  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-2"), (actual) => expect(actual.body).toMatchObject({ count: 1, trips: [{ request_id: two.request_id }] }))
-  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-1"), (actual) => expect(actual.body).toMatchObject({ count: 1, trips: [{ request_id: one.request_id }] }))
-  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-unknown"), (actual) => expect(actual.body).toMatchObject({ count: 0, trips: [] }))
-  try assert(try call("GET", "/v1/health/trips"), (actual) => expect(actual.body.count).toBe(2))
+  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-2"), (actual) => expect(actual.body).toEqual({ trips: [expect.objectContaining({ request_id: two.request_id })], next_key: "" }))
+  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-1"), (actual) => expect(actual.body).toEqual({ trips: [expect.objectContaining({ request_id: one.request_id })], next_key: "" }))
+  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-unknown"), (actual) => expect(actual.body).toEqual({ trips: [], next_key: "" }))
+  try assert(try call("GET", "/v1/health/trips"), (actual) => expect(actual.body.trips).toHaveLength(2))
 }))
 
 it.live("Instacart product links return to the partner and expire on the emulator clock", () => run("grocery", effect (provider) => {

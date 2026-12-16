@@ -123,16 +123,21 @@ it.live("Uber Health issues client-credential tokens, prices, books, advances, c
     try assert(try call("/__control/clock",{ body:{ advance_seconds:600 } }), (actual) => expect(actual.status).toBe(200))
     try assert(try api("/v1/health/trips",{ body:{ ...plain, fare_id:aging.estimate_info.fare.fare_id } }), (actual) => expect(actual).toMatchObject({ status:422, json:{ code:"fare_expired" } }))
 
-    const page = try api("/v1/health/trips?limit=2")
+    const ids = (actual: { json: Json }) => actual.json.trips.map((trip: Json) => trip.request_id)
+    const page = try api("/v1/health/trips?trip_status=PAST&limit=2")
     try Effect.try(() => {
-      expect(page).toMatchObject({ status:200, json:{ count:4, limit:2, offset:0 } })
-      expect(page.json.trips.map((trip: Json) => trip.request_id)).toEqual([stranded.json.request_id,removable.json.request_id])
+      expect(page.status).toBe(200)
+      expect(Object.keys(page.json)).toEqual(["trips","next_key"])
+      expect(ids(page)).toEqual([stranded.json.request_id,removable.json.request_id])
+      expect(page.json.next_key).not.toBe("")
     })
-    try assert(try api("/v1/health/trips?limit=2&offset=3"), (actual) => expect(actual.json.trips.map((trip: Json) => trip.request_id)).toEqual([id]))
+    try assert(try api("/v1/health/trips?trip_status=PAST&limit=2&start_key=" + encodeURIComponent(page.json.next_key)), (actual) => expect([ids(actual),actual.json.next_key]).toEqual([[scheduled.json.request_id,id],""]))
+    try assert(try api("/v1/health/trips?trip_status=PAST&limit=2&offset=3&start_time=0&end_time=1"), (actual) => expect(actual.json).toEqual(page.json))
+    try assert(try api("/v1/health/trips"), (actual) => expect(actual.json).toEqual({ trips:[], next_key:"" }))
     try assert(try api("/v1/health/trips?limit=51"), (actual) => expect(actual).toMatchObject({ status:400, json:{ fields:{ limit:expect.any(String) } } }))
 
     const other = (try tokenFor(creds,"clinic-b")).json.access_token
-    try assert(try call("/v1/health/trips",{ ns:"clinic-b", headers:{ authorization:"Bearer " + other } }), (actual) => expect(actual.json).toMatchObject({ count:0, trips:[] }))
+    try assert(try call("/v1/health/trips?trip_status=PAST",{ ns:"clinic-b", headers:{ authorization:"Bearer " + other } }), (actual) => expect(actual.json).toEqual({ trips:[], next_key:"" }))
     try assert(try call("/__control/state"), (actual) => expect(actual.json.state.deliveries).toHaveLength(hooks().length))
     try assert(try foreignHost(provider.origin,"/v1/health/trips"), (actual) => expect(actual).toBe(403))
     try assert(try call("/__control/reset",{ body:{} }), (actual) => expect(actual.status).toBe(200))
