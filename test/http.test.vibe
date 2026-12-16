@@ -764,6 +764,8 @@ it.live("search and post addresses search or open a post as the form would, only
   try Effect.try(() => {
     expect(guest.status).toBe(200)
     expect(guest.text).toContain('data-quint="signIn"')
+    expect(guest.text).toContain('data-quint="reset"')
+    expect(guest.text).toContain("<title>apple pie - Google Search · Local simulation</title>")
     expect(guest.text).toContain(`action="/sites/google/search?q=apple+pie&amp;run=${run}"`)
     expect(guest.text).toContain('<div id="rso"><div class="MjjYud"><div class="g tF2Cxc"><div class="yuRUbf"><div><span><a jsname="UWckNb" href="https://bakery.test/" aria-labelledby="rso-recipes"><h3 class="LC20lb MBeuO DKV0Md" id="rso-recipes">Apple pie recipe</h3>')
     expect(guest.text).toContain('<cite class="tjvcx GvPZzd cHaqb">https://bakery.test</cite></span></div></a>')
@@ -835,8 +837,10 @@ it.live("a /url result link redirects only to an address this simulator serves a
     try assert(try visit(host,path), (actual) => expect([actual.status,actual.location]).toEqual([302,target]))
   }
   try assert(try visit("www.google.com","/url?sa=t&url=" + encodeURIComponent("http://www.youtube.com/watch?v=solar")), (actual) => expect([actual.status,actual.location]).toEqual([302,"http://www.youtube.com/watch?v=solar"]))
-  for (const target of ["https://lantern.test/","https://www.google.com/","http://localhost:1/","http://evil.test/","http://www.google.com:1/"]) {
-    const notice = try visit("www.google.com","/url?q=" + encodeURIComponent(target) + "&run=outbound")
+  const loopback = "127.0.0.1:" + port
+  for (const [host,target] of [["www.google.com","https://lantern.test/"],["www.google.com","https://www.google.com/"],["www.google.com","http://localhost:1/"],
+    ["www.google.com","http://evil.test/"],["www.google.com","http://www.google.com:1/"],[loopback,"http://www.youtube.com/"],[loopback,"http://www.google.com/search?q=solar"]]) {
+    const notice = try visit(host,(host === loopback ? "/sites/google" : "") + "/url?q=" + encodeURIComponent(target) + "&run=outbound")
     try Effect.try(() => {
       expect([notice.status,notice.location]).toEqual([200,undefined])
       expect(notice.text).toContain("<h1>Redirect Notice</h1>")

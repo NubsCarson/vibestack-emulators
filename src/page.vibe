@@ -4,7 +4,7 @@ import { music } from "./music.vibe"
 import { directoryMark } from "./marks.vibe"
 import { illustration } from "./illustrations.vibe"
 import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.vibe"
-import { classifiedDirectory, googleControls, googleLayout, googleSignedOut, googleSource, searchIcon } from "./search.vibe"
+import { classifiedDirectory, googleControls, googleLayout, googleResult, googleSignedOut, googleSource, searchIcon } from "./search.vibe"
 import { taskMarket, assemblyServices, rides, groceries, groceryDirectory, groceryImage, retailerResults } from "./market.vibe"
 import { stores } from "./stores.vibe"
 import { videoLayout } from "./video.vibe"
@@ -17,6 +17,7 @@ import { social, socialSite } from "./social.vibe"
 import { conversations } from "./conversations.vibe"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.vibe"
 import { surfaces, type Site, type Item } from "./catalog.vibe"
+import { listsSignedOut } from "../gen/index.effect.vibe"
 import { records, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
 import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.vibe"
 
@@ -179,8 +180,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}`
   const reset = iconize(form("reset","Reset run"),"Reset run","restore")
   // spec/index.md, "Story: Find and select"
-  if (s.phase === "Guest" && site.id === "google" && place.query)
-    return documentPage(site.title, run, googleSignedOut(site.path, run, place.query, results(site, {...s, query:place.query}), form("signIn","Sign in")), site.id, task)
+  const signedOut = place.query ?? ""
+  if (listsSignedOut(s, site.id === "google", signedOut))
+    return documentPage(signedOut + " - Google Search", run, googleSignedOut(site.path, run, signedOut, results(site, {...s, query:signedOut}), reset + form("signIn","Sign in"), flash), site.id, task)
   if (s.phase === "Guest") return shell(`<section class="login">${reset}${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>Riley Park</strong><small>riley@example.test</small></span></div>
     ${flash}${withIcon(form("signIn","Sign in"),"Sign in","signIn")}</section>`,"")
   if (s.phase === "Challenge") {
@@ -281,6 +283,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const thumb = thumbnail(row)
     const add = site.id === "instacart" ? iconize(button("addToCart","Add " + row.title,row.id),"Add " + row.title,"plus",{caption:"Add"}) : ""
     const select = button("selectItem",row.title,row.id)
+    if (site.id === "google") return googleResult(row,select.replace(">" + esc(row.title) + "</button>",() => ` class="icon-btn" aria-label="${esc(row.title)}" title="About this result">${icon("more")}</button>`))
     if (site.id === "instacart" && s.view === "home" && s.query) {
       const ref = "ic-item-" + esc(row.id)
       const title = esc(row.title)
@@ -570,7 +573,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       </div></li></ul>${composer}${basketView}`
     }
     const body = site.id === "craigslist" ? listings() : site.id === "gmail" ? chat.mailbox(matches,empty)
-      : `<section class="feed" id="results"${assembly ? ' tabindex="-1" aria-label="Matching Taskers"' : ""}>${matches.map(card).join("") || empty}</section>`
+      : `<section class="feed" id="results"${assembly ? ' tabindex="-1" aria-label="Matching Taskers"' : ""}>${site.id === "google" && matches.length ? `<div id="rso">${matches.map(card).join("")}</div>` : matches.map(card).join("") || empty}</section>`
     if (assembly) return `<div>${body}${query}</div>
       <div class="mast tr-compact"><h2>${site.heading}</h2>${search}${shortcuts()}</div>`
     return `<h2>${heading}</h2>

@@ -78,6 +78,7 @@ search, so the run stays as it was until sign-in.
 
 ```quint
 pure def canSearch(s: Session): bool = s.phase == Active
+pure def listsSignedOut(s: Session, engine: bool, q: str): bool = s.phase == Guest and engine and q != ""
 pure def search(s: Session, q: str): Session =
   { ...s, query: q, selected: "", view: "home", pending: "" }
 pure def canSelectItem(s: Session, refId: str): bool = s.phase == Active and refId != ""

@@ -164,7 +164,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
       const links = [...url.searchParams.getAll("q"), ...url.searchParams.getAll("url")]
       const link = links.length === 1 ? URL.parse(links[0]) : null
       if (!link || !["http:","https:"].includes(link.protocol) || link.username || link.password) throw refuse("Unknown link.")
-      const listed = !(tls || parent) && sites.some(site => site.hosts.includes(link.hostname))
+      const listed = !!mapped && sites.some(site => site.hosts.includes(link.hostname))
       if (link.protocol === protocol && servesHost(link.hostname, link.port, String(req.socket.localPort), listed, true))
         return redirect(res, link.href, 302)
       const referer = URL.parse(req.headers.referer ?? "")
