@@ -394,6 +394,7 @@ export const telegramServerKey = () => serverKey(SEED);
 const REACTIONS = ["👍", "👎", "❤", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🎉", "🤩", "🙏", "👌", "😢", "💯"];
 const OPEN = new Set(["help.getConfig", "help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "auth.checkPassword", "account.getPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.importAuthorization", "auth.importBotAuthorization", "auth.bindTempAuthKey"]);
 const UNBOUND = new Set(["auth.bindTempAuthKey", "help.getConfig", "help.getNearestDc"]);
+const USER_ONLY = new Set(["help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "account.getPassword", "auth.checkPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.acceptLoginToken", "contacts.resolvePhone", "contacts.search", "contacts.getContacts", "messages.getDialogs", "messages.getPinnedDialogs", "messages.getPeerDialogs", "messages.getHistory", "messages.search", "messages.searchGlobal", "messages.getDhConfig", "messages.requestEncryption", "messages.acceptEncryption", "messages.discardEncryption", "messages.sendEncrypted", "messages.sendEncryptedService", "messages.receivedQueue", "messages.getDialogFilters", "messages.readHistory", "messages.requestWebView", "messages.requestSimpleWebView", "messages.getBotCallbackAnswer", "account.getNotifySettings", "account.updateNotifySettings", "account.updateStatus", "account.updateProfile", "photos.deletePhotos", "channels.readHistory"]);
 const boundKey = (s: State, id: string | undefined) => (id === undefined ? undefined : s.keys[id]?.perm ?? id);
 
 const fail = (text: string, code = 400) => rpcError(code, text);
@@ -581,23 +582,39 @@ effect function channelOf(s: State, viewer: number, id: unknown, hash: unknown, 
   return c;
 }
 
-effect function peerOf(s: State, viewer: number, input: unknown): string!RpcError {
+const FROM_MESSAGE_DEPTH = 4;
+const mentions = (m: Msg | undefined, where: string, key: string) => m !== undefined && m.peer === where && !m.action
+  && (m.peer === key || (!m.post && "u" + String(m.from) === key) || m.fwd?.from === key || m.fwd?.saved?.[0] === key || (m.entities ?? []).some((e) => e._ === "messageEntityMentionName" && "u" + String(e.user_id) === key));
+
+effect function peerOf(s: State, viewer: number, input: unknown, depth = 0): string!RpcError {
   const p = input as TlObject;
   const user = effect (id: unknown, hash?: unknown) => {
     const u = s.accounts[String(id)];
     if (!u || (hash !== undefined && long(u.hash) !== hash)) throw fail("PEER_ID_INVALID");
     return "u" + String(u.id);
   };
+  const seen = effect (key: string, refused: string) => {
+    if (s.accounts[String(viewer)]?.bot === true) throw fail("FROM_MESSAGE_BOT_DISABLED");
+    if (depth >= FROM_MESSAGE_DEPTH) throw fail(refused);
+    const where = try peerOf(s, viewer, p.peer, depth + 1), c = channelAt(s, where);
+    if (!mentions((c ? c.messages : box(s, viewer).messages)[String(p.msg_id)], where, key)) throw fail(refused);
+  };
   switch (p._) {
     case "inputPeerSelf": case "inputUserSelf": return "u" + String(viewer);
     case "inputPeerUser": case "inputUser": return try user(p.user_id, p.access_hash);
-    case "inputPeerUserFromMessage": case "inputUserFromMessage": return try user(p.user_id);
+    case "inputPeerUserFromMessage": case "inputUserFromMessage": {
+      try seen("u" + String(p.user_id), "PEER_ID_INVALID");
+      return try user(p.user_id);
+    }
     case "inputPeerChat": {
       if (!s.chats[String(p.chat_id)]?.members.includes(viewer)) throw fail("PEER_ID_INVALID");
       return "c" + String(p.chat_id);
     }
     case "inputPeerChannel": case "inputChannel": return "h" + String((try channelOf(s, viewer, p.channel_id, p.access_hash, true)).id);
-    case "inputPeerChannelFromMessage": case "inputChannelFromMessage": return "h" + String((try channelOf(s, viewer, p.channel_id, undefined, true)).id);
+    case "inputPeerChannelFromMessage": case "inputChannelFromMessage": {
+      try seen("h" + String(p.channel_id), "CHANNEL_INVALID");
+      return "h" + String((try channelOf(s, viewer, p.channel_id, undefined, true)).id);
+    }
     case "inputChannelEmpty": throw fail("CHANNEL_INVALID");
   }
   throw fail("PEER_ID_INVALID");
@@ -674,7 +691,12 @@ const dialogTl = (s: State, viewer: number, peer: string, top: number) => {
     unread_count: c ? channelUnread(c, viewer) : unread(b, peer), unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, notify_settings: notifyTl(b.notify[peer]), pts: c?.pts,
   };
 };
-const dialogsResult = (s: State, viewer: number, tops: Msg[], extra: TlObject): TlObject => ({ ...extra, dialogs: tops.map((m) => dialogTl(s, viewer, m.peer, m.id)), messages: tops.map((m) => messageTl(s, viewer, m)), ...refs(s, viewer, keysOf(tops)) });
+const hidden = (s: State, viewer: number, m: Msg) => channelAt(s, m.peer) !== undefined && !readable(channelAt(s, m.peer) as Channel, viewer);
+const dialogsResult = (s: State, viewer: number, tops: Msg[], extra: TlObject): TlObject => ({
+  ...extra, dialogs: tops.map((m) => dialogTl(s, viewer, m.peer, m.id)),
+  messages: tops.map((m) => (hidden(s, viewer, m) ? { _: "messageEmpty", id: m.id, peer_id: peerTl(m.peer) } : messageTl(s, viewer, m))),
+  ...refs(s, viewer, tops.flatMap((m) => (hidden(s, viewer, m) ? [m.peer] : keysOf([m])))),
+});
 const listOf = (s: State, viewer: number, peer: string) => Object.values(channelAt(s, peer)?.messages ?? box(s, viewer).messages).filter((m) => m.peer === peer).sort((a, b) => b.id - a.id);
 
 function historyOf(s: State, viewer: number, peer: string, list: Msg[], q: TlObject): TlObject {
@@ -1068,7 +1090,10 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     "users.getUsers": effect ({ s, q, viewer }) => {
       const users: TlObject[] = [];
       for (const input of q.id as unknown[]) {
-        const peer = peerOf(s, viewer, input) catch () => undefined;
+        const peer = peerOf(s, viewer, input) catch effect (e) => {
+          if (e.message === "FROM_MESSAGE_BOT_DISABLED") throw e;
+          return undefined;
+        };
         if (peer) users.push(userTl(s, viewer, s.accounts[peer.slice(1)] as Account));
       }
       return users;
@@ -1413,7 +1438,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       const first = q.first_name === undefined ? me.first_name : String(q.first_name).trim(), last = q.last_name === undefined ? me.last_name : String(q.last_name).trim() || undefined;
       const about = q.about === undefined ? me.about : String(q.about).trim() || undefined;
       if (!first || [...first].length > NAME_MAX) throw fail("FIRSTNAME_INVALID");
-      if (about !== undefined && utf8(about).length > ABOUT_MAX) throw fail("ABOUT_TOO_LONG");
+      if (about !== undefined && [...about].length > ABOUT_MAX) throw fail("ABOUT_TOO_LONG");
       const renamed = first !== me.first_name || last !== me.last_name;
       Object.assign(me, { first_name: first, last_name: last ? [...last].slice(0, NAME_MAX).join("") : undefined, about });
       if (renamed) push(c.ns, s, viewer, { _: "updateShort", update: { _: "updateUserName", user_id: viewer, first_name: me.first_name, last_name: me.last_name ?? "", usernames: [] }, date: sec(s) }, c.conn);
@@ -1509,7 +1534,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     "channels.getMessages": effect ({ s, q, viewer }) => {
       const c = try channelIn(s, viewer, q.channel), inputs = q.id as TlObject[];
       if (!inputs.length) throw fail("MESSAGE_IDS_EMPTY");
-      const ids = inputs.map((m) => (m._ === "inputMessageReplyTo" ? c.messages[String(m.id)]?.reply_to ?? 0 : m._ === "inputMessageID" ? Number(m.id) : 0));
+      const ids = inputs.map((m) => (m._ === "inputMessageReplyTo" ? c.messages[String(m.id)]?.reply_to ?? 0 : m._ === "inputMessageID" ? Number(m.id) : m._ === "inputMessagePinned" ? (c.pinned ?? []).reduce((top, id) => Math.max(top, id), 0) : 0));
       const found = ids.flatMap((id) => (c.messages[String(id)] ? [c.messages[String(id)] as Msg] : []));
       return { ...channelMessages(s, viewer, c, found, ids.length), messages: ids.map((id) => (c.messages[String(id)] ? messageTl(s, viewer, c.messages[String(id)] as Msg) : { _: "messageEmpty", id, peer_id: peerTl("h" + String(c.id)) })) };
     },
@@ -1585,6 +1610,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     if (conn.client) key.device = { model: String(conn.client.device_model), system: String(conn.client.system_version), app: String(conn.client.app_version), api_id: Number(conn.client.api_id) };
     if (!handler) throw fail("INPUT_METHOD_INVALID");
     if (!OPEN.has(q._) && key.user === undefined) throw fail(key.pending === undefined ? "AUTH_KEY_UNREGISTERED" : "SESSION_PASSWORD_NEEDED", 401);
+    if (USER_ONLY.has(q._) && s.accounts[String(key.user)]?.bot === true) throw fail("BOT_METHOD_INVALID");
     return try handler({ s, ns, conn, key, q, viewer: key.user ?? 0 });
   };
 

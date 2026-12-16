@@ -1,12 +1,15 @@
 // spec/index.md, "Story: Enter a simulation"
 import { expect, it } from "@effect/vitest"
-import { Long } from "@mtcute/core"
+import { Long, type tl } from "@mtcute/core"
 import type { TelegramClient } from "@mtcute/web"
 import { assert, http, readJson } from "./journeys.vibe"
 import { nextMessage, rejection, sendCode, signIn, tcpClient, webClient } from "./w4-telegram-mtproto-wave4.host.ts"
 import { unknownObject } from "./w5-telegram-mtproto-layers.host.ts"
-import { channelUpdatesOf, withAccessHash, dialogs, difference, forbiddenOf, fullChannel, history, participants, resolveChannel, send, textsOf } from "./w5-telegram-mtproto-channels.host.ts"
+import { channelUpdatesOf, withAccessHash, dialogs, difference, forbiddenOf, fullChannel, history, participants, peerOf, resolveChannel, send, textsOf, topIn } from "./w5-telegram-mtproto-channels.host.ts"
+import { forward, lastMessages } from "./w5-telegram-mtproto-media.host.ts"
 import { startProvider } from "../emulators/providers.vibe"
+
+const BOOK_CLUB = { _: "inputPeerChat", chatId: 4000001 } as const
 
 const refused = (run: () => Promise<unknown>) => tryPromise(() => rejection(run))
 const call = <A>(run: () => Promise<A>) => tryPromise(run)
@@ -48,6 +51,15 @@ it.live("a seeded broadcast channel and supergroup resolve by username, appear i
     try assert(textsOf(posts), (actual) => expect(actual).toEqual(["The spring reading list is out.", "Welcome to Example Announcements."]))
     try assert(posts.messages[0], (actual) => expect(actual).toMatchObject({ _: "message", post: true, fromId: undefined, peerId: { _: "peerChannel", channelId: 1000000101 }, views: 2 }))
     try assert(textsOf(try call(() => history(avery, news.channel))), (actual) => expect(actual).toHaveLength(2))
+    const fromMessage = (peer: tl.TypeInputPeer, msgId: number, channelId: number): tl.TypeInputPeer => ({ _: "inputPeerChannelFromMessage", peer, msgId, channelId })
+    const textsAt = (client: TelegramClient, peer: tl.TypeInputPeer) => call(async () => (await lastMessages(client, peer, 20)).map((m) => (m._ === "message" ? m.message : m._)))
+    try assert(try refused(() => lastMessages(avery, fromMessage({ _: "inputPeerSelf" }, 999999, 1000000101), 20)), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHANNEL_INVALID" }))
+    try call(() => forward(riley, peerOf(news.channel), BOOK_CLUB, [2], [7201]))
+    const shared = (try call(() => lastMessages(avery, BOOK_CLUB, 1)))[0]?.id ?? 0
+    try assert(try textsAt(avery, fromMessage(BOOK_CLUB, shared, 1000000101)), (actual) => expect(actual).toEqual(["The spring reading list is out.", "Welcome to Example Announcements."]))
+    try assert(try refused(() => lastMessages(avery, fromMessage(BOOK_CLUB, shared, 1000000102), 20)), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHANNEL_INVALID" }))
+    try assert(try refused(() => lastMessages(avery, fromMessage(BOOK_CLUB, shared - 1, 1000000101), 20)), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHANNEL_INVALID" }))
+    try assert((try call(() => avery.call({ _: "users.getUsers", id: [{ _: "inputUserFromMessage", peer: BOOK_CLUB, msgId: shared, userId: 6000000003 }, { _: "inputUserFromMessage", peer: BOOK_CLUB, msgId: shared, userId: 6000000002 }] }))).map((u) => u.id), (actual) => expect(actual).toEqual([6000000003]))
     const picked = try call(() => riley.call({ _: "channels.getMessages", channel: readers.channel, id: [{ _: "inputMessageID", id: 2 }, { _: "inputMessageID", id: 99 }] }))
     try assert(textsOf(picked), (actual) => expect(actual).toEqual(["Hi, I'm Riley.", "messageEmpty"]))
     try assert(try refused(() => riley.call({ _: "channels.getMessages", channel: readers.channel, id: [] })), (actual) => expect(actual).toMatchObject({ code: 400, text: "MESSAGE_IDS_EMPTY" }))
@@ -73,7 +85,9 @@ it.live("a seeded broadcast channel and supergroup resolve by username, appear i
     const wrong = withAccessHash(news.channel, 12345)
     try assert(try refused(() => riley.call({ _: "channels.getFullChannel", channel: wrong })), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHANNEL_INVALID" }))
     try assert(try refused(() => history(riley, { ...news.channel, channelId: 1000009999 })), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHANNEL_INVALID" }))
-    const editors = try call(async () => forbiddenOf(await riley.call({ _: "messages.getDialogs", offsetDate: 0, offsetId: 0, offsetPeer: { _: "inputPeerEmpty" }, limit: 50, hash: Long.ZERO })))
+    const removedFrom = try call(() => riley.call({ _: "messages.getDialogs", offsetDate: 0, offsetId: 0, offsetPeer: { _: "inputPeerEmpty" }, limit: 50, hash: Long.ZERO }))
+    try assert(topIn(removedFrom, 1000000103), (actual) => expect(actual).toEqual({ _: "messageEmpty", id: 1, peerId: { _: "peerChannel", channelId: 1000000103 } }))
+    const editors = try Effect.try(() => forbiddenOf(removedFrom))
     try assert(try refused(() => history(riley, editors)), (actual) => expect(actual).toMatchObject({ code: 406, text: "CHANNEL_PRIVATE" }))
     try assert(try refused(() => fullChannel(riley, editors)), (actual) => expect(actual).toMatchObject({ code: 406, text: "CHANNEL_PRIVATE" }))
     try assert(try refused(() => riley.call({ _: "channels.getParticipants", channel: editors, filter: { _: "channelParticipantsRecent" }, offset: 0, limit: 10, hash: Long.ZERO })), (actual) => expect(actual).toMatchObject({ code: 406, text: "CHANNEL_PRIVATE" }))

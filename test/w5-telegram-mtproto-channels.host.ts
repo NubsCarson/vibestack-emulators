@@ -61,6 +61,12 @@ export function forbiddenOf(result: Awaited<ReturnType<TelegramClient["call"]>>)
 }
 
 /** @throws {never} */
+export function topIn(result: Awaited<ReturnType<TelegramClient["call"]>>, channelId: number) {
+  const messages = (result as { messages?: tl.TypeMessage[] }).messages ?? []
+  return messages.find((m) => m.peerId?._ === "peerChannel" && m.peerId.channelId === channelId)
+}
+
+/** @throws {never} */
 export function channelUpdatesOf(result: tl.TypeUpdates) {
   return (result._ === "updates" ? result.updates : []).map((u) => (u._ === "updateNewChannelMessage" ? u._ + ":" + String(u.pts) + ":" + String(u.ptsCount) : u._))
 }

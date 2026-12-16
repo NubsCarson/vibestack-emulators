@@ -1,5 +1,6 @@
 // spec/index.md, "Story: Enter a simulation"
 import { expect, it } from "@effect/vitest"
+import { Long } from "@mtcute/core"
 import type { TelegramClient } from "@mtcute/web"
 import { assert, http, readJson } from "./journeys.vibe"
 import { API_HASH, API_ID, rejection, signIn, webClient } from "./w4-telegram-mtproto-wave4.host.ts"
@@ -87,6 +88,16 @@ it.live("a bot signs in with the relay bot's token through auth.importBotAuthori
     const me = try call(() => bot.start({ botToken: BOT_TOKEN }))
     try assert([me.id, me.isBot, me.username], (actual) => expect(actual).toEqual([7000000001, true, "sim_relay_bot"]))
     try assert(try call(() => bot.sendText("avery_example", "Reminder set.")), (actual) => expect(actual.text).toBe("Reminder set."))
+    for (const request of [
+      { _: "messages.getDialogs", offsetDate: 0, offsetId: 0, offsetPeer: { _: "inputPeerEmpty" }, limit: 5, hash: Long.ZERO },
+      { _: "contacts.getContacts", hash: Long.ZERO },
+      { _: "account.getPassword" },
+      { _: "messages.getDhConfig", version: 0, randomLength: 0 },
+      { _: "messages.getDialogFilters" },
+    ] as const) try assert(try refused(() => bot.call(request)), (actual) => expect(actual).toMatchObject({ code: 400, text: "BOT_METHOD_INVALID" }))
+    const seenByBot = { _: "inputUserFromMessage", peer: { _: "inputPeerSelf" }, msgId: 1, userId: 6000000001 } as const
+    try assert(try refused(() => bot.call({ _: "users.getUsers", id: [seenByBot] })), (actual) => expect(actual).toMatchObject({ code: 400, text: "FROM_MESSAGE_BOT_DISABLED" }))
+    try assert((try call(() => bot.call({ _: "users.getUsers", id: [{ _: "inputUserSelf" }] })))[0], (actual) => expect(actual).toMatchObject({ _: "user", id: 7000000001, bot: true }))
   }, effect {
     try destroy([bot, stranger])
     try orDie(tryPromise(() => server.stop()))
