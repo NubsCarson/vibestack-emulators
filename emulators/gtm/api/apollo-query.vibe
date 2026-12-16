@@ -1,4 +1,7 @@
 import { Schema as S } from "effect";
+import { domainSchema, personIdSchema } from "./apollo-identity.vibe";
+
+export { domainSchema, personIdSchema };
 
 export const searchPath = "/api/v1/mixed_people/api_search";
 export const legacySearchPath = "/api/v1/mixed_people/search";
@@ -6,9 +9,6 @@ export const matchPath = "/api/v1/people/match";
 export const bulkMatchPath = "/api/v1/people/bulk_match";
 export const enrichPath = "/api/v1/organizations/enrich";
 export const apolloApiKey = "sim-apollo-api-key";
-export const personIdSchema = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/));
-const domainPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
-export const domainSchema = S.String.check(S.isMaxLength(253), S.isPattern(domainPattern));
 const term = S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(200), S.isPattern(/^[^@\p{Cc}\p{Cf}]+$/u));
 const terms = S.Array(term).check(S.isMinLength(1), S.isMaxLength(99));
 const seniority = S.Literals(["owner", "founder", "c_suite", "partner", "vp", "head", "director", "manager", "senior", "entry", "intern"]);

@@ -75,11 +75,24 @@ function local(source,id) {
   if (!known.has(base(file))) throw new Error("GTM export " + source + " imports unknown module " + id)
   return href(target(source),target(file))
 }
+const clientPaths = new Set(["apollo-identity","boards-feed","mail-address","pins-content","shared","social-ids","threads-text"].map(name => "api/" + name + ".mjs"))
+const clientPath = path => path.replace(/\.mjs$/,".client.mjs")
+function clientImport(source,id) {
+  if (id === "effect" || id === "effect/Effect") return id
+  const linked = local(source,id)
+  const path = posix.join(posix.dirname(target(source)),linked)
+  return clientPaths.has(path) ? clientPath(linked) : linked
+}
 const shims = []
 for (const [source,code] of modules) {
   const path = target(source)
   include(path,Buffer.from(rewrite(code,id => local(source,id))))
   include(path.replace(/\.mjs$/,".d.mts"),Buffer.from(rewrite(types.get(source),id => id.startsWith(".") ? local(source,id) : id)))
+  if (clientPaths.has(path)) {
+    const peer = clientPath(path)
+    include(peer,Buffer.from(rewrite(code,id => clientImport(source,id))))
+    include(peer.replace(/\.mjs$/,".d.mts"),Buffer.from(rewrite(types.get(source),id => id.startsWith(".") ? clientImport(source,id) : id)))
+  }
   if (!source.endsWith(".vibe")) continue
   shims.push(path.replace(/\.mjs$/,".ts"))
   include(shims.at(-1),Buffer.from('export * from "./' + posix.basename(path) + '"\n'))
@@ -89,8 +102,11 @@ for (const file of ["service.ts","service.mjs","service.d.mts","web/lab.css","ap
   if (!hashes[file]) throw new Error("Missing GTM asset " + file)
 }
 for (const [path,encoded] of Object.entries(files)) {
-  if (path.endsWith(".mjs")) assert.deepEqual(bareImports(Buffer.from(encoded,"base64").toString())
-    .filter(id => /^(?:effect|vibelang-runtime)(?:\/|$)/.test(id)),[],path)
+  if (!path.endsWith(".mjs")) continue
+  const imports = bareImports(Buffer.from(encoded,"base64").toString()).filter(id => /^(?:effect|vibelang-runtime)(?:\/|$)/.test(id))
+  if (path.endsWith(".client.mjs")) {
+    assert.ok(imports.includes("effect") && imports.every(id => id === "effect" || id === "effect/Effect"),path)
+  } else assert.deepEqual(imports,[],path)
 }
 const shipped = Object.keys(files).filter(path => /\.(?:mjs|d\.mts)$/.test(path))
   .flatMap(path => bareImports(Buffer.from(files[path],"base64").toString()))
@@ -126,6 +142,27 @@ for (const shim of shims) {
   for (const name of Object.keys(entry)) assert.equal(entry[name],compiled[name],shim + " " + name)
   names[shim] = Object.keys(entry)
 }
+const { Schema } = await import("effect")
+const peer = name => import(new URL("api/" + name + ".client.mjs",dir).href)
+const { numberId } = await peer("social-ids")
+const { copy } = await peer("threads-text")
+const { personIdSchema, domainSchema } = await peer("apollo-identity")
+const { messageId } = await peer("mail-address")
+const { posting } = await peer("boards-feed")
+const { parse } = await peer("shared")
+const { account, PinContentError } = await peer("pins-content")
+assert.equal(PinContentError,(await import(new URL("api/pins-content.mjs",dir).href)).PinContentError)
+assert.equal(account.accountId,numberId)
+const fields = Schema.Struct({ numberId, copy, personIdSchema, domainSchema, messageId, posting, ...account })
+const valid = { numberId:"105", copy:"hello", personIdSchema:"sample-id", domainSchema:"example.test", messageId:"<sample@example.test>",
+  posting:{title:"Designer"}, channel:"pinterest", accountId:"105" }
+assert.deepEqual(parse(fields,valid),valid)
+assert.deepEqual(Schema.decodeUnknownSync(fields)(valid),valid)
+for (const [key,value] of Object.entries({ numberId:"0", copy:"", personIdSchema:"/", domainSchema:"-", messageId:"invalid", posting:{title:0}, accountId:"01" })) {
+  assert.equal(Schema.is(fields)({ ...valid, [key]:value }),false,key)
+  assert.throws(() => parse(fields,{ ...valid, [key]:value }))
+}
+assert.throws(() => parse(fields,{ ...valid, unreviewed:true }))
 const {gtmServiceNames,startGtmService} = await import(new URL("service.ts",dir).href)
 for (const name of gtmServiceNames) {
   const service = await startGtmService(name)
@@ -148,7 +185,8 @@ try {
   const names = JSON.parse(execFileSync(process.execPath,["--input-type=module","-e",smoke,JSON.stringify([pathToFileURL(scratch + "/").href,shims])],
     { cwd:scratch, encoding:"utf8", stdio:["ignore","pipe","inherit"], maxBuffer:16 * 1024 * 1024 }))
   for (const [shim,expected] of Object.entries(surface)) for (const name of expected) assert.ok(names[shim]?.includes(name),shim + " exports " + name)
-  const program = ts.createProgram(shims.map(shim => resolve(scratch,shim)),{
+  const peerTypes = [...clientPaths].map(path => clientPath(path).replace(/\.mjs$/,".d.mts"))
+  const program = ts.createProgram([...shims,...peerTypes].map(path => resolve(scratch,path)),{
     target:ts.ScriptTarget.ES2024, module:ts.ModuleKind.NodeNext, moduleResolution:ts.ModuleResolutionKind.NodeNext,
     strict:true, noEmit:true, allowImportingTsExtensions:true, types:["node"], lib:["lib.es2024.d.ts","lib.dom.d.ts"]
   })

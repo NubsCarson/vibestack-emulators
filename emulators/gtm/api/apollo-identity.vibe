@@ -1,0 +1,5 @@
+import { Schema as S } from "effect";
+
+export const personIdSchema = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/));
+const domainPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+export const domainSchema = S.String.check(S.isMaxLength(253), S.isPattern(domainPattern));
