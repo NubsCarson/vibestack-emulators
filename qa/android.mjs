@@ -15,6 +15,23 @@ const modes = {
   browser: { device: "pixel_tablet", offline: false },
 };
 const component = /^([A-Za-z]\w*(?:\.[A-Za-z]\w*)+)\/((?:[A-Za-z]\w*)?(?:\.[A-Za-z]\w*)+)$/;
+const stories = new Map(readFileSync(new URL("../src/buttons.html", import.meta.url), "utf8").trim().split(/\r?\n/)
+  .map(html => [/data-quint="([^"]+)"/.exec(html)[1], /data-story='spec\/index\.md, "Story: ([^"]+)"'/.exec(html)[1]]));
+const mediaSites = {
+  tiktok: { kind: "video" },
+  youtube: {
+    kind: "video",
+    play: ['.ytp-large-play-button[data-action="play"]', "Play"],
+    pause: ['.ytp-play-button[data-action="pause"]', "Pause (k)"],
+  },
+  spotify: {
+    kind: "audio",
+    play: ['.sp-detail button[data-testid="play-button"][data-action="play"]', "Play"],
+    pause: ['.sp-detail button[data-testid="play-button"][data-action="pause"]', "Pause"],
+  },
+};
+const expectedOrigin = expected => typeof expected === "string" ? new URL(expected).origin : expected.origin;
+const matchesUrl = (expected, url) => typeof expected === "string" ? url === expected : expected.match(url);
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 function smallFile(file) {
@@ -58,7 +75,7 @@ async function localJson({ origin, pem }, path, body) {
   return JSON.parse(text);
 }
 
-async function checkServer(session, run, research) {
+export async function checkServer(session, run, research, full = false) {
   const ids = Object.keys(journeys);
   if (research) {
     const policy = await localJson(session,"/api/policy?run=" + run,{ readOnlySites:ids });
@@ -70,6 +87,12 @@ async function checkServer(session, run, research) {
     assert.equal(path, "/sites/" + id + "/");
     assert.ok(["q","search","search_query"].includes(search.field));
     if (research) assert.equal(readOnly,true);
+    else if (full) assert.ok(!readOnly);
+  }
+  if (full) {
+    const { tasks } = await localJson(session,"/api/tasks?run=" + run);
+    assert.deepEqual(tasks.map(task => task.id).sort(), ids.sort());
+    assert.ok(tasks.every(task => task.completed === false), "Expected all practice tasks to start incomplete");
   }
   return sites.map(({ id, path, title, search }) => ({ id, name:title, search, url:session.origin + path + "?run=" + run }));
 }
@@ -133,12 +156,13 @@ function visibleTarget(target) {
 
 async function webView(port, expected, signal, previous) {
   const endpoint = "127.0.0.1:" + port;
+  const origin = expectedOrigin(expected);
   let observed = "";
   return await until(async () => {
     const response = await fetch("http://" + endpoint + "/json", {signal,redirect:"error"});
     const pages = (await response.json()).filter(t => t.type === "page");
-    const matchingOrigin = pages.filter(t => URL.parse(t.url)?.origin === new URL(expected).origin);
-    const matches = pages.filter(t => t.url === expected && visibleTarget(t));
+    const matchingOrigin = pages.filter(t => URL.parse(t.url)?.origin === origin);
+    const matches = pages.filter(t => matchesUrl(expected,t.url) && visibleTarget(t));
     observed = " (" + pages.length + " pages, " + matchingOrigin.length + " on the expected origin, " +
       matches.length + " visible destinations)";
     if (previous) {
@@ -256,28 +280,69 @@ async function browserShell(port, entry, signal) {
   }
 }
 
+function actionSpec(action, version, item) {
+  const quint = stories.has(action) ? action : "participate";
+  const story = stories.get(quint);
+  assert.ok(story, "Unknown story for " + action);
+  return { id: action, quint, story, version, ...(item ? { item } : {}) };
+}
+
+async function verifyMedia(tab, kind) {
+  let observed = "";
+  await until(async () => {
+    const info = await tab.evaluate(`(async () => {
+      const el = document.querySelector(${JSON.stringify(kind)});
+      if (!el) return { found: false };
+      if (el.paused) { try { await el.play(); } catch {} }
+      return {
+        found: true,
+        src: el.currentSrc || el.getAttribute("src") || "",
+        readyState: el.readyState,
+        paused: el.paused,
+        error: el.error ? el.error.code : null,
+        currentTime: el.currentTime,
+        videoWidth: ${kind === "video" ? "el.videoWidth" : "1"},
+        videoHeight: ${kind === "video" ? "el.videoHeight" : "1"}
+      };
+    })()`);
+    observed = JSON.stringify(info);
+    return info.found && info.error === null && info.readyState >= 2 && !info.paused &&
+      info.currentTime > 0 && info.videoWidth > 0 && info.videoHeight > 0;
+  }, tab.signal, () => "HTML5 " + kind + " playback " + observed);
+}
+
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
-async function researchSite(session,site,visit) {
+// spec/index.md, "Story: Participate on a site"
+// spec/index.md, "Story: Review and confirm"
+async function researchSite(session,site,visit,full = false,mediaVerified = []) {
   const { id, url, search } = site;
   const { searchParams } = new URL(url);
   const run = searchParams.get("run");
-  const [first,second] = researchSteps(id);
-  const query = first[1], title = second[1], select = id === "gmail" ? "readMessage" : "selectItem";
-  assert.deepEqual([first[0],second[0],second[2]],["search","click",select]);
+  const entry = session.origin + "/?run=" + run;
+  const scope = full ? {
+    origin: session.origin,
+    match: href => {
+      const parsed = URL.parse(href);
+      return !!parsed && parsed.origin === session.origin &&
+        parsed.pathname.startsWith("/sites/" + id + "/") && parsed.searchParams.get("run") === run;
+    },
+  } : url;
   const read = async () => {
     const state = await localJson(session,"/api/" + id + "/state?run=" + run);
-    assert.deepEqual([state.site,state.run,state.readOnly,state.receipts],[id,run,true,[]]);
+    assert.deepEqual([state.site,state.run,state.readOnly ?? false],[id,run,!full]);
+    if (!full) assert.deepEqual(state.receipts,[]);
     return state;
   };
   let state = await read();
   assert.deepEqual([state.phase,state.version],["guest","0"]);
-  async function submit(action,label,story,phase,item) {
+  async function submit(action,label,phase,item,query,customSelector) {
     const { version } = state;
-    const expected = {id:action,story,version,item};
-    const selector = (action === "search" ? '[role="search"] ' : "") + (action === "selectItem" && id === "craigslist" ? "a" : action === "selectItem" && id === "instacart" ? 'a[role="button"]' : "button") +
-      '[data-action="' + action + '"]' + (action === "verify" ? '[name=approved][value=true]' : "");
-    await visit(url,async tab => {
+    const expected = actionSpec(action,version,item);
+    const selector = customSelector ?? ((action === "search" ? '[role="search"] ' : "") +
+      (action === "selectItem" && id === "craigslist" ? "a" : action === "selectItem" && id === "instacart" ? 'a[role="button"]' : "button") +
+      '[data-action="' + action + '"]' + (action === "verify" ? '[name=approved][value=true]' : ""));
+    await visit(scope,async tab => {
       let enter = false;
       let compactGoogle = false;
       if (action === "search") {
@@ -312,22 +377,125 @@ async function researchSite(session,site,visit) {
       assert.equal(state.phase,phase);
     },version);
   }
-  await submit("signIn","Sign in","Enter a simulation","challenge");
-  await submit("verify","Approve","Enter a simulation","active");
-  await submit("search","Search","Find and select","active");
-  assert.equal(state.query,query);
-  const hits = state.results.filter(row => row.title === title);
-  assert.equal(hits.length,1);
-  await submit(select,title,id === "gmail" ? "Exchange messages" : "Find and select","active",hits[0].id);
-  assert.deepEqual([state.selected,state.view],[hits[0].id,id === "gmail" ? "thread" : "item"]);
-  await visit(url,async tab => {
-    await until(() => tab.evaluate("(() => { const h = Array.from(document.querySelectorAll('h1,h2')).find(n => " +
-      "n.innerText.trim() === " + JSON.stringify(title) + " && n.checkVisibility({visibilityProperty:true}));" +
-      "if (!h) return false; h.scrollIntoView({block:'center',behavior:'instant'});const b=h.getBoundingClientRect();" +
-      "return b.width > 0 && b.height > 0 && h.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)) })()"),
-    tab.signal,"the visible result heading");
-    process.stderr.write("Read-only search and detail confirmed for " + id + "\n");
-    await tab.tap("header.bar > a","",session.origin + "/?run=" + run);
+  async function fillField(selector, text) {
+    await visit(scope,async tab => {
+      await tab.tap(selector);
+      await until(() => tab.evaluate("(() => { const el = document.activeElement; return !!el && el.matches(" + JSON.stringify(selector) + "); })()"),
+        tab.signal,"the focused field " + selector);
+      const existing = await tab.evaluate("document.activeElement.value");
+      if (existing) {
+        await tab.evaluate("document.activeElement.select()");
+        const key = { key:"Backspace", code:"Backspace", windowsVirtualKeyCode:8, nativeVirtualKeyCode:8 };
+        await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyDown" });
+        await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyUp" });
+        await until(() => tab.evaluate("document.activeElement.value === ''"),tab.signal,"clearing " + selector);
+      }
+      await tab.send("Input.insertText",{text});
+      await until(() => tab.evaluate("document.activeElement.value === " + JSON.stringify(text)),tab.signal,"filling " + selector);
+    },state.version);
+  }
+  async function selectOption(selector, value) {
+    await visit(scope,async tab => {
+      const ok = await tab.evaluate("(() => {" +
+        "const list = Array.from(document.querySelectorAll(" + JSON.stringify(selector) + "))" +
+        "  .filter(e => e.getClientRects().length && e.checkVisibility({visibilityProperty:true}));" +
+        "if (list.length !== 1) return false; const el = list[0];" +
+        "el.scrollIntoView({block:'center',behavior:'instant'});" +
+        "if (!Array.from(el.options).some(o => o.value === " + JSON.stringify(value) + ")) return false;" +
+        "el.value = " + JSON.stringify(value) + ";" +
+        "el.dispatchEvent(new Event('input',{bubbles:true}));" +
+        "el.dispatchEvent(new Event('change',{bubbles:true}));" +
+        "return el.value === " + JSON.stringify(value) + "; })()");
+      assert.equal(ok,true,"Could not select " + value + " on " + selector);
+    },state.version);
+  }
+  async function followLink(selector) {
+    await visit(scope,async tab => {
+      const info = await tab.evaluate("(() => {" +
+        "const list = Array.from(document.querySelectorAll(" + JSON.stringify(selector) + "))" +
+        "  .filter(e => e.getClientRects().length && e.checkVisibility({visibilityProperty:true}));" +
+        "if (list.length !== 1) return null;" +
+        "return { href: list[0].href, current: location.href }; })()");
+      assert.ok(info && info.href && matchesUrl(scope,info.href),"Unexpected link " + selector);
+      const target = new URL(info.href);
+      const sameDoc = target.hash && info.href.split("#")[0] === info.current.split("#")[0];
+      if (sameDoc) {
+        await tab.tap(selector,"");
+        await until(() => tab.evaluate("location.hash === " + JSON.stringify(target.hash)),tab.signal,"hash navigation " + target.hash);
+      } else {
+        await tab.tap(selector,"",info.href);
+      }
+    },state.version);
+  }
+  await submit("signIn","Sign in","challenge");
+  await submit("verify","Approve","active");
+  if (!full) {
+    const [first,second] = researchSteps(id);
+    const query = first[1], title = second[1], select = id === "gmail" ? "readMessage" : "selectItem";
+    assert.deepEqual([first[0],second[0],second[2]],["search","click",select]);
+    await submit("search","Search","active",undefined,query);
+    assert.equal(state.query,query);
+    const hits = state.results.filter(row => row.title === title);
+    assert.equal(hits.length,1);
+    await submit(select,title,"active",hits[0].id);
+    assert.deepEqual([state.selected,state.view],[hits[0].id,id === "gmail" ? "thread" : "item"]);
+    await visit(url,async tab => {
+      await until(() => tab.evaluate("(() => { const h = Array.from(document.querySelectorAll('h1,h2')).find(n => " +
+        "n.innerText.trim() === " + JSON.stringify(title) + " && n.checkVisibility({visibilityProperty:true}));" +
+        "if (!h) return false; h.scrollIntoView({block:'center',behavior:'instant'});const b=h.getBoundingClientRect();" +
+        "return b.width > 0 && b.height > 0 && h.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)) })()"),
+      tab.signal,"the visible result heading");
+      process.stderr.write("Read-only search and detail confirmed for " + id + "\n");
+      await tab.tap("header.bar > a","",entry);
+    },state.version);
+    return;
+  }
+  const media = mediaSites[id];
+  for (const [kind,target,value] of journeys[id]) {
+    if (kind === "search") {
+      await submit("search","Search","active",undefined,target);
+      assert.equal(state.query,target);
+    } else if (kind === "click") {
+      let item;
+      if (value === "selectItem" || value === "readMessage") {
+        const hits = state.results.filter(row => row.title === target);
+        assert.equal(hits.length,1);
+        item = hits[0].id;
+      }
+      await submit(value,target,"active",item);
+      if (value === "selectItem" || value === "readMessage") {
+        assert.deepEqual([state.selected,state.view],[item,id === "gmail" ? "thread" : "item"]);
+      }
+      if (id === "tiktok" && value === "play") {
+        await visit(scope,async tab => { await verifyMedia(tab,"video"); },state.version);
+        mediaVerified.push("tiktok");
+      } else if (media?.play && value === "selectItem") {
+        await submit("play",media.play[1],"active",item,undefined,media.play[0]);
+        await visit(scope,async tab => { await verifyMedia(tab,media.kind); },state.version);
+        mediaVerified.push(id);
+        await submit("pause",media.pause[1],"active",item,undefined,media.pause[0]);
+      }
+    } else if (kind === "fill") {
+      await fillField(target,value);
+    } else if (kind === "select") {
+      await selectOption(target,value);
+    } else if (kind === "link") {
+      await followLink(target);
+    } else {
+      throw new Error("Unsupported journey step " + kind);
+    }
+  }
+  await visit(scope,async tab => {
+    await tab.send("Page.reload");
+  },state.version);
+  await visit(scope,async tab => {
+    await until(() => tab.evaluate("document.querySelector('.mission summary')?.textContent?.trim() === 'Task completed'"),
+      tab.signal,"completed mission banner for " + id);
+    const { tasks } = await localJson(session,"/api/tasks?run=" + run);
+    const task = tasks.find(t => t.id === id);
+    assert.ok(task && task.completed === true,"Expected completed task for " + id);
+    process.stderr.write("Full journey confirmed for " + id + (media ? " (media verified)" : "") + "\n");
+    await tab.tap("header.bar > a","",entry);
   },state.version);
 }
 
@@ -347,7 +515,7 @@ export async function observePage(port, url, signal, read) {
   }
 }
 
-async function tour(port, entry, sites, signal, session) {
+export async function tour(port, entry, sites, signal, session, full = false) {
   const visit = async (url, read, version) => {
     const pageReady = AbortSignal.any([signal,AbortSignal.timeout(180000)]);
     await observePage(port,url,pageReady,async tab => {
@@ -362,7 +530,7 @@ async function tour(port, entry, sites, signal, session) {
         readiness = JSON.stringify(state);
         return state.ready && state.visible && state.nonempty && state.header && state.current;
       },pageReady,() => "the visible simulator " + readiness);
-      assert.equal(await tab.evaluate("location.href"),url);
+      assert.ok(matchesUrl(url,await tab.evaluate("location.href")));
       await read(tab);
     });
   };
@@ -370,13 +538,14 @@ async function tour(port, entry, sites, signal, session) {
     const links = await tab.evaluate('Array.from(document.querySelectorAll("#sites a.tile"), a=>[a.ariaLabel || a.getAttribute("aria-label"),a.href])');
     assert.deepEqual(links,sites.map(site => [site.name,site.url]));
   };
+  const mediaVerified = [];
   for (const site of sites) {
     process.stderr.write("Opening " + site.id + "\n");
     await visit(entry, async tab => {
       await directory(tab);
       await tab.tap("#sites a.tile." + site.id,"",site.url);
     });
-    if (session) await researchSite(session,site,visit);
+    if (session) await researchSite(session,site,visit,full,mediaVerified);
     else await visit(site.url, async tab => {
       const button = await tab.evaluate("(() => { const e=document.querySelector('button[data-action=signIn]');return e&&[e.innerText.trim(),e.dataset.story,e.dataset.quint,!e.disabled] })()");
       assert.deepEqual(button,["Sign in",'spec/index.md, "Story: Enter a simulation"',"signIn",true]);
@@ -384,6 +553,14 @@ async function tour(port, entry, sites, signal, session) {
     });
   }
   await visit(entry,directory);
+  if (session && full) {
+    const run = new URL(entry).searchParams.get("run");
+    const { tasks } = await localJson(session,"/api/tasks?run=" + run);
+    assert.equal(tasks.length,sites.length);
+    assert.ok(tasks.every(task => task.completed === true),"Expected all 17 tasks completed");
+    assert.deepEqual(mediaVerified,["tiktok","youtube","spotify"]);
+  }
+  return { mediaVerified };
 }
 
 async function localPort(number = 0) {
@@ -409,7 +586,7 @@ async function freeConsole() {
   throw new Error("No available emulator port");
 }
 
-async function device(sdk, apk, name, app, session, run, sites, hold) {
+async function device(sdk, apk, name, app, session, run, sites, hold, full) {
   const mode = modes[name];
   const entry = session.origin + "/?run=" + run;
   const abi = process.arch === "arm64" ? "arm64-v8a" : "x86_64";
@@ -480,16 +657,21 @@ async function device(sdk, apk, name, app, session, run, sites, hold) {
     assert.match(forward,/^\d+$/);
     const browsing = AbortSignal.any([controller.signal,AbortSignal.timeout(1200000)]);
     const shell = name === "browser" ? await browserShell(forward,entry,AbortSignal.any([browsing,AbortSignal.timeout(180000)])) : undefined;
+    let mediaVerified = [];
     try {
       process.stderr.write("Checking all local website entries in the app WebView.\n");
-      await tour(forward,entry,sites,browsing,hold ? undefined : session);
+      ({ mediaVerified } = await tour(forward,entry,sites,browsing,hold ? undefined : session,full));
     } finally { shell?.close(); }
     if (hold) {
       process.stderr.write("Practice directory open. Press Enter to discard the temporary device.\n");
       try { await once(process.stdin,"data",{signal:controller.signal}); }
       finally { process.stdin.pause(); }
     }
-    return { app:name, platform:"Android 35", package:app.id, origin:session.origin, run, readOnlyResearch:!hold, sites:sites.map(site=>site.id) };
+    return {
+      app:name, platform:"Android 35", package:app.id, origin:session.origin, run,
+      ...(full ? { mode:"journeys", mediaVerified } : {}),
+      readOnlyResearch:!hold && !full, sites:sites.map(site=>site.id),
+    };
   } finally {
     process.off("SIGINT",stop);
     process.off("SIGTERM",stop);
@@ -508,11 +690,13 @@ async function device(sdk, apk, name, app, session, run, sites, hold) {
 }
 
 export async function androidCommand(args) {
-  const [name,file,apk,target,hold,...extra] = args;
+  const [name,file,apk,target,flag,...extra] = args;
+  const hold = flag === "--hold";
+  const full = flag === "--journeys";
   const launch = component.exec(target ?? "");
   assert.ok((Object.hasOwn(modes,name) || name === "--certificate") && file && !extra.length &&
-    (name === "--certificate" ? args.length === 2 : apk && launch && (args.length === 4 || hold === "--hold" && process.stdin.isTTY)),
-    "Usage: node qa/android.mjs --certificate SESSION | link|browser SESSION DEBUG.apk PACKAGE/ACTIVITY [--hold]");
+    (name === "--certificate" ? args.length === 2 : apk && launch && (args.length === 4 || full || hold && process.stdin.isTTY)),
+    "Usage: node qa/android.mjs --certificate SESSION | link|browser SESSION DEBUG.apk PACKAGE/ACTIVITY [--journeys|--hold]");
   const session = deviceSession(file);
   if (name === "--certificate") return session.cert.raw.toString("base64");
   const sdk = process.env.ANDROID_HOME;
@@ -520,8 +704,8 @@ export async function androidCommand(args) {
   const run = "testing-" + name + "-" + randomUUID();
   const app = { id:launch[1], entry:launch[2] };
   readApk(sdk,resolve(apk),app,session);
-  const sites = await checkServer(session,run,!hold);
-  return JSON.stringify(await device(sdk,resolve(apk),name,app,session,run,sites,hold));
+  const sites = await checkServer(session,run,!hold && !full,full);
+  return JSON.stringify(await device(sdk,resolve(apk),name,app,session,run,sites,hold,full));
 }
 
 if (import.meta.main) process.stdout.write(await androidCommand(process.argv.slice(2)) + "\n");

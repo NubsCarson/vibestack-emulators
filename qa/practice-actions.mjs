@@ -72,12 +72,12 @@ export function researchResult(site, state) {
 
 export function validControl(node, action) {
   const form = node.form ?? node.ownerDocument.getElementById(node.dataset.submit);
-  if (!form || form.method !== "post" || form.action !== node.ownerDocument.location.href ||
+  if (!form || form.method !== "post" || form.action !== node.ownerDocument.location.href.split("#")[0] ||
     node.disabled || node.hasAttribute("formaction") || node.hasAttribute("formmethod") ||
     node.hasAttribute("formtarget") || node.target || form.target ||
     (node.tagName === "A" && node.getAttribute("href") !== "#" + form.id)) return false;
   return node.dataset.story === 'spec/index.md, "Story: ' + action.story + '"' &&
-    node.dataset.quint === action.id && node.dataset.action === action.id &&
+    node.dataset.quint === (action.quint ?? action.id) && node.dataset.action === action.id &&
     form.elements.namedItem("operation")?.value === action.id && form.elements.namedItem("version")?.value === action.version &&
     (!action.item || form.elements.namedItem("item")?.value === action.item);
 }
