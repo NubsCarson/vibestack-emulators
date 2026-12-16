@@ -1,0 +1,147 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readText } from "./journeys.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = Awaited<ReturnType<Response["json"]>>
+
+function client(origin:string, key:string, namespace:string) {
+  const send = (path:string, data?:unknown) => http(origin + path,{redirect:"error",method:data === undefined ? "GET" : "POST",
+    headers:{"x-vibestack-namespace":namespace,"content-type":"application/json",authorization:key},...(data === undefined ? {} : {body:JSON.stringify(data)})})
+  const json = effect (path:string, data?:unknown, status = 200) => {
+    const response = try send(path,data)
+    const text = try readText(response)
+    try Effect.try(() => expect(response.status,path + " " + text).toBe(status))
+    const body:Json = try parse(text)
+    return body
+  }
+  const sse = effect (path:string, data:object) => {
+    const response = try send(path,{...data,stream:true})
+    const text = try readText(response)
+    const frames:Json[] = try Effect.try(() => text.split("\n").filter(line => line.startsWith("data: ") && line !== "data: [DONE]").map(line => JSON.parse(line.slice(6))))
+    return frames
+  }
+  return {json,sse}
+}
+
+const FIRST = "{\"city\":\"Example Harbor\",\"days\":15,\"units\":\"metric\"}"
+const SECOND = "{\"city\":\"Sample Bay\",\"days\":3,\"units\":\"metric\"}"
+const THIRD = "{\"city\":\"Testville\"}"
+const calls = (...args:string[]) => args.map((arguments_, index) => ({id:"call_limit_" + String(index),function:{name:"forecast",arguments:arguments_}}))
+const tools = [{type:"function",function:{name:"forecast",parameters:{type:"object",properties:{city:{type:"string"}}}}}]
+const responseTools = [{type:"function",name:"forecast",parameters:{type:"object",properties:{city:{type:"string"}}}}]
+const chat = (extra:object) => ({model:"gpt-4.1-mini",messages:[{role:"user",content:"Plan the week"}],tools,...extra})
+
+it.live("Chat Completions max_completion_tokens and max_tokens cut tool-call arguments, drop later calls and finish with length", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"Bearer sim-openai-api-key","w5-chat-limits")
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls(FIRST,SECOND)}]})
+    const cut = try api.json("/v1/chat/completions",chat({max_completion_tokens:5}))
+    try Effect.try(() => {
+      expect(cut.choices[0].finish_reason).toBe("length")
+      expect(cut.choices[0].message.tool_calls).toEqual([{id:"call_limit_0",type:"function",function:{name:"forecast",arguments:FIRST.slice(0,20)}}])
+      expect(cut.usage.completion_tokens).toBe(5)
+    })
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls(FIRST,SECOND)}]})
+    const exact = try api.json("/v1/chat/completions",chat({max_tokens:Math.ceil(FIRST.length / 4)}))
+    try Effect.try(() => {
+      expect(exact.choices[0].finish_reason).toBe("length")
+      expect(exact.choices[0].message.tool_calls.map((call:Json) => call.function.arguments)).toEqual([FIRST])
+      expect(exact.usage.completion_tokens).toBe(Math.ceil(FIRST.length / 4))
+    })
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls(FIRST,SECOND)}]})
+    const roomy = try api.json("/v1/chat/completions",chat({max_completion_tokens:100}))
+    try Effect.try(() => {
+      expect(roomy.choices[0].finish_reason).toBe("tool_calls")
+      expect(roomy.choices[0].message.tool_calls.map((call:Json) => call.function.arguments)).toEqual([FIRST,SECOND])
+      expect(roomy.usage.completion_tokens).toBe(Math.ceil(FIRST.length / 4) + Math.ceil(SECOND.length / 4))
+    })
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls(FIRST,SECOND)}]})
+    const frames = try api.sse("/v1/chat/completions",chat({max_completion_tokens:5}))
+    try Effect.try(() => {
+      const pieces = frames.flatMap(frame => frame.choices[0]?.delta?.tool_calls ?? [])
+      expect(new Set(pieces.map((piece:Json) => piece.index))).toEqual(new Set([0]))
+      expect(pieces.map((piece:Json) => piece.function.arguments).join("")).toBe(FIRST.slice(0,20))
+      expect(frames.at(-1).choices[0].finish_reason).toBe("length")
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("Responses max_output_tokens cuts function_call arguments after reasoning, marks the cut item incomplete and drops later calls", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"Bearer sim-openai-api-key","w5-responses-limits")
+    const ask = (extra:object) => ({model:"gpt-4.1-mini",input:"Plan the week",tools:responseTools,...extra})
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls(FIRST,SECOND,THIRD)}]})
+    const cut = try api.json("/v1/responses",ask({max_output_tokens:16}))
+    const left = 64 - FIRST.length
+    try Effect.try(() => {
+      expect(cut).toMatchObject({status:"incomplete",incomplete_details:{reason:"max_output_tokens"},output_text:""})
+      expect(cut.output.map((item:Json) => [item.type,item.status,item.arguments])).toEqual([["function_call","completed",FIRST],["function_call","incomplete",SECOND.slice(0,left)]])
+      expect(cut.usage.output_tokens).toBe(Math.ceil(FIRST.length / 4) + Math.ceil(left / 4))
+    })
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls(FIRST,SECOND,THIRD)}]})
+    const events = try api.sse("/v1/responses",ask({max_output_tokens:16}))
+    try Effect.try(() => {
+      expect(events.filter(event => event.type === "response.function_call_arguments.done").map(event => event.arguments)).toEqual([FIRST,SECOND.slice(0,left)])
+      expect(events.at(-1)).toMatchObject({type:"response.incomplete",response:{status:"incomplete",incomplete_details:{reason:"max_output_tokens"}}})
+      expect(events.findLast(event => event.type === "response.output_item.done").item.status).toBe("incomplete")
+    })
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls(FIRST,SECOND,THIRD)}]})
+    const roomy = try api.json("/v1/responses",ask({max_output_tokens:100}))
+    try Effect.try(() => {
+      expect(roomy).toMatchObject({status:"completed",incomplete_details:null})
+      expect(roomy.output.map((item:Json) => [item.status,item.arguments])).toEqual([["completed",FIRST],["completed",SECOND],["completed",THIRD]])
+    })
+    const thought = "r".repeat(60)
+    try api.json("/__control/script",{replies:[{content:null,reasoning:thought,tool_calls:calls(SECOND)}]})
+    const reasoned = try api.json("/v1/responses",ask({model:"gpt-5-mini",reasoning:{effort:"low",summary:"auto"},max_output_tokens:16}))
+    try Effect.try(() => {
+      expect(reasoned).toMatchObject({status:"incomplete",incomplete_details:{reason:"max_output_tokens"}})
+      expect(reasoned.output.map((item:Json) => item.type)).toEqual(["reasoning","function_call"])
+      expect(reasoned.output[1]).toMatchObject({status:"incomplete",arguments:SECOND.slice(0,4)})
+      expect(reasoned.usage).toMatchObject({output_tokens:16,output_tokens_details:{reasoning_tokens:15}})
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("reasoning_effort and reasoning.effort are refused on OpenAI models without reasoning and accepted on reasoning models and compatible providers", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  const cerebras = try tryPromise(() => startProvider("cerebras"))
+  try ensuring(effect {
+    const api = client(server.origin,"Bearer sim-openai-api-key","w5-effort")
+    const say = (model:string, extra:object = {}) => ({model,messages:[{role:"user",content:"Say hi"}],...extra})
+    for (const model of ["gpt-4.1-mini","gpt-4o","gpt-5-chat-latest","gpt-5.1-chat-latest"]) {
+      try assert(try api.json("/v1/chat/completions",say(model,{reasoning_effort:"low"}),400), (actual) => expect(actual).toEqual({error:{type:"invalid_request_error",param:"reasoning_effort",code:"unsupported_parameter",
+        message:"Unsupported parameter: 'reasoning_effort' is not supported with this model."}}))
+    }
+    try assert(try api.json("/v1/chat/completions",say("gpt-4o",{reasoning_effort:"none"}),400), (actual) => expect(actual.error.code).toBe("unsupported_parameter"))
+    for (const model of ["gpt-5-mini","gpt-5.2","o4-mini","o3","gpt-oss-120b"]) {
+      try assert(try api.json("/v1/chat/completions",say(model,{reasoning_effort:"low"})), (actual) => expect(actual.choices[0].finish_reason).toBe("stop"))
+    }
+    try assert(try api.json("/v1/chat/completions",say("gpt-4.1-mini",{reasoning_effort:null})), (actual) => expect(actual.object).toBe("chat.completion"))
+    try assert(try api.json("/api/v1/chat/completions",say("gpt-4.1-mini",{reasoning_effort:"low"})), (actual) => expect(actual.object).toBe("chat.completion"))
+    const ollama = client(server.origin,"Bearer ollama","w5-effort")
+    try assert(try ollama.json("/v1/chat/completions",say("qwen3:8b",{reasoning_effort:"low"})), (actual) => expect(actual.object).toBe("chat.completion"))
+
+    for (const model of ["gpt-4.1-mini","gpt-5-chat-latest"]) {
+      try assert(try api.json("/v1/responses",{model,input:"Say hi",reasoning:{effort:"low"}},400), (actual) => expect(actual).toEqual({error:{type:"invalid_request_error",param:"reasoning.effort",code:"unsupported_parameter",
+        message:"Unsupported parameter: 'reasoning.effort' is not supported with this model."}}))
+    }
+    try assert(try api.json("/v1/responses",{model:"gpt-5-chat-latest",input:"Say hi"}), (actual) => {
+      expect(actual.reasoning).toEqual({effort:null,summary:null})
+      expect(actual.output.map((item:Json) => item.type)).toEqual(["message"])
+    })
+    try assert(try api.json("/v1/responses",{model:"gpt-5-mini",input:"Say hi",reasoning:{effort:"low"}}), (actual) => {
+      expect(actual).toMatchObject({status:"completed",reasoning:{effort:"low"}})
+      expect(actual.output.map((item:Json) => item.type)).toEqual(["reasoning","message"])
+    })
+
+    const compatible = client(cerebras.origin,"Bearer sim-cerebras-api-key","w5-effort")
+    try assert(try compatible.json("/v1/chat/completions",say("llama3.1-8b",{reasoning_effort:"low"})), (actual) => expect(actual.object).toBe("chat.completion"))
+  }, orDie(effect {
+    try tryPromise(() => server.stop())
+    try tryPromise(() => cerebras.stop())
+  }))
+})

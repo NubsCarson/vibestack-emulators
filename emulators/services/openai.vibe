@@ -15,6 +15,7 @@ import {
   handleClockControl,
   handleModelsList,
   handleScriptControl,
+  isReasoningModel,
   openAiError,
   refuseCredential,
   sendChatCompletion,
@@ -122,12 +123,18 @@ export async function createOpenAiEmulator(
           sendJson(res, 400, openAiError("Invalid type for 'provider': expected an object.", "provider", "invalid_type"));
           return;
         }
+        const model = asString(body?.model) ?? defaultModel;
+        const ownModel = ["", "/v1"].includes(req.pathname.slice(0, -path.length)) && !OLLAMA_MODELS.includes(model) && req.headers.authorization !== "Bearer ollama";
+        if (body?.reasoning_effort !== undefined && body.reasoning_effort !== null && ownModel && !isReasoningModel(model)) {
+          sendJson(res, 400, openAiError("Unsupported parameter: 'reasoning_effort' is not supported with this model.", "reasoning_effort", "unsupported_parameter"));
+          return;
+        }
         const preference = asRecord(route);
         const routed = [preference?.only, preference?.order].flatMap((list) => (Array.isArray(list) ? list : [])).find((name): name is string => typeof name === "string");
         state.requests += 1;
         await sendChatCompletion(res, body, {
           id: `chatcmpl-openai-${String(state.requests)}`,
-          model: asString(body?.model) ?? defaultModel,
+          model,
           created: 1764000000 + state.requests,
           scriptedReplies: state.scriptedReplies,
           reply: (prompt) => `OpenAI emulated reply: ${prompt || "ok"}`,

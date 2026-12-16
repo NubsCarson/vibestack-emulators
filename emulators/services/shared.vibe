@@ -37,6 +37,8 @@ const FINISH_REASONS = ["stop", "length", "tool_calls", "content_filter"];
 
 export const tokenCount = (text: string) => Math.ceil(text.length / 4);
 
+export const isReasoningModel = (model: string) => /^(?:o\d|gpt-5(?!.*-chat)|gpt-oss|codex)/.test(model);
+
 export interface PromptCache {
   latestPrompt?: string;
 }
@@ -409,6 +411,8 @@ export interface ReplyPlan {
   readonly reasoning?: string;
   readonly finish: string;
   readonly scripted: boolean;
+  readonly planned: number;
+  readonly cutCall?: number;
   readonly usage: { readonly prompt: number; readonly completion: number; readonly reasoning: number };
 }
 
@@ -444,22 +448,28 @@ export function planReply(request: ReplyRequest, options: Pick<ChatCompletionOpt
     function: { name: tool.name, arguments: JSON.stringify(sampleSchema(tool.parameters, prompt)) },
   }));
   const scripted = options.scriptedReplies[0]?.toolCalls || heuristic.length === 0 ? options.scriptedReplies.shift() : undefined;
-  const toolCalls = scripted ? scripted.toolCalls ?? [] : heuristic;
+  const planned = scripted ? scripted.toolCalls ?? [] : heuristic;
   const text = scripted
-    ? scripted.refusal === undefined && (scripted.content !== undefined || toolCalls.length === 0) ? request.format(scripted.content ?? "") : ""
-    : toolCalls.length > 0 ? "" : request.format(followUp || options.reply(prompt));
-  const plan = toolCalls.length > 0 ? `I will call ${toolCalls.map((t) => t.function.name).join(" and ")}.` : followUp ? "I will summarize the tool results." : "I will answer directly.";
+    ? scripted.refusal === undefined && (scripted.content !== undefined || planned.length === 0) ? request.format(scripted.content ?? "") : ""
+    : planned.length > 0 ? "" : request.format(followUp || options.reply(prompt));
+  const plan = planned.length > 0 ? `I will call ${planned.map((t) => t.function.name).join(" and ")}.` : followUp ? "I will summarize the tool results." : "I will answer directly.";
   const thinking = request.effort === "low" || request.effort === "minimal" ? plan
     : request.effort === "high" || request.effort === "xhigh" ? `The user asked: ${prompt} ${plan} I checked the request again before answering.` : `The user asked: ${prompt} ${plan}`;
   const thought = scripted?.reasoning ?? (options.reasoning && !request.hidden && request.effort !== "none" ? thinking : undefined);
   const budget = (limit ?? Infinity) * 4;
   const reasoning = thought?.slice(0, budget);
   const content = text.slice(0, Math.max(0, budget - (reasoning?.length ?? 0)));
+  const room = planned.reduce<{ readonly left: number; readonly calls: readonly ToolCall[] }>(({ left, calls }, call) => left <= 0 ? { left, calls }
+    : { left: left - call.function.arguments.length, calls: [...calls, { ...call, function: { ...call.function, arguments: call.function.arguments.slice(0, left) } }] },
+  { left: budget - (reasoning?.length ?? 0) - content.length, calls: [] });
+  const toolCalls = room.calls;
+  const cutCall = toolCalls.findIndex((call, index) => call.function.arguments.length < (planned[index]?.function.arguments.length ?? 0));
   const refusal = scripted?.refusal;
-  const cut = content.length < text.length || (reasoning?.length ?? 0) < (thought?.length ?? 0);
+  const cut = content.length < text.length || (reasoning?.length ?? 0) < (thought?.length ?? 0) || toolCalls.length < planned.length || cutCall >= 0;
   const completion = tokenCount(content) + tokenCount(refusal ?? "") + toolCalls.reduce((sum, call) => sum + tokenCount(call.function.arguments), 0);
   return {
-    prompt, toolCalls, content, reasoning, scripted: scripted !== undefined,
+    prompt, toolCalls, content, reasoning, scripted: scripted !== undefined, planned: planned.length,
+    ...(cutCall >= 0 ? { cutCall } : {}),
     ...(refusal !== undefined ? { refusal } : {}),
     finish: scripted?.finishReason ?? (cut ? "length" : toolCalls.length > 0 ? "tool_calls" : "stop"),
     usage: { prompt: Math.max(1, tokenCount(prompt)), completion: Math.max(1, completion + tokenCount(reasoning ?? "")), reasoning: tokenCount(reasoning ?? "") },

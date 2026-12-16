@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import { Base64, Hex } from "effect/encoding";
 import { asNumber, asRecord, asString, ownGet, pruneRecordCap, sendJson, sendSseStream, type EmulatorWebSocket } from "vibestack/emulate";
-import { cachedTokens, chatTools, formatContent, messageText, openAiError, parseJson, planReply, tokenCount, type PromptCache, type ScriptedReply } from "./shared.vibe";
+import { cachedTokens, chatTools, formatContent, isReasoningModel, messageText, openAiError, parseJson, planReply, tokenCount, type PromptCache, type ScriptedReply } from "./shared.vibe";
 
 type Item = Record<string, unknown>;
 
@@ -20,7 +20,6 @@ const STREAM_ID = /^[A-Za-z0-9_.-]{1,256}$/;
 const STREAM_LIMIT = 32;
 const CONNECTION_MS = 60 * 60 * 1000;
 
-const REASONING_MODEL = /^(?:o\d|gpt-5|gpt-oss|codex)/;
 const WEB_SEARCH = /^web_search(?:_preview)?(?:_\d{4}_\d{2}_\d{2})?$/;
 const ASKS_WEB = /\b(?:search|research|look\s*up|browse|web|online|latest|news|sources?|cite)\b/i;
 const ASKS_FILES = /\b(?:search|files?|documents?|docs|notes|uploads?|uploaded|knowledge base)\b/i;
@@ -39,7 +38,7 @@ function requestProblem(body: Record<string, unknown> | undefined, model: string
   if (limit !== undefined && limit !== null && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 16)) {
     return [`Invalid 'max_output_tokens': integer below minimum value. Expected a value >= 16, but got ${String(limit)} instead.`, "max_output_tokens", "integer_below_min_value"];
   }
-  if (body.reasoning !== undefined && body.reasoning !== null && !REASONING_MODEL.test(model)) {
+  if (body.reasoning !== undefined && body.reasoning !== null && !isReasoningModel(model)) {
     return ["Unsupported parameter: 'reasoning.effort' is not supported with this model.", "reasoning.effort", "unsupported_parameter"];
   }
   for (const [index, tool] of tools.entries()) {
@@ -161,8 +160,8 @@ function generate(shape: Shape, items: readonly Item[], n: string, state: OpenAi
     ...(web ? [{ id: `ws_emu_${n}`, type: "web_search_call", status: "completed", action: { type: "search", query: prompt, sources: [{ type: "url", url: source }] } }] : []),
     ...(files ? [{ id: `fs_emu_${n}`, type: "file_search_call", status: "completed", queries: [prompt],
       results: include.includes("file_search_call.results") ? [{ file_id: fileId, filename: "notes.txt", score: 0.92, text: prompt, attributes: {} }] : null }] : []),
-    ...plan.toolCalls.map((call, index) => ({ id: `fc_emu_${n}_${String(index)}`, type: "function_call", status: "completed", call_id: call.id, name: call.function.name, arguments: call.function.arguments })),
-    ...(plan.refusal !== undefined || text || plan.toolCalls.length === 0 ? [{ id: `msg_emu_${n}`, type: "message", status: plan.finish === "length" ? "incomplete" : "completed", role: "assistant",
+    ...plan.toolCalls.map((call, index) => ({ id: `fc_emu_${n}_${String(index)}`, type: "function_call", status: index === plan.cutCall ? "incomplete" : "completed", call_id: call.id, name: call.function.name, arguments: call.function.arguments })),
+    ...(plan.refusal !== undefined || text || (plan.planned === 0 && plan.finish !== "length") ? [{ id: `msg_emu_${n}`, type: "message", status: plan.finish === "length" ? "incomplete" : "completed", role: "assistant",
       content: plan.refusal !== undefined ? [{ type: "refusal", refusal: plan.refusal }] : [{ type: "output_text", text, annotations, logprobs: [] }] }] : []),
   ];
   return { output, text, finish: plan.finish, completion: plan.usage.completion, reasoning: plan.usage.reasoning };
@@ -197,7 +196,7 @@ export function createResponse(body: Item | undefined, state: OpenAiResponsesSta
   state.requests += 1;
   const id = `resp_emu_${n}`;
   const textFormat = asRecord(asRecord(body?.text)?.format);
-  const reasoningModel = REASONING_MODEL.test(model);
+  const reasoningModel = isReasoningModel(model);
   const reasoningOptions = asRecord(body?.reasoning);
   const made = generating ? generate({ body, tools, textFormat, reasoningModel, reasoningOptions }, items, n, state) : { output: [], text: "", finish: "stop", completion: 0, reasoning: 0 };
   const { output, text } = made;
