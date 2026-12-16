@@ -30,12 +30,14 @@ export const random = (size: number): Uint8Array => randomBytes(size);
 /** @throws {never} */
 export const randomHex = (size: number) => randomBytes(size).toString("hex");
 /** @throws {never} */
+export const md5Hex = (bytes: Uint8Array) => createHash("md5").update(bytes).digest("hex");
+/** @throws {never} */
 export const randomLong = () => randomBytes(8).readBigInt64LE(0);
 
 /** @throws {never} */
-export function webAppData(token: string, fields: Readonly<Record<string, string>>) {
+export function webAppData(token: string, fields: Readonly<Record<string, string>>, query = true) {
   const queryId = randomBytes(8);
-  const data = new URLSearchParams({ query_id: queryId.toString("base64url"), ...fields });
+  const data = new URLSearchParams({ ...(query ? { query_id: queryId.toString("base64url") } : {}), ...fields });
   const check = [...data].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("\n");
   data.set("hash", createHmac("sha256", createHmac("sha256", "WebAppData").update(token).digest()).update(check).digest("hex"));
   return { queryId: queryId.readBigInt64LE(0), data };
