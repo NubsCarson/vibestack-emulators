@@ -2,7 +2,7 @@ import { asBoolean, asNumber, asRecord, sendBytes, sendJson, type ParsedRequest 
 import { isLoopbackAuthority } from "../../services/shared.vibe"
 import { createFixtureServer } from "../fixture-server.vibe"
 import { createEvents } from "./events.vibe"
-import { claimUpload, complete, download, info, uploadUrl } from "./files.vibe"
+import { complete, createUploads, download, info, uploadUrl } from "./files.vibe"
 import { authenticate, authorize, exchange, revoke } from "./oauth.vibe"
 import { avatar, createSession, summary, workspaceRequest } from "./workspace.vibe"
 
@@ -91,6 +91,7 @@ const credential = (req: ParsedRequest) =>
 
 export async function createSlackServer({ port }: { port: number }) {
   const events = createEvents()
+  const uploads = createUploads()
   const server = await createFixtureServer({
     options: { host: "127.0.0.1", port, maxBodyBytes: 1024 * 1024, maxNamespaces: 64 },
     createInitial: createSession,
@@ -98,7 +99,7 @@ export async function createSlackServer({ port }: { port: number }) {
     onControl: (req, res, ctx) => events.control(req, res, ctx),
     onReset: (params, ctx) => events.reset(params, ctx.namespace),
     onUpgrade: (req, socket, head, ctx) => events.upgrade(req, socket, head, ctx),
-    onRawRequest: (req, res, ctx) => claimUpload(req, res, () => ctx.listNamespaces().map(ns => ctx.getState(ns))),
+    onRawRequest: (req, res, ctx) => uploads(req, res, () => ctx.listNamespaces().map(ns => ctx.getState(ns))),
     async onRequest(req, res, ctx) {
       const { headers, method, pathname } = req
       const host = headers.host ?? ""

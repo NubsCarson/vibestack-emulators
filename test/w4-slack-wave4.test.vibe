@@ -280,8 +280,7 @@ it.live("the Events API verifies a request URL and posts signed event callbacks 
     expect([retry.json.event_id, retry.headers["x-slack-retry-num"], retry.headers["x-slack-retry-reason"]]).toEqual([failed.json.event_id, "1", "http_error"])
     expect(retry.headers["x-slack-signature"]).toBe(sign(retry))
   })
-  let pending = (try control("events"))[1]
-  for (let round = 0; round < 50 && pending.failed.length === 0; round += 1) pending = (try control("events"))[1]
+  const [, pending] = try control("events")
   try assert(pending.failed, (actual) => expect(actual).toEqual([{ app_id: app.app.app_id, event_id: failed.json.event_id, attempts: 1 }]))
   const [, redelivered] = try control("events/redeliver", {})
   try assert(redelivered, (actual) => expect(actual).toEqual({ ok: true, socket: 0, http: 1 }))

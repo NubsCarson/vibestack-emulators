@@ -1,10 +1,10 @@
 import { once } from "node:events"
-import { createServer } from "node:http"
+import { createServer, request } from "node:http"
 import type { AddressInfo } from "node:net"
 import type { Hit } from "./journeys.host.ts"
 import { slackSignature } from "./w4-slack-wave4.host.ts"
 
-export type Outcome = "ok" | "fail" | "drop"
+export type Outcome = "ok" | "fail" | "drop" | "hang" | "refuse" | "redirect"
 
 export async function callbackEndpoint(secret: string, outcomes: Outcome[]) {
   const hits: Hit[] = []
@@ -20,7 +20,9 @@ export async function callbackEndpoint(secret: string, outcomes: Outcome[]) {
       hits.push(hit)
       const outcome = outcomes.shift() ?? "ok"
       if (outcome === "drop") req.socket.destroy()
-      else res.writeHead(outcome === "ok" ? 200 : 503, { "content-type": "text/plain" }).end("")
+      else if (outcome === "refuse") res.writeHead(500, { "content-type": "text/plain", "x-slack-no-retry": "1" }).end("")
+      else if (outcome === "redirect") res.writeHead(302, { location: `http://${req.headers.host ?? ""}/next` }).end("")
+      else if (outcome !== "hang") res.writeHead(outcome === "ok" ? 200 : 503, { "content-type": "text/plain" }).end("")
     }
     for (const waiter of waiting.filter(w => w.ready())) {
       waiting.splice(waiting.indexOf(waiter), 1)
@@ -38,5 +40,20 @@ export async function callbackEndpoint(secret: string, outcomes: Outcome[]) {
       server.close()
       await once(server, "close")
     },
+  }
+}
+
+export function openUpload(url: string, length: number) {
+  const req = request(url, { method: "PUT", headers: { "content-length": String(length), expect: "100-continue" } })
+  const continued = new Promise<void>(resolve => req.once("continue", () => resolve()))
+  const answered = new Promise<number>(resolve => {
+    req.once("response", res => (res.resume(), resolve(res.statusCode ?? 0)))
+    req.on("error", () => resolve(0))
+  })
+  req.flushHeaders()
+  return {
+    started: Promise.race([continued.then(() => 100), answered]),
+    answered,
+    close: () => req.destroy(),
   }
 }

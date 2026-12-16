@@ -253,15 +253,17 @@ const entries = [{
     "redirect_urls (any scheme), rotation, request_url, socket_mode, events, bot_scopes, channels, signing_secret (32 hex), verification_token (24 alphanumerics)} " +
     "registers up to 32 apps and returns its client_secret, signing_secret, xapp- app token and an installed bot token; pass the receiver's signing_secret with " +
     "request_url so url_verification is signed with it, or re-register the same client_id later to keep the issued one. files.getUploadURLExternal returns an " +
-    "upload_url at /upload/v1/ on the same origin as the API request; POST or PUT raw or multipart bytes there, up to the declared length (413 above it); files.completeUploadExternal " +
+    "upload_url at /upload/v1/ on the same origin as the API request; POST or PUT raw or multipart bytes there, up to the declared length (413 above it, or once stored and " +
+    "in-flight uploads across all namespaces would pass 128 MB); files.completeUploadExternal " +
     "shares them and url_private serves them with Bearer auth. apps.connections.open takes an app token and returns a ws:// Socket Mode URL that sends hello, then " +
     "events_api envelopes redelivered on reconnect or POST /__control/events/redeliver until acked, with at most 10 connections per app (an 11th gets a " +
     "too_many_websockets disconnect); POST /__control/socket/disconnect sends a disconnect. Apps with a " +
-    "loopback request_url get url_verification and event_callback POSTs signed with X-Slack-Signature v0= and X-Slack-Request-Timestamp. A callback that fails (non-2xx or " +
-    "connection failure) is retried once at once with X-Slack-Retry-Num 1 and X-Slack-Retry-Reason http_error or connection_failed, then listed as failed; retries 2 and 3 " +
-    "are sent by POST /__control/events/redeliver. POST /__control/messages " +
-    "{channel, user, text, thread_ts} posts as a person; bots receive message and app_mention events in channels they belong to; GET /__control/events lists " +
-    "connections, pending envelopes and deliveries.",...markerNotes("slack").map(marker => "Test credential " + marker + ".")].join(" ")
+    "loopback request_url get url_verification and event_callback POSTs signed with X-Slack-Signature v0= and X-Slack-Request-Timestamp. Up to two 301 or 302 redirects are followed. A callback that fails (non-2xx, " +
+    "no answer within 3 seconds, a third redirect or a connection failure) is retried once at once with X-Slack-Retry-Num 1 and X-Slack-Retry-Reason http_error, " +
+    "http_timeout, too_many_redirects or connection_failed, then listed as failed; retries 2 and 3 are sent by POST /__control/events/redeliver, which first waits for " +
+    "callbacks in flight. A failed answer carrying x-slack-no-retry: 1 stops retries for that event. POST /__control/messages " +
+    "{channel, user, text, thread_ts} posts as a person; bots receive message and app_mention events in channels they belong to; GET /__control/events waits for " +
+    "callbacks in flight, then lists connections, pending envelopes, failed events and deliveries.",...markerNotes("slack").map(marker => "Test credential " + marker + ".")].join(" ")
 }, ...Object.entries(platformServices).map(([service,baseUrlEnv],index) => ({
   service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,
   healthPath:"/__control/state",files:platformFiles,startCommand:"node emulators/platform/serve.mjs --service " + service,

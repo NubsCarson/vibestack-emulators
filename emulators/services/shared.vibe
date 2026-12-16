@@ -1053,9 +1053,9 @@ export async function readMultipart(req: Pick<ParsedRequest, "headers"> & { read
   return formData(req.rawBytes, type).catch(() => undefined);
 }
 
-export async function deliverLoopback(url: string, body: string, headers: Readonly<Record<string, string>>) {
-  if (!isLoopbackUrl(url)) return { status: 0, text: "", error: "Callback URL is not a loopback address" };
-  return postJson(url, body, headers);
+export async function deliverLoopback(url: string, body: string, headers: Readonly<Record<string, string>>, deadlineMs?: number) {
+  if (!isLoopbackUrl(url)) return { status: 0, text: "", headers: {} as Readonly<Record<string, string>>, error: "Callback URL is not a loopback address", timedOut: false };
+  return postJson(url, body, headers, deadlineMs);
 }
 
 export interface FixtureClock {

@@ -15,6 +15,7 @@ const types: Record<string, readonly [string, string, string]> = {
 const fileLimit = 64
 const multipartSlack = 64 * 1024
 const storeLimit = 64 * 1024 * 1024
+const serverLimit = 2 * storeLimit
 
 function kind(name: string) {
   return ownGet(types, /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase()) ?? ["application/octet-stream", "binary", "Binary"]
@@ -62,26 +63,36 @@ export function uploadUrl(req: ParsedRequest, res: ServerResponse, state: Sessio
   sendJson(res, 200, { ok: true, upload_url: `${origin}/upload/v1/${key}`, file_id: id })
 }
 
-async function receive(req: IncomingMessage, res: ServerResponse, states: () => Session[]) {
-  const key = /^\/upload\/v1\/([A-Za-z0-9_-]{32})$/.exec(new URL(req.url ?? "/", "http://127.0.0.1").pathname)?.[1]
-  if (!isLoopbackAuthority(req.headers.host, req.socket.localPort)) return text(res, 403, "Forbidden")
-  if (req.method !== "POST" && req.method !== "PUT") return text(res, 405, "Method Not Allowed")
-  const state = states().find(item => [...item.files.values()].some(file => file.key === key && file.bytes === undefined))
-  const file = state && [...state.files.values()].find(item => item.key === key && item.bytes === undefined)
-  if (!state || !file) return text(res, 404, "Not Found")
-  const raw = await readLimited(req, file.length + multipartSlack)
-  if (!raw) return refuseLarge(req, res)
-  const form = await readMultipart({ headers: { "content-type": req.headers["content-type"] ?? "" }, rawBytes: raw })
-  const bytes = await filePart(form) ?? raw
-  if (bytes.length > file.length || stored(state) + bytes.length > storeLimit) return refuseLarge(req, res)
-  file.bytes = bytes
-  text(res, 200, "OK - " + String(bytes.length))
-}
-
-export function claimUpload(req: IncomingMessage, res: ServerResponse, states: () => Session[]) {
-  if (!URL.parse(req.url ?? "/", "http://127.0.0.1")?.pathname.startsWith("/upload/v1/")) return false
-  void receive(req, res, states).catch(() => res.headersSent ? res.destroy() : text(res, 400, "Bad Request"))
-  return true
+export function createUploads() {
+  let reading = 0
+  async function receive(req: IncomingMessage, res: ServerResponse, states: () => Session[]) {
+    const key = /^\/upload\/v1\/([A-Za-z0-9_-]{32})$/.exec(new URL(req.url ?? "/", "http://127.0.0.1").pathname)?.[1]
+    if (!isLoopbackAuthority(req.headers.host, req.socket.localPort)) return text(res, 403, "Forbidden")
+    if (req.method !== "POST" && req.method !== "PUT") return text(res, 405, "Method Not Allowed")
+    const all = states()
+    const state = all.find(item => [...item.files.values()].some(file => file.key === key && file.bytes === undefined))
+    const file = state && [...state.files.values()].find(item => item.key === key && item.bytes === undefined)
+    if (!state || !file) return text(res, 404, "Not Found")
+    const reserve = file.length + multipartSlack
+    if (all.reduce((sum, item) => sum + stored(item), reading + reserve) > serverLimit) return refuseLarge(req, res)
+    reading += reserve
+    try {
+      const raw = await readLimited(req, reserve)
+      if (!raw) return refuseLarge(req, res)
+      const form = await readMultipart({ headers: { "content-type": req.headers["content-type"] ?? "" }, rawBytes: raw })
+      const bytes = await filePart(form) ?? raw
+      if (bytes.length > file.length || stored(state) + bytes.length > storeLimit) return refuseLarge(req, res)
+      file.bytes = bytes
+      text(res, 200, "OK - " + String(bytes.length))
+    } finally {
+      reading -= reserve
+    }
+  }
+  return (req: IncomingMessage, res: ServerResponse, states: () => Session[]) => {
+    if (!URL.parse(req.url ?? "/", "http://127.0.0.1")?.pathname.startsWith("/upload/v1/")) return false
+    void receive(req, res, states).catch(() => res.headersSent ? res.destroy() : text(res, 400, "Bad Request"))
+    return true
+  }
 }
 
 function entries(value: unknown) {
