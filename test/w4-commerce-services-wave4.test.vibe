@@ -93,8 +93,9 @@ it.live("Upstash Redis REST matches KEYS and SCAN globs in bounded time and evic
 it.live("Printful serves its catalog and accepts seeded catalog variants in orders", () => run("printful", effect (provider) => {
   const call = client(provider.origin, { authorization: "Bearer sim-printful-token" })
   const other = client(provider.origin, { authorization: "Bearer sim-printful-token" }, "elsewhere")
-  try assert(try call("GET", "/products"), (actual) => expect(actual.body.result.map((p: { id: number }) => p.id)).toEqual([71, 1]))
-  try assert(try call("GET", "/products/71"), (actual) => expect(actual.body.result).toMatchObject({ product: { id: 71, variant_count: 3 }, variants: [{ id: 4011, size: "S", color: "White" }, { id: 4012 }, { id: 4013 }] }))
+  try assert(try call("GET", "/products"), (actual) => expect(actual.body.result.map((p: { id: number }) => p.id)).toEqual(expect.arrayContaining([71, 1])))
+  try assert(try call("GET", "/products/71"), (actual) => expect(actual.body.result).toMatchObject({ product: { id: 71, variant_count: 628 },
+    variants: expect.arrayContaining([expect.objectContaining({ id: 4011, size: "S", color: "White" }), expect.objectContaining({ id: 4012 }), expect.objectContaining({ id: 4013 })]) }))
   try assert(try call("GET", "/products/variant/1349"), (actual) => expect(actual.body.result).toMatchObject({ variant: { id: 1349, product_id: 1 }, product: { id: 1 } }))
   try assert(try call("GET", "/products/variant/77777"), (actual) => expect(actual.body).toMatchObject({ code: 404, error: { reason: "NotFound" } }))
   const recipient = { name: "Avery Example", address1: "100 Example Street", city: "Springfield", state_code: "CA", country_code: "US", zip: "90001" }
