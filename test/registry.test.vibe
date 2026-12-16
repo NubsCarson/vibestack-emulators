@@ -173,11 +173,12 @@ it.live("the directory and API identify public sources and keep owner checkout l
       expect(launch.baseUrlAliases).toEqual({
         jev:["TYPESAFE_API_BASE_URL"],
         plc:["BLUESKY_API_BASE_URL"],
-        "google-places":["GOOGLE_PLACES_API_URL"],"connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
+        "connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
         google:["VITE_GOOGLE_API_BASE_URL"],grocery:["INSTACART_BASE_URL"],
         "uber-health":["UBER_API_BASE_URL","UBER_AUTH_BASE_URL"],reddit:["REDDIT_URL"],s3:["AWS_ENDPOINT_URL_S3"],kms:["AWS_ENDPOINT_URL_KMS"],video:["RUNWAYML_BASE_URL","KLING_BASE_URL","HEYGEN_BASE_URL"]
       })
       expect(launch.baseUrlPaths.discord).toEqual({DISCORD_API_URL:"/api"})
+      expect(launch.baseUrlPaths["google-places"]).toEqual({GOOGLE_PLACES_API_URL:"/v1"})
       expect(launch.baseUrlPaths.railway).toEqual({RAILWAY_GRAPHQL_URL:"/graphql/v2"})
       expect(launch.services.find(row => row.service === "railway")).toMatchObject({
         kind:"http",baseUrlEnv:"RAILWAY_API_BASE_URL",healthPath:"/__control/state"
@@ -206,7 +207,7 @@ it.live("the directory and API identify public sources and keep owner checkout l
     try Effect.try(() => {
       expect(registry).toContain("POST /v1/reviewSubmissionItems")
       expect(registry).toContain("PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal")
-      expect(new Set(launch.services.map(s => s.service)).size).toBe(85)
+      expect(new Set(launch.services.map(s => s.service)).size).toBe(86)
     })
     const examples = entries.filter(e => e.key.startsWith("vibestack/"))
     try Effect.try(() => expect(examples).toHaveLength(6))
@@ -252,7 +253,7 @@ it.live("the directory and API identify public sources and keep owner checkout l
         expect(registry).toContain("<code>{origin}"+path+"</code>")
       })
     }
-    for (const id of ["radio","connectivity-check","redis-rest","open-meteo","nominatim","met","google-maps"]) {
+    for (const id of ["radio","connectivity-check","redis-rest","open-meteo","nominatim","met","google-maps","graphhopper"]) {
       try Effect.try(() => {
         expect(registry).toContain("pnpm provider " + id)
         expect(launch.services.find(row => row.service === id)?.startCommand).toBe("node --import vibelang/register emulators/providers.vibe " + id)

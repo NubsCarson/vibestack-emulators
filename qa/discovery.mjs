@@ -312,8 +312,10 @@ async function events(api,request) {
     assert.match((await request(path,{},404)).headers.get("content-type"),/^text\/html/)
 }
 
-async function venues(api,request,origin) {
+async function venues(bare,request,origin) {
   const places = "/google/places/v1/places"
+  const keyed = /^\/(?:google\/places|venues\/google)\/v1\/places/
+  const api = (path,options={},...rest) => bare(path,keyed.test(path) ? {...options,headers:{"x-goog-api-key":"local-places-key",...options.headers}} : options,...rest)
   const center = {latitude:40.7284,longitude:-74.0001}
   const circle = {center,radius:300}
   const masked = (payload,fields) => ({...post(payload),headers:{"content-type":"application/json","x-goog-fieldmask":fields}})
@@ -337,7 +339,13 @@ async function venues(api,request,origin) {
   await api(places+":searchNearby",post({locationRestriction:{circle:{center,radius:60000}}}),400)
   await api(places+":searchText",post({locationBias:{circle:{center:{latitude:91,longitude:0},radius:10}}}),400)
   await api(places+"/missing",{},404)
-  await api(places+"/"+id,{headers:{"x-goog-api-key":"demo-only"}},400)
+  assert.deepEqual(await api(places+"/"+id,{headers:{"x-goog-api-key":"demo-only","x-goog-fieldmask":"id"}}),{id})
+  const live = "AIzaSy"+"0".repeat(33)
+  assert.equal((await api("/venues/google/v1/places:searchNearby",{...post({locationRestriction:{circle}}),headers:{"content-type":"application/json","x-goog-api-key":live}},400)).error.details[0].reason,"API_KEY_INVALID")
+  assert.equal((await api(places+":searchText?key="+live,post({textQuery:"coffee"}),400)).error.status,"INVALID_ARGUMENT")
+  assert.deepEqual((await bare(places+":searchNearby",post({locationRestriction:{circle}}),403)).error,{code:403,message:"The request is missing a valid API key.",status:"PERMISSION_DENIED"})
+  assert.equal((await bare(places+"/"+id+"?key=",{},403)).error.status,"PERMISSION_DENIED")
+  assert.deepEqual(await bare(places+"/"+id+"?key=local-places-key"),await api(places+"/"+id))
   const yelp = "/venues/yelp/v3/businesses/"
   const coffee = await api(yelp+"search?categories=coffee&latitude=40.7284&longitude=-74.0001&radius=300&limit=1")
   const business = coffee.businesses[0]
@@ -411,8 +419,6 @@ async function venues(api,request,origin) {
   for (const query of ["&app_id=live-id&app_key=sim-adzuna-app-key","&app_id=sim-adzuna-app-id&app_id=sim-adzuna-app-id"])
     assert.deepEqual(await api(adzuna+query,{},400),{error:"Use synthetic fixtures without credentials"})
   for (const [target,options] of [
-    [places+"/"+id, {headers:{"x-goog-api-key":"sim-google-places-api-key-invalid"}}],
-    [places+":searchText", marked(post({}),{"x-goog-api-key":"invalid"})],
     [places+"/"+id, marked(post({}),google)],
     [places+"/"+id+"?api_key=invalid", {headers:google}],
     [places+"/"+id, {headers:{...google,"x-api-key":"invalid"}}],

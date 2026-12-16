@@ -3,7 +3,6 @@ import { refuse } from "./environment.host.ts"
 export const baseUrlAliases: Readonly<Record<string,readonly string[]>> = {
   jev:["TYPESAFE_API_BASE_URL"],
   plc:["BLUESKY_API_BASE_URL"],
-  "google-places":["GOOGLE_PLACES_API_URL"],
   "connectivity-check":["VITE_CONNECTIVITY_CHECK_BASE_URL"],
   google:["VITE_GOOGLE_API_BASE_URL"],
   grocery:["INSTACART_BASE_URL"],
@@ -69,5 +68,6 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
     OBSERVATORY_TILE_URL:"/tiles/{z}/{x}/{y}.png",
     THUMBTACK_API_BASE_URL:"/exchange/thumbtack/v1"
   },
-  twilio:{ TWILIO_LOOKUPS_BASE_URL:"/lookups", TWILIO_VERIFY_BASE_URL:"/verify" }
+  twilio:{ TWILIO_LOOKUPS_BASE_URL:"/lookups", TWILIO_VERIFY_BASE_URL:"/verify" },
+  "google-places":{ GOOGLE_PLACES_API_URL:"/v1" }
 }

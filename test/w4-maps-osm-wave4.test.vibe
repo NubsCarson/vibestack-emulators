@@ -1,0 +1,256 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, discard, http, parse, readBuffer, readJson, readText } from "./journeys.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+const live = "AIzaSy" + "0".repeat(33)
+const venueMask = ["id","displayName","formattedAddress","location","priceLevel","businessStatus","currentOpeningHours","types","rating","accessibilityOptions",
+  "servesVegetarianFood","servesBeer","servesWine","servesCocktails","outdoorSeating","goodForChildren","goodForGroups","reservable","websiteUri","nationalPhoneNumber"]
+
+effect function withProvider<E>(id: string, exercise: (origin: string) => void!E) {
+  const provider = try tryPromise(() => startProvider(id))
+  try ensuring(exercise(provider.origin), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+it.live("a Places API (New) client with its own key finds venues in any major city and its details agree", () => withProvider("google-places", effect (origin) => {
+  const base = origin + "/v1"
+  const places = (path: string, body: object | undefined, mask: string, headers: Record<string,string> = {"x-goog-api-key":"local-places-key"}) =>
+    http(base + path, {method:body ? "POST" : "GET",redirect:"error",headers:{"content-type":"application/json","x-goog-fieldmask":mask,...headers},...(body ? {body:JSON.stringify(body)} : {})})
+  const center = {latitude:40.7128,longitude:-74.006}
+  const nearby = {includedTypes:["cafe","coffee_shop","bakery","park","restaurant","book_store"],maxResultCount:20,locationRestriction:{circle:{center,radius:4000}}}
+  const searched = try places("/places:searchNearby",nearby,venueMask.map(field => "places." + field).join(","))
+  try Effect.try(() => expect(searched.status).toBe(200))
+  const {places:found} = (try readJson(searched)) as {places:Json[]}
+  try Effect.try(() => {
+    expect(found).toHaveLength(20)
+    for (const place of found) {
+      expect(place.types.some((type: string) => nearby.includedTypes.includes(type))).toBe(true)
+      expect(place.formattedAddress).toMatch(/, New York, NY 100\d\d, USA$/)
+      expect(Object.keys(place.accessibilityOptions)).toEqual(["wheelchairAccessibleParking","wheelchairAccessibleEntrance","wheelchairAccessibleRestroom","wheelchairAccessibleSeating"])
+      expect(["OPERATIONAL","CLOSED_TEMPORARILY","CLOSED_PERMANENTLY"]).toContain(place.businessStatus)
+    }
+  })
+  const eatery = found.find(place => place.types.includes("restaurant") || place.types.includes("cafe"))
+  try assert(eatery, (actual) => expect(actual).toMatchObject({priceLevel:expect.stringMatching(/^PRICE_LEVEL_/),servesVegetarianFood:expect.any(Boolean),outdoorSeating:expect.any(Boolean),goodForGroups:expect.any(Boolean)}))
+  try assert(try readJson(try places("/places/" + eatery?.id, undefined, venueMask.join(","))), (actual) => expect(actual).toEqual(eatery))
+  const again = (try readJson(try places("/places:searchNearby",nearby,"places.id"))) as {places:Json[]}
+  try assert(again.places.map(place => place.id), (actual) => expect(actual).toEqual(found.map(place => place.id)))
+
+  const text = (try readJson(try places("/places:searchText",{textQuery:"coffee shops in Chicago",minRating:4.2},"places.id,places.primaryType,places.rating,places.formattedAddress"))) as {places:Json[]}
+  try Effect.try(() => {
+    expect(text.places.length).toBeGreaterThan(0)
+    for (const place of text.places) {
+      expect(["cafe","coffee_shop"]).toContain(place.primaryType)
+      expect(place.rating).toBeGreaterThanOrEqual(4.2)
+      expect(place.formattedAddress).toContain("Chicago, IL")
+    }
+  })
+  try assert(try readJson(try places("/places:searchText",{textQuery:"coffee",locationBias:{circle:{center:{latitude:0,longitude:0},radius:500}}},"places.id")), (actual) => expect(actual).toEqual({}))
+  const pricey = (try readJson(try places("/places:searchNearby",{includedTypes:["restaurant"],locationRestriction:{circle:{center,radius:1500}}},"places.priceLevel"))) as {places:Json[]}
+  const cheap = (try readJson(try places("/places:searchText",{textQuery:"restaurant",priceLevels:["PRICE_LEVEL_INEXPENSIVE"],locationBias:{circle:{center,radius:1500}}},"places.priceLevel"))) as {places:Json[]}
+  try Effect.try(() => {
+    expect(new Set(pricey.places.map(place => place.priceLevel)).size).toBeGreaterThan(1)
+    expect(new Set(cheap.places.map(place => place.priceLevel))).toEqual(new Set(["PRICE_LEVEL_INEXPENSIVE"]))
+  })
+
+  try assert(try readJson(try places("/places/place-four-seasons-air",undefined,"businessStatus,accessibilityOptions,currentOpeningHours,regularOpeningHours.openNow")), (actual) => expect(actual)
+    .toEqual({businessStatus:"CLOSED_TEMPORARILY",accessibilityOptions:{wheelchairAccessibleParking:false,wheelchairAccessibleEntrance:false},
+      currentOpeningHours:{openNow:false},regularOpeningHours:{openNow:false}}))
+  const wide = {maxResultCount:20,locationRestriction:{circle:{center,radius:20000}}}
+  const statuses = [] as Json[]
+  for (const includedTypes of [["cafe"],["restaurant"],["bar"],["park"],["book_store"],["gym"],["museum"],["bakery"]]) {
+    statuses.push(...((try readJson(try places("/places:searchNearby",{...wide,includedTypes},"places.id,places.businessStatus,places.currentOpeningHours"))) as {places:Json[]}).places)
+  }
+  const closed = statuses.filter(place => place.businessStatus !== "OPERATIONAL")
+  try Effect.try(() => {
+    expect(closed.length).toBeGreaterThan(0)
+    expect(closed.every(place => place.currentOpeningHours.openNow === false && place.currentOpeningHours.periods === undefined)).toBe(true)
+  })
+  try assert(try readJson(try places("/places/" + closed[0].id,undefined,"businessStatus,currentOpeningHours")), (actual) => expect(actual)
+    .toEqual({businessStatus:closed[0].businessStatus,currentOpeningHours:{openNow:false}}))
+  const openOnly = (try readJson(try places("/places:searchText",{textQuery:"restaurant",openNow:true,pageSize:20,locationBias:{circle:{center,radius:20000}}},"places.businessStatus,places.currentOpeningHours.openNow"))) as {places?:Json[]}
+  try assert(openOnly.places ?? [], (actual) => expect(actual.every(place => place.businessStatus === "OPERATIONAL" && place.currentOpeningHours.openNow === true)).toBe(true))
+  const prefixed = try http(origin + "/places-proxy/v1/places/place-riverview-plumbing?key=another-local-key",{headers:{"x-goog-fieldmask":"id"},redirect:"error"})
+  try assert(try readJson(prefixed), (actual) => expect(actual).toEqual({id:"place-riverview-plumbing"}))
+
+  const missing = try places("/places:searchText",{textQuery:"coffee in Boston"},"places.id",{})
+  try Effect.try(() => expect(missing.status).toBe(403))
+  try assert(try readJson(missing), (actual) => expect(actual).toEqual({error:{code:403,message:"The request is missing a valid API key.",status:"PERMISSION_DENIED"}}))
+  const empty = try places("/places/place-riverview-plumbing",undefined,"id",{"x-goog-api-key":""})
+  try Effect.try(() => expect(empty.status).toBe(403))
+  try discard(empty)
+  const invalid = try places("/places:searchNearby",nearby,"places.id",{"x-goog-api-key":live})
+  try Effect.try(() => expect(invalid.status).toBe(400))
+  const refusal = try readText(invalid)
+  try assert(try parse(refusal), (actual) => expect(actual).toMatchObject({error:{code:400,message:"API key not valid. Please pass a valid API key.",status:"INVALID_ARGUMENT",
+    details:[{"@type":"type.googleapis.com/google.rpc.ErrorInfo",reason:"API_KEY_INVALID",domain:"googleapis.com"},{locale:"en-US"}]}}))
+  try assert(refusal, (actual) => expect(actual).not.toContain(live))
+  const unknown = try places("/places/venue_0_99999_99999_0",undefined,"id")
+  try Effect.try(() => expect(unknown.status).toBe(404))
+  try discard(unknown)
+}), 60000)
+
+it.live("the Google Maps Platform twin answers Google's own key errors and caches tiles", () => withProvider("google-maps", effect (origin) => {
+  const call = (path: string, init: RequestInit = {}) => http(origin + path,{redirect:"error",...init,headers:{"user-agent":"ExampleMaps/1.0","content-type":"application/json",...init.headers}})
+  const geocode = "/maps.googleapis.com/maps/api/geocode/json?address=Market"
+  try assert(try readJson(try call(geocode + "&key=any-local-key")), (actual) => expect(actual).toMatchObject({status:"OK",results:[{place_id:"qa-1-market-st-sf"}]}))
+  try assert(try readJson(try call(geocode)), (actual) => expect(actual).toMatchObject({status:"REQUEST_DENIED",results:[],error_message:expect.stringContaining("You must use an API key")}))
+  try assert(try readJson(try call(geocode + "&key=" + live)), (actual) => expect(actual).toEqual({status:"REQUEST_DENIED",results:[],error_message:"The provided API key is invalid. "}))
+  const routes = "/routes.googleapis.com/directions/v2:computeRoutes"
+  const trip = JSON.stringify({origin:{location:{latLng:{latitude:38.9,longitude:-77.03}}},destination:{location:{latLng:{latitude:38.91,longitude:-77.04}}}})
+  const unkeyed = try call(routes,{method:"POST",body:trip,headers:{"x-goog-fieldmask":"routes.distanceMeters"}})
+  try Effect.try(() => expect(unkeyed.status).toBe(403))
+  try assert(try readJson(unkeyed), (actual) => expect(actual.error.status).toBe("PERMISSION_DENIED"))
+  const badKey = try call(routes,{method:"POST",body:trip,headers:{"x-goog-fieldmask":"routes.distanceMeters","x-goog-api-key":live}})
+  try Effect.try(() => expect(badKey.status).toBe(400))
+  try assert(try readJson(badKey), (actual) => expect(actual.error.details[0]).toMatchObject({reason:"API_KEY_INVALID",metadata:{service:"routes.googleapis.com"}}))
+  const keyed = try call(routes,{method:"POST",body:trip,headers:{"x-goog-fieldmask":"routes.distanceMeters","x-goog-api-key":"any-local-key"}})
+  try assert(try readJson(keyed), (actual) => expect(actual.routes[0].distanceMeters).toBeGreaterThan(0))
+  const {session} = try readJson(try call("/tile.googleapis.com/v1/createSession?key=any-local-key",{method:"POST",body:"{}"}))
+  const tile = "/tile.googleapis.com/v1/2dtiles/12/1171/1566?key=any-local-key&session=" + session
+  const first = try call(tile)
+  const etag = first.headers.get("etag") ?? ""
+  try Effect.try(() => {
+    expect(first.status).toBe(200)
+    expect(first.headers.get("cache-control")).toBe("public, max-age=86400")
+    expect(etag).toMatch(/^"[\w-]{27}"$/)
+  })
+  try readBuffer(first)
+  const revalidated = try call(tile,{headers:{"if-none-match":etag}})
+  const revalidatedBytes = try readBuffer(revalidated)
+  try assert([revalidated.status,revalidated.headers.get("etag"),revalidatedBytes.byteLength], (actual) => expect(actual).toEqual([304,etag,0]))
+  const changed = try call(tile,{headers:{"if-none-match":"\"stale\""}})
+  try Effect.try(() => expect(changed.status).toBe(200))
+  try readBuffer(changed)
+  const unsessioned = try call("/tile.googleapis.com/v1/2dtiles/12/1171/1566",{headers:{"x-goog-api-key":"any-local-key"}})
+  try Effect.try(() => expect(unsessioned.status).toBe(401))
+  try discard(unsessioned)
+}), 60000)
+
+it.live("a self-hosted Nominatim client finds POIs and addresses under a path prefix", () => withProvider("nominatim", effect (origin) => {
+  const nominatim = effect (path: string, expected = 200) => {
+    const response = try http(origin + "/nominatim/" + path,{headers:{"user-agent":"ExampleMaps/1.0 (maps@example.com)"},redirect:"error"})
+    try Effect.try(() => expect(response.status,path).toBe(expected))
+    return (try readJson(response)) as Json
+  }
+  const details = "format=jsonv2&extratags=1&addressdetails=1"
+  const cafes = (try nominatim("search?q=coffee+shop&" + details)) as Json[]
+  try assert(cafes.map(cafe => cafe.name), (actual) => expect(actual).toEqual(["Lantern Coffee","Copper Kettle Café"]))
+  const [cafe] = cafes
+  try assert(cafe, (actual) => expect(actual).toMatchObject({osm_type:"node",category:"amenity",type:"cafe",place_rank:30,addresstype:"amenity",
+    display_name:"Lantern Coffee, 201, Lantern Avenue, Alderbrook, California, 93999, United States",
+    address:{amenity:"Lantern Coffee",house_number:"201",road:"Lantern Avenue",town:"Alderbrook",postcode:"93999",country_code:"us"},
+    extratags:{phone:"+1 559-555-0110",website:"https://lantern-coffee.example/",opening_hours:"Mo-Fr 07:00-18:00; Sa,Su 08:00-16:00"}}))
+  const [address] = (try nominatim("search?q=303+Harbor+Avenue+Alderbrook&layer=address&" + details)) as Json[]
+  try assert(address, (actual) => expect(actual).toMatchObject({osm_type:"way",category:"building",type:"house",name:"",address:{house_number:"303",road:"Harbor Avenue"}}))
+  try assert(try nominatim("search?q=Harbor+Bakehouse&layer=address"), (actual) => expect(actual).toEqual([]))
+  try assert(((try nominatim("search?q=Harbor+Bakehouse&layer=poi")) as Json[]).map(row => row.type), (actual) => expect(actual).toEqual(["bakery"]))
+  const inside = "viewbox=-120.1100,36.9000,-120.0990,36.9100"
+  try assert(((try nominatim("search?q=cafe&bounded=1&" + inside)) as Json[]).map(row => row.name), (actual) => expect(actual).toEqual(["Lantern Coffee"]))
+  try assert(((try nominatim("search?q=cafe&" + inside)) as Json[]).map(row => row.name), (actual) => expect(actual).toEqual(["Lantern Coffee","Copper Kettle Café"]))
+  try assert(try nominatim("search?q=cafe&bounded=1&viewbox=-0.2,51.4,0,51.6"), (actual) => expect(actual).toEqual([]))
+  try assert(try nominatim("search?q=10+Downing+Street+London&layer=address"), (actual) => expect(actual).toEqual([]))
+  const reverse = (zoom: number, extra = "") => nominatim(`reverse?lat=${cafe.lat}&lon=${Number(cafe.lon) + 0.0002}&zoom=${zoom}&${details}${extra}`)
+  try assert(try reverse(18), (actual) => expect(actual).toMatchObject({osm_id:cafe.osm_id,name:"Lantern Coffee",extratags:{phone:"+1 559-555-0110"}}))
+  try assert(try reverse(18,"&layer=address"), (actual) => expect(actual).toMatchObject({category:"building",address:{house_number:"201",road:"Lantern Avenue"}}))
+  try assert(try reverse(17), (actual) => expect(actual).toMatchObject({category:"highway",name:"Lantern Avenue",addresstype:"road"}))
+  try assert(try reverse(10), (actual) => expect(actual).toMatchObject({osm_type:"relation",name:"Alderbrook",addresstype:"town"}))
+  try assert(try nominatim("reverse?lat=36.95&lon=-120.0&zoom=18"), (actual) => expect(actual).toMatchObject({osm_id:165475}))
+  try assert(try nominatim("lookup?osm_ids=N" + cafe.osm_id + ",W" + address.osm_id + "&" + details), (actual) => expect(actual).toMatchObject([{name:"Lantern Coffee"},{address:{house_number:"303"}}]))
+  try assert(try nominatim("status?format=json"), (actual) => expect(actual).toMatchObject({status:0,message:"OK"}))
+  const plain = try http(origin + "/maps/nominatim/status.php",{headers:{"user-agent":"ExampleMaps/1.0"}})
+  try assert(try readText(plain), (actual) => expect(actual).toBe("OK"))
+  const anonymous = try http(origin + "/nominatim/search?q=cafe",{headers:{"user-agent":"curl/8"}})
+  try Effect.try(() => expect(anonymous.status).toBe(403))
+  try discard(anonymous)
+  try assert(try nominatim("search?q=cafe&format=xml",400), (actual) => expect(actual).toMatchObject({error:{code:400}}))
+  try assert(try nominatim("unknown",404), (actual) => expect(actual).toEqual({error:"Not found"}))
+}), 60000)
+
+it.live("a GraphHopper client routes car, bike and foot trips across the same synthetic town", () => withProvider("graphhopper", effect (origin) => {
+  const route = effect (body: object, expected = 200) => {
+    const response = try http(origin + "/graphhopper/route",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),redirect:"error"})
+    try Effect.try(() => expect(response.status).toBe(expected))
+    return (try readJson(response)) as Json
+  }
+  const trip = {points:[[-120.1080,36.8930],[-120.0920,36.9060]],points_encoded:false,instructions:true}
+  const car = (try route({...trip,profile:"car"})).paths[0]
+  const foot = (try route({...trip,profile:"foot"})).paths[0]
+  const bike = (try route({...trip,profile:"bike"})).paths[0]
+  try Effect.try(() => {
+    expect(car.time).toBeLessThan(bike.time)
+    expect(bike.time).toBeLessThan(foot.time)
+    expect(car).toMatchObject({points_encoded:false,transfers:0,points:{type:"LineString"},snapped_waypoints:{coordinates:[[-120.108,36.8925],[-120.091,36.906]]}})
+  })
+  const instructions = car.instructions as Json[]
+  try Effect.try(() => {
+    expect(instructions[0]).toMatchObject({sign:0,text:expect.stringMatching(/^Continue onto /),interval:[0,expect.any(Number)]})
+    expect(instructions.at(-1)).toMatchObject({sign:4,text:"Arrive at destination",distance:0})
+    expect(instructions.slice(1,-1).every(step => [-3,-2,-1,1,2,3].includes(step.sign) && /^Turn (slight |sharp )?(left|right) onto /.test(step.text))).toBe(true)
+    expect(Math.round(instructions.reduce((sum, step) => sum + step.distance, 0))).toBe(Math.round(car.distance))
+    expect(instructions.at(-1)?.interval[1]).toBe(car.points.coordinates.length - 1)
+  })
+  const parkway = try route({points:[[-120.1090,36.9045],[-120.1054,36.9075]],profile:"foot",points_encoded:false})
+  const drive = try route({points:[[-120.1090,36.9045],[-120.1054,36.9075]],profile:"car",points_encoded:false})
+  try Effect.try(() => {
+    expect(parkway.paths[0].instructions.map((step: Json) => step.street_name)).toContain("Fernwood Path")
+    expect(drive.paths[0].instructions.map((step: Json) => step.street_name)).not.toContain("Fernwood Path")
+  })
+  const alternatives = try route({...trip,profile:"car",algorithm:"alternative_route","alternative_route.max_paths":3,points_encoded:true})
+  try Effect.try(() => {
+    expect(alternatives.paths).toHaveLength(3)
+    expect(new Set(alternatives.paths.map((path: Json) => path.points)).size).toBe(3)
+    expect(alternatives.paths.every((path: Json) => typeof path.points === "string" && path.points_encoded_multiplier === 1e5 && path.time <= alternatives.paths[0].time * 1.4)).toBe(true)
+  })
+  const stops = {points:[[-120.1080,36.8930],[-120.1000,36.9000],[-120.0920,36.9060]],points_encoded:false}
+  const via = try route({...stops,profile:"bike"})
+  try Effect.try(() => expect(via.paths[0].instructions.filter((step: Json) => step.sign === 5)).toEqual([expect.objectContaining({text:"Waypoint 1"})]))
+  const query = try http(origin + "/route?point=36.893,-120.108&point=36.906,-120.092&profile=foot&instructions=false&calc_points=false")
+  try assert(try readJson(query), (actual) => expect(actual.paths[0]).not.toHaveProperty("points"))
+
+  try assert(try route({...trip,profile:"truck"},400), (actual) => expect(actual).toEqual({message:"The requested profile 'truck' does not exist.\nAvailable profiles: [car, bike, foot]",
+    hints:[{message:"The requested profile 'truck' does not exist.\nAvailable profiles: [car, bike, foot]",details:"java.lang.IllegalArgumentException"}]}))
+  try assert(try route({points:[[-120.1,36.9]],profile:"car"},400), (actual) => expect(actual.message).toBe("At least 2 points have to be specified, but was:1"))
+  try assert(try route({points:[[-0.1276,51.5073],[-120.092,36.906]],profile:"car"},400), (actual) => expect(actual.hints[0]).toMatchObject({details:"com.graphhopper.util.exceptions.PointOutOfBoundsException",point_index:0}))
+  try assert(try route({...stops,profile:"car",algorithm:"alternative_route"},400), (actual) => expect(actual.message).toMatch(/alternative_route works only with start and end point/))
+  try assert(try route({...trip},400), (actual) => expect(actual.message).toMatch(/specify a profile/))
+  const unparsed = try http(origin + "/route?point=north&point=36.9,-120.1&profile=car")
+  try assert([unparsed.status,(try readJson(unparsed)).message], (actual) => expect(actual).toEqual([400,"Cannot parse point 'north'"]))
+  try assert(try readJson(try http(origin + "/graphhopper/info")), (actual) => expect(actual).toMatchObject({profiles:[{name:"car"},{name:"bike"},{name:"foot"}],bbox:[-120.1144,36.888,-120.0856,36.912]}))
+}), 60000)
+
+it.live("the discovery directory's Places aliases take any synthetic key and answer Google's key errors", () => withProvider("discovery", effect (origin) => {
+  const call = (path: string, headers: Record<string,string>, body?: object) => http(origin + path,{method:body ? "POST" : "GET",redirect:"error",
+    headers:{"content-type":"application/json","x-goog-fieldmask":path.includes(":") ? "places.id" : "id",...headers},...(body ? {body:JSON.stringify(body)} : {})})
+  const nearby = {locationRestriction:{circle:{center:{latitude:40.7284,longitude:-74.0001},radius:300}}}
+  for (const base of ["/google/places/v1","/venues/google/v1"]) {
+    const keyed = try call(base + "/places:searchNearby",{"x-goog-api-key":"local-places-key"},nearby)
+    try Effect.try(() => expect(keyed.status).toBe(200))
+    try assert(try readJson(keyed), (actual) => expect(actual.places.length).toBeGreaterThan(0))
+    try assert(try readJson(try call(base + "/places/gp_nyc_bleecker_roasters?key=another-local-key",{})), (actual) => expect(actual).toEqual({id:"gp_nyc_bleecker_roasters"}))
+    const missing = try call(base + "/places:searchNearby",{},nearby)
+    try assert([missing.status,try readJson(missing)], (actual) => expect(actual).toEqual([403,{error:{code:403,message:"The request is missing a valid API key.",status:"PERMISSION_DENIED"}}]))
+    const invalid = try call(base + "/places/gp_nyc_bleecker_roasters",{"x-goog-api-key":live})
+    try Effect.try(() => expect(invalid.status).toBe(400))
+    const refusal = try readText(invalid)
+    try assert(try parse(refusal), (actual) => expect(actual.error.details[0]).toMatchObject({reason:"API_KEY_INVALID",metadata:{service:"places.googleapis.com"}}))
+    try assert(refusal, (actual) => expect(actual).not.toContain(live))
+  }
+  const written = try call("/google/places/v1/places/gp_nyc_bleecker_roasters",{"x-goog-api-key":"local-places-key"},{})
+  try Effect.try(() => expect(written.status).toBe(400))
+  try discard(written)
+}), 60000)
+
+it.live("an official GraphHopper client may send its key= parameter to the self-hosted routes", () => withProvider("graphhopper", effect (origin) => {
+  const trip = JSON.stringify({points:[[-120.1080,36.8930],[-120.0920,36.9060]],profile:"car",points_encoded:false})
+  const route = (query: string) => http(origin + "/graphhopper/route" + query,{method:"POST",headers:{"content-type":"application/json"},body:trip,redirect:"error"})
+  const keyed = try route("?key=local-routing-key")
+  try Effect.try(() => expect(keyed.status).toBe(200))
+  const unkeyed = try readJson(try route(""))
+  try assert(try readJson(keyed), (actual) => expect(actual).toEqual(unkeyed))
+  try assert(try readJson(try http(origin + "/info?key=local-routing-key")), (actual) => expect(actual.profiles).toHaveLength(3))
+  const liveKey = try route("?key=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")
+  try Effect.try(() => expect(liveKey.status).toBe(401))
+  try assert(try readJson(liveKey), (actual) => expect(actual).toEqual({message:"Wrong credentials. Register and get a valid API key at https://www.graphhopper.com/developers"}))
+}), 60000)

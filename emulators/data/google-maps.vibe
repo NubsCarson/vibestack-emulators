@@ -1,10 +1,9 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { createPngFixture } from "vibestack/emulate";
-import { sha256 } from "./google-maps.host.ts";
+import { etagOf, sha256 } from "./google-maps.host.ts";
+import { kindsInText, metersBetween, nearbyVenues, openingHours, placeFilter, textVenues, venueById, venueKinds, type LatLng, type OpeningPeriod } from "./venues.vibe";
 
-export interface LatLng { readonly latitude: number; readonly longitude: number }
-
-export interface OpeningPeriod { readonly day: number; readonly open: string; readonly close: string }
+export { metersBetween, openingHours, type LatLng, type OpeningPeriod };
 
 export interface SeededPlace {
   readonly id: string;
@@ -21,7 +20,7 @@ export interface SeededAddress { readonly id: string; readonly formatted: string
 
 export interface MapsSeed { readonly places: readonly SeededPlace[]; readonly addresses: readonly SeededAddress[] }
 
-export interface MapsAnswer { readonly status: number; readonly type: string; readonly body: Uint8Array }
+export interface MapsAnswer { readonly status: number; readonly type: string; readonly body: Uint8Array; readonly headers?: Readonly<Record<string, string>> }
 
 const coffee = ["coffee", "cafe", "café", "espresso"];
 const daily = (open: string, close: string, days = [0, 1, 2, 3, 4, 5, 6]) => days.map((day) => ({ day, open, close }));
@@ -43,15 +42,7 @@ export const qaMaps: MapsSeed = {
 const tileSession = "qa-tile-session";
 const speeds: Readonly<Record<string, number>> = { DRIVE: 9, WALK: 1.4, BICYCLE: 4.5, TWO_WHEELER: 9, TRANSIT: 8 };
 const streets = ["Oak", "Maple", "Cedar", "Pine", "Elm", "Walnut", "Birch", "Willow", "Spruce", "Chestnut", "Juniper", "Laurel"];
-const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-export function metersBetween(a: LatLng, b: LatLng): number {
-  const radians = Math.PI / 180;
-  const h = Math.sin((b.latitude - a.latitude) * radians / 2) ** 2 + Math.cos(a.latitude * radians) * Math.cos(b.latitude * radians) * Math.sin((b.longitude - a.longitude) * radians / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-function encodedPolyline(points: readonly LatLng[]): string {
+export function encodedPolyline(points: readonly LatLng[]): string {
   let text = "";
   let previous = [0, 0];
   for (const point of points) {
@@ -74,42 +65,6 @@ const matches = (query: string, place: SeededPlace) => {
   const asked = folded(query.trim());
   return [place.name, ...place.kinds].some((word) => asked.includes(folded(word))) || (asked.length >= 3 && folded(place.name).includes(asked));
 };
-
-const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(2));
-const clock = (hhmm: string) => {
-  const hour = Number(hhmm.slice(0, 2));
-  return `${(hour + 11) % 12 + 1}:${hhmm.slice(2)} ${hour < 12 ? "AM" : "PM"}`;
-};
-
-export function openingHours(periods: readonly OpeningPeriod[], utcOffsetMinutes: number, now = Date.now()) {
-  const local = new Date(now + utcOffsetMinutes * 60_000);
-  const today = local.getUTCDay();
-  const minute = today * 1440 + local.getUTCHours() * 60 + local.getUTCMinutes();
-  const spans = periods.map((period) => {
-    const start = period.day * 1440 + minutesOf(period.open);
-    const length = (minutesOf(period.close) - minutesOf(period.open) + 1440) % 1440 || 1440;
-    return { period, start, end: start + length };
-  });
-  const live = ({ start, end }: { start: number; end: number }) => [minute, minute + 10_080].some((at) => at >= start && at < end);
-  const openNow = spans.some(live);
-  const point = (at: number, span: { start: number; end: number }, hhmm: string, dated: boolean) => {
-    const first = (Math.floor(span.start / 1440) - today + 7) % 7;
-    const ahead = (first > 0 && live(span) ? first - 7 : first) + Math.floor(at / 1440) - Math.floor(span.start / 1440);
-    const when = new Date(local.getTime() + ahead * 86_400_000);
-    return { day: Math.floor(at / 1440) % 7, hour: Number(hhmm.slice(0, 2)), minute: Number(hhmm.slice(2)),
-      ...(dated ? { date: { year: when.getUTCFullYear(), month: when.getUTCMonth() + 1, day: when.getUTCDate() } } : {}) };
-  };
-  const listed = (dated: boolean) => spans.map((span) =>
-    ({ open: point(span.start, span, span.period.open, dated), close: point(span.end, span, span.period.close, dated) }));
-  const weekdayDescriptions = [1, 2, 3, 4, 5, 6, 0].map((day) => {
-    const ranges = periods.filter((period) => period.day === day).map((period) => `${clock(period.open)} – ${clock(period.close)}`);
-    return `${weekdays[day]}: ${ranges.length === 0 ? "Closed" : ranges.join(", ")}`;
-  });
-  return {
-    regularOpeningHours: { openNow, periods: listed(false), weekdayDescriptions },
-    currentOpeningHours: { openNow, periods: listed(true), weekdayDescriptions },
-  };
-}
 
 const googlePlace = (place: SeededPlace): Record<string, unknown> => ({
   id: place.id, displayName: { text: place.name, languageCode: "en" }, formattedAddress: place.address, location: place.at, businessStatus: "OPERATIONAL",
@@ -172,13 +127,31 @@ function json(status: number, body: unknown, type = "application/json"): MapsAns
 export const googleError = (code: number, status: string, message: string): MapsAnswer => json(code, { error: { code, message, status } });
 const invalid = (message: string) => googleError(400, "INVALID_ARGUMENT", message);
 
+const keyMessage = "API key not valid. Please pass a valid API key.";
+export const googleKeyProblem = (keys: readonly string[]) => {
+  const given = keys.filter((key) => key !== "");
+  if (given.length === 0) return "missing";
+  return given.some((key) => /^AIza[0-9A-Za-z_-]{35}$/.test(key) || key.length > 256 || /[^\x21-\x7e]/.test(key)) ? "invalid" : undefined;
+};
+export const googleKeyError = (problem: "missing" | "invalid", service: string): MapsAnswer => problem === "missing"
+  ? json(403, { error: { code: 403, message: "The request is missing a valid API key.", status: "PERMISSION_DENIED" } })
+  : json(400, { error: { code: 400, message: keyMessage, status: "INVALID_ARGUMENT", details: [
+    { "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "API_KEY_INVALID", domain: "googleapis.com", metadata: { service } },
+    { "@type": "type.googleapis.com/google.rpc.LocalizedMessage", locale: "en-US", message: keyMessage },
+  ] } });
+const geocodeDenied = (problem: "missing" | "invalid") => json(200, { error_message: problem === "missing"
+  ? "You must use an API key to authenticate each request to Google Maps Platform APIs. For additional information, please refer to http://g.co/dev/maps-no-account"
+  : "The provided API key is invalid. ", results: [], status: "REQUEST_DENIED" });
+
 function searched(seed: MapsSeed, asked: Record<string, unknown>, mask: string[][] | undefined): MapsAnswer {
   const query = typeof asked.textQuery === "string" ? asked.textQuery : "";
   const center = latLngOf(record(record(asked.locationBias).circle).center);
-  const found = seed.places.filter((place) => matches(query, place));
+  const found = [...seed.places.filter((place) => matches(query, place)).map((place) => ({ at: place.at, json: googlePlace(place) })),
+    ...textVenues(asked, query).toSorted((a, b) => b.userRatingCount - a.userRatingCount).map((place) => ({ at: place.location, json: place.json() }))];
   const ranked = asked.rankPreference === "DISTANCE" && center !== undefined ? found.toSorted((a, b) => metersBetween(center, a.at) - metersBetween(center, b.at)) : found;
-  const page = typeof asked.pageSize === "number" ? asked.pageSize : 20;
-  return json(200, ranked.length === 0 ? {} : project({ places: ranked.slice(0, page).map(googlePlace) }, mask));
+  const page = typeof asked.pageSize === "number" ? asked.pageSize : typeof asked.maxResultCount === "number" ? asked.maxResultCount : 20;
+  const places = ranked.map((place) => place.json).filter(placeFilter(asked)).slice(0, page);
+  return json(200, places.length === 0 ? {} : project({ places }, mask));
 }
 
 function nearby(seed: MapsSeed, asked: Record<string, unknown>, mask: string[][] | undefined): MapsAnswer {
@@ -189,8 +162,12 @@ function nearby(seed: MapsSeed, asked: Record<string, unknown>, mask: string[][]
   if (center === undefined) return invalid("locationRestriction.circle.center is required.");
   if (!(radius > 0 && radius <= 50_000)) return invalid("locationRestriction.circle.radius must be greater than 0 and at most 50000.");
   if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 20) return invalid("maxResultCount must be between 1 and 20, inclusively.");
-  const within = seed.places.filter((place) => metersBetween(center, place.at) <= radius).toSorted((a, b) => metersBetween(center, a.at) - metersBetween(center, b.at));
-  return json(200, within.length === 0 ? {} : project({ places: within.slice(0, count).map(googlePlace) }, mask));
+  const types = ["includedTypes", "includedPrimaryTypes"].flatMap((name) => Array.isArray(asked[name]) ? asked[name].filter((type) => typeof type === "string") : []);
+  const wanted = venueKinds(types);
+  const within = [...seed.places.filter((place) => (types.length === 0 || kindsInText(place.kinds.join(" ")).some((kind) => wanted.includes(kind))) && metersBetween(center, place.at) <= radius).map((place) => ({ at: place.at, json: googlePlace(place) })),
+    ...nearbyVenues(center, radius, asked).map((place) => ({ at: place.location, json: place.json() }))]
+    .toSorted((a, b) => metersBetween(center, a.at) - metersBetween(center, b.at)).map((place) => place.json);
+  return json(200, within.length === 0 ? {} : project({ places: within.slice(0, count) }, mask));
 }
 
 function geocode(seed: MapsSeed, url: URL): MapsAnswer {
@@ -243,7 +220,7 @@ function routed(asked: Record<string, unknown>, mask: string[][] | undefined): M
   const waypoint = (value: unknown) => {
     const point = record(value);
     const place = qaMaps.places.find((one) => one.id === point.placeId);
-    return place?.at ?? latLngOf(record(record(point.location).latLng));
+    return place?.at ?? (typeof point.placeId === "string" ? venueById(point.placeId)?.location : undefined) ?? latLngOf(record(record(point.location).latLng));
   };
   const from = waypoint(asked.origin);
   const to = waypoint(asked.destination);
@@ -322,7 +299,8 @@ function tile(url: URL, coordinates: readonly number[]): MapsAnswer {
   if (url.searchParams.get("session") !== tileSession) return googleError(401, "UNAUTHENTICATED", "The session token is missing or invalid.");
   const [z, x, y] = coordinates;
   if (z > 22 || x >= 2 ** z || y >= 2 ** z) return invalid(`Tile ${z}/${x}/${y} is outside the valid range for zoom ${z}.`);
-  return { status: 200, type: "image/png", body: tileImage(z, x, y) };
+  const body = tileImage(z, x, y);
+  return { status: 200, type: "image/png", body, headers: { "cache-control": "public, max-age=86400", etag: `"${etagOf(body)}"` } };
 }
 
 function viewport(url: URL): MapsAnswer {
@@ -341,9 +319,13 @@ function decoded(text: string): string | undefined {
 
 export const validPlaceId = (id: string) => /^[A-Za-z0-9_-]{1,256}$/.test(id);
 
-export function googleMaps(method: string, url: URL, headers: IncomingHttpHeaders, payload: unknown): MapsAnswer {
+export function googleMaps(method: string, url: URL, headers: IncomingHttpHeaders, payload: unknown, keys: readonly string[]): MapsAnswer {
   const route = method + " " + url.pathname;
   const asked = record(payload);
+  const problem = googleKeyProblem(keys);
+  if (problem !== undefined) {
+    return route === "GET /maps.googleapis.com/maps/api/geocode/json" ? geocodeDenied(problem) : googleKeyError(problem, url.pathname.split("/")[1] ?? "");
+  }
   if (route === "POST /places.googleapis.com/v1/places:searchText") return searched(qaMaps, asked, fieldMask(headers, url, "places."));
   if (route === "POST /places.googleapis.com/v1/places:searchNearby") return nearby(qaMaps, asked, fieldMask(headers, url, "places."));
   const detail = /^\/places\.googleapis\.com\/v1\/places\/([^/]+)$/.exec(url.pathname);
@@ -352,7 +334,8 @@ export function googleMaps(method: string, url: URL, headers: IncomingHttpHeader
     if (id === undefined) return json(400, { error: "Invalid local fixture request" }, "application/json; charset=utf-8");
     if (!validPlaceId(id)) return invalid(`Not a valid Place ID: ${JSON.stringify(id)}`);
     const place = qaMaps.places.find((one) => one.id === id);
-    return place === undefined ? googleError(404, "NOT_FOUND", "Requested entity was not found.") : json(200, project(googlePlace(place), fieldMask(headers, url)));
+    const found = place === undefined ? venueById(id)?.json() : googlePlace(place);
+    return found === undefined ? googleError(404, "NOT_FOUND", "Requested entity was not found.") : json(200, project(found, fieldMask(headers, url)));
   }
   if (route === "GET /maps.googleapis.com/maps/api/geocode/json") return geocode(qaMaps, url);
   if (route === "POST /routes.googleapis.com/directions/v2:computeRoutes") return routed(asked, fieldMask(headers, url));
