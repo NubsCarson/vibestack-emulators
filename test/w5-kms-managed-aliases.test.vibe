@@ -1,0 +1,156 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, parse } from "./journeys.vibe"
+import { toBytes, toText } from "./journeys.host.ts"
+import { aws, b64, raw } from "./cloud-infra.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+const MANAGED = ["s3", "ebs", "rds", "lambda", "secretsmanager", "sqs", "sns", "dynamodb", "acm", "elasticfilesystem"]
+const ARN = "arn:aws:kms:us-east-1:111122223333:"
+
+effect function call(origin: string, ns: string, target: string, data: object) {
+  const payload = JSON.stringify(data)
+  const headers = { "content-type": "application/x-amz-json-1.1", "x-amz-target": "TrentService." + target }
+  const reply = try tryPromise(() => raw(origin, "POST", "/", aws(origin, { method: "POST", path: "/", body: payload, headers, service: "kms", ns }).headers, payload))
+  return { status: reply.status, ...(try parse(reply.text)) }
+}
+
+effect function journey<E>(ns: string, body: (kms: (target: string, data: object) => ReturnType<typeof call>) => void!E) {
+  const server = try tryPromise(() => startProvider("kms"))
+  const { origin } = server
+  try ensuring(body((target, data) => call(origin, ns, target, data)), orDie(effect { try tryPromise(() => server.stop()) }))
+}
+
+it.live("KMS lists the predefined alias/aws aliases unbound, creates an AWS managed key on first DescribeKey and refuses direct cryptographic use of it", () => journey("kms-managed", effect (kms) => {
+  const listed = try kms("ListAliases", {})
+  try Effect.try(() => {
+    expect(listed.Aliases.map((entry: { AliasName: string }) => entry.AliasName)).toEqual(MANAGED.map((service) => "alias/aws/" + service))
+    for (const entry of listed.Aliases) {
+      expect(entry.AliasArn).toBe(ARN + entry.AliasName)
+      expect(entry).not.toHaveProperty("TargetKeyId")
+      expect(typeof entry.CreationDate).toBe("number")
+    }
+    expect(listed.Truncated).toBe(false)
+  })
+  try assert(try kms("ListKeys", {}), (actual) => expect(actual.Keys).toEqual([]))
+
+  const unbound = [
+    ["Encrypt", { KeyId: "alias/aws/s3" }, "SerializationException"],
+    ["GenerateDataKey", { KeyId: "alias/aws/rds", NumberOfBytes: 99999 }, "ValidationException"],
+    ["Encrypt", { KeyId: "alias/aws/sns", Plaintext: b64("x"), EncryptionAlgorithm: "RSAES_OAEP_SHA_1" }, "NotFoundException"],
+    ["Decrypt", { KeyId: "alias/aws/dynamodb", CiphertextBlob: "AAAA" }, "NotFoundException"],
+    ["Encrypt", { KeyId: "alias/aws/ebs", Plaintext: b64("volume") }, "NotFoundException"],
+    ["GenerateDataKey", { KeyId: ARN + "alias/aws/lambda", KeySpec: "AES_256" }, "NotFoundException"],
+    ["Sign", { KeyId: "alias/aws/acm", Message: b64("x"), SigningAlgorithm: "ECDSA_SHA_256" }, "NotFoundException"],
+  ] as const
+  for (const [target, data, type] of unbound) try assert(try kms(target, data), (actual) => expect([actual.status, actual.__type]).toEqual([400, type]))
+  try assert(try kms("ListAliases", {}), (actual) => expect(actual.Aliases.filter((entry: { TargetKeyId?: string }) => entry.TargetKeyId !== undefined)).toEqual([]))
+  try assert(try kms("ListKeys", {}), (actual) => expect(actual.Keys).toEqual([]))
+
+  const described = (try kms("DescribeKey", { KeyId: "alias/aws/s3" })).KeyMetadata
+  try Effect.try(() => expect(described).toMatchObject({
+    KeyManager: "AWS", KeySpec: "SYMMETRIC_DEFAULT", KeyUsage: "ENCRYPT_DECRYPT", KeyState: "Enabled", Enabled: true,
+    Description: "Default key that protects my s3 data when no other key is defined", Arn: ARN + "key/" + String(described.KeyId),
+  }))
+  try assert(try kms("DescribeKey", { KeyId: ARN + "alias/aws/s3" }), (actual) => expect(actual.KeyMetadata.KeyId).toBe(described.KeyId))
+  try assert(try kms("ListAliases", { KeyId: described.KeyId }), (actual) => expect(actual.Aliases).toEqual([expect.objectContaining({ AliasName: "alias/aws/s3", TargetKeyId: described.KeyId })]))
+  try assert(try kms("ListKeys", {}), (actual) => expect(actual.Keys).toEqual([{ KeyId: described.KeyId, KeyArn: described.Arn }]))
+
+  const denied = [
+    ["Encrypt", { KeyId: "alias/aws/s3", Plaintext: b64("object") }],
+    ["GenerateDataKey", { KeyId: ARN + "alias/aws/s3", KeySpec: "AES_256" }],
+    ["GenerateDataKeyWithoutPlaintext", { KeyId: described.KeyId, NumberOfBytes: 32 }],
+    ["Sign", { KeyId: described.Arn, Message: b64("x"), SigningAlgorithm: "ECDSA_SHA_256" }],
+    ["Verify", { KeyId: "alias/aws/s3", Message: b64("x"), Signature: b64("x"), SigningAlgorithm: "ECDSA_SHA_256" }],
+  ] as const
+  for (const [target, data] of denied) {
+    try assert(try kms(target, data), (actual) => expect([actual.status, actual.__type, actual.message]).toEqual([400, "AccessDeniedException",
+      `User is not authorized to perform: kms:${target} on resource: ${String(described.Arn)} because no resource-based policy allows the kms:${target} action`]))
+  }
+  try assert(try kms("Encrypt", { KeyId: "alias/aws/s3" }), (actual) => expect([actual.status, actual.__type]).toEqual([400, "SerializationException"]))
+  try assert(try kms("GenerateDataKey", { KeyId: "alias/aws/s3", NumberOfBytes: 1025 }), (actual) => expect([actual.status, actual.__type]).toEqual([400, "ValidationException"]))
+  try assert(try kms("Decrypt", { KeyId: "alias/aws/s3", CiphertextBlob: "AAAA" }), (actual) => expect(actual.__type).toBe("InvalidCiphertextException"))
+
+  const mine = (try kms("CreateKey", { Description: "customer key" })).KeyMetadata
+  const sealed = try kms("Encrypt", { KeyId: mine.KeyId, Plaintext: b64("volume") })
+  try Effect.try(() => expect([sealed.status, sealed.KeyId]).toEqual([200, mine.Arn]))
+  try assert(try kms("Decrypt", { CiphertextBlob: sealed.CiphertextBlob }), (actual) => expect(toText(toBytes(actual.Plaintext, "base64"))).toBe("volume"))
+  try assert(try kms("Decrypt", { KeyId: "alias/aws/s3", CiphertextBlob: sealed.CiphertextBlob }), (actual) => expect(actual.__type).toBe("IncorrectKeyException"))
+  try assert(try kms("GenerateDataKey", { KeyId: mine.KeyId, KeySpec: "AES_256" }), (actual) => expect([actual.status, actual.KeyId]).toEqual([200, mine.Arn]))
+
+  const after = try kms("ListAliases", {})
+  try Effect.try(() => {
+    expect(after.Aliases.filter((entry: { TargetKeyId?: string }) => entry.TargetKeyId !== undefined).map((entry: { AliasName: string }) => entry.AliasName)).toEqual(["alias/aws/s3"])
+    expect(after.Aliases).toHaveLength(MANAGED.length)
+  })
+  try assert(try kms("ListKeys", {}), (actual) => expect(actual.Keys.map((entry: { KeyId: string }) => entry.KeyId)).toEqual([described.KeyId, mine.KeyId]))
+}), 60000)
+
+it.live("KMS refuses to disable, delete or re-alias AWS managed keys and alias/aws aliases while customer keys stay manageable", () => journey("kms-managed-refusals", effect (kms) => {
+  const managed = (try kms("DescribeKey", { KeyId: "alias/aws/secretsmanager" })).KeyMetadata
+  const mine = (try kms("CreateKey", { Description: "customer key" })).KeyMetadata
+  for (const target of ["DisableKey", "EnableKey", "ScheduleKeyDeletion", "CancelKeyDeletion"]) {
+    const refused = try kms(target, { KeyId: managed.KeyId, PendingWindowInDays: 7 })
+    try Effect.try(() => expect([refused.status, refused.__type, refused.message]).toEqual([400, "AccessDeniedException", `User is not authorized to perform: kms:${target} on resource: ${String(managed.Arn)} because no resource-based policy allows the kms:${target} action`]))
+  }
+  try assert(try kms("DescribeKey", { KeyId: managed.Arn }), (actual) => expect(actual.KeyMetadata).toMatchObject({ KeyState: "Enabled", Enabled: true }))
+  try assert(try kms("CreateAlias", { AliasName: "alias/managed-copy", TargetKeyId: managed.KeyId }), (actual) => expect(actual.__type).toBe("AccessDeniedException"))
+  try assert(try kms("CreateAlias", { AliasName: "alias/aws/custom", TargetKeyId: mine.KeyId }), (actual) => expect(actual.__type).toBe("NotAuthorizedException"))
+  try assert(try kms("UpdateAlias", { AliasName: "alias/aws/secretsmanager", TargetKeyId: mine.KeyId }), (actual) => expect(actual.__type).toBe("NotAuthorizedException"))
+  try assert(try kms("DeleteAlias", { AliasName: "alias/aws/secretsmanager" }), (actual) => expect(actual.__type).toBe("NotAuthorizedException"))
+  try assert(try kms("DeleteAlias", { AliasName: "alias/aws/rds" }), (actual) => expect(actual.__type).toBe("NotAuthorizedException"))
+  try assert(try kms("DescribeKey", { KeyId: "alias/aws/secretsmanager" }), (actual) => expect(actual.KeyMetadata.KeyId).toBe(managed.KeyId))
+  try assert(try kms("ListAliases", {}), (actual) => expect(actual.Aliases).toHaveLength(MANAGED.length))
+
+  try assert(try kms("CreateAlias", { AliasName: "alias/mine", TargetKeyId: mine.KeyId }), (actual) => expect(actual).toEqual({ status: 200 }))
+  try assert(try kms("UpdateAlias", { AliasName: "alias/mine", TargetKeyId: managed.KeyId }), (actual) => expect(actual.__type).toBe("AccessDeniedException"))
+  try assert(try kms("DisableKey", { KeyId: mine.KeyId }), (actual) => expect(actual).toEqual({ status: 200 }))
+  try assert(try kms("ScheduleKeyDeletion", { KeyId: mine.KeyId, PendingWindowInDays: 7 }), (actual) => expect(actual.KeyState).toBe("PendingDeletion"))
+  try assert(try kms("DeleteAlias", { AliasName: "alias/mine" }), (actual) => expect(actual).toEqual({ status: 200 }))
+}), 60000)
+
+it.live("KMS ListAliases pages 50 by default up to 100 and ListKeys 100 by default up to 1000", () => journey("kms-limits", effect (kms) => {
+  const key = (try kms("CreateKey", {})).KeyMetadata
+  for (let index = 0; index < 41; index++) try kms("CreateAlias", { AliasName: `alias/page-${String(index).padStart(2, "0")}`, TargetKeyId: key.KeyId })
+  const first = try kms("ListAliases", {})
+  try Effect.try(() => {
+    expect(first.Aliases).toHaveLength(50)
+    expect(first.Truncated).toBe(true)
+  })
+  try assert(try kms("ListAliases", { Marker: first.NextMarker }), (actual) => {
+    expect(actual.Aliases.map((entry: { AliasName: string }) => entry.AliasName)).toEqual(["alias/page-40"])
+    expect(actual.Truncated).toBe(false)
+  })
+  try assert(try kms("ListAliases", { Limit: 100 }), (actual) => expect([actual.Aliases.length, actual.Truncated]).toEqual([51, false]))
+  for (const limit of [0, 101]) try assert(try kms("ListAliases", { Limit: limit }), (actual) => expect([actual.status, actual.__type]).toEqual([400, "ValidationException"]))
+
+  for (let index = 0; index < 100; index++) try kms("CreateKey", {})
+  const keys = try kms("ListKeys", {})
+  try Effect.try(() => {
+    expect(keys.Keys).toHaveLength(100)
+    expect(keys.Truncated).toBe(true)
+  })
+  try assert(try kms("ListKeys", { Marker: keys.NextMarker }), (actual) => expect([actual.Keys.length, actual.Truncated]).toEqual([1, false]))
+  try assert(try kms("ListKeys", { Limit: 1000 }), (actual) => expect([actual.Keys.length, actual.Truncated]).toEqual([101, false]))
+  try assert(try kms("ListKeys", { Limit: 1001 }), (actual) => expect([actual.status, actual.__type]).toEqual([400, "ValidationException"]))
+}), 60000)
+
+it.live("KMS alias names follow ^alias/[a-zA-Z0-9/_-]+$ and at most 256 characters", () => journey("kms-alias-pattern", effect (kms) => {
+  const key = (try kms("CreateKey", {})).KeyMetadata
+  const longest = "alias/" + "a".repeat(250)
+  for (const name of ["alias/team/prod_key-1", longest]) {
+    try assert(try kms("CreateAlias", { AliasName: name, TargetKeyId: key.KeyId }), (actual) => expect(actual).toEqual({ status: 200 }))
+    try assert(try kms("DescribeKey", { KeyId: name }), (actual) => expect(actual.KeyMetadata.KeyId).toBe(key.KeyId))
+  }
+  const colon = try kms("CreateAlias", { AliasName: "alias/team:prod", TargetKeyId: key.KeyId })
+  try Effect.try(() => expect([colon.status, colon.__type, colon.message]).toEqual([400, "ValidationException",
+    "1 validation error detected: Value 'alias/team:prod' at 'aliasName' failed to satisfy constraint: Member must satisfy regular expression pattern: ^alias/[a-zA-Z0-9/_-]+$"]))
+  for (const name of ["alias/", "team/prod", "alias/team prod"]) try assert(try kms("CreateAlias", { AliasName: name, TargetKeyId: key.KeyId }), (actual) => expect(actual.__type).toBe("ValidationException"))
+  const tooLong = try kms("CreateAlias", { AliasName: longest + "a", TargetKeyId: key.KeyId })
+  try Effect.try(() => expect(tooLong.message).toContain("Member must have length less than or equal to 256"))
+  for (const ref of ["alias/team:prod", ARN + "alias/team:prod"]) {
+    try assert(try kms("DescribeKey", { KeyId: ref }), (actual) => expect([actual.status, actual.__type, actual.message]).toEqual([400, "NotFoundException", `Alias ${ARN}alias/team:prod is not found.`]))
+  }
+  try assert(try kms("DescribeKey", { KeyId: "team:prod" }), (actual) => expect(actual.message).toBe("Invalid keyId 'team:prod'"))
+  try assert(try kms("ListAliases", { KeyId: key.KeyId }), (actual) => expect(actual.Aliases.map((entry: { AliasName: string }) => entry.AliasName)).toEqual(["alias/team/prod_key-1", longest]))
+}), 60000)
