@@ -1,6 +1,6 @@
 import { createFixtureServer } from "../data/fixture-server.vibe";
-import { fieldMask, googleKeyError, googleKeyProblem, metersBetween, openingHours, project, validPlaceId, type LatLng, type OpeningPeriod } from "../data/google-maps.vibe";
-import { nearbyVenues, placeFilter, textVenues, venueById } from "../data/venues.vibe";
+import { fieldMask, googleKeyError, googleKeyProblem, metersBetween, openingHours, photoImage, photoImagePath, photoMedia, photoMediaPath, project, validPlaceId, type LatLng, type MapsAnswer, type OpeningPeriod } from "../data/google-maps.vibe";
+import { nearbyVenues, placeFilter, placeStory, textRestriction, textVenues, venueById } from "../data/venues.vibe";
 import { isMarker } from "../data/markers.vibe";
 import {
   asRecord,
@@ -151,8 +151,14 @@ const publicPlace = (place: EmulatedPlace) => ({
   location: place.location, businessStatus: place.businessStatus ?? "OPERATIONAL",
   accessibilityOptions: { wheelchairAccessibleParking: place.accessible !== false, wheelchairAccessibleEntrance: place.accessible !== false },
   ...(place.websiteUri === undefined ? {} : { websiteUri: place.websiteUri }),
-  ...openingHours(place.hours, -300, undefined, (place.businessStatus ?? "OPERATIONAL") === "OPERATIONAL"), utcOffsetMinutes: -300,
+  ...openingHours(place.hours, "America/New_York", undefined, (place.businessStatus ?? "OPERATIONAL") === "OPERATIONAL"),
+  ...placeStory(place.id, place.displayName.text, place.primaryType.replaceAll("_", " "), place.formattedAddress.split(", ")[1], place.rating),
 });
+
+const sendAnswer = (res: Parameters<typeof sendJson>[0], answer: MapsAnswer) => {
+  res.writeHead(answer.status, { "content-type": answer.type, ...answer.headers });
+  res.end(answer.body);
+};
 
 const googleError = (code: number, status: string, message: string) => ({ error: { code, message, status } });
 
@@ -178,7 +184,7 @@ function nearby(places: readonly EmulatedPlace[], body: Record<string, unknown> 
   return found.length === 0 ? {} : { places: found.slice(0, count).map(place => place.json) };
 }
 
-const placesRoute = /^(?:GET (?:\/[\w.-]+)*?(\/v1\/places\/[^/]+)|POST (?:\/[\w.-]+)*?(\/v1\/places:(?:searchText|searchNearby)))$/;
+const placesRoute = /^(?:GET (?:\/[\w.-]+)*?(\/v1\/places\/[^/]+(?:\/photos\/[^/]+\/media)?)|POST (?:\/[\w.-]+)*?(\/v1\/places:(?:searchText|searchNearby)))$/;
 const stopWords = new Set(["in", "near", "nearby", "the", "and", "for", "around", "me", "with", "best", "open", "now"]);
 
 export async function createGooglePlacesEmulator(
@@ -196,6 +202,12 @@ export async function createGooglePlacesEmulator(
       const routed = placesRoute.exec(req.method + " " + req.pathname);
       const pathname = routed?.[1] ?? routed?.[2] ?? req.pathname;
       const detail = req.method === "GET" ? /^\/v1\/places\/([^/]+)$/.exec(pathname) : null;
+      const known = (id: string) => ctx.getState().places.some(place => place.id === id) || venueById(id) !== undefined;
+      const image = req.method === "GET" ? photoImagePath.exec(req.pathname) : null;
+      if (image !== null && req.headers.host === "127.0.0.1:" + res.socket?.localPort) {
+        sendAnswer(res, photoImage(known(image[1]), image[1], Number(image[2]), Number(image[3]), Number(image[4])));
+        return;
+      }
       if (routed !== null) {
         const { headers } = req;
         const origin = "http://127.0.0.1:" + res.socket?.localPort;
@@ -211,9 +223,16 @@ export async function createGooglePlacesEmulator(
         }
         const problem = googleKeyProblem(keys);
         if ((problem === "missing" && requireApiKey && headers.authorization === undefined) || problem === "invalid") {
-          const answer = googleKeyError(problem, "places.googleapis.com");
-          res.writeHead(answer.status, { "content-type": answer.type });
-          res.end(answer.body);
+          sendAnswer(res, googleKeyError(problem, "places.googleapis.com"));
+          return;
+        }
+        if (pathname.endsWith("/media")) {
+          const media = photoMediaPath.exec(pathname);
+          sendAnswer(res, photoMedia(media !== null && known(media[1]), media?.[1] ?? "", Number(media?.[2] ?? 0), req.url, origin));
+          return;
+        }
+        if (req.method === "POST" && req.rawBody.trim() !== "" && asRecord(req.body) === undefined) {
+          sendJson(res, 400, googleError(400, "INVALID_ARGUMENT", "Invalid JSON payload received."));
           return;
         }
         const mask = fieldMask(headers, req.url, detail ? "" : "places.");
@@ -236,6 +255,11 @@ export async function createGooglePlacesEmulator(
           sendJson(res, "error" in answer ? 400 : 200, "error" in answer ? answer : project(answer, mask));
           return;
         }
+        const restricted = textRestriction(body ?? {});
+        if ("error" in restricted) {
+          sendJson(res, 400, googleError(400, "INVALID_ARGUMENT", restricted.error));
+          return;
+        }
         const query = (asString(body?.textQuery) ?? "").trim();
         state.searches.push(query);
         const lower = query.toLowerCase();
@@ -248,7 +272,7 @@ export async function createGooglePlacesEmulator(
             });
         const size = body?.pageSize ?? body?.maxResultCount ?? 20;
         const places = [...matched.map(publicPlace), ...textVenues(body ?? {}, query).toSorted((a, b) => b.userRatingCount - a.userRatingCount).map(place => place.json())]
-          .filter(placeFilter(body ?? {})).slice(0, typeof size === "number" && size >= 1 ? Math.min(20, size) : 20);
+          .filter(placeFilter(body ?? {})).filter(place => restricted.within(place.location)).slice(0, typeof size === "number" && size >= 1 ? Math.min(20, size) : 20);
         sendJson(res, 200, places.length === 0 ? {} : project({ places }, mask));
         return;
       }

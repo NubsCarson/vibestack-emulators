@@ -1,0 +1,211 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, discard, http, readBuffer, readJson } from "./journeys.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+type LatLng = {latitude:number,longitude:number}
+const key = {"x-goog-api-key":"local-places-key"}
+
+effect function withProvider<E>(id: string, exercise: (origin: string) => void!E) {
+  const provider = try tryPromise(() => startProvider(id))
+  try ensuring(exercise(provider.origin), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+const offsetIn = (zone: string) => {
+  const name = new Intl.DateTimeFormat("en-US",{timeZone:zone,timeZoneName:"longOffset"}).formatToParts(Date.now()).find(part => part.type === "timeZoneName")?.value ?? "GMT"
+  const parts = /^GMT([+-])(\d\d):(\d\d)$/.exec(name)
+  return parts === null ? 0 : (parts[1] === "-" ? -1 : 1) * (Number(parts[2]) * 60 + Number(parts[3]))
+}
+const localNow = (zone: string) => Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:zone,hourCycle:"h23",weekday:"short",year:"numeric",month:"numeric",day:"numeric",hour:"numeric"})
+  .formatToParts(Date.now()).map(part => [part.type,part.value]))
+const pngSize = (bytes: ArrayBuffer) => {
+  const view = new DataView(bytes)
+  return [view.getUint32(16),view.getUint32(20)]
+}
+
+it.live("Text Search restricts to a rectangle, wrapping across the antimeridian, and refuses a circle restriction", () => withProvider("google-places", effect (origin) => {
+  const search = (body: object, mask = "places.id,places.location") => http(origin + "/v1/places:searchText",{method:"POST",redirect:"error",
+    headers:{...key,"content-type":"application/json","x-goog-fieldmask":mask},body:JSON.stringify(body)})
+  const tight = {low:{latitude:39.10,longitude:-84.515},high:{latitude:39.105,longitude:-84.51}}
+  try assert(try readJson(try search({textQuery:"plumber",locationRestriction:{rectangle:tight}},"places.id")), (actual) => expect(actual).toEqual({places:[{id:"place-riverview-plumbing"}]}))
+  const wrapped = (try readJson(try search({textQuery:"plumber",locationRestriction:{rectangle:{low:{latitude:39,longitude:170},high:{latitude:39.2,longitude:-84.51}}}}))) as {places:Json[]}
+  try assert(wrapped.places.map(place => place.id).toSorted(), (actual) => expect(actual).toEqual(["place-buckeye-pipes","place-riverview-plumbing"]))
+  try assert(try readJson(try search({textQuery:"plumber",locationRestriction:{rectangle:{low:{latitude:39,longitude:-84.5},high:{latitude:39.2,longitude:95.5}}}})), (actual) => expect(actual).toEqual({}))
+  const inside = (box: {low:LatLng,high:LatLng}, places: Json[]) => {
+    expect(places.length).toBeGreaterThan(0)
+    for (const {location} of places) {
+      expect(location.latitude).toBeGreaterThanOrEqual(box.low.latitude)
+      expect(location.latitude).toBeLessThanOrEqual(box.high.latitude)
+      expect(location.longitude).toBeGreaterThanOrEqual(box.low.longitude)
+      expect(location.longitude).toBeLessThanOrEqual(box.high.longitude)
+    }
+  }
+  const corridor = {low:{latitude:40.5,longitude:-74.5},high:{latitude:42.5,longitude:-70.5}}
+  const york = (try readJson(try search({textQuery:"coffee in New York",pageSize:2,locationRestriction:{rectangle:corridor}},"places.location,places.formattedAddress"))) as {places:Json[]}
+  try Effect.try(() => {
+    inside(corridor, york.places)
+    for (const place of york.places) expect(place.formattedAddress).toContain("New York, NY")
+  })
+  const corridorCoffee = (try readJson(try search({textQuery:"coffee",pageSize:20,locationRestriction:{rectangle:corridor}}))) as {places:Json[]}
+  try Effect.try(() => inside(corridor, corridorCoffee.places))
+  const states = {low:{latitude:24,longitude:-125},high:{latitude:50,longitude:-66}}
+  const national = (try readJson(try search({textQuery:"coffee",pageSize:20,locationRestriction:{rectangle:states}}))) as {places:Json[]}
+  try Effect.try(() => inside(states, national.places))
+  const midtown = {low:{latitude:40.75,longitude:-73.995},high:{latitude:40.765,longitude:-73.975}}
+  const coffee = (try readJson(try search({textQuery:"coffee",pageSize:20,locationRestriction:{rectangle:midtown}}))) as {places:Json[]}
+  try Effect.try(() => {
+    expect(coffee.places.length).toBeGreaterThan(0)
+    for (const {location} of coffee.places) {
+      expect(location.latitude).toBeGreaterThanOrEqual(midtown.low.latitude)
+      expect(location.latitude).toBeLessThanOrEqual(midtown.high.latitude)
+      expect(location.longitude).toBeGreaterThanOrEqual(midtown.low.longitude)
+      expect(location.longitude).toBeLessThanOrEqual(midtown.high.longitude)
+    }
+  })
+  const biased = (try readJson(try search({textQuery:"coffee",pageSize:20,locationBias:{rectangle:midtown}}))) as {places:Json[]}
+  try assert(biased.places.length, (actual) => expect(actual).toBeGreaterThan(0))
+  for (const refused of [{textQuery:"coffee",locationRestriction:{circle:{center:{latitude:40.75,longitude:-73.99},radius:500}}},
+    {textQuery:"coffee",locationRestriction:{rectangle:{low:{latitude:40.8,longitude:-74},high:{latitude:40.7,longitude:-73.9}}}},
+    {textQuery:"coffee",locationRestriction:{rectangle:{low:{latitude:40.7,longitude:180},high:{latitude:40.8,longitude:-180}}}},
+    {textQuery:"coffee",locationRestriction:{rectangle:{low:{latitude:40.7,longitude:-74}}}},
+    {textQuery:"plumber",locationRestriction:{rectangle:{low:{latitude:39,longitude:-84.51},high:{latitude:39.2,longitude:170}}}},
+    {textQuery:"coffee",locationRestriction:{rectangle:{low:{latitude:39,longitude:-84.5},high:{latitude:39.2,longitude:95.75}}}},
+    {textQuery:"coffee",locationRestriction:{rectangle:{low:{latitude:40.7,longitude:-180},high:{latitude:40.8,longitude:180}}}},
+    {textQuery:"coffee",locationRestriction:{rectangle:midtown},locationBias:{rectangle:midtown}}]) {
+    const answer = try search(refused)
+    try Effect.try(() => expect(answer.status).toBe(400))
+    try assert(try readJson(answer), (actual) => expect(actual).toMatchObject({error:{code:400,status:"INVALID_ARGUMENT"}}))
+  }
+  const nested = `{"textQuery":"plumber","locationRestriction":{"rectangle":{"low":${"[".repeat(100000)}${"]".repeat(100000)}}}}`
+  for (const body of ['{"textQuery":"plumber", bad json', nested, "[]"]) {
+    const answer = try http(origin + "/v1/places:searchText",{method:"POST",redirect:"error",headers:{...key,"content-type":"application/json","x-goog-fieldmask":"places.id"},body})
+    try Effect.try(() => expect(answer.status).toBe(400))
+    try assert(try readJson(answer), (actual) => expect(actual).toEqual({error:{code:400,status:"INVALID_ARGUMENT",message:"Invalid JSON payload received."}}))
+  }
+}), 60000)
+
+it.live("opening hours, openNow and utcOffsetMinutes follow each city's IANA time zone", () => withProvider("google-places", effect (origin) => {
+  const call = (path: string, body: object | undefined, mask: string) => http(origin + "/v1" + path,{method:body ? "POST" : "GET",redirect:"error",
+    headers:{...key,"content-type":"application/json","x-goog-fieldmask":mask},...(body ? {body:JSON.stringify(body)} : {})})
+  for (const [zone,latitude,longitude] of [["America/New_York",40.7128,-74.006],["Australia/Sydney",-33.8688,151.2093],["Europe/London",51.5074,-0.1278],["America/Los_Angeles",37.7749,-122.4194]] as const) {
+    const found = (try readJson(try call("/places:searchNearby",{includedTypes:["cafe","restaurant","gym"],maxResultCount:20,locationRestriction:{circle:{center:{latitude,longitude},radius:3000}}},
+      "places.utcOffsetMinutes,places.businessStatus,places.currentOpeningHours"))) as {places:Json[]}
+    const local = localNow(zone)
+    const weekday = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(local.weekday)
+    const today = found.places.flatMap(place => (place.currentOpeningHours.periods ?? []) as Json[]).filter(period => period.open.day === weekday)
+    try Effect.try(() => {
+      expect(found.places.length).toBeGreaterThan(0)
+      expect(new Set(found.places.map(place => place.utcOffsetMinutes))).toEqual(new Set([offsetIn(zone)]))
+      expect(today.length).toBeGreaterThan(0)
+      for (const period of today) expect(period.open.date).toEqual({year:Number(local.year),month:Number(local.month),day:Number(local.day)})
+    })
+  }
+  const hvac = try readJson(try call("/places/place-comfort-hvac",undefined,"utcOffsetMinutes,currentOpeningHours.openNow"))
+  const hour = Number(localNow("America/New_York").hour)
+  try assert(hvac, (actual) => expect(actual).toEqual({utcOffsetMinutes:offsetIn("America/New_York"),currentOpeningHours:{openNow:hour >= 7 && hour < 21}}))
+  const open = (try readJson(try call("/places:searchText",{textQuery:"hvac",openNow:true},"places.id"))) as {places?:Json[]}
+  try assert((open.places ?? []).map(place => place.id), (actual) => expect(actual).toEqual(hour >= 7 && hour < 21 ? ["place-comfort-hvac"] : []))
+}), 60000)
+
+it.live("places carry photos, reviews and an editorial summary, and photo media serves a fitted PNG", () => withProvider("google-places", effect (origin) => {
+  const call = (path: string, mask: string, headers: Record<string,string> = key, redirect: RequestRedirect = "error") => http(origin + path,{redirect,headers:{...headers,"x-goog-fieldmask":mask}})
+  const nearby = (try readJson(try http(origin + "/v1/places:searchNearby",{method:"POST",redirect:"error",headers:{...key,"content-type":"application/json","x-goog-fieldmask":"places.id,places.photos"},
+    body:JSON.stringify({includedTypes:["cafe"],maxResultCount:3,locationRestriction:{circle:{center:{latitude:41.8781,longitude:-87.6298},radius:2000}}})}))) as {places:Json[]}
+  const id = nearby.places[0].id as string
+  const detail = try readJson(try call("/v1/places/" + id,"id,photos,reviews,editorialSummary"))
+  try Effect.try(() => {
+    expect(detail.photos).toEqual(nearby.places[0].photos)
+    expect(detail.photos.length).toBeGreaterThanOrEqual(3)
+    detail.photos.forEach((photo: Json, index: number) => expect(photo).toEqual({name:`places/${id}/photos/${index}`,widthPx:expect.any(Number),heightPx:expect.any(Number),
+      authorAttributions:[{displayName:expect.any(String),uri:expect.stringMatching(/^https:\/\/www\.google\.com\/maps\/contrib\/\d{21}$/),photoUri:expect.any(String)}]}))
+    expect(detail.reviews).toHaveLength(5)
+    for (const review of detail.reviews) {
+      expect(review.name.startsWith(`places/${id}/reviews/`)).toBe(true)
+      expect([1,2,3,4,5]).toContain(review.rating)
+      expect(review).toMatchObject({text:{text:expect.any(String),languageCode:"en"},originalText:{languageCode:"en"},authorAttribution:{displayName:expect.any(String)},
+        relativePublishTimeDescription:expect.stringMatching(/ ago$/)})
+      expect(Number.isNaN(Date.parse(review.publishTime))).toBe(false)
+    }
+    expect(detail.editorialSummary).toEqual({text:expect.stringContaining("Chicago"),languageCode:"en"})
+  })
+  try assert(try readJson(try call("/v1/places/" + id,"id,photos,reviews,editorialSummary")), (actual) => expect(actual).toEqual(detail))
+  try assert(try readJson(try call("/v1/places/" + id,"id")), (actual) => expect(actual).toEqual({id}))
+  const seeded = try readJson(try call("/v1/places/place-riverview-plumbing","photos,reviews,editorialSummary.text"))
+  try assert(seeded, (actual) => expect(actual).toMatchObject({photos:expect.arrayContaining([expect.objectContaining({name:"places/place-riverview-plumbing/photos/0"})]),
+    reviews:expect.any(Array),editorialSummary:{text:expect.stringContaining("plumber in Oakridge")}}))
+
+  const photo = detail.photos[0]
+  const fitted = photo.widthPx >= photo.heightPx ? [200,Math.round(photo.heightPx * 200 / photo.widthPx)] : [Math.round(photo.widthPx * 200 / photo.heightPx),200]
+  const followed = try call("/v1/" + photo.name + "/media?maxWidthPx=200&maxHeightPx=200","",key,"follow")
+  try Effect.try(() => {
+    expect(followed.status).toBe(200)
+    expect(followed.headers.get("content-type")).toBe("image/png")
+  })
+  try assert(pngSize(try readBuffer(followed)), (actual) => expect(actual).toEqual(fitted))
+  const redirected = try call("/v1/" + photo.name + "/media?maxWidthPx=200&maxHeightPx=200","",key,"manual")
+  const location = redirected.headers.get("location") ?? ""
+  try Effect.try(() => {
+    expect(redirected.status).toBe(302)
+    expect(location.startsWith(origin + "/")).toBe(true)
+  })
+  try discard(redirected)
+  const skipped = try readJson(try call("/v1/" + photo.name + "/media?maxHeightPx=4800&skipHttpRedirect=true",""))
+  try assert(skipped, (actual) => expect(actual).toEqual({name:photo.name + "/media",photoUri:expect.stringMatching(/\.png$/)}))
+  const original = try http(skipped.photoUri,{redirect:"error"})
+  try assert(pngSize(try readBuffer(original)), (actual) => expect(actual).toEqual([photo.widthPx,photo.heightPx]))
+
+  for (const query of ["","?maxWidthPx=0","?maxWidthPx=4801","?maxHeightPx=abc","?maxWidthPx=200&skipHttpRedirect=maybe"]) {
+    const refused = try call("/v1/" + photo.name + "/media" + query,"")
+    try Effect.try(() => expect(refused.status).toBe(400))
+    try assert(try readJson(refused), (actual) => expect(actual).toMatchObject({error:{code:400,status:"INVALID_ARGUMENT"}}))
+  }
+  for (const index of [String(detail.photos.length),"00","01"]) {
+    const beyond = try call(`/v1/places/${id}/photos/${index}/media?maxWidthPx=200&skipHttpRedirect=true`,"")
+    try Effect.try(() => expect(beyond.status).toBe(400))
+    try assert(try readJson(beyond), (actual) => expect(actual).toMatchObject({error:{code:400,status:"INVALID_ARGUMENT"}}))
+  }
+  const unkeyed = try call("/v1/" + photo.name + "/media?maxWidthPx=200","",{})
+  try Effect.try(() => expect(unkeyed.status).toBe(403))
+  try discard(unkeyed)
+  const oversized = try http(location.replace(/w\d+-h\d+/,`w${photo.widthPx + 1}-h${photo.heightPx}`),{redirect:"error"})
+  try Effect.try(() => expect(oversized.status).toBe(404))
+  try discard(oversized)
+}), 60000)
+
+it.live("the Google Maps Platform twin restricts Text Search and serves place photos", () => withProvider("google-maps", effect (origin) => {
+  const places = origin + "/places.googleapis.com/v1"
+  const search = (body: object) => http(places + "/places:searchText",{method:"POST",redirect:"error",headers:{...key,"content-type":"application/json","x-goog-fieldmask":"places.id"},body:JSON.stringify(body)})
+  const dupont = {low:{latitude:38.909,longitude:-77.045},high:{latitude:38.911,longitude:-77.042}}
+  try assert(try readJson(try search({textQuery:"starbucks",locationRestriction:{rectangle:dupont}})), (actual) => expect(actual).toEqual({places:[{id:"qa-starbucks-dupont"}]}))
+  for (const refused of [{textQuery:"starbucks",locationRestriction:{circle:{center:{latitude:38.91,longitude:-77.04},radius:500}}},
+    {textQuery:"coffee",locationRestriction:{rectangle:{low:{latitude:38.8,longitude:-150},high:{latitude:39.2,longitude:60}}}}]) {
+    const answer = try search(refused)
+    try Effect.try(() => expect(answer.status).toBe(400))
+    try assert(try readJson(answer), (actual) => expect(actual.error.status).toBe("INVALID_ARGUMENT"))
+  }
+  const capital = {low:{latitude:38.8,longitude:-77.2},high:{latitude:39.2,longitude:-76.9}}
+  const nearCapital = (try readJson(try http(places + "/places:searchText",{method:"POST",redirect:"error",headers:{...key,"content-type":"application/json","x-goog-fieldmask":"places.id,places.location"},
+    body:JSON.stringify({textQuery:"coffee",pageSize:20,locationRestriction:{rectangle:{low:{latitude:38.5,longitude:-78},high:{latitude:39.5,longitude:-76}}}})}))) as {places:Json[]}
+  try Effect.try(() => {
+    expect(nearCapital.places.length).toBeGreaterThan(0)
+    for (const {location} of nearCapital.places) expect(location.latitude >= 38.5 && location.latitude <= 39.5 && location.longitude >= -78 && location.longitude <= -76).toBe(true)
+  })
+  try assert(try readJson(try search({textQuery:"coffee",locationRestriction:{rectangle:capital}})), (actual) => expect(actual.places.map((place: Json) => place.id)).toContain("qa-scott-circle-espresso"))
+  try assert(try readJson(try http(places + "/places/qa-scott-circle-espresso?key=any-local-key&fields=id,utcOffsetMinutes",{redirect:"error"})),
+    (actual) => expect(actual).toEqual({id:"qa-scott-circle-espresso",utcOffsetMinutes:offsetIn("America/New_York")}))
+  const detail = try readJson(try http(places + "/places/qa-starbucks-dupont?key=any-local-key&fields=photos,utcOffsetMinutes,editorialSummary",{redirect:"error"}))
+  try assert(detail, (actual) => expect(actual).toMatchObject({utcOffsetMinutes:offsetIn("America/New_York"),editorialSummary:{text:expect.stringContaining("Washington")},
+    photos:expect.arrayContaining([expect.objectContaining({name:"places/qa-starbucks-dupont/photos/0"})])}))
+  const image = try http(places + "/" + detail.photos[0].name + "/media?maxWidthPx=120",{redirect:"follow",headers:key})
+  try Effect.try(() => {
+    expect(image.status).toBe(200)
+    expect(image.headers.get("content-type")).toBe("image/png")
+  })
+  try assert(pngSize(try readBuffer(image))[0], (actual) => expect(actual).toBe(120))
+  for (const path of [detail.photos[0].name + "/media?key=any-local-key","places/qa-starbucks-dupont/photos/00/media?key=any-local-key&maxWidthPx=10&skipHttpRedirect=true"]) {
+    const refused = try http(places + "/" + path,{redirect:"error"})
+    try Effect.try(() => expect(refused.status).toBe(400))
+    try assert(try readJson(refused), (actual) => expect(actual).toMatchObject({error:{code:400,status:"INVALID_ARGUMENT"}}))
+  }
+}), 60000)

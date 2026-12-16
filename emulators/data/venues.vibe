@@ -16,7 +16,18 @@ const clock = (hhmm: string) => {
   return `${(hour + 11) % 12 + 1}:${hhmm.slice(2)} ${hour < 12 ? "AM" : "PM"}`;
 };
 
-export function openingHours(periods: readonly OpeningPeriod[], utcOffsetMinutes: number, now = Date.now(), operating = true) {
+export function zoneOffset(zone: string, now = Date.now()): number {
+  try {
+    const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(now).find((part) => part.type === "timeZoneName")?.value ?? "GMT";
+    const parts = /^GMT([+-])(\d{2}):(\d{2})$/.exec(name);
+    return parts === null ? 0 : (parts[1] === "-" ? -1 : 1) * (Number(parts[2]) * 60 + Number(parts[3]));
+  } catch {
+    return 0;
+  }
+}
+
+export function openingHours(periods: readonly OpeningPeriod[], zone: string, now = Date.now(), operating = true) {
+  const utcOffsetMinutes = zoneOffset(zone, now);
   const local = new Date(now + utcOffsetMinutes * 60_000);
   const today = local.getUTCDay();
   const minute = today * 1440 + local.getUTCHours() * 60 + local.getUTCMinutes();
@@ -43,28 +54,29 @@ export function openingHours(periods: readonly OpeningPeriod[], utcOffsetMinutes
   return {
     regularOpeningHours: { openNow, periods: listed(false), weekdayDescriptions },
     currentOpeningHours: operating ? { openNow, periods: listed(true), weekdayDescriptions } : { openNow },
+    utcOffsetMinutes,
   };
 }
 
-type City = readonly [name: string, region: string, postal: string, country: string, code: string, lat: number, lng: number, area: string, dial: string, offset: number];
+type City = readonly [name: string, region: string, postal: string, country: string, code: string, lat: number, lng: number, area: string, dial: string, zone: string];
 type Kind = readonly [primary: readonly string[], also: readonly string[], label: string, nouns: readonly string[], density: number, prices: readonly number[], words: readonly string[], open: string, close: string, food: boolean];
 
 const cities: readonly City[] = [
-  ["New York", "NY", "100", "USA", "US", 40.7128, -74.0060, "212", "1", -300],
-  ["San Francisco", "CA", "941", "USA", "US", 37.7749, -122.4194, "415", "1", -480],
-  ["Los Angeles", "CA", "900", "USA", "US", 34.0522, -118.2437, "213", "1", -480],
-  ["Chicago", "IL", "606", "USA", "US", 41.8781, -87.6298, "312", "1", -360],
-  ["Washington", "DC", "200", "USA", "US", 38.9072, -77.0369, "202", "1", -300],
-  ["Boston", "MA", "021", "USA", "US", 42.3601, -71.0589, "617", "1", -300],
-  ["Seattle", "WA", "981", "USA", "US", 47.6062, -122.3321, "206", "1", -480],
-  ["Austin", "TX", "787", "USA", "US", 30.2672, -97.7431, "512", "1", -360],
-  ["Cincinnati", "OH", "452", "USA", "US", 39.1031, -84.5120, "513", "1", -300],
-  ["London", "", "EC1A ", "UK", "GB", 51.5074, -0.1278, "20", "44", 0],
-  ["Paris", "", "750", "France", "FR", 48.8566, 2.3522, "1", "33", 60],
-  ["Berlin", "", "101", "Germany", "DE", 52.5200, 13.4050, "30", "49", 60],
-  ["Toronto", "ON", "M5V ", "Canada", "CA", 43.6532, -79.3832, "416", "1", -300],
-  ["Sydney", "NSW", "20", "Australia", "AU", -33.8688, 151.2093, "2", "61", 600],
-  ["Tokyo", "", "100-", "Japan", "JP", 35.6762, 139.6503, "3", "81", 540],
+  ["New York", "NY", "100", "USA", "US", 40.7128, -74.0060, "212", "1", "America/New_York"],
+  ["San Francisco", "CA", "941", "USA", "US", 37.7749, -122.4194, "415", "1", "America/Los_Angeles"],
+  ["Los Angeles", "CA", "900", "USA", "US", 34.0522, -118.2437, "213", "1", "America/Los_Angeles"],
+  ["Chicago", "IL", "606", "USA", "US", 41.8781, -87.6298, "312", "1", "America/Chicago"],
+  ["Washington", "DC", "200", "USA", "US", 38.9072, -77.0369, "202", "1", "America/New_York"],
+  ["Boston", "MA", "021", "USA", "US", 42.3601, -71.0589, "617", "1", "America/New_York"],
+  ["Seattle", "WA", "981", "USA", "US", 47.6062, -122.3321, "206", "1", "America/Los_Angeles"],
+  ["Austin", "TX", "787", "USA", "US", 30.2672, -97.7431, "512", "1", "America/Chicago"],
+  ["Cincinnati", "OH", "452", "USA", "US", 39.1031, -84.5120, "513", "1", "America/New_York"],
+  ["London", "", "EC1A ", "UK", "GB", 51.5074, -0.1278, "20", "44", "Europe/London"],
+  ["Paris", "", "750", "France", "FR", 48.8566, 2.3522, "1", "33", "Europe/Paris"],
+  ["Berlin", "", "101", "Germany", "DE", 52.5200, 13.4050, "30", "49", "Europe/Berlin"],
+  ["Toronto", "ON", "M5V ", "Canada", "CA", 43.6532, -79.3832, "416", "1", "America/Toronto"],
+  ["Sydney", "NSW", "20", "Australia", "AU", -33.8688, 151.2093, "2", "61", "Australia/Sydney"],
+  ["Tokyo", "", "100-", "Japan", "JP", 35.6762, 139.6503, "3", "81", "Asia/Tokyo"],
 ];
 
 const kinds: readonly Kind[] = [
@@ -98,6 +110,57 @@ export const venueCity = (at: LatLng) => cities.find(city => metersBetween(at, {
 export const cityNamed = (text: string) => cities.find(city => text.toLowerCase().includes(city[0].toLowerCase()));
 export const cityCenter = (city: City): LatLng => ({ latitude: city[5], longitude: city[6] });
 
+export const zoneAt = (at: LatLng) => {
+  const hours = Math.round(at.longitude / 15);
+  return venueCity(at)?.[9] ?? `Etc/GMT${hours <= 0 ? "+" : "-"}${Math.abs(hours)}`;
+};
+
+const reviewers = ["Avery", "Jordan", "Priya", "Mateo", "Hana", "Sam", "Noor", "Lucas", "Iris", "Omar", "Elena", "Theo", "Maya", "Kenji", "Ruth", "Diego"];
+const tones = ["Relaxed", "Friendly", "Busy", "Popular", "Cozy", "Long-running", "Welcoming", "Neighborhood"];
+const tails = [" popular with locals", " with friendly service", " with a loyal following", " known for consistent quality"];
+const praise = ["Great experience at {name}. Friendly staff and quick service.", "One of the best {kind} options around. Would come back.", "Clean, welcoming and well run. Highly recommend.", "Everything was exactly as described. Very happy."];
+const mixed = ["Decent {kind}, but it gets busy at peak times.", "Good overall, though the wait was longer than expected.", "Fine for a quick visit. Nothing special."];
+const complaints = ["Disappointing visit to {name}; service was slow that day.", "Not what I expected from a {kind}. Probably will not return."];
+const photoSizes: readonly (readonly [number, number])[] = [[1600, 1200], [1200, 1600], [1280, 960], [960, 1280], [1600, 900]];
+const reviewEpoch = Date.UTC(2026, 9, 1);
+const hexOf = (seed: string) => Math.floor(unit(seed) * 2 ** 32).toString(16).padStart(8, "0");
+
+const attribution = (seed: string) => {
+  const contributor = String(Math.floor(unit(seed + "/a") * 1e10)).padStart(10, "0") + String(Math.floor(unit(seed + "/b") * 1e11)).padStart(11, "0");
+  return { displayName: `${pick(reviewers, seed + "/who")} ${String.fromCharCode(65 + Math.floor(unit(seed + "/initial") * 26))}.`,
+    uri: `https://www.google.com/maps/contrib/${contributor}`, photoUri: `https://lh3.googleusercontent.com/a/${hexOf(seed + "/face")}${hexOf(seed + "/avatar")}=s128-c0x00000000-cc-rp-mo` };
+};
+
+const ago = (days: number) => {
+  const count = (n: number, word: string) => n <= 1 ? `a ${word} ago` : `${n} ${word}s ago`;
+  return days < 7 ? count(days, "day") : days < 30 ? count(Math.floor(days / 7), "week") : days < 365 ? count(Math.floor(days / 30), "month") : count(Math.floor(days / 365), "year");
+};
+
+export const placePhotos = (id: string) => Array.from({ length: 3 + Math.floor(unit(id + "/photos") * 4) }, (_, n) => {
+  const [widthPx, heightPx] = pick(photoSizes, `${id}/photo/${n}`);
+  return { name: `places/${id}/photos/${n}`, widthPx, heightPx, authorAttributions: [attribution(`${id}/photo/${n}`)] };
+});
+
+export function placeStory(id: string, name: string, label: string, area: string | undefined, rating: number, now = Date.now()) {
+  const kind = label.toLowerCase();
+  const reviews = [0, 1, 2, 3, 4].map((n) => {
+    const seed = `${id}/review/${n}`;
+    const stars = Math.max(1, Math.min(5, Math.round(rating - 1.2 + unit(seed + "/stars") * 1.8)));
+    const text = pick(stars >= 4 ? praise : stars === 3 ? mixed : complaints, seed + "/text").replace("{name}", name).replace("{kind}", kind);
+    const published = reviewEpoch - Math.floor(unit(seed + "/when") * 700 * 86_400_000);
+    const review = hexOf(seed) + hexOf(seed + "/ref");
+    return {
+      name: `places/${id}/reviews/${review}`, relativePublishTimeDescription: ago(Math.max(0, Math.floor((now - published) / 86_400_000))), rating: stars,
+      text: { text, languageCode: "en" }, originalText: { text, languageCode: "en" }, authorAttribution: attribution(seed), publishTime: new Date(published).toISOString(),
+      flagContentUri: `https://www.google.com/local/review/rap/report?postId=${review}&t=1`, googleMapsUri: `https://www.google.com/maps/reviews/data=!4m6!14m5!1m4!2m3!1s${review}`,
+    };
+  });
+  return {
+    photos: placePhotos(id), reviews,
+    editorialSummary: { text: `${pick(tones, id + "/tone")} ${kind}${area === undefined ? "" : " in " + area}${pick(tails, id + "/tail")}.`, languageCode: "en" },
+  };
+}
+
 export interface Venue {
   readonly id: string;
   readonly kind: number;
@@ -120,7 +183,7 @@ function venue(kindIndex: number, cy: number, cx: number, slot: number): Venue |
   const city = venueCity(location);
   if (city === undefined) return undefined;
   const [primaries, also, label, nouns, , priceRange, , open, close, food] = kind;
-  const [cityName, region, postal, country, code, , , area, dial, offset] = city;
+  const [cityName, region, postal, country, code, , , area, dial, zone] = city;
   const primaryType = pick(primaries, id + "/primary");
   const street = `${pick(streets, id + "/street")} ${pick(suffixes, id + "/suffix")}`;
   const number = 10 + Math.floor(roll("number") * 1980);
@@ -171,10 +234,10 @@ function venue(kindIndex: number, cy: number, cx: number, slot: number): Venue |
     internationalPhoneNumber: `+${dial} ${area}-555-01${digits}`,
     ...(flag("website", 0.7) ? { websiteUri: `https://${slug}.example/` } : {}),
     businessStatus,
-    ...(priceLevel === undefined ? {} : { priceLevel }), ...openingHours(hours, offset, now, businessStatus === "OPERATIONAL"), utcOffsetMinutes: offset,
+    ...(priceLevel === undefined ? {} : { priceLevel }), ...openingHours(hours, zone, now, businessStatus === "OPERATIONAL"),
     accessibilityOptions: { wheelchairAccessibleParking: flag("parking", 0.5), wheelchairAccessibleEntrance: flag("entrance", 0.8),
       wheelchairAccessibleRestroom: flag("accessible-restroom", 0.6), wheelchairAccessibleSeating: flag("seating", 0.7) },
-    ...amenities,
+    ...amenities, ...placeStory(id, name, label, cityName, rating, now),
   });
   return { id, kind: kindIndex, primaryType, types: [primaryType, ...primaries, ...also, "point_of_interest", "establishment"], name, location, rating, userRatingCount, priceLevel, json };
 }
@@ -191,6 +254,8 @@ export const kindsInText = (text: string) => {
   const words = text.toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}_]+/u).filter(Boolean);
   return kinds.flatMap((kind, index) => words.some(word => kind[6].includes(word) || kind[0].includes(word)) ? [index] : []);
 };
+
+export const kindLabel = (words: readonly string[]) => kinds[kindsInText(words.join(" "))[0] ?? -1]?.[2] ?? "place";
 
 export function venuesWithin(center: LatLng, radius: number, kindIndexes: readonly number[], enough = 60): Venue[] {
   if (kindIndexes.length === 0 || !cities.some(city => metersBetween(center, cityCenter(city)) <= REACH + radius)) return [];
@@ -230,11 +295,30 @@ export function searchArea(asked: Record<string, unknown>, query: string): { cen
     if (center !== undefined) return { center, radius: typeof circle.radius === "number" && circle.radius > 0 ? Math.min(circle.radius, 50_000) : 5000 };
     const [low, high] = [pointOf(objectOf(area.rectangle).low), pointOf(objectOf(area.rectangle).high)];
     if (low !== undefined && high !== undefined) {
-      return { center: { latitude: (low.latitude + high.latitude) / 2, longitude: (low.longitude + high.longitude) / 2 }, radius: Math.min(50_000, metersBetween(low, high) / 2) };
+      const middle = (low.longitude + high.longitude + (low.longitude > high.longitude ? 360 : 0)) / 2;
+      return { center: { latitude: (low.latitude + high.latitude) / 2, longitude: middle > 180 ? middle - 360 : middle }, radius: Math.min(50_000, metersBetween(low, high) / 2) };
     }
   }
   const city = cityNamed(query);
   return city === undefined ? undefined : { center: cityCenter(city), radius: 5000 };
+}
+
+interface Viewport { readonly low: LatLng; readonly high: LatLng }
+
+export function textRestriction(asked: Record<string, unknown>): { readonly error: string } | { readonly within: (at: unknown) => boolean; readonly viewport?: Viewport } {
+  if (asked.locationRestriction === undefined || asked.locationRestriction === null) return { within: () => true };
+  if (asked.locationBias !== undefined && asked.locationBias !== null) return { error: "Only one of locationBias and locationRestriction may be set." };
+  const area = objectOf(asked.locationRestriction);
+  if (area.circle !== undefined) return { error: "Text Search supports only locationRestriction.rectangle; use locationBias for a circle." };
+  const [low, high] = [pointOf(objectOf(area.rectangle).low), pointOf(objectOf(area.rectangle).high)];
+  if (low === undefined || high === undefined) return { error: "locationRestriction.rectangle.low and locationRestriction.rectangle.high are required." };
+  if (low.latitude > high.latitude || (low.longitude === 180 && high.longitude === -180)) return { error: "locationRestriction.rectangle must not be an empty viewport." };
+  if ((low.longitude === -180 && high.longitude === 180 ? 360 : (high.longitude - low.longitude + 360) % 360) > 180) return { error: "locationRestriction.rectangle cannot be wider than 180 degrees." };
+  return { viewport: { low, high }, within: (value) => {
+    const at = pointOf(value);
+    return at !== undefined && at.latitude >= low.latitude && at.latitude <= high.latitude && (low.longitude <= high.longitude
+      ? at.longitude >= low.longitude && at.longitude <= high.longitude : at.longitude >= low.longitude || at.longitude <= high.longitude);
+  } };
 }
 
 export const placeFilter = (asked: Record<string, unknown>) => (place: Record<string, unknown>) => {
@@ -251,10 +335,34 @@ export function nearbyVenues(center: LatLng, radius: number, asked: Record<strin
     !excluded.some(type => place.types.includes(type)) && !excludedPrimary.includes(place.primaryType));
 }
 
+const spans = (low: number, high: number): (readonly [number, number])[] => low <= high ? [[low, high]] : [[low, 180], [-180, high]];
+
+function viewportAreas({ low, high }: Viewport, query: string): { center: LatLng; radius: number }[] {
+  const named = cityNamed(query);
+  return cities.filter(city => named === undefined || city === named).flatMap(city => {
+    const reach = REACH / 111_000;
+    const wide = REACH / (111_000 * Math.max(0.1, Math.cos(city[5] * Math.PI / 180)));
+    const south = Math.max(low.latitude, city[5] - reach);
+    const north = Math.min(high.latitude, city[5] + reach);
+    if (south > north) return [];
+    return spans(low.longitude, high.longitude).flatMap(([west, east]) => {
+      const [left, right] = [Math.max(west, city[6] - wide), Math.min(east, city[6] + wide)];
+      if (left > right) return [];
+      const center = { latitude: (south + north) / 2, longitude: (left + right) / 2 };
+      const radius = Math.max(...[south, north].map(latitude => metersBetween({ latitude, longitude: left }, center)));
+      return [{ center, radius: Math.min(50_000, radius + 1) }];
+    });
+  });
+}
+
 export function textVenues(asked: Record<string, unknown>, query: string): Venue[] {
   const typed = typeof asked.includedType === "string" ? asked.includedType : undefined;
   const wanted = [...new Set([...kindsInText(query), ...(typed === undefined ? [] : venueKinds([typed]))])];
-  const area = searchArea(asked, query);
-  if (area === undefined) return [];
-  return venuesWithin(area.center, area.radius, wanted, 200).filter(place => typed === undefined || place.types.includes(typed));
+  const restricted = textRestriction(asked);
+  if ("error" in restricted) return [];
+  const viewport = restricted.viewport;
+  const area = viewport === undefined ? searchArea(asked, query) : undefined;
+  const areas = viewport === undefined ? (area === undefined ? [] : [area]) : viewportAreas(viewport, query);
+  return [...new Map(areas.flatMap(({ center, radius }) => venuesWithin(center, radius, wanted, 200)).map(place => [place.id, place])).values()]
+    .filter(place => (typed === undefined || place.types.includes(typed)) && restricted.within(place.location));
 }

@@ -40,9 +40,9 @@ export const markers: readonly Marker[] = [
     name, values: ["demo-only", "sim-cartesia-api-key"] })),
   { service: "anthropic", route: /^(?:GET|POST) \/v1\//, name: "x-api-key", values: ["sim-anthropic-api-key"] },
   bearer("anthropic", /^(?:GET|POST) \/v1\//, "sim-anthropic-auth-token"),
-  ...["x-goog-api-key", "?key"].map(name => ({ service: "google-places", route: /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/, name,
+  ...["x-goog-api-key", "?key"].map(name => ({ service: "google-places", route: /^(?:GET \/v1\/places\/[^/]+(?:\/photos\/[^/]+\/media)?|POST \/v1\/places:(?:searchText|searchNearby))$/, name,
     values: ["demo-only", "gplaces-test-key", "places-loopback-key", "places-key", "k_places", "sim-google-places-api-key", "sim-google-maps-key"] })),
-  bearer("google-places", /^(?:GET \/v1\/places\/[^/]+|POST \/v1\/places:(?:searchText|searchNearby))$/, "demo-only"),
+  bearer("google-places", /^(?:GET \/v1\/places\/[^/]+(?:\/photos\/[^/]+\/media)?|POST \/v1\/places:(?:searchText|searchNearby))$/, "demo-only"),
   ...[["?client_id", "sim-uber-health-client-id"], ["?client_secret", "sim-uber-health-client-secret"]].map(([name = "", value = ""]) =>
     ({ service: "uber-health", route: /^POST \/oauth\/v2\/token$/, name, values: [value] })),
   bearer("uber-health", /^(?:GET|POST|DELETE) \/v1\/health\//, "sim-uber-health-access-token"),
