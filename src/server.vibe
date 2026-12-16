@@ -216,7 +216,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   if (field === "search" && (url.searchParams.getAll("title").length > 1 ||
     url.searchParams.has("title") && url.searchParams.get("title") !== "Special:Search"))
     throw refuse("Expected Special:Search.")
-  const {sub,event} = html && !classified ? try locate(site, before, part, q) : {sub:""}
+  const {sub,events = []} = html && !classified ? try locate(site, before, part, q) : {sub:""}
   const resume = !classified && part && !sub && before.phase !== "Active"
     ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
   const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
@@ -224,8 +224,10 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume,
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
-    if (event?.type === "readMessage") try runs.attempt(key,site,{action:event.type,item:event.refId})
-    else if (event) runs.dispatch(key, event)
+    for (const event of events) {
+      if (event.type === "readMessage") try runs.attempt(key,site,{action:event.type,item:event.refId})
+      else runs.dispatch(key, event)
+    }
     return send(res, 200, page(site, run, current(), "", place), "text/html")
   }
   if (req.method === "GET" && operation === "state") return send(res, 200, snapshot(site, run, current(), city))

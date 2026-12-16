@@ -1,5 +1,5 @@
 import { apply, committed, decodeEvent, initial, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
-import { assemblyTasks, headlines, type Item, type Site } from "./catalog.vibe"
+import { accounts, assemblyTasks, headlines, type Item, type Site } from "./catalog.vibe"
 import { stockLabels } from "./stores.vibe"
 import { city, listing, listingEntry } from "./classifieds.vibe"
 import { uuid } from "./platform.host.ts"
@@ -79,14 +79,36 @@ function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
 }
 
 // spec/index.md, "Story: Exchange messages"
-function messagePath(site: Site, id = "") {
+effect function known(author: string) {
+  const entry = accounts[author === "You" ? "Riley Park" : author]
+  if (!entry) throw refuse("No account for " + author + ".", 404)
+  return entry
+}
+export const bioOf = (author: string) => runSync(known(author)).bio
+export const userId = (author: string) => runSync(known(author)).id
+export const conversationId = (author: string) =>
+  [userId("You"),userId(author)].sort((a,b) => a.length - b.length || a.localeCompare(b)).join("-")
+export function correspondent(site: Site, s: Session) {
+  if (site.id !== "x" || s.phase !== "Active" || s.view !== "compose") return undefined
+  return records(site,s).find(row => row.id === s.selected && row.author !== "You")
+}
+function messagePath(site: Site, row?: Item) {
+  const id = row?.id ?? ""
   switch (site.id) {
     case "linkedin": return id ? `messaging/thread/${id}/` : "messaging/"
     case "instagram": return id ? `direct/t/${id}/` : "direct/inbox/"
     case "facebook": return id ? `messages/t/${id}` : "messages/"
     case "gmail": return id ? `mail/u/0/inbox/${id}` : "mail/u/0/all"
+    case "x": return row ? `messages/${conversationId(row.author)}` : "messages"
     default: return id ? `messages/${id}` : "messages"
   }
+}
+function conversationPath(site: Site, s: Session) {
+  if (s.phase !== "Active") return ""
+  const open = site.messages.find(row => row.id === s.selected)
+  const peer = correspondent(site,s)
+  return s.view === "thread" && open ? messagePath(site,open) : s.view === "messages" ? messagePath(site)
+    : peer ? messagePath(site,peer) : s.view === "compose" ? "messages/compose" : ""
 }
 
 const mailAccount = /^(?:0|[1-9][0-9]{0,8})$/
@@ -98,8 +120,8 @@ export function mailbox(site: Site, part: string) {
 }
 
 function linkedMessage(site: Site, row: Item, run: string) {
-  const url = (id?: string) => site.path + messagePath(site,id) + "?run=" + run
-  return {...row,links:{list:url(),thread:url(row.id)}}
+  const url = (open?: Item) => site.path + messagePath(site,open) + "?run=" + run
+  return {...row,links:{list:url(),thread:url(row)}}
 }
 
 function linkedResult(site: Site, row: Item, run: string) {
@@ -109,7 +131,7 @@ function linkedResult(site: Site, row: Item, run: string) {
 }
 
 export const address = (site: Site, s: Session, sub: string, query = "") => runSync(locate(site, s, sub, query))
-export effect function locate(site: Site, s: Session, sub: string, query = ""): { sub: string, event?: Event }!Refusal {
+export effect function locate(site: Site, s: Session, sub: string, query = ""): { sub: string, events?: Event[] }!Refusal {
   const parts = sub.split("/").filter(Boolean)
   if (!parts.length) return { sub: "" }
   if (site.id === "gmail" && parts[0] === "mail" && parts[1] === "u" && mailAccount.test(parts[2] ?? "")) parts[2] = "0"
@@ -119,49 +141,61 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
   if (site.messages.length) {
     const same = (path: string) => (path.endsWith("/") ? path : path + "/") === canonical
     if (same(messagePath(site)) || (site.id === "x" && same("i/chat"))) {
-      return {sub:"", ...(active && s.view !== "messages" ? {event:{type:"messages"}} : {})}
+      return {sub:"", ...(active && s.view !== "messages" ? {events:[{type:"messages"}]} : {})}
     }
-    const message = site.messages.find(row => same(messagePath(site,row.id)) ||
-      (site.id === "x" && same("i/chat/" + row.id)))
+    const writable = active && site.actions.includes("compose")
+    if (site.id === "x" && same("messages/compose")) {
+      const blank = s.view === "compose" && !correspondent(site,s)
+      const events: Event[] = records(site,s).some(row => row.id === s.selected) ? [{type:"messages"},{type:"compose"}] : [{type:"compose"}]
+      return {sub:"", ...(writable && !blank ? {events} : {})}
+    }
+    const chat = (row: Item) => same(messagePath(site,row)) || (site.id === "x" && same("i/chat/" + conversationId(row.author)))
+    const message = site.messages.find(chat)
     if (message) {
-      return {sub:"", ...(active && !shows(s,message.id,"thread") ? {event:{type:"readMessage",refId:message.id}} : {})}
+      return {sub:"", ...(active && !shows(s,message.id,"thread") ? {events:[{type:"readMessage",refId:message.id}]} : {})}
+    }
+    const peer = site.id === "x" ? site.items.find(chat) : undefined
+    if (peer) {
+      const open = correspondent(site,s)?.author === peer.author
+      return {sub:"", ...(writable && !open ? {events:[{type:"profile",refId:peer.id},{type:"compose"}]} : {})}
     }
     if (site.id === "gmail" && same("mail/u/0/inbox"))
-      return {sub:"", ...(active && !showsSearch(s,"") ? {event:{type:"search",q:""}} : {})}
+      return {sub:"", ...(active && !showsSearch(s,"") ? {events:[{type:"search",q:""}]} : {})}
     if (site.id === "gmail" && (same("mail/u/0") || same("mail"))) return {sub:""}
   }
   if (site.id === "wikipedia" && canonical === "wiki/Main_Page/")
-    return {sub:active ? "wiki/Main_Page" : "", ...(active && !showsSearch(s,"") ? {event:{type:"search",q:""}} : {})}
+    return {sub:active ? "wiki/Main_Page" : "", ...(active && !showsSearch(s,"") ? {events:[{type:"search",q:""}]} : {})}
   if (site.id === "taskrabbit" && canonical === "services/furniture-assembly/") {
     const q = "Furniture Assembly"
-    return {sub:"", ...(active && !showsSearch(s,q) ? {event:{type:"search",q}} : {})}
+    return {sub:"", ...(active && !showsSearch(s,q) ? {events:[{type:"search",q}]} : {})}
   }
   if (canonical === "search/" || site.id === "youtube" && canonical === "results/" ||
     site.id === "wikipedia" && (canonical === "w/index.php/" || canonical === "wiki/Special:Search/")) {
     const q = query.trim()
     if (q.length > 1600 || q.includes("\u0000")) throw refuse("Invalid field length.")
-    return { sub: "", ...(active && !showsSearch(s,q) ? { event: { type: "search", q } } : {}) }
+    return { sub: "", ...(active && !showsSearch(s,q) ? { events: [{ type: "search", q }] } : {}) }
   }
   const target = site.id === "youtube" && canonical === "watch/" ? "watch?v=" + query : parts.join("/")
   const rows = records(site,s)
   const matches = (path?: string) => path?.replace(/\/$/,"") === target
   const post = rows.find(row => matches(rowPaths(site,row).item))
-  if (post) return { sub: "", ...(active && !shows(s,post.id,"item") ? { event: { type: "selectItem", refId: post.id } } : {}) }
+  if (post) return { sub: "", ...(active && !shows(s,post.id,"item") ? { events: [{ type: "selectItem", refId: post.id }] } : {}) }
   const creator = rows.find(row => matches(rowPaths(site,row).profile))
   if (creator) {
     const open = rows.some(row => row.author === creator.author && shows(s,row.id,"profile"))
-    return { sub: "", ...(active && !open ? { event: { type: "profile", refId: creator.id } } : {}) }
+    return { sub: "", ...(active && !open ? { events: [{ type: "profile", refId: creator.id }] } : {}) }
   }
-  if (jobs(site).length && canonical === "jobs/") return { sub: canonical, ...(active && !showsList(s) ? { event: { type: "search", q: s.query } } : {}) }
+  if (jobs(site).length && canonical === "jobs/") return { sub: canonical, ...(active && !showsList(s) ? { events: [{ type: "search", q: s.query }] } : {}) }
   const job = jobs(site).length && parts.length === 3 && parts[0] === "jobs" && parts[1] === "view" ? jobOf(site,parts[2]) : undefined
-  if (job) return { sub: canonical, ...(active && !shows(s,job.id,"item") ? { event: { type: "selectItem", refId: job.id } } : {}) }
+  if (job) return { sub: canonical, ...(active && !shows(s,job.id,"item") ? { events: [{ type: "selectItem", refId: job.id }] } : {}) }
   const person = jobs(site).length && parts.length === 2 && parts[0] === "in"
     ? site.items.find(row => slug(row.author) === parts[1].replaceAll("_","-")) : undefined
   if (!person) throw refuse("Unknown page.", 404)
   const open = records(site,s).find(row => row.id === s.selected && row.author === person.author)
-  return { sub: `in/${slug(person.author)}/`, ...(active && !(open && shows(s,open.id,"profile")) ? { event: { type: "profile", refId: person.id } } : {}) }
+  return { sub: `in/${slug(person.author)}/`, ...(active && !(open && shows(s,open.id,"profile")) ? { events: [{ type: "profile", refId: person.id }] } : {}) }
 }
 export function location(site: Site, before: Session, after: Session, sub: string, f: Fields) {
+  if (site.id === "x") return conversationPath(site,after)
   if (!jobs(site).length) return ""
   if (before.phase !== "Active" && after.phase !== "Active") return sub
   const person = after.view === "profile" ? records(site,after).find(row => row.id === after.selected) : undefined
@@ -436,5 +470,6 @@ export function snapshot(site: Site, run: string, w: Workspace, place = "sfbay")
     ...(site.id === "chase" ? { balanceCents: balance(s) } : {}),
     ...(jobs(site).length ? { jobs: s.phase === "Active" ? jobResults(site, s).map(job => ({ ...job, path: `${site.path}jobs/view/${job.id}/`, applied: committed(s, job.id) })) : [],
       people: people(site), address: site.path + location(site, s, s, "", {}) } : {}),
+    ...(site.id === "x" ? { address: site.path + conversationPath(site, s) } : {}),
     ...(site.id === "craigslist" ? { city: place } : {}) }
 }

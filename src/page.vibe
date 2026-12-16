@@ -17,7 +17,7 @@ import { social, socialSite } from "./social.vibe"
 import { conversations } from "./conversations.vibe"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.vibe"
 import { surfaces, type Site, type Item } from "./catalog.vibe"
-import { records, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
+import { correspondent, records, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
 import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.vibe"
 
 const buttons = new Map(buttonsText().trim().split(/\r?\n/)
@@ -124,7 +124,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     }
     if (site.id === "x") {
       const ids: Record<string,string> = { like:"like",unlike:"unlike",save:"bookmark",unsave:"removeBookmark",comment:"reply" }
-      const id = action === "compose" && label === "Message" ? "sendDMFromProfile" : ids[action]
+      const id = ["compose","readMessage"].includes(action) && label === "Message" ? "sendDMFromProfile" : ids[action]
       if (id) return observed(`${action === "comment" ? 'type="submit"' : 'type="button" data-submit=""'} role="button" class="css-g5y9jx r-1777fci r-bt1l66 r-bztko3 r-lrvibr r-1loqt21 r-1ny4l3l" data-testid="${id}" aria-label="${esc(label)}"`)
     }
     if (site.id === "tiktok" && action === "compose" && label === "Message")
@@ -342,6 +342,8 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     return chat.mailThread(row,person(row),actions,sent,composer)
   }
   function compose() {
+    const peer = correspondent(site,s)
+    if (peer) return chat.opening(peer)
     const author = pick(s.selected)?.author ?? site.messages.find(r => r.id === s.selected)?.author
     const options = recipients(site).sort((a,b) => Number(b === author) - Number(a === author))
     return site.id === "gmail" ? chat.draft(options) : chat.newMessage(options)

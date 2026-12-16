@@ -35,7 +35,8 @@ effect function enter() {
   const navigate = effect (submit: () => Promise<unknown>, status = 200) => {
     const [response] = try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}), submit()]))
     try Effect.try(() => expect(response?.status()).toBe(status))
-    try Effect.try(() => expect(page.url()).toBe(server.origin + "/sites/" + site + "/" + scope))
+    const {address} = (try state()) as {address?:string}
+    try Effect.try(() => expect(page.url()).toBe(server.origin + (address ?? "/sites/" + site + "/") + scope))
   }
   const button = effect (name: string, action: string, selector = "*") => {
     const story = ["search","selectItem"].includes(action) ? "Find and select"

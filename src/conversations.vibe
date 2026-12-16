@@ -120,7 +120,7 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
           <span><span id="${person}">${name} ${identity(row.author)}${dot}</span>
           ${esc(row.title)}${preview}</span></button>`)
         : `${avatar(row.author)}<div>${name}${open}${preview}</div>${dot}`
-      return `<li class="chat-item${unread ? " unread" : ""}">${content}</li>`
+      return `<li class="chat-item${unread ? " unread" : ""}"${site.id === "x" ? ' data-testid="conversation"' : ""}>${content}</li>`
     })
     return `<section class="chats" aria-label="Conversations"><h2>Messages</h2><ul class="chat-list">${rows.join("")}</ul>${direct()}</section>${sent()}`
   }
@@ -131,10 +131,19 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
     const contact = social ? (link || esc(row.author)) + identity(row.author) : sender
     const replies = s.history.filter(e => e.kind === "reply" && e.target === row.id)
     const focus = social ? ' autofocus autocomplete="off" aria-describedby="chat-contact"' : ""
-    const field = `<textarea name="text" aria-label="Your reply" placeholder="Message" required maxlength="1500" rows="1"${focus}></textarea>`
+    const x = site.id === "x"
+    const field = `<textarea name="text" aria-label="Your reply" placeholder="Message" required maxlength="1500" rows="1"${focus}${x ? ' data-testid="dmComposerTextInput"' : ""}></textarea>`
+    const composer = send(form("reply","Reply",field,"chat-reply"),"Reply")
     return `<article class="chat-thread"><header>${avatar(row.author)}<div${social ? ' id="chat-contact"' : ""}><h2>${esc(row.title)}</h2>${contact}</div></header>
       <div class="bubbles"><p class="in">${esc(row.body)}</p>${replies.map(e => `<p class="out">${esc(e.text)}</p>`).join("")}</div>
-      ${send(form("reply","Reply",field,"chat-reply"),"Reply")}</article>`
+      ${x ? composer.replace(' class="send"',' class="send" data-testid="dmComposerSendButton"') : composer}</article>`
+  }
+
+  function opening(row: Item) {
+    const field = `<input type="hidden" name="item" value="${esc(handle(row.author))}"><textarea name="text" aria-label="Message" placeholder="Start a new message" required maxlength="1500" rows="1" autofocus autocomplete="off" aria-describedby="chat-contact" data-testid="dmComposerTextInput"></textarea>`
+    const composer = send(form("writeMessage","Send",field,"chat-reply"),"Send").replace(' class="send"',' class="send" data-testid="dmComposerSendButton"')
+    return `<article class="chat-thread"><header>${avatar(row.author)}<div id="chat-contact"><h2>${esc(row.author)}</h2>${identity(row.author)}</div></header>
+      <div class="bubbles"></div>${composer}</article>`
   }
 
   function newMessage(options: string[]) {
@@ -145,5 +154,5 @@ export function conversations(site: Site, s: Workspace["state"], {esc,form,butto
     const compose = social ? editor.replace("<form ",'<form aria-label="New message" autocomplete="off" ') : editor
     return `<article class="chat-compose"><h2>New message</h2>${withIcon(compose,"Send","send")}</article>`
   }
-  return {mailbox,mailThread,draft,direct,sent,inbox,conversation,newMessage}
+  return {mailbox,mailThread,draft,direct,sent,inbox,conversation,opening,newMessage}
 }

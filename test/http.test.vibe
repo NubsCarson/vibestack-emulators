@@ -813,6 +813,28 @@ it.live("search and post addresses search or open a post as the form would, only
     try assert(try visit("x.com",path + "?run=" + run), (actual) => expect(actual.status).toBe(404))
   try assert(try visit("x.com","/maya_chen?run=" + run), (actual) => expect(actual.status).toBe(200))
   try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"profile",selected:"launch",history:searched.history}))
+  const library = try visit("x.com","/search?q=library&src=typed_query&run=" + run)
+  try Effect.try(() => expect(library.status).toBe(200))
+  try assert(try read("x",run), (actual) => expect(actual.results.map(row => row.id)).toEqual(["portraits","knife","study-rooms","new-arrivals","story-time","seed-library"]))
+  try assert(try visit("x.com","/search?q=&run=" + run), (actual) => expect(actual.status).toBe(200))
+  const timeline = (try readJson(try http(server.origin + "/api/x/state?run=" + run))) as {results:{id:string,author:string,links:{item:string,profile?:string}}[]}
+  try Effect.try(() => {
+    expect(timeline.results).toHaveLength(37)
+    expect(new Set(timeline.results.map(row => row.author)).size).toBe(10)
+  })
+  for (const [handle,id,count,user] of [["lena_ortiz","race-day","4 posts","1550000000000000108"],["harbor_library","seed-library","4 posts","1550000000000000110"]]) {
+    const row = timeline.results.find(entry => entry.id === id)!
+    try Effect.try(() => expect(row.links).toEqual({item:`/sites/x/${handle}/status/${id}?run=${run}`,profile:`/sites/x/${handle}?run=${run}`}))
+    const page = try visit("x.com","/" + handle + "?run=" + run)
+    try Effect.try(() => {
+      expect(page.status).toBe(200)
+      expect(page.text).toContain(count)
+      expect(page.text).toContain(`data-testid="${user}-follow"`)
+    })
+    try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"profile",selected:row.id === "race-day" ? "long-run" : "study-rooms"}))
+    try assert(try visit("x.com",`/${handle}/status/${id}?run=${run}`), (actual) => expect(actual.status).toBe(200))
+    try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"item",selected:id}))
+  }
   try assert(try post("x",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
   try assert(try post("google",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
 })
@@ -909,7 +931,7 @@ it.live("shared inbox and message addresses preserve run, unread status, and rep
   const sites = [
     ["craigslist","sfbay.craigslist.org","messages","messages/m2"],
     ["linkedin","www.linkedin.com","messaging/","messaging/thread/m2/"],
-    ["x","x.com","messages","messages/m2"],
+    ["x","x.com","messages","messages/1550000000000000101-1550000000000000103"],
     ["tiktok","www.tiktok.com","messages","messages/m2"],
     ["instagram","www.instagram.com","direct/inbox/","direct/t/m2/"],
     ["facebook","www.facebook.com","messages/","messages/t/m2"],
@@ -920,7 +942,7 @@ it.live("shared inbox and message addresses preserve run, unread status, and rep
     ["gmail","mail.google.com","mail/u/0/all","mail/u/0/inbox/m2"]
   ]
   for (const [id,host,list,thread,title = "Revised itinerary"] of sites) {
-    const item = thread.includes("m2") ? "m2" : "m1"
+    const item = thread.includes("m1") ? "m1" : "m2"
     const url = (path:string) => "/" + path + "?run=" + run
     const site = "/sites/" + id
     const guest = try visit(host,url(thread))
@@ -951,16 +973,31 @@ it.live("shared inbox and message addresses preserve run, unread status, and rep
     const replied = try read(id,run)
     try Effect.try(() => expect(replied.history).toHaveLength(2))
     try assert(try visit(host,url(thread)), (actual) => expect(actual.text).toContain("See you Thursday."))
-    try assert(try visit(host,url(thread.replace(item,"missing"))), (actual) => expect(actual.status).toBe(404))
+    try assert(try visit(host,url(thread.replace(/m[12](?=\/|$)|\d+-\d+/,"missing"))), (actual) => expect(actual.status).toBe(404))
     try assert(try visit(host,url(thread+"extra")), (actual) => expect(actual.status).toBe(404))
     try assert(try read(id,run), (actual) => expect(actual).toEqual(replied))
     try assert(try read(id,"elsewhere"), (actual) => expect(actual).toMatchObject({phase:"guest",messages:[],history:[]}))
   }
   const after = try read("x",run)
-  try assert(try visit("x.com","/i/chat/m2?run="+run), (actual) => expect(actual.status).toBe(200))
+  try assert(try visit("x.com","/i/chat/1550000000000000101-1550000000000000103?run="+run), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("x",run), (actual) => expect(actual).toEqual(after))
+  for (const path of ["/messages/m2","/i/chat/m2","/messages/1550000000000000103-1550000000000000101","/messages/1550000000000000101-1550000000000000199"])
+    try assert(try visit("x.com",path+"?run="+run), (actual) => expect(actual.status,path).toBe(404))
   try assert(try read("x",run), (actual) => expect(actual).toEqual(after))
   try assert(try visit("x.com","/i/chat?run="+run), (actual) => expect(actual.status).toBe(200))
-  try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"messages",history:after.history}))
+  try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"messages",history:after.history,address:"/sites/x/messages"}))
+  const opened = try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path:"/messages?run="+run,method:"POST",
+    headers:{host:"x.com","content-type":"application/x-www-form-urlencoded"},body:"operation=readMessage&item=m1"})
+  try Effect.try(() => {
+    expect(opened.status).toBe(303)
+    expect(opened.headers.location).toBe("/sites/x/messages/1550000000000000101-1550000000000000102?run="+run)
+  })
+  try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"thread",selected:"m1",address:"/sites/x/messages/1550000000000000101-1550000000000000102"}))
+  try assert(try visit("x.com","/messages/compose?run="+run), (actual) => expect(actual.text).toContain('aria-label="New message"'))
+  const drafting = try read("x",run)
+  try Effect.try(() => expect(drafting).toMatchObject({view:"compose",selected:"m1",address:"/sites/x/messages/compose",history:[...after.history,{kind:"readMessage",target:"m1"}]}))
+  try assert(try visit("x.com","/messages/compose?run="+run), (actual) => expect(actual.status).toBe(200))
+  try assert(try read("x",run), (actual) => expect(actual).toEqual(drafting))
   try assert(try visit("www.youtube.com","/messages/m2?run="+run), (actual) => expect(actual.status).toBe(404))
   const mail = try read("gmail",run)
   for (const path of ["/mail/u/1/inbox/m2","/mail/u/12/inbox/m2/","/mail/u/123456789/","/mail/u/1/","/mail/"]) {
@@ -981,4 +1018,92 @@ it.live("shared inbox and message addresses preserve run, unread status, and rep
   try Effect.try(() => expect(locked).toMatchObject({view:"thread",selected:"m1",readOnly:true}))
   try assert(try post("instagram",run,{action:"reply",text:"Blocked"}), (actual) => expect(actual.status).toBe(403))
   try assert(try read("instagram",run), (actual) => expect(actual).toEqual(locked))
+},60000)
+
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
+it.live("an X profile's Message opens the conversation with that person and /messages/compose opens a blank composer only where it may",() => effect {
+  const run = "x-conversations"
+  const origin = server.origin + "/sites/x/"
+  const page = (path: string, scope = run) => http(origin + path + "?run=" + scope,{redirect:"manual"})
+  const submit = effect (path: string, fields: Record<string,string>, scope = run) => {
+    const {version} = try read("x",scope)
+    return try http(origin + path + "?run=" + scope,{method:"POST",redirect:"manual",body:new URLSearchParams({version,...fields})})
+  }
+  const where = (response: Response) => response.headers.get("location")
+  type Snapshot = {phase:string, view:string, selected:string, address:string, history:{kind:string,target:string,text:string}[],
+    results:{id:string,author:string,links:{profile?:string}}[], messages:{id:string,author:string,links:{thread:string}}[]}
+  const state = effect (scope = run) => (try readJson(try http(server.origin + "/api/x/state?run=" + scope))) as Snapshot
+  const chat = (user: string) => "messages/1550000000000000101-" + user
+  try assert(try page("messages/compose"), (actual) => expect(actual.status).toBe(200))
+  try assert(try state(), (actual) => expect(actual).toMatchObject({phase:"guest",view:"home"}))
+  try assert(try submit("messages/compose",{operation:"signIn"}), (actual) => expect(where(actual)).toBe("/sites/x/messages/compose?run=" + run))
+  try assert(try submit("messages/compose",{operation:"verify",approved:"true"}), (actual) => expect(where(actual)).toBe("/sites/x/messages/compose?run=" + run))
+  const blank = try page("messages/compose")
+  try Effect.try(() => expect(blank.status).toBe(200))
+  try assert(try readText(blank), (actual) => expect(actual).toContain('aria-label="New message"'))
+  try assert(try state(), (actual) => expect(actual).toMatchObject({phase:"active",view:"compose",selected:"",address:"/sites/x/messages/compose"}))
+  try assert(try page(""), (actual) => expect(actual.status).toBe(200))
+  const timeline = try state()
+  const profiles = [...new Map(timeline.results.map(row => [row.author,row.links.profile!])).entries()]
+  try Effect.try(() => expect(profiles).toHaveLength(9))
+  const ids = new Set<string>()
+  for (const [author,profile] of profiles) {
+    const shown = try readText(try http(server.origin + profile,{redirect:"manual"}))
+    const user = /data-testid="(\d+)-follow"/.exec(shown)?.[1] ?? ""
+    try Effect.try(() => expect(user,author).toMatch(/^1550000000000000\d{3}$/))
+    ids.add(user)
+    try assert(try page(chat(user)), (actual) => expect(actual.status,author).toBe(200))
+    const thread = timeline.messages.find(row => row.author === author)
+    try assert(try state(), (actual) => expect(actual,author).toMatchObject(thread
+      ? {view:"thread",selected:thread.id,address:"/sites/x/" + chat(user)}
+      : {view:"compose",address:"/sites/x/" + chat(user),selected:timeline.results.find(row => row.author === author)!.id}))
+  }
+  try Effect.try(() => expect(ids.size).toBe(9))
+  try assert(try page("maya_chen"), (actual) => expect(actual.status).toBe(200))
+  try assert(try submit("maya_chen",{operation:"readMessage",item:"m1"}), (actual) => expect(where(actual)).toBe("/sites/x/" + chat("1550000000000000102") + "?run=" + run))
+  try assert(try state(), (actual) => expect(actual).toMatchObject({view:"thread",selected:"m1",address:"/sites/x/" + chat("1550000000000000102")}))
+  try assert(try page("lena_ortiz"), (actual) => expect(actual.status).toBe(200))
+  try assert(try submit("lena_ortiz",{operation:"compose"}), (actual) => expect(where(actual)).toBe("/sites/x/" + chat("1550000000000000108") + "?run=" + run))
+  const drafting = try state()
+  try Effect.try(() => expect(drafting).toMatchObject({view:"compose",selected:"long-run",address:"/sites/x/" + chat("1550000000000000108")}))
+  const conversation = try page(chat("1550000000000000108"))
+  try Effect.try(() => expect(conversation.status).toBe(200))
+  try assert(try readText(conversation), (actual) => {
+    expect(actual).toContain("<h2>Lena Ortiz</h2>")
+    expect(actual).toContain('<input type="hidden" name="item" value="lena_ortiz">')
+    expect(actual).toContain('data-testid="dmComposerTextInput"')
+    expect(actual).toContain('data-testid="dmComposerSendButton"')
+    expect(actual).not.toContain('aria-label="New message"')
+  })
+  try assert(try state(), (actual) => expect(actual).toEqual(drafting))
+  try assert(try page("i/chat/1550000000000000101-1550000000000000108"), (actual) => expect(actual.status).toBe(200))
+  try assert(try state(), (actual) => expect(actual).toEqual(drafting))
+  try assert(try page("messages/compose"), (actual) => expect(actual.status).toBe(200))
+  try assert(try state(), (actual) => expect(actual).toMatchObject({view:"compose",selected:"",address:"/sites/x/messages/compose",history:drafting.history}))
+  try assert(try page(chat("1550000000000000108")), (actual) => expect(actual.status).toBe(200))
+  try assert(try submit(chat("1550000000000000108"),{operation:"writeMessage",item:"lena_ortiz",text:"See you at track night."}), (actual) => expect(where(actual)).toBe("/sites/x/messages?run=" + run))
+  try assert(try state(), (actual) => expect(actual).toMatchObject({view:"messages",address:"/sites/x/messages",
+    history:[...drafting.history,{kind:"writeMessage",target:"Lena Ortiz",text:"See you at track night."}]}))
+  for (const path of [chat("1550000000000000111"),"messages/1550000000000000108-1550000000000000101",chat("1550000000000000108") + "/extra"])
+    try assert(try page(path), (actual) => expect(actual.status,path).toBe(404))
+  const locked = run + "-read-only"
+  try login("x",locked)
+  try assert(try http(server.origin + "/api/policy?run=" + locked,{method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({readOnlySites:["x"]})}), (actual) => expect(actual.status).toBe(200))
+  const before = try state(locked)
+  for (const path of ["messages/compose",chat("1550000000000000108")]) {
+    const shown = try page(path,locked)
+    try Effect.try(() => expect(shown.status,path).toBe(200))
+    try assert(try readText(shown), (actual) => {
+      expect(actual,path).not.toContain('aria-label="New message"')
+      expect(actual,path).not.toContain('data-testid="dmComposerTextInput"')
+    })
+    try assert(try state(locked), (actual) => expect(actual,path).toEqual(before))
+  }
+  try assert(try readText(try page("lena_ortiz",locked)), (actual) => expect(actual).not.toContain('data-testid="sendDMFromProfile"'))
+  try assert(try readText(try page("maya_chen",locked)), (actual) => expect(actual).toContain('data-testid="sendDMFromProfile"'))
+  try assert(try submit("lena_ortiz",{operation:"compose"},locked), (actual) => expect(actual.status).toBe(403))
+  try assert(try submit("maya_chen",{operation:"readMessage",item:"m1"},locked), (actual) => expect(where(actual)).toBe("/sites/x/" + chat("1550000000000000102") + "?run=" + locked))
+  for (const scope of [run,locked]) try assert(try post("x",scope,{},"reset"), (actual) => expect(actual.status).toBe(200))
 },60000)

@@ -2,7 +2,7 @@ import { base64 } from "./social.host.ts"
 import { headlines, type Item, type Site } from "./catalog.vibe"
 import { icon, iconize, tip, withIcon, type IconName } from "./ui.vibe"
 import { instagram, linkedinHeader } from "./marks.vibe"
-import { authorHandle, handle, jobOf, jobs, marked, slug, type Workspace } from "./workspace.vibe"
+import { authorHandle, bioOf, handle, jobOf, jobs, marked, slug, userId, type Workspace } from "./workspace.vibe"
 import { shows } from "../gen/index.ts"
 import { jobList, jobsNav, jobsPage, logo } from "./jobs.vibe"
 
@@ -230,10 +230,11 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
       const username = handle(row.author)
       const screen = esc(handleOf(row.author))
       const following = followed(row)
-      const identity = String(20000 + site.items.findIndex(item => item.author === row.author))
+      const identity = userId(row.author)
       const follow = c.toggle(row,"follow","Follow","Unfollow",row.author)
         .replace('<button type="submit"',`<button type="button" data-submit="" role="button" data-testid="${identity}-${following ? "unfollow" : "follow"}" aria-label="${following ? "Unfollow" : "Follow"} ${screen}"`)
-      const message = iconic(form("compose","Message"),"Message","messages")
+      const thread = site.messages.find(item => item.author === row.author)
+      const message = iconic(thread ? button("readMessage","Message",thread.id) : form("compose","Message"),"Message","messages")
       const actions = menu("profile-actions","userActions","More",button("selectItem","Open latest post",row.id) + form("messages","Go to inbox"))
       const tabs = ["Posts","Replies","Reposts","Media"]
       const headers = tabs.map((title,i)=>`<div role="presentation"><a role="tab" id="tab-${i}" href="#panel-${i}" class="css-g5y9jx r-1awozwy r-6koalj r-eqz5dr r-16y2uox r-1h3ijdo r-17s6mgv r-s8bhmr r-3pj75a r-o7ynqc r-6416eg r-1ny4l3l r-1loqt21" aria-selected="${!i}" tabindex="${i ? "-1" : "0"}" aria-controls="panel-${i}"${i ? "" : ' aria-haspopup="menu" aria-expanded="false"'}>${title}</a></div>`)
@@ -242,7 +243,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
         .replace(">" + esc(item.title) + "</button>",() => `><img src="/previews/sky.svg" alt="${esc(item.title)}">${item.id === "polaris" ? icon("play") : ""}</button>`)).join("")
       const panes = [recent,"","",media].map((content,i)=>`<div id="panel-${i}" role="tabpanel" aria-labelledby="tab-${i}"${i ? " hidden" : ""}>${content || `<p class="empty">No ${tabs[i].toLowerCase()}</p>`}</div>`)
       const name = esc(row.author)
-      const bio = row.author === "Maya Chen" ? "Building Lantern, a map of the night sky. Here for the stars." : row.author === "Alex Morgan" ? "Farmers markets, city walks and community gardens." : "Book club organizer. Send me your next read."
+      const bio = esc(bioOf(row.author))
       const back = `<button type="button" role="button" class="css-g5y9jx r-sdzlij r-1phboty r-rs99b7 r-lrvibr r-2yi16 r-1qi8awa r-1loqt21 r-o7ynqc r-6416eg r-1ny4l3l" data-testid="app-bar-back" aria-label="Back" data-submit="x-back" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search">${icon("back")}</button>`
       const previous = form("search","Back",c.hidden("q",s.query)).replace("<form ",'<form hidden id="x-back" ')
       return `<div class="x-profile">
