@@ -17,7 +17,8 @@ import { social, socialSite } from "./social.vibe"
 import { conversations } from "./conversations.vibe"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.vibe"
 import { surfaces, type Site, type Item } from "./catalog.vibe"
-import { records, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
+import { clipPath } from "./media.vibe"
+import { records, byId, wikiPath, results, recipients, marked, latest, playing, displayName, signedInName, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
 import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.vibe"
 
 const buttons = new Map(buttonsText().trim().split(/\r?\n/)
@@ -178,7 +179,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const shell = (body: string, alert = flash) => documentPage(site.title, run, `${controls}<main>${alert}${body}</main>`, site.id, task)
   const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}`
   const reset = iconize(form("reset","Reset run"),"Reset run","restore")
-  if (s.phase === "Guest") return shell(`<section class="login">${reset}${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>Riley Park</strong><small>riley@example.test</small></span></div>
+  if (s.phase === "Guest") return shell(`<section class="login">${reset}${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>${signedInName}</strong><small>riley@example.test</small></span></div>
     ${flash}${withIcon(form("signIn","Sign in"),"Sign in","signIn")}</section>`,"")
   if (s.phase === "Challenge") {
     const decide = (approved: boolean, label: string, name: IconName) => withIcon(localControl("verify",label),label,name)
@@ -254,15 +255,14 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const all = records(site,s)
   const pick = (id: string) => all.find(r => r.id === id)
   const person = (row: Item) => supports("profile") && row.author !== "You"
-    ? button("profile",row.author,row.id) : esc(row.author === "You" ? "Riley Park" : row.author)
+    ? button("profile",row.author,row.id) : esc(displayName(row.author))
   const toggle = (row: Item, kind: string, label: string, undo: string, target = row.id) =>
     has(kind,target) ? button("un" + kind,undo,row.id) : button(kind,label,row.id)
   const stamp = (row: Item) => site.id === "google" ? googleSource(row.author) : `<div class="byline">${person(row)}${row.cents ? `<strong>${money(row.cents)}${site.id === "taskrabbit" ? "/hr" : ""}</strong>` : ""}</div>`
   function media(row: Item) {
     if (!supports("play")) return ""
-    const id = row.author === "You" ? "solar" : row.id
     return `<section class="player" aria-label="Media player">${playing(s) === row.id
-      ? `<span role="status" class="sr-only">Now playing</span>${iconize(button("pause","Pause",row.id),"Pause","pause")}<video autoplay muted loop playsinline aria-label="Local video preview" src="/media/${id}.webm"></video>`
+      ? `<span role="status" class="sr-only">Now playing</span>${iconize(button("pause","Pause",row.id),"Pause","pause")}<video autoplay muted loop playsinline aria-label="Local video preview" src="${esc(clipPath(row))}"></video>`
       : iconize(button("play","Play",row.id),"Play","play")}</section>`
   }
   const empty = nothing()

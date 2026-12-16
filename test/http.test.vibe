@@ -900,7 +900,7 @@ it.live("search and post addresses preserve the creator and the active run acros
   try assert(try visit("www.youtube.com","/watch?v=solar&v=eclipse&run=" + run), (actual) => expect(actual.status).toBe(400))
   try assert(try visit("www.youtube.com","/watch?v=https://example.invalid&run=" + run), (actual) => expect(actual.status).toBe(404))
   const named = try visit("www.youtube.com","/watch?v=solar&run=" + run)
-  const id = /<meta itemprop="videoId" content="([0-9A-Za-z_-]{11})">/.exec(named.text)?.[1] ?? ""
+  const id = /<meta itemprop="videoId" content="([0-9A-Za-z_-]{10}[AEIMQUYcgkosw048])">/.exec(named.text)?.[1] ?? ""
   try assert(try post("youtube",run,{action:"search",q:""}), (actual) => expect(actual.status).toBe(200))
   const watch = try visit("www.youtube.com","/watch?v=" + id + "&bpctr=9999999999&has_verified=1&run=" + run)
   const opened = try read("youtube",run)
@@ -915,13 +915,16 @@ it.live("search and post addresses preserve the creator and the active run acros
     expect(player).toMatchObject({playabilityStatus:{status:"OK"},videoDetails:{videoId:id,title:"Tour of the Solar System",author:"Maya Chen",
       lengthSeconds:"15",viewCount:"0",shortDescription:"Eight planets and a very bright star. Science for beginners.",
       thumbnail:{thumbnails:[{url:"http://www.youtube.com/previews/solar.svg"}]}},
-      streamingData:{adaptiveFormats:[{itag:167,url:"http://www.youtube.com/media/solar.webm",mimeType:'video/webm; codecs="vp8"',width:384,height:216}]}})
+      streamingData:{adaptiveFormats:[{itag:167,url:"http://www.youtube.com/media/solar.webm",mimeType:'video/webm; codecs="vp8"',width:384,height:216}]},
+      microformat:{playerMicroformatRenderer:{uploadDate:"2026-11-02T09:30:00-08:00",publishDate:"2026-11-02T09:30:00-08:00",category:"Education",
+        externalChannelId:expect.stringMatching(/^UC[0-9A-Za-z_-]{21}[AQgw]$/)}}})
     expect(data).toMatchObject({currentVideoEndpoint:{watchEndpoint:{videoId:id}},
       contents:{twoColumnWatchNextResults:{results:{results:{contents:[{videoPrimaryInfoRenderer:{title:{runs:[{text:"Tour of the Solar System"}]}}},
         {videoSecondaryInfoRenderer:{owner:{videoOwnerRenderer:{title:{runs:[{text:"Maya Chen",navigationEndpoint:{browseEndpoint:{canonicalBaseUrl:"/@maya_chen"}}}]}}}}}]}}}}})
     expect(meta("property","og:title")).toBe("Tour of the Solar System")
     expect(meta("property","og:video:url")).toBe("https://www.youtube.com/embed/" + id)
     expect(meta("itemprop","duration")).toBe("PT0M15S")
+    expect([meta("itemprop","uploadDate"),meta("itemprop","genre")]).toEqual(["2026-11-02T09:30:00-08:00","Education"])
     expect(watch.text).toContain(`<link rel="canonical" href="https://www.youtube.com/watch?v=${id}">`)
   })
   const format = player.streamingData.adaptiveFormats[0]

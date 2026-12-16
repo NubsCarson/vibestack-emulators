@@ -49,7 +49,9 @@ export function records(site: Site, state: Session): Item[] {
 // spec/index.md, "Story: Find and select"
 export const mailAddress = (author: string) => author.toLowerCase().replaceAll(" ",".") + "@example.test"
 export const handle = (author: string) => author.toLowerCase().replaceAll(" ","_")
-export const authorHandle = (author: string) => handle(author === "You" ? "Riley Park" : author)
+export const signedInName = "Riley Park"
+export const displayName = (author: string) => author === "You" ? signedInName : author
+export const authorHandle = (author: string) => handle(displayName(author))
 export const slug = (author: string) => handle(author).replaceAll("_","-")
 
 // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
@@ -61,9 +63,17 @@ export const jobResults = (site: Site, s: Session) =>
   jobs(site).filter(job => matching(s.query,[job.title,job.author,job.body]))
 export const wikiPath = (row: Item) => "wiki/" + row.title.replaceAll(" ","_")
 const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-export const token = (seed: string, size: number) => Array.from({length:size},(_,i) =>
-  digits[[...i + ":" + seed].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,2166136261) >>> 26]).join("")
-export const videoId = (id: string) => token("video:" + id,11)
+const fnv = (text: string) => [...text].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,2166136261)
+export function token(seed: string, bits: number) {
+  const size = Math.ceil(bits / 6)
+  return Array.from({length:size},(_,i) => {
+    const spare = i === size - 1 ? size * 6 - bits : 0
+    return digits[(fnv(i + ":" + seed) >>> (26 + spare)) << spare]
+  }).join("")
+}
+export const videoId = (id: string) => token("video:" + id,64)
+export const channelIdFor = (author: string) => "UC" + token("channel:" + authorHandle(author),128)
+export const plays = (s: Session, id: string) => s.history.filter(e => e.target === id && e.kind === "play").length
 function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
   const user = authorHandle(row.author)
   switch (site.id) {

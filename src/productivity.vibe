@@ -1,6 +1,6 @@
 import type { Item, Site } from "./catalog.vibe"
 import { workspaceMark } from "./marks.vibe"
-import { mailAddress, mailLabels, type Workspace } from "./workspace.vibe"
+import { mailAddress, mailLabels, signedInName, type Workspace } from "./workspace.vibe"
 import { esc, glyph, icon, iconize, tip, type IconName } from "./ui.vibe"
 
 const iconOnly = (control: string, label: string, name: IconName, attrs: string) =>
@@ -323,7 +323,7 @@ export function productivity({run,site,state,matches,search,home,body,overlay,fl
     <div class="top-bar-left"><button type="button" class="menu-toggle icon-btn" id="menuToggle" data-testid="menu-toggle"${tip("Main menu")} aria-controls="sidebar" aria-expanded="true">${icon("menu")}</button>
     <div class="logo" data-testid="${site.id}-logo">${workspaceMark(mail ? "gmail" : "gcal")}<h1 class="logo-text">${mail ? "Gmail" : "Calendar"}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}</div></div>
     ${search}${tips}<div class="top-bar-right">${support}${widget ? `<a class="icon-btn" href="#calendar-widget"${tip("Expand calendar")}>${icon("fullscreen")}</a>` : ""}${iconize(form("reset","Reset run"),"Reset run","reset")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}
-      <span class="user-avatar" id="userAvatar" data-testid="user-avatar" title="Riley Park"><span id="userInitials">RP</span></span></div></header>`
+      <span class="user-avatar" id="userAvatar" data-testid="user-avatar" title="${signedInName}"><span id="userInitials">RP</span></span></div></header>`
   if (widget) return `${body}<div class="productivity" data-view="${state.view}">${mast}${sidebar}${overlay}</div>`
   const list = active || state.view === "messages"
   const back = mail ? "Back to inbox" : "Back to calendar"

@@ -2,7 +2,7 @@ import { base64 } from "./social.host.ts"
 import { headlines, type Item, type Site } from "./catalog.vibe"
 import { icon, iconize, tip, withIcon, type IconName } from "./ui.vibe"
 import { instagram, linkedinHeader } from "./marks.vibe"
-import { authorHandle, handle, jobOf, jobs, marked, slug, type Workspace } from "./workspace.vibe"
+import { authorHandle, displayName, handle, signedInName, jobOf, jobs, marked, slug, type Workspace } from "./workspace.vibe"
 import { shows } from "../gen/index.ts"
 import { jobList, jobsNav, jobsPage, logo } from "./jobs.vibe"
 
@@ -43,7 +43,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   const saved = all.filter(row => marked(s,row.id,"save"))
   const followed = (row: Item) => marked(s,row.author,"follow")
   const handleOf = (name: string) => "@" + authorHandle(name)
-  const subline = (name: string) => linked ? headlines[name === "You" ? "Riley Park" : name] ?? "" : fb ? "" : esc(handleOf(name))
+  const subline = (name: string) => linked ? headlines[displayName(name)] ?? "" : fb ? "" : esc(handleOf(name))
   const small = (text: string) => text ? `<small>${text}</small>` : ""
   const iconic = (control: string, label: string, name: IconName, extra = "", filled = false, text = "") =>
     control.replace(">" + esc(label) + "</button>",() =>
@@ -58,7 +58,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     : iconic(form("search","Create",'<input type="hidden" name="q" value="">'),"Create","plus","",false,"<span>Create</span>")
   const search = iconize(ig ? c.search.replace('placeholder="Search people and posts"','placeholder="Search"') : c.search,"Search","search")
   const brand = `<h1 class="wordmark" aria-label="${esc(site.title)}">${x ? '<img src="/marks/x.svg" alt="X" width="30" height="31">' : linked ? "in" : fb ? '<img src="/marks/facebook.ico" alt="Facebook" width="40" height="40">' : "Instagram"}</h1>`
-  const account = `<div class="account">${avatar("Riley Park")}<div><strong>Riley Park</strong>${small(subline("You"))}</div></div>`
+  const account = `<div class="account">${avatar(signedInName)}<div><strong>${signedInName}</strong>${small(subline("You"))}</div></div>`
 
   function contact(row: Item, story = false) {
     const label = story ? "Posts by " + row.author : "View " + row.author + " profile"
@@ -85,7 +85,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   }
   function byline(row: Item, detail: boolean) {
     if (x) {
-      const name = row.author === "You" ? "Riley Park" : row.author
+      const name = displayName(row.author)
       const actions = button("selectItem","View post",row.id) + (row.author === "You" ? "" : button("profile","View profile",row.id))
       const address = postPath(row)
       const link = `<a role="link" href="${esc(address)}" data-story='spec/index.md, "Story: Find and select"' data-quint="selectItem"${tip("Post link")}>${icon("link")}</a>`
@@ -164,12 +164,12 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
 
   function discussion(row: Item) {
     const comments = s.history.filter(entry => entry.kind === "comment" && entry.target === row.id)
-    const list = comments.map(entry => `<div class="comment">${avatar("Riley Park")}<p><strong>Riley Park</strong>${esc(entry.text)}</p></div>`).join("")
+    const list = comments.map(entry => `<div class="comment">${avatar(signedInName)}<p><strong>${signedInName}</strong>${esc(entry.text)}</p></div>`).join("")
     const prompt = ig ? "Add a comment…" : x ? "Post your reply" : "Write a comment…"
     const field = `<input type="hidden" name="item" value="${esc(row.id)}"><textarea name="text" aria-label="Add a comment" data-comment-input="${esc(row.id)}" placeholder="${prompt}" required maxlength="1500" rows="1"${ig ? ' class="ig-comment-textarea"' : ""}></textarea>`
     const style = "comment-form" + (ig ? " ig-comment-form" : fb ? " fb-comment-input-box" : "")
     const reply = iconic(form("comment","Comment",field,style),"Comment","send").replace("<form ",() => `<form data-comment-form="${esc(row.id)}" `)
-    return `${toolbar(row,true)}<div class="comments${ig ? " ig-comments-list" : fb ? " fb-comments-list" : ""}">${list}${avatar("Riley Park")}${reply}</div>`
+    return `${toolbar(row,true)}<div class="comments${ig ? " ig-comments-list" : fb ? " fb-comments-list" : ""}">${list}${avatar(signedInName)}${reply}</div>`
   }
 
   const skyVideo = `<video aria-label="Lantern sky animation" ${xProfile ? 'aria-describedby="sky-description"' : ""} src="/media/sky.webm" poster="/previews/sky.svg" playsinline muted controls preload="none"></video>`
@@ -553,7 +553,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const prompt = x ? "What’s happening?" : linked ? "Start a post" : ig ? "Write a caption…" : "What’s on your mind, Riley?"
     const content = `<input aria-label="Title" name="detail" maxlength="160" placeholder="Title">
       <textarea aria-label="${x ? "New post" : "What's on your mind?"}" name="text" required rows="2" maxlength="1500" placeholder="${prompt}"></textarea>`
-    return `<div id="social-editor">${avatar("Riley Park")}${form("post","Post",content,"social-composer").replace("<form ",'<form aria-label="Compose post" ')}</div>`
+    return `<div id="social-editor">${avatar(signedInName)}${form("post","Post",content,"social-composer").replace("<form ",'<form aria-label="Compose post" ')}</div>`
   }
 
   function timeline() {

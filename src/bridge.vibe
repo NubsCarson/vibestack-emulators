@@ -1,7 +1,7 @@
 import { sites, type Item } from "./catalog.vibe"
 import { city } from "./classifieds.vibe"
 import type { Session } from "../gen/index.ts"
-import { authorHandle, balance, dnsRecords, marked, pick, refuse, tiers, latest, mailAddress as address, mailFilter, mailLabels, records, results, type Fields, type Refusal, type Workspaces } from "./workspace.vibe"
+import { authorHandle, balance, dnsRecords, marked, pick, refuse, tiers, latest, mailAddress as address, mailFilter, mailLabels, records, results, signedInName, type Fields, type Refusal, type Workspaces } from "./workspace.vibe"
 import { base64url as encode, fromBase64url, repoText, uuid } from "./platform.host.ts"
 import { raise } from "./workspace.host.ts"
 
@@ -258,7 +258,7 @@ export effect function providerReply(url: URL, method: string, run: string, work
   }
   if (method === "GET" && site.id === "tiktok" && (!tail || tail === "/")) {
     const creators = new Set(rows.map(row => row.author))
-    const user = try projection(query("fields"),{open_id:"demo-riley",display_name:"Riley Park",username:"riley_park",
+    const user = try projection(query("fields"),{open_id:"demo-riley",display_name:signedInName,username:"riley_park",
       following_count:[...creators].filter(author => marked(s,author,"follow")).length,
       video_count:rows.filter(row => row.author === "You").length},"open_id")
     return ok({data:{user},error:{code:"ok",message:"",log_id:"local"}})
