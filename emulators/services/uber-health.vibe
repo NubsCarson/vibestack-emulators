@@ -1,4 +1,4 @@
-import { Hex } from "effect/encoding";
+import { Base64Url, Hex } from "effect/encoding";
 import type { ServerResponse } from "node:http";
 import { asNumber, asRecord, asString, randomToken, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
@@ -16,7 +16,7 @@ import {
   type IdempotentRecordEntry,
   type RideDispatchStatus,
 } from "./shared.vibe";
-import { sha256, uuid } from "./shared.host.ts";
+import { decodeBase64, sha256, uuid } from "./shared.host.ts";
 import { postSignedWebhook } from "./uber-health.host.ts";
 
 type Status = RideDispatchStatus | "scheduled";
@@ -30,6 +30,23 @@ interface Fare {
   readonly currency_code: "USD";
   readonly display: string;
   readonly expires_at: number;
+  readonly run_id?: string;
+}
+
+interface SandboxDriver {
+  online: boolean;
+  active_at: number;
+  request_id: string | null;
+  location: Place | null;
+}
+
+interface SandboxRun {
+  readonly run_id: string;
+  readonly product_id: string;
+  readonly valid: boolean;
+  readonly expires_at: number;
+  auto_accept_trip: boolean;
+  readonly drivers: Record<string, SandboxDriver>;
 }
 
 interface Trip {
@@ -68,6 +85,8 @@ export interface UberHealthState {
   webhookUrl: string | null;
   advanceOnPoll: boolean;
   deliveries: Delivery[];
+  runs: Record<string, SandboxRun>;
+  tripRuns: Record<string, string>;
 }
 
 const SIGNING_SECRET = "sim-uber-health-client-secret";
@@ -84,6 +103,17 @@ const PRODUCTS = [
   base: Number(base), perMile: Number(perMile), perMinute: Number(perMinute), minimum: Number(minimum), eta: Number(eta),
 }));
 const PHONES = ["+15555550141", "+15555550142", "+15555550143"];
+const RUN_SECONDS = 8 * 3600;
+const DRIVER_IDLE_SECONDS = 5 * 60;
+const AUTO_ACCEPT_SECONDS = 60;
+const PICKUP_RADIUS_MILES = 5;
+const MAX_RUNS = 50;
+const MAX_RUN_DRIVERS = 10;
+const DRIVER_STATES = ["GO_ONLINE", "GO_OFFLINE", "ACCEPT", "ARRIVED", "BEGIN_TRIP", "DROPOFF", "CANCEL"] as const;
+const DRIVER_MOVES: Readonly<Record<string, readonly [Status, Status]>> = {
+  ARRIVED: ["accepted", "arriving"], BEGIN_TRIP: ["arriving", "in_progress"], DROPOFF: ["in_progress", "completed"],
+};
+const utf8Text = new TextDecoder();
 
 const digest = (value: string) => Hex.encode(sha256(value));
 const now = (state: UberHealthState) => Math.floor(Date.now() / 1000) + state.clockOffsetSeconds;
@@ -91,6 +121,9 @@ const fail = (res: ServerResponse, status: number, code: string, message: string
   sendJson(res, status, { message, code, ...(fields ? { fields } : {}) });
 const invalid = (res: ServerResponse, fields: Fields) => fail(res, 400, "validation_failed", "Invalid request.", fields);
 const terminal: readonly Status[] = RIDE_TERMINAL;
+const sequence = (trip: Trip) => Number(trip.request_id.slice(-12));
+const badRun = (res: ServerResponse) => fail(res, 404, "entity_not_found", "RunID is not valid");
+const badParameters = (res: ServerResponse, message: string, fields?: Fields) => fail(res, 400, "invalid_request_parameters", message, fields);
 
 function miles(a: Place, b: Place): number {
   const rad = Math.PI / 180;
@@ -129,22 +162,24 @@ function quote(product: (typeof PRODUCTS)[number], distance: number) {
   return { value, duration, display: `$${value.toFixed(2)}` };
 }
 
-function estimates(res: ServerResponse, state: UberHealthState, pickup: Place, dropoff: Place, pickupTime: number | undefined) {
+function estimates(res: ServerResponse, state: UberHealthState, pickup: Place, dropoff: Place, pickupTime: number | undefined, run: SandboxRun | null) {
   const distance = miles(pickup, dropoff);
   if (distance > 100) return fail(res, 422, "distance_exceeded", "Distance between two points exceeds 100 miles.");
   const issued = now(state);
   const product_estimates = PRODUCTS.map((entry) => {
     const { value, duration, display } = quote(entry, distance);
+    const noCars = run !== null && (entry.product.product_id !== run.product_id || !Object.values(run.drivers).some((driver) => available(state, driver, pickup)));
     state.seq += 1;
     const fare: Fare = { fare_id: digest(`${entry.product.product_id}:${String(state.seq)}:${String(issued)}`).slice(0, 32),
-      product_id: entry.product.product_id, value, currency_code: "USD", display, expires_at: issued + 120 };
+      product_id: entry.product.product_id, value, currency_code: "USD", display, expires_at: issued + 120, ...(run ? { run_id: run.run_id } : {}) };
     state.fares[fare.fare_id] = fare;
     return {
       product: entry.product,
       estimate_info: {
         fare: { fare_id: fare.fare_id, value, currency_code: "USD", display, expires_at: fare.expires_at },
-        pickup_estimate: pickupTime === undefined ? entry.eta : null,
+        pickup_estimate: pickupTime === undefined && !noCars ? entry.eta : null,
         trip: { distance_estimate: Math.round(distance * 100) / 100, distance_unit: "mile", duration_estimate: duration },
+        ...(noCars ? { no_cars_available: true } : {}),
       },
       fulfillment_indicator: entry.product.product_group === "wav" ? "YELLOW" : "GREEN",
     };
@@ -181,6 +216,141 @@ async function move(state: UberHealthState, origin: string, trip: Trip, next: St
   state.deliveries.push({ event_id: event.event_id, event_type: event.event_type, resource_id: trip.request_id, status: next, response_status });
 }
 
+function liveRun(state: UberHealthState, runId: string | undefined): SandboxRun | undefined {
+  const run = runId === undefined ? undefined : state.runs[runId];
+  return run?.valid && run.expires_at > now(state) ? run : undefined;
+}
+
+function headerRun(req: ParsedRequest, state: UberHealthState): SandboxRun | null | undefined {
+  const runId = req.headers["x-uber-sandbox-runuuid"];
+  return runId === undefined ? null : liveRun(state, runId.trim());
+}
+
+function activeTrip(state: UberHealthState, driver: SandboxDriver): Trip | undefined {
+  const trip = driver.request_id === null ? undefined : state.trips[driver.request_id];
+  return trip && !terminal.includes(trip.status) ? trip : undefined;
+}
+
+function online(state: UberHealthState, driver: SandboxDriver, at = now(state)): boolean {
+  return driver.online && (activeTrip(state, driver) !== undefined || at - driver.active_at < DRIVER_IDLE_SECONDS);
+}
+
+const idle = (state: UberHealthState, driver: SandboxDriver, at = now(state)) => online(state, driver, at) && !activeTrip(state, driver);
+
+const near = (location: Place | null, pickup: Place) => location === null || miles(location, pickup) <= PICKUP_RADIUS_MILES;
+
+const available = (state: UberHealthState, driver: SandboxDriver, pickup: Place, at = now(state)) => idle(state, driver, at) && near(driver.location, pickup);
+
+const offer = (state: UberHealthState, run: SandboxRun, accepts: (trip: Trip) => boolean) => Object.values(state.trips).find((trip) =>
+  state.tripRuns[trip.request_id] === run.run_id && trip.status === "processing" && trip.product.product_id === run.product_id && accepts(trip));
+
+function take(state: UberHealthState, driver: SandboxDriver, trip: Trip, location: Place | null) {
+  driver.request_id = trip.request_id;
+  driver.location = location;
+  driver.active_at = now(state);
+}
+
+async function autoAccept(state: UberHealthState, origin: string) {
+  const due = (trip: Trip) => now(state) - trip.request_time >= AUTO_ACCEPT_SECONDS;
+  for (const run of Object.values(state.runs)) {
+    if (!run.auto_accept_trip || !liveRun(state, run.run_id)) continue;
+    const trip = offer(state, run, due);
+    const driver = trip && Object.values(run.drivers).find((candidate) => available(state, candidate, trip.pickup, trip.request_time + AUTO_ACCEPT_SECONDS));
+    if (!trip || !driver) continue;
+    run.auto_accept_trip = false;
+    take(state, driver, trip, driver.location);
+    await move(state, origin, trip, "accepted");
+  }
+}
+
+function readLocation(raw: unknown, field: string, fields: Fields): Place | undefined {
+  const rec = asRecord(raw);
+  if (!rec) {
+    fields[field] = "Must be an object";
+    return undefined;
+  }
+  if (rec.latitude === undefined && rec.longitude === undefined) return undefined;
+  return readPlace(rec, field, fields);
+}
+
+function createRun(req: ParsedRequest, res: ServerResponse, state: UberHealthState) {
+  const body = asRecord(req.body);
+  if (!body) return badParameters(res, "Request body must be a JSON object.");
+  const fields: Fields = {};
+  const drivers = Array.isArray(body.driver_locations) ? body.driver_locations : undefined;
+  if (!drivers || drivers.length === 0 || drivers.length > MAX_RUN_DRIVERS) fields.driver_locations = `Must be an array of 1 to ${String(MAX_RUN_DRIVERS)} locations`;
+  const pickup = readPlace(body.pickup_location, "pickup_location", fields);
+  const dropoff = readPlace(body.dropoff_location, "dropoff_location", fields);
+  const located = (drivers ?? []).slice(0, MAX_RUN_DRIVERS).map((raw, index) => readLocation(raw, `driver_locations[${String(index)}]`, fields));
+  const productId = asString(body.parent_product_type_id);
+  if (!productId) fields.parent_product_type_id = "Required";
+  const preferences = body.preferences === undefined ? {} : asRecord(body.preferences);
+  if (!preferences) fields.preferences = "Must be an object";
+  else if (preferences.auto_accept_trip !== undefined && typeof preferences.auto_accept_trip !== "boolean") fields["preferences.auto_accept_trip"] = "Must be a boolean";
+  if (Object.keys(fields).length > 0 || !pickup || !dropoff || !productId || !drivers) return badParameters(res, "Invalid sandbox run request.", fields);
+  const at = now(state);
+  for (const [runId, run] of Object.entries(state.runs)) if (run.expires_at <= at) Reflect.deleteProperty(state.runs, runId);
+  if (Object.keys(state.runs).length >= MAX_RUNS) return fail(res, 429, "rate_limited", "Too many sandbox runs are active. Reuse a run_id or wait for one to expire.");
+  const run_id = uuid();
+  const valid = PRODUCTS.some((entry) => entry.product.product_id === productId) && miles(pickup, dropoff) <= 100 &&
+    located.every((place) => near(place ?? null, pickup));
+  state.runs[run_id] = { run_id, product_id: productId, valid, expires_at: at + RUN_SECONDS, auto_accept_trip: preferences?.auto_accept_trip === true,
+    drivers: Object.fromEntries(located.map((place, index) => [`actor_driver${String(index)}`, { online: true, active_at: at, request_id: null, location: place ?? null }])) };
+  sendJson(res, 200, { run_id });
+}
+
+function readRun(res: ServerResponse, state: UberHealthState, runId: string) {
+  const run = liveRun(state, runId);
+  if (!run) return badRun(res);
+  sendJson(res, 200, { run_id: run.run_id, driver_ids: Object.keys(run.drivers) });
+}
+
+async function driverState(req: ParsedRequest, res: ServerResponse, state: UberHealthState, origin: string) {
+  const body = asRecord(req.body);
+  if (!body) return badParameters(res, "Request body must be a JSON object.");
+  const fields: Fields = {};
+  const runId = asString(body.run_id);
+  const driverId = asString(body.driver_id);
+  const wanted = DRIVER_STATES.find((name) => name === body.driver_state);
+  if (!runId) fields.run_id = "Required";
+  if (!driverId) fields.driver_id = "Required";
+  if (!wanted) fields.driver_state = `Must be one of ${DRIVER_STATES.join(", ")}`;
+  const moved = body.driver_location === undefined ? undefined : readLocation(body.driver_location, "driver_location", fields);
+  if (!runId || !driverId || !wanted || Object.keys(fields).length > 0) return badParameters(res, "Invalid driver state request.", fields);
+  const run = liveRun(state, runId);
+  if (!run) return badRun(res);
+  const driver = Object.hasOwn(run.drivers, driverId) ? run.drivers[driverId] : undefined;
+  if (!driver) return fail(res, 404, "entity_not_found", `Driver ${driverId} is not part of run ${runId}.`);
+  const current = activeTrip(state, driver);
+  const location = moved ?? driver.location;
+  const refuse = () => badParameters(res, "The driver was unable to change to this state. Try a different state");
+  if (wanted === "GO_ONLINE" || wanted === "GO_OFFLINE") {
+    if (current && wanted === "GO_OFFLINE") return refuse();
+    driver.online = wanted === "GO_ONLINE";
+    [driver.location, driver.active_at] = [location, now(state)];
+  } else if (wanted === "ACCEPT") {
+    const offered = idle(state, driver) ? offer(state, run, (trip) => near(location, trip.pickup)) : undefined;
+    if (!offered) return fail(res, 404, "entity_not_found", "The driver was unable to accept. Try again or set driver location closer to pickup");
+    take(state, driver, offered, location);
+    await move(state, origin, offered, "accepted");
+  } else {
+    const step = wanted === "CANCEL" ? (current?.status === "accepted" || current?.status === "arriving" ? "driver_canceled" : undefined)
+      : DRIVER_MOVES[wanted]?.[0] === current?.status ? DRIVER_MOVES[wanted]?.[1] : undefined;
+    if (!current || !step) return refuse();
+    [driver.location, driver.active_at] = [location, now(state)];
+    await move(state, origin, current, step);
+  }
+  sendJson(res, 200, {});
+}
+
+async function sandbox(req: ParsedRequest, res: ServerResponse, state: UberHealthState, origin: string) {
+  const runPath = /^\/v1\/health\/sandbox\/run\/([^/]+)$/.exec(req.pathname);
+  if (req.pathname === "/v1/health/sandbox/run") return req.method === "POST" ? createRun(req, res, state) : fail(res, 405, "method_not_allowed", "Method not allowed.");
+  if (req.pathname === "/v1/health/sandbox/driver-state") return req.method === "POST" ? driverState(req, res, state, origin) : fail(res, 405, "method_not_allowed", "Method not allowed.");
+  if (!runPath) return fail(res, 404, "not_found", "Resource not found.");
+  return req.method === "GET" ? readRun(res, state, runPath[1] ?? "") : fail(res, 405, "method_not_allowed", "Method not allowed.");
+}
+
 function authorized(req: ParsedRequest, state: UberHealthState): boolean {
   const header = req.headers.authorization ?? "";
   const token = /^Bearer (\S+)$/.exec(header)?.[1];
@@ -202,6 +372,8 @@ function issueToken(req: ParsedRequest, res: ServerResponse, state: UberHealthSt
 async function createTrip(req: ParsedRequest, res: ServerResponse, state: UberHealthState) {
   const body = asRecord(req.body);
   if (!body) return invalid(res, { body: "Must be a JSON object" });
+  const run = headerRun(req, state);
+  if (run === undefined) return badRun(res);
   const key = readIdempotencyKey(req);
   const fingerprint = idempotencyFingerprint(`${SERVICE}:trips`, body);
   const prior = key ? state.byIdempotencyKey[key] : undefined;
@@ -226,7 +398,7 @@ async function createTrip(req: ParsedRequest, res: ServerResponse, state: UberHe
   else if (!entry) fields.product_id = "Unknown product";
   const fareId = asString(body.fare_id);
   const fare = fareId ? state.fares[fareId] : undefined;
-  if (body.fare_id !== undefined && (!fare || fare.product_id !== entry?.product.product_id)) fields.fare_id = "Unknown fare for this product";
+  if (body.fare_id !== undefined && (!fare || fare.product_id !== entry?.product.product_id || fare.run_id !== run?.run_id)) fields.fare_id = "Unknown fare for this product";
   const scheduling = asRecord(body.scheduling);
   const pickupTime = readPickupTime(scheduling?.pickup_time, state, fields);
   if (body.note_for_driver !== undefined && typeof body.note_for_driver !== "string") fields.note_for_driver = "Must be a string";
@@ -256,26 +428,39 @@ async function createTrip(req: ParsedRequest, res: ServerResponse, state: UberHe
     surge_multiplier: 1,
   };
   state.trips[request_id] = trip;
+  if (run) state.tripRuns[request_id] = run.run_id;
   if (fare) Reflect.deleteProperty(state.fares, fare.fare_id);
   if (key) state.byIdempotencyKey[key] = { id: request_id, fingerprint };
   sendJson(res, 200, trip);
 }
 
+function editableFields(trip: Trip) {
+  const editable = !terminal.includes(trip.status) && trip.status !== "scheduled";
+  return { PICKUP: { editable: false, maxRadius: 200 }, STOPS: { editable }, DROPOFF: { editable } };
+}
+
 function listTrips(req: ParsedRequest, res: ServerResponse, state: UberHealthState) {
   const fields: Fields = {};
-  const number = (name: string, fallback: number, max: number) => {
-    const value = req.query[name] === undefined ? fallback : asNumber(req.query[name]);
-    if (value === undefined || !Number.isInteger(value) || value < 0 || value > max) fields[name] = `Must be an integer between 0 and ${String(max)}`;
-    return value ?? fallback;
-  };
-  const limit = number("limit", 10, 50);
-  const offset = number("offset", 0, Number.MAX_SAFE_INTEGER);
-  const start = number("start_time", 0, Number.MAX_SAFE_INTEGER);
-  const end = number("end_time", Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
-  if (Object.keys(fields).length > 0) return invalid(res, fields);
-  const keyed = req.query.idempotency_key === undefined ? undefined : state.byIdempotencyKey[req.query.idempotency_key]?.id ?? "";
-  const trips = Object.values(state.trips).filter((trip) => trip.request_time * 1000 >= start && trip.request_time * 1000 <= end && (keyed === undefined || trip.request_id === keyed)).reverse();
-  sendJson(res, 200, { trips: trips.slice(offset, offset + limit), count: trips.length, limit, offset });
+  const q = req.query;
+  const limit = q.limit === undefined ? 50 : asNumber(q.limit);
+  if (limit === undefined || !Number.isInteger(limit) || limit < 1 || limit > 50) fields.limit = "Must be an integer between 1 and 50";
+  const status = q.trip_status ?? "ACTIVE";
+  if (status !== "ACTIVE" && status !== "PAST") fields.trip_status = "Must be ACTIVE or PAST";
+  const editable = q.include_editable_fields;
+  if (editable !== undefined && editable !== "true" && editable !== "false") fields.include_editable_fields = "Must be true or false";
+  const before = q.start_key === undefined || q.start_key === "" ? Number.MAX_SAFE_INTEGER
+    : Number(/^trips:(\d{1,15})$/.exec(q.start_key.length > 64 ? "" : utf8Text.decode(decodeBase64(q.start_key, "base64url")))?.[1] ?? Number.NaN);
+  if (Number.isNaN(before)) fields.start_key = "Must be a next_key from a previous response";
+  if (Object.keys(fields).length > 0 || limit === undefined) return invalid(res, fields);
+  const keyed = q.idempotency_key === undefined ? undefined : state.byIdempotencyKey[q.idempotency_key]?.id ?? "";
+  const matching = Object.values(state.trips).filter((trip) => terminal.includes(trip.status) === (status === "PAST") && sequence(trip) < before &&
+    (keyed === undefined || trip.request_id === keyed)).reverse();
+  const page = matching.slice(0, limit);
+  const last = page.at(-1);
+  sendJson(res, 200, {
+    trips: page.map((trip) => editable === "true" ? { ...trip, editable_fields: editableFields(trip) } : trip),
+    next_key: matching.length > limit && last ? Base64Url.encode(`trips:${String(sequence(last))}`) : "",
+  });
 }
 
 async function advance(req: ParsedRequest, res: ServerResponse, state: UberHealthState, origin: string) {
@@ -326,7 +511,7 @@ async function control(req: ParsedRequest, res: ServerResponse, state: UberHealt
 export async function createUberHealthEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<UberHealthState>> {
   return createFixtureServer<UberHealthState>({
     options,
-    createInitial: () => ({ seq: 0, clockOffsetSeconds: 0, tokens: [], fares: {}, trips: {}, byIdempotencyKey: {}, webhookUrl: null, advanceOnPoll: false, deliveries: [] }),
+    createInitial: () => ({ seq: 0, clockOffsetSeconds: 0, tokens: [], fares: {}, trips: {}, byIdempotencyKey: {}, webhookUrl: null, advanceOnPoll: false, deliveries: [], runs: {}, tripRuns: {} }),
     onControl: (req, res, ctx) => control(req, res, ctx.getState()),
     onRequest: async (req, res, ctx) => {
       if (!isLoopbackHost(req, res)) return fail(res, 403, "forbidden", "Requests must use a loopback Host.");
@@ -338,6 +523,7 @@ export async function createUberHealthEmulator(options: EmulatorOptions = {}): P
       if (!req.pathname.startsWith("/v1/health/")) return fail(res, 404, "not_found", "Resource not found.");
       if (req.headers.authorization === undefined) return fail(res, 401, "unauthorized", "No authentication provided.");
       if (!authorized(req, state)) return fail(res, 401, "unauthorized", "Invalid OAuth 2.0 credentials provided.");
+      await autoAccept(state, origin);
       if (req.pathname === "/v1/health/trips/estimates" && (req.method === "GET" || req.method === "POST")) {
         const body = req.method === "GET" ? undefined : asRecord(req.body);
         const q = req.query;
@@ -346,8 +532,10 @@ export async function createUberHealthEmulator(options: EmulatorOptions = {}): P
         const dropoff = readPlace(body ? body.dropoff : { latitude: q.dropoff_latitude, longitude: q.dropoff_longitude }, "dropoff", fields);
         const pickupTime = readPickupTime(body ? asRecord(body.scheduling)?.pickup_time : q.pickup_time, state, fields);
         if (Object.keys(fields).length > 0 || !pickup || !dropoff) return invalid(res, fields);
-        return estimates(res, state, pickup, dropoff, pickupTime);
+        const run = headerRun(req, state);
+        return run === undefined ? badRun(res) : estimates(res, state, pickup, dropoff, pickupTime, run);
       }
+      if (req.pathname.startsWith("/v1/health/sandbox/")) return sandbox(req, res, state, origin);
       if (req.pathname === "/v1/health/trips") {
         if (req.method === "POST") return createTrip(req, res, state);
         if (req.method === "GET") return listTrips(req, res, state);
