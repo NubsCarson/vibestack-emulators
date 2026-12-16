@@ -63,14 +63,19 @@ const BASE_PATH = /^\/(?:api\/coding\/paas\/v4|api\/paas\/v4|coding\/v1|api\/v1|
 const OLLAMA_MODELS = ["qwen3:8b", "qwen2.5:14b"];
 
 const SOCKET_BYTES = 26 * 1024 * 1024;
+const NAMESPACE_SOCKETS = 16;
+const EMULATOR_SOCKETS = 32;
+const SOCKETS_BUSY = { error: { message: "Too many open Responses WebSocket connections. Close an existing connection and try again.", type: "requests", param: null, code: "rate_limit_exceeded" } };
 
 const authError = (missing: boolean) => openAiError(missing
   ? "You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY)."
   : "Incorrect API key provided. Use a synthetic OpenAI test credential from the emulator manifest.", null, missing ? null : "invalid_api_key");
 
-function refuseUpgrade(socket: Duplex, status: 401 | 404, body: unknown) {
+const REASONS = { 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests" };
+
+function refuseUpgrade(socket: Duplex, status: 401 | 404 | 429, body: unknown) {
   const text = JSON.stringify(body);
-  socket.end(`HTTP/1.1 ${String(status)} ${status === 401 ? "Unauthorized" : "Not Found"}\r\ncontent-type: application/json\r\n` +
+  socket.end(`HTTP/1.1 ${String(status)} ${REASONS[status]}\r\ncontent-type: application/json\r\n` +
     `content-length: ${String(Bytes.byteLength(text))}\r\nconnection: close\r\n\r\n${text}`);
 }
 
@@ -83,6 +88,7 @@ export async function createOpenAiEmulator(
     ownedBy: OLLAMA_MODELS.includes(id) ? "ollama" : "openai",
   }));
 
+  const sockets = new Map<string, number>();
   return createFixtureServer<OpenAiEmulatorState>({
     options: { maxBodyBytes: 26 * 1024 * 1024, ...options },
     createInitial: () => ({ requests: 0, scriptedReplies: [], spoken: {}, responses: {}, inputItems: {}, clockOffsetMs: 0 }),
@@ -98,8 +104,26 @@ export async function createOpenAiEmulator(
         refuseUpgrade(socket, 401, authError(value === undefined));
         return;
       }
+      const namespace = ctx.namespace;
+      const busy = sockets.get(namespace) ?? 0;
+      if (busy >= NAMESPACE_SOCKETS || [...sockets.values()].reduce((sum, count) => sum + count, 0) >= EMULATOR_SOCKETS) {
+        refuseUpgrade(socket, 429, SOCKETS_BUSY);
+        return;
+      }
       const state = () => ctx.getState();
-      acceptWebSocket(req, socket, { head, maxFrameBytes: SOCKET_BYTES, maxBufferBytes: SOCKET_BYTES, onText: responsesSocket(state, defaultModel, () => fixtureTime(state())) });
+      let counted = false;
+      const release = () => {
+        if (!counted) return;
+        counted = false;
+        const left = (sockets.get(namespace) ?? 1) - 1;
+        if (left > 0) sockets.set(namespace, left);
+        else sockets.delete(namespace);
+      };
+      const ws = acceptWebSocket(req, socket, { head, maxFrameBytes: SOCKET_BYTES, maxBufferBytes: SOCKET_BYTES, onClose: release,
+        onText: responsesSocket(state, defaultModel, () => fixtureTime(state())) });
+      if (!ws.isOpen) return;
+      counted = true;
+      sockets.set(namespace, (sockets.get(namespace) ?? 0) + 1);
     },
     onRequest: async (req, res, ctx) => {
       if (serveOpenAiImageFile(req, res)) return;

@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import { Base64, Hex } from "effect/encoding";
-import { asNumber, asRecord, asString, ownGet, pruneRecordCap, sendJson, sendSseStream, type EmulatorWebSocket } from "vibestack/emulate";
-import { cachedTokens, chatTools, formatContent, isReasoningModel, messageText, openAiError, parseJson, planReply, tokenCount, type PromptCache, type ScriptedReply } from "./shared.vibe";
+import { asNumber, asRecord, asString, ownGet, pruneRecordCap, sendJson, sendSseStream, tryParseJsonHeuristic, type EmulatorWebSocket } from "vibestack/emulate";
+import { cachedTokens, chatTools, formatContent, isReasoningModel, messageText, openAiError, planReply, tokenCount, type PromptCache, type ScriptedReply } from "./shared.vibe";
 
 type Item = Record<string, unknown>;
 
@@ -13,12 +13,17 @@ export interface OpenAiResponsesState extends PromptCache {
 }
 
 type Refused = { readonly status: number; readonly error: Item };
-type Created = { readonly response: Item; readonly context: readonly Item[]; readonly events: readonly Item[] };
+type Created = { readonly response: Item; readonly context: readonly Item[]; readonly chars: number; readonly events: readonly Item[] };
+type Lane = { readonly id: string; readonly context: readonly Item[]; readonly chars: number };
 
 const CONTEXT_WINDOW = 1_047_576;
 const STREAM_ID = /^[A-Za-z0-9_.-]{1,256}$/;
 const STREAM_LIMIT = 32;
 const CONNECTION_MS = 60 * 60 * 1000;
+const MAX_NESTING = 256;
+const SOCKET_CHARS = 8 * CONTEXT_WINDOW;
+const STORE_CHARS = 16 * CONTEXT_WINDOW;
+const SERVER_ERROR = { type: "server_error", code: "server_error", param: null, message: "The server had an error while processing your request. Sorry about that!" };
 
 const WEB_SEARCH = /^web_search(?:_preview)?(?:_\d{4}_\d{2}_\d{2})?$/;
 const ASKS_WEB = /\b(?:search|research|look\s*up|browse|web|online|latest|news|sources?|cite)\b/i;
@@ -27,6 +32,66 @@ const ASKS_FILES = /\b(?:search|files?|documents?|docs|notes|uploads?|uploaded|k
 function inputItems(input: unknown): Item[] {
   if (typeof input === "string") return [{ type: "message", role: "user", content: input }];
   return Array.isArray(input) ? input.map((item) => asRecord(item) ?? {}) : [];
+}
+
+export function jsonChars(value: unknown): number {
+  const pending: unknown[] = [value];
+  let chars = 0;
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (typeof next === "string") chars += next.length;
+    else if (Array.isArray(next)) for (const entry of next) pending.push(entry);
+    else if (typeof next === "object" && next !== null) {
+      for (const [key, entry] of Object.entries(next)) {
+        chars += key.length;
+        pending.push(entry);
+      }
+    } else chars += String(next).length;
+  }
+  return chars;
+}
+
+function nesting(text: string): number {
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+  for (let index = 0; index < text.length && depth <= MAX_NESTING; index += 1) {
+    const code = text.charCodeAt(index);
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (code === 92) escaped = true;
+      else if (code === 34) quoted = false;
+    } else if (code === 34) quoted = true;
+    else if (code === 123 || code === 91) depth += 1;
+    else if (code === 125 || code === 93) depth -= 1;
+  }
+  return depth;
+}
+
+function parseFrame(text: string): Item | undefined {
+  if (nesting(text) > MAX_NESTING) return undefined;
+  return asRecord(tryParseJsonHeuristic(text, { forceJson: true, stripForbidden: true }));
+}
+
+const storedSizes = new WeakMap<readonly Item[], number>();
+
+function storedChars(items: readonly Item[]): number {
+  const known = storedSizes.get(items);
+  if (known !== undefined) return known;
+  const chars = jsonChars(items);
+  storedSizes.set(items, chars);
+  return chars;
+}
+
+function pruneStored(state: OpenAiResponsesState, keep: string): void {
+  let total = Object.values(state.inputItems).reduce((sum, items) => sum + storedChars(items), 0);
+  for (const id of Object.keys(state.inputItems)) {
+    if (total <= STORE_CHARS) return;
+    if (id === keep) continue;
+    total -= storedChars(state.inputItems[id] ?? []);
+    delete state.inputItems[id];
+    delete state.responses[id];
+  }
 }
 
 const isMessage = (item: Item) => (item.type === undefined || item.type === "message") && typeof item.role === "string";
@@ -190,7 +255,8 @@ export function createResponse(body: Item | undefined, state: OpenAiResponsesSta
   const items = [...history, ...storedItems(inputItems(body?.input), n)];
   const instructions = asString(body?.instructions) ?? null;
   const texts = [instructions ?? "", ...items.map(itemText)];
-  if (Math.ceil(texts.reduce((sum, text) => sum + text.length + 1, 0) / 4) > CONTEXT_WINDOW) {
+  const chars = (instructions ?? "").length + jsonChars(items);
+  if (Math.ceil(chars / 4) > CONTEXT_WINDOW) {
     return refused("Your input exceeds the context window of this model. Please adjust your input and try again.", "input", "context_length_exceeded");
   }
   state.requests += 1;
@@ -218,8 +284,10 @@ export function createResponse(body: Item | undefined, state: OpenAiResponsesSta
     state.inputItems[id] = items;
     pruneRecordCap(state.responses, 100);
     pruneRecordCap(state.inputItems, 100);
+    storedSizes.set(items, chars - (instructions ?? "").length);
+    pruneStored(state, id);
   }
-  return { response, context: [...items, ...output], events: streamEvents(response, output) };
+  return { response, context: [...items, ...output], chars: chars + jsonChars(output), events: streamEvents(response, output) };
 }
 
 function listInputItems(res: ServerResponse, query: Readonly<Record<string, string>>, items: readonly Item[]): void {
@@ -266,41 +334,60 @@ export async function handleOpenAiResponses(req: { method: string; body: unknown
 export function responsesSocket(state: () => OpenAiResponsesState, defaultModel: string, now: () => number) {
   const opened = now();
   const named = new Set<string>();
-  const latest = new Map<string, { readonly id: string; readonly context: readonly Item[] }>();
+  const latest = new Map<string, Lane>();
+  const remember = (key: string, lane: Lane) => {
+    latest.delete(key);
+    latest.set(key, lane);
+    let total = [...latest.values()].reduce((sum, entry) => sum + entry.chars, 0);
+    for (const [other, entry] of latest) {
+      if (total <= SOCKET_CHARS) return;
+      if (other === key) continue;
+      latest.delete(other);
+      total -= entry.chars;
+    }
+  };
   return (text: string, ws: EmulatorWebSocket) => {
     const send = (event: Item) => ws.sendText(JSON.stringify(event));
-    const fail = (problem: Refused, lane?: string) => send({ type: "error", status: problem.status, ...(lane === undefined ? {} : { stream_id: lane }), error: problem.error });
-    if (now() - opened >= CONNECTION_MS) {
-      send({ type: "error", status: 400, error: { type: "invalid_request_error", code: "websocket_connection_limit_reached",
-        message: "Responses websocket connection limit reached (60 minutes). Create a new websocket connection to continue." } });
-      ws.close(1000, "websocket_connection_limit_reached");
-      return;
-    }
-    const message = asRecord(parseJson(text));
-    if (!message) return fail(refused("We could not parse the JSON body of your request.", null, null));
-    if (message.type !== "response.create") return fail(refused(`Invalid value: '${String(message.type)}'. Supported values are: 'response.create'.`, "type", "invalid_value"));
-    const lane = message.stream_id ?? undefined;
-    if (lane !== undefined && (typeof lane !== "string" || !STREAM_ID.test(lane))) {
-      return fail(refused("The 'stream_id' field must be a non-empty string with at most 256 characters and may only contain letters, numbers, underscores, hyphens, and periods.", "stream_id", "invalid_stream_id"));
-    }
-    if (lane !== undefined && !named.has(lane)) {
-      if (named.size >= STREAM_LIMIT) {
-        return fail(refused(`This WebSocket connection has reached its maximum number of distinct stream IDs (${String(STREAM_LIMIT)}). Reuse an existing stream_id or open a new WebSocket connection.`, "stream_id", "websocket_stream_limit_reached"), lane);
+    const turn: { key?: string; lane?: string; previous?: unknown } = {};
+    const fail = (problem: Refused) => {
+      if (turn.key !== undefined && turn.previous !== undefined && latest.get(turn.key)?.id === turn.previous) latest.delete(turn.key);
+      send({ type: "error", status: problem.status, ...(turn.lane === undefined ? {} : { stream_id: turn.lane }), error: problem.error });
+    };
+    try {
+      if (now() - opened >= CONNECTION_MS) {
+        send({ type: "error", status: 400, error: { type: "invalid_request_error", code: "websocket_connection_limit_reached",
+          message: "Responses websocket connection limit reached (60 minutes). Create a new websocket connection to continue." } });
+        ws.close(1000, "websocket_connection_limit_reached");
+        return;
       }
-      named.add(lane);
+      const message = parseFrame(text);
+      if (!message) return fail(refused("We could not parse the JSON body of your request.", null, null));
+      if (message.type !== "response.create") return fail(refused(`Invalid value: '${String(message.type)}'. Supported values are: 'response.create'.`, "type", "invalid_value"));
+      const lane = message.stream_id ?? undefined;
+      if (lane !== undefined && (typeof lane !== "string" || !STREAM_ID.test(lane))) {
+        return fail(refused("The 'stream_id' field must be a non-empty string with at most 256 characters and may only contain letters, numbers, underscores, hyphens, and periods.", "stream_id", "invalid_stream_id"));
+      }
+      turn.lane = lane;
+      if (lane !== undefined && !named.has(lane)) {
+        if (named.size >= STREAM_LIMIT) {
+          return fail(refused(`This WebSocket connection has reached its maximum number of distinct stream IDs (${String(STREAM_LIMIT)}). Reuse an existing stream_id or open a new WebSocket connection.`, "stream_id", "websocket_stream_limit_reached"));
+        }
+        named.add(lane);
+      }
+      const key = lane ?? "";
+      turn.key = key;
+      turn.previous = message.previous_response_id ?? undefined;
+      if (message.generate !== undefined && typeof message.generate !== "boolean") {
+        return fail(refused(`Invalid type for 'generate': expected a boolean, but got ${typeof message.generate} instead.`, "generate", "invalid_type"));
+      }
+      const body = Object.fromEntries(Object.entries(message).filter(([field]) => !["type", "stream_id", "generate", "stream"].includes(field)));
+      const result = createResponse(body, state(), defaultModel,
+        (id) => [...latest.values()].find((entry) => entry.id === id)?.context ?? storedContext(state(), id), message.generate !== false);
+      if ("error" in result) return fail(result);
+      remember(key, { id: String(result.response.id), context: result.context, chars: result.chars });
+      for (const event of result.events) send(lane === undefined ? event : { ...event, stream_id: lane });
+    } catch {
+      fail({ status: 500, error: SERVER_ERROR });
     }
-    if (message.generate !== undefined && typeof message.generate !== "boolean") {
-      return fail(refused(`Invalid type for 'generate': expected a boolean, but got ${typeof message.generate} instead.`, "generate", "invalid_type"), lane);
-    }
-    const key = lane ?? "";
-    const body = Object.fromEntries(Object.entries(message).filter(([field]) => !["type", "stream_id", "generate", "stream"].includes(field)));
-    const result = createResponse(body, state(), defaultModel,
-      (id) => [...latest.values()].find((entry) => entry.id === id)?.context ?? storedContext(state(), id), message.generate !== false);
-    if ("error" in result) {
-      if (latest.get(key)?.id === body.previous_response_id) latest.delete(key);
-      return fail(result, lane);
-    }
-    latest.set(key, { id: String(result.response.id), context: result.context });
-    for (const event of result.events) send(lane === undefined ? event : { ...event, stream_id: lane });
   };
 }

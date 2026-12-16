@@ -65,6 +65,20 @@ it.live("Chat Completions max_completion_tokens and max_tokens cut tool-call arg
       expect(pieces.map((piece:Json) => piece.function.arguments).join("")).toBe(FIRST.slice(0,20))
       expect(frames.at(-1).choices[0].finish_reason).toBe("length")
     })
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls("x".repeat(30),"y".repeat(50))}]})
+    const rounded = try api.json("/v1/chat/completions",chat({max_completion_tokens:16}))
+    try Effect.try(() => {
+      expect(rounded.choices[0].finish_reason).toBe("length")
+      expect(rounded.choices[0].message.tool_calls.map((call:Json) => call.function.arguments)).toEqual(["x".repeat(30),"y".repeat(32)])
+      expect(rounded.usage.completion_tokens).toBe(16)
+    })
+    try api.json("/__control/script",{replies:[{reasoning:"r".repeat(10),content:"c".repeat(10),tool_calls:calls("x".repeat(30))}]})
+    const thinking = try api.json("/v1/chat/completions",chat({model:"o4-mini",max_completion_tokens:10}))
+    try Effect.try(() => {
+      expect(thinking.choices[0]).toMatchObject({finish_reason:"length",message:{content:"c".repeat(10)}})
+      expect(thinking.choices[0].message.tool_calls.map((call:Json) => call.function.arguments)).toEqual(["x".repeat(16)])
+      expect(thinking.usage).toMatchObject({completion_tokens:10,completion_tokens_details:{reasoning_tokens:3}})
+    })
   }, orDie(effect { try tryPromise(() => server.stop()) }))
 })
 
@@ -93,6 +107,11 @@ it.live("Responses max_output_tokens cuts function_call arguments after reasonin
     try Effect.try(() => {
       expect(roomy).toMatchObject({status:"completed",incomplete_details:null})
       expect(roomy.output.map((item:Json) => [item.status,item.arguments])).toEqual([["completed",FIRST],["completed",SECOND],["completed",THIRD]])
+    })
+    try api.json("/__control/script",{replies:[{content:null,tool_calls:calls("x".repeat(30),"y".repeat(50))}]})
+    try assert(try api.json("/v1/responses",ask({max_output_tokens:16})), (actual) => {
+      expect(actual).toMatchObject({status:"incomplete",incomplete_details:{reason:"max_output_tokens"},usage:{output_tokens:16}})
+      expect(actual.output.map((item:Json) => [item.status,item.arguments])).toEqual([["completed","x".repeat(30)],["incomplete","y".repeat(32)]])
     })
     const thought = "r".repeat(60)
     try api.json("/__control/script",{replies:[{content:null,reasoning:thought,tool_calls:calls(SECOND)}]})
