@@ -180,10 +180,10 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
           if (!required) return undefined;
           throw kmsError("ValidationException", "1 validation error detected: Value null at 'keyId' failed to satisfy constraint: Member must not be null");
         }
-        const named = aliases ? /^(?:arn:aws:kms:[\w-]+:\d{12}:)?(alias\/[\w/-]+)$/.exec(ref)?.[1] : undefined;
+        const named = aliases ? /^(?:arn:aws:kms:[\w-]+:\d{12}:)?(alias\/.*)$/s.exec(ref)?.[1] : undefined;
         if (named) {
           const alias = state.aliases.get(named);
-          if (alias && alias.target === undefined && ["DescribeKey", "Encrypt", "Decrypt", "GenerateDataKey", "GenerateDataKeyWithoutPlaintext"].includes(target)) {
+          if (alias && alias.target === undefined && target === "DescribeKey") {
             const managed: Key = {
               id: uuid(), created: now, description: `Default key that protects my ${named.slice(10)} data when no other key is defined`, spec: "SYMMETRIC_DEFAULT",
               usage: "ENCRYPT_DECRYPT", enabled: true, manager: "AWS", tags: [], secret: randomBuffer(32),
@@ -341,8 +341,8 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
             return ok({ KeyId: arnOf(key.id), PublicKey: try sync(() => spkiBase64(publicKey)), CustomerMasterKeySpec: key.spec, KeySpec: key.spec, KeyUsage: key.usage, ...algorithms(key) });
           }
           case "Encrypt": {
-            const key = try usable((try find(body.KeyId)) as Key, "ENCRYPT_DECRYPT");
             const plaintext = try blob(body.Plaintext, "Plaintext");
+            const key = try usable(try customer((try find(body.KeyId)) as Key), "ENCRYPT_DECRYPT");
             if (key.secret) {
               if ((body.EncryptionAlgorithm ?? "SYMMETRIC_DEFAULT") !== "SYMMETRIC_DEFAULT") throw kmsError("InvalidKeyUsageException", "Supported EncryptionAlgorithms for this key are SYMMETRIC_DEFAULT");
               return ok({ CiphertextBlob: try sync(() => symmetric(key, plaintext)), KeyId: arnOf(key.id), EncryptionAlgorithm: "SYMMETRIC_DEFAULT" });
@@ -358,7 +358,7 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
             const ciphertext = try blob(body.CiphertextBlob, "CiphertextBlob", 6144);
             const named = try find(body.KeyId, false);
             if (named?.privateKey) {
-              const key = try usable(named, "ENCRYPT_DECRYPT");
+              const key = try usable(try customer(named), "ENCRYPT_DECRYPT");
               const hash = try oaep(body.EncryptionAlgorithm, key);
               const plaintext = try Effect.try({ try: () => oaepDecrypt(key.privateKey as KeyObject, hash, ciphertext), catch: () => kmsError("InvalidCiphertextException", "") });
               return ok({ KeyId: arnOf(key.id), Plaintext: plaintext, EncryptionAlgorithm: body.EncryptionAlgorithm });
@@ -367,30 +367,30 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
             const key = ciphertext[0] === 1 && ciphertext.length > 65 ? state.keys.get(id) : undefined;
             if (!key) throw kmsError("InvalidCiphertextException", "");
             if (named && named.id !== key.id) throw kmsError("IncorrectKeyException", "The key ID in the request does not identify a CMK that can perform this operation.");
-            try usable(key, "ENCRYPT_DECRYPT");
+            try usable(try customer(key), "ENCRYPT_DECRYPT");
             const plaintext = try Effect.try({ try: () => unseal(key.secret, ciphertext, context(body.EncryptionContext)), catch: () => kmsError("InvalidCiphertextException", "") });
             return ok({ KeyId: arnOf(key.id), Plaintext: plaintext.toString("base64"), EncryptionAlgorithm: "SYMMETRIC_DEFAULT" });
           }
           case "GenerateDataKey":
           case "GenerateDataKeyWithoutPlaintext": {
-            const key = try usable((try find(body.KeyId)) as Key, "ENCRYPT_DECRYPT");
-            if (!key.secret) throw kmsError("InvalidKeyUsageException", `${arnOf(key.id)} key usage is not valid for ${target}. Use a symmetric encryption KMS key.`);
             const spec = asString(body.KeySpec);
             const count = asNumber(body.NumberOfBytes);
             if ((spec === undefined) === (count === undefined)) throw kmsError("ValidationException", "Please specify either number of bytes or key spec.");
             const size = spec === "AES_256" ? 32 : spec === "AES_128" ? 16 : count;
             if (size === undefined || !Number.isInteger(size) || size < 1 || size > 1024) throw kmsError("ValidationException", "KeySpec must be AES_256 or AES_128, or NumberOfBytes between 1 and 1024");
+            const key = try usable(try customer((try find(body.KeyId)) as Key), "ENCRYPT_DECRYPT");
+            if (!key.secret) throw kmsError("InvalidKeyUsageException", `${arnOf(key.id)} key usage is not valid for ${target}. Use a symmetric encryption KMS key.`);
             const plaintext = randomBuffer(size);
             return ok({ CiphertextBlob: try sync(() => symmetric(key, plaintext)), KeyId: arnOf(key.id), ...(target === "GenerateDataKey" ? { Plaintext: plaintext.toString("base64") } : {}) });
           }
           case "Sign": {
-            const key = try usable((try find(body.KeyId)) as Key, "SIGN_VERIFY");
+            const key = try usable(try customer((try find(body.KeyId)) as Key), "SIGN_VERIFY");
             const plan = try signing(key, body.SigningAlgorithm);
             const signature = try sync(() => plan.digest ? signDigest(key, plan) : signMessage(plan.hash, plan.message, key.privateKey as KeyObject, plan.pss));
             return ok({ KeyId: arnOf(key.id), Signature: signature.toString("base64"), SigningAlgorithm: plan.algorithm });
           }
           case "Verify": {
-            const key = try usable((try find(body.KeyId)) as Key, "SIGN_VERIFY");
+            const key = try usable(try customer((try find(body.KeyId)) as Key), "SIGN_VERIFY");
             const plan = try signing(key, body.SigningAlgorithm);
             const signature = try blob(body.Signature, "Signature", 6144);
             const valid = Effect.try(() => plan.digest ? verifyDigest(key, plan, signature) : verifyMessage(plan.hash, plan.message, key.publicKey as KeyObject, plan.pss, signature)) catch () => false;
