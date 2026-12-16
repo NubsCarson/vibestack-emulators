@@ -124,6 +124,7 @@ export const markers: readonly Marker[] = [
   bearer("vercel", /^GET \/(?:v2|www)\//, "sim-vercel-api-token"),
   { service: "rentahuman", route: /^(?:GET|POST|DELETE) \/api\//, name: "x-api-key", values: ["rah_sim_rentahuman_api_key"] },
   bearer("rentahuman", /^(?:GET|POST|DELETE) \/api\//, "rah_sim_rentahuman_api_key"),
+  { service: "mail-server", route: /^(?:IMAP|SMTP|CALDAV) \/$/, name: "password", values: ["sim-mail-app-password"] },
 ]
 
 export const markerValue = (service: string, name: string, index = 0) =>

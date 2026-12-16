@@ -1,0 +1,174 @@
+import type { Wire } from "./mail-server.host.ts";
+import { authenticate, hasRoom, HTTP, localAddress, submit, type Account, type MailServerState } from "./mail-store.vibe";
+import { decode as decodeText } from "./mail.host.ts";
+import { isEmail } from "./mail.vibe";
+
+const MAX_SIZE = 35_882_577;
+
+export function smtpSession(socket: Wire, getState: () => MailServerState, notify: () => void, host: string) {
+  let buffer = "";
+  let user: Account | undefined;
+  let from: string | undefined;
+  let to: string[] = [];
+  let mode: "command" | "data" | "plain" | "login-user" | "login-pass" = "command";
+  let login = "";
+  let data: string[] = [];
+  let size = 0;
+  const reply = (text: string) => {
+    if (!socket.ended()) socket.write(`${text}\r\n`);
+  };
+  const reset = () => {
+    from = undefined;
+    to = [];
+  };
+  const signIn = (name: string, password: string) => {
+    user = authenticate(getState(), "SMTP", name, password);
+    reply(user ? "235 2.7.0 Authentication successful" : "535 5.7.8 Username and Password not accepted");
+  };
+  const plain = (encoded: string) => {
+    if (encoded === "*") return reply("501 5.0.0 Authentication canceled");
+    const [, name = "", password = ""] = decodeText(encoded === "=" ? "" : encoded, "base64").split("\0");
+    signIn(name, password);
+  };
+  const decode = (text: string) => decodeText(text, "base64");
+
+  function finish() {
+    const raw = data.join("\r\n") + "\r\n";
+    const sender = from ?? "";
+    const recipients = to;
+    data = [];
+    reset();
+    if (size > MAX_SIZE) return reply("552 5.3.4 Message size exceeds fixed maximum message size");
+    const submission = submit(getState(), sender, recipients, raw);
+    notify();
+    reply(`250 2.0.0 OK: queued as ${submission.id}`);
+  }
+
+  function command(line: string) {
+    const verb = (/^\S+/.exec(line)?.[0] ?? "").toUpperCase();
+    const rest = line.slice(verb.length).trim();
+    if (HTTP.test(line)) {
+      socket.end("554 5.7.0 This is an SMTP server, not HTTP\r\n", true);
+      return undefined;
+    }
+    if (verb === "EHLO" || verb === "HELO") {
+      reset();
+      if (!rest) return reply(`501 5.5.4 ${verb} requires a domain or address`);
+      if (verb === "HELO") return reply(`250 ${host}`);
+      return reply([`250-${host} Hello ${rest}`, `250-SIZE ${String(MAX_SIZE)}`, "250-8BITMIME", "250-PIPELINING", "250-ENHANCEDSTATUSCODES", "250-AUTH PLAIN LOGIN", "250 SMTPUTF8"].join("\r\n"));
+    }
+    if (verb === "AUTH") {
+      if (user) return reply("503 5.5.1 Already authenticated");
+      const [mechanism = "", initial] = rest.split(/\s+/);
+      if (mechanism.toUpperCase() === "PLAIN") {
+        if (initial === undefined) {
+          mode = "plain";
+          return reply("334 ");
+        }
+        return plain(initial);
+      }
+      if (mechanism.toUpperCase() === "LOGIN") {
+        if (initial === undefined) {
+          mode = "login-user";
+          return reply("334 VXNlcm5hbWU6");
+        }
+        login = decode(initial);
+        mode = "login-pass";
+        return reply("334 UGFzc3dvcmQ6");
+      }
+      return reply("504 5.5.4 Unrecognized authentication type");
+    }
+    if (verb === "MAIL") {
+      const m = /^FROM:\s*<([^<>]*)>(.*)$/i.exec(rest);
+      if (!user) return reply("530 5.7.0 Authentication required");
+      if (from !== undefined) return reply("503 5.5.1 Sender already specified");
+      if (!m || !isEmail(m[1])) return reply("501 5.1.7 Bad sender address syntax");
+      const declared = /\bSIZE=(\d+)/i.exec(m[2] ?? "")?.[1];
+      if (declared && Number(declared) > MAX_SIZE) return reply("552 5.3.4 Message size exceeds fixed maximum message size");
+      if (m[1]?.toLowerCase() !== user.address) return reply(`553 5.7.1 Sender address rejected: not owned by user ${user.address}`);
+      from = user.address;
+      return reply("250 2.1.0 Sender OK");
+    }
+    if (verb === "RCPT") {
+      const m = /^TO:\s*<([^<>]*)>/i.exec(rest);
+      if (from === undefined) return reply("503 5.5.1 Need MAIL command");
+      if (!m || !isEmail(m[1])) return reply("501 5.1.3 Bad recipient address syntax");
+      if (to.length >= 100) return reply("452 4.5.3 Too many recipients");
+      if (localAddress(m[1]) && !hasRoom(getState(), m[1])) return reply("452 4.3.1 Insufficient system storage: mailbox limit reached");
+      to.push(m[1] ?? "");
+      return reply("250 2.1.5 Recipient OK");
+    }
+    if (verb === "DATA") {
+      if (from === undefined) return reply("503 5.5.1 Need MAIL command");
+      if (to.length === 0) return reply("503 5.5.1 Need RCPT command");
+      mode = "data";
+      data = [];
+      size = 0;
+      return reply("354 Start mail input; end with <CRLF>.<CRLF>");
+    }
+    if (verb === "RSET") {
+      reset();
+      return reply("250 2.0.0 Flushed");
+    }
+    if (verb === "NOOP") return reply("250 2.0.0 OK");
+    if (verb === "VRFY") return reply("252 2.5.2 Cannot VRFY user, but will accept message and attempt delivery");
+    if (verb === "STARTTLS") return reply("454 4.7.0 TLS not available on this local port");
+    if (verb === "HELP") return reply("214 2.0.0 Commands: EHLO HELO AUTH MAIL RCPT DATA RSET NOOP QUIT");
+    if (verb === "QUIT") {
+      socket.end(`221 2.0.0 ${host} closing connection\r\n`);
+      return undefined;
+    }
+    return reply("502 5.5.2 Command not recognized");
+  }
+
+  function line(text: string) {
+    if (mode === "data") {
+      if (text === ".") {
+        mode = "command";
+        return finish();
+      }
+      size += text.length + 2;
+      if (size <= MAX_SIZE + 2) data.push(text.startsWith(".") ? text.slice(1) : text);
+      return undefined;
+    }
+    if (mode === "plain") {
+      mode = "command";
+      return plain(text.trim());
+    }
+    if (mode === "login-user") {
+      if (text.trim() === "*") {
+        mode = "command";
+        return reply("501 5.0.0 Authentication canceled");
+      }
+      login = decode(text.trim());
+      mode = "login-pass";
+      return reply("334 UGFzc3dvcmQ6");
+    }
+    if (mode === "login-pass") {
+      mode = "command";
+      return text.trim() === "*" ? reply("501 5.0.0 Authentication canceled") : signIn(login, decode(text.trim()));
+    }
+    if (text.length > 4096) return reply("500 5.5.6 Line too long");
+    return command(text);
+  }
+
+  socket.onData((chunk) => {
+    if (socket.ended()) return;
+    buffer += chunk;
+    let eol = buffer.indexOf("\r\n");
+    while (eol >= 0 && !socket.ended()) {
+      const text = buffer.slice(0, eol);
+      buffer = buffer.slice(eol + 2);
+      try {
+        line(text);
+      } catch {
+        buffer = "";
+        socket.end("451 4.3.0 Internal server error\r\n", true);
+        return;
+      }
+      eol = buffer.indexOf("\r\n");
+    }
+    if (buffer.length > 1_048_576) socket.end("500 5.5.6 Line too long\r\n");
+  });
+  reply(`220 ${host} ESMTP Vibestack submission service ready`);
+}

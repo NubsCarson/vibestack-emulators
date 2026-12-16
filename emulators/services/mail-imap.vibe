@@ -1,0 +1,719 @@
+import type { Wire } from "./mail-server.host.ts";
+import { authenticate, binary, folder as newFolder, HTTP, LIMITS, store, utf8, type Account, type Folder, type MailServerState, type StoredMessage } from "./mail-store.vibe";
+import { decode } from "./mail.host.ts";
+
+type Token = string | Token[];
+
+interface Entity {
+  header: string;
+  body: string;
+  fields: Map<string, string>;
+  type: string;
+  subtype: string;
+  params: [string, string][];
+  parts: Entity[];
+  message?: Entity;
+}
+
+interface Selected {
+  name: string;
+  readOnly: boolean;
+  known: number[];
+}
+
+export interface Session {
+  poke(): void;
+}
+
+const LIMIT = 36 * 1024 * 1024;
+const MAX_LIST_DEPTH = 64;
+const MAX_MIME_DEPTH = 32;
+const FLAGS = ["\\Answered", "\\Flagged", "\\Deleted", "\\Seen", "\\Draft"];
+const BEFORE_AUTH = "IMAP4rev1 LITERAL+ SASL-IR ID IDLE AUTH=PLAIN";
+const AFTER_AUTH = "IMAP4rev1 LITERAL+ SASL-IR ID IDLE NAMESPACE UIDPLUS MOVE UNSELECT CHILDREN SPECIAL-USE";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const quote = (s: string) => (/^[\x20-\x7e]*$/.test(s) && s.length < 4096 ? `"${s.replace(/[\\"]/g, "\\$&")}"` : `{${String(s.length)}}\r\n${s}`);
+const nstring = (s: string | undefined) => (s === undefined ? "NIL" : quote(s));
+const sameName = (a: string, b: string) => (a.toUpperCase() === "INBOX" ? b.toUpperCase() === "INBOX" : a === b);
+const imapDate = (iso: string) => {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCDate())}-${MONTHS[d.getUTCMonth()] ?? "Jan"}-${String(d.getUTCFullYear())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} +0000`;
+};
+const searchDate = (text: string) => {
+  const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(text);
+  const month = MONTHS.findIndex((name) => name.toLowerCase() === m?.[2]?.toLowerCase());
+  return m && month >= 0 ? Date.UTC(Number(m[3]), month, Number(m[1])) : undefined;
+};
+const dayOf = (ms: number) => Math.floor(ms / 86_400_000) * 86_400_000;
+
+function tokenize(s: string): Token[] | undefined {
+  const root: Token[] = [];
+  const stack: Token[][] = [root];
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    const top = stack[stack.length - 1] ?? root;
+    if (c === " ") i++;
+    else if (c === "(") {
+      if (stack.length > MAX_LIST_DEPTH) return undefined;
+      const list: Token[] = [];
+      top.push(list);
+      stack.push(list);
+      i++;
+    } else if (c === ")") {
+      if (stack.length === 1) return undefined;
+      stack.pop();
+      i++;
+    } else if (c === '"') {
+      const out: string[] = [];
+      i++;
+      while (i < s.length && s[i] !== '"') {
+        if (s[i] === "\\") i++;
+        out.push(s[i] ?? "");
+        i++;
+      }
+      if (i >= s.length) return undefined;
+      top.push(out.join(""));
+      i++;
+    } else if (c === "{") {
+      const m = /^\{(\d{1,9})\+?\}\r\n/.exec(s.slice(i, i + 16));
+      if (!m) return undefined;
+      const start = i + m[0].length;
+      top.push(s.slice(start, start + Number(m[1])));
+      i = start + Number(m[1]);
+    } else {
+      let j = i;
+      let depth = 0;
+      while (j < s.length) {
+        const d = s[j];
+        if (d === "[") depth++;
+        else if (d === "]") depth--;
+        else if (depth <= 0 && (d === " " || d === "(" || d === ")")) break;
+        j++;
+      }
+      top.push(s.slice(i, j));
+      i = j;
+    }
+  }
+  return stack.length === 1 ? root : undefined;
+}
+
+function parameters(text: string): [string, string][] {
+  const out: [string, string][] = [];
+  let i = 0;
+  while (i < text.length) {
+    const eq = text.indexOf("=", i);
+    if (eq < 0) break;
+    const key = text.slice(i, eq).replace(/^[\s;]+/, "").trim().toLowerCase();
+    let j = eq + 1;
+    while (text[j] === " ") j++;
+    let value = "";
+    if (text[j] === '"') {
+      const end = text.indexOf('"', j + 1);
+      value = text.slice(j + 1, end < 0 ? text.length : end);
+      j = end < 0 ? text.length : end + 1;
+    } else {
+      const end = text.indexOf(";", j);
+      value = text.slice(j, end < 0 ? text.length : end).trim();
+      j = end < 0 ? text.length : end;
+    }
+    const semi = text.indexOf(";", j);
+    i = semi < 0 ? text.length : semi + 1;
+    if (key) out.push([key, value]);
+  }
+  return out;
+}
+
+function headerFields(header: string): string[] {
+  const out: string[] = [];
+  for (const line of header.split("\r\n")) {
+    if (line === "") continue;
+    if ((line.startsWith(" ") || line.startsWith("\t")) && out.length) out[out.length - 1] += `\r\n${line}`;
+    else out.push(line);
+  }
+  return out;
+}
+
+function parseEntity(raw: string, parentDigest = false, depth = 0): Entity {
+  const split = raw.startsWith("\r\n") ? 0 : raw.indexOf("\r\n\r\n");
+  const header = split < 0 ? raw : raw.slice(0, split === 0 ? 2 : split + 4);
+  const body = split < 0 ? "" : raw.slice(split === 0 ? 2 : split + 4);
+  const fields = new Map<string, string>();
+  for (const field of headerFields(header)) {
+    const colon = field.indexOf(":");
+    if (colon > 0) fields.set(field.slice(0, colon).trim().toLowerCase(), field.slice(colon + 1).replace(/\r\n[ \t]+/g, " ").trim());
+  }
+  const contentType = depth > MAX_MIME_DEPTH ? "application/octet-stream" : fields.get("content-type") ?? (parentDigest ? "message/rfc822" : "text/plain; charset=us-ascii");
+  const semi = contentType.indexOf(";");
+  const [type = "text", subtype = "plain"] = contentType.slice(0, semi < 0 ? undefined : semi).trim().toLowerCase().split("/");
+  const params = parameters(semi < 0 ? "" : contentType.slice(semi + 1));
+  const entity: Entity = { header, body, fields, type, subtype, params: type === "text" && params.length === 0 ? [["charset", "us-ascii"]] : params, parts: [] };
+  const boundary = params.find(([k]) => k === "boundary")?.[1];
+  if (type === "multipart" && boundary) {
+    const delim = `--${boundary}`;
+    let cursor = body.startsWith(delim) ? 0 : body.indexOf(`\r\n${delim}`);
+    if (cursor > 0) cursor += 2;
+    while (cursor >= 0 && entity.parts.length < 500) {
+      const eol = body.indexOf("\r\n", cursor);
+      if (body.startsWith(`${delim}--`, cursor) || eol < 0) break;
+      const found = body.indexOf(`\r\n${delim}`, eol);
+      entity.parts.push(parseEntity(body.slice(eol + 2, Math.max(eol + 2, found < 0 ? body.length : found)), subtype === "digest", depth + 1));
+      cursor = found < 0 ? -1 : found + 2;
+    }
+  }
+  if (type === "message" && subtype === "rfc822") entity.message = parseEntity(body, false, depth + 1);
+  return entity;
+}
+
+function addresses(text: string | undefined): { name?: string; mailbox: string; host: string }[] {
+  if (!text) return [];
+  const items: string[] = [];
+  let current = "";
+  let quoted = false;
+  let angle = false;
+  for (const c of text) {
+    if (c === '"') quoted = !quoted;
+    else if (c === "<" && !quoted) angle = true;
+    else if (c === ">" && !quoted) angle = false;
+    if (c === "," && !quoted && !angle) {
+      items.push(current);
+      current = "";
+    } else current += c;
+  }
+  items.push(current);
+  return items.map((item) => item.trim()).filter(Boolean).map((item) => {
+    const open = item.lastIndexOf("<");
+    const address = (open >= 0 && item.endsWith(">") ? item.slice(open + 1, -1) : item).trim();
+    const name = open > 0 ? item.slice(0, open).trim().replace(/^"(.*)"$/, "$1") : undefined;
+    const at = address.lastIndexOf("@");
+    return { ...(name ? { name } : {}), mailbox: at < 0 ? address : address.slice(0, at), host: at < 0 ? "" : address.slice(at + 1) };
+  });
+}
+
+function addressList(text: string | undefined): string {
+  const list = addresses(text);
+  return list.length ? `(${list.map((a) => `(${nstring(a.name)} NIL ${quote(a.mailbox)} ${quote(a.host)})`).join("")})` : "NIL";
+}
+
+function envelope(e: Entity): string {
+  const h = (name: string) => e.fields.get(name);
+  const from = addressList(h("from"));
+  return `(${[nstring(h("date")), nstring(h("subject")), from, h("sender") ? addressList(h("sender")) : from, h("reply-to") ? addressList(h("reply-to")) : from,
+    addressList(h("to")), addressList(h("cc")), addressList(h("bcc")), nstring(h("in-reply-to")), nstring(h("message-id"))].join(" ")})`;
+}
+
+const paramList = (params: readonly [string, string][]) => (params.length ? `(${params.map(([k, v]) => `${quote(k.toUpperCase())} ${quote(v)}`).join(" ")})` : "NIL");
+const lineCount = (text: string) => text.split("\n").length - (text.endsWith("\n") || text === "" ? 1 : 0);
+
+function disposition(e: Entity): string {
+  const raw = e.fields.get("content-disposition");
+  if (!raw) return "NIL";
+  const semi = raw.indexOf(";");
+  return `(${quote(raw.slice(0, semi < 0 ? undefined : semi).trim().toUpperCase())} ${paramList(parameters(semi < 0 ? "" : raw.slice(semi + 1)))})`;
+}
+
+function structure(e: Entity, extended: boolean): string {
+  if (e.type === "multipart" && e.parts.length) {
+    return `(${e.parts.map((p) => structure(p, extended)).join("")} ${quote(e.subtype.toUpperCase())}${extended ? ` ${paramList(e.params)} ${disposition(e)} NIL NIL` : ""})`;
+  }
+  const fields = [quote(e.type.toUpperCase()), quote(e.subtype.toUpperCase()), paramList(e.params), nstring(e.fields.get("content-id")), nstring(e.fields.get("content-description")),
+    quote((e.fields.get("content-transfer-encoding") ?? "7BIT").toUpperCase()), String(e.body.length)];
+  if (e.type === "text") fields.push(String(lineCount(e.body)));
+  if (e.message) fields.push(envelope(e.message), structure(e.message, extended), String(lineCount(e.body)));
+  if (extended) fields.push("NIL", disposition(e), "NIL", "NIL");
+  return `(${fields.join(" ")})`;
+}
+
+function section(root: Entity, raw: string, spec: string): string | undefined {
+  const m = /^((?:\d+\.)*\d+)?\.?(HEADER\.FIELDS\.NOT|HEADER\.FIELDS|HEADER|TEXT|MIME)?\s*(?:\(([^)]*)\))?$/i.exec(spec.trim());
+  if (!m) return undefined;
+  let e: Entity | undefined = root;
+  for (const n of m[1] ? m[1].split(".").map(Number) : []) {
+    const inner: Entity | undefined = e?.message ?? e;
+    e = inner?.type === "multipart" ? inner.parts[n - 1] : n === 1 ? inner : undefined;
+  }
+  if (!e) return "";
+  const which = m[2]?.toUpperCase();
+  const target = m[1] && which !== "MIME" ? e.message : e;
+  if (!which) return m[1] ? e.body : raw;
+  if (which === "MIME") return m[1] ? e.header : undefined;
+  if (!target) return "";
+  if (which === "TEXT") return target.body;
+  if (which === "HEADER") return target.header;
+  const names = (m[3] ?? "").split(/\s+/).filter(Boolean).map((n) => n.replace(/^"|"$/g, "").toLowerCase());
+  const keep = headerFields(target.header).filter((f) => names.includes(f.slice(0, f.indexOf(":")).trim().toLowerCase()) === (which === "HEADER.FIELDS"));
+  return `${keep.map((f) => `${f}\r\n`).join("")}\r\n`;
+}
+
+function sequenceSet(text: string, max: number): ((n: number) => boolean) | undefined {
+  const ranges: [number, number][] = [];
+  for (const part of text.split(",")) {
+    const m = /^(\d+|\*)(?::(\d+|\*))?$/.exec(part);
+    if (!m) return undefined;
+    const value = (v: string | undefined) => (v === "*" ? max : Number(v));
+    const [a, b] = [value(m[1]), m[2] === undefined ? value(m[1]) : value(m[2])];
+    if ([m[1], m[2]].some((v) => v !== undefined && v !== "*" && Number(v) === 0)) return undefined;
+    if (a === 0 || b === 0) continue;
+    ranges.push([Math.min(a, b), Math.max(a, b)]);
+  }
+  return (n) => ranges.some(([a, b]) => n >= a && n <= b);
+}
+
+function glob(pattern: string, name: string): boolean {
+  let [p, n, star, mark] = [0, 0, -1, 0];
+  while (n < name.length) {
+    if (p < pattern.length && pattern[p] === name[n]) {
+      p++;
+      n++;
+    } else if (p < pattern.length && (pattern[p] === "*" || pattern[p] === "%")) {
+      star = p++;
+      mark = n;
+    } else if (star >= 0) {
+      p = star + 1;
+      n = ++mark;
+    } else return false;
+  }
+  while (pattern[p] === "*" || pattern[p] === "%") p++;
+  return p === pattern.length;
+}
+
+const flagList = (flags: readonly string[]) => `(${flags.join(" ")})`;
+const uidSet = (uids: readonly number[]) => uids.join(",");
+
+export function imapSession(socket: Wire, getState: () => MailServerState, sessions: Set<Session>, notify: () => void) {
+  let buffer = "";
+  let incoming: string[] = [];
+  let incomingLength = 0;
+  let need = 0;
+  let scan = 0;
+  let promised = -1;
+  let user: Account | undefined;
+  let selected: Selected | undefined;
+  let waiting: { kind: "idle" | "auth"; tag: string } | undefined;
+  const write = (text: string) => {
+    if (!socket.ended()) socket.write(text);
+  };
+  const current = (): Folder | undefined => (selected ? user?.folders.find((f) => sameName(f.name, selected?.name ?? "")) : undefined);
+  const find = (name: string) => user?.folders.find((f) => sameName(f.name, name));
+  const sync = (expunges = true): string => {
+    const box = current();
+    if (!box || !selected) return "";
+    const uids = new Set(box.messages.map((m) => m.uid));
+    let out = "";
+    if (expunges) {
+      for (let i = selected.known.length - 1; i >= 0; i--) {
+        if (!uids.has(selected.known[i] ?? 0)) {
+          out += `* ${String(i + 1)} EXPUNGE\r\n`;
+          selected.known.splice(i, 1);
+        }
+      }
+    }
+    const known = new Set(selected.known);
+    const fresh = box.messages.filter((m) => !known.has(m.uid)).map((m) => m.uid);
+    if (fresh.length) {
+      selected.known.push(...fresh);
+      out += `* ${String(selected.known.length)} EXISTS\r\n`;
+    }
+    return out;
+  };
+  const session: Session = { poke: () => { if (waiting?.kind === "idle") write(sync()); } };
+  sessions.add(session);
+  socket.onClose(() => sessions.delete(session));
+
+  const view = () => {
+    const box = current();
+    const byUid = new Map((box?.messages ?? []).map((m) => [m.uid, m]));
+    return (selected?.known ?? []).flatMap((uid, i) => {
+      const message = byUid.get(uid);
+      return message ? [{ seq: i + 1, message }] : [];
+    });
+  };
+  const pick = (set: string, byUid: boolean) => {
+    const rows = view();
+    const max = byUid ? Math.max(0, ...rows.map((r) => r.message.uid)) : selected?.known.length ?? 0;
+    const test = sequenceSet(set, max);
+    return test ? rows.filter((r) => test(byUid ? r.message.uid : r.seq)) : undefined;
+  };
+
+  function search(tokens: Token[], rows: { seq: number; message: StoredMessage }[], depth = 0): ((row: { seq: number; message: StoredMessage }) => boolean) | string {
+    let i = 0;
+    const max = selected?.known.length ?? 0;
+    const maxUid = Math.max(0, ...rows.map((r) => r.message.uid));
+    const one = (level: number): ((row: { seq: number; message: StoredMessage }) => boolean) | string => {
+      if (level > MAX_LIST_DEPTH) return "Search criteria nested too deeply";
+      const token = tokens[i++];
+      if (Array.isArray(token)) return search(token, rows, level + 1);
+      const key = (token ?? "").toUpperCase();
+      const arg = () => {
+        const value = tokens[i++];
+        return typeof value === "string" ? value : undefined;
+      };
+      const has = (flag: string) => (row: { message: StoredMessage }) => row.message.flags.includes(flag);
+      const text = (row: { message: StoredMessage }) => row.message.raw;
+      const head = (row: { message: StoredMessage }) => parseEntity(row.message.raw);
+      const contains = (hay: string | undefined, needle: string) => utf8(hay ?? "").replace(/=\?[^?\s]{1,40}\?([bBqQ])\?([^?\s]*)\?=/g, (_all, kind: string, text: string) =>
+        kind.toUpperCase() === "B" ? decode(text, "base64")
+          : decode(text.replace(/_/g, " ").replace(/=([0-9A-Fa-f]{2})/g, (_m, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))), "latin1"))
+        .toLowerCase().includes(utf8(needle).toLowerCase());
+      const flags: Record<string, (row: { message: StoredMessage }) => boolean> = {
+        ALL: () => true, ANSWERED: has("\\Answered"), DELETED: has("\\Deleted"), DRAFT: has("\\Draft"), FLAGGED: has("\\Flagged"), SEEN: has("\\Seen"),
+        UNANSWERED: (r) => !has("\\Answered")(r), UNDELETED: (r) => !has("\\Deleted")(r), UNDRAFT: (r) => !has("\\Draft")(r), UNFLAGGED: (r) => !has("\\Flagged")(r),
+        UNSEEN: (r) => !has("\\Seen")(r), NEW: () => false, RECENT: () => false, OLD: () => true,
+      };
+      const flagTest = flags[key];
+      if (flagTest) return flagTest;
+      if (["FROM", "TO", "CC", "BCC", "SUBJECT"].includes(key)) {
+        const needle = arg();
+        return needle === undefined ? `Missing argument for ${key}` : (r) => contains(head(r).fields.get(key.toLowerCase()), needle);
+      }
+      if (key === "HEADER") {
+        const [name, needle] = [arg(), arg()];
+        return name === undefined || needle === undefined ? "Missing argument for HEADER" : (r) => { const v = head(r).fields.get(name.toLowerCase()); return v !== undefined && contains(v, needle); };
+      }
+      if (key === "BODY" || key === "TEXT") {
+        const needle = arg();
+        return needle === undefined ? `Missing argument for ${key}` : (r) => contains(key === "BODY" ? head(r).body : text(r), needle);
+      }
+      if (key === "KEYWORD" || key === "UNKEYWORD") {
+        const flag = arg();
+        return flag === undefined ? `Missing argument for ${key}` : (r) => r.message.flags.includes(flag) === (key === "KEYWORD");
+      }
+      if (["BEFORE", "ON", "SINCE", "SENTBEFORE", "SENTON", "SENTSINCE"].includes(key)) {
+        const day = searchDate(arg() ?? "");
+        if (day === undefined) return `Invalid date for ${key}`;
+        return (r) => {
+          const at = dayOf(key.startsWith("SENT") ? Date.parse(head(r).fields.get("date") ?? "") : Date.parse(r.message.internalDate));
+          return key.endsWith("BEFORE") ? at < day : key.endsWith("ON") ? at === day : at >= day;
+        };
+      }
+      if (key === "LARGER" || key === "SMALLER") {
+        const size = Number(arg());
+        return Number.isInteger(size) ? (r) => (key === "LARGER" ? r.message.raw.length > size : r.message.raw.length < size) : `Invalid size for ${key}`;
+      }
+      if (key === "UID") {
+        const test = sequenceSet(arg() ?? "", maxUid);
+        return test ? (r) => test(r.message.uid) : "Invalid UID set";
+      }
+      if (key === "NOT") {
+        const inner = one(level + 1);
+        return typeof inner === "string" ? inner : (r) => !inner(r);
+      }
+      if (key === "OR") {
+        const [a, b] = [one(level + 1), one(level + 1)];
+        return typeof a === "string" ? a : typeof b === "string" ? b : (r) => a(r) || b(r);
+      }
+      const test = sequenceSet(key, max);
+      return test ? (r) => test(r.seq) : `Unknown search key ${key}`;
+    };
+    const all: ((row: { seq: number; message: StoredMessage }) => boolean)[] = [];
+    while (i < tokens.length) {
+      const next = one(depth);
+      if (typeof next === "string") return next;
+      all.push(next);
+    }
+    return (row) => all.every((test) => test(row));
+  }
+
+  function fetch(tag: string, args: Token[], byUid: boolean): string {
+    const [set, rawItems] = args;
+    const rows = typeof set === "string" ? pick(set, byUid) : undefined;
+    if (!rows || rawItems === undefined) return `${tag} BAD Invalid FETCH arguments\r\n`;
+    const macro: Record<string, string[]> = { ALL: ["FLAGS", "INTERNALDATE", "RFC822.SIZE", "ENVELOPE"], FAST: ["FLAGS", "INTERNALDATE", "RFC822.SIZE"],
+      FULL: ["FLAGS", "INTERNALDATE", "RFC822.SIZE", "ENVELOPE", "BODY"] };
+    const names = (Array.isArray(rawItems) ? rawItems : [rawItems]).flatMap((t) => (typeof t === "string" ? macro[t.toUpperCase()] ?? [t] : []));
+    const items = byUid && !names.some((n) => n.toUpperCase() === "UID") ? ["UID", ...names] : names;
+    let out = "";
+    for (const { seq, message } of rows) {
+      const raw = message.raw;
+      let entity: Entity | undefined;
+      const parsed = () => (entity ??= parseEntity(raw));
+      const parts: string[] = [];
+      let seen = false;
+      for (const item of items) {
+        const upper = item.toUpperCase();
+        const body = /^(BODY(?:\.PEEK)?|BINARY(?:\.PEEK)?)\[([^\]]*)\](?:<(\d+)(?:\.(\d+))?>)?$/i.exec(item);
+        if (upper === "UID") parts.push(`UID ${String(message.uid)}`);
+        else if (upper === "FLAGS") parts.push(`FLAGS ${flagList(message.flags)}`);
+        else if (upper === "INTERNALDATE") parts.push(`INTERNALDATE "${imapDate(message.internalDate)}"`);
+        else if (upper === "RFC822.SIZE") parts.push(`RFC822.SIZE ${String(raw.length)}`);
+        else if (upper === "ENVELOPE") parts.push(`ENVELOPE ${envelope(parsed())}`);
+        else if (upper === "BODYSTRUCTURE" || upper === "BODY") parts.push(`${upper} ${structure(parsed(), upper === "BODYSTRUCTURE")}`);
+        else if (upper === "RFC822" || upper === "RFC822.TEXT" || upper === "RFC822.HEADER") {
+          parts.push(`${upper} ${quote(upper === "RFC822" ? raw : upper === "RFC822.TEXT" ? parsed().body : parsed().header)}`);
+          seen ||= upper !== "RFC822.HEADER";
+        } else if (body) {
+          const content = section(parsed(), raw, body[2] ?? "");
+          if (content === undefined) return `${tag} BAD Invalid section ${body[2] ?? ""}\r\n`;
+          const start = Number(body[3] ?? 0);
+          const slice = body[3] === undefined ? content : content.slice(start, body[4] === undefined ? undefined : start + Number(body[4]));
+          const label = `${(body[1] ?? "BODY").toUpperCase().replace(".PEEK", "")}[${(body[2] ?? "").toUpperCase()}]${body[3] === undefined ? "" : `<${String(start)}>`}`;
+          parts.push(`${label} {${String(slice.length)}}\r\n${slice}`);
+          seen ||= !(body[1] ?? "").toUpperCase().endsWith(".PEEK");
+        } else return `${tag} BAD Invalid FETCH item ${item}\r\n`;
+      }
+      if (seen && !selected?.readOnly && !message.flags.includes("\\Seen")) {
+        message.flags.push("\\Seen");
+        if (!items.some((n) => n.toUpperCase() === "FLAGS")) parts.push(`FLAGS ${flagList(message.flags)}`);
+      }
+      out += `* ${String(seq)} FETCH (${parts.join(" ")})\r\n`;
+    }
+    return `${out}${byUid ? sync() : sync(false)}${tag} OK ${byUid ? "UID " : ""}FETCH completed\r\n`;
+  }
+
+  function storeFlags(tag: string, args: Token[], byUid: boolean): string {
+    const [set, action, ...rest] = args;
+    const rows = typeof set === "string" ? pick(set, byUid) : undefined;
+    const m = /^([+-]?)FLAGS(\.SILENT)?$/i.exec(typeof action === "string" ? action : "");
+    if (!rows || !m) return `${tag} BAD Invalid STORE arguments\r\n`;
+    if (selected?.readOnly) return `${tag} NO Mailbox is read-only\r\n`;
+    const flags = rest.flat(2).filter((f): f is string => typeof f === "string" && f !== "\\Recent");
+    let out = "";
+    for (const { seq, message } of rows) {
+      const next = m[1] === "+" ? [...new Set([...message.flags, ...flags])] : m[1] === "-" ? message.flags.filter((f) => !flags.includes(f)) : [...new Set(flags)];
+      message.flags.splice(0, message.flags.length, ...next);
+      if (!m[2]) out += `* ${String(seq)} FETCH (FLAGS ${flagList(message.flags)}${byUid ? ` UID ${String(message.uid)}` : ""})\r\n`;
+    }
+    return `${out}${byUid ? sync() : sync(false)}${tag} OK STORE completed\r\n`;
+  }
+
+  function transfer(tag: string, args: Token[], byUid: boolean, move: boolean): string {
+    const [set, name] = args;
+    const rows = typeof set === "string" ? pick(set, byUid) : undefined;
+    if (!rows || typeof name !== "string") return `${tag} BAD Invalid arguments\r\n`;
+    const target = find(utf8(name));
+    if (!target) return `${tag} NO [TRYCREATE] Mailbox doesn't exist: ${utf8(name)}\r\n`;
+    const box = current();
+    if (move && selected?.readOnly) return `${tag} NO Mailbox is read-only\r\n`;
+    const copies = rows.map(({ message }) => store(target, message.raw, message.flags.filter((f) => f !== "\\Recent"), message.internalDate).uid);
+    const code = rows.length ? `[COPYUID ${String(target.uidValidity)} ${uidSet(rows.map((r) => r.message.uid))} ${uidSet(copies)}] ` : "";
+    notify();
+    if (!move) return `${sync()}${tag} OK ${code}COPY completed\r\n`;
+    const gone = new Set(rows.map((r) => r.message.uid));
+    if (box) box.messages = box.messages.filter((m) => !gone.has(m.uid));
+    const out = `* OK ${code}Moved\r\n${sync()}`;
+    notify();
+    return `${out}${tag} OK MOVE completed\r\n`;
+  }
+
+  function expunge(tag: string, uids: Set<number> | undefined, name: string): string {
+    const box = current();
+    if (!box) return `${tag} BAD No mailbox selected\r\n`;
+    if (selected?.readOnly) return `${tag} NO Mailbox is read-only\r\n`;
+    box.messages = box.messages.filter((m) => !(m.flags.includes("\\Deleted") && (!uids || uids.has(m.uid))));
+    const out = sync();
+    notify();
+    return `${out}${tag} OK ${name} completed\r\n`;
+  }
+
+  function list(tag: string, args: Token[], subscribedOnly: boolean): string {
+    const plain = args.filter((a): a is string => typeof a === "string" && a.toUpperCase() !== "RETURN");
+    const [reference = "", pattern = ""] = plain;
+    const verb = subscribedOnly ? "LSUB" : "LIST";
+    if (pattern === "") return `* ${verb} (\\Noselect) "/" ""\r\n${tag} OK ${verb} completed\r\n`;
+    const full = utf8(reference + pattern);
+    const rows = (user?.folders ?? []).filter((f) => (!subscribedOnly || f.subscribed) && (f.name === "INBOX" ? glob(full.toUpperCase(), "INBOX") : glob(full, f.name)))
+      .map((f) => `* ${verb} (\\HasNoChildren${f.special ? ` ${f.special}` : ""}) "/" ${quote(binary(f.name))}\r\n`);
+    return `${rows.join("")}${tag} OK ${verb} completed\r\n`;
+  }
+
+  function command(line: string): string {
+    if (!user && HTTP.test(line)) {
+      socket.end("* BYE This is an IMAP server, not HTTP\r\n", true);
+      return "";
+    }
+    const space = line.indexOf(" ");
+    const tag = space < 0 ? line : line.slice(0, space);
+    const tokens = tokenize(space < 0 ? "" : line.slice(space + 1));
+    if (!/^[^\s(){%*"\\\]]+$/.test(tag) || !tokens?.length || typeof tokens[0] !== "string") return `${tag || "*"} BAD Error in IMAP command received by server.\r\n`;
+    let name = tokens[0].toUpperCase();
+    let args = tokens.slice(1);
+    const byUid = name === "UID";
+    if (byUid) {
+      name = String(args[0] ?? "").toUpperCase();
+      args = args.slice(1);
+    }
+    const str = (i: number) => (typeof args[i] === "string" ? String(args[i]) : undefined);
+    if (name === "CAPABILITY") return `* CAPABILITY ${user ? AFTER_AUTH : BEFORE_AUTH}\r\n${tag} OK CAPABILITY completed\r\n`;
+    if (name === "NOOP" || name === "CHECK") return `${sync()}${tag} OK ${name} completed\r\n`;
+    if (name === "LOGOUT") {
+      socket.end(`* BYE Logging out\r\n${tag} OK LOGOUT completed\r\n`);
+      return "";
+    }
+    if (name === "ID") return `* ID ("name" "Vibestack Mail" "vendor" "Vibestack")\r\n${tag} OK ID completed\r\n`;
+    if (name === "ENABLE") return `* ENABLED\r\n${tag} OK ENABLE completed\r\n`;
+    if (name === "STARTTLS") return `${tag} BAD STARTTLS is not offered on this local port\r\n`;
+    if (name === "LOGIN" || name === "AUTHENTICATE") {
+      if (user) return `${tag} BAD Already authenticated\r\n`;
+      if (name === "AUTHENTICATE") {
+        if (str(0)?.toUpperCase() !== "PLAIN") return `${tag} NO [CANNOT] Unsupported authentication mechanism\r\n`;
+        if (str(1) === undefined) {
+          waiting = { kind: "auth", tag };
+          return "+ \r\n";
+        }
+        return plain(tag, str(1) ?? "");
+      }
+      const [login, password] = [str(0), str(1)];
+      if (login === undefined || password === undefined) return `${tag} BAD LOGIN needs a user name and a password\r\n`;
+      return signIn(tag, utf8(login), utf8(password));
+    }
+    if (!user) return `${tag} BAD Command not allowed in non-authenticated state\r\n`;
+    const mailbox = str(0) === undefined ? undefined : utf8(str(0) ?? "");
+    if (name === "NAMESPACE") return `* NAMESPACE (("" "/")) NIL NIL\r\n${tag} OK NAMESPACE completed\r\n`;
+    if (name === "LIST" || name === "LSUB") return list(tag, args, name === "LSUB");
+    if (name === "SELECT" || name === "EXAMINE") {
+      selected = undefined;
+      const box = mailbox === undefined ? undefined : find(mailbox);
+      if (!box) return `${tag} NO [NONEXISTENT] Mailbox doesn't exist\r\n`;
+      selected = { name: box.name, readOnly: name === "EXAMINE", known: box.messages.map((m) => m.uid) };
+      const unseen = box.messages.findIndex((m) => !m.flags.includes("\\Seen"));
+      return `* FLAGS ${flagList(FLAGS)}\r\n* OK [PERMANENTFLAGS ${name === "EXAMINE" ? "()" : flagList([...FLAGS, "\\*"])}] Flags permitted\r\n* ${String(box.messages.length)} EXISTS\r\n* 0 RECENT\r\n` +
+        `${unseen >= 0 ? `* OK [UNSEEN ${String(unseen + 1)}] First unseen\r\n` : ""}* OK [UIDVALIDITY ${String(box.uidValidity)}] UIDs valid\r\n* OK [UIDNEXT ${String(box.uidNext)}] Predicted next UID\r\n` +
+        `${tag} OK [${name === "EXAMINE" ? "READ-ONLY" : "READ-WRITE"}] ${name} completed\r\n`;
+    }
+    if (name === "STATUS") {
+      const box = mailbox === undefined ? undefined : find(mailbox);
+      if (!box) return `${tag} NO [NONEXISTENT] Mailbox doesn't exist\r\n`;
+      const values: Record<string, number> = { MESSAGES: box.messages.length, RECENT: 0, UIDNEXT: box.uidNext, UIDVALIDITY: box.uidValidity, UNSEEN: box.messages.filter((m) => !m.flags.includes("\\Seen")).length };
+      const asked = (Array.isArray(args[1]) ? args[1] : []).map((a) => String(a).toUpperCase()).filter((a) => a in values);
+      return `* STATUS ${quote(binary(box.name))} (${asked.map((a) => `${a} ${String(values[a])}`).join(" ")})\r\n${tag} OK STATUS completed\r\n`;
+    }
+    if (name === "CREATE") {
+      if (!mailbox || mailbox.length > 200) return `${tag} BAD Invalid mailbox name\r\n`;
+      if (find(mailbox)) return `${tag} NO [ALREADYEXISTS] Mailbox already exists\r\n`;
+      if (user.folders.length >= LIMITS.folders) return `${tag} NO [LIMIT] Too many mailboxes\r\n`;
+      user.folders.push(newFolder(mailbox.replace(/\/$/, ""), user.folders.length + 100));
+      return `${tag} OK CREATE completed\r\n`;
+    }
+    if (name === "DELETE" || name === "RENAME") {
+      const box = mailbox === undefined ? undefined : find(mailbox);
+      if (!box) return `${tag} NO [NONEXISTENT] Mailbox doesn't exist\r\n`;
+      if (box.name === "INBOX" || box.special) return `${tag} NO [CANNOT] ${box.name} can't be ${name === "DELETE" ? "deleted" : "renamed"}\r\n`;
+      if (name === "DELETE") user.folders = user.folders.filter((f) => f !== box);
+      else {
+        const to = str(1) === undefined ? undefined : utf8(str(1) ?? "");
+        if (!to || find(to)) return `${tag} NO [ALREADYEXISTS] Target mailbox is not available\r\n`;
+        box.name = to;
+      }
+      return `${tag} OK ${name} completed\r\n`;
+    }
+    if (name === "SUBSCRIBE" || name === "UNSUBSCRIBE") {
+      const box = mailbox === undefined ? undefined : find(mailbox);
+      if (!box) return `${tag} NO [NONEXISTENT] Mailbox doesn't exist\r\n`;
+      box.subscribed = name === "SUBSCRIBE";
+      return `${tag} OK ${name} completed\r\n`;
+    }
+    if (name === "APPEND") {
+      const box = mailbox === undefined ? undefined : find(mailbox);
+      const message = args.at(-1);
+      if (args.length < 2 || typeof message !== "string") return `${tag} BAD APPEND needs a mailbox and a message literal\r\n`;
+      if (!box) return `${tag} NO [TRYCREATE] Mailbox doesn't exist\r\n`;
+      const flags = (args.slice(1, -1).find((a) => Array.isArray(a)) as Token[] | undefined ?? []).filter((f): f is string => typeof f === "string" && f !== "\\Recent");
+      const date = args.slice(1, -1).find((a): a is string => typeof a === "string");
+      const at = date === undefined ? Number.NaN : Date.parse(date.replace(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})/, "$1 $2 $3"));
+      if (date !== undefined && Number.isNaN(at)) return `${tag} BAD Invalid date-time\r\n`;
+      const added = store(box, message, flags, Number.isNaN(at) ? undefined : new Date(at).toISOString());
+      notify();
+      return `${sync()}${tag} OK [APPENDUID ${String(box.uidValidity)} ${String(added.uid)}] APPEND completed\r\n`;
+    }
+    if (name === "IDLE") {
+      waiting = { kind: "idle", tag };
+      return `+ idling\r\n${sync()}`;
+    }
+    if (!selected || !current()) return `${tag} BAD No mailbox selected\r\n`;
+    if (name === "FETCH") return fetch(tag, args, byUid);
+    if (name === "STORE") return storeFlags(tag, args, byUid);
+    if (name === "COPY" || name === "MOVE") return transfer(tag, args, byUid, name === "MOVE");
+    if (name === "SEARCH") {
+      const rest = str(0)?.toUpperCase() === "CHARSET" ? args.slice(2) : args;
+      if (str(0)?.toUpperCase() === "CHARSET" && !["UTF-8", "US-ASCII"].includes(str(1)?.toUpperCase() ?? "")) return `${tag} NO [BADCHARSET (UTF-8 US-ASCII)] Unsupported charset\r\n`;
+      const rows = view();
+      const test = search(rest.length ? rest : ["ALL"], rows);
+      if (typeof test === "string") return `${tag} BAD ${test}\r\n`;
+      const hits = rows.filter(test).map((r) => String(byUid ? r.message.uid : r.seq));
+      return `* SEARCH${hits.length ? ` ${hits.join(" ")}` : ""}\r\n${byUid ? sync() : sync(false)}${tag} OK SEARCH completed\r\n`;
+    }
+    if (name === "EXPUNGE") {
+      const test = byUid ? sequenceSet(str(0) ?? "", Math.max(0, ...view().map((r) => r.message.uid))) : undefined;
+      if (byUid && !test) return `${tag} BAD Invalid UID set\r\n`;
+      return expunge(tag, test ? new Set(view().filter((r) => test(r.message.uid)).map((r) => r.message.uid)) : undefined, byUid ? "UID EXPUNGE" : "EXPUNGE");
+    }
+    if (name === "CLOSE" || name === "UNSELECT") {
+      const box = current();
+      if (name === "CLOSE" && box && !selected.readOnly) box.messages = box.messages.filter((m) => !m.flags.includes("\\Deleted"));
+      selected = undefined;
+      if (name === "CLOSE") notify();
+      return `${tag} OK ${name} completed\r\n`;
+    }
+    return `${tag} BAD Unknown command ${name}\r\n`;
+  }
+
+  function signIn(tag: string, login: string, password: string): string {
+    user = authenticate(getState(), "IMAP", login, password);
+    return user ? `${tag} OK [CAPABILITY ${AFTER_AUTH}] ${user.address} authenticated (Success)\r\n` : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n`;
+  }
+
+  function plain(tag: string, encoded: string): string {
+    if (encoded === "*") return `${tag} BAD Authentication canceled\r\n`;
+    const [, login = "", password = ""] = decode(encoded, "base64").split("\0");
+    return signIn(tag, login, password);
+  }
+
+  function pump() {
+    for (;;) {
+      const eol = buffer.indexOf("\r\n", scan);
+      if (eol < 0) return;
+      const literal = waiting ? null : /\{(\d{1,9})(\+?)\}$/.exec(buffer.slice(scan, eol));
+      if (literal) {
+        const end = eol + 2 + Number(literal[1]);
+        if (end > LIMIT) {
+          socket.end("* BYE Literal too large\r\n");
+          return;
+        }
+        if (buffer.length < end) {
+          need = end;
+          if (!literal[2] && promised !== eol) {
+            promised = eol;
+            write("+ Ready for literal data\r\n");
+          }
+          return;
+        }
+        scan = end;
+        continue;
+      }
+      const line = buffer.slice(0, eol);
+      buffer = buffer.slice(eol + 2);
+      scan = 0;
+      promised = -1;
+      if (waiting) {
+        const { kind, tag } = waiting;
+        waiting = undefined;
+        write(kind === "idle" ? (line.toUpperCase() === "DONE" ? `${tag} OK IDLE terminated\r\n` : `${tag} BAD Expected DONE\r\n`) : plain(tag, line.trim()));
+      } else write(command(line));
+      if (socket.ended()) return;
+    }
+  }
+
+  socket.onData((chunk) => {
+    if (socket.ended()) return;
+    incoming.push(chunk);
+    incomingLength += chunk.length;
+    if (buffer.length + incomingLength > LIMIT + 4096) {
+      socket.end("* BYE Too much data\r\n");
+      return;
+    }
+    if (buffer.length + incomingLength < need) return;
+    buffer = [buffer, ...incoming].join("");
+    incoming = [];
+    incomingLength = 0;
+    need = 0;
+    try {
+      pump();
+    } catch {
+      buffer = "";
+      socket.end("* BYE Internal server error\r\n", true);
+    }
+  });
+  write(`* OK [CAPABILITY ${BEFORE_AUTH}] Vibestack IMAP4rev1 service ready\r\n`);
+}

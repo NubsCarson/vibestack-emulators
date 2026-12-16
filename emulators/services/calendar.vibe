@@ -161,12 +161,12 @@ export function parseEventOptions(body: Record<string, unknown> | undefined, con
   };
 }
 
-function wallTimeOffset(time: number, formatter: Intl.DateTimeFormat): number {
+export function wallTimeOffset(time: number, formatter: Intl.DateTimeFormat): number {
   const values = Object.fromEntries(formatter.formatToParts(time).map((part) => [part.type, Number(part.value)]));
   return Date.UTC(values.year, values.month - 1, values.day, values.hour, values.minute, values.second) - Math.floor(time / 1000) * 1000;
 }
 
-function clockFor(timeZone: string): Intl.DateTimeFormat {
+export function clockFor(timeZone: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone, hourCycle: "h23",
     year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
@@ -314,7 +314,7 @@ function* ruleLocals(rule: Rule, origin: number, horizon: number): Generator<num
   }
 }
 
-function localInstant(local: number, formatter: Intl.DateTimeFormat): number {
+export function localInstant(local: number, formatter: Intl.DateTimeFormat): number {
   const earlierOffset = wallTimeOffset(local - 86_400_000, formatter);
   const first = local - earlierOffset;
   const offset = wallTimeOffset(first, formatter);

@@ -1,4 +1,4 @@
-import type { IncomingMessage } from "node:http"
+import type { IncomingMessage, ServerResponse } from "node:http"
 import { createEmulatorServer, type EmulatorServerConfig, type RunningEmulator } from "vibestack/emulate"
 import { listenLocalFront } from "./fixture-server.host.ts"
 
@@ -18,10 +18,10 @@ function local(req: IncomingMessage) {
     (origin === undefined || (origin !== null && ["http:", "https:"].includes(origin.protocol) && LOOPBACK.includes(origin.hostname)))
 }
 
-export async function createLocalFixtureServer<S>(config: EmulatorServerConfig<S>): Promise<RunningEmulator<S>> {
+export async function createLocalFixtureServer<S>(config: EmulatorServerConfig<S>, intercept?: (req: IncomingMessage, res: ServerResponse) => boolean): Promise<RunningEmulator<S>> {
   const inner = await createFixtureServer({ ...config, options:{ ...config.options, host:"127.0.0.1", port:0 } })
   const host = config.options?.host ?? "127.0.0.1"
-  const front = await listenLocalFront(inner.port, host, config.options?.port ?? 0, local)
+  const front = await listenLocalFront(inner.port, host, config.options?.port ?? 0, local, intercept)
   return {
     ...inner,
     origin:`http://${host}:${String(front.port)}`,

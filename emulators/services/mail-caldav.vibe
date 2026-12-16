@@ -1,0 +1,408 @@
+import type { ServerResponse } from "node:http";
+import { sendBytes, type ParsedRequest } from "vibestack/emulate";
+import { authenticate, calendarObject, crlf, LIMITS, type Calendar, type CalendarObject, type MailServerState } from "./mail-store.vibe";
+import { byteLength, decode, utf8 } from "./mail.host.ts";
+import { decoded } from "./mail.vibe";
+import { icalRule, icalWall, ianaZone, occurrences, toInstant } from "./recurrence.vibe";
+
+interface XmlNode {
+  ns: string;
+  name: string;
+  attrs: Record<string, string>;
+  children: XmlNode[];
+  text: string;
+}
+
+const D = "DAV:";
+const C = "urn:ietf:params:xml:ns:caldav";
+const CS = "http://calendarserver.org/ns/";
+const A = "http://apple.com/ns/ical/";
+const PREFIX: Readonly<Record<string, string>> = { [D]: "d", [C]: "c", [CS]: "cs", [A]: "a" };
+const DATA = `{${C}}calendar-data`;
+const SYNC = "urn:vibestack:sync:";
+export const DAV_HEADERS = { dav: "1, 3, calendar-access", "cache-control": "no-store" };
+export const DAV_ALLOW = "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR";
+
+const escapeXml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const unescapeXml = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+const key = (ns: string, name: string) => `{${ns}}${name}`;
+const nodeKey = (node: XmlNode) => key(node.ns, node.name);
+
+function parseXml(text: string): XmlNode | undefined {
+  const stack: { node: XmlNode; scope: Map<string, string> }[] = [];
+  let root: XmlNode | undefined;
+  let i = 0;
+  while (i < text.length) {
+    const lt = text.indexOf("<", i);
+    const top = stack[stack.length - 1];
+    if (top) top.node.text += unescapeXml(text.slice(i, lt < 0 ? text.length : lt));
+    if (lt < 0) break;
+    const skip = (end: string) => {
+      const at = text.indexOf(end, lt);
+      return at < 0 ? text.length : at + end.length;
+    };
+    if (text.startsWith("<?", lt)) i = skip("?>");
+    else if (text.startsWith("<!--", lt)) i = skip("-->");
+    else if (text.startsWith("<![CDATA[", lt)) {
+      const end = text.indexOf("]]>", lt);
+      if (top) top.node.text += text.slice(lt + 9, end < 0 ? text.length : end);
+      i = end < 0 ? text.length : end + 3;
+    } else if (text.startsWith("<!", lt)) i = skip(">");
+    else {
+      const gt = text.indexOf(">", lt);
+      if (gt < 0) return undefined;
+      let tag = text.slice(lt + 1, gt);
+      i = gt + 1;
+      if (tag.startsWith("/")) {
+        stack.pop();
+        continue;
+      }
+      const closed = tag.endsWith("/");
+      if (closed) tag = tag.slice(0, -1);
+      const qname = /^\S+/.exec(tag)?.[0] ?? "";
+      const attrs: Record<string, string> = {};
+      let at = qname.length;
+      while (at < tag.length) {
+        const eq = tag.indexOf("=", at);
+        let mark = eq < 0 ? tag.length : eq + 1;
+        while (mark < tag.length && /\s/.test(tag[mark] ?? "")) mark++;
+        const quote = tag[mark];
+        const end = quote === '"' || quote === "'" ? tag.indexOf(quote, mark + 1) : -1;
+        if (end < 0) break;
+        attrs[tag.slice(at, eq).trim()] = unescapeXml(tag.slice(mark + 1, end));
+        at = end + 1;
+      }
+      const scope = new Map(top?.scope ?? []);
+      for (const [name, value] of Object.entries(attrs)) {
+        if (name === "xmlns") scope.set("", value);
+        else if (name.startsWith("xmlns:")) scope.set(name.slice(6), value);
+      }
+      const colon = qname.indexOf(":");
+      const node: XmlNode = { ns: scope.get(colon < 0 ? "" : qname.slice(0, colon)) ?? "", name: qname.slice(colon + 1), attrs, children: [], text: "" };
+      if (top) top.node.children.push(node);
+      else root ??= node;
+      if (!closed) stack.push({ node, scope });
+    }
+  }
+  return root;
+}
+
+const descendants = (node: XmlNode | undefined, name: string): XmlNode[] =>
+  node ? [...(node.name === name ? [node] : []), ...node.children.flatMap((child) => descendants(child, name))] : [];
+
+function element(name: string, inner: string): string {
+  const m = /^\{(.*)\}([A-Za-z_][\w.-]*)$/.exec(name);
+  if (!m) return "";
+  const prefix = PREFIX[m[1] ?? ""];
+  const open = prefix ? `${prefix}:${m[2] ?? ""}` : `x:${m[2] ?? ""} xmlns:x="${escapeXml(m[1] ?? "")}"`;
+  const close = prefix ? `${prefix}:${m[2] ?? ""}` : `x:${m[2] ?? ""}`;
+  return inner ? `<${open}>${inner}</${close}>` : `<${open}/>`;
+}
+
+function propResponse(href: string, available: ReadonlyMap<string, string>, requested: readonly string[] | undefined): string {
+  const names = requested ?? [...available.keys()].filter((k) => k !== DATA);
+  const found = names.filter((n) => available.has(n));
+  const missing = names.filter((n) => !available.has(n));
+  const stat = (list: readonly string[], status: string, value: (n: string) => string) =>
+    list.length ? `<d:propstat><d:prop>${list.map((n) => element(n, value(n))).join("")}</d:prop><d:status>HTTP/1.1 ${status}</d:status></d:propstat>` : "";
+  return `<d:response><d:href>${escapeXml(href)}</d:href>${stat(found, "200 OK", (n) => available.get(n) ?? "")}${stat(missing, "404 Not Found", () => "")}</d:response>`;
+}
+
+const multistatus = (body: string) => `<?xml version="1.0" encoding="utf-8"?>\n<d:multistatus xmlns:d="${D}" xmlns:c="${C}" xmlns:cs="${CS}" xmlns:a="${A}">${body}</d:multistatus>\n`;
+const xmlError = (inner: string) => `<?xml version="1.0" encoding="utf-8"?>\n<d:error xmlns:d="${D}" xmlns:c="${C}">${inner}</d:error>\n`;
+
+interface Vevent {
+  props: Map<string, { params: Record<string, string>; value: string }>;
+  exdates: number[];
+}
+
+function parseIcs(text: string): Vevent[] | undefined {
+  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/).filter(Boolean);
+  const stack: string[] = [];
+  const events: Vevent[] = [];
+  let current: Vevent | undefined;
+  for (const line of lines) {
+    const colon = line.indexOf(":");
+    if (colon <= 0) return undefined;
+    const [rawName = "", ...rawParams] = line.slice(0, colon).split(";");
+    const name = rawName.toUpperCase();
+    const value = line.slice(colon + 1);
+    if (name === "BEGIN") {
+      stack.push(value.toUpperCase());
+      if (value.toUpperCase() === "VEVENT" && stack.length === 2) {
+        current = { props: new Map(), exdates: [] };
+        events.push(current);
+      }
+    } else if (name === "END") {
+      if (stack.pop() !== value.toUpperCase()) return undefined;
+      if (value.toUpperCase() === "VEVENT") current = undefined;
+    } else if (current && stack.length === 2) {
+      const params = Object.fromEntries(rawParams.map((p) => [p.split("=")[0]?.toUpperCase() ?? "", p.slice(p.indexOf("=") + 1).replace(/^"|"$/g, "")]));
+      if (name === "EXDATE") current.exdates.push(...value.split(",").map((v) => instantOf(params, v)).filter((n) => n !== undefined));
+      else if (!current.props.has(name)) current.props.set(name, { params, value });
+    }
+  }
+  return stack.length === 0 && lines[0]?.toUpperCase() === "BEGIN:VCALENDAR" ? events : undefined;
+}
+
+function instantOf(params: Record<string, string>, value: string): number | undefined {
+  const parsed = icalWall(value);
+  if (!parsed) return undefined;
+  return parsed.utc || parsed.date || !params.TZID ? parsed.wall : toInstant(parsed.wall, ianaZone(params.TZID));
+}
+
+function durationMs(text: string): number | undefined {
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(text);
+  if (!m) return undefined;
+  const ms = ((Number(m[2] ?? 0) * 7 + Number(m[3] ?? 0)) * 86_400 + Number(m[4] ?? 0) * 3600 + Number(m[5] ?? 0) * 60 + Number(m[6] ?? 0)) * 1000;
+  return m[1] === "-" ? -ms : ms;
+}
+
+function overlaps(events: readonly Vevent[], from: number, to: number): boolean {
+  return events.some((event) => {
+    const start = event.props.get("DTSTART");
+    const at = start ? instantOf(start.params, start.value) : undefined;
+    if (!start || at === undefined) return false;
+    const end = event.props.get("DTEND");
+    const allDay = icalWall(start.value)?.date ?? false;
+    const until = end ? instantOf(end.params, end.value) : undefined;
+    const duration = until !== undefined ? until - at : durationMs(event.props.get("DURATION")?.value ?? "") ?? (allDay ? 86_400_000 : 0);
+    const zone = start.params.TZID && !start.value.endsWith("Z") ? ianaZone(start.params.TZID) : "UTC";
+    const rule = event.props.has("RECURRENCE-ID") ? undefined : icalRule(event.props.get("RRULE")?.value ?? "", zone);
+    if (!rule) return at < to && (at + duration > from || at >= from);
+    const wall = icalWall(start.value)?.wall ?? at;
+    const excluded = new Set(event.exdates);
+    return occurrences(wall, Math.max(duration, 1), zone, rule, from, to).some((w) => !excluded.has(toInstant(w, zone)));
+  });
+}
+
+function validEvents(text: string): { uid: string } | string {
+  const events = parseIcs(text);
+  if (!events?.length) return "valid-calendar-data";
+  const uids = new Set(events.map((e) => e.props.get("UID")?.value));
+  const uid = [...uids][0];
+  if (uids.size !== 1 || !uid || events.some((e) => !e.props.has("DTSTART") || instantOf(e.props.get("DTSTART")?.params ?? {}, e.props.get("DTSTART")?.value ?? "") === undefined)) {
+    return "valid-calendar-object-resource";
+  }
+  return { uid };
+}
+
+const PRIVILEGES = ["read", "write", "write-properties", "write-content", "bind", "unbind", "read-current-user-privilege-set"].map((p) => `<d:privilege><d:${p}/></d:privilege>`).join("");
+const REPORTS = [`<c:calendar-query/>`, `<c:calendar-multiget/>`, `<d:sync-collection/>`].map((r) => `<d:supported-report><d:report>${r}</d:report></d:supported-report>`).join("");
+
+export function handleCalDav(req: ParsedRequest, res: ServerResponse, state: MailServerState): boolean {
+  const send = (status: number, body: string, type = "text/plain; charset=utf-8", extra: Readonly<Record<string, string>> = {}) =>
+    sendBytes(res, status, utf8(req.method === "HEAD" ? "" : body), type, { ...DAV_HEADERS, ...extra });
+  if (req.pathname === "/.well-known/caldav") {
+    send(301, "", "text/plain; charset=utf-8", { location: "/dav/" });
+    return true;
+  }
+  if (req.pathname !== "/dav" && !req.pathname.startsWith("/dav/")) return false;
+  const basic = /^Basic\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
+  const credentials = basic ? decode(basic, "base64") : "";
+  const user = basic ? authenticate(state, "CALDAV", credentials.slice(0, Math.max(0, credentials.indexOf(":"))), credentials.slice(credentials.indexOf(":") + 1)) : undefined;
+  if (!user) {
+    send(401, "Unauthorized\n", "text/plain; charset=utf-8", { "www-authenticate": 'Basic realm="Vibestack CalDAV", charset="UTF-8"' });
+    return true;
+  }
+  const xml = (status: number, body: string, extra: Readonly<Record<string, string>> = {}) => send(status, body, "application/xml; charset=utf-8", extra);
+  const segments = req.pathname.split("/").filter(Boolean).map(decoded);
+  if (segments.some((p) => p === undefined)) {
+    send(400, "Bad Request\n");
+    return true;
+  }
+  const parts = segments.map((p) => p ?? "");
+  const owner = (who: string) => who.toLowerCase() === user.address;
+  if (parts.length >= 3 && !owner(parts[2] ?? "")) {
+    send(403, "Forbidden\n");
+    return true;
+  }
+  const addr = user.address;
+  const principal = `/dav/principals/${addr}/`;
+  const home = `/dav/calendars/${addr}/`;
+  const calendarHref = (c: Calendar) => `${home}${encodeURIComponent(c.id)}/`;
+  const objectHref = (c: Calendar, o: CalendarObject) => `${calendarHref(c)}${encodeURIComponent(o.name)}`;
+  const common = (extra: [string, string][]) => new Map<string, string>([[key(D, "current-user-principal"), `<d:href>${escapeXml(principal)}</d:href>`],
+    [key(D, "owner"), `<d:href>${escapeXml(principal)}</d:href>`], ...extra]);
+  const calendarProps = (c: Calendar) => common([[key(D, "resourcetype"), "<d:collection/><c:calendar/>"], [key(D, "displayname"), escapeXml(c.name)],
+    [key(CS, "getctag"), String(c.rev)], [key(D, "sync-token"), `${SYNC}${String(c.rev)}`], [key(C, "supported-calendar-component-set"), `<c:comp name="VEVENT"/>`],
+    [key(A, "calendar-color"), escapeXml(c.color)], [key(C, "calendar-description"), ""], [key(D, "current-user-privilege-set"), PRIVILEGES],
+    [key(D, "supported-report-set"), REPORTS]]);
+  const objectProps = (o: CalendarObject) => new Map<string, string>([[key(D, "getetag"), escapeXml(o.etag)], [key(D, "getcontenttype"), "text/calendar; charset=utf-8; component=vevent"],
+    [key(D, "getcontentlength"), String(byteLength(o.ics))], [key(D, "getlastmodified"), new Date(o.modified).toUTCString()], [key(D, "resourcetype"), ""],
+    [DATA, escapeXml(o.ics)]]);
+  const homeProps = () => common([[key(D, "resourcetype"), "<d:collection/>"], [key(D, "displayname"), escapeXml(user.name)], [key(D, "current-user-privilege-set"), PRIVILEGES]]);
+  const principalProps = () => common([[key(D, "resourcetype"), "<d:collection/><d:principal/>"], [key(D, "displayname"), escapeXml(user.name)],
+    [key(D, "principal-URL"), `<d:href>${escapeXml(principal)}</d:href>`], [key(C, "calendar-home-set"), `<d:href>${escapeXml(home)}</d:href>`],
+    [key(C, "calendar-user-address-set"), `<d:href>mailto:${escapeXml(addr)}</d:href><d:href>${escapeXml(principal)}</d:href>`]]);
+  const [, area, , calendarId, objectName] = parts;
+  const calendar = calendarId === undefined ? undefined : user.calendars.find((c) => c.id === calendarId);
+  const object = objectName === undefined ? undefined : calendar?.objects.find((o) => o.name === objectName);
+  const xmlMethod = ["PROPFIND", "PROPPATCH", "REPORT", "MKCALENDAR"].includes(req.method);
+  const body = xmlMethod && req.rawBody.trim() ? parseXml(req.rawBody) : undefined;
+  if (xmlMethod && req.rawBody.trim() && !body) {
+    xml(400, xmlError(""));
+    return true;
+  }
+  const requested = (() => {
+    const prop = body?.children.find((c) => c.ns === D && c.name === "prop");
+    return prop ? prop.children.map(nodeKey) : undefined;
+  })();
+
+  if (req.method === "PROPFIND") {
+    const depth = (req.headers.depth ?? "infinity").toLowerCase() === "0" ? 0 : 1;
+    const rows: [string, Map<string, string>][] = [];
+    if (parts.length === 1) rows.push(["/dav/", common([[key(D, "resourcetype"), "<d:collection/>"], [key(D, "displayname"), "Calendars"]])]);
+    else if (area === "principals" && parts.length === 3) rows.push([principal, principalProps()]);
+    else if (area === "calendars" && parts.length === 3) rows.push([home, homeProps()], ...(depth ? user.calendars.map((c): [string, Map<string, string>] => [calendarHref(c), calendarProps(c)]) : []));
+    else if (area === "calendars" && calendar && parts.length === 4) rows.push([calendarHref(calendar), calendarProps(calendar)], ...(depth ? calendar.objects.map((o): [string, Map<string, string>] => [objectHref(calendar, o), objectProps(o)]) : []));
+    else if (area === "calendars" && calendar && object && parts.length === 5) rows.push([objectHref(calendar, object), objectProps(object)]);
+    else {
+      send(404, "Not Found\n");
+      return true;
+    }
+    xml(207, multistatus(rows.map(([href, props]) => propResponse(href, props, requested)).join("")));
+    return true;
+  }
+  if (area !== "calendars" || parts.length < 4) {
+    send(405, "Method Not Allowed\n", "text/plain; charset=utf-8", { allow: "PROPFIND" });
+    return true;
+  }
+  if (req.method === "MKCALENDAR" && parts.length === 4) {
+    if (calendar) {
+      xml(403, xmlError("<d:resource-must-be-null/>"));
+      return true;
+    }
+    if (user.calendars.length >= LIMITS.calendars) {
+      xml(507, xmlError("<d:quota-not-exceeded/>"));
+      return true;
+    }
+    const name = descendants(body, "displayname")[0]?.text.trim();
+    user.calendars.push({ id: calendarId ?? "calendar", name: name || (calendarId ?? "Calendar"), color: "#FF9500FF", rev: 0, objects: [], removed: [] });
+    send(201, "", "text/plain; charset=utf-8", { location: `${home}${encodeURIComponent(calendarId ?? "")}/` });
+    return true;
+  }
+  if (!calendar) {
+    send(404, "Not Found\n");
+    return true;
+  }
+  const bump = () => {
+    calendar.rev += 1;
+    return calendar.rev;
+  };
+  if (req.method === "PROPPATCH" && parts.length === 4) {
+    const sets = descendants(body, "set").flatMap((s) => s.children.filter((c) => c.name === "prop").flatMap((p) => p.children));
+    const writable = new Set([key(D, "displayname"), key(A, "calendar-color"), key(C, "calendar-description")]);
+    const ok = sets.filter((n) => writable.has(nodeKey(n)));
+    for (const n of ok) {
+      if (n.name === "displayname") calendar.name = n.text.trim();
+      if (n.name === "calendar-color") calendar.color = n.text.trim();
+    }
+    if (ok.length) bump();
+    const denied = sets.filter((n) => !writable.has(nodeKey(n)));
+    const stat = (list: XmlNode[], status: string) => (list.length ? `<d:propstat><d:prop>${list.map((n) => element(nodeKey(n), "")).join("")}</d:prop><d:status>HTTP/1.1 ${status}</d:status></d:propstat>` : "");
+    xml(207, multistatus(`<d:response><d:href>${escapeXml(calendarHref(calendar))}</d:href>${stat(ok, "200 OK")}${stat(denied, "403 Forbidden")}</d:response>`));
+    return true;
+  }
+  if (req.method === "REPORT" && parts.length === 4) {
+    const report = body ? nodeKey(body) : "";
+    const objectRow = (o: CalendarObject) => propResponse(objectHref(calendar, o), objectProps(o), requested);
+    if (report === key(C, "calendar-query")) {
+      const range = descendants(body, "time-range")[0];
+      const limit = (value: string | undefined, fallback: number) => {
+        const parsed = value ? icalWall(value) : undefined;
+        return parsed ? parsed.wall : fallback;
+      };
+      const [from, to] = [limit(range?.attrs.start, -Infinity), limit(range?.attrs.end, Infinity)];
+      const components = descendants(body, "comp-filter").map((c) => c.attrs.name?.toUpperCase());
+      const wantsEvents = !components.some((c) => c && c !== "VCALENDAR" && c !== "VEVENT");
+      const matched = wantsEvents ? calendar.objects.filter((o) => !range || overlaps(parseIcs(o.ics) ?? [], from, to)) : [];
+      xml(207, multistatus(matched.map(objectRow).join("")));
+      return true;
+    }
+    if (report === key(C, "calendar-multiget")) {
+      const rows = descendants(body, "href").map((h) => {
+        const href = h.text.trim();
+        const name = decoded(href.split("/").filter(Boolean).at(-1) ?? "");
+        const found = name === undefined ? undefined : calendar.objects.find((o) => o.name === name && href.includes(encodeURIComponent(calendar.id)));
+        return found ? objectRow(found) : `<d:response><d:href>${escapeXml(href)}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>`;
+      });
+      xml(207, multistatus(rows.join("")));
+      return true;
+    }
+    if (report === key(D, "sync-collection")) {
+      const token = descendants(body, "sync-token")[0]?.text.trim() ?? "";
+      const since = token === "" ? 0 : token.startsWith(SYNC) && /^\d+$/.test(token.slice(SYNC.length)) ? Number(token.slice(SYNC.length)) : -1;
+      const pruned = token !== "" && calendar.removed.length >= LIMITS.removed && since < (calendar.removed[0]?.rev ?? 0) - 1;
+      if (since < 0 || since > calendar.rev || pruned) {
+        xml(403, xmlError("<d:valid-sync-token/>"));
+        return true;
+      }
+      const changed = calendar.objects.filter((o) => token === "" || o.rev > since).map(objectRow);
+      const removed = token === "" ? [] : calendar.removed.filter((r) => r.rev > since && !calendar.objects.some((o) => o.name === r.name))
+        .map((r) => `<d:response><d:href>${escapeXml(`${calendarHref(calendar)}${encodeURIComponent(r.name)}`)}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>`);
+      xml(207, multistatus(`${[...changed, ...removed].join("")}<d:sync-token>${SYNC}${String(calendar.rev)}</d:sync-token>`));
+      return true;
+    }
+    xml(403, xmlError("<d:supported-report/>"));
+    return true;
+  }
+  if (parts.length !== 5 || !objectName) {
+    send(405, "Method Not Allowed\n", "text/plain; charset=utf-8", { allow: "PROPFIND, PROPPATCH, REPORT, MKCALENDAR" });
+    return true;
+  }
+  const ifMatch = req.headers["if-match"];
+  const ifNoneMatch = req.headers["if-none-match"];
+  const matches = (header: string | undefined) => header !== undefined && object !== undefined && (header.trim() === "*" || header.split(",").map((t) => t.trim()).includes(object.etag));
+  if ((ifMatch !== undefined && !matches(ifMatch)) || (ifNoneMatch !== undefined && object !== undefined && matches(ifNoneMatch))) {
+    send(412, "Precondition Failed\n");
+    return true;
+  }
+  if (req.method === "GET" || req.method === "HEAD") {
+    if (!object) send(404, "Not Found\n");
+    else send(200, object.ics, "text/calendar; charset=utf-8", { etag: object.etag, "last-modified": new Date(object.modified).toUTCString() });
+    return true;
+  }
+  if (req.method === "DELETE") {
+    if (!object) send(404, "Not Found\n");
+    else {
+      calendar.objects = calendar.objects.filter((o) => o !== object);
+      calendar.removed.push({ name: object.name, rev: bump() });
+      if (calendar.removed.length > LIMITS.removed) calendar.removed.shift();
+      send(204, "");
+    }
+    return true;
+  }
+  if (req.method === "PUT") {
+    const type = req.headers["content-type"] ?? "text/calendar";
+    if (!/^text\/calendar\b/i.test(type)) {
+      xml(415, xmlError("<c:supported-calendar-data/>"));
+      return true;
+    }
+    const text = crlf(req.rawBody);
+    const valid = validEvents(text);
+    if (typeof valid === "string") {
+      xml(403, xmlError(`<c:${valid}/>`));
+      return true;
+    }
+    const uidOf = (o: CalendarObject) => {
+      const found = validEvents(o.ics);
+      return typeof found === "string" ? undefined : found.uid;
+    };
+    const clash = calendar.objects.find((o) => o !== object && uidOf(o) === valid.uid);
+    if (clash) {
+      xml(403, xmlError(`<c:no-uid-conflict><d:href>${escapeXml(objectHref(calendar, clash))}</d:href></c:no-uid-conflict>`));
+      return true;
+    }
+    if (!object && calendar.objects.length >= LIMITS.objects) {
+      xml(507, xmlError("<d:quota-not-exceeded/>"));
+      return true;
+    }
+    const next = calendarObject(objectName, text, bump());
+    calendar.objects = object ? calendar.objects.map((o) => (o === object ? next : o)) : [...calendar.objects, next];
+    send(object ? 204 : 201, "", "text/plain; charset=utf-8", { etag: next.etag });
+    return true;
+  }
+  send(405, "Method Not Allowed\n", "text/plain; charset=utf-8", { allow: "GET, HEAD, PUT, DELETE, PROPFIND" });
+  return true;
+}

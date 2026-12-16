@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { asRecord, asString, escapeHtml, sendJson, type EmulatorContext, type ParsedRequest } from "vibestack/emulate";
-import { hmacSha256, postStatus } from "./mail.host.ts";
+import { encode, hmacSha256, postStatus } from "./mail.host.ts";
 import { uuid } from "./shared.host.ts";
 
 export interface Delivery {
@@ -25,6 +25,13 @@ const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const address = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/;
 
 export const now = () => new Date().toISOString();
+export const decoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return undefined;
+  }
+};
 
 export const isEmail = (value: unknown): value is string => typeof value === "string" && value.length <= 320 && address.test(value);
 
@@ -191,3 +198,33 @@ function stripTags(html: string) {
 export const textOf = (html: string) => stripTags(html)
   .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
   .replace(/\s+/g, " ").trim();
+
+export interface MimeAttachment {
+  readonly name: string;
+  readonly contentType: string;
+  readonly bytes: Uint8Array;
+}
+
+const encodeWord = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${encode(text, "base64")}?=`);
+export const formatAddress = (name: string | undefined, address: string) =>
+  name && name !== address ? `${/^[\x20-\x7e]*$/.test(name) ? `"${name.replace(/["\\]/g, "")}"` : encodeWord(name)} <${address}>` : address;
+export const mimeDate = (iso: string) => new Date(iso).toUTCString().replace(/GMT$/, "+0000");
+
+export function buildMime(fields: { from: string; to: readonly string[]; cc?: readonly string[]; subject: string; date: string; messageId: string;
+  text?: string; html?: string; attachments?: readonly MimeAttachment[]; headers?: readonly string[] }): string {
+  const boundary = (tag: string) => `----=_Part_${tag}_${fields.messageId.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)}`;
+  const leaf = (type: string, bytes: string | Uint8Array, extra: readonly string[] = []) =>
+    [`Content-Type: ${type}`, ...extra, "Content-Transfer-Encoding: base64", "", encode(bytes, "base64").replace(/.{1,76}/g, "$&\r\n").trimEnd()].join("\r\n");
+  const multi = (sub: string, parts: readonly string[]) =>
+    [`Content-Type: multipart/${sub}; boundary="${boundary(sub)}"`, "", ...parts.flatMap((part) => [`--${boundary(sub)}`, part]), `--${boundary(sub)}--`, ""].join("\r\n");
+  const bodies = [...(fields.text !== undefined || fields.html === undefined ? [leaf("text/plain; charset=utf-8", fields.text ?? "")] : []),
+    ...(fields.html === undefined ? [] : [leaf("text/html; charset=utf-8", fields.html)])];
+  const body = bodies.length > 1 ? multi("alternative", bodies) : bodies[0] ?? "";
+  const files = (fields.attachments ?? []).map((file) => {
+    const name = file.name.replace(/["\\\r\n]/g, "");
+    return leaf(`${file.contentType}; name="${name}"`, file.bytes, [`Content-Disposition: attachment; filename="${name}"`]);
+  });
+  const head = [`From: ${fields.from}`, `To: ${fields.to.join(", ")}`, ...(fields.cc?.length ? [`Cc: ${fields.cc.join(", ")}`] : []), `Subject: ${encodeWord(fields.subject)}`,
+    `Date: ${mimeDate(fields.date)}`, `Message-ID: ${fields.messageId}`, ...(fields.headers ?? []), "MIME-Version: 1.0"];
+  return [...head, files.length ? multi("mixed", [body, ...files]) : body].join("\r\n");
+}

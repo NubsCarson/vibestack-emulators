@@ -1,0 +1,587 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, readBuffer, readText } from "./journeys.vibe"
+import { toBytes, toText } from "./journeys.host.ts"
+import { lenient, outsideAddress, wire } from "./w4-mail-protocols-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { createMailServerEmulator } from "../emulators/services/mail-server.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+
+effect function withProvider<E>(id: string, exercise: (origin: string) => void!E!Scope) {
+  const provider = try tryPromise(() => startProvider(id))
+  try ensuring(scoped(effect { try exercise(provider.origin) }), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+function client(origin: string, base: Record<string, string>) {
+  return effect (path: string, init: { method?: string, body?: unknown, headers?: Record<string, string> } = {}) => {
+    const response = try http(origin + path, {
+      method: init.method ?? (init.body === undefined ? "GET" : "POST"), redirect: "manual",
+      headers: { ...(typeof init.body === "string" ? {} : { "content-type": "application/json" }), ...base, ...init.headers },
+      ...(init.body === undefined ? {} : { body: typeof init.body === "string" ? init.body : JSON.stringify(init.body) })
+    })
+    const text = try readText(response)
+    const json: Json = lenient(text)
+    return { status: response.status, headers: response.headers, text, json }
+  }
+}
+
+function link(port: number, host?: string) {
+  const socket = wire(port, host)
+  return {
+    until: (pattern: RegExp) => tryPromise(() => socket.until(pattern)),
+    send: socket.send,
+    closed: tryPromise(() => socket.closed),
+    close: socket.close,
+  }
+}
+
+function imap(port: number) {
+  const line = link(port)
+  let n = 0
+  const next = () => "a" + String(++n)
+  const run = (command: string) => {
+    const tag = next()
+    line.send(`${tag} ${command}\r\n`)
+    return line.until(new RegExp(`^${tag} (?:OK|NO|BAD)[^\\r]*\\r\\n`, "m"))
+  }
+  return { ...line, run, next }
+}
+
+function smtp(port: number) {
+  const line = link(port)
+  const say = (text: string) => {
+    line.send(text + "\r\n")
+    return line.until(/^\d{3} [^\r]*\r\n/m)
+  }
+  return { ...line, say }
+}
+
+const b64 = (text: string) => toText(text, "base64")
+
+it.live("Microsoft Graph updates events, expands recurring series, serves attachments and MIME, and tracks folder changes", () => withProvider("microsoft-graph", effect (origin) => {
+    const graph = client(origin, { authorization: "Bearer sim-graph-access-token" })
+    const relative = (link: string) => link.slice(origin.length)
+    const events = (try graph("/v1.0/me/events")).json.value
+    const sync = try Effect.try(() => events.find((e: Json) => e.subject === "Team sync"))
+    const review = try Effect.try(() => events.find((e: Json) => e.subject === "Planning review"))
+    try Effect.try(() => expect(sync).toMatchObject({ type: "seriesMaster", recurrence: { pattern: { type: "weekly", daysOfWeek: ["wednesday"] }, range: { type: "numbered", numberOfOccurrences: 10 } } }))
+
+    const patched = try graph(`/v1.0/me/events/${review.id}`, { method: "PATCH", body: { subject: "Planning review (moved)", start: { dateTime: "2026-12-18T18:00:00", timeZone: "UTC" },
+      end: { dateTime: "2026-12-18T19:00:00", timeZone: "UTC" }, location: { displayName: "Room 9" }, showAs: "tentative" } })
+    try Effect.try(() => expect(patched.status).toBe(200))
+    try Effect.try(() => expect(patched.json).toMatchObject({ id: review.id, subject: "Planning review (moved)", showAs: "tentative", location: { displayName: "Room 9" }, start: { dateTime: "2026-12-18T18:00:00.0000000" } }))
+    try Effect.try(() => expect(patched.json.changeKey).not.toBe(review.changeKey))
+    try assert((try graph(`/v1.0/me/events/${review.id}`)).json.subject, (actual) => expect(actual).toBe("Planning review (moved)"))
+    try assert((try graph(`/v1.0/me/events/${review.id}`, { method: "PATCH", body: { end: { dateTime: "2026-12-18T17:00:00", timeZone: "UTC" } } })).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidRequest"))
+    try assert((try graph(`/v1.0/me/events/${review.id}`, { method: "PATCH", body: { colour: "red" } })).json.error.code, (actual) => expect(actual).toBe("BadRequest"))
+    try assert((try graph(`/v1.0/me/events/${review.id}`, { method: "PATCH", body: { iCalUId: "x" } })).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidPropertyForOperation"))
+    try assert((try graph("/v1.0/me/events/AAMkAGI2missing", { method: "PATCH", body: { subject: "x" } })).json.error.code, (actual) => expect(actual).toBe("ErrorItemNotFound"))
+
+    try assert((try graph("/v1.0/me/calendarView")).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidParameter"))
+    const view = try graph("/v1.0/me/calendarView?startDateTime=2026-12-14T00:00:00Z&endDateTime=2026-12-28T00:00:00Z&$top=50")
+    try Effect.try(() => expect(view.json.value.map((e: Json) => [e.subject, e.type, e.start.dateTime])).toEqual([
+      ["Team sync", "occurrence", "2026-12-16T15:00:00.0000000"], ["Planning review (moved)", "singleInstance", "2026-12-18T18:00:00.0000000"],
+      ["Team sync", "occurrence", "2026-12-23T15:00:00.0000000"]]))
+    const [first, , second] = view.json.value
+    try Effect.try(() => expect(first).toMatchObject({ seriesMasterId: sync.id, originalStart: "2026-12-16T15:00:00Z", recurrence: null }))
+    try assert((try graph(`/v1.0/me/calendar/calendarView?startDateTime=2027-02-15T00:00:00&endDateTime=2027-03-01T00:00:00`)).json.value, (actual) => expect(actual.map((e: Json) => e.start.dateTime))
+      .toEqual(["2027-02-17T15:00:00.0000000"]))
+    const calendars = (try graph("/v1.0/me/calendars")).json.value
+    try Effect.try(() => expect(calendars).toMatchObject([{ name: "Calendar", isDefaultCalendar: true }]))
+    try assert((try graph(`/v1.0/me/calendars/${calendars[0].id}/calendarView?startDateTime=2026-12-16T00:00:00Z&endDateTime=2026-12-17T00:00:00Z`)).json.value, (actual) => expect(actual).toHaveLength(1))
+    try assert((try graph("/v1.0/me/calendars/unknown/calendarView?startDateTime=2026-12-16T00:00:00Z&endDateTime=2026-12-17T00:00:00Z")).status, (actual) => expect(actual).toBe(404))
+    const pacific = try graph("/v1.0/me/calendarView?startDateTime=2026-12-16T00:00:00Z&endDateTime=2026-12-17T00:00:00Z", { headers: { prefer: 'outlook.timezone="Pacific Standard Time"' } })
+    try Effect.try(() => expect(pacific.json.value[0].start).toEqual({ dateTime: "2026-12-16T07:00:00.0000000", timeZone: "Pacific Standard Time" }))
+
+    const instances = try graph(`/v1.0/me/events/${sync.id}/instances?startDateTime=2026-12-01T00:00:00Z&endDateTime=2027-06-01T00:00:00Z&$top=20`)
+    try Effect.try(() => expect(instances.json.value).toHaveLength(10))
+    try Effect.try(() => expect(instances.json.value.at(-1).start.dateTime).toBe("2027-02-17T15:00:00.0000000"))
+    try assert((try graph(`/v1.0/me/events/${sync.id}/instances`)).status, (actual) => expect(actual).toBe(400))
+    try assert((try graph(`/v1.0/me/events/${first.id}`)).json, (actual) => expect(actual).toMatchObject({ id: first.id, type: "occurrence", seriesMasterId: sync.id }))
+    const moved = try graph(`/v1.0/me/events/${first.id}`, { method: "PATCH", body: { start: { dateTime: "2026-12-16T16:00:00", timeZone: "UTC" }, end: { dateTime: "2026-12-16T16:30:00", timeZone: "UTC" } } })
+    try Effect.try(() => expect(moved.json).toMatchObject({ id: first.id, type: "exception", seriesMasterId: sync.id, start: { dateTime: "2026-12-16T16:00:00.0000000" } }))
+    try assert((try graph(`/v1.0/me/events/${first.id}`, { method: "PATCH", body: { recurrence: null } })).status, (actual) => expect(actual).toBe(400))
+    try assert((try graph(`/v1.0/me/events/${second.id}`, { method: "DELETE" })).status, (actual) => expect(actual).toBe(204))
+    try assert((try graph(`/v1.0/me/events/${second.id}`)).status, (actual) => expect(actual).toBe(404))
+    const after = try graph("/v1.0/me/calendarView?startDateTime=2026-12-14T00:00:00Z&endDateTime=2026-12-28T00:00:00Z")
+    try Effect.try(() => expect(after.json.value.map((e: Json) => [e.type, e.start.dateTime])).toEqual([["exception", "2026-12-16T16:00:00.0000000"], ["singleInstance", "2026-12-18T18:00:00.0000000"]]))
+    try assert((try graph("/v1.0/me/events")).json.value, (actual) => expect(actual.map((e: Json) => e.type).sort()).toEqual(["seriesMaster", "singleInstance"]))
+
+    const created = try graph("/v1.0/me/events", { body: { subject: "Monthly review", start: { dateTime: "2027-01-05T09:00:00", timeZone: "Eastern Standard Time" },
+      end: { dateTime: "2027-01-05T10:00:00", timeZone: "Eastern Standard Time" },
+      recurrence: { pattern: { type: "relativeMonthly", interval: 1, daysOfWeek: ["tuesday"], index: "first" }, range: { type: "endDate", startDate: "2027-01-05", endDate: "2027-04-30" } } } })
+    try Effect.try(() => expect(created.json).toMatchObject({ type: "seriesMaster", start: { timeZone: "Eastern Standard Time" } }))
+    const monthly = try graph(`/v1.0/me/events/${created.json.id}/instances?startDateTime=2027-01-01T00:00:00Z&endDateTime=2028-01-01T00:00:00Z`)
+    try Effect.try(() => expect(monthly.json.value.map((e: Json) => e.start.dateTime)).toEqual(["2027-01-05T14:00:00.0000000", "2027-02-02T14:00:00.0000000", "2027-03-02T14:00:00.0000000", "2027-04-06T13:00:00.0000000"]))
+    try assert((try graph("/v1.0/me/events", { body: { subject: "Bad", start: { dateTime: "2027-01-05T09:00:00", timeZone: "UTC" }, end: { dateTime: "2027-01-05T10:00:00", timeZone: "UTC" },
+      recurrence: { pattern: { type: "weekly", interval: 1 }, range: { type: "noEnd", startDate: "2027-01-05" } } } })).status, (actual) => expect(actual).toBe(400))
+
+    const agenda = (try graph("/v1.0/me/messages?$filter=" + encodeURIComponent("subject eq 'Quarterly planning agenda'"))).json.value[0]
+    try Effect.try(() => expect(agenda.hasAttachments).toBe(true))
+    const files = try graph(`/v1.0/me/messages/${agenda.id}/attachments`)
+    try Effect.try(() => expect(files.json.value).toMatchObject([{ "@odata.type": "#microsoft.graph.fileAttachment", name: "planning-agenda.pdf", contentType: "application/pdf", isInline: false }]))
+    const file = files.json.value[0]
+    try Effect.try(() => expect(toText(toBytes(file.contentBytes, "base64")).slice(0, 5)).toBe("%PDF-"))
+    try assert((try graph(`/v1.0/me/messages/${agenda.id}/attachments/${file.id}`)).json, (actual) => expect(actual).toMatchObject({ id: file.id, size: file.size }))
+    const raw = try http(`${origin}/v1.0/me/messages/${agenda.id}/attachments/${file.id}/$value`, { headers: { authorization: "Bearer sim-graph-access-token" } })
+    try assert([raw.headers.get("content-type"), toText(new Uint8Array(try readBuffer(raw)), "base64")], (actual) => expect(actual).toEqual(["application/pdf", file.contentBytes]))
+    try assert((try graph(`/v1.0/me/messages/${agenda.id}/attachments/AAMkmissing`)).status, (actual) => expect(actual).toBe(404))
+    const mime = try graph(`/v1.0/me/messages/${agenda.id}/$value`)
+    try Effect.try(() => expect(mime.headers.get("content-type")).toMatch(/^text\/plain/))
+    try Effect.try(() => expect(mime.text).toMatch(/^From: "Jordan Lee" <jordan\.lee@example\.org>\r\n/))
+    try Effect.try(() => expect(mime.text).toContain("Subject: Quarterly planning agenda\r\n"))
+    try Effect.try(() => expect(mime.text).toContain('Content-Disposition: attachment; filename="planning-agenda.pdf"'))
+    try Effect.try(() => expect(mime.text).toContain(file.contentBytes.slice(0, 40)))
+    try assert((try graph("/v1.0/me/messages/AAMkmissing/$value")).status, (actual) => expect(actual).toBe(404))
+    const reader = client(origin, { authorization: "Bearer sim-graph-access-token" })
+    try assert((try reader(`/v1.0/me/mailFolders/inbox/messages/${agenda.id}/attachments`)).json.value, (actual) => expect(actual).toHaveLength(1))
+    try assert((try reader(`/v1.0/me/mailFolders/sentitems/messages/${agenda.id}/attachments`)).status, (actual) => expect(actual).toBe(404))
+
+    try assert((try graph("/v1.0/me/messages/delta")).json.error.message, (actual) => expect(actual).toContain("Change tracking is not supported"))
+    const firstPage = try graph("/v1.0/me/mailFolders/inbox/messages/delta?$select=subject,isRead", { headers: { prefer: "odata.maxpagesize=2" } })
+    try Effect.try(() => expect(firstPage.json.value).toHaveLength(2))
+    try Effect.try(() => expect(firstPage.headers.get("preference-applied")).toBe("odata.maxpagesize=2"))
+    const next = firstPage.json["@odata.nextLink"]
+    try Effect.try(() => expect(next).toContain("$skiptoken="))
+    const lastPage = try graph(relative(next), { headers: { prefer: "odata.maxpagesize=2" } })
+    try Effect.try(() => expect(lastPage.json.value.map((m: Json) => Object.keys(m).sort())).toEqual([["@odata.etag", "id", "isRead", "subject"]]))
+    const deltaLink = lastPage.json["@odata.deltaLink"]
+    try Effect.try(() => expect(deltaLink).toContain("$deltatoken="))
+    try assert((try graph(relative(deltaLink))).json.value, (actual) => expect(actual).toEqual([]))
+    const lunch = [...firstPage.json.value, ...lastPage.json.value].find((m: Json) => m.subject === "Lunch on Thursday?")
+    try graph(`/v1.0/me/messages/${agenda.id}`, { method: "PATCH", body: { isRead: true } })
+    try graph(`/v1.0/me/messages/${lunch.id}`, { method: "DELETE" })
+    try client(origin, {})("/__control/messages", { body: { from: "Riley <riley@example.org>", subject: "Fresh arrival", text: "Hi" } })
+    const changes = try graph(relative(deltaLink))
+    try Effect.try(() => expect(changes.json.value.map((m: Json) => m["@removed"] ? ["removed", m.id] : [m.subject, m.isRead])).toEqual([
+      ["Quarterly planning agenda", true], ["Fresh arrival", false], ["removed", lunch.id]]))
+    try assert((try graph(relative(changes.json["@odata.deltaLink"]))).json.value, (actual) => expect(actual).toEqual([]))
+    try assert((try graph("/v1.0/me/mailFolders/deleteditems/messages/delta")).json.value, (actual) => expect(actual.map((m: Json) => m.subject)).toEqual(["Lunch on Thursday?"]))
+    try assert((try graph("/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=garbage")).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidSyncStateData"))
+    try assert((try graph("/v1.0/me/mailFolders/drafts/messages/delta?$deltatoken=" + URL.parse(deltaLink)?.searchParams.get("$deltatoken"))).status, (actual) => expect(actual).toBe(400))
+
+    const report = b64("name,total\nNorth,12\n")
+    const sent = try graph("/v1.0/me/sendMail", { body: { message: { subject: "Report attached", body: { contentType: "Text", content: "See attached." },
+      toRecipients: [{ emailAddress: { address: "avery.quinn@example.com" } }], attachments: [{ "@odata.type": "#microsoft.graph.fileAttachment", name: "report.csv", contentType: "text/csv", contentBytes: report }] } } })
+    try Effect.try(() => expect(sent.status).toBe(202))
+    const arrived = (try graph("/v1.0/me/mailFolders/inbox/messages?$filter=" + encodeURIComponent("subject eq 'Report attached'"))).json.value[0]
+    try Effect.try(() => expect(arrived.hasAttachments).toBe(true))
+    try assert((try graph(`/v1.0/me/messages/${arrived.id}/attachments`)).json.value, (actual) => expect(actual).toMatchObject([{ name: "report.csv", contentBytes: report, size: 20 }]))
+    try assert((try graph("/v1.0/me/sendMail", { body: { message: { subject: "Bad", toRecipients: [{ emailAddress: { address: "avery.quinn@example.com" } }],
+      attachments: [{ "@odata.type": "#microsoft.graph.fileAttachment", name: "x.bin", contentBytes: "not base64!" }] } } })).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidAttachment"))
+  }), 60000)
+
+it.live("mail autoconfig answers the per-domain autoconfig and well-known paths for reserved domains", () => withProvider("mail-autoconfig", effect (origin) => {
+    const call = client(origin, {})
+    const hosted = try call("/autoconfig/example.com/mail/config-v1.1.xml?emailaddress=" + encodeURIComponent("pat@example.com"))
+    try Effect.try(() => expect(hosted.status).toBe(200))
+    try Effect.try(() => expect(hosted.text).toContain('<emailProvider id="example.com">'))
+    try Effect.try(() => expect(hosted.text).toMatch(/<incomingServer type="imap">\s*<hostname>127\.0\.0\.1<\/hostname>\s*<port>3143<\/port>/))
+    const wellKnown = try call("/well-known/mail.example.test/mail/config-v1.1.xml")
+    try Effect.try(() => expect(wellKnown.text).toContain("<domain>mail.example.test</domain>"))
+    try assert((try call("/autoconfig/gmail.com/mail/config-v1.1.xml")).status, (actual) => expect(actual).toBe(404))
+    try assert((try call("/well-known/example.org/mail/config-v1.1.xml?emailaddress=pat@example.com")).status, (actual) => expect(actual).toBe(404))
+    try assert((try call("/autoconfig/example.com/mail/other.xml")).status, (actual) => expect(actual).toBe(404))
+    try assert((try call("/__control/state")).json.state.lookups, (actual) => expect(actual).toEqual(["example.com", "mail.example.test"]))
+    const ispdb = try call("/v1.1/example.net?emailaddress=" + encodeURIComponent("pat@example.com"))
+    try Effect.try(() => expect([ispdb.status, ispdb.text.includes("<domain>example.net</domain>")]).toEqual([200, true]))
+    try assert((try call("/autoconfig/example.net/mail/config-v1.1.xml?emailaddress=" + encodeURIComponent("pat@example.com"))).status, (actual) => expect(actual).toBe(404))
+    try assert((try call("/autoconfig/%E0/mail/config-v1.1.xml")).status, (actual) => expect(actual).toBe(404))
+    try assert((try call("/v1.1/%E0%A4%A")).status, (actual) => expect(actual).toBe(404))
+  }), 60000)
+
+it.live("the mail server signs in with app passwords over IMAP, SMTP and CalDAV and shares one mailbox store", () => withProvider("mail-server", effect (origin) => {
+    const control = client(origin, {})
+    const { servers } = (try control("/__control/state")).json.state
+    try Effect.try(() => expect(servers).toMatchObject({ host: "127.0.0.1", imap: expect.any(Number), smtp: expect.any(Number) }))
+    const discovered = try control("/.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=casey.morgan@example.com")
+    try Effect.try(() => expect(discovered.text).toContain(`<port>${String(servers.imap)}</port>`))
+    try Effect.try(() => expect(discovered.text).toContain(`<port>${String(servers.smtp)}</port>`))
+    try assert((try control("/__control/app-passwords", { body: { address: "someone@gmail.com" } })).status, (actual) => expect(actual).toBe(400))
+    const issued = (try control("/__control/app-passwords", { body: { address: "Casey.Morgan@example.com" } })).json
+    try Effect.try(() => expect(issued).toMatchObject({ ok: true, address: "casey.morgan@example.com", password: expect.stringMatching(/^[a-z]{4}(?:-[a-z]{4}){3}$/) }))
+    try assert((try control("/__control/state")).text, (actual) => expect(actual).not.toContain(issued.password))
+
+    const box = imap(servers.imap)
+    try assert(try box.until(/^\* OK [^\r]*\r\n/m), (actual) => expect(actual).toContain("AUTH=PLAIN"))
+    try assert(try box.run("SELECT INBOX"), (actual) => expect(actual).toMatch(/^a1 BAD /m))
+    try assert(try box.run(`LOGIN casey.morgan@example.com "account-password"`), (actual) => expect(actual).toMatch(/^a2 NO \[AUTHENTICATIONFAILED\]/m))
+    try assert(try box.run(`LOGIN someone@gmail.com sim-mail-app-password`), (actual) => expect(actual).toMatch(/^a3 NO \[AUTHENTICATIONFAILED\]/m))
+    try assert(try box.run(`LOGIN casey.morgan@example.com ${issued.password}`), (actual) => expect(actual).toMatch(/^a4 OK \[CAPABILITY [^\]]*UIDPLUS[^\]]*\]/m))
+    try assert(try box.run("ID (\"name\" \"probe\")"), (actual) => expect(actual).toContain('* ID ("name" "Vibestack Mail"'))
+    const listing = try box.run('LIST "" "*"')
+    try Effect.try(() => expect(listing).toContain('* LIST (\\HasNoChildren) "/" "INBOX"'))
+    try Effect.try(() => expect(listing).toContain('* LIST (\\HasNoChildren \\Sent) "/" "Sent"'))
+    try assert(try box.run('LIST "" "Ar%"'), (actual) => expect(actual).toMatch(/^\* LIST \(\\HasNoChildren \\Archive\) "\/" "Archive"\r\na7 OK/m))
+    try assert(try box.run("STATUS INBOX (MESSAGES UNSEEN UIDNEXT)"), (actual) => expect(actual).toContain('* STATUS "INBOX" (MESSAGES 2 UNSEEN 1 UIDNEXT 3)'))
+    const selected = try box.run("SELECT INBOX")
+    try Effect.try(() => expect(selected).toContain("* 2 EXISTS"))
+    try Effect.try(() => expect(selected).toContain("* OK [UIDVALIDITY "))
+    try Effect.try(() => expect(selected).toMatch(/a9 OK \[READ-WRITE\]/))
+    try assert(try box.run("UID SEARCH UNSEEN"), (actual) => expect(actual).toContain("* SEARCH 2\r\n"))
+    try assert(try box.run('UID SEARCH FROM "jordan" SUBJECT venue'), (actual) => expect(actual).toContain("* SEARCH 2\r\n"))
+    try assert(try box.run("SEARCH OR SEEN FROM nobody"), (actual) => expect(actual).toContain("* SEARCH 1\r\n"))
+    try assert(try box.run("SEARCH SINCE 9-Dec-2026"), (actual) => expect(actual).toContain("* SEARCH 2\r\n"))
+    try assert(try box.run("SEARCH BOGUS"), (actual) => expect(actual).toMatch(/^a14 BAD /m))
+    const fetched = try box.run("UID FETCH 2 (FLAGS ENVELOPE BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
+    try Effect.try(() => expect(fetched).toContain('ENVELOPE ('))
+    try Effect.try(() => expect(fetched).toContain('(("Jordan Lee" NIL "jordan.lee" "example.org"))'))
+    try Effect.try(() => expect(fetched).toContain('BODYSTRUCTURE ((("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "BASE64" 106 2 NIL NIL NIL NIL)("TEXT" "HTML" ("CHARSET" "utf-8") NIL NIL "BASE64" 114 2 NIL NIL NIL NIL) "ALTERNATIVE" ("BOUNDARY" '))
+    try Effect.try(() => expect(fetched).toContain('("TEXT" "CSV" ("NAME" "venues.csv") NIL NIL "BASE64" 64 1 NIL ("ATTACHMENT" ("FILENAME" "venues.csv")) NIL NIL) "MIXED" ("BOUNDARY" '))
+    try Effect.try(() => expect(fetched).toContain("BODY[HEADER.FIELDS (SUBJECT)] {42}\r\nSubject: Venue options for the offsite\r\n\r\n"))
+    try Effect.try(() => expect(fetched).toMatch(/UID 2 FLAGS \(\)/))
+    const part = try box.run("UID FETCH 2 (BODY[2])")
+    try Effect.try(() => expect(toText(toBytes(/BODY\[2\] \{\d+\}\r\n([^)]*)\)/.exec(part)?.[1] ?? "", "base64"))).toContain("Harbor Hall,40"))
+    try Effect.try(() => expect(part).toContain("FLAGS (\\Seen)"))
+    try assert(try box.run("FETCH 2 (BODY[1.1]<0.10>)"), (actual) => expect(actual).toMatch(/BODY\[1\.1\]<0> \{10\}\r\n/))
+    try assert(try box.run("UID FETCH 9:* (FLAGS)"), (actual) => expect(actual).toMatch(/^\* 2 FETCH \(UID 2 FLAGS/m))
+    try assert(try box.run("FETCH 1 (BODY[BOGUS])"), (actual) => expect(actual).toMatch(/^a19 BAD /m))
+
+    const draft = "From: casey.morgan@example.com\r\nSubject: Draft note\r\n\r\nHello\r\n"
+    try Effect.try(() => expect(box.next()).toBe("a20"))
+    box.send(`a20 APPEND Drafts (\\Draft) {${String(draft.length)}}\r\n`)
+    try assert(try box.until(/^\+ [^\r]*\r\n/m), (actual) => expect(actual).toContain("+ Ready"))
+    box.send(draft + "\r\n")
+    try assert(try box.until(/^a20 [^\r]*\r\n/m), (actual) => expect(actual).toMatch(/a20 OK \[APPENDUID \d+ 1\] APPEND completed/))
+    try assert(try box.run("APPEND Missing {5+}\r\nhello"), (actual) => expect(actual).toMatch(/^a21 NO \[TRYCREATE\]/m))
+    try assert(try box.run("UID STORE 1 +FLAGS (\\Flagged)"), (actual) => expect(actual).toContain("* 1 FETCH (FLAGS (\\Seen \\Flagged) UID 1)"))
+    const moved = try box.run("UID MOVE 1 Archive")
+    try Effect.try(() => expect(moved).toMatch(/\* OK \[COPYUID \d+ 1 1\] Moved\r\n\* 1 EXPUNGE\r\n/))
+    try assert(try box.run("EXAMINE Archive"), (actual) => expect(actual).toMatch(/\* 1 EXISTS[\s\S]*a24 OK \[READ-ONLY\]/))
+    try assert(try box.run("STORE 1 +FLAGS (\\Deleted)"), (actual) => expect(actual).toMatch(/^a25 NO /m))
+    try assert(try box.run("SELECT INBOX"), (actual) => expect(actual).toContain("* 1 EXISTS"))
+
+    try Effect.try(() => expect(box.next()).toBe("a27"))
+    box.send("a27 IDLE\r\n")
+    try assert(try box.until(/^\+ idling\r\n/m), (actual) => expect(actual).toContain("idling"))
+    const mail = smtp(servers.smtp)
+    try assert(try mail.until(/^220 [^\r]*\r\n/m), (actual) => expect(actual).toContain("ESMTP"))
+    try assert(try mail.say("EHLO client.example.test"), (actual) => expect(actual).toContain("250-AUTH PLAIN LOGIN"))
+    try assert(try mail.say("MAIL FROM:<casey.morgan@example.com>"), (actual) => expect(actual).toMatch(/^530 5\.7\.0/m))
+    try assert(try mail.say("AUTH PLAIN " + b64("\0casey.morgan@example.com\0wrong")), (actual) => expect(actual).toMatch(/^535 5\.7\.8/m))
+    try assert(try mail.say("AUTH LOGIN"), (actual) => expect(actual).toMatch(/^334 VXNlcm5hbWU6/m))
+    try assert(try mail.say(b64("casey.morgan@example.com")), (actual) => expect(actual).toMatch(/^334 UGFzc3dvcmQ6/m))
+    try assert(try mail.say(b64(issued.password)), (actual) => expect(actual).toMatch(/^235 2\.7\.0/m))
+    try assert(try mail.say("MAIL FROM:<boss@example.org>"), (actual) => expect(actual).toMatch(/^553 5\.7\.1/m))
+    try assert(try mail.say("DATA"), (actual) => expect(actual).toMatch(/^503 /m))
+    try assert(try mail.say("MAIL FROM:<casey.morgan@example.com> SIZE=200"), (actual) => expect(actual).toMatch(/^250 2\.1\.0/m))
+    try assert(try mail.say("RCPT TO:<not an address>"), (actual) => expect(actual).toMatch(/^501 5\.1\.3/m))
+    try assert(try mail.say("RCPT TO:<casey.morgan@example.com>"), (actual) => expect(actual).toMatch(/^250 2\.1\.5/m))
+    try assert(try mail.say("RCPT TO:<dana.wells@example.net>"), (actual) => expect(actual).toMatch(/^250 2\.1\.5/m))
+    try assert(try mail.say("RCPT TO:<friend@elsewhere.invalid>"), (actual) => expect(actual).toMatch(/^250 2\.1\.5/m))
+    try assert(try mail.say("DATA"), (actual) => expect(actual).toMatch(/^354 /m))
+    const queued = try mail.say("From: Casey Morgan <casey.morgan@example.com>\r\nTo: dana.wells@example.net\r\nSubject: Offsite plan\r\n\r\nThe plan:\r\n..leading dot\r\n.")
+    try Effect.try(() => expect(queued).toMatch(/^250 2\.0\.0 OK: queued as /m))
+    try assert(try box.until(/^\* \d+ EXISTS\r\n/m), (actual) => expect(actual).toContain("* 2 EXISTS"))
+    box.send("DONE\r\n")
+    try assert(try box.until(/^a27 [^\r]*\r\n/m), (actual) => expect(actual).toContain("a27 OK IDLE terminated"))
+    const own = try box.run("FETCH 2 (BODY.PEEK[TEXT] BODY.PEEK[HEADER.FIELDS (MESSAGE-ID DELIVERED-TO)])")
+    try Effect.try(() => expect(own).toContain("The plan:\r\n.leading dot\r\n"))
+    try Effect.try(() => expect(own).toMatch(/Message-ID: <[^>]+@example\.com>/))
+    try Effect.try(() => expect(own).toContain("Delivered-To: casey.morgan@example.com"))
+    try assert(try mail.say("QUIT"), (actual) => expect(actual).toMatch(/^221 /m))
+    mail.close()
+
+    const outbox = (try control("/__control/messages")).json.messages
+    try Effect.try(() => expect(outbox).toMatchObject([{ from: "casey.morgan@example.com", to: ["casey.morgan@example.com", "dana.wells@example.net", "friend@elsewhere.invalid"],
+      delivered: ["casey.morgan@example.com", "dana.wells@example.net"] }]))
+    try assert((try control("/__control/messages", { body: { to: "casey.morgan@example.com", from: "Riley <riley@example.org>", subject: "Inbound", text: "Hi" } })).json, (actual) => expect(actual).toMatchObject({ ok: true, uid: 4 }))
+    try assert(try box.run("NOOP"), (actual) => expect(actual).toContain("* 3 EXISTS"))
+    try assert(try box.run("UID SEARCH SUBJECT inbound"), (actual) => expect(actual).toContain("* SEARCH 4\r\n"))
+    try assert(try box.run("UID STORE 3 +FLAGS.SILENT (\\Deleted)"), (actual) => expect(actual).not.toContain("FETCH"))
+    try assert(try box.run("EXPUNGE"), (actual) => expect(actual).toContain("* 2 EXPUNGE"))
+    try assert(try box.run("LOGOUT"), (actual) => expect(actual).toContain("* BYE"))
+    box.close()
+
+    const other = imap(servers.imap)
+    try other.until(/^\* OK [^\r]*\r\n/m)
+    try assert(try other.run("AUTHENTICATE PLAIN " + b64("\0dana.wells@example.net\0sim-mail-app-password")), (actual) => expect(actual).toMatch(/^a1 OK /m))
+    try other.run("SELECT INBOX")
+    try assert(try other.run("UID SEARCH SUBJECT \"offsite plan\""), (actual) => expect(actual).toContain("* SEARCH 3\r\n"))
+    try Effect.try(() => expect(other.next()).toBe("a4"))
+    other.send("a4 AUTHENTICATE PLAIN\r\n")
+    try assert(try other.until(/^a4 [^\r]*\r\n/m), (actual) => expect(actual).toContain("a4 BAD Already authenticated"))
+    other.close()
+
+    const unauthenticated = try http(origin + "/dav/", { method: "PROPFIND", headers: { depth: "0" } })
+    try Effect.try(() => expect([unauthenticated.status, unauthenticated.headers.get("www-authenticate")]).toEqual([401, 'Basic realm="Vibestack CalDAV", charset="UTF-8"']))
+    const wrong = try http(origin + "/dav/", { method: "PROPFIND", headers: { depth: "0", authorization: "Basic " + b64("casey.morgan@example.com:nope") } })
+    try Effect.try(() => expect(wrong.status).toBe(401))
+    const dav = client(origin, { authorization: "Basic " + b64(`casey.morgan@example.com:${issued.password}`), "content-type": "application/xml; charset=utf-8" })
+    const discovery = try dav("/.well-known/caldav", { method: "PROPFIND" })
+    try Effect.try(() => expect([discovery.status, discovery.headers.get("location")]).toEqual([301, "/dav/"]))
+    const principal = try dav("/dav/", { method: "PROPFIND", headers: { depth: "0" }, body: `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>` })
+    try Effect.try(() => expect(principal.status).toBe(207))
+    try Effect.try(() => expect(principal.text).toContain("<d:current-user-principal><d:href>/dav/principals/casey.morgan@example.com/</d:href></d:current-user-principal>"))
+    const homeSet = try dav("/dav/principals/casey.morgan@example.com/", { method: "PROPFIND", headers: { depth: "0" },
+      body: `<propfind xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><prop><C:calendar-home-set/><displayname/><C:calendar-user-address-set/></prop></propfind>` })
+    try Effect.try(() => expect(homeSet.text).toContain("<c:calendar-home-set><d:href>/dav/calendars/casey.morgan@example.com/</d:href></c:calendar-home-set>"))
+    try Effect.try(() => expect(homeSet.text).toContain("<d:displayname>Casey Morgan</d:displayname>"))
+    try assert((try dav("/dav/principals/dana.wells@example.net/", { method: "PROPFIND" })).status, (actual) => expect(actual).toBe(403))
+    const home = try dav("/dav/calendars/casey.morgan@example.com/", { method: "PROPFIND", headers: { depth: "1" },
+      body: `<d:propfind xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:resourcetype/><d:displayname/><cs:getctag/><d:sync-token/><c:supported-calendar-component-set/><x:unknown xmlns:x="urn:example:props"/></d:prop></d:propfind>` })
+    try Effect.try(() => expect(home.text).toContain("<d:href>/dav/calendars/casey.morgan@example.com/calendar/</d:href>"))
+    try Effect.try(() => expect(home.text).toContain("<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>"))
+    try Effect.try(() => expect(home.text).toContain("<cs:getctag>2</cs:getctag>"))
+    try Effect.try(() => expect(home.text).toContain('<x:unknown xmlns:x="urn:example:props"/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status>'))
+    const calendar = "/dav/calendars/casey.morgan@example.com/calendar/"
+    const query = (start: string, end: string) => dav(calendar, { method: "REPORT", headers: { depth: "1" },
+      body: `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${start}" end="${end}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>` })
+    const week = try query("20261214T000000Z", "20261221T000000Z")
+    try Effect.try(() => expect([...week.text.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map(m => m[1])).toEqual([calendar + "dentist.ics", calendar + "standup.ics"]))
+    try Effect.try(() => expect(week.text).toContain("SUMMARY:Team standup"))
+    try assert([...(try query("20270104T000000Z", "20270105T000000Z")).text.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map(m => m[1]), (actual) => expect(actual).toEqual([calendar + "standup.ics"]))
+    try assert((try query("20270301T000000Z", "20270401T000000Z")).text, (actual) => expect(actual).not.toContain("<d:href>"))
+    const before = try dav(calendar, { method: "PROPFIND", headers: { depth: "0" }, body: `<d:propfind xmlns:d="DAV:"><d:prop><d:sync-token/></d:prop></d:propfind>` })
+    const token = /<d:sync-token>([^<]+)<\/d:sync-token>/.exec(before.text)?.[1] ?? ""
+    const event = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//Client//EN", "BEGIN:VEVENT", "UID:planning-0001@example.com", "DTSTAMP:20261214T120000Z",
+      "DTSTART;TZID=America/New_York:20261222T100000", "DTEND;TZID=America/New_York:20261222T110000", "SUMMARY:Offsite planning", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n")
+    const put = (name: string, body: string, headers: Record<string, string> = {}) => dav(calendar + name, { method: "PUT", body, headers: { "content-type": "text/calendar; charset=utf-8", ...headers } })
+    const createdEvent = try put("planning.ics", event, { "if-none-match": "*" })
+    try Effect.try(() => expect(createdEvent.status).toBe(201))
+    const etag = createdEvent.headers.get("etag") ?? ""
+    try Effect.try(() => expect(etag).toMatch(/^"[0-9a-f]{20}"$/))
+    try assert((try put("planning.ics", event, { "if-none-match": "*" })).status, (actual) => expect(actual).toBe(412))
+    try assert((try put("copy.ics", event)).text, (actual) => expect(actual).toContain("<c:no-uid-conflict><d:href>" + calendar + "planning.ics</d:href></c:no-uid-conflict>"))
+    try assert((try put("broken.ics", "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:No uid\r\n")).text, (actual) => expect(actual).toContain("<c:valid-calendar-data/>"))
+    try assert((try put("notes.ics", "hello", { "content-type": "text/plain" })).status, (actual) => expect(actual).toBe(415))
+    const fetchedEvent = try dav(calendar + "planning.ics")
+    try Effect.try(() => expect([fetchedEvent.status, fetchedEvent.headers.get("etag"), fetchedEvent.headers.get("content-type")]).toEqual([200, etag, "text/calendar; charset=utf-8"]))
+    try Effect.try(() => expect(fetchedEvent.text).toBe(event))
+    try assert([...(try query("20261222T150000Z", "20261222T153000Z")).text.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map(m => m[1]), (actual) => expect(actual).toEqual([calendar + "planning.ics"]))
+    try assert((try query("20261222T100000Z", "20261222T110000Z")).text, (actual) => expect(actual).not.toContain("planning.ics"))
+    const multiget = try dav(calendar, { method: "REPORT", body: `<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/></d:prop><d:href>${calendar}planning.ics</d:href><d:href>${calendar}gone.ics</d:href></c:calendar-multiget>` })
+    try Effect.try(() => expect(multiget.text).toContain(`<d:getetag>${etag.replaceAll('"', "&quot;")}</d:getetag>`))
+    try Effect.try(() => expect(multiget.text).toContain(`<d:href>${calendar}gone.ics</d:href><d:status>HTTP/1.1 404 Not Found</d:status>`))
+    try assert((try dav(calendar + "planning.ics", { method: "DELETE", headers: { "if-match": '"stale"' } })).status, (actual) => expect(actual).toBe(412))
+    const updated = try put("planning.ics", event.replace("Offsite planning", "Offsite planning (room booked)"), { "if-match": etag })
+    try Effect.try(() => expect(updated.status).toBe(204))
+    try assert((try dav(calendar + "dentist.ics", { method: "DELETE" })).status, (actual) => expect(actual).toBe(204))
+    try assert((try dav(calendar + "dentist.ics")).status, (actual) => expect(actual).toBe(404))
+    const changes = try dav(calendar, { method: "REPORT", body: `<d:sync-collection xmlns:d="DAV:"><d:sync-token>${token}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>` })
+    try Effect.try(() => expect(changes.status).toBe(207))
+    try Effect.try(() => expect(changes.text).toContain(`<d:href>${calendar}planning.ics</d:href>`))
+    try Effect.try(() => expect(changes.text).toContain(`<d:href>${calendar}dentist.ics</d:href><d:status>HTTP/1.1 404 Not Found</d:status>`))
+    try Effect.try(() => expect(changes.text).toMatch(/<d:sync-token>urn:vibestack:sync:5<\/d:sync-token>/))
+    try assert((try dav(calendar, { method: "REPORT", body: `<d:sync-collection xmlns:d="DAV:"><d:sync-token>urn:vibestack:sync:99</d:sync-token><d:prop/></d:sync-collection>` })).text, (actual) => expect(actual).toContain("<d:valid-sync-token/>"))
+    try assert((try dav(calendar, { method: "REPORT", body: `<c:free-busy-query xmlns:c="urn:ietf:params:xml:ns:caldav"/>` })).status, (actual) => expect(actual).toBe(403))
+    try assert((try dav("/dav/calendars/casey.morgan@example.com/work/", { method: "MKCALENDAR", body: `<c:mkcalendar xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:set><d:prop><d:displayname>Work</d:displayname></d:prop></d:set></c:mkcalendar>` })).status, (actual) => expect(actual).toBe(201))
+    try assert((try dav("/dav/calendars/casey.morgan@example.com/", { method: "PROPFIND", headers: { depth: "1" }, body: `<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>` })).text, (actual) => expect(actual).toContain("<d:displayname>Work</d:displayname>"))
+    const marker = client(origin, { authorization: "Basic " + b64("dana.wells@example.net:sim-mail-app-password") })
+    try assert((try marker("/dav/calendars/dana.wells@example.net/calendar/standup.ics")).text, (actual) => expect(actual).toContain("RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=12"))
+    try assert((try marker("/dav/calendars/casey.morgan@example.com/calendar/standup.ics")).status, (actual) => expect(actual).toBe(403))
+  }), 60000)
+
+it.live("Microsoft Graph creates events with several locations, an online meeting and an idempotent transaction id", () => withProvider("microsoft-graph", effect (origin) => {
+    const graph = client(origin, { authorization: "Bearer sim-graph-access-token" })
+    const count = effect () => (try graph("/v1.0/me/events")).json.value.length
+    const before = try count()
+    const body = { subject: "Design review", start: { dateTime: "2027-01-12T15:00:00", timeZone: "UTC" }, end: { dateTime: "2027-01-12T16:00:00", timeZone: "UTC" },
+      originalStartTimeZone: "UTC", originalEndTimeZone: "UTC", transactionId: "7E163156-7762-4BEB-A1C6-729EA81755A7", isOnlineMeeting: true, onlineMeetingProvider: "teamsForBusiness",
+      locations: [{ displayName: "Conf Room 3", locationType: "conferenceRoom", locationEmailAddress: "room3@example.com" }, { displayName: "Harbor Cafe", address: { city: "Springfield" } }],
+      singleValueExtendedProperties: [{ id: "String {66f5a359-4659-4830-9070-00040ec6ac6e} Name Color", value: "Green" }] }
+    const created = try graph("/v1.0/me/events", { body })
+    try Effect.try(() => expect(created.status).toBe(201))
+    try Effect.try(() => expect(created.json).toMatchObject({ subject: "Design review", transactionId: body.transactionId, isOnlineMeeting: true, onlineMeetingProvider: "teamsForBusiness",
+      onlineMeeting: { joinUrl: expect.stringMatching(/^https:\/\/teams\.microsoft\.com\/l\/meetup-join\//) }, location: { displayName: "Conf Room 3; Harbor Cafe" },
+      locations: [{ displayName: "Conf Room 3", locationType: "conferenceRoom", locationEmailAddress: "room3@example.com" }, { displayName: "Harbor Cafe", locationType: "default", address: { city: "Springfield" } }] }))
+    try Effect.try(() => expect(created.json).not.toHaveProperty("singleValueExtendedProperties"))
+    const retried = try graph("/v1.0/me/events", { body })
+    try Effect.try(() => expect([retried.status, retried.json.id]).toEqual([201, created.json.id]))
+    try assert(try count(), (actual) => expect(actual).toBe(before + 1))
+    const single = try graph(`/v1.0/me/events/${created.json.id}`, { method: "PATCH", body: { locations: [{ displayName: "Room 12", locationType: "conferenceRoom" }] } })
+    try Effect.try(() => expect(single.json.location).toMatchObject({ displayName: "Room 12", locationType: "conferenceRoom" }))
+    try Effect.try(() => expect(single.json.onlineMeeting.joinUrl).toBe(created.json.onlineMeeting.joinUrl))
+    try assert((try graph("/v1.0/me/events", { body: { ...body, transactionId: "other", onlineMeetingProvider: "zoom" } })).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidProperty"))
+    try assert((try graph("/v1.0/me/events", { body: { ...body, transactionId: "other", locations: [{ displayName: "Lab", locationType: "spaceship" }] } })).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidProperty"))
+    try assert((try graph("/v1.0/me/events", { body: { ...body, transactionId: "other", locations: "Lab" } })).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidProperty"))
+    try assert((try graph("/v1.0/me/events", { body: { ...body, transactionId: "other", webLink: "https://example.com" } })).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidPropertyForOperation"))
+    try assert((try graph("/v1.0/me/events", { body: { ...body, transactionId: "other", seriesMasterId: "x" } })).json.error.code, (actual) => expect(actual).toBe("ErrorInvalidPropertyForOperation"))
+    try assert(try count(), (actual) => expect(actual).toBe(before + 1))
+  }), 60000)
+
+it.live("the mail server answers OPTIONS for CalDAV, completes empty-set fetches, survives deep nesting and bounds what it stores", () => withProvider("mail-server", effect (origin) => {
+    const control = client(origin, {})
+    const { servers } = (try control("/__control/state")).json.state
+
+    for (const path of ["/dav/", "/dav/calendars/casey.morgan@example.com/calendar/", "/.well-known/caldav"]) {
+      const options = try http(origin + path, { method: "OPTIONS" })
+      try Effect.try(() => expect([options.status, options.headers.get("dav"), options.headers.get("allow")]).toEqual([200, "1, 3, calendar-access", "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR"]))
+    }
+    const preflight = try http(origin + "/dav/", { method: "OPTIONS", headers: { origin: "http://localhost:5173", "access-control-request-method": "PROPFIND", "access-control-request-headers": "authorization, depth" } })
+    try Effect.try(() => expect([preflight.status, preflight.headers.get("access-control-allow-methods"), preflight.headers.get("access-control-allow-headers")]).toEqual([200, expect.stringContaining("PROPFIND"), "authorization, depth"]))
+    const elsewhere = try http(origin + "/mail/config-v1.1.xml", { method: "OPTIONS" })
+    try Effect.try(() => expect([elsewhere.status, elsewhere.headers.get("dav")]).toEqual([204, null]))
+
+    const box = imap(servers.imap)
+    try box.until(/^\* OK [^\r]*\r\n/m)
+    try assert(try box.run("LOGIN casey.morgan@example.com sim-mail-app-password"), (actual) => expect(actual).toMatch(/^a1 OK /m))
+    try assert(try box.run("SELECT Sent"), (actual) => expect(actual).toContain("* 0 EXISTS"))
+    try assert(try box.run("UID FETCH 1:* (FLAGS)"), (actual) => expect(actual).toMatch(/^a3 OK UID FETCH completed\r\n$/))
+    try assert(try box.run("FETCH 1:* (FLAGS)"), (actual) => expect(actual).toMatch(/^a4 OK FETCH completed\r\n$/))
+    try assert(try box.run("UID SEARCH UID 1:*"), (actual) => expect(actual).toBe("* SEARCH\r\na5 OK SEARCH completed\r\n"))
+    try assert(try box.run("UID STORE 1:* +FLAGS (\\Seen)"), (actual) => expect(actual).toMatch(/^a6 OK /m))
+    try assert(try box.run("UID EXPUNGE 1:*"), (actual) => expect(actual).toMatch(/^a7 OK /m))
+    try assert(try box.run("UID FETCH 0:* (FLAGS)"), (actual) => expect(actual).toMatch(/^a8 BAD /m))
+    try assert(try box.run("FETCH 0 (FLAGS)"), (actual) => expect(actual).toMatch(/^a9 BAD /m))
+
+    try assert(try box.run("SELECT INBOX"), (actual) => expect(actual).toContain("* 2 EXISTS"))
+    try assert(try box.run(`SEARCH ${"(".repeat(3000)}ALL${")".repeat(3000)}`), (actual) => expect(actual).toMatch(/^a11 BAD /m))
+    try assert(try box.run(`SEARCH ${"NOT ".repeat(3000)}ALL`), (actual) => expect(actual).toMatch(/^a12 BAD Search criteria nested too deeply/m))
+    try assert(try box.run(`SEARCH ${"(".repeat(20)}ALL${")".repeat(20)}`), (actual) => expect(actual).toContain("* SEARCH 1 2\r\n"))
+    try assert(try box.run(`SEARCH ${"NOT ".repeat(20)}ALL`), (actual) => expect(actual).toContain("* SEARCH 1 2\r\n"))
+    try assert(try box.run("NOOP"), (actual) => expect(actual).toMatch(/^a15 OK /m))
+
+    const mail = smtp(servers.smtp)
+    try mail.until(/^220 [^\r]*\r\n/m)
+    try mail.say("EHLO client.example.test")
+    try assert(try mail.say("AUTH PLAIN " + b64("\0casey.morgan@example.com\0sim-mail-app-password")), (actual) => expect(actual).toMatch(/^235 /m))
+    const send = effect (recipients: readonly string[], message: string) => {
+      try assert(try mail.say("MAIL FROM:<casey.morgan@example.com>"), (actual) => expect(actual).toMatch(/^250 /m))
+      for (const to of recipients) try assert(try mail.say(`RCPT TO:<${to}>`), (actual) => expect(actual).toMatch(/^250 /m))
+      try assert(try mail.say("DATA"), (actual) => expect(actual).toMatch(/^354 /m))
+      return try mail.say(message + "\r\n.")
+    }
+    const nested = "From: casey.morgan@example.com\r\nTo: casey.morgan@example.com\r\nSubject: Nested forward\r\n" + "Content-Type: message/rfc822\r\n\r\n".repeat(3000) + "Innermost text"
+    try assert(try send(["casey.morgan@example.com"], nested), (actual) => expect(actual).toMatch(/^250 2\.0\.0 /m))
+    try assert(try box.run("NOOP"), (actual) => expect(actual).toContain("* 3 EXISTS"))
+    const structure = try box.run("UID FETCH 3 (BODYSTRUCTURE ENVELOPE)")
+    try Effect.try(() => expect(structure).toMatch(/^a17 OK /m))
+    try Effect.try(() => expect(structure).toContain('"MESSAGE" "RFC822"'))
+    try Effect.try(() => expect(structure).toContain('"APPLICATION" "OCTET-STREAM"'))
+    try assert(try box.run('UID SEARCH HEADER Subject "nested forward"'), (actual) => expect(actual).toContain("* SEARCH 3\r\n"))
+    try assert((try control("/__control/state")).status, (actual) => expect(actual).toBe(200))
+
+    const size = Number(/RFC822\.SIZE (\d+)/.exec(try box.run("UID FETCH 3 (RFC822.SIZE)"))?.[1])
+    try assert(try box.run("COPY 3 Junk"), (actual) => expect(actual).toMatch(/^a\d+ OK \[COPYUID /m))
+    try assert(try box.run("COPY 1:2 Archive"), (actual) => expect(actual).toMatch(/^a\d+ OK \[COPYUID /m))
+    try assert(try box.run("SELECT Junk"), (actual) => expect(actual).toContain("* 1 EXISTS"))
+    for (let total = 1; total < 1024; total *= 2) try assert(try box.run("COPY 1:* Junk"), (actual) => expect(actual).toMatch(/^a\d+ OK \[COPYUID /m))
+    try assert(try box.run("STATUS Junk (MESSAGES UIDNEXT)"), (actual) => expect(actual).toContain(`(MESSAGES ${String(Math.floor(64 * 1024 * 1024 / size))} UIDNEXT 1025)`))
+    try assert(try box.run("SELECT Archive"), (actual) => expect(actual).toContain("* 2 EXISTS"))
+    for (let total = 2; total < 8192; total *= 2) try assert(try box.run("COPY 1:* Archive"), (actual) => expect(actual).toMatch(/^a\d+ OK \[COPYUID /m))
+    try assert(try box.run("STATUS Archive (MESSAGES UIDNEXT)"), (actual) => expect(actual).toContain("(MESSAGES 5000 UIDNEXT 8193)"))
+    try assert(try box.run("UID SEARCH ALL"), (actual) => expect(actual).toMatch(/^\* SEARCH 3193 3194 /m))
+
+    for (let i = 0; i < 94; i++) box.send(`f${String(i)} CREATE Project${String(i)}\r\n`)
+    try assert(try box.until(/^f93 [^\r]*\r\n/m), (actual) => expect(actual).not.toMatch(/^f\d+ (?:NO|BAD)/m))
+    try assert(try box.run("CREATE OneTooMany"), (actual) => expect(actual).toMatch(/NO \[LIMIT\] Too many mailboxes/))
+    box.close()
+
+    const dav = client(origin, { authorization: "Basic " + b64("casey.morgan@example.com:sim-mail-app-password") })
+    for (let i = 1; i < 50; i++) try assert((try dav(`/dav/calendars/casey.morgan@example.com/c${String(i)}/`, { method: "MKCALENDAR", body: "" })).status, (actual) => expect(actual).toBe(201))
+    const tooMany = try dav("/dav/calendars/casey.morgan@example.com/c50/", { method: "MKCALENDAR", body: "" })
+    try Effect.try(() => expect([tooMany.status, tooMany.text.includes("<d:quota-not-exceeded/>")]).toEqual([507, true]))
+
+    const addresses = Array.from({ length: 1000 }, (_, i) => `guest${String(i)}@example.test`)
+    for (let i = 0; i < 999; i += 100) try assert(try send(addresses.slice(i, Math.min(i + 100, 999)), "Subject: Hello\r\n\r\nWelcome"), (actual) => expect(actual).toMatch(/^250 2\.0\.0 /m))
+    try assert(try mail.say("MAIL FROM:<casey.morgan@example.com>"), (actual) => expect(actual).toMatch(/^250 /m))
+    try assert(try mail.say("RCPT TO:<guest0@example.test>"), (actual) => expect(actual).toMatch(/^250 /m))
+    try assert(try mail.say("RCPT TO:<guest999@example.test>"), (actual) => expect(actual).toMatch(/^452 4\.3\.1 /m))
+    try assert(try mail.say("RCPT TO:<friend@elsewhere.invalid>"), (actual) => expect(actual).toMatch(/^250 /m))
+    try assert(try mail.say("RSET"), (actual) => expect(actual).toMatch(/^250 /m))
+    mail.close()
+    try assert(Object.keys((try control("/__control/state")).json.state.accounts), (actual) => expect(actual).toHaveLength(1000))
+    try assert((try control("/__control/app-passwords", { body: { address: "late@example.com" } })).json.error, (actual) => expect(actual).toContain("maximum of 1000 mailboxes"))
+    try assert((try control("/__control/messages", { body: { to: "late@example.com", from: "riley@example.org", subject: "Hi" } })).status, (actual) => expect(actual).toBe(400))
+    try assert((try control("/__control/messages", { body: { to: "guest5@example.test", from: "riley@example.org", subject: "Hi" } })).json, (actual) => expect(actual).toMatchObject({ ok: true, uid: 4 }))
+  }), 120000)
+
+it.live("Microsoft Graph reports the time zone it applied, ignores unknown zones and selects attachment fields", () => withProvider("microsoft-graph", effect (origin) => {
+    const graph = client(origin, { authorization: "Bearer sim-graph-access-token" })
+    const view = (prefer: string) => graph("/v1.0/me/calendarView?startDateTime=2026-12-16T00:00:00Z&endDateTime=2026-12-17T00:00:00Z", { headers: { prefer } })
+    const pacific = try view('outlook.timezone="Pacific Standard Time"')
+    try Effect.try(() => expect([pacific.headers.get("preference-applied"), pacific.json.value[0].start]).toEqual(['outlook.timezone="Pacific Standard Time"', { dateTime: "2026-12-16T07:00:00.0000000", timeZone: "Pacific Standard Time" }]))
+    const iana = try view('outlook.timezone="Asia/Tokyo", outlook.body-content-type="text"')
+    try Effect.try(() => expect([iana.headers.get("preference-applied"), iana.json.value[0].start]).toEqual(['outlook.body-content-type="text", outlook.timezone="Asia/Tokyo"', { dateTime: "2026-12-17T00:00:00.0000000", timeZone: "Asia/Tokyo" }]))
+    const unknown = try view('outlook.timezone="Mars Standard Time"')
+    try Effect.try(() => expect([unknown.headers.get("preference-applied"), unknown.json.value[0].start]).toEqual([null, { dateTime: "2026-12-16T15:00:00.0000000", timeZone: "UTC" }]))
+    try assert((try graph(`/v1.0/me/events/${pacific.json.value[0].id}`, { headers: { prefer: 'outlook.timezone="Pacific Standard Time"' } })).headers.get("preference-applied"), (actual) => expect(actual).toBe('outlook.timezone="Pacific Standard Time"'))
+    try assert((try graph("/v1.0/me/messages", { headers: { prefer: 'outlook.timezone="Pacific Standard Time"' } })).headers.get("preference-applied"), (actual) => expect(actual).toBeNull())
+
+    const agenda = (try graph("/v1.0/me/messages?$filter=" + encodeURIComponent("subject eq 'Quarterly planning agenda'"))).json.value[0]
+    const all = try graph(`/v1.0/me/messages/${agenda.id}/attachments`)
+    try Effect.try(() => expect(all.json.value[0]).toMatchObject({ "@odata.type": "#microsoft.graph.fileAttachment", "@odata.mediaContentType": "application/pdf", contentType: "application/pdf" }))
+    const picked = try graph(`/v1.0/me/messages/${agenda.id}/attachments?$select=name,size`)
+    try Effect.try(() => expect(picked.json["@odata.context"]).toMatch(/\/attachments\(name,size\)$/))
+    try Effect.try(() => expect(picked.json.value.map((a: Json) => Object.keys(a).sort())).toEqual([["@odata.mediaContentType", "@odata.type", "id", "name", "size"]]))
+    try Effect.try(() => expect(picked.json.value[0]).toMatchObject({ name: "planning-agenda.pdf", size: all.json.value[0].size }))
+    const one = try graph(`/v1.0/me/messages/${agenda.id}/attachments/${String(all.json.value[0].id)}?$select=name`)
+    try Effect.try(() => expect(Object.keys(one.json).sort()).toEqual(["@odata.context", "@odata.mediaContentType", "@odata.type", "id", "name"]))
+    const bad = try graph(`/v1.0/me/messages/${agenda.id}/attachments?$select=name,colour`)
+    try Effect.try(() => expect([bad.status, bad.json.error.message]).toEqual([400, "Could not find a property named 'colour' on type 'microsoft.graph.attachment'."]))
+  }), 60000)
+
+it.live("the mail server keeps message bytes exact, refuses HTTP and remote peers, and reads month-end recurrences and malformed hrefs", () => effect {
+  const server = try acquireRelease(tryPromise(() => createMailServerEmulator({ host: "0.0.0.0" })), (started) => promise(() => started.stop()))
+  {
+    const outside = outsideAddress()
+    try Effect.try(() => expect(outside).toBeDefined())
+    const remote = link(server.imapPort, outside)
+    try assert(try remote.closed, (actual) => expect(actual).toBe(""))
+    const remoteSmtp = link(server.smtpPort, outside)
+    try assert(try remoteSmtp.closed, (actual) => expect(actual).toBe(""))
+
+    const web = link(server.smtpPort)
+    try web.until(/^220 [^\r]*\r\n/m)
+    web.send("POST / HTTP/1.1\r\nHost: 127.0.0.1:3025\r\n\r\nEHLO page\r\nAUTH PLAIN " + b64("\0casey.morgan@example.com\0sim-mail-app-password") +
+      "\r\nMAIL FROM:<casey.morgan@example.com>\r\nRCPT TO:<casey.morgan@example.com>\r\nDATA\r\nSubject: forged\r\n\r\nhi\r\n.\r\n")
+    try assert(try web.closed, (actual) => expect(actual).toBe("554 5.7.0 This is an SMTP server, not HTTP\r\n"))
+    const webImap = link(server.imapPort)
+    try webImap.until(/^\* OK [^\r]*\r\n/m)
+    webImap.send("GET / HTTP/1.1\r\nHost: 127.0.0.1:3143\r\n\r\n")
+    try assert(try webImap.closed, (actual) => expect(actual).toBe("* BYE This is an IMAP server, not HTTP\r\n"))
+    const local = `http://127.0.0.1:${String(server.port)}`
+    const control = client(local, {})
+    try assert((try control("/__control/messages")).json.messages, (actual) => expect(actual).toEqual([]))
+
+    const box = imap(server.imapPort)
+    try box.until(/^\* OK [^\r]*\r\n/m)
+    try assert(try box.run("LOGIN casey.morgan@example.com sim-mail-app-password"), (actual) => expect(actual).toMatch(/^a1 OK /m))
+    const mail = smtp(server.smtpPort)
+    try mail.until(/^220 [^\r]*\r\n/m)
+    try mail.say("EHLO client.example.test")
+    try assert(try mail.say("AUTH PLAIN " + b64("\0casey.morgan@example.com\0sim-mail-app-password")), (actual) => expect(actual).toMatch(/^235 /m))
+    const latin = "From: casey.morgan@example.com\r\nTo: casey.morgan@example.com\r\nSubject: Caf\xe9\r\nContent-Type: text/plain; charset=iso-8859-1\r\nContent-Transfer-Encoding: 8bit\r\n\r\nCaf\xe9 cr\xe8me \xff\r\n"
+    const unicode = toText("From: casey.morgan@example.com\r\nTo: casey.morgan@example.com\r\nSubject: Gr\u00fc\u00dfe\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nGr\u00fc\u00dfe aus K\u00f6ln\r\n", "latin1")
+    for (const message of [latin, unicode]) {
+      try assert(try mail.say("MAIL FROM:<casey.morgan@example.com>"), (actual) => expect(actual).toMatch(/^250 /m))
+      try assert(try mail.say("RCPT TO:<casey.morgan@example.com>"), (actual) => expect(actual).toMatch(/^250 /m))
+      try assert(try mail.say("DATA"), (actual) => expect(actual).toMatch(/^354 /m))
+      try assert(try mail.say(message + "."), (actual) => expect(actual).toMatch(/^250 2\.0\.0 /m))
+    }
+    mail.close()
+    try assert(try box.run("SELECT INBOX"), (actual) => expect(actual).toContain("* 4 EXISTS"))
+    const fetched = try box.run("UID FETCH 3:4 (RFC822.SIZE BODY.PEEK[])")
+    const bodies = [...fetched.matchAll(/RFC822\.SIZE (\d+) BODY\[\] \{(\d+)\}\r\n/g)].map(m => {
+      const start = (m.index ?? 0) + m[0].length
+      return { size: Number(m[1]), literal: Number(m[2]), text: fetched.slice(start, start + Number(m[2])) }
+    })
+    try Effect.try(() => expect(bodies.map(b => [b.size === b.literal, b.text.endsWith(b === bodies[0] ? latin : unicode)])).toEqual([[true, true], [true, true]]))
+    try assert(try box.run("UID SEARCH BODY cr\xe8me"), (actual) => expect(actual).toContain("* SEARCH 3\r\n"))
+    try assert(try box.run("UID SEARCH CHARSET UTF-8 SUBJECT {6+}\r\n" + toText("Gr\u00fc\u00df", "latin1")), (actual) => expect(actual).toContain("* SEARCH 4\r\n"))
+    const appended = "Subject: Raw\r\n\r\n\x80\x81\xfe\xff\r\n"
+    try assert(try box.run(`APPEND Drafts {${String(appended.length)}+}\r\n${appended}`), (actual) => expect(actual).toMatch(/OK \[APPENDUID \d+ 1\]/))
+    try assert(try box.run("SELECT Drafts"), (actual) => expect(actual).toContain("* 1 EXISTS"))
+    try assert(try box.run("UID FETCH 1 (RFC822.SIZE BODY.PEEK[])"), (actual) => expect(actual).toContain(`RFC822.SIZE ${String(appended.length)} BODY[] {${String(appended.length)}}\r\n${appended}`))
+    box.close()
+    const outbox = (try control("/__control/messages")).json.messages
+    try Effect.try(() => expect(outbox.map((m: Json) => m.raw.includes("Gr\u00fc\u00dfe aus K\u00f6ln"))).toEqual([false, true]))
+
+    const dav = client(local, { authorization: "Basic " + b64("casey.morgan@example.com:sim-mail-app-password") })
+    const calendar = "/dav/calendars/casey.morgan@example.com/calendar/"
+    const monthEnd = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//Client//EN", "BEGIN:VEVENT", "UID:month-end@example.com", "DTSTAMP:20261214T120000Z",
+      "DTSTART:20270131T090000Z", "DTEND:20270131T100000Z", "RRULE:FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=4", "SUMMARY:Month-end close", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n")
+    try assert((try dav(calendar + "month-end.ics", { method: "PUT", body: monthEnd, headers: { "content-type": "text/calendar" } })).status, (actual) => expect(actual).toBe(201))
+    const hits = effect (start: string, end: string) => (try dav(calendar, { method: "REPORT", headers: { depth: "1" },
+      body: `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${start}" end="${end}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>` })).text.includes("month-end.ics")
+    try assert(try all([hits("20270228T000000Z", "20270301T000000Z"), hits("20270430T000000Z", "20270501T000000Z"), hits("20270227T000000Z", "20270228T000000Z"),
+      hits("20270429T000000Z", "20270430T000000Z"), hits("20270531T000000Z", "20270601T000000Z")]), (actual) => expect(actual).toEqual([true, true, false, false, false]))
+
+    const multiget = try dav(calendar, { method: "REPORT", body: `<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/></d:prop><d:href>${calendar}month-end.ics</d:href><d:href>${calendar}%E0%A4%A.ics</d:href></c:calendar-multiget>` })
+    try Effect.try(() => expect(multiget.status).toBe(207))
+    try Effect.try(() => expect(multiget.text).toContain(`<d:href>${calendar}month-end.ics</d:href>`))
+    try Effect.try(() => expect(multiget.text).toContain(`<d:href>${calendar}%E0%A4%A.ics</d:href><d:status>HTTP/1.1 404 Not Found</d:status>`))
+  }
+}, 60000)

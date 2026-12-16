@@ -6,6 +6,7 @@ import {
   asString,
   escapeHtml,
   randomToken,
+  sendBytes,
   sendHtml,
   sendJson,
   sendRedirect,
@@ -16,10 +17,11 @@ import {
 } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker } from "../data/markers.vibe";
-import { isEmail, localRequest, loopbackUrl, mailbox, now, requestOrigin, textOf } from "./mail.vibe";
-import { decode, decodeComponent, encode, randomText, sha256Text } from "./mail.host.ts";
+import { buildMime, formatAddress, isEmail, localRequest, loopbackUrl, mailbox, now, requestOrigin, textOf } from "./mail.vibe";
+import { decode, decodeComponent, encode, randomText, sha256Text, utf8 } from "./mail.host.ts";
 import { KID, publicJwk, signRs256 } from "./microsoft-graph.host.ts";
-import { uuid as randomUUID } from "./shared.host.ts";
+import { graphRule, ianaZone, knownZone, occurrences, toInstant, toWall } from "./recurrence.vibe";
+import { decodeBase64, uuid as randomUUID } from "./shared.host.ts";
 
 export const graphTenantId = "8f2c3a1e-5b7d-4c9a-9e6f-0a1b2c3d4e5f";
 export const graphClients = { public: "00000000-0000-4000-8000-000000000a11", confidential: "00000000-0000-4000-8000-000000000c11" } as const;
@@ -57,6 +59,20 @@ interface Grant {
 
 type Address = { emailAddress: { name: string; address: string } };
 type Item = Record<string, unknown> & { id: string; changeKey: string };
+type Time = { dateTime: string; timeZone: string };
+
+interface Attachment {
+  "@odata.type": string;
+  id: string;
+  lastModifiedDateTime: string;
+  name: string;
+  contentType: string;
+  size: number;
+  isInline: boolean;
+  contentId: string | null;
+  contentLocation: null;
+  contentBytes: string;
+}
 
 export interface GraphEmulatorState {
   codes: Record<string, Code>;
@@ -64,6 +80,11 @@ export interface GraphEmulatorState {
   refresh: Record<string, Omit<Grant, "expiresAt">>;
   messages: Item[];
   events: Item[];
+  attachments: Record<string, Attachment[]>;
+  cancelled: string[];
+  revision: number;
+  revisions: Record<string, number>;
+  removed: { id: string; folder: string; rev: number }[];
 }
 
 const graphId = () => "AAMkAGI2" + randomText(30, "base64url");
@@ -91,7 +112,7 @@ const graphTime = (value: string) => {
 };
 
 function event(fields: { subject: string; body?: { contentType: string; content: string }; start: { dateTime: string; timeZone: string }; end: { dateTime: string; timeZone: string };
-  location?: string; attendees?: readonly (Address & { type: string })[]; isAllDay?: boolean; isOnlineMeeting?: boolean; at: string }): Item {
+  location?: string; attendees?: readonly (Address & { type: string })[]; isAllDay?: boolean; isOnlineMeeting?: boolean; at: string; recurrence?: Record<string, unknown> }): Item {
   const id = graphId();
   const body = fields.body ?? { contentType: "html", content: "" };
   return {
@@ -99,36 +120,50 @@ function event(fields: { subject: string; body?: { contentType: string; content:
     originalStartTimeZone: fields.start.timeZone, originalEndTimeZone: fields.end.timeZone, iCalUId: "040000008200E00074C5B7101A82E008" + randomText(24, "hex").toUpperCase(),
     reminderMinutesBeforeStart: 15, isReminderOn: true, hasAttachments: false, subject: fields.subject,
     bodyPreview: (body.contentType === "html" ? textOf(body.content) : body.content).slice(0, 255), importance: "normal", sensitivity: "normal",
-    isAllDay: fields.isAllDay ?? false, isCancelled: false, isOrganizer: true, responseRequested: true, seriesMasterId: null, showAs: "busy", type: "singleInstance",
+    isAllDay: fields.isAllDay ?? false, isCancelled: false, isOrganizer: true, responseRequested: true, seriesMasterId: null, showAs: "busy", type: fields.recurrence ? "seriesMaster" : "singleInstance",
     webLink: `https://outlook.office365.com/owa/?itemid=${encodeURIComponent(id)}&exvsurl=1&path=/calendar/item`, onlineMeetingUrl: null,
     isOnlineMeeting: fields.isOnlineMeeting ?? false, onlineMeetingProvider: "unknown", allowNewTimeProposals: true, isDraft: false, hideAttendees: false,
     responseStatus: { response: "organizer", time: "0001-01-01T00:00:00Z" }, body, start: fields.start, end: fields.end,
     location: { displayName: fields.location ?? "", locationType: "default", uniqueIdType: "unknown", address: {}, coordinates: {} },
-    locations: fields.location ? [{ displayName: fields.location, locationType: "default", uniqueIdType: "unknown" }] : [], recurrence: null,
+    locations: fields.location ? [{ displayName: fields.location, locationType: "default", uniqueIdType: "unknown" }] : [], recurrence: fields.recurrence ?? null,
     attendees: (fields.attendees ?? []).map((a) => ({ type: a.type, status: { response: "none", time: "0001-01-01T00:00:00Z" }, emailAddress: a.emailAddress })),
     organizer: recipient(ME), onlineMeeting: null,
   };
 }
 
 const MESSAGE_PROPS = Object.keys(message({ folder: "inbox", from: ME, to: [], subject: "", body: { contentType: "text", content: "" }, at: "", isRead: false }));
-const EVENT_PROPS = Object.keys(event({ subject: "", start: { dateTime: "", timeZone: "UTC" }, end: { dateTime: "", timeZone: "UTC" }, at: "" }));
+const EVENT_PROPS = [...Object.keys(event({ subject: "", start: { dateTime: "", timeZone: "UTC" }, end: { dateTime: "", timeZone: "UTC" }, at: "" })), "originalStart"];
 const html = (text: string) => ({ contentType: "html", content: `<html><body><p>${escapeHtml(text)}</p></body></html>` });
+
+const AGENDA_PDF = utf8("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+
+const ATTACHMENT_PROPS = ["id", "lastModifiedDateTime", "name", "contentType", "size", "isInline", "contentId", "contentLocation", "contentBytes"];
+
+function fileAttachment(name: string, contentType: string, bytes: Uint8Array, at: string, isInline = false, contentId: string | null = null): Attachment {
+  return { "@odata.type": "#microsoft.graph.fileAttachment", id: "AAMkAGI2AAABEgAQ" + randomText(24, "base64url"), lastModifiedDateTime: at, name, contentType,
+    size: bytes.length, isInline, contentId, contentLocation: null, contentBytes: encode(bytes, "base64") };
+}
 
 function initial(): GraphEmulatorState {
   const jordan = { name: "Jordan Lee", address: "jordan.lee@example.org" };
-  return {
-    codes: {}, tokens: {}, refresh: {},
-    messages: [
+  const messages = [
       message({ folder: "inbox", from: jordan, to: [recipient(ME)], subject: "Quarterly planning agenda", body: html("Draft agenda for the planning session is attached below."),
         at: "2026-12-10T15:04:00Z", isRead: false, importance: "high" }),
       message({ folder: "inbox", from: { name: "Billing", address: "billing@example.net" }, to: [recipient(ME)], subject: "Your December statement is ready",
         body: { contentType: "text", content: "Your statement for December is available." }, at: "2026-12-09T08:30:00Z", isRead: true }),
       message({ folder: "inbox", from: { name: "Morgan Diaz", address: "morgan.diaz@example.com" }, to: [recipient(ME)], subject: "Lunch on Thursday?",
         body: html("Are you free for lunch on Thursday at noon?"), at: "2026-12-08T12:15:00Z", isRead: false }),
-    ],
+  ];
+  const [agenda] = messages;
+  if (agenda) agenda.hasAttachments = true;
+  return {
+    codes: {}, tokens: {}, refresh: {}, messages, cancelled: [], revision: 0, revisions: {}, removed: [],
+    attachments: agenda ? { [agenda.id]: [fileAttachment("planning-agenda.pdf", "application/pdf", AGENDA_PDF, "2026-12-10T15:04:00Z")] } : {},
     events: [
       event({ subject: "Team sync", body: html("Weekly team sync."), start: { dateTime: "2026-12-16T15:00:00.0000000", timeZone: "UTC" },
-        end: { dateTime: "2026-12-16T15:30:00.0000000", timeZone: "UTC" }, location: "Room 4", attendees: [{ ...recipient(jordan), type: "required" }], at: "2026-12-01T10:00:00Z" }),
+        end: { dateTime: "2026-12-16T15:30:00.0000000", timeZone: "UTC" }, location: "Room 4", attendees: [{ ...recipient(jordan), type: "required" }], at: "2026-12-01T10:00:00Z",
+        recurrence: { pattern: { type: "weekly", interval: 1, month: 0, dayOfMonth: 0, daysOfWeek: ["wednesday"], firstDayOfWeek: "sunday", index: "first" },
+          range: { type: "numbered", startDate: "2026-12-16", endDate: "0001-01-01", recurrenceTimeZone: "UTC", numberOfOccurrences: 10 } } }),
       event({ subject: "Planning review", start: { dateTime: "2026-12-18T17:00:00.0000000", timeZone: "UTC" }, end: { dateTime: "2026-12-18T18:00:00.0000000", timeZone: "UTC" },
         at: "2026-12-02T10:00:00Z" }),
     ],
@@ -347,6 +382,185 @@ function selectFields(item: Item, select: readonly string[] | undefined, textBod
   return { "@odata.etag": `W/"${item.changeKey}"`, ...fields };
 }
 
+const wallOf = (dateTime: string) => Date.parse(`${dateTime.slice(0, 19)}Z`);
+const stamp = (wall: number) => `${new Date(wall).toISOString().slice(0, 19)}.0000000`;
+const timeOf = (item: Item, key: "start" | "end") => item[key] as Time;
+const instantOf = (time: Time) => toInstant(wallOf(time.dateTime), ianaZone(time.timeZone));
+const inZone = (time: Time, zone: string): Time => ({ dateTime: stamp(toWall(instantOf(time), ianaZone(zone))), timeZone: zone });
+const present = (item: Item, zone: string): Item => ({ ...item, start: inZone(timeOf(item, "start"), zone), end: inZone(timeOf(item, "end"), zone) });
+const overlaps = (item: Item, from: number, to: number) => {
+  const [start, end] = [instantOf(timeOf(item, "start")), instantOf(timeOf(item, "end"))];
+  return start < to && (end > from || start >= from);
+};
+const OCCURRENCE = "AAMkAGI2";
+const occurrenceId = (masterId: string, originalStart: string) => OCCURRENCE + encode(`occ|${masterId}|${originalStart}`, "base64url");
+const occurrenceKey = (id: string) => {
+  const [tag, master, at] = decode(id.slice(OCCURRENCE.length), "base64url").split("|");
+  return id.startsWith(OCCURRENCE) && tag === "occ" && master && at ? { master, at: Date.parse(at) } : undefined;
+};
+
+function seriesItems(state: GraphEmulatorState, master: Item, from: number, to: number): Item[] {
+  const rule = graphRule(master.recurrence);
+  if (typeof rule === "string") return [];
+  const start = timeOf(master, "start");
+  const end = timeOf(master, "end");
+  const zone = ianaZone(start.timeZone);
+  const duration = instantOf(end) - instantOf(start);
+  const exceptions = state.events.filter((e) => e.seriesMasterId === master.id && e.type === "exception");
+  const taken = new Set([...state.cancelled, ...exceptions.map((e) => e.id)]);
+  return [...occurrences(wallOf(start.dateTime), duration, zone, rule, from, to).map((wall): Item => {
+    const at = toInstant(wall, zone);
+    const originalStart = new Date(at).toISOString().replace(".000Z", "Z");
+    return { ...master, id: occurrenceId(master.id, originalStart), type: "occurrence", seriesMasterId: master.id, recurrence: null, originalStart,
+      start: { dateTime: stamp(wall), timeZone: start.timeZone }, end: { dateTime: stamp(toWall(at + duration, ianaZone(end.timeZone))), timeZone: end.timeZone } };
+  }).filter((item) => !taken.has(item.id)), ...exceptions.filter((e) => overlaps(e, from, to))];
+}
+
+function findEvent(state: GraphEmulatorState, id: string): Item | undefined {
+  const stored = state.events.find((e) => e.id === id);
+  const key = stored ? undefined : occurrenceKey(id);
+  const master = key && state.events.find((e) => e.id === key.master && e.type === "seriesMaster");
+  return stored ?? (master && key ? seriesItems(state, master, key.at, key.at + 1).find((e) => e.id === id) : undefined);
+}
+
+const ENUMS: Readonly<Record<string, readonly string[]>> = {
+  importance: ["low", "normal", "high"], sensitivity: ["normal", "personal", "private", "confidential"],
+  showAs: ["free", "tentative", "busy", "oof", "workingElsewhere", "unknown"], onlineMeetingProvider: ["unknown", "teamsForBusiness", "skypeForBusiness", "skypeForConsumer"],
+};
+const LOCATION_TYPES = ["default", "conferenceRoom", "homeAddress", "businessAddress", "geoCoordinates", "streetAddress", "hotel", "restaurant", "localBusiness", "postalAddress"];
+const IGNORED = ["extensions", "singleValueExtendedProperties", "multiValueExtendedProperties"];
+
+function place(value: unknown): Record<string, unknown> | undefined {
+  const entry = asRecord(value);
+  const name = entry?.displayName ?? "";
+  const type = entry?.locationType ?? "default";
+  if (!entry || typeof name !== "string" || typeof type !== "string" || !LOCATION_TYPES.includes(type)) return undefined;
+  const extra = Object.fromEntries(["locationEmailAddress", "locationUri", "uniqueId"].filter((k) => typeof entry[k] === "string").map((k) => [k, entry[k]]));
+  const nested = Object.fromEntries(["address", "coordinates"].filter((k) => asRecord(entry[k])).map((k) => [k, entry[k]]));
+  return { displayName: name, locationType: type, uniqueIdType: asString(entry.uniqueIdType) ?? "unknown", ...extra, ...nested };
+}
+
+function withMeeting(item: Item): Item {
+  if (item.isOnlineMeeting !== true || item.onlineMeeting || !["unknown", "teamsForBusiness"].includes(String(item.onlineMeetingProvider))) return item;
+  const joinUrl = `https://teams.microsoft.com/l/meetup-join/19%3ameeting_${randomText(24, "base64url")}%40thread.v2/0`;
+  return { ...item, onlineMeetingProvider: "teamsForBusiness", onlineMeeting: { joinUrl } };
+}
+const FLAGS = ["isAllDay", "isOnlineMeeting", "isReminderOn", "responseRequested", "allowNewTimeProposals", "hideAttendees"];
+
+type Problem = readonly [number, string, string];
+
+function eventChanges(body: Record<string, unknown>): { fields: Record<string, unknown> } | { problem: Problem } {
+  const found = eventProblem(body);
+  return Array.isArray(found) ? { problem: found as Problem } : { fields: found as Record<string, unknown> };
+}
+
+function eventProblem(body: Record<string, unknown>): Record<string, unknown> | Problem {
+  const out: Record<string, unknown> = {};
+  const invalid = (key: string) => [400, "ErrorInvalidProperty", `The property '${key}' has an invalid value.`] as const;
+  for (const [key, value] of Object.entries(body)) {
+    if (key.startsWith("@odata")) continue;
+    if (key === "start" || key === "end") {
+      const time = asRecord(value);
+      const dateTime = graphTime(asString(time?.dateTime) ?? "");
+      const timeZone = asString(time?.timeZone);
+      if (!dateTime || !timeZone) return [400, "BadRequest", "Your request can't be completed. The 'start' and 'end' properties each need a valid 'dateTime' and 'timeZone'."];
+      out[key] = { dateTime, timeZone };
+    } else if (key === "subject") {
+      if (typeof value !== "string") return invalid(key);
+      out.subject = value;
+    } else if (key === "body") {
+      const content = asRecord(value);
+      const type = String(content?.contentType ?? "text").toLowerCase();
+      if (!content || !["text", "html"].includes(type)) return invalid(key);
+      const text = asString(content.content) ?? "";
+      Object.assign(out, { body: { contentType: type, content: text }, bodyPreview: (type === "html" ? textOf(text) : text).slice(0, 255) });
+    } else if (key === "locations") {
+      const list = Array.isArray(value) && value.length <= 50 ? value.map(place) : undefined;
+      if (!list || list.some((l) => !l)) return invalid(key);
+      const names = list.map((l) => String(l?.displayName ?? "")).filter(Boolean);
+      const [only] = list;
+      Object.assign(out, { locations: list, location: list.length === 1 && only ? { address: {}, coordinates: {}, ...only }
+        : { displayName: names.join("; "), locationType: "default", uniqueIdType: "unknown", address: {}, coordinates: {} } });
+    } else if (key === "transactionId" || key === "originalStartTimeZone" || key === "originalEndTimeZone") {
+      if (value !== null && (typeof value !== "string" || value.length > 256)) return invalid(key);
+      out[key] = value;
+    } else if (IGNORED.includes(key)) {
+      if (!Array.isArray(value)) return invalid(key);
+    } else if (key === "location") {
+      const name = asString(asRecord(value)?.displayName);
+      if (name === undefined) return invalid(key);
+      Object.assign(out, { location: { displayName: name, locationType: "default", uniqueIdType: "unknown", address: {}, coordinates: {} },
+        locations: name ? [{ displayName: name, locationType: "default", uniqueIdType: "unknown" }] : [] });
+    } else if (key === "attendees") {
+      const list = Array.isArray(value) ? value.map((a) => asRecord(a) ?? {}) : undefined;
+      if (!list || list.some((a) => !isEmail(asRecord(a.emailAddress)?.address))) return [400, "ErrorInvalidRecipients", "At least one attendee isn't valid."];
+      out.attendees = list.map((a) => {
+        const address = asRecord(a.emailAddress) ?? {};
+        return { type: asString(a.type) ?? "required", status: { response: "none", time: "0001-01-01T00:00:00Z" },
+          emailAddress: recipient({ address: String(address.address), ...(asString(address.name) ? { name: String(address.name) } : {}) }).emailAddress };
+      });
+    } else if (FLAGS.includes(key)) {
+      if (typeof value !== "boolean") return invalid(key);
+      out[key] = value;
+    } else if (ENUMS[key]) {
+      if (!ENUMS[key].includes(String(value))) return invalid(key);
+      out[key] = value;
+    } else if (key === "categories") {
+      if (!Array.isArray(value) || !value.every((c) => typeof c === "string")) return invalid(key);
+      out.categories = value;
+    } else if (key === "reminderMinutesBeforeStart") {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return invalid(key);
+      out[key] = value;
+    } else if (key === "recurrence") {
+      const rule = value === null ? null : graphRule(value);
+      if (typeof rule === "string") return [400, "ErrorPropertyValidationFailure", rule];
+      Object.assign(out, { recurrence: value, type: value === null ? "singleInstance" : "seriesMaster" });
+    } else if (EVENT_PROPS.includes(key)) {
+      return [400, "ErrorInvalidPropertyForOperation", `The property '${key}' is read-only and can't be set.`];
+    } else {
+      return [400, "BadRequest", `The property '${key}' does not exist on type 'microsoft.graph.event'. Make sure to only use property names that are defined by the type or mark the type as open type.`];
+    }
+  }
+  return out;
+}
+
+const touch = (state: GraphEmulatorState, item: Item, from?: unknown) => {
+  state.revision += 1;
+  state.revisions[item.id] = state.revision;
+  if (typeof from === "string" && from !== item.parentFolderId) state.removed.push({ id: item.id, folder: from, rev: state.revision });
+};
+const deliver = (state: GraphEmulatorState, item: Item, attachments: readonly Attachment[] = []) => {
+  state.messages.push(item);
+  if (attachments.length) state.attachments[item.id] = attachments.map((a) => ({ ...a, id: "AAMkAGI2AAABEgAQ" + randomText(24, "base64url") }));
+  touch(state, item);
+};
+const deltaToken = (parts: readonly unknown[]) => encode(JSON.stringify(parts), "base64url");
+const deltaParts = (raw: string): unknown[] | undefined => {
+  try {
+    const value: unknown = JSON.parse(decode(raw, "base64url"));
+    return Array.isArray(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+function messageMime(item: Item, attachments: readonly Attachment[]): string {
+  const address = (value: unknown) => {
+    const box = asRecord(asRecord(value)?.emailAddress) ?? {};
+    return formatAddress(asString(box.name), String(box.address));
+  };
+  const list = (value: unknown) => (Array.isArray(value) ? value.map(address) : []);
+  const body = asRecord(item.body) ?? {};
+  const content = asString(body.content) ?? "";
+  return buildMime({ from: address(item.from), to: list(item.toRecipients), cc: list(item.ccRecipients), subject: String(item.subject ?? ""),
+    date: String(item.sentDateTime), messageId: String(item.internetMessageId), ...(body.contentType === "html" ? { html: content } : { text: content }),
+    attachments: attachments.map((a) => ({ name: a.name, contentType: a.contentType, bytes: decodeBase64(a.contentBytes, "base64") })) });
+}
+
+const CALENDAR = { id: "AAMkAGI2Calendar" + encode(USER.id, "base64url").slice(0, 24), name: "Calendar", color: "auto", hexColor: "", isDefaultCalendar: true,
+  changeKey: "DwAAABYAAAA", canShare: true, canViewPrivateItems: true, canEdit: true, allowedOnlineMeetingProviders: ["teamsForBusiness"],
+  defaultOnlineMeetingProvider: "teamsForBusiness", isTallyingResponses: true, isRemovable: false, owner: { name: USER.displayName, address: USER.mail } };
+
 export async function createMicrosoftGraphEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<GraphEmulatorState>> {
   return createFixtureServer<GraphEmulatorState>({
     options,
@@ -367,7 +581,7 @@ export async function createMicrosoftGraphEmulator(options: EmulatorOptions = {}
       }
       const item = message({ folder: "inbox", from: { name: from.name ?? from.email, address: from.email }, to: [recipient(ME)], subject: body.subject,
         body: typeof body.html === "string" ? { contentType: "html", content: body.html } : { contentType: "text", content: asString(body.text) ?? "" }, at: now(), isRead: false });
-      state.messages.push(item);
+      deliver(state, item);
       sendJson(res, 200, { ok: true, id: item.id });
       return true;
     },
@@ -415,12 +629,24 @@ export async function createMicrosoftGraphEmulator(options: EmulatorOptions = {}
       const raw = req.pathname.slice("/v1.0/".length).split("/").map((part) => decodeComponent(part));
       const segments = raw[0] === "users" && (raw[1] === USER.id || raw[1]?.toLowerCase() === USER.userPrincipalName) ? ["me", ...raw.slice(2)] : raw;
       if (segments[0] !== "me") return fail(res, 400, "BadRequest", `Resource not found for the segment '${segments[0] ?? ""}'.`);
-      const path = segments.slice(1).filter((s, i) => !(i === 0 && s === "calendar" && segments[2] === "events"));
+      const notFound = () => fail(res, 404, "ErrorItemNotFound", "The specified object was not found in the store.");
+      const raw1 = segments.slice(1);
+      const calendarScoped = (raw1[0] === "calendar" && ["events", "calendarView"].includes(raw1[1] ?? "")) ? 1
+        : raw1[0] === "calendars" && raw1[1] !== undefined && ["events", "calendarView"].includes(raw1[2] ?? "") ? 2 : 0;
+      if (calendarScoped === 2 && raw1[1] !== CALENDAR.id) return notFound();
+      const scopedFolder = raw1[0] === "mailFolders" && raw1[2] === "messages" && raw1[3] !== undefined && raw1[3] !== "delta"
+        ? FOLDERS.find(([name]) => name === raw1[1]?.toLowerCase() || folderId(name) === raw1[1]) : undefined;
+      if (scopedFolder && !state.messages.some((m) => m.id === raw1[3] && m.parentFolderId === folderId(scopedFolder[0]))) return notFound();
+      const path = raw1.slice(scopedFolder ? 2 : calendarScoped);
       const select = req.query.$select?.split(",").map((s) => s.trim()).filter(Boolean);
-      const textBody = /outlook\.body-content-type\s*=\s*"?text"?/i.test(req.headers.prefer ?? "");
-      const extra = textBody ? { ...headers, "preference-applied": 'outlook.body-content-type="text"' } : headers;
+      const prefer = req.headers.prefer ?? "";
+      const textBody = /outlook\.body-content-type\s*=\s*"?text"?/i.test(prefer);
+      const asked = /outlook\.timezone\s*=\s*"([^"]{1,64})"/i.exec(prefer)?.[1]?.trim();
+      const zone = asked !== undefined && knownZone(asked) ? asked : "UTC";
+      const applied = [...(textBody ? ['outlook.body-content-type="text"'] : []), ...(zone === asked && ["events", "calendarView"].includes(path[0] ?? "") ? [`outlook.timezone="${zone}"`] : [])];
+      const extra = applied.length ? { ...headers, "preference-applied": applied.join(", ") } : headers;
       const context = (suffix: string) => `${origin}/v1.0/$metadata#users('${USER.id}')/${suffix}`;
-      const list = (items: Item[], props: readonly string[], kind: string, order: string | undefined) => {
+      const list = (items: Item[], props: readonly string[], kind: string, order: string | undefined, suffix = kind === "event" ? "events" : "messages") => {
         if (select?.some((s) => !props.includes(s))) return fail(res, 400, "BadRequest", `Could not find a property named '${select.find((s) => !props.includes(s)) ?? ""}' on type 'microsoft.graph.${kind}'.`);
         const filter = req.query.$filter === undefined ? () => true : parseFilter(req.query.$filter, props);
         if (typeof filter === "string") return fail(res, 400, "BadRequest", filter);
@@ -441,12 +667,22 @@ export async function createMicrosoftGraphEmulator(options: EmulatorOptions = {}
         const next = new URL(req.url.pathname + req.url.search, origin);
         next.searchParams.set("$skip", String(skip + top));
         return sendJson(res, 200, {
-          "@odata.context": context(`${kind === "event" ? "events" : "messages"}${select ? `(${select.join(",")})` : ""}`),
+          "@odata.context": context(`${suffix}${select ? `(${select.join(",")})` : ""}`),
           ...(asBoolean(req.query.$count) ? { "@odata.count": matched.length } : {}),
           value: matched.slice(skip, skip + top).map((item) => selectFields(item, select, textBody)),
           ...(skip + top < matched.length ? { "@odata.nextLink": next.href.replaceAll("%24", "$") } : {}),
         }, extra);
       };
+      const timeWindow = () => {
+        const value = (name: string) => {
+          const text = Object.entries(req.query).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1] ?? "";
+          return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})?$/.test(text)
+            ? Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/.test(text) ? text : `${text}Z`) : Number.NaN;
+        };
+        const [from, to] = [value("startDateTime"), value("endDateTime")];
+        return Number.isFinite(from) && Number.isFinite(to) && from < to ? { from, to } : undefined;
+      };
+      const noWindow = () => fail(res, 400, "ErrorInvalidParameter", "This request requires a time window specified by the query string parameters StartDateTime and EndDateTime.");
       const [kind, id, sub] = path;
       if (!kind && req.method === "GET") {
         if (!allowed("User.Read")) return denied();
@@ -462,10 +698,32 @@ export async function createMicrosoftGraphEmulator(options: EmulatorOptions = {}
         };
         const folder = FOLDERS.find(([name]) => id !== undefined && (name === id.toLowerCase() || folderId(name) === id));
         if (!id && req.method === "GET") return sendJson(res, 200, { "@odata.context": context("mailFolders"), value: FOLDERS.map(view) }, headers);
-        if (!folder) return fail(res, 404, "ErrorItemNotFound", "The specified object was not found in the store.");
+        if (!folder) return notFound();
         if (!sub && req.method === "GET") return sendJson(res, 200, { "@odata.context": context("mailFolders/$entity"), ...view(folder) }, headers);
         if (sub === "messages" && path.length === 3 && req.method === "GET") {
           return list(state.messages.filter((m) => m.parentFolderId === folderId(folder[0])), MESSAGE_PROPS, "message", "receivedDateTime desc");
+        }
+        if (sub === "messages" && path[3] === "delta" && path.length === 4 && req.method === "GET") {
+          if (select?.some((s) => !MESSAGE_PROPS.includes(s))) return fail(res, 400, "BadRequest", `Could not find a property named '${select.find((s) => !MESSAGE_PROPS.includes(s)) ?? ""}' on type 'microsoft.graph.message'.`);
+          const fid = folderId(folder[0]);
+          const raw = req.query.$deltatoken ?? req.query.$skiptoken;
+          const parts = raw === undefined ? [fid, -1, 0, state.revision] : deltaParts(raw);
+          const [owner, since, offset = 0, snapshot = state.revision] = parts ?? [];
+          if (owner !== fid || ![since, offset, snapshot].every((n) => Number.isInteger(n))) {
+            return fail(res, 400, "ErrorInvalidSyncStateData", "The sync state data is corrupted or otherwise invalid.");
+          }
+          const [from, start, until] = [Number(since), Number(offset), Number(snapshot)];
+          const rev = (m: Item) => state.revisions[m.id] ?? 0;
+          const changed = state.messages.filter((m) => m.parentFolderId === fid && rev(m) > from && rev(m) <= until).sort((a, b) => rev(a) - rev(b));
+          const gone = new Set(from < 0 ? [] : state.removed.filter((r) => r.folder === fid && r.rev > from && r.rev <= until && !changed.some((m) => m.id === r.id)).map((r) => r.id));
+          const entries = [...changed.map((m) => selectFields(m, select, textBody)), ...[...gone].map((gid) => ({ "@odata.type": "#microsoft.graph.message", id: gid, "@removed": { reason: "deleted" } }))];
+          const size = Math.min(1000, Math.max(1, Number(/odata\.maxpagesize\s*=\s*(\d{1,4})/i.exec(prefer)?.[1] ?? 10)));
+          const more = start + size < entries.length;
+          const link = new URL(`/v1.0/me/mailFolders/${encodeURIComponent(id ?? "")}/messages/delta`, origin);
+          if (select) link.searchParams.set("$select", select.join(","));
+          link.searchParams.set(more ? "$skiptoken" : "$deltatoken", deltaToken(more ? [fid, from, start + size, until] : [fid, until]));
+          return sendJson(res, 200, { "@odata.context": `${origin}/v1.0/$metadata#Collection(message)`, value: entries.slice(start, start + size),
+            [more ? "@odata.nextLink" : "@odata.deltaLink"]: link.href.replaceAll("%24", "$") }, size === 10 ? extra : { ...extra, "preference-applied": `odata.maxpagesize=${String(size)}` });
         }
       }
       if (kind === "messages") {
@@ -473,13 +731,36 @@ export async function createMicrosoftGraphEmulator(options: EmulatorOptions = {}
           if (!allowed("Mail.Read", "Mail.ReadBasic", "Mail.ReadWrite")) return denied();
           return list(state.messages.filter((m) => m.parentFolderId !== folderId("deleteditems")), MESSAGE_PROPS, "message", "receivedDateTime desc");
         }
+        if (id === "delta" && !sub) return fail(res, 400, "BadRequest", "Change tracking is not supported against 'microsoft.graph.message'. Track changes per folder with /me/mailFolders/{id}/messages/delta.");
         const item = state.messages.find((m) => m.id === id);
+        if (id && sub && req.method === "GET" && (sub === "$value" || sub === "attachments")) {
+          if (!allowed("Mail.Read", "Mail.ReadWrite")) return denied();
+          if (!item) return notFound();
+          const files = state.attachments[item.id] ?? [];
+          if (sub === "$value" && path.length === 3) return sendBytes(res, 200, utf8(messageMime(item, files)), "text/plain", headers);
+          const [, , , aid, value] = path;
+          const unknown = sub === "attachments" && value === undefined ? select?.find((k) => !ATTACHMENT_PROPS.includes(k)) : undefined;
+          if (unknown !== undefined) return fail(res, 400, "BadRequest", `Could not find a property named '${unknown}' on type 'microsoft.graph.attachment'.`);
+          const shown = (file: Attachment) => {
+            const { "@odata.type": type, ...rest } = file;
+            const full = { "@odata.type": type, "@odata.mediaContentType": file.contentType, ...rest };
+            return select ? Object.fromEntries(Object.entries(full).filter(([k]) => k.startsWith("@odata.") || k === "id" || select.includes(k))) : full;
+          };
+          const selected = select ? `(${select.join(",")})` : "";
+          if (sub === "attachments" && !aid) return sendJson(res, 200, { "@odata.context": context(`messages('${item.id}')/attachments${selected}`), value: files.map(shown) }, headers);
+          const file = files.find((a) => a.id === aid);
+          if (!file) return notFound();
+          if (value === "$value" && path.length === 5) return sendBytes(res, 200, decodeBase64(file.contentBytes, "base64"), file.contentType, headers);
+          if (path.length === 4) return sendJson(res, 200, { "@odata.context": context(`messages('${item.id}')/attachments${selected}/$entity`), ...shown(file) }, headers);
+        }
         if (id && !sub && ["GET", "PATCH", "DELETE"].includes(req.method)) {
           if (!allowed(...(req.method === "GET" ? ["Mail.Read", "Mail.ReadBasic", "Mail.ReadWrite"] : ["Mail.ReadWrite"]))) return denied();
-          if (!item) return fail(res, 404, "ErrorItemNotFound", "The specified object was not found in the store.");
+          if (!item) return notFound();
           if (req.method === "GET") return sendJson(res, 200, { "@odata.context": context("messages/$entity"), ...selectFields(item, select, textBody) }, extra);
           if (req.method === "DELETE") {
+            const from = item.parentFolderId;
             item.parentFolderId = folderId("deleteditems");
+            touch(state, item, from);
             res.writeHead(204, { ...CORS_HEADERS, ...headers });
             return void res.end();
           }
@@ -492,6 +773,7 @@ export async function createMicrosoftGraphEmulator(options: EmulatorOptions = {}
             item[key] = value;
           }
           Object.assign(item, { changeKey: changeKey(), lastModifiedDateTime: now() });
+          touch(state, item);
           return sendJson(res, 200, { "@odata.context": context("messages/$entity"), ...selectFields(item, undefined, textBody) }, extra);
         }
       }
@@ -519,55 +801,89 @@ export async function createMicrosoftGraphEmulator(options: EmulatorOptions = {}
         const content = asRecord(draft.body);
         const type = String(content?.contentType ?? "text").toLowerCase();
         if (!["text", "html"].includes(type)) return fail(res, 400, "BadRequest", `Requested value '${String(content?.contentType)}' was not found.`);
+        const attached = draft.attachments === undefined ? [] : draft.attachments;
+        if (!Array.isArray(attached)) return fail(res, 400, "BadRequest", "Invalid value for property 'attachments'.");
+        const files: Attachment[] = [];
+        for (const raw of attached.map((a) => asRecord(a) ?? {})) {
+          const bytes = asString(raw.contentBytes) ?? "";
+          if (raw["@odata.type"] !== "#microsoft.graph.fileAttachment" || !asString(raw.name) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(bytes)) {
+            return fail(res, 400, "ErrorInvalidAttachment", "Attachments must be '#microsoft.graph.fileAttachment' items with a name and base64 contentBytes.");
+          }
+          files.push(fileAttachment(String(raw.name), asString(raw.contentType) ?? "application/octet-stream", decodeBase64(bytes, "base64"), now(), raw.isInline === true, asString(raw.contentId) ?? null));
+        }
         const fields = { from: ME, to, cc, bcc, subject: asString(draft.subject) ?? "", body: { contentType: type, content: asString(content?.content) ?? "" },
           at: now(), importance: asString(draft.importance) ?? "normal", conversationId: "AAQkAGI2" + randomText(16, "base64url") };
-        if (body.saveToSentItems !== false) state.messages.push(message({ ...fields, folder: "sentitems", isRead: true }));
-        if ([...to, ...cc, ...bcc].some((r) => r.emailAddress.address.toLowerCase() === USER.mail)) state.messages.push(message({ ...fields, folder: "inbox", isRead: false }));
+        const copies = [...(body.saveToSentItems !== false ? [message({ ...fields, folder: "sentitems", isRead: true })] : []),
+          ...([...to, ...cc, ...bcc].some((r) => r.emailAddress.address.toLowerCase() === USER.mail) ? [message({ ...fields, folder: "inbox", isRead: false })] : [])];
+        for (const copy of copies) deliver(state, Object.assign(copy, { hasAttachments: files.length > 0 }), files);
         res.writeHead(202, { ...CORS_HEADERS, ...headers });
         return void res.end();
+      }
+      if ((kind === "calendar" || kind === "calendars") && req.method === "GET" && path.length <= (kind === "calendar" ? 1 : 2)) {
+        if (!allowed("Calendars.Read", "Calendars.ReadWrite")) return denied();
+        if (kind === "calendars" && !id) return sendJson(res, 200, { "@odata.context": context("calendars"), value: [CALENDAR] }, headers);
+        if (kind === "calendars" && id !== CALENDAR.id) return notFound();
+        return sendJson(res, 200, { "@odata.context": context("calendars/$entity"), ...CALENDAR }, headers);
+      }
+      if (kind === "calendarView" && !id && req.method === "GET") {
+        if (!allowed("Calendars.Read", "Calendars.ReadWrite")) return denied();
+        const window = timeWindow();
+        if (!window) return noWindow();
+        const items = state.events.flatMap((e) => (e.type === "seriesMaster" ? seriesItems(state, e, window.from, window.to) : e.type === "exception" || !overlaps(e, window.from, window.to) ? [] : [e]));
+        return list(items.map((e) => present(e, zone)), EVENT_PROPS, "event", "start/dateTime", "calendarView");
       }
       if (kind === "events") {
         if (!id && req.method === "GET") {
           if (!allowed("Calendars.Read", "Calendars.ReadWrite")) return denied();
-          return list(state.events, EVENT_PROPS, "event", undefined);
+          return list(state.events.filter((e) => e.type !== "exception").map((e) => present(e, zone)), EVENT_PROPS, "event", undefined);
         }
         if (!id && req.method === "POST") {
           if (!allowed("Calendars.ReadWrite")) return denied();
           const body = asRecord(req.body);
           if (!body) return fail(res, 400, "BadRequest", "Empty Payload. JSON content expected.");
-          const times = (["start", "end"] as const).map((key) => {
-            const value = asRecord(body[key]);
-            const dateTime = graphTime(asString(value?.dateTime) ?? "");
-            const timeZone = asString(value?.timeZone);
-            return dateTime && timeZone ? { dateTime, timeZone } : undefined;
-          });
-          const [start, end] = times;
+          const changes = eventChanges(body);
+          if ("problem" in changes) return fail(res, ...changes.problem);
+          const { fields } = changes;
+          const repeated = typeof fields.transactionId === "string" ? state.events.find((e) => e.transactionId === fields.transactionId) : undefined;
+          if (repeated) return sendJson(res, 201, { "@odata.context": context("events/$entity"), ...selectFields(repeated, undefined, false) }, headers);
+          const [start, end] = [fields.start as Time | undefined, fields.end as Time | undefined];
           if (!start || !end) return fail(res, 400, "BadRequest", "Your request can't be completed. The 'start' and 'end' properties each need a valid 'dateTime' and 'timeZone'.");
-          if (start.timeZone === end.timeZone && end.dateTime < start.dateTime) return fail(res, 400, "ErrorInvalidRequest", "Your request can't be completed. The end time must be after the start time.");
-          const attendees = Array.isArray(body.attendees) ? body.attendees.map((a) => asRecord(a) ?? {}) : [];
-          const wrong = attendees.find((a) => !isEmail(asRecord(a.emailAddress)?.address));
-          if (wrong || (body.attendees !== undefined && !Array.isArray(body.attendees))) return fail(res, 400, "ErrorInvalidRecipients", "At least one attendee isn't valid.");
-          const content = asRecord(body.body);
-          const item = event({
-            subject: asString(body.subject) ?? "", start, end, location: asString(asRecord(body.location)?.displayName), at: now(),
-            ...(content ? { body: { contentType: String(content.contentType ?? "text").toLowerCase(), content: asString(content.content) ?? "" } } : {}),
-            attendees: attendees.map((a) => {
-              const address = asRecord(a.emailAddress) ?? {};
-              return { ...recipient({ address: String(address.address), ...(asString(address.name) ? { name: String(address.name) } : {}) }), type: asString(a.type) ?? "required" };
-            }),
-            isAllDay: body.isAllDay === true, isOnlineMeeting: body.isOnlineMeeting === true,
-          });
+          if (instantOf(end) < instantOf(start)) return fail(res, 400, "ErrorInvalidRequest", "Your request can't be completed. The end time must be after the start time.");
+          const item = withMeeting(Object.assign(event({ subject: "", start, end, at: now() }), fields));
           state.events.push(item);
           return sendJson(res, 201, { "@odata.context": context("events/$entity"), ...selectFields(item, undefined, false) }, headers);
         }
-        const item = state.events.find((e) => e.id === id);
-        if (id && !sub && ["GET", "DELETE"].includes(req.method)) {
+        const item = id ? findEvent(state, id) : undefined;
+        if (id && sub === "instances" && path.length === 3 && req.method === "GET") {
+          if (!allowed("Calendars.Read", "Calendars.ReadWrite")) return denied();
+          if (!item) return notFound();
+          const window = timeWindow();
+          if (!window) return noWindow();
+          return list(item.type === "seriesMaster" ? seriesItems(state, item, window.from, window.to).map((e) => present(e, zone)) : [], EVENT_PROPS, "event", "start/dateTime", `events('${item.id}')/instances`);
+        }
+        if (id && !sub && ["GET", "PATCH", "DELETE"].includes(req.method)) {
           if (!allowed(...(req.method === "GET" ? ["Calendars.Read", "Calendars.ReadWrite"] : ["Calendars.ReadWrite"]))) return denied();
-          if (!item) return fail(res, 404, "ErrorItemNotFound", "The specified object was not found in the store.");
-          if (req.method === "GET") return sendJson(res, 200, { "@odata.context": context("events/$entity"), ...selectFields(item, select, textBody) }, extra);
-          state.events = state.events.filter((e) => e !== item);
-          res.writeHead(204, { ...CORS_HEADERS, ...headers });
-          return void res.end();
+          if (!item) return notFound();
+          if (req.method === "GET") return sendJson(res, 200, { "@odata.context": context("events/$entity"), ...selectFields(present(item, zone), select, textBody) }, extra);
+          if (req.method === "DELETE") {
+            if (item.type === "occurrence" || item.type === "exception") state.cancelled.push(item.id);
+            state.events = state.events.filter((e) => e !== item && e.seriesMasterId !== item.id);
+            res.writeHead(204, { ...CORS_HEADERS, ...headers });
+            return void res.end();
+          }
+          const body = asRecord(req.body);
+          if (!body) return fail(res, 400, "BadRequest", "Empty Payload. JSON content expected.");
+          const changes = eventChanges(body);
+          if ("problem" in changes) return fail(res, ...changes.problem);
+          const { fields } = changes;
+          if (item.type !== "seriesMaster" && item.type !== "singleInstance" && "recurrence" in fields) {
+            return fail(res, 400, "ErrorPropertyValidationFailure", "An occurrence or exception of a series can't have its own recurrence.");
+          }
+          const next: Item = withMeeting({ ...item, ...fields, changeKey: changeKey(), lastModifiedDateTime: now(), ...(item.type === "occurrence" ? { type: "exception" } : {}) });
+          if (instantOf(timeOf(next, "end")) < instantOf(timeOf(next, "start"))) return fail(res, 400, "ErrorInvalidRequest", "Your request can't be completed. The end time must be after the start time.");
+          if (item.type === "occurrence") state.events.push(next);
+          else Object.assign(item, next);
+          return sendJson(res, 200, { "@odata.context": context("events/$entity"), ...selectFields(next, undefined, textBody) }, extra);
         }
       }
       return fail(res, 400, "BadRequest", `Resource not found for the segment '${path.join("/") || "me"}'.`);
