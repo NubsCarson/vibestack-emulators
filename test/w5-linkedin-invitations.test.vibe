@@ -1,0 +1,116 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readText } from "./journeys.vibe"
+import { startGtmService } from "../emulators/gtm/service.vibe"
+import { linkedinExample } from "../emulators/gtm/api/social-fixtures.vibe"
+
+type Service = Awaited<ReturnType<typeof startGtmService>>
+
+const owner = "urn:li:person:" + linkedinExample.accountId
+const morgan = "urn:li:person:q8LmR2vYcT"
+const casey = "urn:li:person:w5NdE7hGsU"
+
+function caller(origin: string) {
+  return effect (method: string, path: string, data?: unknown) => {
+    const response = try http(origin + path, { method, redirect: "manual",
+      headers: { authorization: "Bearer rehearsal-linkedin", ...(data === undefined ? {} : { "content-type": "application/json" }) },
+      ...(data === undefined ? {} : { body: JSON.stringify(data) }) })
+    const text = try readText(response)
+    const body = text && /json/.test(response.headers.get("content-type") ?? "") ? try parse(text) : text
+    return { status: response.status, body, headers: response.headers }
+  }
+}
+
+effect function professional<E>(journey: (service: Service) => void!E!Scope) {
+  try scoped(effect {
+    const service = try acquireRelease(tryPromise(() => startGtmService("professional")), (service) => promise(() => service.close()))
+    try journey(service)
+  })
+}
+
+const message = (body: string) => ({ "com.linkedin.invitations.InvitationMessage": { body } })
+const ids = (actual: { body: { elements: { id: string }[] } }) => actual.body.elements.map(row => row.id)
+
+it.live("LinkedIn invitations carry state, timestamps and a validation token and the inviter finder filters them", () => professional(effect (service) => {
+  const li = caller(service.origin)
+  const first = try li("POST", "/v2/invitations", { invitee: morgan, message: message("Let's connect about the workshop.") })
+  const id = first.headers.get("x-restli-id") ?? ""
+  try Effect.try(() => expect([first.status, first.headers.get("x-linkedin-id")]).toEqual([201, id]))
+  const second = (try li("POST", "/v2/invitations", { invitee: casey })).headers.get("x-linkedin-id") ?? ""
+  const email = (try li("POST", "/v2/invitations", { invitee: "urn:li:email:ari@example.com" })).headers.get("x-restli-id") ?? ""
+  const single = try li("GET", "/v2/invitations/" + encodeURIComponent(id))
+  try Effect.try(() => {
+    expect(single.body).toMatchObject({ id, inviter: owner, invitee: morgan, state: "PENDING", message: message("Let's connect about the workshop.") })
+    expect(single.body).not.toHaveProperty("status")
+    expect(single.body).not.toHaveProperty("createdAt")
+    expect(single.body.validationToken).toMatch(/^[\w-]{8}$/)
+    expect(single.body.sentAt).toBeGreaterThanOrEqual(single.body.created)
+    expect(single.body.lastModified).toBe(single.body.sentAt)
+  })
+  const sent = try li("GET", "/v2/invitations?q=inviter")
+  try Effect.try(() => {
+    expect(ids(sent)).toEqual([email, second, id])
+    expect(sent.body.paging).toMatchObject({ start: 0, count: 10, total: 3 })
+    expect(sent.body.elements.map((row: { message: unknown }) => row.message).slice(0, 2)).toEqual([{ string: "invite_guest" }, { string: "invite_member_28" }])
+  })
+  try assert(try li("GET", "/v2/invitations?q=inviter&states=List(ACCEPTED)"), (actual) => expect(ids(actual)).toEqual([]))
+  try assert(try li("GET", "/v2/invitations?q=inviter&states=PENDING&states=ACCEPTED"), (actual) => expect(ids(actual)).toEqual([email, second, id]))
+  try assert(try li("GET", "/v2/invitations?q=inviter&invitees=List(" + encodeURIComponent(morgan) + ")"), (actual) => expect(ids(actual)).toEqual([id]))
+  try assert(try li("GET", "/v2/invitations?q=inviter&invitations=List(" + encodeURIComponent(second) + ")"), (actual) => expect(ids(actual)).toEqual([second]))
+  try assert(try li("GET", "/v2/invitations?q=inviter&timeFrame=(start:0,end:" + String(Date.now() + 60000) + ")"), (actual) => expect(ids(actual)).toHaveLength(3))
+  try assert(try li("GET", "/v2/invitations?q=inviter&timeFrame.start=0&timeFrame.end=" + String(single.body.created)), (actual) => expect(ids(actual)).toEqual([]))
+  try assert(try li("GET", "/v2/invitations?q=inviter&count=1&start=1"), (actual) => expect([ids(actual), actual.body.paging.total]).toEqual([[second], 3]))
+  try assert(try li("GET", "/v2/invitations?q=inviter&states=List(SENT)"), (actual) => expect(actual).toMatchObject({ status: 400, body: { code: "ILLEGAL_ARGUMENT" } }))
+  try assert(try li("GET", "/v2/invitations?q=inviter&timeFrame=(start:yesterday)"), (actual) => expect(actual.status).toBe(400))
+  try assert(try li("GET", "/v2/invitations?q=inviter&invitations=List(" + Array.from({ length: 101 }, (_, n) => "urn:li:invitation:" + String(n + 1)).join(",") + ")"),
+    (actual) => expect(actual.status).toBe(400))
+  try assert(try li("GET", "/v2/invitations"), (actual) => expect(actual.status).toBe(400))
+  try assert(try li("GET", "/v2/invitations?q=invitee"), (actual) => expect(actual.body).toMatchObject({ elements: [], paging: { total: 0 } }))
+}), 60000)
+
+it.live("LinkedIn invitations close through the inviter and invitee actions and never through the create route", () => professional(effect (service) => {
+  const li = caller(service.origin)
+  const withdraw = (invitationId: string, inviterActionType = "WITHDRAW") =>
+    li("POST", "/v2/invitations?action=inviterClosingInvitation", { inviteActionData: [{ invitationId }], inviterActionType })
+  const state = effect (invitationId: string) => (try li("GET", "/v2/invitations/" + encodeURIComponent(invitationId))).body.state
+  const first = (try li("POST", "/v2/invitations", { invitee: morgan })).headers.get("x-restli-id") ?? ""
+  const second = (try li("POST", "/v2/invitations", { invitee: casey })).headers.get("x-restli-id") ?? ""
+  try assert(try withdraw(first), (actual) => expect([actual.status, actual.body]).toEqual([200, ""]))
+  try assert(try state(first), (actual) => expect(actual).toBe("WITHDRAWN"))
+  try assert(try withdraw(first), (actual) => expect(actual).toMatchObject({ status: 422, body: { code: "UNPROCESSABLE_ENTITY" } }))
+  try assert(try withdraw(second, "ACCEPT"), (actual) => expect(actual.status).toBe(422))
+  try assert(try li("POST", "/v2/invitations?action=inviterClosingInvitation", { invitee: morgan }), (actual) => expect(actual.status).toBe(422))
+  try assert(try li("POST", "/v2/invitations?action=inviterClosingInvitation", { inviteActionData: Array.from({ length: 101 }, () => ({ invitationId: second })), inviterActionType: "WITHDRAW" }),
+    (actual) => expect(actual.status).toBe(422))
+  try assert(try li("POST", "/v2/invitations?action=resendInvitation", { invitee: morgan }), (actual) => expect(actual.status).toBe(400))
+  try assert(try li("POST", "/v2/invitations/" + encodeURIComponent(second), { status: "ACCEPTED" }), (actual) => expect(actual.status).toBe(404))
+  try assert(try state(second), (actual) => expect(actual).toBe("PENDING"))
+  try assert(try withdraw(second, "ABORT"), (actual) => expect(actual.status).toBe(200))
+  try assert(try state(second), (actual) => expect(actual).toBe("ABORTED"))
+  try assert(try li("GET", "/v2/invitations?q=inviter&states=List(WITHDRAWN,ABORTED)"), (actual) => expect(ids(actual)).toEqual([second, first]))
+
+  try assert(try li("POST", "/__control/invitations", { inviter: "urn:li:person:nobody" }), (actual) => expect(actual.status).toBe(404))
+  try assert(try li("POST", "/__control/invitations", { inviter: "urn:li:person:k3TzP0aXbN" }), (actual) => expect(actual.status).toBe(422))
+  const seeded = try li("POST", "/__control/invitations", { inviter: casey, message: message("Saw your studio notes.") })
+  const received = seeded.headers.get("x-restli-id") ?? ""
+  try Effect.try(() => expect([seeded.status, seeded.headers.get("x-linkedin-id")]).toEqual([201, received]))
+  const inbox = try li("GET", "/v2/invitations?q=invitee&states=List(PENDING)&hasCustomizedMessage=true")
+  const token = inbox.body.elements[0]?.validationToken ?? ""
+  try Effect.try(() => expect(inbox.body.elements).toEqual([expect.objectContaining({ id: received, inviter: casey, invitee: owner, state: "PENDING" })]))
+  try assert(try li("GET", "/v2/invitations?q=invitee&inviters=List(" + encodeURIComponent(morgan) + ")"), (actual) => expect(ids(actual)).toEqual([]))
+  try assert(try li("GET", "/v2/invitations?q=inviter"), (actual) => expect(ids(actual)).not.toContain(received))
+  try assert(try withdraw(received), (actual) => expect(actual.status).toBe(404))
+  const respond = (invitationId: string, validationToken: string, inviteeActionType = "ACCEPT") =>
+    li("POST", "/v2/invitations?action=inviteeClosingInvitation", { inviteActionData: [{ invitationId, validationToken }], inviteeActionType })
+  try assert(try respond(received, token + "x"), (actual) => expect(actual).toMatchObject({ status: 400, body: { code: "ILLEGAL_ARGUMENT" } }))
+  try assert(try li("POST", "/v2/messages", { recipients: [casey], body: "Thanks for the invite." }), (actual) => expect(actual.status).toBe(403))
+  try assert(try respond(second, token), (actual) => expect(actual.status).toBe(404))
+  try assert(try respond(received, token), (actual) => expect(actual.status).toBe(200))
+  try assert(try state(received), (actual) => expect(actual).toBe("ACCEPTED"))
+  try assert(try li("POST", "/v2/messages", { recipients: [casey], body: "Thanks for the invite." }), (actual) => expect(actual.status).toBe(201))
+  try assert(try li("GET", "/v2/invitations?q=inviter"), (actual) => expect(ids(actual)).toEqual([second, first]))
+
+  const third = (try li("POST", "/v2/invitations", { invitee: morgan })).headers.get("x-restli-id") ?? ""
+  try assert(try li("POST", "/__control/invitations/" + encodeURIComponent(third), { status: "IGNORED" }), (actual) => expect(actual.body.state).toBe("IGNORED"))
+  try assert(try li("POST", "/__control/invitations/" + encodeURIComponent(third), { status: "ACCEPTED" }), (actual) => expect(actual.status).toBe(404))
+}), 60000)

@@ -276,12 +276,12 @@ it.live("LinkedIn invitations, messages and people follow the member's connectio
   try assert(try li("POST", "/v2/invitations", invite), (actual) => expect(actual.status).toBe(409))
   try assert(try li("POST", "/v2/invitations", { invitee: "urn:li:person:k3TzP0aXbN" }), (actual) => expect(actual.status).toBe(422))
   try assert(try li("POST", "/v2/invitations", { invitee: "urn:li:person:q8LmR2vYcT", note: "extra" }), (actual) => expect(actual.status).toBe(422))
-  try assert(try li("GET", "/v2/invitations"), (actual) => expect(actual.body.elements[0]).toMatchObject({ id, status: "PENDING" }))
-  try assert(try li("POST", "/__control/invitations/" + encodeURIComponent(id), { status: "ACCEPTED" }), (actual) => expect(actual.body.status).toBe("ACCEPTED"))
-  try assert(try li("GET", "/v2/invitations/" + encodeURIComponent(id)), (actual) => expect(actual.body.status).toBe("ACCEPTED"))
+  try assert(try li("GET", "/v2/invitations?q=inviter"), (actual) => expect(actual.body.elements[0]).toMatchObject({ id, state: "PENDING" }))
+  try assert(try li("POST", "/__control/invitations/" + encodeURIComponent(id), { status: "ACCEPTED" }), (actual) => expect(actual.body.state).toBe("ACCEPTED"))
+  try assert(try li("GET", "/v2/invitations/" + encodeURIComponent(id)), (actual) => expect(actual.body.state).toBe("ACCEPTED"))
   const message = try li("POST", "/v2/messages", { recipients: ["urn:li:person:q8LmR2vYcT", "urn:li:person:k3TzP0aXbN"], subject: "Workshop", body: "Saturday at 10.", messageType: "MEMBER_TO_MEMBER" })
   try Effect.try(() => expect([message.status, message.headers.get("x-restli-id")]).toEqual([201, expect.stringMatching(/^urn:li:message:\d+$/)]))
-  try assert(try caller(service.origin)("GET", "/v2/invitations"), (actual) => expect(actual.status).toBe(401))
+  try assert(try caller(service.origin)("GET", "/v2/invitations?q=inviter"), (actual) => expect(actual.status).toBe(401))
 }), 60000)
 
 it.live("Apollo matches on the strongest identifier, merges query and body flags and keeps the legacy search", () => gtm("apollo", effect (service) => {
