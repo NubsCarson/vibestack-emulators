@@ -168,6 +168,7 @@ it.live("the directory and API identify public sources and keep owner checkout l
       services: {service:string,startCommand:string,healthPath:string,baseUrlEnv:string}[]
       baseUrlAliases: Record<string,string[]>
       baseUrlPaths: Record<string,Record<string,string>>
+      baseUrlSockets: Record<string,Record<string,number>>
     }
     try Effect.try(() => {
       expect(launch.baseUrlAliases).toEqual({
@@ -181,6 +182,8 @@ it.live("the directory and API identify public sources and keep owner checkout l
       expect(launch.baseUrlPaths.discord).toEqual({DISCORD_API_URL:"/api"})
       expect(launch.baseUrlPaths["google-places"]).toEqual({GOOGLE_PLACES_API_URL:"/v1"})
       expect(launch.baseUrlPaths.railway).toEqual({RAILWAY_GRAPHQL_URL:"/graphql/v2"})
+      expect(launch.baseUrlSockets).toEqual({solana:{SOLANA_WS_URL:1}})
+      expect(registry).toContain("<dt><code>SOLANA_WS_URL</code></dt><dd><code>ws://{host}:{port+1}</code></dd>")
       expect(launch.services.find(row => row.service === "railway")).toMatchObject({
         kind:"http",baseUrlEnv:"RAILWAY_API_BASE_URL",healthPath:"/__control/state"
       })

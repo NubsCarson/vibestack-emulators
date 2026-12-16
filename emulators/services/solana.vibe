@@ -1,24 +1,37 @@
-import { acceptWebSocket, sendJson, type EmulatorOptions, type EmulatorWebSocket, type RunningEmulator } from "vibestack/emulate";
+import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
+import { acceptWebSocket, parseCookies, resolveNamespace, sendJson, type EmulatorOptions, type EmulatorWebSocket, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { answerJsonRpc, RpcError, requireParam, rpcError, serveJsonRpc, type RpcParams } from "./json-rpc.vibe";
 import { asRecord, asString } from "./json-rpc.host.ts";
 import { isLoopbackAuthority, isLoopbackHost, parseJson } from "./shared.vibe";
 import { Bytes, sha256 } from "./shared.host.ts";
-import { ed25519Keypair, ed25519Verify, refuse, sha512 } from "./solana.host.ts";
+import { ed25519Keypair, ed25519Sign, ed25519Verify, listenUpgrades, refuse, unixSeconds } from "./solana.host.ts";
 
-type Account = { lamports: number; token?: { mint: string; owner: string; amount: string }; mint?: { decimals: number; supply: string; authority: string } };
+type Table = { authority: string | null; deactivation: number | null; lastExtended: number; startIndex: number; addresses: string[] };
+type Account = { lamports: number; token?: { mint: string; owner: string; amount: string }; mint?: { decimals: number; supply: string; authority: string }; table?: Table };
 type Status = { slot: number; err: unknown; level: number; fee: number };
 type Instruction = { program: number; accounts: number[]; data: Buffer };
 type Subscription = { ws: EmulatorWebSocket; namespace: string; kind: "signature" | "slot" | "account"; key: string; level: number; encoding: string; last: string };
 type PubSub = { next: number; subscriptions: Map<number, Subscription> };
-type Message = { bytes: Buffer; signers: number; readonlySigned: number; readonlyUnsigned: number; keys: string[]; blockhash: string; instructions: Instruction[] };
-type Transaction = { signatures: Buffer[]; message: Message };
+type Lookup = { table: string; writable: number[]; readonly: number[] };
+type Message = { bytes: Buffer; version: "legacy" | 0; signers: number; readonlySigned: number; readonlyUnsigned: number; keys: string[]; blockhash: string; instructions: Instruction[]; lookups: Lookup[] };
+type Transaction = { wire: Buffer; signatures: Buffer[]; message: Message };
+type Loaded = { writable: string[]; readonly: string[] };
+type Prepared = { tx: Transaction; keys: string[]; loaded: Loaded };
+type TokenBalance = { accountIndex: number; mint: string; owner: string; programId: string; uiTokenAmount: ReturnType<typeof uiAmount> };
+type Recorded = {
+  slot: number; blockTime: number; wire: string; keys: string[]; loaded: Loaded; fee: number; err: unknown; logs: string[]; memo: string | null;
+  pre: number[]; post: number[]; preTokens: TokenBalance[]; postTokens: TokenBalance[];
+};
 
 export interface SolanaEmulatorState {
   slot: number;
   accounts: Record<string, Account>;
   blockhashes: Record<string, number>;
   signatures: Record<string, Status>;
+  transactions: Record<string, Recorded>;
+  history: string[];
 }
 
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -26,7 +39,32 @@ export const SOLANA_DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZ
 const SYSTEM = "11111111111111111111111111111111";
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+export const ALT_PROGRAM = "AddressLookupTab1e1111111111111111111111111";
 const IGNORED = ["ComputeBudget111111111111111111111111111111", "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo"];
+const MEMO = IGNORED.slice(1);
+const PROGRAMS = [SYSTEM, TOKEN_PROGRAM, ATA_PROGRAM, ALT_PROGRAM, ...IGNORED];
+const HISTORY = 5000;
+const SLOT_HASHES = 512;
+const TABLE_META = 56;
+const TABLE_MAX = 256;
+const NEW_KEYS_MAX = 38;
+const EMPTY: Loaded = { writable: [], readonly: [] };
+const ENCODINGS = ["binary", "base64", "base58", "json", "jsonParsed"];
+const TX_ERRORS: Record<string, string> = {
+  AddressLookupTableNotFound: "Transaction loads an address table account that doesn't exist",
+  InvalidAddressLookupTableOwner: "Transaction loads an address table account with an invalid owner",
+  InvalidAddressLookupTableIndex: "Transaction address table lookup uses an invalid index",
+  BlockhashNotFound: "Blockhash not found",
+  AccountNotFound: "Attempt to debit an account but found no record of a prior credit.",
+  InsufficientFundsForFee: "Insufficient funds for fee",
+  ProgramAccountNotFound: "Attempt to load a program that does not exist",
+};
+const IX_ERRORS: Record<string, string> = {
+  InvalidInstructionData: "invalid instruction data", MissingRequiredSignature: "missing required signature for instruction", ReadonlyLamportChange: "instruction changed the balance of a read-only account",
+  IncorrectProgramId: "incorrect program id for instruction", InvalidSeeds: "Provided seeds do not result in a valid address", IllegalOwner: "Provided owner is not allowed",
+  InvalidAccountData: "invalid account data for instruction", InvalidArgument: "invalid program argument", InvalidAccountOwner: "Invalid account owner", Immutable: "Account is immutable",
+  IncorrectAuthority: "Incorrect authority provided", NotEnoughAccountKeys: "insufficient account keys for instruction",
+};
 const FEE = 5000;
 const STATUS = ["processed", "confirmed", "finalized"] as const;
 const U64_MAX = "18446744073709551615";
@@ -85,11 +123,15 @@ export function isOnCurve(bytes: Uint8Array): boolean {
   return x2 === 0n || edPow(x2, (ED_P - 1n) / 2n) === 1n;
 }
 
+export function createProgramAddress(seeds: readonly Uint8Array[], program: string): string | undefined {
+  const hash = sha256(Bytes.concat([...seeds, fromBase58(program) ?? Bytes.alloc(32), Bytes.from("ProgramDerivedAddress")]));
+  return isOnCurve(hash) ? undefined : base58(hash);
+}
+
 export function findProgramAddress(seeds: readonly Uint8Array[], program: string): string {
-  const programId = fromBase58(program) ?? Bytes.alloc(32);
   for (let bump = 255; bump >= 0; bump -= 1) {
-    const hash = sha256(Bytes.concat([...seeds, Bytes.from([bump]), programId, Bytes.from("ProgramDerivedAddress")]));
-    if (!isOnCurve(hash)) return base58(hash);
+    const address = createProgramAddress([...seeds, Bytes.from([bump])], program);
+    if (address) return address;
   }
   return refuse("Unable to find a viable program address bump seed");
 }
@@ -104,8 +146,24 @@ export function solanaKeypair(seed: string) {
 
 export const solanaDevWallets = [0, 1, 2].map((index) => solanaKeypair("vibestack solana dev wallet " + String(index)));
 export const solanaTestMint = base58(sha256("vibestack synthetic test usd mint"));
+export const solanaFaucet = solanaKeypair("vibestack solana faucet");
 const rentExempt = (space: number) => (space + 128) * 6960;
 const TOKEN_RENT = rentExempt(165);
+const key32 = (text: string) => fromBase58(text) ?? Bytes.alloc(32);
+const u64 = (value: string | number | bigint) => {
+  const out = Bytes.alloc(8);
+  out.writeBigUInt64LE(big(value));
+  return out;
+};
+const uiString = (amount: string, decimals: number) => {
+  const padded = amount.padStart(decimals + 1, "0");
+  const fraction = padded.slice(padded.length - decimals).replace(/0+$/, "");
+  return padded.slice(0, padded.length - decimals) + (fraction ? "." + fraction : "");
+};
+const uiAmount = (amount: string, decimals: number) => {
+  const text = uiString(amount, decimals);
+  return { amount, decimals, uiAmount: big(amount) === 0n ? null : Number(text), uiAmountString: text };
+};
 
 function seed(): SolanaEmulatorState {
   const accounts: Record<string, Account> = {
@@ -115,7 +173,8 @@ function seed(): SolanaEmulatorState {
     accounts[wallet.address] = { lamports: 100 * 1_000_000_000 };
     if (index < 2) accounts[associatedTokenAddress(wallet.address, solanaTestMint)] = { lamports: TOKEN_RENT, token: { mint: solanaTestMint, owner: wallet.address, amount: String(1_000_000n * 10n ** 6n) } };
   }
-  return { slot: 360_000_000, accounts, blockhashes: {}, signatures: {} };
+  accounts[solanaFaucet.address] = { lamports: 5_000_000 * 1_000_000_000 };
+  return { slot: 360_000_000, accounts, blockhashes: {}, signatures: {}, transactions: {}, history: [] };
 }
 
 function compact(buf: Buffer, at: number): [number, number] | string {
@@ -169,15 +228,31 @@ function parseMessage(bytes: Buffer): Message | string {
     instructions.push({ program, accounts: [...accounts[0]], data: data[0] });
     cursor = data[1];
   }
+  const lookups: Lookup[] = [];
   if (versioned) {
-    const lookups = compact(bytes, cursor);
-    if (typeof lookups === "string") return lookups;
-    if (lookups[0] > 0) return "address lookup tables are not supported";
-    cursor = lookups[1];
+    const count = compact(bytes, cursor);
+    if (typeof count === "string") return count;
+    cursor = count[1];
+    for (let i = 0; i < count[0]; i += 1) {
+      const table = take(bytes, cursor, 32);
+      if (typeof table === "string") return table;
+      const writableCount = compact(bytes, table[1]);
+      if (typeof writableCount === "string") return writableCount;
+      const writable = take(bytes, writableCount[1], writableCount[0]);
+      if (typeof writable === "string") return writable;
+      const readonlyCount = compact(bytes, writable[1]);
+      if (typeof readonlyCount === "string") return readonlyCount;
+      const readonly = take(bytes, readonlyCount[1], readonlyCount[0]);
+      if (typeof readonly === "string") return readonly;
+      lookups.push({ table: base58(table[0]), writable: [...writable[0]], readonly: [...readonly[0]] });
+      cursor = readonly[1];
+    }
   }
   if (cursor !== bytes.length) return "trailing bytes";
-  if (instructions.some((ix) => ix.program >= keys.length || ix.accounts.some((index) => index >= keys.length))) return "account index out of bounds";
-  return { bytes, signers: header[0][0] ?? 0, readonlySigned: header[0][1] ?? 0, readonlyUnsigned: header[0][2] ?? 0, keys, blockhash: base58(hash[0]), instructions };
+  const total = keys.length + lookups.reduce((sum, lookup) => sum + lookup.writable.length + lookup.readonly.length, 0);
+  if (total > 256 || lookups.some((lookup) => lookup.writable.length + lookup.readonly.length === 0)) return "invalid address table lookups";
+  if (instructions.some((ix) => ix.program >= keys.length || ix.accounts.some((index) => index >= total))) return "account index out of bounds";
+  return { bytes, version: versioned ? 0 : "legacy", signers: header[0][0] ?? 0, readonlySigned: header[0][1] ?? 0, readonlyUnsigned: header[0][2] ?? 0, keys, blockhash: base58(hash[0]), instructions, lookups };
 }
 
 function parseTransaction(wire: Buffer): Transaction | string {
@@ -192,7 +267,33 @@ function parseTransaction(wire: Buffer): Transaction | string {
     cursor = signature[1];
   }
   const message = parseMessage(wire.subarray(cursor));
-  return typeof message === "string" ? message : { signatures, message };
+  return typeof message === "string" ? message : { wire, signatures, message };
+}
+
+const remainingBlocks = (table: Table, slot: number) => {
+  if (table.deactivation === null) return -1;
+  if (table.deactivation === slot) return SLOT_HASHES + 1;
+  const position = slot - 1 - table.deactivation;
+  return position < SLOT_HASHES ? SLOT_HASHES - position : 0;
+};
+
+function resolveLookups(accounts: Record<string, Account>, message: Message, slot: number): Prepared["loaded"] | string {
+  const loaded: Loaded = { writable: [], readonly: [] };
+  for (const lookup of message.lookups) {
+    const account = accounts[lookup.table];
+    if (!account) return "AddressLookupTableNotFound";
+    if (!account.table) return "InvalidAddressLookupTableOwner";
+    if (remainingBlocks(account.table, slot) === 0) return "AddressLookupTableNotFound";
+    const active = slot > account.table.lastExtended ? account.table.addresses : account.table.addresses.slice(0, account.table.startIndex);
+    for (const [indexes, into] of [[lookup.writable, loaded.writable], [lookup.readonly, loaded.readonly]] as const) {
+      for (const index of indexes) {
+        const address = active[index];
+        if (address === undefined) return "InvalidAddressLookupTableIndex";
+        into.push(address);
+      }
+    }
+  }
+  return loaded;
 }
 
 const priorityFee = (message: Message) => {
@@ -207,79 +308,191 @@ const priorityFee = (message: Message) => {
 };
 const feeFor = (message: Message) => FEE * message.signers + priorityFee(message);
 
-type Failure = { err: unknown; log: string };
-const failure = (err: unknown, log: string): Failure => ({ err, log });
+type Failure = { err: unknown };
+const failure = (err: unknown): Failure => ({ err });
 
-function execute(accounts: Record<string, Account>, message: Message): Failure | undefined {
+const describeError = (err: unknown): string => {
+  if (typeof err === "string") return TX_ERRORS[err] ?? err;
+  const record = asRecord(err) ?? {};
+  if (Array.isArray(record.InstructionError)) {
+    const [index, inner] = record.InstructionError as [number, unknown];
+    const custom = asRecord(inner)?.Custom;
+    return `Error processing Instruction ${String(index)}: ${typeof custom === "number" ? "custom program error: 0x" + custom.toString(16) : IX_ERRORS[String(inner)] ?? String(inner)}`;
+  }
+  const rent = asRecord(record.InsufficientFundsForRent);
+  return rent ? `Transaction results in an account (${String(rent.account_index)}) with insufficient funds for rent` : JSON.stringify(err);
+};
+
+const memoOf = (keys: string[], message: Message) => {
+  const memos = message.instructions.filter((ix) => MEMO.includes(keys[ix.program] ?? "")).map((ix) => `[${String(ix.data.length)}] ${ix.data.toString("utf8")}`);
+  return memos.length ? memos.join("; ") : null;
+};
+
+function execute(accounts: Record<string, Account>, prepared: Prepared, slot: number, logs: string[]): Failure | undefined {
+  const { message } = prepared.tx;
+  const statics = message.keys.length;
   const signer = (index: number) => index < message.signers;
-  const writable = (index: number) => (index < message.signers ? index < message.signers - message.readonlySigned : index < message.keys.length - message.readonlyUnsigned);
+  const writable = (index: number) => index < message.signers ? index < message.signers - message.readonlySigned
+    : index < statics ? index < statics - message.readonlyUnsigned : index < statics + prepared.loaded.writable.length;
   for (const [at, ix] of message.instructions.entries()) {
-    const program = message.keys[ix.program] ?? "";
-    const key = (n: number) => message.keys[ix.accounts[n] ?? -1] ?? "";
-    const fail = (err: unknown, log: string) => failure({ InstructionError: [at, err] }, `Program ${program} failed: ${log}`);
-    if (IGNORED.includes(program)) continue;
-    if (program === SYSTEM) {
-      const kind = ix.data.length >= 4 ? ix.data.readUInt32LE(0) : -1;
-      if (kind !== 2 || ix.data.length < 12) return fail("InvalidInstructionData", "invalid instruction data");
-      const lamports = Number(ix.data.readBigUInt64LE(4));
-      const [from, to] = [key(0), key(1)];
-      if (!signer(ix.accounts[0] ?? -1)) return fail("MissingRequiredSignature", "missing required signature for instruction");
-      if (!writable(ix.accounts[0] ?? -1) || !writable(ix.accounts[1] ?? -1)) return fail("ReadonlyLamportChange", "instruction changed the balance of a read-only account");
+    const program = prepared.keys[ix.program] ?? "";
+    const key = (n: number) => prepared.keys[ix.accounts[n] ?? -1] ?? "";
+    const log = (text: string) => logs.push("Program log: " + text);
+    const fail = (err: unknown, line?: string) => {
+      if (line !== undefined) logs.push(line);
+      const custom = asRecord(err)?.Custom;
+      logs.push(`Program ${program} failed: ${typeof custom === "number" ? "custom program error: 0x" + custom.toString(16) : IX_ERRORS[String(err)] ?? String(err)}`);
+      return failure({ InstructionError: [at, err] });
+    };
+    const refuseWith = (text: string, err: string) => {
+      log(text);
+      return fail(err);
+    };
+    const transfer = (from: string, to: string, lamports: number) => {
       const source = accounts[from];
-      if (!source || source.token || source.mint) return fail({ Custom: 1 }, "custom program error: 0x1");
+      if (!source || source.token || source.mint || source.table) return fail({ Custom: 1 });
       if (source.lamports < lamports) return fail({ Custom: 1 }, `Transfer: insufficient lamports ${String(source.lamports)}, need ${String(lamports)}`);
-      if (!accounts[to] && lamports < rentExempt(0)) return failure({ InsufficientFundsForRent: { account_index: ix.accounts[1] ?? 0 } }, "Transaction results in an account with insufficient funds for rent");
       source.lamports -= lamports;
       (accounts[to] ??= { lamports: 0 }).lamports += lamports;
+      return undefined;
+    };
+    logs.push(`Program ${program} invoke [1]`);
+    if (MEMO.includes(program)) log(`Memo (len ${String(ix.data.length)}): ${JSON.stringify(ix.data.toString("utf8"))}`);
+    if (IGNORED.includes(program)) {
+      logs.push(`Program ${program} success`);
       continue;
     }
-    if (program === ATA_PROGRAM) {
+    if (program === SYSTEM) {
+      const kind = ix.data.length >= 4 ? ix.data.readUInt32LE(0) : -1;
+      if (kind !== 2 || ix.data.length < 12) return fail("InvalidInstructionData");
+      const lamports = Number(ix.data.readBigUInt64LE(4));
+      const [from, to] = [key(0), key(1)];
+      if (!signer(ix.accounts[0] ?? -1)) return fail("MissingRequiredSignature");
+      if (!writable(ix.accounts[0] ?? -1) || !writable(ix.accounts[1] ?? -1)) return fail("ReadonlyLamportChange");
+      if (!accounts[to] && accounts[from] && accounts[from].lamports >= lamports && lamports < rentExempt(0)) {
+        return failure({ InsufficientFundsForRent: { account_index: ix.accounts[1] ?? 0 } });
+      }
+      const refused = transfer(from, to, lamports);
+      if (refused) return refused;
+    } else if (program === ATA_PROGRAM) {
       const kind = ix.data[0] ?? 0;
       const [payer, ata, owner, mint] = [key(0), key(1), key(2), key(3)];
-      if (kind > 1) return fail("InvalidInstructionData", "invalid instruction data");
-      if (!accounts[mint]?.mint) return fail("IncorrectProgramId", "incorrect program id for instruction");
-      if (associatedTokenAddress(owner, mint) !== ata) return fail("InvalidSeeds", "Provided seeds do not result in a valid address");
-      if (accounts[ata]) {
-        if (kind === 1) continue;
-        return fail("IllegalOwner", "Provided owner is not allowed");
+      if (kind > 1) return fail("InvalidInstructionData");
+      log(kind ? "CreateIdempotent" : "Create");
+      if (!accounts[mint]?.mint) return fail("IncorrectProgramId");
+      if (associatedTokenAddress(owner, mint) !== ata) return fail("InvalidSeeds");
+      if (accounts[ata] && kind !== 1) return fail("IllegalOwner");
+      if (!accounts[ata]) {
+        const funder = accounts[payer];
+        if (!funder || funder.lamports < TOKEN_RENT) return fail({ Custom: 1 });
+        funder.lamports -= TOKEN_RENT;
+        accounts[ata] = { lamports: TOKEN_RENT, token: { mint, owner, amount: "0" } };
       }
-      const funder = accounts[payer];
-      if (!funder || funder.lamports < TOKEN_RENT) return fail({ Custom: 1 }, "custom program error: 0x1");
-      funder.lamports -= TOKEN_RENT;
-      accounts[ata] = { lamports: TOKEN_RENT, token: { mint, owner, amount: "0" } };
-      continue;
-    }
-    if (program === TOKEN_PROGRAM) {
+    } else if (program === TOKEN_PROGRAM) {
       const kind = ix.data[0];
       const checked = kind === 12;
-      if ((kind !== 3 && !checked) || ix.data.length < (checked ? 10 : 9)) return fail("InvalidInstructionData", "invalid instruction data");
+      if ((kind !== 3 && !checked) || ix.data.length < (checked ? 10 : 9)) return fail("InvalidInstructionData");
+      log(checked ? "Instruction: TransferChecked" : "Instruction: Transfer");
       const amount = ix.data.readBigUInt64LE(1);
       const [sourceKey, destinationKey, authority] = checked ? [key(0), key(2), key(3)] : [key(0), key(1), key(2)];
       const source = accounts[sourceKey]?.token;
       const destination = accounts[destinationKey]?.token;
-      if (!source || !destination) return fail("InvalidAccountData", "invalid account data for instruction");
-      if (source.mint !== destination.mint || (checked && key(1) !== source.mint)) return fail({ Custom: 3 }, "custom program error: 0x3");
-      if (checked && accounts[source.mint]?.mint?.decimals !== ix.data[9]) return fail({ Custom: 18 }, "custom program error: 0x12");
-      if (source.owner !== authority || !signer(ix.accounts[checked ? 3 : 2] ?? -1)) return fail({ Custom: 4 }, "custom program error: 0x4");
-      if (big(source.amount) < amount) return fail({ Custom: 1 }, "custom program error: 0x1");
+      if (!source || !destination) return fail("InvalidAccountData");
+      if (source.mint !== destination.mint || (checked && key(1) !== source.mint)) return fail({ Custom: 3 });
+      if (checked && accounts[source.mint]?.mint?.decimals !== ix.data[9]) return fail({ Custom: 18 });
+      if (source.owner !== authority || !signer(ix.accounts[checked ? 3 : 2] ?? -1)) return fail({ Custom: 4 });
+      if (big(source.amount) < amount) return fail({ Custom: 1 });
       source.amount = String(big(source.amount) - amount);
       destination.amount = String(big(destination.amount) + amount);
-      continue;
+    } else if (program === ALT_PROGRAM) {
+      const kind = ix.data.length >= 4 ? ix.data.readUInt32LE(0) : -1;
+      const count = kind === 2 && ix.data.length >= 12 ? ix.data.readBigUInt64LE(4) : 0n;
+      if (kind < 0 || kind > 4 || (kind === 0 && ix.data.length < 13) || (kind === 2 && (ix.data.length < 12 || count > big(NEW_KEYS_MAX) || ix.data.length < 12 + 32 * Number(count)))) {
+        return fail("InvalidInstructionData");
+      }
+      log("Instruction: " + ["CreateLookupTable", "FreezeLookupTable", "ExtendLookupTable", "DeactivateLookupTable", "CloseLookupTable"][kind]);
+      if (ix.accounts.length < (kind === 0 || kind === 4 ? 3 : 2)) return fail("NotEnoughAccountKeys");
+      const tableKey = key(0);
+      if (kind === 0) {
+        if (!signer(ix.accounts[2] ?? -1)) return refuseWith("Payer account must be a signer", "MissingRequiredSignature");
+        const recent = ix.data.readBigUInt64LE(4);
+        if (recent >= big(slot) || recent < big(slot - SLOT_HASHES)) return refuseWith(`${String(recent)} is not a recent slot`, "InvalidInstructionData");
+        const derived = createProgramAddress([key32(key(1)), u64(recent), Bytes.from([ix.data[12] ?? 0])], ALT_PROGRAM);
+        if (!derived) return fail("InvalidSeeds");
+        if (tableKey !== derived) return refuseWith(`Table address must match derived address: ${derived}`, "InvalidArgument");
+        if (accounts[tableKey]?.table) {
+          logs.push(`Program ${program} success`);
+          continue;
+        }
+        if (accounts[tableKey]?.token || accounts[tableKey]?.mint) return fail({ Custom: 0 });
+        const required = Math.max(rentExempt(TABLE_META) - (accounts[tableKey]?.lamports ?? 0), 0);
+        if (required > 0) {
+          if (ix.accounts.length < 4) return fail("NotEnoughAccountKeys");
+          const refused = transfer(key(2), tableKey, required);
+          if (refused) return refused;
+        }
+        (accounts[tableKey] ??= { lamports: 0 }).table = { authority: key(1), deactivation: null, lastExtended: 0, startIndex: 0, addresses: [] };
+      } else {
+        const holder = accounts[tableKey];
+        const table = holder?.table;
+        if (!holder || !table) return refuseWith("Lookup table owner should be the Address Lookup Table program", "InvalidAccountOwner");
+        if (!signer(ix.accounts[1] ?? -1)) return refuseWith("Authority account must be a signer", "MissingRequiredSignature");
+        if (kind === 4 && key(2) === tableKey) return refuseWith("Lookup table cannot be the recipient of reclaimed lamports", "InvalidArgument");
+        if (table.authority === null) return refuseWith(kind === 1 ? "Lookup table is already frozen" : "Lookup table is frozen", "Immutable");
+        if (table.authority !== key(1)) return refuseWith("Incorrect lookup table authority", "IncorrectAuthority");
+        if (kind === 1) {
+          if (table.deactivation !== null) return refuseWith("Deactivated tables cannot be frozen", "InvalidArgument");
+          if (!table.addresses.length) return refuseWith("Empty lookup tables cannot be frozen", "InvalidInstructionData");
+          table.authority = null;
+        } else if (kind === 2) {
+          if (table.deactivation !== null) return refuseWith("Deactivated tables cannot be extended", "InvalidArgument");
+          if (table.addresses.length >= TABLE_MAX) return refuseWith("Lookup table is full and cannot contain more addresses", "InvalidArgument");
+          if (count === 0n) return refuseWith("Must extend with at least one address", "InvalidInstructionData");
+          const length = table.addresses.length + Number(count);
+          if (length > TABLE_MAX) return refuseWith(`Extended lookup table length ${String(length)} would exceed max capacity of ${String(TABLE_MAX)}`, "InvalidInstructionData");
+          if (slot !== table.lastExtended) {
+            table.lastExtended = slot;
+            table.startIndex = table.addresses.length;
+          }
+          for (let i = 0; i < Number(count); i += 1) table.addresses.push(base58(ix.data.subarray(12 + 32 * i, 44 + 32 * i)));
+          const required = Math.max(rentExempt(TABLE_META + 32 * length) - holder.lamports, 0);
+          if (required > 0) {
+            if (ix.accounts.length < 3) return fail("NotEnoughAccountKeys");
+            if (!signer(ix.accounts[2] ?? -1)) return refuseWith("Payer account must be a signer", "MissingRequiredSignature");
+            if (ix.accounts.length < 4) return fail("NotEnoughAccountKeys");
+            const refused = transfer(key(2), tableKey, required);
+            if (refused) return refused;
+          }
+        } else if (kind === 3) {
+          if (table.deactivation !== null) return refuseWith("Lookup table is already deactivated", "InvalidArgument");
+          table.deactivation = slot;
+        } else {
+          const remaining = remainingBlocks(table, slot);
+          if (remaining < 0) return refuseWith("Lookup table is not deactivated", "InvalidArgument");
+          if (remaining > 0) return refuseWith(`Table cannot be closed until it's fully deactivated in ${String(remaining)} blocks`, "InvalidArgument");
+          (accounts[key(2)] ??= { lamports: 0 }).lamports += holder.lamports;
+          Reflect.deleteProperty(accounts, tableKey);
+        }
+      }
+    } else {
+      logs.pop();
+      return failure("ProgramAccountNotFound");
     }
-    return failure("ProgramAccountNotFound", "Attempt to load a program that does not exist");
+    logs.push(`Program ${program} success`);
   }
   return undefined;
 }
 
+function tableBytes(table: Table) {
+  const meta = Bytes.concat([Bytes.from([1, 0, 0, 0]), u64(table.deactivation ?? U64_MAX), u64(table.lastExtended), Bytes.from([table.startIndex]),
+    table.authority === null ? Bytes.from([0]) : Bytes.concat([Bytes.from([1]), key32(table.authority)])]);
+  return Bytes.concat([meta, Bytes.alloc(TABLE_META - meta.length), ...table.addresses.map(key32)]);
+}
+
 function encodeAccount(accounts: Record<string, Account>, account: Account, encoding: string) {
-  const owner = account.token || account.mint ? TOKEN_PROGRAM : SYSTEM;
-  const pubkey = (value: string) => fromBase58(value) ?? Bytes.alloc(32);
-  const u64 = (value: string | number) => {
-    const out = Bytes.alloc(8);
-    out.writeBigUInt64LE(big(value));
-    return out;
-  };
-  const bytes = account.token
+  const owner = account.table ? ALT_PROGRAM : account.token || account.mint ? TOKEN_PROGRAM : SYSTEM;
+  const pubkey = key32;
+  const bytes = account.table ? tableBytes(account.table) : account.token
     ? Bytes.concat([pubkey(account.token.mint), pubkey(account.token.owner), u64(account.token.amount), Bytes.alloc(36), Bytes.from([1]), Bytes.alloc(12), u64(0), Bytes.alloc(36)])
     : account.mint ? Bytes.concat([Bytes.from([1, 0, 0, 0]), pubkey(account.mint.authority), u64(account.mint.supply), Bytes.from([account.mint.decimals, 1]), Bytes.alloc(36)])
     : Bytes.alloc(0);
@@ -290,6 +503,10 @@ function encodeAccount(accounts: Record<string, Account>, account: Account, enco
   const parsed = account.token
     ? { program: "spl-token", parsed: { info: { isNative: false, mint: account.token.mint, owner: account.token.owner, state: "initialized", tokenAmount: ui(account.token.amount, accounts[account.token.mint]?.mint?.decimals ?? 0) }, type: "account" }, space: bytes.length }
     : account.mint ? { program: "spl-token", parsed: { info: { decimals: account.mint.decimals, freezeAuthority: null, isInitialized: true, mintAuthority: account.mint.authority, supply: account.mint.supply }, type: "mint" }, space: bytes.length }
+    : account.table ? { program: "address-lookup-table", parsed: { info: {
+      deactivationSlot: account.table.deactivation === null ? U64_MAX : String(account.table.deactivation), lastExtendedSlot: String(account.table.lastExtended),
+      lastExtendedSlotStartIndex: account.table.startIndex, ...(account.table.authority === null ? {} : { authority: account.table.authority }), addresses: account.table.addresses,
+    }, type: "lookupTable" }, space: bytes.length }
     : undefined;
   const data = encoding === "jsonParsed" && parsed ? parsed : encoding === "base58" ? [base58(bytes), "base58"] : encoding === "jsonParsed" || encoding === "base64" ? [bytes.toString("base64"), "base64"] : base58(bytes);
   return { data, executable: false, lamports: account.lamports, owner, rentEpoch: U64_MAX, space: bytes.length };
@@ -323,6 +540,7 @@ effect function handle(state: SolanaEmulatorState, method: string, params: RpcPa
   const p = (index: number) => params[index];
   const config = (index: number) => asRecord(p(index)) ?? {};
   const context = { slot: state.slot, apiVersion: VERSION["solana-core"] };
+  state.transactions ??= {};
   const issue = () => {
     const blockhash = base58(sha256("blockhash " + String(state.slot)));
     state.blockhashes[blockhash] = state.slot + 150;
@@ -389,12 +607,22 @@ effect function handle(state: SolanaEmulatorState, method: string, params: RpcPa
       const address = try pubkey(p(0));
       const lamports = Number(try requireParam(p(1), "lamports"));
       if (!Number.isSafeInteger(lamports) || lamports <= 0) throw rpcError(-32602, "Invalid param: lamports");
-      state.slot += 1;
-      (state.accounts[address] ??= { lamports: 0 }).lamports += lamports;
-      const signature = base58(sha512("airdrop " + address + String(state.slot)));
-      state.signatures[signature] = { slot: state.slot, err: null, level: 0, fee: 0 };
-      return signature;
+      return try airdrop(state, address, lamports, issue().blockhash);
     }
+    case "getTransaction": {
+      const signature = try signatureParam(p(0));
+      const settings = typeof p(1) === "string" ? { encoding: p(1) } : config(1);
+      const encoding = asString(settings.encoding) ?? "json";
+      if (!ENCODINGS.includes(encoding)) throw rpcError(-32602, "Invalid params: unknown variant `" + encoding + "`, expected one of `binary`, `base64`, `base58`, `json`, `jsonParsed`");
+      const level = try confirmedLevel(settings);
+      const record = state.transactions[signature];
+      const status = state.signatures[signature];
+      if (!record || !status) return null;
+      const encoded = try encodeTransaction(record, encoding, settings.maxSupportedTransactionVersion);
+      status.level = Math.max(status.level, level);
+      return encoded;
+    }
+    case "getSignaturesForAddress": return try signaturesFor(state, try pubkey(p(0)), config(1));
     case "sendTransaction": return try send(state, p(0), config(1));
     case "simulateTransaction": return try simulate(state, p(0), config(1), context);
     case "getSignatureStatuses": {
@@ -421,40 +649,193 @@ effect function decodeWire(raw: unknown, config: Record<string, unknown>): Trans
   return tx;
 }
 
-effect function dryRun(state: SolanaEmulatorState, tx: Transaction, verifySignatures: boolean) {
-  const { message, signatures } = tx;
-  if (signatures.length !== message.signers || (verifySignatures && signatures.some((signature, index) => !ed25519Verify(fromBase58(message.keys[index] ?? "") ?? Bytes.alloc(0), message.bytes, signature)))) {
+effect function prepare(state: SolanaEmulatorState, tx: Transaction): Prepared!RpcError {
+  const loaded = resolveLookups(state.accounts, tx.message, state.slot + 1);
+  if (typeof loaded === "string") throw rpcError(-32602, "invalid transaction: " + describeError(loaded));
+  return { tx, keys: [...tx.message.keys, ...loaded.writable, ...loaded.readonly], loaded };
+}
+
+type Run = { error: Failure | undefined; accounts: Record<string, Account>; fee: number; logs: string[] };
+
+effect function dryRun(state: SolanaEmulatorState, prepared: Prepared, verifySignatures: boolean): Run!RpcError {
+  const { message, signatures } = prepared.tx;
+  if (signatures.length !== message.signers || (verifySignatures && signatures.some((signature, index) => !ed25519Verify(key32(message.keys[index] ?? ""), message.bytes, signature)))) {
     throw rpcError(-32003, "Transaction signature verification failure");
   }
-  if ((state.blockhashes[message.blockhash] ?? -1) < state.slot) return { error: failure("BlockhashNotFound", "Blockhash not found"), accounts: state.accounts, fee: 0 };
+  if ((state.blockhashes[message.blockhash] ?? -1) < state.slot) return { error: failure("BlockhashNotFound"), accounts: state.accounts, fee: 0, logs: [] };
   const fee = feeFor(message);
   const accounts: Record<string, Account> = structuredClone(state.accounts);
   const payer = accounts[message.keys[0] ?? ""];
-  if (!payer) return { error: failure("AccountNotFound", "Attempt to debit an account but found no record of a prior credit."), accounts, fee: 0 };
-  if (payer.lamports < fee) return { error: failure("InsufficientFundsForFee", "Insufficient funds for fee"), accounts, fee: 0 };
+  if (!payer) return { error: failure("AccountNotFound"), accounts, fee: 0, logs: [] };
+  if (payer.lamports < fee) return { error: failure("InsufficientFundsForFee"), accounts, fee: 0, logs: [] };
   payer.lamports -= fee;
   const charged = structuredClone(accounts);
-  const error = execute(accounts, message);
-  return error ? { error, accounts: charged, fee } : { error: undefined, accounts, fee };
+  const logs: string[] = [];
+  const error = execute(accounts, prepared, state.slot + 1, logs);
+  return error ? { error, accounts: charged, fee, logs } : { error: undefined, accounts, fee, logs };
 }
 
-effect function send(state: SolanaEmulatorState, raw: unknown, config: Record<string, unknown>): string!RpcError {
-  const tx = try decodeWire(raw, config);
-  const signature = base58(tx.signatures[0] ?? Bytes.alloc(64));
-  if (state.signatures[signature]) throw rpcError(-32002, "Transaction simulation failed: This transaction has already been processed", { err: "AlreadyProcessed", logs: [], accounts: null, unitsConsumed: 0 });
-  const run = try dryRun(state, tx, true);
-  if (run.error && (config.skipPreflight !== true || run.fee === 0)) {
-    throw rpcError(-32002, "Transaction simulation failed: " + run.error.log, { err: run.error.err, logs: [run.error.log], accounts: null, unitsConsumed: 0, returnData: null });
-  }
+const balanceOf = (accounts: Record<string, Account>, key: string) => accounts[key]?.lamports ?? (PROGRAMS.includes(key) ? 1 : 0);
+const tokenBalances = (accounts: Record<string, Account>, keys: string[]): TokenBalance[] => keys.flatMap((key, accountIndex) => {
+  const token = accounts[key]?.token;
+  return token ? [{ accountIndex, mint: token.mint, owner: token.owner, programId: TOKEN_PROGRAM, uiTokenAmount: uiAmount(token.amount, accounts[token.mint]?.mint?.decimals ?? 0) }] : [];
+});
+
+function commit(state: SolanaEmulatorState, prepared: Prepared, run: Run) {
+  const signature = base58(prepared.tx.signatures[0] ?? Bytes.alloc(64));
+  const before = state.accounts;
+  const err = run.error?.err ?? null;
   state.slot += 1;
   state.accounts = run.accounts;
-  state.signatures[signature] = { slot: state.slot, err: run.error?.err ?? null, level: 0, fee: run.fee };
+  state.signatures[signature] = { slot: state.slot, err, level: 0, fee: run.fee };
+  const transactions = (state.transactions ??= {});
+  const history = (state.history ??= []);
+  transactions[signature] = {
+    slot: state.slot, blockTime: unixSeconds(), wire: prepared.tx.wire.toString("base64"), keys: prepared.keys, loaded: prepared.loaded, fee: run.fee, err, logs: run.logs,
+    memo: memoOf(prepared.keys, prepared.tx.message), pre: prepared.keys.map((key) => balanceOf(before, key)), post: prepared.keys.map((key) => balanceOf(run.accounts, key)),
+    preTokens: tokenBalances(before, prepared.keys), postTokens: tokenBalances(run.accounts, prepared.keys),
+  };
+  history.push(signature);
+  if (history.length > HISTORY) for (const old of history.splice(0, history.length - HISTORY)) Reflect.deleteProperty(transactions, old);
   return signature;
 }
 
+effect function send(state: SolanaEmulatorState, raw: unknown, config: Record<string, unknown>): string!RpcError {
+  const prepared = try prepare(state, try decodeWire(raw, config));
+  const signature = base58(prepared.tx.signatures[0] ?? Bytes.alloc(64));
+  if (state.signatures[signature]) throw rpcError(-32002, "Transaction simulation failed: This transaction has already been processed", { err: "AlreadyProcessed", logs: [], accounts: null, unitsConsumed: 0 });
+  const run = try dryRun(state, prepared, true);
+  if (run.error && (config.skipPreflight !== true || run.fee === 0)) {
+    throw rpcError(-32002, "Transaction simulation failed: " + describeError(run.error.err), { err: run.error.err, logs: run.logs, accounts: null, unitsConsumed: 0, returnData: null });
+  }
+  return commit(state, prepared, run);
+}
+
 effect function simulate(state: SolanaEmulatorState, raw: unknown, config: Record<string, unknown>, context: object) {
-  const run = try dryRun(state, try decodeWire(raw, { encoding: config.encoding }), config.sigVerify === true);
-  return { context, value: { err: run.error?.err ?? null, logs: run.error ? [run.error.log] : [], accounts: null, unitsConsumed: 150, returnData: null } };
+  const run = try dryRun(state, try prepare(state, try decodeWire(raw, { encoding: config.encoding })), config.sigVerify === true);
+  return { context, value: { err: run.error?.err ?? null, logs: run.logs, accounts: null, unitsConsumed: 150, returnData: null } };
+}
+
+effect function airdrop(state: SolanaEmulatorState, address: string, lamports: number, blockhash: string): string!RpcError {
+  const message = Bytes.concat([Bytes.from([1, 0, 1, 3]), key32(solanaFaucet.address), key32(address), key32(SYSTEM), key32(blockhash),
+    Bytes.from([1, 2, 2, 0, 1, 12, 2, 0, 0, 0]), u64(lamports)]);
+  const tx = parseTransaction(Bytes.concat([Bytes.from([1]), ed25519Sign(solanaFaucet.privateKey, message), message]));
+  if (typeof tx === "string") throw rpcError(-32603, "Internal error");
+  const prepared = { tx, keys: tx.message.keys, loaded: EMPTY };
+  const run = try dryRun(state, prepared, false);
+  if (run.fee === 0) throw rpcError(-32603, "Internal error");
+  return commit(state, prepared, run);
+}
+
+effect function signatureParam(value: unknown): string!RpcError {
+  const text = asString(value) ?? "";
+  const bytes = text.length > 88 ? undefined : fromBase58(text);
+  if (text.length > 88 || (bytes && bytes.length !== 64)) throw rpcError(-32602, "Invalid param: WrongSize");
+  if (!bytes) throw rpcError(-32602, "Invalid param: Invalid");
+  return text;
+}
+
+effect function confirmedLevel(config: Record<string, unknown>): number!RpcError {
+  const commitment = asString(config.commitment) ?? "finalized";
+  const level = STATUS.indexOf(commitment as (typeof STATUS)[number]);
+  if (level < 0) throw rpcError(-32602, "Invalid params: unknown variant `" + commitment + "`, expected one of `processed`, `confirmed`, `finalized`");
+  if (level < 1) throw rpcError(-32602, "Method does not support commitment below `confirmed`");
+  return level;
+}
+
+function parsedInstruction(keys: string[], ix: Instruction) {
+  const programId = keys[ix.program] ?? "";
+  const at = (n: number) => keys[ix.accounts[n] ?? -1] ?? "";
+  const parsed = (program: string, type: string, info: Record<string, unknown>) => ({ parsed: { info, type }, program, programId, stackHeight: null });
+  const word = ix.data.length >= 4 ? ix.data.readUInt32LE(0) : -1;
+  if (programId === SYSTEM && word === 2 && ix.data.length >= 12) return parsed("system", "transfer", { destination: at(1), lamports: Number(ix.data.readBigUInt64LE(4)), source: at(0) });
+  if (programId === TOKEN_PROGRAM && ix.data[0] === 3 && ix.data.length >= 9) {
+    return parsed("spl-token", "transfer", { amount: String(ix.data.readBigUInt64LE(1)), authority: at(2), destination: at(1), source: at(0) });
+  }
+  if (programId === TOKEN_PROGRAM && ix.data[0] === 12 && ix.data.length >= 10) {
+    return parsed("spl-token", "transferChecked", { authority: at(3), destination: at(2), mint: at(1), source: at(0), tokenAmount: uiAmount(String(ix.data.readBigUInt64LE(1)), ix.data[9] ?? 0) });
+  }
+  if (programId === ATA_PROGRAM && (ix.data[0] ?? 0) <= 1) {
+    return parsed("spl-associated-token-account", ix.data[0] === 1 ? "createIdempotent" : "create", { account: at(1), mint: at(3), source: at(0), systemProgram: at(4), tokenProgram: at(5), wallet: at(2) });
+  }
+  if (MEMO.includes(programId)) return { parsed: ix.data.toString("utf8"), program: "spl-memo", programId, stackHeight: null };
+  if (programId === ALT_PROGRAM && word >= 0 && word <= 4) {
+    const table = { lookupTableAccount: at(0), lookupTableAuthority: at(1) };
+    if (word === 0 && ix.data.length >= 13) {
+      return parsed("address-lookup-table", "createLookupTable", { ...table, payerAccount: at(2), systemProgram: at(3), recentSlot: Number(ix.data.readBigUInt64LE(4)), bumpSeed: ix.data[12] });
+    }
+    if (word === 2 && ix.data.length >= 12) {
+      const count = Math.min(Number(ix.data.readBigUInt64LE(4)), NEW_KEYS_MAX);
+      const newAddresses = Array.from({ length: count }, (_, i) => base58(ix.data.subarray(12 + 32 * i, 44 + 32 * i)));
+      return parsed("address-lookup-table", "extendLookupTable", { ...table, ...(ix.accounts.length > 2 ? { payerAccount: at(2), systemProgram: at(3) } : {}), newAddresses });
+    }
+    if (word === 1) return parsed("address-lookup-table", "freezeLookupTable", table);
+    if (word === 3) return parsed("address-lookup-table", "deactivateLookupTable", table);
+    if (word === 4) return parsed("address-lookup-table", "closeLookupTable", { ...table, recipient: at(2) });
+  }
+  return { accounts: ix.accounts.map((index) => keys[index] ?? ""), data: base58(ix.data), programId, stackHeight: null };
+}
+
+effect function encodeTransaction(record: Recorded, encoding: string, maxVersion: unknown) {
+  const tx = parseTransaction(Bytes.from(record.wire, "base64"));
+  if (typeof tx === "string") throw rpcError(-32603, "Internal error");
+  const { message } = tx;
+  if (message.version === 0 && (typeof maxVersion !== "number" || maxVersion < 0)) {
+    throw rpcError(-32015, "Transaction version (0) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": 0");
+  }
+  const statics = message.keys.length;
+  const writable = (index: number) => index < message.signers ? index < message.signers - message.readonlySigned
+    : index < statics ? index < statics - message.readonlyUnsigned : index < statics + record.loaded.writable.length;
+  const lookups = message.version === 0 ? { addressTableLookups: message.lookups.map((lookup) => ({ accountKey: lookup.table, writableIndexes: lookup.writable, readonlyIndexes: lookup.readonly })) } : {};
+  const signatures = tx.signatures.map((signature) => base58(signature));
+  const parsed = encoding === "jsonParsed";
+  const transaction = encoding === "base64" ? [record.wire, "base64"] : encoding === "base58" || encoding === "binary" ? [base58(tx.wire), "base58"]
+    : parsed ? {
+      message: {
+        accountKeys: record.keys.map((pubkey, index) => ({ pubkey, signer: index < message.signers, source: index < statics ? "transaction" : "lookupTable", writable: writable(index) })),
+        ...lookups, instructions: message.instructions.map((ix) => parsedInstruction(record.keys, ix)), recentBlockhash: message.blockhash,
+      },
+      signatures,
+    }
+    : {
+      message: {
+        accountKeys: message.keys, ...lookups,
+        header: { numReadonlySignedAccounts: message.readonlySigned, numReadonlyUnsignedAccounts: message.readonlyUnsigned, numRequiredSignatures: message.signers },
+        instructions: message.instructions.map((ix) => ({ accounts: ix.accounts, data: base58(ix.data), programIdIndex: ix.program, stackHeight: null })), recentBlockhash: message.blockhash,
+      },
+      signatures,
+    };
+  return {
+    blockTime: record.blockTime,
+    meta: {
+      computeUnitsConsumed: 150, err: record.err, fee: record.fee, innerInstructions: [], ...(parsed ? {} : { loadedAddresses: record.loaded }), logMessages: record.logs,
+      postBalances: record.post, postTokenBalances: record.postTokens, preBalances: record.pre, preTokenBalances: record.preTokens, rewards: [], status: record.err === null ? { Ok: null } : { Err: record.err },
+    },
+    slot: record.slot,
+    transaction,
+    ...(maxVersion === undefined ? {} : { version: message.version }),
+  };
+}
+
+effect function signaturesFor(state: SolanaEmulatorState, address: string, config: Record<string, unknown>) {
+  const level = try confirmedLevel(config);
+  const limit = config.limit === undefined || config.limit === null ? 1000 : config.limit;
+  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 1000) throw rpcError(-32602, "Invalid limit; max 1000");
+  const before = config.before === undefined || config.before === null ? undefined : try signatureParam(config.before);
+  const until = config.until === undefined || config.until === null ? undefined : try signatureParam(config.until);
+  const history = state.history ?? [];
+  const start = before === undefined ? history.length : history.lastIndexOf(before);
+  const found: unknown[] = [];
+  for (let index = start - 1; index >= 0 && found.length < limit; index -= 1) {
+    const signature = history[index] ?? "";
+    if (signature === until) break;
+    const record = state.transactions[signature];
+    const status = state.signatures[signature];
+    if (!record || !status || !record.keys.includes(address)) continue;
+    status.level = Math.max(status.level, level);
+    found.push({ signature, slot: record.slot, err: record.err, memo: record.memo, blockTime: record.blockTime, confirmationStatus: STATUS[status.level] });
+  }
+  return found;
 }
 
 const rentEpoch = (text: string) => text.replaceAll(`"rentEpoch":"${U64_MAX}"`, `"rentEpoch":${U64_MAX}`);
@@ -511,65 +892,102 @@ effect function subscribe(pubsub: PubSub, ws: EmulatorWebSocket, namespace: stri
   return id;
 }
 
+function upgrader(pubsub: PubSub) {
+  return (req: IncomingMessage, socket: Duplex, head: Buffer, namespace: string, getState: () => SolanaEmulatorState) => {
+    if (!isLoopbackAuthority(req.headers.host, req.socket.localPort) || new URL(req.url ?? "/", "http://127.0.0.1").pathname !== "/") {
+      socket.destroy();
+      return;
+    }
+    acceptWebSocket(req, socket, {
+      head,
+      onText: async (text, ws) => {
+        const state = getState();
+        const reply = await runPromise(answerJsonRpc(text, (method, params) => subscribe(pubsub, ws, namespace, state, method, params)));
+        if (reply !== undefined) ws.sendText(rentEpoch(JSON.stringify(reply)));
+        notify(pubsub, namespace, state);
+      },
+      onClose: () => {
+        for (const [id, sub] of pubsub.subscriptions) if (!sub.ws.isOpen) pubsub.subscriptions.delete(id);
+      },
+    });
+  };
+}
+
+const MAX_WARP = 1_000_000;
+
 export async function createSolanaEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<SolanaEmulatorState>> {
   const pubsub: PubSub = { next: 0, subscriptions: new Map() };
-  return createFixtureServer<SolanaEmulatorState>({
-    options,
-    createInitial: seed,
-    onControl: (req, res, ctx) => {
-      if (req.method !== "POST" || !["/__control/airdrop", "/__control/mint"].includes(req.pathname)) return false;
-      const body = asRecord(req.body) ?? {};
-      const state = ctx.getState();
-      res.once("finish", () => notify(pubsub, ctx.namespace, ctx.getState()));
-      const address = asString(body.address) ?? "";
-      const amount = big(/^\d+$/.test(String(body.amount ?? body.lamports ?? "")) ? String(body.amount ?? body.lamports) : "0");
-      if (address.length > 44 || fromBase58(address)?.length !== 32 || amount <= 0n) {
-        sendJson(res, 400, { ok: false, error: "address must be a base58 public key and amount a positive integer" });
+  const upgrade = upgrader(pubsub);
+  const host = options.host ?? "127.0.0.1";
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const server = await createFixtureServer<SolanaEmulatorState>({
+      options,
+      createInitial: seed,
+      onControl: (req, res, ctx) => {
+        if (req.method !== "POST" || !["/__control/airdrop", "/__control/mint", "/__control/warp"].includes(req.pathname)) return false;
+        const body = asRecord(req.body) ?? {};
+        const state = ctx.getState();
+        res.once("finish", () => notify(pubsub, ctx.namespace, ctx.getState()));
+        if (req.pathname === "/__control/warp") {
+          const slots = body.slots;
+          if (typeof slots !== "number" || !Number.isInteger(slots) || slots < 1 || slots > MAX_WARP) {
+            sendJson(res, 400, { ok: false, error: `slots must be an integer from 1 to ${String(MAX_WARP)}` });
+            return true;
+          }
+          state.slot += slots;
+          sendJson(res, 200, { ok: true, slot: state.slot });
+          return true;
+        }
+        const address = asString(body.address) ?? "";
+        const amount = big(/^\d+$/.test(String(body.amount ?? body.lamports ?? "")) ? String(body.amount ?? body.lamports) : "0");
+        if (address.length > 44 || fromBase58(address)?.length !== 32 || amount <= 0n) {
+          sendJson(res, 400, { ok: false, error: "address must be a base58 public key and amount a positive integer" });
+          return true;
+        }
+        if (req.pathname === "/__control/airdrop") {
+          const funded = (state.accounts[address] ??= { lamports: 0 });
+          funded.lamports += Number(amount);
+          sendJson(res, 200, { ok: true, address, lamports: funded.lamports });
+          return true;
+        }
+        const mintAddress = asString(body.mint) ?? solanaTestMint;
+        const mint = (state.accounts[mintAddress] ??= { lamports: rentExempt(82), mint: { decimals: Number(body.decimals ?? 6), supply: "0", authority: solanaDevWallets[0]?.address ?? "" } }).mint;
+        if (!mint) {
+          sendJson(res, 400, { ok: false, error: "mint is not a token mint" });
+          return true;
+        }
+        const ata = associatedTokenAddress(address, mintAddress);
+        const token = (state.accounts[ata] ??= { lamports: TOKEN_RENT, token: { mint: mintAddress, owner: address, amount: "0" } }).token;
+        if (token) token.amount = String(big(token.amount) + amount);
+        mint.supply = String(big(mint.supply) + amount);
+        sendJson(res, 200, { ok: true, owner: address, mint: mintAddress, tokenAccount: ata, amount: token?.amount });
         return true;
-      }
-      if (req.pathname === "/__control/airdrop") {
-        const funded = (state.accounts[address] ??= { lamports: 0 });
-        funded.lamports += Number(amount);
-        sendJson(res, 200, { ok: true, address, lamports: funded.lamports });
-        return true;
-      }
-      const mintAddress = asString(body.mint) ?? solanaTestMint;
-      const mint = (state.accounts[mintAddress] ??= { lamports: rentExempt(82), mint: { decimals: Number(body.decimals ?? 6), supply: "0", authority: solanaDevWallets[0]?.address ?? "" } }).mint;
-      if (!mint) {
-        sendJson(res, 400, { ok: false, error: "mint is not a token mint" });
-        return true;
-      }
-      const ata = associatedTokenAddress(address, mintAddress);
-      const token = (state.accounts[ata] ??= { lamports: TOKEN_RENT, token: { mint: mintAddress, owner: address, amount: "0" } }).token;
-      if (token) token.amount = String(big(token.amount) + amount);
-      mint.supply = String(big(mint.supply) + amount);
-      sendJson(res, 200, { ok: true, owner: address, mint: mintAddress, tokenAccount: ata, amount: token?.amount });
-      return true;
-    },
-    onRequest: (req, res, ctx) => {
-      if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
-      if (req.pathname !== "/") return sendJson(res, 404, { jsonrpc: "2.0", id: null, error: { code: -32601, message: "Method not found" } });
-      res.once("finish", () => notify(pubsub, ctx.namespace, ctx.getState()));
-      const state = ctx.getState();
-      return serveJsonRpc(req, res, (method, params) => handle(state, method, params), rentEpoch);
-    },
-    onUpgrade: (req, socket, head, ctx) => {
-      if (!isLoopbackAuthority(req.headers.host, req.socket.localPort) || new URL(req.url ?? "/", "http://127.0.0.1").pathname !== "/") {
-        socket.destroy();
-        return;
-      }
-      acceptWebSocket(req, socket, {
-        head,
-        onText: async (text, ws) => {
-          const state = ctx.getState();
-          const reply = await runPromise(answerJsonRpc(text, (method, params) => subscribe(pubsub, ws, ctx.namespace, state, method, params)));
-          if (reply !== undefined) ws.sendText(rentEpoch(JSON.stringify(reply)));
-          notify(pubsub, ctx.namespace, state);
+      },
+      onRequest: (req, res, ctx) => {
+        if (!isLoopbackHost(req, res)) return sendJson(res, 403, { error: "Local requests only" });
+        if (req.pathname !== "/") return sendJson(res, 404, { jsonrpc: "2.0", id: null, error: { code: -32601, message: "Method not found" } });
+        res.once("finish", () => notify(pubsub, ctx.namespace, ctx.getState()));
+        const state = ctx.getState();
+        return serveJsonRpc(req, res, (method, params) => handle(state, method, params), rentEpoch);
+      },
+      onUpgrade: (req, socket, head, ctx) => upgrade(req, socket, head, ctx.namespace, () => ctx.getState()),
+    });
+    const listener = await listenUpgrades(server.port + 1, host, (req, socket, head) => {
+      const headers = Object.fromEntries(Object.entries(req.headers).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+      const { namespace } = resolveNamespace(headers, parseCookies(headers.cookie), server.defaultNamespace);
+      upgrade(req, socket, head, namespace, () => server.getState(namespace));
+    });
+    if (listener) {
+      return {
+        ...server,
+        stop: async () => {
+          await listener.close();
+          await server.stop();
         },
-        onClose: () => {
-          for (const [id, sub] of pubsub.subscriptions) if (!sub.ws.isOpen) pubsub.subscriptions.delete(id);
-        },
-      });
-    },
-  });
+      };
+    }
+    await server.stop();
+    if (options.port) break;
+  }
+  return refuse(`Solana PubSub needs the port after the RPC port${options.port ? " (" + String(options.port + 1) + ")" : ""}, and it is in use`);
 }

@@ -89,3 +89,12 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   "mail-server":{ CALDAV_URL:"/dav/" },
   "telegram-mtproto":{ TELEGRAM_MTPROTO_SERVER_KEY_URL:"/mtproto/server-key.pem" }
 }
+
+export const baseUrlSockets: Readonly<Record<string,Readonly<Record<string,number>>>> = {
+  solana:{ SOLANA_WS_URL:1 }
+}
+
+export function socketUrl(origin: string, offset: number) {
+  const url = new URL(origin)
+  return `ws://${url.hostname}:${String(Number(url.port) + offset)}`
+}
