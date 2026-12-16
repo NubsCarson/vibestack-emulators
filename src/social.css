@@ -102,6 +102,43 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .linkedin .hiring strong { font-size:clamp(22px,3vw,32px); line-height:1.1; letter-spacing:-.04em; }
 .linkedin .hiring small { color:inherit; font-weight:bold; }
 .linkedin .hiring span { padding:3px 10px; border-radius:16px; background:#ffefb8; color:#193959; font-size:13px; }
+.linkedin .ln-network { flex-direction:column; align-items:stretch; gap:4px; margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
+.linkedin .ln-network a { display:flex; align-items:center; gap:8px; padding:8px 4px; color:var(--ink); font-weight:600; font-size:14px; text-decoration:none; border-radius:4px; }
+.linkedin .ln-network a:is(:hover,:focus-visible) { background:#0000000d; }
+.linkedin :is(.ln-people-results,.mn-invitation-manager) { display:grid; gap:12px; padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:10px; }
+.linkedin .search-reusables__filters-bar { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+.linkedin .search-reusables__filters-bar input[type=search] { flex:1 1 220px; height:40px; padding:8px 16px; border:1px solid var(--line); border-radius:24px; background:#eef3f8; }
+.linkedin .search-reusables__filter-list { display:flex; flex-wrap:wrap; gap:8px; margin:0; padding:0; border:0; width:100%; }
+.linkedin .search-reusables__filter-list legend { font-weight:600; margin-bottom:8px; }
+.linkedin .search-reusables__filter-list label { display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border:1px solid var(--muted); border-radius:16px; font-size:14px; }
+.linkedin .search-reusables__filter-list label:has(:checked) { color:white; background:#01754f; border-color:#01754f; }
+.linkedin .search-reusables__filters-bar button { display:inline-flex; align-items:center; gap:6px; color:white; }
+.linkedin .reusable-search__entity-result-list { display:grid; margin:0; padding:0; list-style:none; }
+.linkedin .entity-result { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+.linkedin .entity-result__title-text a { font-weight:600; color:var(--ink); }
+.linkedin .entity-result__secondary-subtitle,.linkedin .invitation-card__subtitle,.linkedin .time-badge,.linkedin .ln-location { color:var(--muted); font-size:14px; }
+.linkedin .artdeco-button--secondary { display:inline-flex; align-items:center; gap:4px; color:var(--accent); background:none; box-shadow:inset 0 0 0 1px var(--accent); }
+.linkedin .send-invite { max-width:min(552px,92vw); padding:24px; border:0; border-radius:8px; }
+.linkedin .send-invite::backdrop { background:#000000bf; }
+.linkedin .send-invite>.icon-btn { float:right; color:var(--muted); background:none; }
+.linkedin .send-invite :is(h2,p) { margin:0 0 12px; }
+.linkedin .send-invite form { display:grid; gap:8px; }
+.linkedin .send-invite textarea { width:100%; padding:8px; border:1px solid var(--muted); border-radius:4px; }
+.linkedin .send-invite .custom-message__charcount { color:var(--muted); font-size:12px; text-align:right; }
+.linkedin .send-invite>form:last-child button { margin-top:8px; color:var(--accent); background:none; box-shadow:inset 0 0 0 1px var(--accent); }
+.linkedin .mn-invitation-manager :is(h1,h2) { font-size:20px; font-weight:600; }
+.linkedin .mn-invitation-manager nav { gap:24px; border-bottom:1px solid var(--line); }
+.linkedin .mn-invitation-manager nav a { padding:12px 0; color:var(--muted); font-weight:600; text-decoration:none; }
+.linkedin .mn-invitation-manager nav a[aria-current=page] { color:#01754f; box-shadow:inset 0 -2px #01754f; }
+.linkedin .mn-invitation-list { display:grid; margin:0; padding:0; list-style:none; }
+.linkedin .invitation-card { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+.linkedin .invitation-card__details { display:grid; flex:1; gap:2px; }
+.linkedin .invitation-card__link { font-weight:600; color:var(--ink); }
+.linkedin .invitation-card__custom-message { margin:6px 0 0; padding:8px 12px; background:#f4f2ee; border-radius:8px; font-size:14px; }
+.linkedin .invitation-card>button { color:var(--muted); background:none; font-weight:600; }
+.linkedin .withdraw-invite .artdeco-modal__actionbar { display:flex; justify-content:end; gap:8px; margin-top:16px; }
+.linkedin .withdraw-invite .artdeco-modal__actionbar form button { color:white; }
+.linkedin .ln-about { margin-top:12px; padding:0; border:0; }
 
 .facebook .social { --center:610px; --rail:244px; --right:264px; --gap:38px; }
 .facebook .social>header { min-height:56px; box-shadow:0 2px 6px #16202d11; }

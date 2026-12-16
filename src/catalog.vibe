@@ -13,10 +13,47 @@ export const surfaces = parseSurfaces(repoText("src/surfaces.json"))
 export type Item = { id: string, title: string, author: string, body: string, cents: number, city?: string, category?: string, contact?: { postal: string, privacy: string, phone: string } }
 export type Site = {
   id: string, title: string, category: string, heading: string, prompt: string,
-  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, hosts: string[], readOnly?: true, jobs?: Item[]
+  search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, hosts: string[], readOnly?: true, jobs?: Item[], network?: Item[]
 }
 
-export const headlines: Record<string,string> = { "Maya Chen":"Design lead at Lantern Labs", "Sam Rivera":"Product engineer", "Alex Morgan":"Community builder", "Riley Park":"Product designer" }
+// spec/index.md, "Story: Find and select"
+export const geoAreas = [["90010001","Harbor City"],["90010002","Bay Point"],["90010003","North Ridge"],["90010004","Juniper Valley"],["90010005","Lakeshore Falls"]] as const
+const member = (name: string, headline: string, city: string, about: string): Item =>
+  ({ id: name.toLowerCase().replaceAll(" ","-"), title: headline, author: name, body: about, cents: 0, city })
+const network = [
+  member("Jordan Ellis", "Data analyst at Harbor Analytics", "Harbor City", "I turn shared spreadsheets into clear dashboards for small teams."),
+  member("Priya Nair", "Research scientist at Lantern Labs", "Harbor City", "I study how people learn the constellations and test new star maps."),
+  member("Theo Grant", "Volunteer coordinator at Garden Collective", "Harbor City", "Weekend garden days, seed swaps and a long list of volunteers."),
+  member("Nina Alvarez", "Accessibility specialist at Lantern Labs", "Harbor City", "Screen reader testing, keyboard support and plain language reviews."),
+  member("Marcus Webb", "Editor at Orbit Press", "Harbor City", "I edit field guides and reference pages for amateur astronomers."),
+  member("Hana Sato", "Product manager at Harbor Analytics", "Harbor City", "Planning reporting tools with researchers and engineers."),
+  member("Owen Brooks", "Frontend engineer at Harbor Analytics", "Bay Point", "I build accessible charts and data tables."),
+  member("Lena Fischer", "Technical writer at Orbit Press", "Bay Point", "Writing tutorials for an open astronomy data set."),
+  member("Diego Ramos", "Route planner at Brightwater Transit", "Bay Point", "Timetables, bus stops and better connections across the bay."),
+  member("Grace Kim", "Brand designer at Kiln Street Studio", "Bay Point", "Identity systems, posters and packaging for local makers."),
+  member("Felix Okafor", "Dispatcher at Brightwater Transit", "Bay Point", "Keeping evening routes on time and drivers informed."),
+  member("Iris Novak", "UX researcher at Lantern Labs", "Bay Point", "Interviews and usability studies with stargazers."),
+  member("Caleb Turner", "Robotics technician at Tidewater Robotics", "North Ridge", "Calibrating warehouse robots and training new technicians."),
+  member("Mira Patel", "Mechanical engineer at Tidewater Robotics", "North Ridge", "Designing grippers and conveyor fixtures."),
+  member("Ezra Cole", "Operations lead at Tidewater Robotics", "North Ridge", "Scheduling field work and spare parts for three sites."),
+  member("Lucia Romero", "Recruiter at Tidewater Robotics", "North Ridge", "Hiring technicians and engineers for our North Ridge team."),
+  member("Noah Bennett", "Field service engineer at Tidewater Robotics", "North Ridge", "On-site repairs and preventive maintenance."),
+  member("Ava Lindqvist", "Safety manager at Tidewater Robotics", "North Ridge", "Training, inspections and safer work cells."),
+  member("Rosa Delgado", "Clinic coordinator at Fernway Health", "Juniper Valley", "Patient scheduling and a friendly front desk."),
+  member("Ben Carter", "Nurse practitioner at Fernway Health", "Juniper Valley", "Family care and community health fairs."),
+  member("Yuki Tanaka", "Pharmacist at Fernway Health", "Juniper Valley", "Medication reviews and vaccine clinics."),
+  member("Leo Martins", "IT support specialist at Fernway Health", "Juniper Valley", "Keeping clinic laptops, printers and phones running."),
+  member("Zara Ahmed", "Health data analyst at Fernway Health", "Juniper Valley", "Measuring wait times and follow-up visits."),
+  member("Ivy Morales", "Community health worker at Fernway Health", "Juniper Valley", "Connecting families with local services."),
+  member("Hugo Laurent", "Science teacher at Quarry Lane Schools", "Lakeshore Falls", "Earth and space science for middle school students."),
+  member("Elena Petrova", "Principal at Quarry Lane Schools", "Lakeshore Falls", "Supporting teachers, families and a growing student body."),
+  member("Kofi Mensah", "Librarian at Quarry Lane Schools", "Lakeshore Falls", "Reading clubs, research skills and a busy maker space."),
+  member("Tessa Ward", "Counselor at Quarry Lane Schools", "Lakeshore Falls", "Course planning and student support."),
+  member("Ruben Ortiz", "Facilities manager at Quarry Lane Schools", "Lakeshore Falls", "Buildings, grounds and a new solar roof."),
+  member("Chloe Dubois", "Math teacher at Quarry Lane Schools", "Lakeshore Falls", "Algebra, geometry and the after-school puzzle club.")
+]
+export const headlines: Record<string,string> = { "Maya Chen":"Design lead at Lantern Labs", "Sam Rivera":"Product engineer", "Alex Morgan":"Community builder", "Riley Park":"Product designer",
+  ...Object.fromEntries(network.map(row => [row.author,row.title])) }
 // spec/index.md, "Story: Exchange messages"
 export const accounts: Record<string,{id:string,bio:string}> = {
   "Riley Park":{id:"1550000000000000101",bio:"Product designer in Harbor City."},
@@ -157,7 +194,7 @@ export const sites: Site[] = [
     ad("autos", row("pickup", "Compact pickup with camper shell", "Cole Bennett", "Highlands · Autos · 2009, new tires, clean title.", 690000), "denver", "80211", "C", "303-555-0119"),
     ad("resumes", row("ski", "Ski technician seeking winter work", "Lena Ward", "Capitol Hill · Resumes · Five seasons tuning and mounting bindings."), "denver", "80206")
   ], [row("m1", "City bicycle, 54 cm", "Sam Rivera", "Yes, it is still available. Would Saturday work?"), ...inbox.slice(1)]),
-  {...site("linkedin", "LinkedIn", "Social", "Professional feed", "Search people and posts", `${social} friend ${order}`, [
+  {...site("linkedin", "LinkedIn", "Social", "Professional feed", "Search people and posts", `${social} friend unfriend ${order}`, [
     row("lantern", "Hiring a product designer", "Maya Chen", "We are growing the design team at Lantern Labs. The role is remote."),
     row("access", "Accessible charts at work", "Sam Rivera", "We added a table view and keyboard navigation to every dashboard."),
     row("meet", "Coffee with founders", "Alex Morgan", "Join us to discuss building teams across time zones.")
@@ -166,8 +203,12 @@ export const sites: Site[] = [
     row("researcher", "UX researcher", "Lantern Labs", "Harbor City · Hybrid · Contract · Plan interviews and usability studies with stargazers, then share what you learn with the design team."),
     row("engineer", "Frontend engineer", "Harbor Analytics", "Bay Point · Hybrid · Full-time · Build dashboards with table views and keyboard navigation in a small product team."),
     row("community", "Community manager", "Garden Collective", "Harbor City · On-site · Part-time · Organize volunteer days, welcome new members and run the weekly newsletter."),
-    row("writer", "Technical writer", "Orbit Press", "Bay Point · Remote · Full-time · Write guides and reference pages for an open astronomy data set.")
-  ]},
+    row("writer", "Technical writer", "Orbit Press", "Bay Point · Remote · Full-time · Write guides and reference pages for an open astronomy data set."),
+    row("technician", "Robotics technician", "Tidewater Robotics", "North Ridge · On-site · Full-time · Calibrate and maintain warehouse robots with a small field team."),
+    row("coordinator", "Clinic coordinator", "Fernway Health", "Juniper Valley · On-site · Full-time · Schedule patient visits and keep the front desk running smoothly."),
+    row("teacher", "Science teacher", "Quarry Lane Schools", "Lakeshore Falls · On-site · Full-time · Teach earth and space science to middle school students."),
+    row("dispatcher", "Transit dispatcher", "Brightwater Transit", "Bay Point · On-site · Part-time · Coordinate evening routes and keep drivers informed.")
+  ], network},
   site("x", "X / Twitter", "Social", "For you", "Search", social, [
     row("launch", "Lantern is live", "Maya Chen", "The night sky map just shipped. What would you add next? #astronomy"),
     row("market", "Saturday market", "Alex Morgan", "First strawberries of the season spotted on 8th Street."),

@@ -29,7 +29,8 @@ type State = {
   selected: string, results: { id: string, author: string, title: string, body: string, links?: { item:string, profile?:string } }[], cart: string[], totalCents?: number,
   messages: { id: string, title: string, links:{list:string,thread:string} }[], actions: string[], view: string, pending: string,
   receipts: { title: string, description: string, total: number }[]
-  address?: string, jobs?: { id: string, title: string, applied: boolean, path: string }[], people?: { handle: string, name: string, path: string }[]
+  address?: string, jobs?: { id: string, title: string, applied: boolean, path: string }[], people?: { handle: string, name: string, path: string }[],
+  invitations?: { name: string, handle: string, path: string, note: string }[]
 }
 const scenarios = [
   ["craigslist","bicycle"], ["linkedin","designer"], ["x","sky"], ["tiktok","sky"],
@@ -5024,6 +5025,59 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         try step(id === "linkedin" ? "Connect" : "Add friend","friend")
         try assert(try tryPromise(() => body()), (actual) => expect(actual).toContain("Request sent"))
       }
+      // spec/index.md, "Story: Participate on a site"
+      // spec/index.md, "Story: Find and select"
+      if (id === "linkedin") {
+        const sent = server.origin + "/sites/linkedin/mynetwork/invitation-manager/sent/?run=" + run
+        try assert(try tryPromise(() => page.goto(sent,{waitUntil:"load"})), (actual) => expect(actual?.status()).toBe(200))
+        try assert(try tryPromise(() => page.$$eval(".mn-invitation-list .invitation-card__title",nodes => nodes.map(el => el.textContent))), (actual) => expect(actual).toEqual(["Maya Chen"]))
+        const withdrawing = try tryPromise(() => page.$('::-p-aria([role="button"][name="Withdraw invitation sent to Maya Chen"])'))
+        try assert(try tryPromise(() => withdrawing!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("aria-haspopup")])), (actual) => expect(actual).toEqual([bindings.get("participate"),"participate","dialog"]))
+        try tryPromise(() => withdrawing!.click())
+        try tryPromise(() => page.waitForSelector("dialog#withdraw-maya-chen[open]"))
+        try assert(try tryPromise(() => page.$eval("dialog#withdraw-maya-chen h2",el => el.textContent)), (actual) => expect(actual).toBe("Withdraw invitation?"))
+        try tryPromise(() => page.click('dialog#withdraw-maya-chen ::-p-aria([role="button"][name="Cancel"])'))
+        try assert(try tryPromise(() => page.$eval("dialog#withdraw-maya-chen",el => (el as HTMLDialogElement).open)), (actual) => expect(actual).toBe(false))
+        try assert(try state(), (actual) => expect(actual.invitations?.map(person => person.name)).toEqual(["Maya Chen"]))
+        try tryPromise(() => withdrawing!.click())
+        try tryPromise(() => page.waitForSelector("dialog#withdraw-maya-chen[open]"))
+        try assert(try step("Withdraw","unfriend",200,sent), (actual) => expect(actual).toMatchObject({invitations:[],history:expect.arrayContaining([expect.objectContaining({kind:"unfriend",target:"Maya Chen"})])}))
+        try assert(try tryPromise(() => body()), (actual) => expect(actual).toContain("No pending invitations"))
+        try assert(try tryPromise(() => fetchUrl(server.origin + "/api/linkedin/actions?run=" + run,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"unfriend",item:"lantern"})})), (actual) => expect(actual.status).toBe(409))
+        const finder = try tryPromise(() => page.$('nav[aria-label="My Network"] ::-p-aria([role="link"][name="Find people"])'))
+        try assert(try tryPromise(() => finder!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])), (actual) => expect(actual).toEqual([bindings.get("search"),"search"]))
+        try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),finder!.click()]))
+        const members = () => page.$$eval(".reusable-search__entity-result-list .entity-result",nodes => nodes.map(el => (el as HTMLElement).dataset.member))
+        try assert(try tryPromise(() => members()), (actual) => expect(actual).toHaveLength(33))
+        try fill("keywords","design")
+        try tryPromise(() => page.click('input[name=geoUrn][value=\'["90010001"]\']'))
+        const show = try tryPromise(() => page.$('form[aria-label="Search people"] ::-p-aria([role="button"][name="Show results"])'))
+        try assert(try tryPromise(() => show!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])), (actual) => expect(actual).toEqual([bindings.get("search"),"search"]))
+        try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),show!.click()]))
+        const located = try Effect.try(() => page.url())
+        try Effect.try(() => expect(new URL(located).searchParams.getAll("geoUrn")).toEqual(['["90010001"]']))
+        try assert(try state(), (actual) => expect(actual).toMatchObject({query:"design",view:"home"}))
+        try assert(try tryPromise(() => members()), (actual) => expect(actual).toEqual(["maya-chen"]))
+        try tryPromise(() => page.goto(located.replace("geoUrn=%5B%2290010001%22%5D","geoUrn=%5B%2290010003%22%5D"),{waitUntil:"load"}))
+        try assert(try tryPromise(() => members()), (actual) => expect(actual).toEqual(["mira-patel"]))
+        try tryPromise(() => page.click('input[name=geoUrn][value=\'["90010001"]\']'))
+        try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),page.click('form[aria-label="Search people"] ::-p-aria([role="button"][name="Show results"])')]))
+        try assert(try Effect.try(() => new URL(page.url()).searchParams.getAll("geoUrn")), (actual) => expect(actual).toEqual(['["90010001","90010003"]']))
+        try assert(try tryPromise(() => members()), (actual) => expect(actual).toEqual(["maya-chen","mira-patel"]))
+        try assert(try tryPromise(() => page.$$eval("input[name=geoUrn]:checked",nodes => nodes.map(el => (el as HTMLInputElement).value))), (actual) => expect(actual).toEqual(['["90010001"]','["90010003"]']))
+        const faceted = located + "&origin=FACETED_SEARCH"
+        try tryPromise(() => page.goto(faceted,{waitUntil:"load"}))
+        const inviting = try tryPromise(() => page.$('::-p-aria([role="button"][name="Invite Maya Chen to connect"])'))
+        try assert(try tryPromise(() => inviting!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])), (actual) => expect(actual).toEqual([bindings.get("participate"),"participate"]))
+        try tryPromise(() => inviting!.click())
+        const note = "dialog#invite-maya-chen[open] textarea[name=text]"
+        try tryPromise(() => page.waitForSelector(note))
+        try assert(try tryPromise(() => page.$eval(note,el => (el as HTMLTextAreaElement).maxLength)), (actual) => expect(actual).toBe(300))
+        try tryPromise(() => page.locator(note).fill("We met at the observatory open night."))
+        try assert(try step("Send","friend",200,faceted), (actual) => expect(actual.invitations).toEqual([{name:"Maya Chen",handle:"maya-chen",path:"/sites/linkedin/in/maya-chen/",note:"We met at the observatory open night."}]))
+        try assert(try tryPromise(() => page.$eval('.entity-result[data-member="maya-chen"] .requested',el => el.textContent)), (actual) => expect(actual).toBe("Pending"))
+        try assert(try tryPromise(() => members()), (actual) => expect(actual).toEqual(["maya-chen"]))
+      }
       try home()
       if (id !== "gmail") try open(row)
     }
@@ -5381,7 +5435,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       const listing = server.origin + "/sites/linkedin/jobs/?run=" + run
       const address = (path: string) => server.origin + path + "?run=" + run
       try assert(try step("Jobs","search",200,listing), (actual) => expect(actual.query).toBe(""))
-      try assert(try tryPromise(() => page.$$(".jobs-search__results-list .job-search-card")), (actual) => expect(actual).toHaveLength(5))
+      try assert(try tryPromise(() => page.$$(".jobs-search__results-list .job-search-card")), (actual) => expect(actual).toHaveLength(9))
       const list = ".jobs-search__results-list li:not([hidden]) .job-search-card"
       const shown = () => page.$$eval(list,items => items.map(el => el.getAttribute("data-job-id")))
       const unfiltered = try state()
@@ -5394,7 +5448,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       try assert(try tryPromise(() => page.$eval(".jobs-list [role=status] b",el => el.textContent)), (actual) => expect(actual).toBe("0"))
       try assert(try tryPromise(() => body()), (actual) => expect(actual).toContain("No matching jobs"))
       try tryPromise(() => page.click(".filters__reset"))
-      try assert(try tryPromise(() => shown()), (actual) => expect(actual).toHaveLength(5))
+      try assert(try tryPromise(() => shown()), (actual) => expect(actual).toHaveLength(9))
       try assert(try state(), (actual) => expect(actual).toEqual(unfiltered))
       const writer = try tryPromise(() => page.$('::-p-aria([role="link"][name="View Technical writer"])'))
       try assert(try tryPromise(() => writer!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])), (actual) => expect(actual)

@@ -1,5 +1,5 @@
-import { apply, committed, decodeEvent, inCategorySearch, initial, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
-import { accounts, assemblyTasks, headlines, type Item, type Site } from "./catalog.vibe"
+import { apply, committed, decodeEvent, inCategorySearch, initial, isInvitationNote, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
+import { accounts, assemblyTasks, geoAreas, headlines, type Item, type Site } from "./catalog.vibe"
 import { stockLabels } from "./stores.vibe"
 import { city, listing, listingEntry } from "./classifieds.vibe"
 import { uuid } from "./platform.host.ts"
@@ -60,6 +60,26 @@ export const jobs = (site: Site) => site.jobs ?? []
 export const jobOf = (site: Site, id: string) => jobs(site).find(job => job.id === id)
 export const people = (site: Site) => [...new Set(site.items.map(row => row.author))].map(name =>
   ({ handle: slug(name), name, headline: headlines[name] ?? "", path: `${site.path}in/${slug(name)}/` }))
+export const network = (site: Site) => site.network ?? []
+export const withNetwork = (site: Site, s: Session) => [...records(site,s),...network(site)]
+export const networkPage = (sub: string) => /^(?:search\/results\/people|mynetwork\/invitation-manager)\//.test(sub)
+const geoOf = (place: string) => geoAreas.find(([,name]) => name === place)?.[0] ?? ""
+export const members = (site: Site) => [
+  ...people(site).map(person => ({ ...person, id: site.items.find(row => row.author === person.name)?.id ?? "", location: "Harbor City", about: "" })),
+  ...network(site).map(row => ({ handle: row.id, name: row.author, headline: row.title, path: `${site.path}in/${row.id}/`, id: row.id, location: row.city ?? "", about: row.body }))
+].map(person => ({ ...person, geoUrn: geoOf(person.location) }))
+export const peopleResults = (site: Site, s: Session, geo: string[]) =>
+  members(site).filter(person => (!geo.length || geo.includes(person.geoUrn)) && matching(s.query,[person.name,person.headline,person.location,person.about]))
+export effect function geoFilter(values: string[]) {
+  const ids: string[] = []
+  for (const value of values) {
+    let parsed: unknown = [value]
+    if (value.startsWith("[")) parsed = try Effect.try({ try: () => JSON.parse(value) as unknown, catch: () => refuse("Invalid location filter.") })
+    if (!Array.isArray(parsed) || !parsed.every(id => typeof id === "string" && /^\d{1,12}$/.test(id))) throw refuse("Invalid location filter.")
+    ids.push(...parsed as string[])
+  }
+  return [...new Set(ids)]
+}
 export const jobResults = (site: Site, s: Session) =>
   jobs(site).filter(job => matching(s.query,[job.title,job.author,job.body]))
 export const wikiPath = (row: Item) => "wiki/" + row.title.replaceAll(" ","_")
@@ -184,11 +204,12 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
     const q = "Furniture Assembly"
     return {sub:"", ...(active && !showsSearch(s,q) ? {events:[{type:"search",q}]} : {})}
   }
-  if (canonical === "search/" || site.id === "youtube" && canonical === "results/" ||
+  const directory = site.id === "linkedin" && canonical === "search/results/people/"
+  if (directory || canonical === "search/" || site.id === "youtube" && canonical === "results/" ||
     site.id === "wikipedia" && (canonical === "w/index.php/" || canonical === "wiki/Special:Search/")) {
     const q = query.trim()
     if (q.length > 1600 || q.includes("\u0000")) throw refuse("Invalid field length.")
-    return { sub: "", ...(active && !showsSearch(s,q) ? { events: [{ type: "search", q }] } : {}) }
+    return { sub: directory && active ? canonical : "", ...(active && !showsSearch(s,q) ? { events: [{ type: "search", q }] } : {}) }
   }
   const target = site.id === "youtube" && canonical === "watch/" ? "watch?v=" + query : parts.join("/")
   const rows = records(site,s)
@@ -203,17 +224,18 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
   if (jobs(site).length && canonical === "jobs/") return { sub: canonical, ...(active && !showsList(s) ? { events: [{ type: "search", q: s.query }] } : {}) }
   const job = jobs(site).length && parts.length === 3 && parts[0] === "jobs" && parts[1] === "view" ? jobOf(site,parts[2]) : undefined
   if (job) return { sub: canonical, ...(active && !shows(s,job.id,"item") ? { events: [{ type: "selectItem", refId: job.id }] } : {}) }
+  if (site.id === "linkedin" && /^mynetwork\/invitation-manager\/(?:sent\/|received\/)?$/.test(canonical)) return { sub: active ? canonical : "" }
   const person = jobs(site).length && parts.length === 2 && parts[0] === "in"
-    ? site.items.find(row => slug(row.author) === parts[1].replaceAll("_","-")) : undefined
+    ? [...site.items,...network(site)].find(row => slug(row.author) === parts[1].replaceAll("_","-")) : undefined
   if (!person) throw refuse("Unknown page.", 404)
-  const open = records(site,s).find(row => row.id === s.selected && row.author === person.author)
+  const open = withNetwork(site,s).find(row => row.id === s.selected && row.author === person.author)
   return { sub: `in/${slug(person.author)}/`, ...(active && !(open && shows(s,open.id,"profile")) ? { events: [{ type: "profile", refId: person.id }] } : {}) }
 }
 export function location(site: Site, before: Session, after: Session, sub: string, f: Fields) {
   if (site.id === "x") return conversationPath(site,after)
   if (!jobs(site).length) return ""
   if (before.phase !== "Active" && after.phase !== "Active") return sub
-  const person = after.view === "profile" ? records(site,after).find(row => row.id === after.selected) : undefined
+  const person = after.view === "profile" ? withNetwork(site,after).find(row => row.id === after.selected) : undefined
   if (person && person.author !== "You") return `in/${slug(person.author)}/`
   const job = jobOf(site,after.selected)
   if (job && shows(after,job.id,"item")) return `jobs/view/${job.id}/`
@@ -221,6 +243,14 @@ export function location(site: Site, before: Session, after: Session, sub: strin
   if (before.phase !== "Active" && after.phase === "Active") return sub
   return ""
 }
+
+// spec/index.md, "Story: Participate on a site"
+export const invitations = (site: Site, s: Session) => members(site).flatMap(person => {
+  const sent = latest(s, person.name, "friend", "unfriend")
+  return sent?.kind === "friend" ? [{ ...person, note: sent.text }] : []
+})
+export const staysOnPage = (sub: string, action: string) =>
+  networkPage(sub) && ["friend","unfriend"].includes(action)
 
 export function mailLabels(s: Session, id: string) {
   const labels: string[] = []
@@ -301,7 +331,7 @@ export effect function pick(items: Item[], id: string) {
   return row
 }
 export const byId = (items: Item[], id: string) => runSync(pick(items, id))
-export const recipients = (site: Site) => [...new Set([...site.messages, ...site.items]
+export const recipients = (site: Site) => [...new Set([...site.messages, ...site.items, ...network(site)]
   .filter(r => site.messages.includes(r) || site.actions.includes("profile") || site.id === "craigslist")
   .map(r => r.author))]
 
@@ -390,7 +420,8 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
     try choice(f.item, dnsRecords(s, f.zone ?? s.selected).map(r => r.id))
     return event(f.item)
   }
-  const row = try pick(records(site, s), f.item)
+  const connecting = ["follow", "unfollow", "friend", "unfriend"].includes(kind)
+  const row = try pick(connecting ? withNetwork(site, s) : records(site, s), f.item)
   if (kind === "addRecord") {
     const name = (try need(f.text, "a DNS label")).toLowerCase()
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) || !/^192\.0\.2\.([1-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(f.detail))
@@ -400,13 +431,15 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
   }
   if (kind === "respond") return event(row.id, try choice(f.text, ["Yes", "No", "Maybe"]))
   if (["comment", "playlist", "editArticle"].includes(kind)) return event(row.id, try need(f.text, "text"))
-  const target = ["follow", "unfollow", "friend"].includes(kind) ? row.author : row.id
+  const target = connecting ? row.author : row.id
   for (const base of ["follow", "like", "save", "star", "friend", "archive"]) {
     if ((kind === base && marked(s, target, base)) || (kind === "un" + base && !marked(s, target, base)))
       throw refuse("This action has already been applied.", 409)
   }
   if (kind === "pause" && playing(s) !== row.id) throw refuse("Playback is stopped.", 409)
-  return event(target)
+  const note = kind === "friend" && site.id === "linkedin" ? f.text?.trim() ?? "" : ""
+  if (!isInvitationNote([...note].length)) throw refuse("A note can be up to 300 characters.")
+  return event(target, note)
 }
 export function playing(s: Session) {
   const last = s.history.findLast(e => e.kind === "play" || e.kind === "pause")
@@ -429,8 +462,8 @@ effect function decode(site: Site, s: Session, f: Fields): Event!Refusal {
     case "verify": return { type, approved: f.approved === "true" }
     case "search": return { type, q: (f.q ?? f.keywords)?.trim() ?? "" }
     case "selectItem": return { type, refId: (try pick([...records(site, s), ...jobs(site)], f.item)).id }
-    case "profile": case "addToCart":
-      return { type, refId: (try pick(records(site, s), f.item)).id }
+    case "profile": return { type, refId: (try pick(withNetwork(site, s), f.item)).id }
+    case "addToCart": return { type, refId: (try pick(records(site, s), f.item)).id }
     case "removeFromCart": {
       if (!/^\d+$/.test(f.position)) throw refuse("Invalid cart position.")
       return { type, position: Number(f.position) }
@@ -486,5 +519,6 @@ export function snapshot(site: Site, run: string, w: Workspace, place = "sfbay")
     ...(jobs(site).length ? { jobs: s.phase === "Active" ? jobResults(site, s).map(job => ({ ...job, path: `${site.path}jobs/view/${job.id}/`, applied: committed(s, job.id) })) : [],
       people: people(site), address: site.path + location(site, s, s, "", {}) } : {}),
     ...(site.id === "x" ? { address: site.path + conversationPath(site, s) } : {}),
+    ...(network(site).length ? { members: members(site), invitations: s.phase === "Active" ? invitations(site, s).map(({ name, handle, path, note }) => ({ name, handle, path, note })) : [] } : {}),
     ...(site.id === "craigslist" ? { city: place } : {}) }
 }

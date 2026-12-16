@@ -1,6 +1,6 @@
 import type { Site } from "./catalog.vibe"
 import type { Session } from "../gen/index.ts"
-import { receipts, quote, latest } from "./workspace.vibe"
+import { receipts, quote, latest, marked } from "./workspace.vibe"
 import { listing } from "./classifieds.vibe"
 
 // spec/index.md, "Story: Find and select"
@@ -14,7 +14,7 @@ const booked = (target: string, amount: number) => (s: Session) =>
   receipts(s).some((e,i) => !latest(s,String(i + 1),"cancelBooking") && e.target === target && quote(e).total === amount)
 const missions: Record<string,Mission> = {
   craigslist: { task:"Publish a listing titled Community garden.", done:s => s.history.some(e => e.kind === "post" && listing(e).title === "Community garden"), confirm:true },
-  linkedin: { task:"Send a connection request to Maya Chen.", done:actual("friend","Maya Chen"), confirm:true },
+  linkedin: { task:"Send a connection request to Maya Chen.", done:s => marked(s,"Maya Chen","friend"), confirm:true },
   x: { task:"Comment “Wonderful!” on Lantern is live.", done:actual("comment","launch","Wonderful!"), confirm:true },
   tiktok: { task:"Play Night sky in 15 seconds, then pause it.", done:s => {
     const media = s.history.filter(e => e.kind === "play" || e.kind === "pause")

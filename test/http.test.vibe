@@ -1226,3 +1226,90 @@ it.live("an X profile's Message opens the conversation with that person and /mes
   try assert(try submit("maya_chen",{operation:"readMessage",item:"m1"},locked), (actual) => expect(where(actual)).toBe("/sites/x/" + chat("1550000000000000102") + "?run=" + locked))
   for (const scope of [run,locked]) try assert(try post("x",scope,{},"reset"), (actual) => expect(actual.status).toBe(200))
 },60000)
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Participate on a site"
+// spec/index.md, "Story: Exchange messages"
+it.live("LinkedIn people search narrows by keywords and location, an invitation note is bounded and a pending invitation can be withdrawn", () => effect {
+  const run = "network"
+  const origin = server.origin + "/sites/linkedin/"
+  const state = effect () => (try readJson(try http(server.origin + "/api/linkedin/state?run=" + run))) as {
+    view:string, selected:string, query:string, address:string, version:string, history:{kind:string,target:string,text:string}[],
+    members:{handle:string,location:string,geoUrn:string}[], invitations:{name:string,handle:string,path:string,note:string}[]
+  }
+  const submit = effect (address: string, fields: Record<string,string>) => {
+    const {version} = try state()
+    return try http(origin + address,{method:"POST",redirect:"manual",body:new URLSearchParams({version,...fields})})
+  }
+  const where = (response: Response) => response.headers.get("location")
+  const shown = (html: string) => [...html.matchAll(/data-member="([^"]+)"/g)].map(match => match[1])
+  const people = effect (address: string) => {
+    const {status,text} = try visit("www.linkedin.com","/search/results/people/?" + address + "&run=" + run)
+    return [status,shown(text)]
+  }
+  const search = "search/results/people/?keywords=engineer&geoUrn=%5B%2290010002%22%5D&run=" + run
+  const narrowed = "/sites/linkedin/" + search
+  try assert(try people("keywords=engineer&geoUrn=%5B%2290010002%22%5D"), (actual) => expect(actual).toEqual([200,[]]))
+  try assert(try submit(search,{operation:"signIn"}), (actual) => expect(where(actual)).toBe(narrowed))
+  try assert(try submit(search,{operation:"verify",approved:"true"}), (actual) => expect(where(actual)).toBe(narrowed))
+  try assert(try people("keywords=engineer&geoUrn=%5B%2290010002%22%5D"), (actual) => expect(actual).toEqual([200,["owen-brooks"]]))
+  const opened = try state()
+  try Effect.try(() => {
+    expect(opened).toMatchObject({view:"home",query:"engineer",invitations:[],history:[]})
+    expect(opened.members).toHaveLength(33)
+    expect(new Set(opened.members.map(person => person.location))).toEqual(new Set(["Harbor City","Bay Point","North Ridge","Juniper Valley","Lakeshore Falls"]))
+    expect(opened.members.every(person => /^9001000[1-5]$/.test(person.geoUrn))).toBe(true)
+  })
+  try assert(try people("keywords=engineer"), (actual) => expect(actual).toEqual([200,["sam-rivera","hana-sato","owen-brooks","mira-patel","lucia-romero","noah-bennett"]]))
+  try assert(try people("keywords=engineer&geoUrn=90010002&geoUrn=90010003"), (actual) => expect(actual).toEqual([200,["owen-brooks","mira-patel","lucia-romero","noah-bennett"]]))
+  try assert(try people("keywords=engineer&geoUrn=%5B%2290010002%22%2C%2290010003%22%5D"), (actual) => expect(actual[1]).toEqual(["owen-brooks","mira-patel","lucia-romero","noah-bennett"]))
+  try assert(try people("keywords=engineer&geoUrn=1"), (actual) => expect(actual).toEqual([200,[]]))
+  for (const address of ["keywords=engineer&geoUrn=nowhere","keywords=engineer&geoUrn=%5B90010002%5D","keywords=a&keywords=b"])
+    try assert(try people(address), (actual) => expect(actual[0],address).toBe(400))
+  for (const fields of [{operation:"like",item:"owen-brooks"} as Record<string,string>,{operation:"save",item:"jordan-ellis"},{operation:"comment",item:"jordan-ellis",text:"hi"},{operation:"selectItem",item:"owen-brooks"}])
+    try assert(try submit(search,fields), (actual) => expect(actual.status,fields.operation).toBe(404))
+  for (const text of ["x".repeat(301),"🔭".repeat(301)])
+    try assert(try submit(search,{operation:"friend",item:"owen-brooks",text}), (actual) => expect(actual.status).toBe(400))
+  try assert(try state(), (actual) => expect(actual.history).toEqual([]))
+  const note = "🔭".repeat(300)
+  try assert(try submit(search,{operation:"friend",item:"owen-brooks",text:" " + note + " "}), (actual) => expect(where(actual)).toBe(narrowed))
+  try assert(try submit(search,{operation:"friend",item:"owen-brooks"}), (actual) => expect(actual.status).toBe(409))
+  const faceted = search.replace("&run=","&origin=FACETED_SEARCH&run=")
+  try assert(try submit(faceted,{operation:"friend",item:"lantern"}), (actual) => expect(where(actual)).toBe("/sites/linkedin/" + faceted))
+  try assert(try state(), (actual) => expect(actual).toMatchObject({query:"engineer",invitations:[
+    {name:"Maya Chen",handle:"maya-chen",path:"/sites/linkedin/in/maya-chen/",note:""},
+    {name:"Owen Brooks",handle:"owen-brooks",path:"/sites/linkedin/in/owen-brooks/",note}]}))
+  try assert(try visit("www.linkedin.com","/" + faceted), (actual) => expect([actual.status,shown(actual.text),actual.text.match(/<b title="Results">(\d+)<\/b>/)?.[1]]).toEqual([200,["owen-brooks"],"1"]))
+  const manager = "mynetwork/invitation-manager/sent/?run=" + run
+  const listed = try visit("www.linkedin.com","/" + manager)
+  try Effect.try(() => {
+    expect(listed.status).toBe(200)
+    expect(listed.text).toContain(note)
+    expect(listed.text).toContain('aria-label="Withdraw invitation sent to Owen Brooks"')
+  })
+  try assert(try submit(manager,{operation:"unfriend",item:"owen-brooks"}), (actual) => expect(where(actual)).toBe("/sites/linkedin/" + manager))
+  try assert(try submit(manager,{operation:"unfriend",item:"owen-brooks"}), (actual) => expect(actual.status).toBe(409))
+  try assert(try state(), (actual) => expect(actual.invitations.map(person => person.name)).toEqual(["Maya Chen"]))
+  try assert(try visit("www.linkedin.com","/mynetwork/invitation-manager/?run=" + run), (actual) => expect(actual.text).toContain("No pending invitations"))
+  try assert(try visit("www.linkedin.com","/mynetwork/invitation-manager/archived/?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try visit("www.linkedin.com","/in/owen-brooks/?run=" + run), (actual) => expect(actual.text).toContain("Frontend engineer at Harbor Analytics"))
+  try assert(try state(), (actual) => expect(actual).toMatchObject({view:"profile",selected:"owen-brooks",address:"/sites/linkedin/in/owen-brooks/"}))
+  try submit("in/owen-brooks/?run=" + run,{operation:"compose"})
+  try assert(try readText(try http(origin + "?run=" + run)), (actual) => expect(actual).toMatch(/<select name="item"[^>]*><option>Owen Brooks<\/option>/))
+  try assert(try submit("?run=" + run,{operation:"writeMessage",item:"Owen Brooks",text:"Thanks for the chart tips."}), (actual) => expect(actual.status).toBe(303))
+  try assert(try state(), (actual) => expect(actual).toMatchObject({view:"messages",history:expect.arrayContaining([{kind:"writeMessage",target:"Owen Brooks",text:"Thanks for the chart tips.",detail:""}])}))
+  try assert(try visit("www.linkedin.com","/messaging/?run=" + run), (actual) => expect(actual.text).toContain("Thanks for the chart tips."))
+  try assert(try submit("messaging/?run=" + run,{operation:"writeMessage",toHandle:"owen-brooks",text:"See you at the meetup."}), (actual) => expect(actual.status).toBe(303))
+  try assert(try state(), (actual) => expect(actual.history.at(-1)).toMatchObject({kind:"writeMessage",target:"Owen Brooks",text:"See you at the meetup."}))
+  try assert(try http(server.origin + "/api/policy?run=" + run,{method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({readOnlySites:["linkedin"]})}), (actual) => expect(actual.status).toBe(200))
+  const readOnly = try visit("www.linkedin.com","/" + manager)
+  try Effect.try(() => {
+    expect(readOnly.status).toBe(200)
+    expect(readOnly.text).toContain('<span class="invitation-card__title">Maya Chen</span>')
+    expect(readOnly.text).not.toContain("Withdraw")
+    expect(readOnly.text).not.toContain('<dialog id="withdraw-')
+  })
+  try assert(try submit(manager,{operation:"unfriend",item:"lantern"}), (actual) => expect(actual.status).toBe(403))
+  try assert(try state(), (actual) => expect(actual.invitations.map(person => person.name)).toEqual(["Maya Chen"]))
+},30000)

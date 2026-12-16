@@ -60,8 +60,9 @@ pure def lawOnlyLocalPeersAreServed(name: str, port: str, own: str, listed: bool
 > I search a site's own data, open a result or a profile, and go home to the
 > full list. On a classifieds site I switch cities, each city lists only its
 > own listings, and a category search lists only that category. On a
-> professional network I also search job openings, open one, and open a
-> person's profile or a job by its own address. Outside
+> professional network I also search job openings, open one, open a person's
+> profile or a job by its own address, and search people by keywords narrowed
+> to the locations I pick. Outside
 > the classifieds, `/search?q=` searches and an X post opens at
 > `/{handle}/status/{id}`; before sign-in an address shows the sign-in page. A run
 > can make a site read-only: then I can still sign in, search, open results
@@ -192,8 +193,9 @@ pure def sometimesInThread(s: Session): bool = s.view == "thread"
 > classified listing in a city with a category, compensation, location and
 > reply options, comment, like, save, play media, build a playlist, edit an
 > article, star or archive mail, answer an invitation, and manage calendar
-> events or DNS records. I can
-> undo a follow, like, save or star, and cancel a booking.
+> events or DNS records. On a professional network a connection request can
+> carry a short note, and I can withdraw it while it is pending. I can undo a
+> follow, like, save or star, and cancel a booking.
 
 ### Only supported actions on valid local targets can be recorded
 
@@ -229,6 +231,17 @@ pure def isListing(city: str, category: str, dollars: int): bool =
 pure val listingReplies = Set("C", "A", "P")
 pure def isListingReply(privacy: str, showPhone: bool, phone: str): bool =
   listingReplies.contains(privacy) and (showPhone implies phone != "")
+```
+
+### A connection request's note is optional and at most 300 characters
+
+A professional network sends a connection request with or without a note.
+The server counts the note's characters after trimming and refuses a longer
+one.
+
+```quint
+pure val noteLimit = 300
+pure def isInvitationNote(characters: int): bool = characters >= 0 and characters <= noteLimit
 ```
 
 ## Story: Review and confirm
