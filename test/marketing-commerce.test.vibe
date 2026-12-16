@@ -175,7 +175,7 @@ it.live("Printful lists store products, quotes shipping, confirms and ships orde
   try assert(try call("POST","/orders",{recipient,items:[{variant_id:13490}]}), (actual) => expect(actual.body.result).toBe("Item 0: Variant not found"))
   const order = try call("POST","/orders",{external_id:"order-1001",recipient,items:[{sync_variant_id:401002,quantity:2},{external_variant_id:"harbor-poster-18x24"}]})
   try Effect.try(() => {
-    expect(order.body.result).toMatchObject({external_id:"order-1001",status:"draft",costs:{subtotal:"35.15",currency:"USD"},shipments:[]})
+    expect(order.body.result).toMatchObject({external_id:"order-1001",status:"draft",costs:{subtotal:"36.99",currency:"USD"},shipments:[]})
     expect(JSON.parse(hooks.hits.at(-1)?.body ?? "{}")).toMatchObject({type:"order_created",retries:0,data:{order:{id:order.body.result.id}}})
   })
   try assert(try call("POST","/orders",{external_id:"order-1001",recipient,items:[{sync_variant_id:401002}]}), (actual) => expect(actual.status).toBe(400))

@@ -1,8 +1,8 @@
 import { Schema as S } from "effect"
 import { getJson, print, snapshotText, writeSnapshot } from "./printful-catalog.host.ts"
 
-export type CatalogVariant = { id: number; name: string; size: string | null; color: string | null; price: string }
-export type CatalogProduct = { id: number; main_category_id: number; categories: number[]; type: string; type_name: string; title: string; brand: string | null; model: string; image: string; variants: CatalogVariant[] }
+export type CatalogVariant = { id: number; name: string; size: string | null; color: string | null; price: string; in_stock: boolean }
+export type CatalogProduct = { id: number; main_category_id: number; categories: number[]; type: string; type_name: string; title: string; brand: string | null; model: string; image: string; origin_country: string | null; variants: CatalogVariant[] }
 export type Catalog = { products: CatalogProduct[]; product: Map<number, CatalogProduct>; variant: Map<number, { product: CatalogProduct; variant: CatalogVariant }> }
 
 const API = "https://api.printful.com"
@@ -13,11 +13,12 @@ const product = { id, main_category_id: id, type: text, type_name: text, title: 
 const row = S.Union([S.Tuple([id, optional, optional, text]), S.Tuple([id, optional, optional, text, text])])
 const snapshot = S.Struct({
   source: text,
-  products: S.Array(S.Struct({ ...product, categories: S.Array(id).check(S.isMaxLength(1000)), variant_name: text, variants: S.Array(row).check(S.isMaxLength(5000)) })).check(S.isMaxLength(5000)),
+  products: S.Array(S.Struct({ ...product, origin_country: optional, categories: S.Array(id).check(S.isMaxLength(1000)), variant_name: text, variants: S.Array(row).check(S.isMaxLength(5000)),
+    out_of_stock: S.Array(id).check(S.isMaxLength(5000)) })).check(S.isMaxLength(5000)),
 })
 const listing = S.Struct({ result: S.Array(S.Struct(product)).check(S.isMaxLength(5000)) })
-const detail = S.Struct({ result: S.Struct({ product: S.Struct(product),
-  variants: S.Array(S.Struct({ id, name: text, size: optional, color: optional, price: text })).check(S.isMaxLength(5000)) }) })
+const detail = S.Struct({ result: S.Struct({ product: S.Struct({ ...product, origin_country: optional }),
+  variants: S.Array(S.Struct({ id, name: text, size: optional, color: optional, price: text, in_stock: S.Boolean })).check(S.isMaxLength(5000)) }) })
 const categories = S.Struct({ result: S.Struct({ categories: S.Array(S.Struct({ id })).check(S.isMaxLength(1000)) }) })
 
 const suffix = (size: string | null, color: string | null) => ` (${[color, size].filter(Boolean).join(" / ")})`
@@ -28,7 +29,8 @@ export function printfulCatalog(): Catalog {
   if (loaded) return loaded
   const products = S.decodeUnknownSync(S.fromJsonString(snapshot))(snapshotText()).products.map((p): CatalogProduct => ({
     id: p.id, main_category_id: p.main_category_id, categories: [...p.categories], type: p.type, type_name: p.type_name, title: p.title, brand: p.brand, model: p.model, image: p.image,
-    variants: p.variants.map(([id, size, color, price, name]) => ({ id, size, color, price, name: name ?? p.variant_name + suffix(size, color) })),
+    origin_country: p.origin_country,
+    variants: p.variants.map(([id, size, color, price, name]) => ({ id, size, color, price, name: name ?? p.variant_name + suffix(size, color), in_stock: !p.out_of_stock.includes(id) })),
   }))
   loaded = { products, product: new Map(products.map((p) => [p.id, p])), variant: new Map(products.flatMap((p) => p.variants.map((v) => [v.id, { product: p, variant: v }]))) }
   return loaded
@@ -41,9 +43,10 @@ function compact(p: S.Schema.Type<typeof detail>["result"], categories: number[]
     if (v.name.endsWith(end)) counts.set(v.name.slice(0, -end.length), (counts.get(v.name.slice(0, -end.length)) ?? 0) + 1)
   }
   const base = [...counts].reduce<[string, number]>((best, next) => next[1] > best[1] ? next : best, [p.product.title, 0])[0]
-  const { id, main_category_id, type, type_name, title, brand, model, image } = p.product
-  return { id, main_category_id, categories, type, type_name, title, brand, model, image, variant_name: base,
-    variants: p.variants.map((v) => v.name === base + suffix(v.size, v.color) ? [v.id, v.size, v.color, v.price] : [v.id, v.size, v.color, v.price, v.name]) }
+  const { id, main_category_id, type, type_name, title, brand, model, image, origin_country } = p.product
+  return { id, main_category_id, categories, type, type_name, title, brand, model, image, origin_country, variant_name: base,
+    variants: p.variants.map((v) => v.name === base + suffix(v.size, v.color) ? [v.id, v.size, v.color, v.price] : [v.id, v.size, v.color, v.price, v.name]),
+    out_of_stock: p.variants.filter((v) => !v.in_stock).map((v) => v.id) }
 }
 
 error RefreshFailed { url: string; status: number }

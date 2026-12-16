@@ -64,10 +64,70 @@ it.live("Printful seeded catalog products override snapshot products for their n
     (actual) => expect(actual.status).toBe(400))
   try assert(try control(provider.origin, "/__control/catalog", { products: [{ id: 71, title: "Example Tee", main_category_id: 9001, variants: [{ id: 4011, size: "S", color: "White", price: "9.99" }] }] }),
     (actual) => expect(actual.body).toEqual({ ok: true, products: 1, variants: 1 }))
+  for (const main_category_id of [{ a: 1 }, true, [24], 1e308, "24", null, 2.5]) {
+    try assert(try control(provider.origin, "/__control/catalog", { products: [{ id: 72, title: "Example Tank", main_category_id, variants: [{ id: 5011, price: "8.00" }] }] }),
+      (actual) => expect(actual).toEqual({ status: 400, body: { ok: false, error: "products[0] main_category_id must be a positive integer" } }))
+  }
+  try assert(try control(provider.origin, "/__control/catalog", { products: [{ id: 1e308, title: "Example Tank", variants: [{ id: 5011, price: "8.00" }] }] }), (actual) => expect(actual.status).toBe(400))
+  try assert(try call("GET", "/products/variant/5011"), (actual) => expect(actual.status).toBe(404))
   try assert(try call("GET", "/products/variant/4011"), (actual) => expect(actual.body.result).toMatchObject({ variant: { name: "Example Tee (White / S)", price: "9.99" }, product: { id: 71, main_category_id: 9001 } }))
   try assert(try call("GET", "/products/variant/4025"), (actual) => expect(actual.status).toBe(404))
   try assert(try call("GET", "/products?category_id=9001"), (actual) => expect(actual.body.result.map((p: Product) => p.id)).toEqual([71]))
   try assert(try call("GET", "/products?category_id=24"), (actual) => expect(actual.body.result).toHaveLength(60))
   try assert(try other("GET", "/products/variant/4011"), (actual) => expect(actual.body.result.variant).toMatchObject({ price: "11.92", color: "White" }))
   try assert(try other("GET", "/products/variant/4025"), (actual) => expect(actual.status).toBe(200))
+}), 60000)
+
+it.live("Printful prices store sync variants and order items from the catalog record of their variant", () => run(effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer sim-printful-token" })
+  const recipient = { name: "Avery Example", address1: "100 Example Street", city: "Springfield", state_code: "CA", country_code: "US", zip: "90001" }
+  const tee = (try call("GET", "/products/variant/4011")).body.result
+  const poster = (try call("GET", "/products/variant/1")).body.result
+  try Effect.try(() => expect([tee.variant.price, poster.variant.size, poster.product.main_category_id]).toEqual(["11.92", "18″×24″", 55]))
+  try assert(try call("POST", "/orders", { recipient, items: [{ variant_id: 4011 }, { sync_variant_id: 401001 }, { external_variant_id: "harbor-poster-18x24" }, { sync_variant_id: 401010, quantity: 2 }] }),
+    (actual) => expect(actual.body.result).toMatchObject({ items: [
+      { variant_id: 4011, sync_variant_id: null, external_variant_id: null, name: tee.variant.name, price: tee.variant.price, retail_price: tee.variant.price, sku: null, product: { product_id: 71, name: tee.variant.name } },
+      { variant_id: 4011, sync_variant_id: 401001, name: "Fictional Trail Tee / S", price: tee.variant.price, retail_price: "24.00", product: { product_id: 71, name: tee.variant.name } },
+      { variant_id: 1, sync_variant_id: 401010, name: "Harbor Lights Poster / 18x24", price: poster.variant.price, product: { product_id: 1, name: poster.variant.name } },
+      { variant_id: 1, quantity: 2, price: poster.variant.price }],
+      costs: { subtotal: (Number(tee.variant.price) * 2 + Number(poster.variant.price) * 3).toFixed(2) } }))
+  try assert(try call("GET", "/store/products/301002"), (actual) => expect(actual.body.result.sync_variants).toMatchObject([{ variant_id: 1, main_category_id: 55,
+    product: { variant_id: 1, product_id: 1, name: poster.variant.name } }]))
+  try assert(try call("GET", "/store/products/@trail-tee"), (actual) => expect(actual.body.result.sync_variants.map((v: { variant_id: number; main_category_id: number }) => [v.variant_id, v.main_category_id]))
+    .toEqual([[4011, 24], [4012, 24], [4013, 24]]))
+  try assert(try call("POST", "/orders", { recipient, items: [{ sync_variant_id: 401099 }] }), (actual) => expect(actual.body.result).toBe("Item 0: Variant not found"))
+  try assert(try control(provider.origin, "/__control/catalog", { products: [{ id: 71, title: "Example Tee", main_category_id: 9001, variants: [{ id: 4011, size: "S", color: "White", price: "9.99" }] }] }),
+    (actual) => expect(actual.status).toBe(200))
+  try assert(try call("POST", "/orders", { recipient, items: [{ variant_id: 4011 }, { sync_variant_id: 401001 }] }), (actual) => expect(actual.body.result.items.map((i: { price: string }) => i.price)).toEqual(["9.99", "9.99"]))
+  try assert(try call("GET", "/store/products/@trail-tee"), (actual) => expect(actual.body.result.sync_variants[0]).toMatchObject({ main_category_id: 9001, product: { name: "Example Tee (White / S)" } }))
+}), 60000)
+
+it.live("Printful reports real stock and origin and answers malformed catalog paths and category ids as the live API does", () => run(effect (provider) => {
+  const open = client(provider.origin, {})
+  const call = client(provider.origin, { authorization: "Bearer sim-printful-token" })
+  const recipient = { name: "Avery Example", address1: "100 Example Street", city: "Springfield", state_code: "CA", country_code: "US", zip: "90001" }
+  const tee = (try open("GET", "/products/71")).body.result
+  try Effect.try(() => expect([tee.product.origin_country, tee.variants.filter((v: { in_stock: boolean }) => !v.in_stock).map((v: { id: number }) => v.id)]).toEqual(["Nicaragua", [9369, 9526]]))
+  try assert(try open("GET", "/products/variant/9369"), (actual) => expect(actual.body.result.variant).toMatchObject({ in_stock: false, availability_status: [{ status: "supplier_out_of_stock" }] }))
+  try assert(try open("GET", "/products/variant/4011"), (actual) => expect(actual.body.result).toMatchObject({ variant: { in_stock: true }, product: { origin_country: "Nicaragua" } }))
+  try assert(try open("GET", "/products/938"), (actual) => expect(actual.body.result.product.origin_country).toBeNull())
+  try assert(try call("POST", "/orders", { recipient, items: [{ variant_id: 9369 }, { variant_id: 4011 }] }),
+    (actual) => expect(actual.body.result.items.map((i: { out_of_stock: boolean }) => i.out_of_stock)).toEqual([true, false]))
+  const missing = (message: string) => ({ code: 404, result: message, error: { reason: "NotFound", message } })
+  const invalid = { code: 400, result: "Invalid data received for parameter \"id\".", error: { reason: "BadRequest", message: "Invalid data received for parameter \"id\"." } }
+  const required = { code: 400, result: "Missing required parameters: id", error: { reason: "BadRequest", message: "Missing required parameters: id" } }
+  const cases: [string, number, unknown][] = [
+    ["/products/abc", 404, missing("Not found")], ["/products/-1", 404, missing("Not found")], ["/products/71/", 404, missing("Not found")], ["/products/71/x", 404, missing("Not found")],
+    ["/products/variant/abc", 404, missing("Page not found.")], ["/products/variant/-1", 404, missing("Page not found.")], ["/products/variant/4011/", 404, missing("Page not found.")],
+    ["/products/0", 404, notFound], ["/products/variant/0", 404, notFound], ["/products/071", 400, invalid], ["/products/variant/04011", 400, invalid],
+    ["/products/variant", 400, required], ["/products/variant/", 400, required]]
+  for (const [path, status, body] of cases) {
+    try assert(try open("GET", path), (actual) => expect([path, actual]).toEqual([path, { status, body }]))
+    try assert(try call("GET", path), (actual) => expect([path, actual]).toEqual([path, { status, body }]))
+  }
+  try assert(try open("GET", "/products/"), (actual) => expect(actual.body.result).toHaveLength(605))
+  const counts: [string, number][] = [["24abc", 61], ["2.4e1abc", 61], ["%2024", 61], ["24%20", 61], ["%2B24", 61], ["24.9", 61], ["1e1", 12], ["0x18", 0], ["-24", 0]]
+  for (const [value, count] of counts) {
+    try assert(try open("GET", `/products?category_id=${value}`), (actual) => expect([value, actual.body.result.length]).toEqual([value, count]))
+  }
 }), 60000)
