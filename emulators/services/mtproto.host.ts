@@ -55,6 +55,7 @@ function ige(data: Buffer, key: Buffer, iv: Buffer, encrypt: boolean): Buffer {
 export class TlSchema {
   readonly byId = new Map<number, Ctor>();
   readonly byName = new Map<string, Ctor>();
+  adapt?: (value: TlObject) => TlObject | undefined;
   constructor(text: string) {
     for (const line of text.split("\n")) {
       const match = /^([\w.]+)#([0-9a-f]{8}) (.*?)\s*= (.+)$/.exec(line.trim());
@@ -177,6 +178,8 @@ export class TlWriter {
   }
   object(value: TlObject): this {
     const ctor = this.schema.byName.get(value._);
+    const adapted = ctor ? undefined : this.schema.adapt?.(value);
+    if (adapted) return this.object(adapted);
     if (!ctor) throw new Error("No TL constructor " + value._);
     this.uint(ctor.id);
     for (const p of ctor.params) {
@@ -210,6 +213,7 @@ bad_server_salt#edab447b bad_msg_id:long bad_msg_seqno:int error_code:int new_se
 msgs_state_req#da69fb52 msg_ids:Vector<long> = MsgsStateReq
 destroy_auth_key_ok#f660e1d4 = DestroyAuthKeyRes
 http_wait#9299359f max_delay:int wait_after:int max_wait:int = HttpWait
+bind_auth_key_inner#75a3f765 nonce:long temp_auth_key_id:long perm_auth_key_id:long temp_session_id:long expires_at:int = BindAuthKeyInner
 req_pq#60469778 nonce:int128 = ResPQ
 req_pq_multi#be7e8ef1 nonce:int128 = ResPQ
 req_DH_params#d712e4be nonce:int128 server_nonce:int128 p:bytes q:bytes public_key_fingerprint:long encrypted_data:bytes = Server_DH_Params
@@ -222,6 +226,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes
 destroy_auth_key#d1435160 = DestroyAuthKeyRes
 `;
 const mtp = new TlSchema(MTP);
+/** @throws {never} */
 export const mtprotoSchema = (api: string) => new TlSchema(MTP + api);
 
 function prime(seed: string): bigint {
@@ -350,11 +355,11 @@ class Framer {
   }
 }
 
-export interface AuthKeyRecord { key: string; salt: string; test: boolean; created: number }
+export interface AuthKeyRecord { key: string; salt: string; test: boolean; created: number; expires?: number }
 
 export interface MtprotoHost {
   readonly seed: string;
-  readonly layer: number;
+  schema(layer: number): TlSchema | undefined;
   now(): number;
   key(id: string): AuthKeyRecord | undefined;
   saveKey(id: string, record: AuthKeyRecord): void;
@@ -362,7 +367,7 @@ export interface MtprotoHost {
   call(conn: MtConnection, query: TlObject): unknown;
 }
 
-type Handshake = { nonce: Buffer; serverNonce: Buffer; newNonce?: Buffer; a?: bigint; test?: boolean };
+type Handshake = { nonce: Buffer; serverNonce: Buffer; newNonce?: Buffer; a?: bigint; test?: boolean; expiresIn?: number };
 const sessions = new WeakMap<MtprotoHost, Map<string, { seq: number; last: bigint }>>();
 
 /** @throws {never} */
@@ -370,7 +375,7 @@ export const openConnection = (host: MtprotoHost, schema: TlSchema, write: (byte
 
 export class MtConnection {
   readonly host: MtprotoHost;
-  readonly schema: TlSchema;
+  schema: TlSchema;
   readonly write: (bytes: Uint8Array) => void;
   readonly close: () => void;
   readonly framer = new Framer();
@@ -378,6 +383,7 @@ export class MtConnection {
   keyId?: string;
   session?: Buffer;
   layer = 0;
+  request = 0n;
   client?: TlObject;
   closed = false;
   constructor(host: MtprotoHost, schema: TlSchema, write: (bytes: Uint8Array) => void, close: () => void) {
@@ -446,8 +452,9 @@ export class MtConnection {
     }
     if (query._ === "req_DH_params" && hs && nonces(query)) {
       const inner = query.public_key_fingerprint === serverKey(this.host.seed).fingerprint && big(query.p as Buffer) * big(query.q as Buffer) === PQ ? rsaDecrypt(this.host.seed, query.encrypted_data as Buffer) : undefined;
-      if (!inner || !nonces(inner) || big(inner.pq as Buffer) !== PQ) return this.close();
+      if (!inner || !nonces(inner) || big(inner.pq as Buffer) !== PQ || (inner._ === "p_q_inner_data_temp_dc" && !(Number(inner.expires_in) > 0))) return this.close();
       hs.newNonce = inner.new_nonce as Buffer;
+      hs.expiresIn = inner._ === "p_q_inner_data_temp_dc" ? Number(inner.expires_in) : undefined;
       hs.test = Math.abs(Number(inner.dc ?? 0)) > 10000;
       let gA = 0n;
       while (gA <= SAFETY || gA >= DH_PRIME - SAFETY) [hs.a, gA] = ((a) => [a, modPow(3n, a, DH_PRIME)])(big(randomBytes(256)));
@@ -467,7 +474,8 @@ export class MtConnection {
       const hash = sha1(authKey);
       const id = hash.subarray(12, 20).toString("hex");
       if (authKey.length < 256 || this.host.key(id)) return reply({ _: "dh_gen_retry", nonce: hs.nonce, server_nonce: hs.serverNonce, new_nonce_hash2: sha1(hs.newNonce, Buffer.from([2]), hash.subarray(0, 8)).subarray(4, 20) });
-      this.host.saveKey(id, { key: authKey.toString("hex"), salt: xor(hs.newNonce.subarray(0, 8), hs.serverNonce.subarray(0, 8)).toString("hex"), test: hs.test ?? false, created: Math.floor(this.host.now() / 1000) });
+      const created = Math.floor(this.host.now() / 1000);
+      this.host.saveKey(id, { key: authKey.toString("hex"), salt: xor(hs.newNonce.subarray(0, 8), hs.serverNonce.subarray(0, 8)).toString("hex"), test: hs.test ?? false, created, ...(hs.expiresIn === undefined ? {} : { expires: created + hs.expiresIn }) });
       reply({ _: "dh_gen_ok", nonce: hs.nonce, server_nonce: hs.serverNonce, new_nonce_hash1: sha1(hs.newNonce, Buffer.from([1]), hash.subarray(0, 8)).subarray(4, 20) });
       this.handshake = undefined;
       return;
@@ -484,7 +492,9 @@ export class MtConnection {
   private encrypted(packet: Buffer) {
     const id = packet.subarray(0, 8).toString("hex");
     const record = this.host.key(id);
-    if (!record || packet.length < 24 + 32 || (packet.length - 24) % 16) return this.transportError(404);
+    const expired = record?.expires !== undefined && this.host.now() / 1000 > record.expires;
+    if (expired) this.host.dropKey(id);
+    if (!record || expired || packet.length < 24 + 32 || (packet.length - 24) % 16) return this.transportError(404);
     const authKey = Buffer.from(record.key, "hex"), msgKey = packet.subarray(8, 24);
     const [key, iv] = kdf(authKey, msgKey, 0);
     const plain = ige(packet.subarray(24), key, iv, false);
@@ -565,14 +575,16 @@ export class MtConnection {
     }
     for (;;) {
       if (query._ === "invokeWithLayer") {
-        if (Number(query.layer) !== this.host.layer) return this.result(msgId, new RpcError(400, "CONNECTION_LAYER_INVALID"));
-        this.layer = Number(query.layer);
+        const schema = this.host.schema(Number(query.layer));
+        if (!schema) return this.result(msgId, new RpcError(400, "CONNECTION_LAYER_INVALID"));
+        [this.layer, this.schema] = [Number(query.layer), schema];
       }
       else if (query._ === "initConnection") this.client = query;
       else if (!["invokeAfterMsg", "invokeAfterMsgs", "invokeWithoutUpdates"].includes(query._)) break;
       query = query.query as TlObject;
     }
     let value: unknown;
+    this.request = msgId;
     try {
       value = this.host.call(this, query);
     } catch (cause) {
@@ -587,6 +599,28 @@ export class MtConnection {
     else if (value instanceof Error) w.object({ _: "rpc_error", error_code: 500, error_message: "INTERNAL_SERVER_ERROR" });
     else w.value(type, value);
     this.post(w.result(), true);
+  }
+}
+
+/** @throws {never} */
+export const longHex = (value: unknown) => {
+  const b = Buffer.alloc(8);
+  b.writeBigInt64LE(BigInt.asIntN(64, BigInt(value as bigint)));
+  return b.toString("hex");
+};
+
+/** @throws {never} */
+export function openBinding(permId: string, permKey: string, data: Uint8Array) {
+  const bytes = Buffer.from(data), authKey = Buffer.from(permKey, "hex");
+  if (bytes.length !== 24 + 80 || bytes.subarray(0, 8).toString("hex") !== permId) return undefined;
+  const msgKey = bytes.subarray(8, 24);
+  const [a, b, c, d] = [sha1(msgKey, authKey.subarray(0, 32)), sha1(authKey.subarray(32, 48), msgKey, authKey.subarray(48, 64)), sha1(authKey.subarray(64, 96), msgKey), sha1(msgKey, authKey.subarray(96, 128))];
+  const plain = ige(bytes.subarray(24), Buffer.concat([a.subarray(0, 8), b.subarray(8, 20), c.subarray(4, 16)]), Buffer.concat([a.subarray(8, 20), b.subarray(0, 8), c.subarray(16, 20), d.subarray(0, 8)]), false);
+  if (plain.readUInt32LE(28) !== 40 || !sha1(plain.subarray(0, 72)).subarray(4, 20).equals(msgKey)) return undefined;
+  try {
+    return { msgId: plain.readBigInt64LE(16), seqno: plain.readInt32LE(24), inner: new TlReader(mtp, plain.subarray(32, 72)).object() };
+  } catch {
+    return undefined;
   }
 }
 

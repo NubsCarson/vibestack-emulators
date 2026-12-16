@@ -4,8 +4,10 @@ import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker, markerValue } from "../data/markers.vibe";
 import { colorOf, image } from "./media.vibe";
 import { fixtureTime, handleClockControl, type FixtureClock } from "./shared.vibe";
-import { mtprotoSchema, openConnection, RpcError, rpcError, serveMtproto, serverKey, type AuthKeyRecord, type MtConnection, type MtprotoHost, type TlObject } from "./mtproto.host.ts";
-import { digestHex, fromBase64, fromBase64Url, fromHex, fromUtf8, hashOf, isBytes, long, passwordAlgo, random, randomHex, randomLong, sameBytes, srpChallenge, srpCheck, toBase64, toHex, utf8, webAppData } from "./telegram-mtproto.host.ts";
+import { longHex, openBinding, openConnection, RpcError, rpcError, serveMtproto, serverKey, type AuthKeyRecord, type MtConnection, type MtprotoHost, type TlObject } from "./mtproto.host.ts";
+import { layeredSchemas } from "./telegram-mtproto-tl.vibe";
+import { dhPrimeBytes, dhValueValid, digestHex, fromBase64, fromBase64Url, fromHex, fromUtf8, hashOf, isBytes, long, md5Hex, passwordAlgo, random, randomHex, randomLong, sameBytes, srpChallenge, srpCheck, toBase64, toHex, utf8, webAppData } from "./telegram-mtproto.host.ts";
+import { imageSize } from "./telegram.host.ts";
 
 const SCHEMA = `
 peerUser#59511722 user_id:int53 = Peer
@@ -35,6 +37,37 @@ chatEmpty#29562865 id:int53 = Chat
 chat#41cbf256 flags:# creator:flags.0?true left:flags.2?true deactivated:flags.5?true call_active:flags.23?true call_not_empty:flags.24?true noforwards:flags.25?true id:int53 title:string photo:ChatPhoto participants_count:int date:int version:int migrated_to:flags.6?InputChannel admin_rights:flags.14?ChatAdminRights default_banned_rights:flags.18?ChatBannedRights = Chat
 chatForbidden#6592a1a7 id:int53 title:string = Chat
 chatPhotoEmpty#37c1011c = ChatPhoto
+channel#7ad15240 flags:# creator:flags.0?true left:flags.2?true broadcast:flags.5?true verified:flags.7?true megagroup:flags.8?true restricted:flags.9?true signatures:flags.11?true min:flags.12?true scam:flags.19?true has_link:flags.20?true has_geo:flags.21?true slowmode_enabled:flags.22?true call_active:flags.23?true call_not_empty:flags.24?true fake:flags.25?true gigagroup:flags.26?true noforwards:flags.27?true join_to_send:flags.28?true join_request:flags.29?true forum:flags.30?true flags2:# stories_hidden:flags2.1?true stories_hidden_min:flags2.2?true stories_unavailable:flags2.3?true signature_profiles:flags2.12?true autotranslation:flags2.15?true broadcast_messages_allowed:flags2.16?true monoforum:flags2.17?true forum_tabs:flags2.19?true in_news:flags2.21?true forum_sidebar:flags2.23?true id:int53 access_hash:flags.13?long title:string username:flags.6?string photo:ChatPhoto date:int restriction_reason:flags.9?Vector<RestrictionReason> admin_rights:flags.14?ChatAdminRights banned_rights:flags.15?ChatBannedRights default_banned_rights:flags.18?ChatBannedRights participants_count:flags.17?int usernames:flags2.0?Vector<Username> stories_max_id:flags2.4?RecentStory color:flags2.7?PeerColor profile_color:flags2.8?PeerColor emoji_status:flags2.9?EmojiStatus level:flags2.10?int subscription_until_date:flags2.11?int bot_verification_icon:flags2.13?long send_paid_messages_stars:flags2.14?long linked_monoforum_id:flags2.18?int53 linked_community_id:flags2.20?int53 pinned_msg_id:flags2.22?int = Chat
+channelForbidden#17d493d5 flags:# broadcast:flags.5?true megagroup:flags.8?true monoforum:flags.10?true id:int53 access_hash:long title:string until_date:flags.16?int = Chat
+chatAdminRights#5fb224d5 flags:# change_info:flags.0?true post_messages:flags.1?true edit_messages:flags.2?true delete_messages:flags.3?true ban_users:flags.4?true invite_users:flags.5?true pin_messages:flags.7?true add_admins:flags.9?true anonymous:flags.10?true manage_call:flags.11?true other:flags.12?true manage_topics:flags.13?true post_stories:flags.14?true edit_stories:flags.15?true delete_stories:flags.16?true manage_direct_messages:flags.17?true manage_ranks:flags.18?true manage_linked_peers:flags.19?true manage_welcome_messages:flags.20?true = ChatAdminRights
+chatBannedRights#9f120418 flags:# view_messages:flags.0?true send_messages:flags.1?true send_media:flags.2?true send_stickers:flags.3?true send_gifs:flags.4?true send_games:flags.5?true send_inline:flags.6?true embed_links:flags.7?true send_polls:flags.8?true change_info:flags.10?true invite_users:flags.15?true pin_messages:flags.17?true manage_topics:flags.18?true send_photos:flags.19?true send_videos:flags.20?true send_roundvideos:flags.21?true send_audios:flags.22?true send_voices:flags.23?true send_docs:flags.24?true send_plain:flags.25?true edit_rank:flags.26?true send_reactions:flags.27?true manage_linked_peers:flags.28?true until_date:int = ChatBannedRights
+messages.chatFull#e5d7d19c full_chat:ChatFull chats:Vector<Chat> users:Vector<User> = messages.ChatFull
+channelFull#c4c4dd40 flags:# can_view_participants:flags.3?true can_set_username:flags.6?true can_set_stickers:flags.7?true hidden_prehistory:flags.10?true can_set_location:flags.16?true has_scheduled:flags.19?true can_view_stats:flags.20?true blocked:flags.22?true flags2:# can_delete_channel:flags2.0?true antispam:flags2.1?true participants_hidden:flags2.2?true translations_disabled:flags2.3?true stories_pinned_available:flags2.5?true view_forum_as_messages:flags2.6?true restricted_sponsored:flags2.11?true can_view_revenue:flags2.12?true paid_media_allowed:flags2.14?true can_view_stars_revenue:flags2.15?true paid_reactions_available:flags2.16?true stargifts_available:flags2.19?true paid_messages_available:flags2.20?true has_welcome_messages:flags2.24?true id:int53 about:string participants_count:flags.0?int admins_count:flags.1?int kicked_count:flags.2?int banned_count:flags.2?int online_count:flags.13?int read_inbox_max_id:int read_outbox_max_id:int unread_count:int chat_photo:Photo notify_settings:PeerNotifySettings exported_invite:flags.23?ExportedChatInvite bot_info:Vector<BotInfo> migrated_from_chat_id:flags.4?int53 migrated_from_max_id:flags.4?int pinned_msg_id:flags.5?int stickerset:flags.8?StickerSet available_min_id:flags.9?int folder_id:flags.11?int linked_chat_id:flags.14?int53 location:flags.15?ChannelLocation slowmode_seconds:flags.17?int slowmode_next_send_date:flags.18?int stats_dc:flags.12?int pts:int call:flags.21?InputGroupCall ttl_period:flags.24?int pending_suggestions:flags.25?Vector<string> groupcall_default_join_as:flags.26?Peer theme_emoticon:flags.27?string requests_pending:flags.28?int recent_requesters:flags.28?Vector<long> default_send_as:flags.29?Peer available_reactions:flags.30?ChatReactions reactions_limit:flags2.13?int stories:flags2.4?PeerStories wallpaper:flags2.7?WallPaper boosts_applied:flags2.8?int boosts_unrestrict:flags2.9?int emojiset:flags2.10?StickerSet bot_verification:flags2.17?BotVerification stargifts_count:flags2.18?int send_paid_messages_stars:flags2.21?long main_tab:flags2.22?ProfileTab guard_bot_id:flags2.23?int53 share_theme:flags2.25?ShareTheme = ChatFull
+channels.channelParticipants#9ab0feaf count:int participants:Vector<ChannelParticipant> chats:Vector<Chat> users:Vector<User> = channels.ChannelParticipants
+channelParticipant#1bd54456 flags:# user_id:int53 date:int subscription_until_date:flags.0?int rank:flags.2?string = ChannelParticipant
+channelParticipantSelf#a9478a1a flags:# via_request:flags.0?true user_id:int53 inviter_id:int53 date:int subscription_until_date:flags.1?int rank:flags.2?string = ChannelParticipant
+channelParticipantCreator#2fe601d3 flags:# user_id:int53 admin_rights:ChatAdminRights rank:flags.0?string = ChannelParticipant
+channelParticipantAdmin#34c3bb53 flags:# can_edit:flags.0?true self:flags.1?true user_id:int53 inviter_id:flags.1?int53 promoted_by:int53 date:int admin_rights:ChatAdminRights rank:flags.2?string = ChannelParticipant
+channelParticipantBanned#d5f0ad91 flags:# left:flags.0?true peer:Peer kicked_by:int53 date:int banned_rights:ChatBannedRights rank:flags.2?string = ChannelParticipant
+channelParticipantsRecent#de3f3c79 = ChannelParticipantsFilter
+channelParticipantsAdmins#b4608969 = ChannelParticipantsFilter
+channelParticipantsKicked#a3b54985 q:string = ChannelParticipantsFilter
+channelParticipantsBots#b0d1865b = ChannelParticipantsFilter
+channelParticipantsBanned#1427a5e1 q:string = ChannelParticipantsFilter
+channelParticipantsSearch#0656ac4b q:string = ChannelParticipantsFilter
+channelParticipantsContacts#bb6ae88d q:string = ChannelParticipantsFilter
+channelParticipantsMentions#e04b5ceb flags:# q:flags.0?string top_msg_id:flags.1?int = ChannelParticipantsFilter
+messages.channelMessages#c776ba4e flags:# inexact:flags.1?true pts:int count:int offset_id_offset:flags.2?int messages:Vector<Message> topics:Vector<ForumTopic> chats:Vector<Chat> users:Vector<User> = messages.Messages
+updateNewChannelMessage#62ba04d9 message:Message pts:int pts_count:int = Update
+updateDeleteChannelMessages#c32d5b12 channel_id:int53 messages:Vector<int> pts:int pts_count:int = Update
+updateReadChannelInbox#922e6e10 flags:# folder_id:flags.0?int channel_id:int53 max_id:int still_unread_count:int pts:int = Update
+updates.channelDifferenceEmpty#3e11affb flags:# final:flags.0?true pts:int timeout:flags.1?int = updates.ChannelDifference
+updates.channelDifferenceTooLong#15b37781 flags:# final:flags.0?true timeout:flags.1?int topics:flags.2?Vector<ForumTopic> dialog:Dialog messages:Vector<Message> chats:Vector<Chat> users:Vector<User> = updates.ChannelDifference
+updates.channelDifference#d29de13d flags:# final:flags.0?true pts:int timeout:flags.1?int topics:flags.2?Vector<ForumTopic> new_messages:Vector<Message> other_updates:Vector<Update> chats:Vector<Chat> users:Vector<User> = updates.ChannelDifference
+channelMessagesFilterEmpty#94d42ee7 = ChannelMessagesFilter
+channelMessagesFilter#cd77d957 flags:# exclude_new_messages:flags.1?true ranges:Vector<MessageRange> = ChannelMessagesFilter
+messageRange#0ae30253 min_id:int max_id:int = MessageRange
+inputChannelFromMessage#5b934f9d peer:InputPeer msg_id:int channel_id:int53 = InputChannel
 messageEmpty#90a6ca84 flags:# id:int peer_id:flags.0?Peer = Message
 message#7600b9d3 flags:# out:flags.1?true mentioned:flags.4?true media_unread:flags.5?true silent:flags.13?true post:flags.14?true from_scheduled:flags.18?true legacy:flags.19?true edit_hide:flags.21?true pinned:flags.24?true noforwards:flags.26?true invert_media:flags.27?true flags2:# offline:flags2.1?true video_processing_pending:flags2.4?true paid_suggested_post_stars:flags2.8?true paid_suggested_post_ton:flags2.9?true id:int from_id:flags.8?Peer from_boosts_applied:flags.29?int from_rank:flags2.12?string peer_id:Peer saved_peer_id:flags.28?Peer fwd_from:flags.2?MessageFwdHeader via_bot_id:flags.11?int53 via_business_bot_id:flags2.0?int53 guestchat_via_from:flags2.19?Peer reply_to:flags.3?MessageReplyHeader date:int message:string media:flags.9?MessageMedia reply_markup:flags.6?ReplyMarkup entities:flags.7?Vector<MessageEntity> views:flags.10?int forwards:flags.10?int replies:flags.23?MessageReplies edit_date:flags.15?int post_author:flags.16?string grouped_id:flags.17?long reactions:flags.20?MessageReactions restriction_reason:flags.22?Vector<RestrictionReason> ttl_period:flags.25?int quick_reply_shortcut_id:flags.30?int effect:flags2.2?long factcheck:flags2.3?FactCheck report_delivery_until_date:flags2.5?int paid_message_stars:flags2.6?long suggested_post:flags2.7?SuggestedPost schedule_repeat_period:flags2.10?int summary_from_language:flags2.11?string rich_message:flags2.13?RichMessage = Message
 messageMediaEmpty#3ded6320 = MessageMedia
@@ -183,6 +216,42 @@ upload.file#096a18d5 type:storage.FileType mtime:int bytes:bytes = upload.File
 storage.fileUnknown#aa963b05 = storage.FileType
 storage.fileJpeg#007efe0e = storage.FileType
 storage.filePartial#40bc6f52 = storage.FileType
+inputFile#f52ff27f id:long parts:int name:string md5_checksum:string = InputFile
+inputFileBig#fa4f0bb5 id:long parts:int name:string = InputFile
+inputPhotoEmpty#1cd7bf0d = InputPhoto
+inputPhoto#3bb3b94a id:long access_hash:long file_reference:bytes = InputPhoto
+inputMediaUploadedPhoto#7d8375da flags:# spoiler:flags.2?true live_photo:flags.3?true file:InputFile stickers:flags.0?Vector<InputDocument> ttl_seconds:flags.1?int video:flags.3?InputDocument = InputMedia
+inputMediaUploadedDocument#037c9330 flags:# nosound_video:flags.3?true force_file:flags.4?true spoiler:flags.5?true file:InputFile thumb:flags.2?InputFile mime_type:string attributes:Vector<DocumentAttribute> stickers:flags.0?Vector<InputDocument> video_cover:flags.6?InputPhoto video_timestamp:flags.7?int ttl_seconds:flags.1?int = InputMedia
+documentAttributeAnimated#11b58939 = DocumentAttribute
+documentAttributeVideo#43c57c48 flags:# round_message:flags.0?true supports_streaming:flags.1?true nosound:flags.3?true duration:double w:int h:int preload_prefix_size:flags.2?int video_start_ts:flags.4?double video_codec:flags.5?string = DocumentAttribute
+documentAttributeAudio#9852f9c6 flags:# voice:flags.10?true duration:int title:flags.0?string performer:flags.1?string waveform:flags.2?bytes = DocumentAttribute
+photos.photo#20212ca8 photo:Photo users:Vector<User> = photos.Photo
+photos.photos#8dca6aa5 photos:Vector<Photo> users:Vector<User> = photos.Photos
+photos.photosSlice#15051f54 count:int photos:Vector<Photo> users:Vector<User> = photos.Photos
+userProfilePhoto#82d1f706 flags:# has_video:flags.0?true personal:flags.2?true photo_id:long stripped_thumb:flags.1?bytes dc_id:int = UserProfilePhoto
+messageFwdHeader#4e4df4bb flags:# imported:flags.7?true saved_out:flags.11?true from_id:flags.0?Peer from_name:flags.5?string date:int channel_post:flags.2?int post_author:flags.3?string saved_from_peer:flags.4?Peer saved_from_msg_id:flags.4?int saved_from_id:flags.8?Peer saved_from_name:flags.9?string saved_date:flags.10?int psa_type:flags.6?string = MessageFwdHeader
+updatePinnedMessages#ed85eab5 flags:# pinned:flags.0?true peer:Peer messages:Vector<int> pts:int pts_count:int = Update
+updatePinnedChannelMessages#5bb98608 flags:# pinned:flags.0?true channel_id:int53 messages:Vector<int> pts:int pts_count:int = Update
+updateUserName#a7848924 user_id:int53 first_name:string last_name:string usernames:Vector<Username> = Update
+updateUser#20529438 user_id:int53 = Update
+messageService#7a800e0a flags:# out:flags.1?true mentioned:flags.4?true media_unread:flags.5?true reactions_are_possible:flags.9?true silent:flags.13?true post:flags.14?true legacy:flags.19?true id:int from_id:flags.8?Peer peer_id:Peer saved_peer_id:flags.28?Peer reply_to:flags.3?MessageReplyHeader date:int action:MessageAction reactions:flags.20?MessageReactions ttl_period:flags.25?int = Message
+messageActionPinMessage#94bd38ed = MessageAction
+messages.dialogFilters#2ad93719 flags:# tags_enabled:flags.0?true filters:Vector<DialogFilter> = messages.DialogFilters
+dialogFilter#aa472651 flags:# contacts:flags.0?true non_contacts:flags.1?true groups:flags.2?true broadcasts:flags.3?true bots:flags.4?true exclude_muted:flags.11?true exclude_read:flags.12?true exclude_archived:flags.13?true title_noanimate:flags.28?true id:int title:TextWithEntities emoticon:flags.25?string color:flags.27?int pinned_peers:Vector<InputPeer> include_peers:Vector<InputPeer> exclude_peers:Vector<InputPeer> = DialogFilter
+dialogFilterDefault#363293ae = DialogFilter
+chatFull#2633421b flags:# can_set_username:flags.7?true has_scheduled:flags.8?true translations_disabled:flags.19?true has_welcome_messages:flags.21?true id:int53 about:string participants:ChatParticipants chat_photo:flags.2?Photo notify_settings:PeerNotifySettings exported_invite:flags.13?ExportedChatInvite bot_info:flags.3?Vector<BotInfo> pinned_msg_id:flags.6?int folder_id:flags.11?int call:flags.12?InputGroupCall ttl_period:flags.14?int groupcall_default_join_as:flags.15?Peer theme_emoticon:flags.16?string requests_pending:flags.17?int recent_requesters:flags.17?Vector<long> available_reactions:flags.18?ChatReactions reactions_limit:flags.20?int = ChatFull
+chatParticipants#3cbc93f8 chat_id:int53 participants:Vector<ChatParticipant> version:int = ChatParticipants
+chatParticipantsForbidden#8763d3e1 flags:# chat_id:int53 self_participant:flags.0?ChatParticipant = ChatParticipants
+chatParticipant#38e79fde flags:# user_id:int53 inviter_id:int53 date:int rank:flags.0?string = ChatParticipant
+chatParticipantCreator#e1f867b8 flags:# user_id:int53 rank:flags.0?string = ChatParticipant
+chatParticipantAdmin#0360d5d2 flags:# user_id:int53 inviter_id:int53 date:int rank:flags.0?string = ChatParticipant
+storage.filePng#0a4f63c0 = storage.FileType
+storage.fileGif#cae1aadf = storage.FileType
+storage.fileMp3#528a0677 = storage.FileType
+storage.fileMp4#b3cea0e4 = storage.FileType
+storage.fileWebp#1081464c = storage.FileType
+storage.filePdf#ae1e508d = storage.FileType
+storage.fileMov#4b09ebbc = storage.FileType
 invokeWithLayer#da9b0d0d {X:Type} layer:int query:!X = X
 initConnection#c1cd5ea9 {X:Type} flags:# api_id:int device_model:string system_version:string app_version:string system_lang_code:string lang_pack:string lang_code:string proxy:flags.0?InputClientProxy params:flags.1?JSONValue query:!X = X
 invokeAfterMsg#cb9f372d {X:Type} msg_id:long query:!X = X
@@ -204,6 +273,8 @@ auth.importLoginToken#95ac5ce4 token:bytes = auth.LoginToken
 auth.acceptLoginToken#e894ad4d token:bytes = Authorization
 auth.exportAuthorization#e5bfffcd dc_id:int = auth.ExportedAuthorization
 auth.importAuthorization#a57a7dad id:long bytes:bytes = auth.Authorization
+auth.importBotAuthorization#67a3ff2c flags:int api_id:int api_hash:string bot_auth_token:string = auth.Authorization
+auth.bindTempAuthKey#cdd42a05 perm_auth_key_id:long nonce:long expires_at:int encrypted_message:bytes = Bool
 users.getUsers#0d91a548 id:Vector<InputUser> = Vector<User>
 users.getFullUser#b60f5918 id:InputUser = users.UserFull
 contacts.resolveUsername#725afbbc flags:# username:string referer:flags.0?string = contacts.ResolvedPeer
@@ -231,63 +302,137 @@ account.updateStatus#6628562c offline:Bool = Bool
 updates.getState#edd4882a = updates.State
 updates.getDifference#19c2f763 flags:# pts:int pts_limit:flags.1?int pts_total_limit:flags.0?int date:int qts:int qts_limit:flags.2?int = updates.Difference
 upload.getFile#be5335be flags:# precise:flags.0?true cdn_supported:flags.1?true location:InputFileLocation offset:int53 limit:int = upload.File
+channels.getChannels#0a7f6bbb id:Vector<InputChannel> = messages.Chats
+channels.getFullChannel#08736a09 channel:InputChannel = messages.ChatFull
+channels.getParticipants#77ced9d0 channel:InputChannel filter:ChannelParticipantsFilter offset:int limit:int hash:long = channels.ChannelParticipants
+channels.getMessages#ad8c9a23 channel:InputChannel id:Vector<InputMessage> = messages.Messages
+channels.readHistory#cc104937 channel:InputChannel max_id:int = Bool
+channels.deleteMessages#84c1fd4e channel:InputChannel id:Vector<int> = messages.AffectedMessages
+updates.getChannelDifference#03173d78 flags:# force:flags.0?true channel:InputChannel filter:ChannelMessagesFilter pts:int limit:int = updates.ChannelDifference
+upload.saveFilePart#b304a621 file_id:long file_part:int bytes:bytes = Bool
+upload.saveBigFilePart#de7b673d file_id:long file_part:int file_total_parts:int bytes:bytes = Bool
+messages.sendMedia#0330e77f flags:# silent:flags.5?true background:flags.6?true clear_draft:flags.7?true noforwards:flags.14?true update_stickersets_order:flags.15?true invert_media:flags.16?true allow_paid_floodskip:flags.19?true peer:InputPeer reply_to:flags.0?InputReplyTo media:InputMedia message:string random_id:long reply_markup:flags.2?ReplyMarkup entities:flags.3?Vector<MessageEntity> schedule_date:flags.10?int schedule_repeat_period:flags.24?int send_as:flags.13?InputPeer quick_reply_shortcut:flags.17?InputQuickReplyShortcut effect:flags.18?long allow_paid_stars:flags.21?long suggested_post:flags.22?SuggestedPost = Updates
+photos.uploadProfilePhoto#0388a3b5 flags:# fallback:flags.3?true bot:flags.5?InputUser file:flags.0?InputFile video:flags.1?InputFile video_start_ts:flags.2?double video_emoji_markup:flags.4?VideoSize = photos.Photo
+photos.getUserPhotos#91cd32a8 user_id:InputUser offset:int max_id:long limit:int = photos.Photos
+photos.deletePhotos#87cf7f2f id:Vector<InputPhoto> = Vector<long>
+account.updateProfile#78515775 flags:# first_name:flags.0?string last_name:flags.1?string about:flags.2?string = User
+messages.forwardMessages#13704a7c flags:# silent:flags.5?true background:flags.6?true with_my_score:flags.8?true drop_author:flags.11?true drop_media_captions:flags.12?true noforwards:flags.14?true allow_paid_floodskip:flags.19?true from_ephemeral:flags.25?true from_peer:InputPeer id:Vector<int> random_id:Vector<long> to_peer:InputPeer top_msg_id:flags.9?int reply_to:flags.22?InputReplyTo schedule_date:flags.10?int schedule_repeat_period:flags.24?int send_as:flags.13?InputPeer quick_reply_shortcut:flags.17?InputQuickReplyShortcut effect:flags.18?long video_timestamp:flags.20?int allow_paid_stars:flags.21?long suggested_post:flags.23?SuggestedPost = Updates
+messages.updatePinnedMessage#d2aaf7ec flags:# silent:flags.0?true unpin:flags.1?true pm_oneside:flags.2?true peer:InputPeer id:int = Updates
+messages.getDialogFilters#efd48c89 = messages.DialogFilters
+messages.getFullChat#aeb00b34 chat_id:int53 = messages.ChatFull
+encryptedChatEmpty#ab7ec0a0 id:int = EncryptedChat
+encryptedChatWaiting#66b25953 id:int access_hash:long date:int admin_id:int53 participant_id:int53 = EncryptedChat
+encryptedChatRequested#48f1d94c flags:# folder_id:flags.0?int id:int access_hash:long date:int admin_id:int53 participant_id:int53 g_a:bytes = EncryptedChat
+encryptedChat#61f0d4c7 id:int access_hash:long date:int admin_id:int53 participant_id:int53 g_a_or_b:bytes key_fingerprint:long = EncryptedChat
+encryptedChatDiscarded#1e1c7c45 flags:# history_deleted:flags.0?true id:int = EncryptedChat
+inputEncryptedChat#f141b5e1 chat_id:int access_hash:long = InputEncryptedChat
+encryptedFileEmpty#c21f497e = EncryptedFile
+encryptedMessage#ed18c118 random_id:long chat_id:int date:int bytes:bytes file:EncryptedFile = EncryptedMessage
+encryptedMessageService#23734b06 random_id:long chat_id:int date:int bytes:bytes = EncryptedMessage
+updateEncryption#b4a2e88d chat:EncryptedChat date:int = Update
+updateNewEncryptedMessage#12bcbd9a message:EncryptedMessage qts:int = Update
+messages.dhConfigNotModified#c0e24635 random:bytes = messages.DhConfig
+messages.dhConfig#2c221edd g:int p:bytes version:int random:bytes = messages.DhConfig
+messages.sentEncryptedMessage#560f8935 date:int = messages.SentEncryptedMessage
+messages.getDhConfig#26cf8950 version:int random_length:int = messages.DhConfig
+messages.requestEncryption#f64daf43 user_id:InputUser random_id:int g_a:bytes = EncryptedChat
+messages.acceptEncryption#3dbc0415 peer:InputEncryptedChat g_b:bytes key_fingerprint:long = EncryptedChat
+messages.discardEncryption#f393aea0 flags:# delete_history:flags.0?true chat_id:int = Bool
+messages.sendEncrypted#44fa7a15 flags:# silent:flags.0?true peer:InputEncryptedChat random_id:long data:bytes = messages.SentEncryptedMessage
+messages.sendEncryptedService#32d439a4 peer:InputEncryptedChat random_id:long data:bytes = messages.SentEncryptedMessage
+messages.receivedQueue#55a5bb66 max_qts:int = Vector<long>
+messages.requestSimpleWebView#413a3e73 flags:# from_switch_webview:flags.1?true from_side_menu:flags.2?true compact:flags.7?true fullscreen:flags.8?true bot:InputUser url:flags.3?string start_param:flags.4?string theme_params:flags.0?DataJSON platform:string = WebViewResult
 `;
 
-interface Account { id: number; hash: string; phone: string; first_name: string; last_name?: string; username?: string; bot?: boolean; token?: string; password?: string; hint?: string; salt1: string; salt2: string; contacts: number[] }
+interface Account { id: number; hash: string; phone: string; first_name: string; last_name?: string; username?: string; about?: string; photos?: string[]; bot?: boolean; token?: string; password?: string; hint?: string; salt1: string; salt2: string; contacts: number[] }
 interface Chat { id: number; title: string; members: number[]; date: number; creator: number }
 interface Button { text: string; callback?: string; url?: string; web_app?: string }
 type Entity = Record<string, string | number | boolean>;
-interface Msg { id: number; gid: number; peer: string; from: number; out: boolean; date: number; text: string; entities?: Entity[]; media?: string; reply_to?: number; markup?: Button[][]; edit_date?: number }
-type Kind = "new" | "edit" | "delete" | "read_in" | "read_out";
+interface Fwd { from?: string; date: number; post?: number; saved?: [string, number] }
+interface Msg { id: number; gid: number; peer: string; from: number; out: boolean; post?: boolean; date: number; text: string; entities?: Entity[]; media?: string; reply_to?: number; markup?: Button[][]; edit_date?: number; fwd?: Fwd; action?: "pin" }
+type Fields = Pick<Msg, "text" | "entities" | "media" | "markup" | "fwd" | "action">;
+type Kind = "new" | "edit" | "delete" | "read_in" | "read_out" | "pin" | "unpin";
 interface Change { pts: number; count: number; kind: Kind; ids: number[]; peer?: string; max?: number }
 interface Notify { show_previews?: boolean; silent?: boolean; mute_until?: number }
-interface Box { pts: number; next: number; messages: Record<string, Msg>; log: Change[]; read_in: Record<string, number>; read_out: Record<string, number>; notify: Record<string, Notify>; randoms: string[] }
-interface StoredFile { id: string; hash: string; reference: string; kind: "document" | "photo"; name: string; mime: string; date: number; data: string; w?: number; h?: number }
-interface Key extends AuthKeyRecord { user?: number; pending?: number; login?: { token: string; expires: number; accepted?: number }; device?: { model: string; system: string; app: string; api_id: number } }
+interface Box { pts: number; next: number; messages: Record<string, Msg>; log: Change[]; read_in: Record<string, number>; read_out: Record<string, number>; notify: Record<string, Notify>; randoms: string[]; pinned?: Record<string, number[]> }
+interface Channel { id: number; hash: string; title: string; username?: string; about: string; broadcast: boolean; date: number; creator: number; admins: number[]; members: number[]; banned: Record<string, number>; pts: number; next: number; messages: Record<string, Msg>; log: Change[]; read: Record<string, number>; pinned?: number[] }
+interface Audio { voice?: boolean; duration: number; title?: string; performer?: string; waveform?: string }
+interface Video { round?: boolean; streaming?: boolean; duration: number; w: number; h: number }
+interface StoredFile { id: string; hash: string; reference: string; kind: "document" | "photo"; name: string; mime: string; date: number; data: string; w?: number; h?: number; owner?: number; audio?: Audio; video?: Video; animated?: boolean }
+interface Folder { id: number; title: string; emoticon?: string; include: string[] }
+interface Upload { parts: Map<number, Uint8Array>; total?: number; size?: number; bytes: number }
+interface Sealed { qts: number; chat: number; random: string; date: number; data: string; service?: boolean }
+interface Secret { id: number; date: number; admin: number; participant: number; random: number; adminKey: string; participantKey?: string; g_a: string; g_b?: string; fingerprint?: string; discarded?: boolean; deleted?: boolean }
+interface Key extends AuthKeyRecord { perm?: string; qts?: number; sealed?: Sealed[]; user?: number; pending?: number; login?: { token: string; expires: number; accepted?: number }; device?: { model: string; system: string; app: string; api_id: number } }
 
 export interface TelegramMtprotoState extends FixtureClock {
   nextUser: number;
   nextGid: number;
   accounts: Record<string, Account>;
   chats: Record<string, Chat>;
+  channels: Record<string, Channel>;
   boxes: Record<string, Box>;
   keys: Record<string, Key>;
   codes: Record<string, { phone: string; code: string; verified?: boolean }>;
   files: Record<string, StoredFile>;
+  nextFile: number;
+  folders: Record<string, Folder[]>;
   reactions: Record<string, Record<string, number[]>>;
   callbacks: { user: number; bot: number; msg_id: number; data: string; date: number }[];
   exported: Record<string, string>;
+  secrets: Record<string, Secret>;
+  nextSecret: number;
 }
 
 type State = TelegramMtprotoState;
 interface Call { s: State; ns: string; conn: MtConnection; key: Key; q: TlObject; viewer: number }
 
 const SEED = "vibestack-emulators telegram-mtproto rsa";
-const LAYER = 236;
 const localOrigin = (origin: string | undefined) => origin === undefined || (URL.canParse(origin) && /^(?:127\.0\.0\.1|localhost|\[::1\]|.+\.localhost)$/.test(new URL(origin).hostname));
-const schema = mtprotoSchema(SCHEMA);
+const schemas = layeredSchemas(SCHEMA);
 export const telegramServerKey = () => serverKey(SEED);
 const REACTIONS = ["👍", "👎", "❤", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🎉", "🤩", "🙏", "👌", "😢", "💯"];
-const OPEN = new Set(["help.getConfig", "help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "auth.checkPassword", "account.getPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.importAuthorization"]);
+const OPEN = new Set(["help.getConfig", "help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "auth.checkPassword", "account.getPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.importAuthorization", "auth.importBotAuthorization", "auth.bindTempAuthKey"]);
+const UNBOUND = new Set(["auth.bindTempAuthKey", "help.getConfig", "help.getNearestDc"]);
+const USER_ONLY = new Set(["help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "account.getPassword", "auth.checkPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.acceptLoginToken", "contacts.resolvePhone", "contacts.search", "contacts.getContacts", "messages.getDialogs", "messages.getPinnedDialogs", "messages.getPeerDialogs", "messages.getHistory", "messages.search", "messages.searchGlobal", "messages.getDhConfig", "messages.requestEncryption", "messages.acceptEncryption", "messages.discardEncryption", "messages.sendEncrypted", "messages.sendEncryptedService", "messages.receivedQueue", "messages.getDialogFilters", "messages.readHistory", "messages.requestWebView", "messages.requestSimpleWebView", "messages.getBotCallbackAnswer", "account.getNotifySettings", "account.updateNotifySettings", "account.updateStatus", "account.updateProfile", "photos.deletePhotos", "channels.readHistory"]);
+const boundKey = (s: State, id: string | undefined) => (id === undefined ? undefined : s.keys[id]?.perm ?? id);
 
 const fail = (text: string, code = 400) => rpcError(code, text);
 const sec = (s: State) => Math.floor(fixtureTime(s) / 1000);
 const digits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
 const box = (s: State, user: number): Box => (s.boxes[String(user)] ??= { pts: 0, next: 1, messages: {}, log: [], read_in: {}, read_out: {}, notify: {}, randoms: [] });
-const peerTl = (key: string) => key.startsWith("u") ? { _: "peerUser", user_id: Number(key.slice(1)) } : { _: "peerChat", chat_id: Number(key.slice(1)) };
+const peerTl = (key: string) => key.startsWith("u") ? { _: "peerUser", user_id: Number(key.slice(1)) } : key.startsWith("h") ? { _: "peerChannel", channel_id: Number(key.slice(1)) } : { _: "peerChat", chat_id: Number(key.slice(1)) };
+const channelAt = (s: State, peer: string) => (peer.startsWith("h") ? s.channels[peer.slice(1)] : undefined);
+const member = (c: Channel, user: number) => c.members.includes(user);
+const readable = (c: Channel, user: number) => c.banned[String(user)] === undefined && (c.username !== undefined || member(c, user));
+const CHANNEL_LOG = 1000;
+const MAX_PARTS = 4000, PART_MAX = 524288, UPLOAD_BUDGET = 64 * 1048576, MEDIA_BUDGET = 64 * 1048576, ABOUT_MAX = 70, CAPTION_MAX = 1024, NAME_MAX = 64, PHOTOS_MAX = 100, FORWARD_MAX = 100, ATTRIBUTES_MAX = 16, UPLOAD_FILES = 1024;
 const lookup = (s: State, who: unknown) => Object.values(s.accounts).find((a) => String(a.id) === String(who) || (a.phone && a.phone === digits(who)) || a.username === String(who).replace(/^@/, ""));
 
 function person(id: number, phone: string, first_name: string, last_name: string | undefined, username: string): Account {
   return { id, hash: hashOf("user " + String(id)), phone, first_name, ...(last_name ? { last_name } : {}), username, salt1: digestHex("salt1 " + String(id), 8), salt2: digestHex("salt2 " + String(id), 16), contacts: [] };
 }
 
-function change(b: Box, kind: Kind, ids: number[], extra: Partial<Change> = {}) {
+function change(b: Pick<Box, "pts" | "log">, kind: Kind, ids: number[], extra: Partial<Change> = {}) {
   const count = kind === "delete" ? ids.length : 1;
   b.pts += count;
   b.log.push({ pts: b.pts, count, kind, ids, ...extra });
 }
+const trim = (c: Channel) => c.log.splice(0, Math.max(0, c.log.length - CHANNEL_LOG));
 
-function post(s: State, from: number, peer: string, fields: Pick<Msg, "text" | "entities" | "media" | "markup">, replyTo?: number, date = sec(s)): Map<number, Msg> {
+function channelPost(s: State, c: Channel, from: number, fields: Fields, replyTo?: number, date = sec(s)): Msg {
+  const msg: Msg = { id: c.next++, gid: s.nextGid++, peer: "h" + String(c.id), from, out: false, ...(c.broadcast ? { post: true } : {}), date, ...fields, ...(replyTo !== undefined && c.messages[String(replyTo)] ? { reply_to: replyTo } : {}) };
+  c.messages[String(msg.id)] = msg;
+  change(c, "new", [msg.id]);
+  trim(c);
+  c.read[String(from)] = msg.id;
+  return msg;
+}
+
+const channel = (id: number, title: string, broadcast: boolean, creator: number, members: number[], date: number, extra: Partial<Channel>): Channel =>
+  ({ id, hash: hashOf("channel " + String(id)), title, about: "", broadcast, date, creator, admins: [creator], members, banned: {}, pts: 1, next: 1, messages: {}, log: [], read: {}, ...extra });
+
+function post(s: State, from: number, peer: string, fields: Fields, replyTo?: number, date = sec(s)): Map<number, Msg> {
   const gid = s.nextGid++;
   const target = Number(peer.slice(1));
   const members = peer.startsWith("c") ? s.chats[String(target)]?.members ?? [] : [...new Set([from, target])];
@@ -305,7 +450,7 @@ function post(s: State, from: number, peer: string, fields: Pick<Msg, "text" | "
 }
 
 function seed(): State {
-  const s: State = { clockOffsetMs: 0, nextUser: 6000000101, nextGid: 1, accounts: {}, chats: {}, boxes: {}, keys: {}, codes: {}, files: {}, reactions: {}, callbacks: [], exported: {} };
+  const s: State = { clockOffsetMs: 0, nextUser: 6000000101, nextGid: 1, accounts: {}, chats: {}, channels: {}, boxes: {}, keys: {}, codes: {}, files: {}, nextFile: 1, folders: {}, reactions: {}, callbacks: [], exported: {}, secrets: {}, nextSecret: 1 };
   const humans = [
     person(6000000001, "9996621234", "Avery", "Example", "avery_example"),
     { ...person(6000000002, "9996625678", "Jordan", "Sample", "jordan_sample"), password: markerValue("telegram-mtproto", "password") ?? "", hint: "book club" },
@@ -331,6 +476,18 @@ function seed(): State {
     [bot.id, "u" + String(avery), "Choose a reminder time:", { markup: [[{ text: "Morning", callback: "remind:morning" }, { text: "Evening", callback: "remind:evening" }], [{ text: "Open planner", web_app: "https://planner.example.com/app" }]] }],
   ];
   lines.forEach(([from, peer, text, extra], i) => post(s, from, peer, { text, ...extra }, undefined, now - 3600 + i * 60));
+  const announcements = channel(1000000101, "Example Announcements", true, jordan, [jordan, riley], now - 7 * 86400, { username: "example_announcements", about: "Fictional announcements for local testing." });
+  const readers = channel(1000000102, "Example Readers", false, jordan, [jordan, riley, bot.id], now - 6 * 86400, { username: "example_readers", about: "A public fictional reading group for local testing." });
+  const editors = channel(1000000103, "Example Editors", false, jordan, [jordan], now - 5 * 86400, { about: "A private fictional group for local testing." });
+  const posts: [Channel, number, string][] = [
+    [announcements, jordan, "Welcome to Example Announcements."], [announcements, jordan, "The spring reading list is out."],
+    [readers, jordan, "Introduce yourselves here."], [readers, riley, "Hi, I'm Riley."], [editors, jordan, "Draft schedule for the next issue."],
+  ];
+  posts.forEach(([c, from, text], i) => channelPost(s, c, from, { text }, undefined, now - 7200 + i * 60));
+  editors.banned[String(riley)] = 1;
+  channelPost(s, editors, jordan, { text: "Second draft is ready." }, undefined, now - 6600);
+  for (const c of [announcements, readers, editors]) s.channels[String(c.id)] = c;
+  s.folders[String(avery)] = [{ id: 2, title: "Book club", emoticon: "📚", include: ["c4000001", "u" + String(riley)] }];
   return s;
 }
 
@@ -339,19 +496,44 @@ function userTl(s: State, viewer: number, u: Account): TlObject {
   return {
     _: "user", self: u.id === viewer || undefined, contact: contact || undefined, mutual_contact: (contact && u.contacts.includes(viewer)) || undefined, bot: u.bot,
     id: u.id, access_hash: long(u.hash), first_name: u.first_name, last_name: u.last_name, username: u.username,
-    phone: (u.id === viewer || contact) && u.phone ? u.phone : undefined, status: u.bot ? undefined : { _: "userStatusRecently" }, bot_info_version: u.bot ? 1 : undefined,
+    phone: (u.id === viewer || contact) && u.phone ? u.phone : undefined, photo: u.photos?.[0] ? { _: "userProfilePhoto", photo_id: long(u.photos[0]), dc_id: 2 } : undefined,
+    status: u.bot ? undefined : { _: "userStatusRecently" }, bot_info_version: u.bot ? 1 : undefined,
   };
 }
 
+const RIGHTS = { broadcast: ["change_info", "post_messages", "edit_messages", "delete_messages", "invite_users", "add_admins", "manage_call", "other"], group: ["change_info", "delete_messages", "ban_users", "invite_users", "pin_messages", "add_admins", "manage_call", "other"] };
+const rightsTl = (c: Channel): TlObject => ({ _: "chatAdminRights", ...Object.fromEntries((c.broadcast ? RIGHTS.broadcast : RIGHTS.group).map((right) => [right, true])) });
+const channelTl = (c: Channel, viewer: number): TlObject => readable(c, viewer)
+  ? {
+    _: "channel", creator: c.creator === viewer || undefined, left: !member(c, viewer) || undefined, broadcast: c.broadcast || undefined, megagroup: !c.broadcast || undefined,
+    id: c.id, access_hash: long(c.hash), title: c.title, username: c.username, photo: { _: "chatPhotoEmpty" }, date: c.date, admin_rights: c.admins.includes(viewer) ? rightsTl(c) : undefined, participants_count: c.members.length,
+  }
+  : { _: "channelForbidden", broadcast: c.broadcast || undefined, megagroup: !c.broadcast || undefined, id: c.id, access_hash: long(c.hash), title: c.title };
+const channelUnread = (c: Channel, viewer: number) => (member(c, viewer) ? Object.values(c.messages).filter((m) => m.from !== viewer && m.id > (c.read[String(viewer)] ?? 0)).length : 0);
+const outboxOf = (c: Channel, viewer: number) => c.members.reduce((max, user) => (user === viewer ? max : Math.max(max, c.read[String(user)] ?? 0)), 0);
+const topOf = (c: Channel, limit = Number.MAX_SAFE_INTEGER) => Object.values(c.messages).reduce<Msg | undefined>((top, m) => (m.id <= limit && (top?.id ?? 0) < m.id ? m : top), undefined);
 const chatTl = (c: Chat, viewer: number): TlObject => ({ _: "chat", creator: c.creator === viewer || undefined, id: c.id, title: c.title, photo: { _: "chatPhotoEmpty" }, participants_count: c.members.length, date: c.date, version: 1 });
+
+const fileCommon = (f: StoredFile) => ({ id: long(f.id), access_hash: long(f.hash), file_reference: fromHex(f.reference), date: f.date, dc_id: 2 });
+const photoTl = (f: StoredFile): TlObject => ({ _: "photo", ...fileCommon(f), sizes: [{ _: "photoSize", type: "x", w: f.w ?? 0, h: f.h ?? 0, size: fromBase64(f.data).length }] });
+
+function documentTl(f: StoredFile): TlObject {
+  const a = f.audio, v = f.video;
+  const attributes = [
+    ...(f.w && !v ? [{ _: "documentAttributeImageSize", w: f.w, h: f.h ?? 0 }] : []),
+    ...(f.animated ? [{ _: "documentAttributeAnimated" }] : []),
+    ...(v ? [{ _: "documentAttributeVideo", round_message: v.round, supports_streaming: v.streaming, duration: v.duration, w: v.w, h: v.h }] : []),
+    ...(a ? [{ _: "documentAttributeAudio", voice: a.voice, duration: a.duration, title: a.title, performer: a.performer, waveform: a.waveform === undefined ? undefined : fromHex(a.waveform) }] : []),
+    ...(f.name ? [{ _: "documentAttributeFilename", file_name: f.name }] : []),
+  ];
+  return { _: "document", ...fileCommon(f), mime_type: f.mime, size: fromBase64(f.data).length, attributes };
+}
 
 function mediaTl(f: StoredFile | undefined): TlObject | undefined {
   if (!f) return undefined;
-  const common = { id: long(f.id), access_hash: long(f.hash), file_reference: fromHex(f.reference), date: f.date, dc_id: 2 };
-  const size = fromBase64(f.data).length;
   return f.kind === "photo"
-    ? { _: "messageMediaPhoto", photo: { _: "photo", ...common, sizes: [{ _: "photoSize", type: "x", w: f.w ?? 0, h: f.h ?? 0, size }] } }
-    : { _: "messageMediaDocument", document: { _: "document", ...common, mime_type: f.mime, size, attributes: [{ _: "documentAttributeFilename", file_name: f.name }] } };
+    ? { _: "messageMediaPhoto", photo: photoTl(f) }
+    : { _: "messageMediaDocument", voice: f.audio?.voice, video: (f.video && !f.video.round) || undefined, round: f.video?.round, document: documentTl(f) };
 }
 
 const reactionsTl = (map: Record<string, number[]>, viewer: number) => ({
@@ -359,11 +541,18 @@ const reactionsTl = (map: Record<string, number[]>, viewer: number) => ({
   results: Object.entries(map).filter(([, users]) => users.length).map(([emoticon, users]) => ({ _: "reactionCount", chosen_order: users.includes(viewer) ? 0 : undefined, reaction: { _: "reactionEmoji", emoticon }, count: users.length })),
 });
 
+const pinsOf = (s: State, viewer: number, peer: string) => channelAt(s, peer)?.pinned ?? box(s, viewer).pinned?.[peer] ?? [];
+const fwdTl = (f: Fwd): TlObject => ({ _: "messageFwdHeader", from_id: f.from ? peerTl(f.from) : undefined, date: f.date, channel_post: f.post, saved_from_peer: f.saved ? peerTl(f.saved[0]) : undefined, saved_from_msg_id: f.saved?.[1] });
+
 function messageTl(s: State, viewer: number, m: Msg): TlObject {
-  const reactions = s.reactions[String(m.gid)];
+  const reactions = s.reactions[String(m.gid)], c = channelAt(s, m.peer), out = c ? m.from === viewer : m.out;
+  const reply_to = m.reply_to ? { _: "messageReplyHeader", reply_to_msg_id: m.reply_to } : undefined;
+  const from_id = !m.post && (m.peer.startsWith("c") || c || out) ? peerTl("u" + String(m.from)) : undefined;
+  if (m.action) return { _: "messageService", out: out || undefined, post: m.post, id: m.id, from_id, peer_id: peerTl(m.peer), reply_to, date: m.date, action: { _: "messageActionPinMessage" } };
   return {
-    _: "message", out: m.out || undefined, id: m.id, from_id: m.peer.startsWith("c") || m.out ? peerTl("u" + String(m.from)) : undefined, peer_id: peerTl(m.peer),
-    reply_to: m.reply_to ? { _: "messageReplyHeader", reply_to_msg_id: m.reply_to } : undefined, date: m.date, message: m.text, media: m.media ? mediaTl(s.files[m.media]) : undefined,
+    _: "message", out: out || undefined, post: m.post, pinned: pinsOf(s, viewer, m.peer).includes(m.id) || undefined, id: m.id, fwd_from: m.fwd ? fwdTl(m.fwd) : undefined, from_id, peer_id: peerTl(m.peer),
+    views: m.post ? c?.members.length : undefined, forwards: m.post ? 0 : undefined,
+    reply_to, date: m.date, message: m.text, media: m.media ? mediaTl(s.files[m.media]) : undefined,
     reply_markup: m.markup ? {
       _: "replyInlineMarkup",
       rows: m.markup.map((row) => ({ _: "keyboardInlineButtonRow", buttons: row.map((b) => ({ _: "keyboardInlineButton", text: b.text, type: b.callback !== undefined ? { _: "inlineButtonTypeCallback", data: utf8(b.callback) } : b.web_app ? { _: "inlineButtonTypeWebView", url: b.web_app } : { _: "inlineButtonTypeUrl", url: b.url ?? "" } })) })),
@@ -376,32 +565,65 @@ function refs(s: State, viewer: number, keys: Iterable<string>) {
   const set = new Set(keys);
   return {
     users: [...set].flatMap((k) => (k.startsWith("u") && s.accounts[k.slice(1)] ? [userTl(s, viewer, s.accounts[k.slice(1)] as Account)] : [])),
-    chats: [...set].flatMap((k) => (k.startsWith("c") && s.chats[k.slice(1)] ? [chatTl(s.chats[k.slice(1)] as Chat, viewer)] : [])),
+    chats: [...set].flatMap((k) => (k.startsWith("c") && s.chats[k.slice(1)] ? [chatTl(s.chats[k.slice(1)] as Chat, viewer)] : k.startsWith("h") && s.channels[k.slice(1)] ? [channelTl(s.channels[k.slice(1)] as Channel, viewer)] : [])),
   };
 }
-const keysOf = (msgs: readonly Msg[]) => msgs.flatMap((m) => [m.peer, "u" + String(m.from)]);
+const keysOf = (msgs: readonly Msg[]) => msgs.flatMap((m) => [...(m.post ? [m.peer] : [m.peer, "u" + String(m.from)]), ...(m.fwd?.from ? [m.fwd.from] : []), ...(m.fwd?.saved ? [m.fwd.saved[0]] : [])]);
 const updatesOf = (s: State, viewer: number, updates: TlObject[], keys: Iterable<string>): TlObject => ({ _: "updates", updates, ...refs(s, viewer, keys), date: sec(s), seq: 0 });
 const messagesOf = (s: State, viewer: number, msgs: Msg[], count?: number, extra: Record<string, unknown> = {}): TlObject =>
   ({ _: count === undefined ? "messages.messages" : "messages.messagesSlice", ...(count === undefined ? {} : { count, ...extra }), messages: msgs.map((m) => messageTl(s, viewer, m)), topics: [], ...refs(s, viewer, keysOf(msgs)) });
+const channelMessages = (s: State, viewer: number, c: Channel, msgs: Msg[], count: number): TlObject =>
+  ({ _: "messages.channelMessages", pts: c.pts, count, messages: msgs.map((m) => messageTl(s, viewer, m)), topics: [], ...refs(s, viewer, ["h" + String(c.id), ...keysOf(msgs)]) });
 
-effect function peerOf(s: State, viewer: number, input: unknown): string!RpcError {
+effect function channelOf(s: State, viewer: number, id: unknown, hash: unknown, read: boolean): Channel!RpcError {
+  const c = s.channels[String(id)];
+  if (!c || (hash !== undefined && long(c.hash) !== hash)) throw fail("CHANNEL_INVALID");
+  if (read && !readable(c, viewer)) throw fail("CHANNEL_PRIVATE", 406);
+  return c;
+}
+
+const FROM_MESSAGE_DEPTH = 4;
+const mentions = (m: Msg | undefined, where: string, key: string) => m !== undefined && m.peer === where && !m.action
+  && (m.peer === key || (!m.post && "u" + String(m.from) === key) || m.fwd?.from === key || m.fwd?.saved?.[0] === key || (m.entities ?? []).some((e) => e._ === "messageEntityMentionName" && "u" + String(e.user_id) === key));
+
+effect function peerOf(s: State, viewer: number, input: unknown, depth = 0): string!RpcError {
   const p = input as TlObject;
   const user = effect (id: unknown, hash?: unknown) => {
     const u = s.accounts[String(id)];
     if (!u || (hash !== undefined && long(u.hash) !== hash)) throw fail("PEER_ID_INVALID");
     return "u" + String(u.id);
   };
+  const seen = effect (key: string, refused: string) => {
+    if (s.accounts[String(viewer)]?.bot === true) throw fail("FROM_MESSAGE_BOT_DISABLED");
+    if (depth >= FROM_MESSAGE_DEPTH) throw fail(refused);
+    const where = try peerOf(s, viewer, p.peer, depth + 1), c = channelAt(s, where);
+    if (!mentions((c ? c.messages : box(s, viewer).messages)[String(p.msg_id)], where, key)) throw fail(refused);
+  };
   switch (p._) {
     case "inputPeerSelf": case "inputUserSelf": return "u" + String(viewer);
     case "inputPeerUser": case "inputUser": return try user(p.user_id, p.access_hash);
-    case "inputPeerUserFromMessage": case "inputUserFromMessage": return try user(p.user_id);
+    case "inputPeerUserFromMessage": case "inputUserFromMessage": {
+      try seen("u" + String(p.user_id), "PEER_ID_INVALID");
+      return try user(p.user_id);
+    }
     case "inputPeerChat": {
       if (!s.chats[String(p.chat_id)]?.members.includes(viewer)) throw fail("PEER_ID_INVALID");
       return "c" + String(p.chat_id);
     }
-    case "inputPeerChannel": case "inputPeerChannelFromMessage": case "inputChannel": throw fail("CHANNEL_INVALID");
+    case "inputPeerChannel": case "inputChannel": return "h" + String((try channelOf(s, viewer, p.channel_id, p.access_hash, true)).id);
+    case "inputPeerChannelFromMessage": case "inputChannelFromMessage": {
+      try seen("h" + String(p.channel_id), "CHANNEL_INVALID");
+      return "h" + String((try channelOf(s, viewer, p.channel_id, undefined, true)).id);
+    }
+    case "inputChannelEmpty": throw fail("CHANNEL_INVALID");
   }
   throw fail("PEER_ID_INVALID");
+}
+
+effect function channelIn(s: State, viewer: number, input: unknown): Channel!RpcError {
+  const c = channelAt(s, try peerOf(s, viewer, input));
+  if (!c) throw fail("CHANNEL_INVALID");
+  return c;
 }
 
 effect function ownMessage(s: State, c: Call, peer: string, id: unknown): Msg!RpcError {
@@ -411,7 +633,25 @@ effect function ownMessage(s: State, c: Call, peer: string, id: unknown): Msg!Rp
 }
 const copiesOf = (s: State, gid: number) => Object.entries(s.boxes).flatMap(([user, b]) => Object.values(b.messages).filter((m) => m.gid === gid).map((m) => [Number(user), b, m] as const));
 const unread = (b: Box, peer?: string) => Object.values(b.messages).filter((m) => !m.out && (peer === undefined || m.peer === peer) && m.id > (b.read_in[m.peer] ?? 0)).length;
-const stateTl = (s: State, b: Box) => ({ _: "updates.state", pts: b.pts, qts: 0, date: sec(s), seq: 0, unread_count: unread(b) });
+const stateTl = (s: State, b: Box, qts = 0) => ({ _: "updates.state", pts: b.pts, qts, date: sec(s), seq: 0, unread_count: unread(b) });
+const SECRET_DATA_MAX = 65536, SECRETS_MAX = 1000, SEALED_MAX = 100, DH_VERSION = 1, DH_RANDOM_MAX = 1024;
+const secretHash = (c: Secret, user: number) => long(hashOf("secret " + String(c.id) + " " + String(user)));
+const secretTl = (c: Secret, viewer: number): TlObject => {
+  if (c.discarded) return { _: "encryptedChatDiscarded", history_deleted: c.deleted, id: c.id };
+  const common = { id: c.id, access_hash: secretHash(c, viewer), date: c.date, admin_id: c.admin, participant_id: c.participant };
+  if (c.fingerprint === undefined) return viewer === c.admin ? { _: "encryptedChatWaiting", ...common } : { _: "encryptedChatRequested", ...common, g_a: fromHex(c.g_a) };
+  return { _: "encryptedChat", ...common, g_a_or_b: fromHex(viewer === c.admin ? c.g_b ?? "" : c.g_a), key_fingerprint: long(c.fingerprint) };
+};
+const sealedTl = (e: Sealed): TlObject => e.service
+  ? { _: "encryptedMessageService", random_id: long(e.random), chat_id: e.chat, date: e.date, bytes: fromHex(e.data) }
+  : { _: "encryptedMessage", random_id: long(e.random), chat_id: e.chat, date: e.date, bytes: fromHex(e.data), file: { _: "encryptedFileEmpty" } };
+
+effect function secretOf(s: State, viewer: number, input: unknown): Secret!RpcError {
+  const peer = input as TlObject, c = s.secrets[String(peer.chat_id)];
+  if (!c || (c.admin !== viewer && c.participant !== viewer) || secretHash(c, viewer) !== peer.access_hash) throw fail("CHAT_ID_INVALID");
+  return c;
+}
+
 const notifyTl = (n?: Notify) => ({ _: "peerNotifySettings", show_previews: n?.show_previews, silent: n?.silent, mute_until: n?.mute_until });
 const NOTIFY_SCOPES: Readonly<Record<string, string>> = { inputNotifyUsers: "users", inputNotifyChats: "chats", inputNotifyBroadcasts: "broadcasts" };
 const notifyPeerTl = (key: string) => ({ users: { _: "notifyUsers" }, chats: { _: "notifyChats" }, broadcasts: { _: "notifyBroadcasts" } } as Record<string, TlObject>)[key] ?? { _: "notifyPeer", peer: peerTl(key) };
@@ -438,13 +678,31 @@ effect function entitiesOf(s: State, viewer: number, list: unknown): (Entity[] |
 function dialogsOf(s: State, viewer: number) {
   const tops = new Map<string, Msg>();
   for (const m of Object.values(box(s, viewer).messages)) if ((tops.get(m.peer)?.id ?? 0) < m.id) tops.set(m.peer, m);
-  return [...tops.values()].sort((a, b) => b.id - a.id);
+  for (const c of Object.values(s.channels)) {
+    const top = member(c, viewer) || c.banned[String(viewer)] !== undefined ? topOf(c, c.banned[String(viewer)]) : undefined;
+    if (top) tops.set(top.peer, top);
+  }
+  return [...tops.values()].sort((a, b) => b.date - a.date || b.id - a.id);
 }
-const dialogTl = (b: Box, top: Msg) => ({
-  _: "dialog", peer: peerTl(top.peer), top_message: top.id, read_inbox_max_id: b.read_in[top.peer] ?? 0, read_outbox_max_id: b.read_out[top.peer] ?? 0,
-  unread_count: unread(b, top.peer), unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, notify_settings: notifyTl(b.notify[top.peer]),
+const dialogTl = (s: State, viewer: number, peer: string, top: number) => {
+  const b = box(s, viewer), c = channelAt(s, peer);
+  return {
+    _: "dialog", peer: peerTl(peer), top_message: top, read_inbox_max_id: (c ? c.read[String(viewer)] : b.read_in[peer]) ?? 0, read_outbox_max_id: c ? outboxOf(c, viewer) : b.read_out[peer] ?? 0,
+    unread_count: c ? channelUnread(c, viewer) : unread(b, peer), unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, notify_settings: notifyTl(b.notify[peer]), pts: c?.pts,
+  };
+};
+const hidden = (s: State, viewer: number, m: Msg) => channelAt(s, m.peer) !== undefined && !readable(channelAt(s, m.peer) as Channel, viewer);
+const dialogsResult = (s: State, viewer: number, tops: Msg[], extra: TlObject): TlObject => ({
+  ...extra, dialogs: tops.map((m) => dialogTl(s, viewer, m.peer, m.id)),
+  messages: tops.map((m) => (hidden(s, viewer, m) ? { _: "messageEmpty", id: m.id, peer_id: peerTl(m.peer) } : messageTl(s, viewer, m))),
+  ...refs(s, viewer, tops.flatMap((m) => (hidden(s, viewer, m) ? [m.peer] : keysOf([m])))),
 });
-const dialogsResult = (s: State, viewer: number, tops: Msg[], extra: TlObject): TlObject => ({ ...extra, dialogs: tops.map((m) => dialogTl(box(s, viewer), m)), messages: tops.map((m) => messageTl(s, viewer, m)), ...refs(s, viewer, keysOf(tops)) });
+const listOf = (s: State, viewer: number, peer: string) => Object.values(channelAt(s, peer)?.messages ?? box(s, viewer).messages).filter((m) => m.peer === peer).sort((a, b) => b.id - a.id);
+
+function historyOf(s: State, viewer: number, peer: string, list: Msg[], q: TlObject): TlObject {
+  const result = page(list, q), c = channelAt(s, peer);
+  return c ? channelMessages(s, viewer, c, result, list.length) : messagesOf(s, viewer, result, result.length === list.length ? undefined : list.length);
+}
 
 function page(list: Msg[], q: TlObject): Msg[] {
   const offsetId = Number(q.offset_id ?? 0), offsetDate = Number(q.offset_date ?? 0), maxId = Number(q.max_id ?? 0), minId = Number(q.min_id ?? 0);
@@ -453,6 +711,127 @@ function page(list: Msg[], q: TlObject): Msg[] {
   start += Number(q.add_offset ?? 0);
   const limit = Math.min(Math.max(Number(q.limit ?? 0), 0), 100);
   return list.slice(Math.max(start, 0), Math.max(start + limit, 0)).filter((m) => (!maxId || m.id < maxId) && (!minId || m.id > minId));
+}
+
+function inputPeerOf(s: State, key: string): TlObject[] {
+  const id = Number(key.slice(1)), user = s.accounts[String(id)], channel = s.channels[String(id)];
+  if (key.startsWith("u")) return user ? [{ _: "inputPeerUser", user_id: id, access_hash: long(user.hash) }] : [];
+  if (key.startsWith("h")) return channel ? [{ _: "inputPeerChannel", channel_id: id, access_hash: long(channel.hash) }] : [];
+  return s.chats[String(id)] ? [{ _: "inputPeerChat", chat_id: id }] : [];
+}
+
+effect function writable(ch: Channel | undefined, viewer: number): void!RpcError {
+  if (ch && (ch.broadcast ? !ch.admins.includes(viewer) : !member(ch, viewer))) throw fail(ch.broadcast ? "CHAT_ADMIN_REQUIRED" : "CHAT_WRITE_FORBIDDEN", 403);
+}
+
+effect function claim(b: Box, randoms: readonly unknown[]): void!RpcError {
+  const ids = randoms.map(String);
+  if (new Set(ids).size !== ids.length || ids.some((id) => b.randoms.includes(id))) throw fail("RANDOM_ID_DUPLICATE");
+  b.randoms = [...b.randoms, ...ids].slice(-200);
+}
+
+interface UploadStore { files: Map<string, Upload>; bytes: number }
+const validPart = (size: number) => size > 0 && size % 1024 === 0 && PART_MAX % size === 0;
+
+effect function savePart(store: UploadStore, key: string, q: TlObject, big: boolean): boolean!RpcError {
+  const part = Number(q.file_part), total = big ? Number(q.file_total_parts) : undefined, data = isBytes(q.bytes) ? q.bytes : new Uint8Array();
+  if (total !== undefined && !(total === -1 || (Number.isInteger(total) && total >= 1 && total <= MAX_PARTS))) throw fail("FILE_PARTS_INVALID");
+  if (!(Number.isInteger(part) && part >= 0 && part < MAX_PARTS && (total === undefined || total === -1 || part < total))) throw fail("FILE_PART_INVALID");
+  const last = total !== undefined && total !== -1 && part === total - 1;
+  if (!data.length && !(last && part > 0)) throw fail("FILE_PART_EMPTY");
+  if (data.length > PART_MAX) throw fail("FILE_PART_TOO_BIG");
+  const upload = store.files.get(key) ?? { parts: new Map<number, Uint8Array>(), bytes: 0 };
+  if (total !== undefined && !last) {
+    if (!validPart(data.length)) throw fail("FILE_PART_SIZE_INVALID");
+    if (upload.size !== undefined && upload.size !== data.length) throw fail("FILE_PART_SIZE_CHANGED");
+    upload.size = data.length;
+  }
+  if (last) upload.total = total;
+  const grown = data.length - (upload.parts.get(part)?.length ?? 0);
+  if (upload.bytes + grown > UPLOAD_BUDGET) throw fail("FILE_PARTS_INVALID");
+  upload.parts.set(part, data.slice());
+  upload.bytes += grown;
+  store.bytes += grown;
+  store.files.delete(key);
+  store.files.set(key, upload);
+  for (const [old, entry] of store.files) {
+    if (store.bytes <= UPLOAD_BUDGET && store.files.size <= UPLOAD_FILES) break;
+    if (old === key) continue;
+    store.files.delete(old);
+    store.bytes -= entry.bytes;
+  }
+  return true;
+}
+
+effect function assemble(store: UploadStore, key: (id: unknown) => string, input: unknown): Uint8Array!RpcError {
+  const file = input as TlObject | undefined;
+  if (file?._ !== "inputFile" && file?._ !== "inputFileBig") throw fail("INPUT_FILE_INVALID");
+  const parts = Number(file.parts), upload = store.files.get(key(file.id));
+  if (!(Number.isInteger(parts) && parts >= 1 && parts <= MAX_PARTS) || (file._ === "inputFileBig" && upload?.total !== undefined && upload.total !== parts)) throw fail("FILE_PARTS_INVALID");
+  const list: Uint8Array[] = [];
+  for (let i = 0; i < parts; i++) {
+    const part = upload?.parts.get(i);
+    if (!part) throw fail("FILE_PART_" + String(i) + "_MISSING");
+    list.push(part);
+  }
+  const size = list[0]?.length ?? 0;
+  if (parts > 1 && (!validPart(size) || list.some((p, i) => (i < parts - 1 ? p.length !== size : p.length > size)))) throw fail("FILE_PART_LENGTH_INVALID");
+  const out = new Uint8Array(list.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of list) {
+    out.set(p, at);
+    at += p.length;
+  }
+  const md5 = file._ === "inputFile" ? String(file.md5_checksum ?? "").toLowerCase() : "";
+  if (md5 && md5Hex(out) !== md5) throw fail("MD5_CHECKSUM_INVALID");
+  return out;
+}
+
+const imageMime = (data: Uint8Array) => data[0] === 0x89 && data[1] === 0x50 ? "image/png" : data[0] === 0xff && data[1] === 0xd8 ? "image/jpeg" : fromUtf8(data.subarray(0, 4)) === "GIF8" ? "image/gif" : undefined;
+
+effect function photoOf(data: Uint8Array): { mime: string; w: number; h: number }!RpcError {
+  const mime = imageMime(data);
+  if (!mime) throw fail("IMAGE_PROCESS_FAILED");
+  const size = try Effect.try({ try: () => imageSize(data), catch: () => fail("IMAGE_PROCESS_FAILED") });
+  if (!size) throw fail("IMAGE_PROCESS_FAILED");
+  const [w, h] = size;
+  if (!(w > 0 && h > 0) || w + h > 10000 || Math.max(w, h) / Math.min(w, h) > 20) throw fail("PHOTO_INVALID_DIMENSIONS");
+  return { mime, w, h };
+}
+
+const optional = (value: unknown) => (typeof value === "string" ? value : undefined);
+
+effect function documentFields(list: unknown): Partial<StoredFile>!RpcError {
+  const attributes = Array.isArray(list) ? list as TlObject[] : [];
+  if (attributes.length > ATTRIBUTES_MAX) throw fail("MEDIA_INVALID");
+  const out: Partial<StoredFile> = {};
+  for (const a of attributes) {
+    if (a._ === "documentAttributeFilename") out.name = String(a.file_name);
+    if (a._ === "documentAttributeAudio") out.audio = { voice: a.voice === true || undefined, duration: Math.max(0, Math.trunc(Number(a.duration) || 0)), title: optional(a.title), performer: optional(a.performer), waveform: isBytes(a.waveform) ? toHex(a.waveform) : undefined };
+    if (a._ === "documentAttributeVideo") out.video = { round: a.round_message === true || undefined, streaming: a.supports_streaming === true || undefined, duration: Math.max(0, Number(a.duration) || 0), w: Math.trunc(Number(a.w) || 0), h: Math.trunc(Number(a.h) || 0) };
+    if (a._ === "documentAttributeImageSize") [out.w, out.h] = [Math.trunc(Number(a.w) || 0), Math.trunc(Number(a.h) || 0)];
+    if (a._ === "documentAttributeAnimated") out.animated = true;
+  }
+  return out;
+}
+
+function newFile(s: State, owner: number, kind: StoredFile["kind"], data: Uint8Array, fields: Omit<Partial<StoredFile>, "data">): StoredFile {
+  const id = String(5000000000000000000n + long(s.nextFile++));
+  return { name: "", mime: "application/octet-stream", ...fields, id, hash: hashOf("access " + id), reference: digestHex("ref " + id, 16), kind, date: sec(s), data: toBase64(data), owner };
+}
+
+function keepFile(s: State, f: StoredFile) {
+  s.files[f.id] = f;
+  let total = Object.values(s.files).reduce((n, x) => n + (x.owner === undefined ? 0 : x.data.length), 0);
+  for (const x of Object.values(s.files)) {
+    if (total <= MEDIA_BUDGET / 3 * 4) break;
+    if (x.owner === undefined || x === f) continue;
+    delete s.files[x.id];
+    total -= x.data.length;
+    const a = s.accounts[String(x.owner)];
+    if (a?.photos) a.photos = a.photos.filter((id) => id !== x.id);
+  }
+  return f;
 }
 
 const settle = <A>(program: A!RpcError): A | RpcError => {
@@ -468,12 +847,82 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
   const hosts = new Map<string, MtprotoHost>();
   const srps = new Map<string, { b: bigint; B: bigint; user: number }>();
   let port = 0;
-  const userOf = (s: State, conn: MtConnection) => (conn.keyId ? s.keys[conn.keyId]?.user : undefined);
+  const userOf = (s: State, conn: MtConnection) => s.keys[boundKey(s, conn.keyId) ?? ""]?.user;
   const push = (ns: string, s: State, user: number, update: TlObject, except?: MtConnection) => {
     for (const conn of live.get(ns) ?? []) if (conn !== except && userOf(s, conn) === user) conn.post(update, false);
   };
   const fanout = (c: { s: State; ns: string; conn?: MtConnection }, copies: Map<number, Msg>) => {
     for (const [user, msg] of copies) push(c.ns, c.s, user, updatesOf(c.s, user, [{ _: "updateNewMessage", message: messageTl(c.s, user, msg), pts: box(c.s, user).pts, pts_count: 1 }], keysOf([msg])), c.conn);
+  };
+  const toMembers = (ctx: { s: State; ns: string; conn?: MtConnection }, c: Channel, update: (user: number) => TlObject, keys: string[]) => {
+    for (const user of c.members) push(ctx.ns, ctx.s, user, updatesOf(ctx.s, user, [update(user)], ["h" + String(c.id), ...keys]), ctx.conn);
+  };
+  const pushKey = (ns: string, s: State, keyId: string | undefined, update: TlObject, except?: MtConnection) => {
+    for (const conn of live.get(ns) ?? []) if (conn !== except && keyId !== undefined && boundKey(s, conn.keyId) === keyId) conn.post(update, false);
+  };
+  const short = (s: State, update: TlObject): TlObject => ({ _: "updateShort", update, date: sec(s) });
+  const encryption = (c: Call, secret: Secret, user: number, device?: string) => {
+    const update = short(c.s, { _: "updateEncryption", chat: secretTl(secret, user), date: sec(c.s) });
+    if (device === undefined) push(c.ns, c.s, user, update, c.conn);
+    else pushKey(c.ns, c.s, device, update, c.conn);
+  };
+  const sendSealed = effect (c: Call, service: boolean) => {
+    const { s, q, viewer, conn } = c;
+    const secret = try secretOf(s, viewer, q.peer);
+    if (secret.discarded) throw fail("ENCRYPTION_DECLINED");
+    const own = viewer === secret.admin ? secret.adminKey : secret.participantKey;
+    if (secret.fingerprint === undefined || own !== boundKey(s, conn.keyId)) throw fail("CHAT_ID_INVALID");
+    const data = q.data as Uint8Array;
+    if (data.length > SECRET_DATA_MAX) throw fail("DATA_TOO_LONG");
+    if (data.length < 24 + 16 || (data.length - 24) % 16 !== 0 || toHex(data.subarray(0, 8)) !== longHex(long(secret.fingerprint))) throw fail("DATA_INVALID");
+    const to = viewer === secret.admin ? secret.participantKey : secret.adminKey, key = s.keys[to ?? ""];
+    if (key) {
+      const qts = (key.qts ?? 0) + 1;
+      const sealed: Sealed = { qts, chat: secret.id, random: String(q.random_id), date: sec(s), data: toHex(data), ...(service ? { service: true } : {}) };
+      [key.qts, key.sealed] = [qts, [...(key.sealed ?? []), sealed].slice(-SEALED_MAX)];
+      pushKey(c.ns, s, to, short(s, { _: "updateNewEncryptedMessage", message: sealedTl(sealed), qts }));
+    }
+    return { _: "messages.sentEncryptedMessage", date: sec(s) };
+  };
+  const uploads: UploadStore = { files: new Map(), bytes: 0 };
+  const keyOf = (c: Call) => (id: unknown) => c.ns + "\n" + String(c.viewer) + "\n" + String(id);
+  const deliver = (c: Call, peer: string, fields: Fields, replyTo?: number): [Msg, number] => {
+    const { s, viewer } = c, ch = channelAt(s, peer);
+    if (ch) {
+      const msg = channelPost(s, ch, viewer, fields, replyTo);
+      toMembers(c, ch, (user) => ({ _: "updateNewChannelMessage", message: messageTl(s, user, msg), pts: ch.pts, pts_count: 1 }), keysOf([msg]));
+      return [msg, ch.pts];
+    }
+    const copies = post(s, viewer, peer, fields, replyTo);
+    fanout(c, copies);
+    return [copies.get(viewer) as Msg, box(s, viewer).pts];
+  };
+  const newUpdate = (s: State, viewer: number, [m, pts]: [Msg, number]): TlObject => ({ _: channelAt(s, m.peer) ? "updateNewChannelMessage" : "updateNewMessage", message: messageTl(s, viewer, m), pts, pts_count: 1 });
+  const mediaFile = effect (c: Call, media: TlObject) => {
+    const data = try assemble(uploads, keyOf(c), media.file);
+    if (media._ === "inputMediaUploadedPhoto") {
+      const image = try photoOf(data);
+      return newFile(c.s, c.viewer, "photo", data, { mime: image.mime, w: image.w, h: image.h });
+    }
+    if (media._ !== "inputMediaUploadedDocument") throw fail("MEDIA_INVALID");
+    const fields = try documentFields(media.attributes), input = media.file as TlObject;
+    const name = fields.name ?? (fields.audio?.voice || fields.video?.round ? "" : String(input.name ?? ""));
+    return newFile(c.s, c.viewer, "document", data, { ...fields, name, mime: String(media.mime_type ?? "") || "application/octet-stream" });
+  };
+  const webApp = effect (c: Call, botPeer: string, query: boolean) => {
+    const { s, q, viewer } = c;
+    const bot = s.accounts[botPeer.slice(1)];
+    if (!bot?.bot) throw fail("BOT_INVALID");
+    const url = typeof q.url === "string" ? q.url : "";
+    if (!/^https?:\/\/[^\s#]+$/.test(url)) throw fail("URL_INVALID");
+    const me = s.accounts[String(viewer)] as Account;
+    const { queryId, data } = webAppData(bot.token ?? "", {
+      user: JSON.stringify({ id: me.id, first_name: me.first_name, last_name: me.last_name, username: me.username, language_code: "en", allows_write_to_pm: true }), auth_date: String(sec(s)),
+      ...(q.start_param ? { start_param: String(q.start_param) } : {}),
+    }, query);
+    const theme = q.theme_params as TlObject | undefined;
+    const fragment = new URLSearchParams({ tgWebAppData: data.toString(), tgWebAppVersion: "9.1", tgWebAppPlatform: String(q.platform), ...(theme ? { tgWebAppThemeParams: String(theme.data) } : {}) });
+    return { _: "webViewResultUrl", fullscreen: q.fullscreen === true || undefined, query_id: query ? queryId : undefined, url: url + "#" + fragment.toString() };
   };
   const app = effect (q: TlObject) => {
     if (!isMarker("telegram-mtproto", "RPC", q._, "api_id:api_hash", `${String(q.api_id)}:${String(q.api_hash)}`)) throw fail("API_ID_INVALID");
@@ -500,7 +949,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     if (login.accepted !== undefined) throw fail("AUTH_TOKEN_ALREADY_ACCEPTED");
     if (sec(s) > login.expires) throw fail("AUTH_TOKEN_EXPIRED");
     login.accepted = user;
-    for (const conn of live.get(ns) ?? []) if (conn.keyId === id) conn.post({ _: "updateShort", update: { _: "updateLoginToken" }, date: sec(s) }, false);
+    for (const conn of live.get(ns) ?? []) if (boundKey(s, conn.keyId) === id) conn.post({ _: "updateShort", update: { _: "updateLoginToken" }, date: sec(s) }, false);
     const d = key.device;
     return { _: "authorization", hash: long(hashOf(id)), device_model: d?.model ?? "", platform: "", system_version: d?.system ?? "", api_id: d?.api_id ?? 0, app_name: d?.app ?? "", app_version: d?.app ?? "", date_created: key.created, date_active: sec(s), ip: "127.0.0.1", country: "", region: "" };
   };
@@ -516,11 +965,14 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       caption_length_max: 1024, message_length_max: 4096, webfile_dc_id: 4,
     }),
     "help.getNearestDc": effect () => ({ _: "nearestDc", country: "US", this_dc: 2, nearest_dc: 2 }),
-    "help.getAppConfig": effect () => ({ _: "help.appConfig", hash: 1, config: { _: "jsonObject", value: [] } }),
+    "help.getAppConfig": effect () => ({
+      _: "help.appConfig", hash: 1,
+      config: { _: "jsonObject", value: Object.entries({ about_length_limit_default: ABOUT_MAX, caption_length_limit_default: CAPTION_MAX, upload_max_fileparts_default: MAX_PARTS }).map(([key, value]) => ({ _: "jsonObjectValue", key, value: { _: "jsonNumber", value } })) },
+    }),
     "auth.sendCode": effect ({ s, q }) => {
       try app(q);
       const phone = digits(q.phone_number);
-      if (!/^99966[1-5]\d{4}$/.test(phone)) throw fail("PHONE_NUMBER_INVALID");
+      if (!/^99966[1-3]\d{4}$/.test(phone)) throw fail("PHONE_NUMBER_INVALID");
       const hash = randomHex(9);
       s.codes[hash] = { phone, code: (phone[5] ?? "").repeat(5) };
       return { _: "auth.sentCode", type: { _: lookup(s, phone) ? "auth.sentCodeTypeApp" : "auth.sentCodeTypeSms", length: 5 }, phone_code_hash: hash };
@@ -608,6 +1060,26 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       s.exported[String(viewer)] = toHex(bytes);
       return { _: "auth.exportedAuthorization", id: long(viewer), bytes };
     },
+    "auth.importBotAuthorization": effect ({ s, q, key }) => {
+      try app(q);
+      const token = String(q.bot_auth_token);
+      const bot = Object.values(s.accounts).find((a) => a.bot === true && a.token !== undefined && a.token !== "" && a.token === token);
+      if (!bot) throw fail("ACCESS_TOKEN_INVALID");
+      return try authorize(s, key, bot);
+    },
+    "auth.bindTempAuthKey": effect ({ s, q, conn }) => {
+      const id = conn.keyId ?? "", temp = s.keys[id];
+      if (temp?.expires === undefined) throw fail("TEMP_AUTH_KEY_EMPTY");
+      const permId = longHex(q.perm_auth_key_id), perm = s.keys[permId];
+      const opened = perm && perm.expires === undefined ? openBinding(permId, perm.key, q.encrypted_message as Uint8Array) : undefined, inner = opened?.inner;
+      const matches = inner !== undefined && opened?.msgId === conn.request && opened.seqno === 0 && inner.nonce === q.nonce && longHex(inner.temp_auth_key_id) === id
+        && longHex(inner.perm_auth_key_id) === permId && longHex(inner.temp_session_id) === (conn.session ? toHex(conn.session) : "") && inner.expires_at === q.expires_at;
+      if (!matches) throw fail("ENCRYPTED_MESSAGE_INVALID");
+      if (Number(q.expires_at) <= sec(s)) throw fail("EXPIRES_AT_INVALID");
+      if (temp.perm !== undefined && temp.perm !== permId) throw fail("TEMP_AUTH_KEY_ALREADY_BOUND");
+      [temp.perm, temp.expires] = [permId, Math.min(temp.expires, Number(q.expires_at))];
+      return true;
+    },
     "auth.importAuthorization": effect ({ s, q, key }) => {
       const id = String(q.id);
       if (!s.exported[id] || s.exported[id] !== toHex(q.bytes as Uint8Array)) throw fail("AUTH_BYTES_INVALID");
@@ -618,7 +1090,10 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     "users.getUsers": effect ({ s, q, viewer }) => {
       const users: TlObject[] = [];
       for (const input of q.id as unknown[]) {
-        const peer = peerOf(s, viewer, input) catch () => undefined;
+        const peer = peerOf(s, viewer, input) catch effect (e) => {
+          if (e.message === "FROM_MESSAGE_BOT_DISABLED") throw e;
+          return undefined;
+        };
         if (peer) users.push(userTl(s, viewer, s.accounts[peer.slice(1)] as Account));
       }
       return users;
@@ -628,12 +1103,14 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       const common = Object.values(s.chats).filter((c) => c.members.includes(viewer) && c.members.includes(u.id)).length;
       return {
         _: "users.userFull", chats: [], users: [userTl(s, viewer, u)],
-        full_user: { _: "userFull", id: u.id, about: u.bot ? "A fictional relay bot for local testing." : undefined, settings: { _: "peerSettings" }, notify_settings: notifyTl(box(s, viewer).notify[peer]), common_chats_count: common },
+        full_user: { _: "userFull", id: u.id, about: u.about ?? (u.bot ? "A fictional relay bot for local testing." : undefined), profile_photo: u.photos?.[0] && s.files[u.photos[0]] ? photoTl(s.files[u.photos[0]] as StoredFile) : undefined, settings: { _: "peerSettings" }, notify_settings: notifyTl(box(s, viewer).notify[peer]), common_chats_count: common },
       };
     },
     "contacts.resolveUsername": effect ({ s, q, viewer }) => {
       const name = String(q.username);
       if (!/^[a-zA-Z]\w{3,31}$/.test(name)) throw fail("USERNAME_INVALID");
+      const c = Object.values(s.channels).find((ch) => ch.username?.toLowerCase() === name.toLowerCase());
+      if (c) return { _: "contacts.resolvedPeer", peer: peerTl("h" + String(c.id)), chats: [channelTl(c, viewer)], users: [] };
       const u = Object.values(s.accounts).find((a) => a.username?.toLowerCase() === name.toLowerCase());
       if (!u) throw fail("USERNAME_NOT_OCCUPIED");
       return { _: "contacts.resolvedPeer", peer: peerTl("u" + String(u.id)), chats: [], users: [userTl(s, viewer, u)] };
@@ -650,8 +1127,9 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       const me = s.accounts[String(viewer)];
       const users = Object.values(s.accounts).filter((a) => a.id !== viewer && [a.username, a.first_name, a.last_name, `${a.first_name} ${a.last_name ?? ""}`].some((v) => v?.toLowerCase().startsWith(term))).slice(0, limit);
       const chats = Object.values(s.chats).filter((c) => c.members.includes(viewer) && c.title.toLowerCase().includes(term));
-      const mine = [...users.filter((u) => me?.contacts.includes(u.id)).map((u) => "u" + String(u.id)), ...chats.map((c) => "c" + String(c.id))];
-      const others = users.filter((u) => !me?.contacts.includes(u.id)).map((u) => "u" + String(u.id));
+      const channels = Object.values(s.channels).filter((c) => readable(c, viewer) && [c.title, c.username].some((v) => v?.toLowerCase().includes(term)));
+      const mine = [...users.filter((u) => me?.contacts.includes(u.id)).map((u) => "u" + String(u.id)), ...chats.map((c) => "c" + String(c.id)), ...channels.filter((c) => member(c, viewer)).map((c) => "h" + String(c.id))];
+      const others = [...users.filter((u) => !me?.contacts.includes(u.id)).map((u) => "u" + String(u.id)), ...channels.filter((c) => !member(c, viewer)).map((c) => "h" + String(c.id))];
       return { _: "contacts.found", my_results: mine.map(peerTl), results: others.map(peerTl), ...refs(s, viewer, [...mine, ...others]) };
     },
     "contacts.getContacts": effect ({ s, viewer }) => {
@@ -661,7 +1139,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     "messages.getDialogs": effect ({ s, q, viewer }) => {
       const all = Number(q.folder_id ?? 0) === 1 ? [] : dialogsOf(s, viewer);
       const offsetId = Number(q.offset_id), offsetDate = Number(q.offset_date);
-      const after = all.filter((m) => (offsetId ? m.id < offsetId : !offsetDate || m.date < offsetDate));
+      const after = all.filter((m) => (offsetDate ? m.date < offsetDate || (m.date === offsetDate && m.id < offsetId) : !offsetId || m.id < offsetId));
       const limit = Math.min(Math.max(Number(q.limit), 1), 100);
       const tops = after.slice(0, limit);
       return dialogsResult(s, viewer, tops, tops.length === all.length ? { _: "messages.dialogs" } : { _: "messages.dialogsSlice", count: all.length });
@@ -675,16 +1153,13 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     },
     "messages.getHistory": effect ({ s, q, viewer }) => {
       const peer = try peerOf(s, viewer, q.peer);
-      const list = Object.values(box(s, viewer).messages).filter((m) => m.peer === peer).sort((a, b) => b.id - a.id);
-      const result = page(list, q);
-      return messagesOf(s, viewer, result, result.length === list.length ? undefined : list.length);
+      return historyOf(s, viewer, peer, listOf(s, viewer, peer), q);
     },
     "messages.search": effect ({ s, q, viewer }) => {
       const peer = try peerOf(s, viewer, q.peer), term = String(q.q).toLowerCase();
       const from = q.from_id ? try peerOf(s, viewer, q.from_id) : undefined;
-      const list = Object.values(box(s, viewer).messages).filter((m) => m.peer === peer && m.text.toLowerCase().includes(term) && (!from || "u" + String(m.from) === from)).sort((a, b) => b.id - a.id);
-      const result = page(list, q);
-      return messagesOf(s, viewer, result, result.length === list.length ? undefined : list.length);
+      const list = listOf(s, viewer, peer).filter((m) => m.text.toLowerCase().includes(term) && (!from || (!m.post && "u" + String(m.from) === from)));
+      return historyOf(s, viewer, peer, list, q);
     },
     "messages.searchGlobal": effect ({ s, q, viewer }) => {
       const term = String(q.q).trim().toLowerCase();
@@ -707,19 +1182,155 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       const peer = try peerOf(s, viewer, q.peer), text = String(q.message);
       if (!text.trim()) throw fail("MESSAGE_EMPTY");
       if ([...text].length > 4096) throw fail("MESSAGE_TOO_LONG");
-      const b = box(s, viewer), random = String(q.random_id);
-      if (b.randoms.includes(random)) throw fail("RANDOM_ID_DUPLICATE");
-      b.randoms = [...b.randoms.slice(-99), random];
+      try writable(channelAt(s, peer), viewer);
+      try claim(box(s, viewer), [q.random_id]);
       const reply = q.reply_to as TlObject | undefined;
-      const copies = post(s, viewer, peer, { text, entities: try entitiesOf(s, viewer, q.entities) }, reply?._ === "inputReplyToMessage" ? Number(reply.reply_to_msg_id) : undefined);
-      fanout(c, copies);
-      const own = copies.get(viewer) as Msg;
-      if (peer.startsWith("u") && peer !== "u" + String(viewer)) return { _: "updateShortSentMessage", out: true, id: own.id, pts: b.pts, pts_count: 1, date: own.date, entities: own.entities?.length ? messageTl(s, viewer, own).entities : undefined };
-      return updatesOf(s, viewer, [{ _: "updateMessageID", id: own.id, random_id: q.random_id }, { _: "updateNewMessage", message: messageTl(s, viewer, own), pts: b.pts, pts_count: 1 }], keysOf([own]));
+      const sent = deliver(c, peer, { text, entities: try entitiesOf(s, viewer, q.entities) }, reply?._ === "inputReplyToMessage" ? Number(reply.reply_to_msg_id) : undefined), [own, pts] = sent;
+      if (peer.startsWith("u") && peer !== "u" + String(viewer)) return { _: "updateShortSentMessage", out: true, id: own.id, pts, pts_count: 1, date: own.date, entities: own.entities?.length ? messageTl(s, viewer, own).entities : undefined };
+      return updatesOf(s, viewer, [{ _: "updateMessageID", id: own.id, random_id: q.random_id }, newUpdate(s, viewer, sent)], keysOf([own]));
     },
+    "messages.sendMedia": effect (c) => {
+      const { s, q, viewer } = c;
+      const peer = try peerOf(s, viewer, q.peer), text = String(q.message ?? "");
+      if ([...text].length > CAPTION_MAX) throw fail("MEDIA_CAPTION_TOO_LONG");
+      try writable(channelAt(s, peer), viewer);
+      const file = try mediaFile(c, q.media as TlObject), entities = try entitiesOf(s, viewer, q.entities);
+      try claim(box(s, viewer), [q.random_id]);
+      keepFile(s, file);
+      const reply = q.reply_to as TlObject | undefined;
+      const sent = deliver(c, peer, { text, entities, media: file.id }, reply?._ === "inputReplyToMessage" ? Number(reply.reply_to_msg_id) : undefined);
+      return updatesOf(s, viewer, [{ _: "updateMessageID", id: sent[0].id, random_id: q.random_id }, newUpdate(s, viewer, sent)], keysOf([sent[0]]));
+    },
+    "messages.forwardMessages": effect (c) => {
+      const { s, q, viewer } = c;
+      const ids = (q.id as unknown[]).map(Number), randoms = q.random_id as unknown[];
+      if (!ids.length) throw fail("MESSAGE_IDS_EMPTY");
+      if (ids.length > FORWARD_MAX) throw fail("MESSAGE_ID_INVALID");
+      if (randoms.length !== ids.length) throw fail("RANDOM_ID_INVALID");
+      const from = try peerOf(s, viewer, q.from_peer), to = try peerOf(s, viewer, q.to_peer), pool = channelAt(s, from)?.messages ?? box(s, viewer).messages;
+      try writable(channelAt(s, to), viewer);
+      const picked = ids.flatMap((id, i) => {
+        const m = pool[String(id)];
+        return m && m.peer === from && !m.action ? [[m, randoms[i]] as const] : [];
+      });
+      if (!picked.length) throw fail("MESSAGE_ID_INVALID");
+      try claim(box(s, viewer), randoms);
+      const updates: TlObject[] = [], made: Msg[] = [];
+      for (const [m, random] of picked) {
+        const fwd = q.drop_author ? undefined : m.fwd ?? { from: m.post ? from : "u" + String(m.from), date: m.date, post: m.post ? m.id : undefined, saved: to === "u" + String(viewer) ? [from, m.id] as [string, number] : undefined };
+        const drop = q.drop_media_captions === true && m.media !== undefined;
+        const sent = deliver(c, to, { text: drop ? "" : m.text, entities: drop ? undefined : m.entities, media: m.media, fwd });
+        made.push(sent[0]);
+        updates.push({ _: "updateMessageID", id: sent[0].id, random_id: random }, newUpdate(s, viewer, sent));
+      }
+      return updatesOf(s, viewer, updates, [to, ...keysOf(made)]);
+    },
+    "messages.updatePinnedMessage": effect (c) => {
+      const { s, q, viewer } = c;
+      const peer = try peerOf(s, viewer, q.peer), ch = channelAt(s, peer), unpin = q.unpin === true, kind = unpin ? "unpin" : "pin";
+      const updates: TlObject[] = [];
+      if (ch) {
+        if (!ch.admins.includes(viewer)) throw fail("CHAT_ADMIN_REQUIRED");
+        const msg = ch.messages[String(q.id)];
+        if (!msg || msg.action) throw fail("MESSAGE_ID_INVALID");
+        if ((ch.pinned ?? []).includes(msg.id) !== unpin) throw fail("CHAT_NOT_MODIFIED");
+        ch.pinned = unpin ? (ch.pinned ?? []).filter((id) => id !== msg.id) : [...(ch.pinned ?? []), msg.id];
+        change(ch, kind, [msg.id]);
+        trim(ch);
+        const update = { _: "updatePinnedChannelMessages", pinned: !unpin || undefined, channel_id: ch.id, messages: [msg.id], pts: ch.pts, pts_count: 1 };
+        toMembers(c, ch, () => update, []);
+        updates.push(update);
+      } else {
+        const msg = try ownMessage(s, c, peer, q.id);
+        if (msg.action) throw fail("MESSAGE_ID_INVALID");
+        const own = box(s, viewer);
+        if ((own.pinned?.[peer] ?? []).includes(msg.id) !== unpin) throw fail("CHAT_NOT_MODIFIED");
+        const oneside = q.pm_oneside === true && peer.startsWith("u");
+        for (const [user, b, copy] of oneside ? [[viewer, own, msg] as const] : copiesOf(s, msg.gid)) {
+          const pins = (b.pinned ??= {})[copy.peer] ?? [];
+          b.pinned[copy.peer] = unpin ? pins.filter((id) => id !== copy.id) : [...pins, copy.id];
+          change(b, kind, [copy.id], { peer: copy.peer });
+          const update = { _: "updatePinnedMessages", pinned: !unpin || undefined, peer: peerTl(copy.peer), messages: [copy.id], pts: b.pts, pts_count: 1 };
+          if (user === viewer) updates.push(update);
+          push(c.ns, s, user, updatesOf(s, user, [update], [copy.peer]), c.conn);
+        }
+        if (oneside) return updatesOf(s, viewer, updates, [peer]);
+      }
+      if (unpin) return updatesOf(s, viewer, updates, [peer]);
+      const sent = deliver(c, peer, { text: "", action: "pin" }, Number(q.id));
+      return updatesOf(s, viewer, [...updates, newUpdate(s, viewer, sent)], [peer, ...keysOf([sent[0]])]);
+    },
+    "messages.getDhConfig": effect ({ q }) => {
+      const length = Number(q.random_length);
+      if (!(length >= 0 && length <= DH_RANDOM_MAX)) throw fail("RANDOM_LENGTH_INVALID");
+      return Number(q.version) === DH_VERSION ? { _: "messages.dhConfigNotModified", random: random(length) } : { _: "messages.dhConfig", g: 3, p: dhPrimeBytes(), version: DH_VERSION, random: random(length) };
+    },
+    "messages.requestEncryption": effect (c) => {
+      const { s, q, viewer, conn } = c;
+      const peer = peerOf(s, viewer, q.user_id) catch () => "", user = peer.startsWith("u") ? s.accounts[peer.slice(1)] : undefined;
+      if (!user || user.bot === true || user.id === viewer) throw fail("USER_ID_INVALID");
+      if (!dhValueValid(q.g_a)) throw fail("DH_G_A_INVALID");
+      if (Object.values(s.secrets).some((x) => x.admin === viewer && x.random === Number(q.random_id))) throw fail("RANDOM_ID_DUPLICATE");
+      const secret: Secret = { id: s.nextSecret++, date: sec(s), admin: viewer, participant: user.id, random: Number(q.random_id), adminKey: boundKey(s, conn.keyId) ?? "", g_a: toHex(q.g_a as Uint8Array) };
+      s.secrets[String(secret.id)] = secret;
+      for (const id of Object.keys(s.secrets).slice(0, Math.max(0, Object.keys(s.secrets).length - SECRETS_MAX))) delete s.secrets[id];
+      encryption(c, secret, user.id);
+      return secretTl(secret, viewer);
+    },
+    "messages.acceptEncryption": effect (c) => {
+      const { s, q, viewer, conn } = c;
+      const secret = try secretOf(s, viewer, q.peer);
+      if (secret.participant !== viewer) throw fail("CHAT_ID_INVALID");
+      if (secret.discarded) throw fail("ENCRYPTION_ALREADY_DECLINED");
+      if (secret.fingerprint !== undefined) throw fail("ENCRYPTION_ALREADY_ACCEPTED");
+      if (!dhValueValid(q.g_b)) throw fail("DH_G_A_INVALID");
+      [secret.participantKey, secret.g_b, secret.fingerprint] = [boundKey(s, conn.keyId) ?? "", toHex(q.g_b as Uint8Array), String(q.key_fingerprint)];
+      encryption(c, secret, secret.admin, secret.adminKey);
+      const elsewhere = short(s, { _: "updateEncryption", chat: { _: "encryptedChatDiscarded", id: secret.id }, date: sec(s) });
+      for (const other of live.get(c.ns) ?? []) if (userOf(s, other) === viewer && boundKey(s, other.keyId) !== secret.participantKey) other.post(elsewhere, false);
+      return secretTl(secret, viewer);
+    },
+    "messages.discardEncryption": effect (c) => {
+      const { s, q, viewer } = c;
+      if (!Number(q.chat_id)) throw fail("CHAT_ID_EMPTY");
+      const secret = s.secrets[String(q.chat_id)];
+      if (!secret || (secret.admin !== viewer && secret.participant !== viewer)) throw fail("ENCRYPTION_ID_INVALID");
+      if (secret.discarded) throw fail("ENCRYPTION_ALREADY_DECLINED");
+      secret.discarded = true;
+      if (q.delete_history === true) secret.deleted = true;
+      const admin = viewer === secret.admin;
+      encryption(c, secret, admin ? secret.participant : secret.admin, admin ? secret.participantKey : secret.adminKey);
+      return true;
+    },
+    "messages.sendEncrypted": effect (c) => try sendSealed(c, false),
+    "messages.sendEncryptedService": effect (c) => try sendSealed(c, true),
+    "messages.receivedQueue": effect ({ q, key }) => {
+      const max = Number(q.max_qts);
+      if (!(max >= 0 && max <= (key.qts ?? 0))) throw fail("MAX_QTS_INVALID");
+      const acked = (key.sealed ?? []).filter((e) => e.qts <= max);
+      key.sealed = (key.sealed ?? []).filter((e) => e.qts > max);
+      return acked.map((e) => long(e.random));
+    },
+    "messages.getFullChat": effect ({ s, q, viewer }) => {
+      const chat = s.chats[String(q.chat_id)];
+      if (!chat?.members.includes(viewer)) throw fail("CHAT_ID_INVALID");
+      const peer = "c" + String(chat.id), b = box(s, viewer), pins = b.pinned?.[peer] ?? [];
+      const participants = chat.members.map((user) => (user === chat.creator ? { _: "chatParticipantCreator", user_id: user } : { _: "chatParticipant", user_id: user, inviter_id: chat.creator, date: chat.date }));
+      return {
+        _: "messages.chatFull", chats: [chatTl(chat, viewer)], users: refs(s, viewer, chat.members.map((user) => "u" + String(user))).users,
+        full_chat: { _: "chatFull", id: chat.id, about: "", participants: { _: "chatParticipants", chat_id: chat.id, participants, version: 1 }, notify_settings: notifyTl(b.notify[peer]), pinned_msg_id: pins.length ? Math.max(...pins) : undefined },
+      };
+    },
+    "messages.getDialogFilters": effect ({ s, viewer }) => ({
+      _: "messages.dialogFilters",
+      filters: [{ _: "dialogFilterDefault" }, ...(s.folders[String(viewer)] ?? []).map((f) => ({
+        _: "dialogFilter", id: f.id, title: { _: "textWithEntities", text: f.title, entities: [] }, emoticon: f.emoticon, pinned_peers: [], include_peers: f.include.flatMap((key) => inputPeerOf(s, key)), exclude_peers: [],
+      }))],
+    }),
     "messages.editMessage": effect (c) => {
       const { s, q, viewer } = c;
       const peer = try peerOf(s, viewer, q.peer), msg = try ownMessage(s, c, peer, q.id);
+      if (msg.action) throw fail("MESSAGE_ID_INVALID");
       if (!msg.out) throw fail("MESSAGE_AUTHOR_REQUIRED");
       const text = q.message === undefined ? msg.text : String(q.message);
       const entities = q.entities === undefined ? msg.entities : try entitiesOf(s, viewer, q.entities);
@@ -747,7 +1358,11 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
         }
       }
       for (const [user, [other, ids]] of byUser) {
-        for (const id of ids) delete other.messages[String(id)];
+        for (const id of ids) {
+          const peer = other.messages[String(id)]?.peer ?? "";
+          if (other.pinned?.[peer]) other.pinned[peer] = other.pinned[peer].filter((pin) => pin !== id);
+          delete other.messages[String(id)];
+        }
         change(other, "delete", ids);
         push(c.ns, s, user, updatesOf(s, user, [{ _: "updateDeleteMessages", messages: ids, pts: other.pts, pts_count: ids.length }], []), c.conn);
       }
@@ -774,6 +1389,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     "messages.readHistory": effect (c) => {
       const { s, q, viewer } = c;
       const peer = try peerOf(s, viewer, q.peer), b = box(s, viewer);
+      if (peer.startsWith("h")) throw fail("PEER_ID_INVALID");
       const inbound = Object.values(b.messages).filter((m) => m.peer === peer);
       const top = Math.max(0, ...inbound.map((m) => m.id));
       const max = Math.max(b.read_in[peer] ?? 0, Math.min(Number(q.max_id) || top, top));
@@ -792,21 +1408,11 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       }
       return { _: "messages.affectedMessages", pts: b.pts, pts_count: 1 };
     },
-    "messages.requestWebView": effect ({ s, q, viewer }) => {
-      try peerOf(s, viewer, q.peer);
-      const bot = s.accounts[(try peerOf(s, viewer, q.bot)).slice(1)];
-      if (!bot?.bot) throw fail("BOT_INVALID");
-      const url = typeof q.url === "string" ? q.url : "";
-      if (!/^https?:\/\/[^\s#]+$/.test(url)) throw fail("URL_INVALID");
-      const me = s.accounts[String(viewer)] as Account;
-      const { queryId, data } = webAppData(bot.token ?? "", {
-        user: JSON.stringify({ id: me.id, first_name: me.first_name, last_name: me.last_name, username: me.username, language_code: "en", allows_write_to_pm: true }), auth_date: String(sec(s)),
-        ...(q.start_param ? { start_param: String(q.start_param) } : {}),
-      });
-      const theme = q.theme_params as TlObject | undefined;
-      const fragment = new URLSearchParams({ tgWebAppData: data.toString(), tgWebAppVersion: "9.1", tgWebAppPlatform: String(q.platform), ...(theme ? { tgWebAppThemeParams: String(theme.data) } : {}) });
-      return { _: "webViewResultUrl", query_id: queryId, url: url + "#" + fragment.toString() };
+    "messages.requestWebView": effect (c) => {
+      try peerOf(c.s, c.viewer, c.q.peer);
+      return try webApp(c, try peerOf(c.s, c.viewer, c.q.bot), true);
     },
+    "messages.requestSimpleWebView": effect (c) => try webApp(c, peerOf(c.s, c.viewer, c.q.bot) catch effect () => { throw fail("BOT_INVALID"); }, false),
     "messages.getBotCallbackAnswer": effect (c) => {
       const { s, q, viewer } = c;
       const msg = try ownMessage(s, c, try peerOf(s, viewer, q.peer), q.msg_id);
@@ -826,10 +1432,58 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       return true;
     },
     "account.updateStatus": effect () => true,
-    "updates.getState": effect ({ s, viewer }) => stateTl(s, box(s, viewer)),
-    "updates.getDifference": effect ({ s, q, viewer }) => {
-      const b = box(s, viewer), from = Number(q.pts);
-      if (from >= b.pts) return { _: "updates.differenceEmpty", date: sec(s), seq: 0 };
+    "account.updateProfile": effect (c) => {
+      const { s, q, viewer } = c;
+      const me = s.accounts[String(viewer)] as Account;
+      const first = q.first_name === undefined ? me.first_name : String(q.first_name).trim(), last = q.last_name === undefined ? me.last_name : String(q.last_name).trim() || undefined;
+      const about = q.about === undefined ? me.about : String(q.about).trim() || undefined;
+      if (!first || [...first].length > NAME_MAX) throw fail("FIRSTNAME_INVALID");
+      if (about !== undefined && [...about].length > ABOUT_MAX) throw fail("ABOUT_TOO_LONG");
+      const renamed = first !== me.first_name || last !== me.last_name;
+      Object.assign(me, { first_name: first, last_name: last ? [...last].slice(0, NAME_MAX).join("") : undefined, about });
+      if (renamed) push(c.ns, s, viewer, { _: "updateShort", update: { _: "updateUserName", user_id: viewer, first_name: me.first_name, last_name: me.last_name ?? "", usernames: [] }, date: sec(s) }, c.conn);
+      return userTl(s, viewer, me);
+    },
+    "photos.uploadProfilePhoto": effect (c) => {
+      const { s, q, viewer } = c;
+      if (q.bot !== undefined) throw fail("BOT_INVALID");
+      if (q.video !== undefined || q.video_emoji_markup !== undefined) throw fail("VIDEO_FILE_INVALID");
+      if (q.file === undefined) throw fail("PHOTO_FILE_MISSING");
+      const me = s.accounts[String(viewer)] as Account;
+      if ((me.photos ?? []).length >= PHOTOS_MAX) throw fail("ALBUM_PHOTOS_TOO_MANY");
+      const data = try assemble(uploads, keyOf(c), q.file), image = try photoOf(data);
+      const f = keepFile(s, newFile(s, viewer, "photo", data, { mime: image.mime, w: image.w, h: image.h }));
+      me.photos = q.fallback === true ? [...(me.photos ?? []), f.id] : [f.id, ...(me.photos ?? [])];
+      return { _: "photos.photo", photo: photoTl(f), users: [userTl(s, viewer, me)] };
+    },
+    "photos.getUserPhotos": effect ({ s, q, viewer }) => {
+      const peer = peerOf(s, viewer, q.user_id) catch effect () => { throw fail("USER_ID_INVALID"); };
+      const u = s.accounts[peer.slice(1)];
+      if (!peer.startsWith("u") || !u) throw fail("USER_ID_INVALID");
+      const max = typeof q.max_id === "bigint" ? q.max_id : 0n;
+      if (max < 0n) throw fail("MAX_ID_INVALID");
+      const list = (u.photos ?? []).filter((id) => s.files[id] && (!max || long(id) < max));
+      const offset = Math.max(Math.trunc(Number(q.offset)) || 0, 0), chosen = list.slice(offset, offset + Math.min(Math.max(Math.trunc(Number(q.limit)) || 0, 0), 100));
+      const photos = chosen.map((id) => photoTl(s.files[id] as StoredFile)), users = [userTl(s, viewer, u)];
+      return offset === 0 && chosen.length === list.length ? { _: "photos.photos", photos, users } : { _: "photos.photosSlice", count: list.length, photos, users };
+    },
+    "photos.deletePhotos": effect ({ s, q, viewer }) => {
+      const me = s.accounts[String(viewer)] as Account, deleted: unknown[] = [];
+      for (const p of q.id as TlObject[]) {
+        const id = String(p.id), f = s.files[id];
+        if (p._ !== "inputPhoto" || !f || !me.photos?.includes(id) || long(f.hash) !== p.access_hash) continue;
+        me.photos = me.photos.filter((x) => x !== id);
+        delete s.files[id];
+        deleted.push(p.id);
+      }
+      return deleted;
+    },
+    "upload.saveFilePart": effect (c) => try savePart(uploads, keyOf(c)(c.q.file_id), c.q, false),
+    "upload.saveBigFilePart": effect (c) => try savePart(uploads, keyOf(c)(c.q.file_id), c.q, true),
+    "updates.getState": effect ({ s, viewer, key }) => stateTl(s, box(s, viewer), key.qts ?? 0),
+    "updates.getDifference": effect ({ s, q, viewer, key }) => {
+      const b = box(s, viewer), from = Number(q.pts), sealed = (key.sealed ?? []).filter((e) => e.qts > Number(q.qts));
+      if (from >= b.pts && !sealed.length) return { _: "updates.differenceEmpty", date: sec(s), seq: 0 };
       const changes = b.log.filter((ch) => ch.pts > from);
       const fresh = changes.filter((ch) => ch.kind === "new").flatMap((ch) => (b.messages[String(ch.ids[0])] ? [b.messages[String(ch.ids[0])] as Msg] : []));
       const other = changes.flatMap((ch): TlObject[] => {
@@ -838,35 +1492,131 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
         if (ch.kind === "delete") return [{ _: "updateDeleteMessages", messages: ch.ids, pts: ch.pts, pts_count: ch.count }];
         if (ch.kind === "read_in") return [{ _: "updateReadHistoryInbox", peer: peerTl(ch.peer ?? ""), max_id: ch.max ?? 0, still_unread_count: unread(b, ch.peer), pts: ch.pts, pts_count: ch.count }];
         if (ch.kind === "read_out") return [{ _: "updateReadHistoryOutbox", peer: peerTl(ch.peer ?? ""), max_id: ch.max ?? 0, pts: ch.pts, pts_count: ch.count }];
+        if (ch.kind === "pin" || ch.kind === "unpin") return [{ _: "updatePinnedMessages", pinned: ch.kind === "pin" || undefined, peer: peerTl(ch.peer ?? ""), messages: ch.ids, pts: ch.pts, pts_count: ch.count }];
         return [];
       });
-      return { _: "updates.difference", new_messages: fresh.map((m) => messageTl(s, viewer, m)), new_encrypted_messages: [], other_updates: other, ...refs(s, viewer, [...keysOf(fresh), ...changes.flatMap((ch) => (ch.peer ? [ch.peer] : []))]), state: stateTl(s, b) };
+      return { _: "updates.difference", new_messages: fresh.map((m) => messageTl(s, viewer, m)), new_encrypted_messages: sealed.map(sealedTl), other_updates: other, ...refs(s, viewer, [...keysOf(fresh), ...changes.flatMap((ch) => (ch.peer ? [ch.peer] : []))]), state: stateTl(s, b, key.qts ?? 0) };
     },
-    "upload.getFile": effect ({ s, q }) => {
+    "channels.getChannels": effect ({ s, q, viewer }) => {
+      const chats: TlObject[] = [];
+      for (const input of q.id as TlObject[]) chats.push(channelTl(try channelOf(s, viewer, input.channel_id, input._ === "inputChannel" ? input.access_hash : undefined, false), viewer));
+      return { _: "messages.chats", chats };
+    },
+    "channels.getFullChannel": effect ({ s, q, viewer }) => {
+      const c = try channelIn(s, viewer, q.channel), admin = c.admins.includes(viewer), peer = "h" + String(c.id);
+      return {
+        _: "messages.chatFull", chats: [channelTl(c, viewer)], users: [],
+        full_chat: {
+          _: "channelFull", can_view_participants: !c.broadcast || admin || undefined, id: c.id, about: c.about, participants_count: c.members.length, admins_count: admin ? c.admins.length : undefined,
+          kicked_count: admin ? Object.keys(c.banned).length : undefined, banned_count: admin ? 0 : undefined, read_inbox_max_id: c.read[String(viewer)] ?? 0, read_outbox_max_id: outboxOf(c, viewer),
+          unread_count: channelUnread(c, viewer), chat_photo: { _: "photoEmpty", id: 0 }, notify_settings: notifyTl(box(s, viewer).notify[peer]), bot_info: [], pinned_msg_id: c.pinned?.length ? Math.max(...c.pinned) : undefined, pts: c.pts,
+        },
+      };
+    },
+    "channels.getParticipants": effect ({ s, q, viewer }) => {
+      const c = try channelIn(s, viewer, q.channel), filter = q.filter as TlObject;
+      if (c.broadcast && !c.admins.includes(viewer)) throw fail("CHAT_ADMIN_REQUIRED", 403);
+      const term = String(filter.q ?? "").trim().toLowerCase();
+      const pool = ({
+        channelParticipantsAdmins: c.admins, channelParticipantsKicked: Object.keys(c.banned).map(Number), channelParticipantsBanned: [],
+        channelParticipantsBots: c.members.filter((id) => s.accounts[String(id)]?.bot), channelParticipantsContacts: c.members.filter((id) => s.accounts[String(viewer)]?.contacts.includes(id)),
+      } as Record<string, number[]>)[filter._] ?? c.members;
+      const matched = pool.filter((id) => !term || [s.accounts[String(id)]?.username, s.accounts[String(id)]?.first_name, s.accounts[String(id)]?.last_name].some((v) => v?.toLowerCase().startsWith(term)));
+      const offset = Math.max(Number(q.offset) || 0, 0), chosen = matched.slice(offset, offset + Math.min(Math.max(Number(q.limit) || 0, 0), 200));
+      const participant = (id: number): TlObject => {
+        if (c.banned[String(id)] !== undefined) return { _: "channelParticipantBanned", peer: peerTl("u" + String(id)), kicked_by: c.creator, date: c.date, banned_rights: { _: "chatBannedRights", view_messages: true, until_date: 0 } };
+        if (id === c.creator) return { _: "channelParticipantCreator", user_id: id, admin_rights: rightsTl(c) };
+        if (c.admins.includes(id)) return { _: "channelParticipantAdmin", can_edit: viewer === c.creator || undefined, self: id === viewer || undefined, user_id: id, inviter_id: id === viewer ? c.creator : undefined, promoted_by: c.creator, date: c.date, admin_rights: rightsTl(c) };
+        return id === viewer ? { _: "channelParticipantSelf", user_id: id, inviter_id: c.creator, date: c.date } : { _: "channelParticipant", user_id: id, date: c.date };
+      };
+      return { _: "channels.channelParticipants", count: matched.length, participants: chosen.map(participant), chats: [], users: refs(s, viewer, chosen.map((id) => "u" + String(id))).users };
+    },
+    "channels.getMessages": effect ({ s, q, viewer }) => {
+      const c = try channelIn(s, viewer, q.channel), inputs = q.id as TlObject[];
+      if (!inputs.length) throw fail("MESSAGE_IDS_EMPTY");
+      const ids = inputs.map((m) => (m._ === "inputMessageReplyTo" ? c.messages[String(m.id)]?.reply_to ?? 0 : m._ === "inputMessageID" ? Number(m.id) : m._ === "inputMessagePinned" ? (c.pinned ?? []).reduce((top, id) => Math.max(top, id), 0) : 0));
+      const found = ids.flatMap((id) => (c.messages[String(id)] ? [c.messages[String(id)] as Msg] : []));
+      return { ...channelMessages(s, viewer, c, found, ids.length), messages: ids.map((id) => (c.messages[String(id)] ? messageTl(s, viewer, c.messages[String(id)] as Msg) : { _: "messageEmpty", id, peer_id: peerTl("h" + String(c.id)) })) };
+    },
+    "channels.readHistory": effect (ctx) => {
+      const { s, q, viewer } = ctx;
+      const c = try channelIn(s, viewer, q.channel);
+      if (!member(c, viewer)) return true;
+      const top = topOf(c)?.id ?? 0, max = Math.max(c.read[String(viewer)] ?? 0, Math.min(Number(q.max_id) || top, top));
+      c.read[String(viewer)] = max;
+      push(ctx.ns, s, viewer, updatesOf(s, viewer, [{ _: "updateReadChannelInbox", channel_id: c.id, max_id: max, still_unread_count: channelUnread(c, viewer), pts: c.pts }], ["h" + String(c.id)]), ctx.conn);
+      return true;
+    },
+    "channels.deleteMessages": effect (ctx) => {
+      const { s, q, viewer } = ctx;
+      const c = try channelIn(s, viewer, q.channel), admin = c.admins.includes(viewer);
+      if (c.broadcast && !admin) throw fail("CHAT_ADMIN_REQUIRED");
+      const ids = [...new Set(q.id as number[])].filter((id) => c.messages[String(id)]);
+      if (!admin && ids.some((id) => c.messages[String(id)]?.from !== viewer)) throw fail("MESSAGE_DELETE_FORBIDDEN", 403);
+      if (ids.length) {
+        for (const id of ids) delete c.messages[String(id)];
+        if (c.pinned) c.pinned = c.pinned.filter((pin) => !ids.includes(pin));
+        change(c, "delete", ids);
+        trim(c);
+        toMembers(ctx, c, () => ({ _: "updateDeleteChannelMessages", channel_id: c.id, messages: ids, pts: c.pts, pts_count: ids.length }), []);
+      }
+      return { _: "messages.affectedMessages", pts: c.pts, pts_count: ids.length };
+    },
+    "updates.getChannelDifference": effect ({ s, q, viewer }) => {
+      const c = try channelIn(s, viewer, q.channel), from = Number(q.pts), limit = Math.min(Math.max(Number(q.limit) || 0, 1), 100000), peer = "h" + String(c.id);
+      if (!(from > 0)) throw fail("PERSISTENT_TIMESTAMP_EMPTY");
+      if (from > c.pts) throw fail("PERSISTENT_TIMESTAMP_INVALID");
+      if (from === c.pts) return { _: "updates.channelDifferenceEmpty", final: true, pts: c.pts };
+      const first = c.log[0];
+      if (!first || from < first.pts - first.count) {
+        const recent = Object.values(c.messages).sort((a, b) => b.id - a.id).slice(0, Math.min(limit, 100));
+        return { _: "updates.channelDifferenceTooLong", final: true, dialog: dialogTl(s, viewer, peer, recent[0]?.id ?? 0), messages: recent.map((m) => messageTl(s, viewer, m)), ...refs(s, viewer, [peer, ...keysOf(recent)]) };
+      }
+      const filter = q.filter as TlObject, ranges = filter._ === "channelMessagesFilter" ? filter.ranges as TlObject[] : undefined;
+      const wanted = (id: number) => !ranges || (!filter.exclude_new_messages && ranges.some((r) => id >= Number(r.min_id) && id <= Number(r.max_id)));
+      const changes = c.log.filter((ch) => ch.pts > from).slice(0, limit);
+      const fresh = changes.flatMap((ch) => (ch.kind === "new" && c.messages[String(ch.ids[0])] && wanted(ch.ids[0] ?? 0) ? [c.messages[String(ch.ids[0])] as Msg] : []));
+      const other = changes.flatMap((ch) => (ch.kind === "delete" ? [{ _: "updateDeleteChannelMessages", channel_id: c.id, messages: ch.ids, pts: ch.pts, pts_count: ch.count }]
+        : ch.kind === "pin" || ch.kind === "unpin" ? [{ _: "updatePinnedChannelMessages", pinned: ch.kind === "pin" || undefined, channel_id: c.id, messages: ch.ids, pts: ch.pts, pts_count: ch.count }] : []));
+      const pts = changes.at(-1)?.pts ?? c.pts;
+      return { _: "updates.channelDifference", final: pts === c.pts || undefined, pts, new_messages: fresh.map((m) => messageTl(s, viewer, m)), other_updates: other, ...refs(s, viewer, [peer, ...keysOf(fresh)]) };
+    },
+    "upload.getFile": effect ({ s, q, viewer }) => {
       const offset = Number(q.offset), limit = Number(q.limit), MB = 1048576;
       if (!(limit > 0 && limit <= MB && limit % 1024 === 0) || (!q.precise && (MB % limit !== 0 || Math.floor(offset / MB) !== Math.floor((offset + limit - 1) / MB)))) throw fail("LIMIT_INVALID");
       if (offset < 0 || offset % 1024 !== 0) throw fail("OFFSET_INVALID");
       const location = q.location as TlObject;
-      const file = ["inputDocumentFileLocation", "inputPhotoFileLocation"].includes(location._) ? s.files[String(location.id)] : undefined;
-      if (!file || long(file.hash) !== location.access_hash || (file.kind === "photo") !== (location._ === "inputPhotoFileLocation")) throw fail("LOCATION_INVALID");
-      if (!sameBytes(location.file_reference, fromHex(file.reference))) throw fail("FILE_REFERENCE_EXPIRED");
-      return { _: "upload.file", type: { _: file.kind === "photo" ? "storage.fileJpeg" : "storage.filePartial" }, mtime: file.date, bytes: fromBase64(file.data).subarray(offset, offset + limit) };
+      let file: StoredFile | undefined;
+      if (location._ === "inputPeerPhotoFileLocation") {
+        const peer = try peerOf(s, viewer, location.peer), id = String(location.photo_id);
+        file = peer.startsWith("u") && s.accounts[peer.slice(1)]?.photos?.includes(id) ? s.files[id] : undefined;
+        if (!file) throw fail("LOCATION_INVALID");
+      } else {
+        file = ["inputDocumentFileLocation", "inputPhotoFileLocation"].includes(location._) ? s.files[String(location.id)] : undefined;
+        if (!file || long(file.hash) !== location.access_hash || (file.kind === "photo") !== (location._ === "inputPhotoFileLocation")) throw fail("LOCATION_INVALID");
+        if (!sameBytes(location.file_reference, fromHex(file.reference))) throw fail("FILE_REFERENCE_EXPIRED");
+      }
+      const type = file.kind === "document" ? "storage.filePartial" : file.mime === "image/png" ? "storage.filePng" : file.mime === "image/gif" ? "storage.fileGif" : "storage.fileJpeg";
+      return { _: "upload.file", type: { _: type }, mtime: file.date, bytes: fromBase64(file.data).subarray(offset, offset + limit) };
     },
   };
 
   const dispatch = effect (ns: string, s: State, conn: MtConnection, q: TlObject) => {
-    const key = conn.keyId ? s.keys[conn.keyId] : undefined;
+    const own = conn.keyId ? s.keys[conn.keyId] : undefined;
     const handler = methods[q._];
-    if (!key) throw fail("AUTH_KEY_UNREGISTERED", 401);
+    if (!own) throw fail("AUTH_KEY_UNREGISTERED", 401);
+    if (own.expires !== undefined && !UNBOUND.has(q._) && (own.perm === undefined || s.keys[own.perm] === undefined)) throw fail("AUTH_KEY_PERM_EMPTY", 401);
+    const key = own.perm === undefined || q._ === "auth.bindTempAuthKey" ? own : s.keys[own.perm] ?? own;
     if (conn.client) key.device = { model: String(conn.client.device_model), system: String(conn.client.system_version), app: String(conn.client.app_version), api_id: Number(conn.client.api_id) };
     if (!handler) throw fail("INPUT_METHOD_INVALID");
     if (!OPEN.has(q._) && key.user === undefined) throw fail(key.pending === undefined ? "AUTH_KEY_UNREGISTERED" : "SESSION_PASSWORD_NEEDED", 401);
+    if (USER_ONLY.has(q._) && s.accounts[String(key.user)]?.bot === true) throw fail("BOT_METHOD_INVALID");
     return try handler({ s, ns, conn, key, q, viewer: key.user ?? 0 });
   };
 
   const hostFor = (ns: string, state: () => State): MtprotoHost => hosts.get(ns) ?? hosts.set(ns, {
     seed: SEED,
-    layer: LAYER,
+    schema: schemas.at,
     now: () => fixtureTime(state()),
     key: (id) => state().keys[id],
     saveKey: (id, record) => { state().keys[id] = record; },
@@ -875,7 +1625,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
   }).get(ns) as MtprotoHost;
   const open = (ns: string, state: () => State, write: (bytes: Uint8Array) => void, close: () => void) => {
     const conns = live.get(ns) ?? live.set(ns, new Set()).get(ns) ?? new Set<MtConnection>();
-    const conn: MtConnection = openConnection(hostFor(ns, state), schema, write, () => {
+    const conn: MtConnection = openConnection(hostFor(ns, state), schemas.current, write, () => {
       conns.delete(conn);
       close();
     });
@@ -891,6 +1641,15 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       const from = lookup(s, body.from), to = body.chat === undefined ? lookup(s, body.to) : undefined, chat = s.chats[String(body.chat)];
       const text = asString(body.text) ?? "";
       if (!from) return refuse("unknown from"), true;
+      if (body.channel !== undefined) {
+        const c = Object.values(s.channels).find((ch) => String(ch.id) === String(body.channel) || ch.username === String(body.channel).replace(/^@/, ""));
+        if (!c) return refuse("unknown channel"), true;
+        if (c.broadcast ? !c.admins.includes(from.id) : !member(c, from.id)) return refuse("from cannot post in this channel"), true;
+        if (!text.trim()) return refuse("text is empty"), true;
+        const msg = channelPost(s, c, from.id, { text });
+        toMembers({ s, ns }, c, (user) => ({ _: "updateNewChannelMessage", message: messageTl(s, user, msg), pts: c.pts, pts_count: 1 }), keysOf([msg]));
+        return sendJson(res, 200, { ok: true, channel: c.id, id: msg.id, pts: c.pts }), true;
+      }
       if (!to && !chat?.members.includes(from.id)) return refuse("unknown to or chat"), true;
       if (!text.trim()) return refuse("text is empty"), true;
       const copies = post(s, from.id, to ? "u" + String(to.id) : "c" + String(chat?.id), { text });
@@ -911,7 +1670,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     options: { ...options, host: "127.0.0.1", port: 0 },
     createInitial: seed,
     serializeState: (s) => ({ ...s, keys: Object.fromEntries(Object.entries(s.keys).map(([id, key]) => [id, Object.fromEntries(Object.entries(key).filter(([field]) => !["key", "salt", "login"].includes(field)))])) }),
-    deserializeState: (raw) => ({ ...(raw as State), keys: {} }),
+    deserializeState: (raw) => ({ ...(raw as State), channels: (raw as Partial<State>).channels ?? {}, nextFile: (raw as Partial<State>).nextFile ?? 1, folders: (raw as Partial<State>).folders ?? {}, secrets: (raw as Partial<State>).secrets ?? {}, nextSecret: (raw as Partial<State>).nextSecret ?? 1, keys: {} }),
     onControl: (req, res, ctx) => control(req, res, ctx.getState(), ctx.namespace),
     onRequest: (req, res) => {
       if (req.method === "GET" && req.pathname === "/mtproto/server-key.pem") return sendBytes(res, 200, utf8(telegramServerKey().pem), "application/x-pem-file");

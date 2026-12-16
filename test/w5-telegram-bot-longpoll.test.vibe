@@ -1,0 +1,73 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, readJson } from "./journeys.vibe"
+import { fetchUrl } from "./journeys.host.ts"
+import { createTelegramEmulator } from "../emulators/services/telegram.vibe"
+
+type Json = Awaited<ReturnType<Response["json"]>>
+
+const TOKEN = "7000000001:AAEsimTelegramBotToken-Example12345"
+const started = <A extends { stop: () => Promise<void> }>(start: () => Promise<A>) => acquireRelease(tryPromise(start), (running) => promise(() => running.stop()))
+
+it.live("a getUpdates long poll ends empty after its timeout on the wall clock, and a clock advance, a namespace reset or a closed client still ends it early", () => effect {
+  const telegram = try started(() => createTelegramEmulator({ host: "127.0.0.1", port: 0 }))
+  const call = effect (method: string, params: object = {}) => {
+    const response = try tryPromise((signal) => fetchUrl(telegram.origin + "/bot" + TOKEN + "/" + method, {
+      method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "wall" }, body: JSON.stringify(params), signal
+    }))
+    return { status: response.status, ...(try readJson(response)) as Json } as Json
+  }
+  const control = effect (path: string, body: object = {}) => try readJson(try http(telegram.origin + "/__control/" + path, {
+    method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "wall" }, body: JSON.stringify(body)
+  }))
+  const park = effect (params: object) => {
+    const fiber = fork call("getUpdates", params)
+    try sleep("50 millis")
+    return fiber
+  }
+  const timed = effect <A, E>(run: A!E) => {
+    const begun = try Clock.currentTimeMillis
+    const value = try run
+    return { value, ms: (try Clock.currentTimeMillis) - begun }
+  }
+
+  try assert(try call("deleteWebhook"), (actual) => expect(actual.ok).toBe(true))
+
+  const waited = try timed(call("getUpdates", { timeout: 1 }))
+  try assert(waited.value, (actual) => expect(actual).toEqual({ status: 200, ok: true, result: [] }))
+  try assert(waited.ms, (ms) => expect(ms).toBeGreaterThanOrEqual(950))
+  try assert(waited.ms, (ms) => expect(ms).toBeLessThan(4000))
+
+  const negative = try timed(call("getUpdates", { timeout: -5 }))
+  try assert(negative.value, (actual) => expect(actual).toEqual({ status: 200, ok: true, result: [] }))
+  try assert(negative.ms, (ms) => expect(ms).toBeLessThan(900))
+
+  const advanced = try timed(effect {
+    const poll = try park({ timeout: 50 })
+    try assert(poll.pollUnsafe(), (actual) => expect(actual).toBeUndefined())
+    try control("clock", { advance_ms: 50_000 })
+    return try join poll
+  })
+  try assert(advanced.value, (actual) => expect(actual).toEqual({ status: 200, ok: true, result: [] }))
+  try assert(advanced.ms, (ms) => expect(ms).toBeLessThan(4000))
+
+  const reset = try timed(effect {
+    const poll = try park({ timeout: 50 })
+    try assert(try control("reset"), (actual) => expect(actual).toMatchObject({ ok: true, namespace: "wall" }))
+    return try join poll
+  })
+  try assert(reset.value, (actual) => expect(actual).toEqual({ status: 200, ok: true, result: [] }))
+  try assert(reset.ms, (ms) => expect(ms).toBeLessThan(4000))
+
+  const abandoned = try park({ timeout: 1 })
+  try Fiber.interrupt(abandoned)
+  try sleep("50 millis")
+  const next = try timed(call("getUpdates", { timeout: 2 }))
+  try assert(next.value, (actual) => expect(actual).toEqual({ status: 200, ok: true, result: [] }))
+  try assert(next.ms, (ms) => expect(ms).toBeGreaterThanOrEqual(1950))
+
+  const woken = try park({ timeout: 2 })
+  const hello = try control("message", { text: "hello bot" })
+  try assert(join woken, (actual) => expect(actual).toEqual({ status: 200, ok: true, result: [hello.update] }))
+  try assert(try call("getMe"), (actual) => expect(actual.result.username).toBe("sim_relay_bot"))
+}, 30000)

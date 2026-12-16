@@ -125,7 +125,7 @@ export const markers: readonly Marker[] = [
   { service: "rentahuman", route: /^(?:GET|POST|DELETE) \/api\//, name: "x-api-key", values: ["rah_sim_rentahuman_api_key"] },
   bearer("rentahuman", /^(?:GET|POST|DELETE) \/api\//, "rah_sim_rentahuman_api_key"),
   { service: "mail-server", route: /^(?:IMAP|SMTP|CALDAV) \/$/, name: "password", values: ["sim-mail-app-password"] },
-  { service: "telegram-mtproto", route: /^RPC auth\.(?:sendCode|exportLoginToken)$/, name: "api_id:api_hash", values: ["1000001:5ea1c0de5ea1c0de5ea1c0de5ea1c0de"] },
+  { service: "telegram-mtproto", route: /^RPC auth\.(?:sendCode|exportLoginToken|importBotAuthorization)$/, name: "api_id:api_hash", values: ["1000001:5ea1c0de5ea1c0de5ea1c0de5ea1c0de"] },
   { service: "telegram-mtproto", route: /^RPC auth\.checkPassword$/, name: "password", values: ["sim-telegram-cloud-password"] },
 ]
 

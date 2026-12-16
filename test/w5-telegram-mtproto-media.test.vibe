@@ -1,0 +1,213 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { Long } from "@mtcute/core"
+import type { TelegramClient } from "@mtcute/web"
+import { assert } from "./journeys.vibe"
+import { nextMessage, rejection, sendCode, signIn, tcpClient, webAppHash, webClient } from "./w4-telegram-mtproto-wave4.host.ts"
+import { unknownObject } from "./w5-telegram-mtproto-layers.host.ts"
+import { peerOf as channelPeer, resolveChannel, textsOf } from "./w5-telegram-mtproto-channels.host.ts"
+import {
+  avatarOf, bytesOf, documentBytes, downloadOf, forward, fragmentOf, fullChat, idOf, inputFile, inputFileBig, inputPhotoOf, inputUserOf, concatBytes, kindsOf, lastMessages, md5, mediaOf,
+  messagesOf, photoOf, pin, pinsOf, profilePhotos, saveBigPart, savePart, saveParts, sendDocument, sendPhoto, sendPhotoMedia, sendVoiceMedia, summary, uploaded, userPeerOf, voiceOf
+} from "./w5-telegram-mtproto-media.host.ts"
+import { image } from "../emulators/services/media.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+const BOT_TOKEN = "7000000001:AAEsimTelegramBotToken-Example12345"
+const PASSWORD = "sim-telegram-cloud-password"
+const SELF = { _: "inputPeerSelf" } as const
+const BOOK_CLUB = { _: "inputPeerChat", chatId: 4000001 } as const
+
+const refused = (run: () => Promise<unknown>) => tryPromise(() => rejection(run))
+const call = <A>(run: () => Promise<A>) => tryPromise(run)
+const destroy = (clients: readonly TelegramClient[]) => orDie(effect {
+  for (const client of clients) try tryPromise(() => client.destroy())
+})
+
+it.live("uploaded parts become photos, voice notes and documents that recipients receive live and download byte for byte, and bad parts are refused", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const avery = try tryPromise(() => webClient(server)), riley = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    try call(() => signIn(avery, "9996621234"))
+    try call(() => signIn(riley, "9996620001"))
+    const cover = image("png", 64, 48, [40, 90, 160])
+    const livePhoto = try Effect.try(() => nextMessage(riley, (m) => m.media?.type === "photo" && m.chat.id === 6000000001))
+    try assert((try call(() => sendPhotoMedia(avery, "riley_fictional", cover))).media?.type, (actual) => expect(actual).toBe("photo"))
+    const received = try call(() => livePhoto)
+    const photo = try Effect.try(() => photoOf(received))
+    try assert([photo.width, photo.height], (actual) => expect(actual).toEqual([64, 48]))
+    try assert(try call(() => downloadOf(riley, photo)), (actual) => expect(actual).toEqual(cover))
+
+    const ogg = bytesOf(3000, 7)
+    const liveVoice = try Effect.try(() => nextMessage(riley, (m) => m.media?.type === "voice"))
+    try call(() => sendVoiceMedia(avery, "riley_fictional", ogg))
+    const note = try call(() => liveVoice)
+    const voice = try Effect.try(() => voiceOf(note))
+    try assert(voice.duration, (actual) => expect(actual).toBe(3))
+    try assert(try call(() => downloadOf(riley, voice)), (actual) => expect(actual).toEqual(ogg))
+
+    const parts = [bytesOf(1024, 1), bytesOf(1024, 2), bytesOf(300, 3)], whole = concatBytes(parts)
+    try call(() => saveParts(avery, 501, parts))
+    const filename = [{ _: "documentAttributeFilename", fileName: "notes.bin" }] as const
+    const sent = try call(() => sendDocument(avery, SELF, inputFile(501, 3, "notes.bin", md5(whole)), "application/octet-stream", [...filename], 9001, "Three parts"))
+    try assert(kindsOf(sent), (actual) => expect(actual).toEqual(["updateMessageID", "updateNewMessage"]))
+    const stored = try call(() => documentBytes(avery, mediaOf(sent)))
+    try assert(stored, (actual) => expect(actual).toMatchObject({ bytes: whole, type: "storage.filePartial", document: { mimeType: "application/octet-stream", attributes: [{ _: "documentAttributeFilename", fileName: "notes.bin" }] } }))
+    try assert(try refused(() => sendDocument(avery, SELF, inputFile(501, 4, "notes.bin"), "text/plain", [], 9002)), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PART_%d_MISSING", which: 3, message: "Telegram API error 400: FILE_PART_3_MISSING" }))
+    try assert(try refused(() => sendDocument(avery, SELF, inputFile(501, 3, "notes.bin", md5(bytesOf(5, 9))), "text/plain", [], 9003)), (actual) => expect(actual).toMatchObject({ code: 400, text: "MD5_CHECKSUM_INVALID" }))
+    try assert(try refused(() => sendDocument(avery, SELF, inputFile(501, 0, "notes.bin"), "text/plain", [], 9004)), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PARTS_INVALID" }))
+    try assert(try refused(() => sendDocument(avery, SELF, inputFile(501, 3, "notes.bin"), "text/plain", [], 9005, "x".repeat(1025))), (actual) => expect(actual).toMatchObject({ code: 400, text: "MEDIA_CAPTION_TOO_LONG" }))
+    try assert(try refused(() => sendDocument(avery, SELF, inputFile(501, 3, "notes.bin"), "text/plain", [], 9001)), (actual) => expect(actual).toMatchObject({ code: 400, text: "RANDOM_ID_DUPLICATE" }))
+    try call(() => saveParts(avery, 510, [bytesOf(100, 4)]))
+    try assert(try refused(() => sendDocument(avery, SELF, inputFile(510, 1, "accents.bin"), "text/plain", [], 9010, "é".repeat(1025))), (actual) => expect(actual).toMatchObject({ code: 400, text: "MEDIA_CAPTION_TOO_LONG" }))
+    try assert(summary(messagesOf(try call(() => sendDocument(avery, SELF, inputFile(510, 1, "accents.bin"), "text/plain", [], 9010, "é".repeat(1024))))[0]), (actual) => expect(actual).toMatchObject({ text: "é".repeat(1024) }))
+
+    try assert(try refused(() => savePart(avery, 502, 0, new Uint8Array())), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PART_EMPTY" }))
+    try assert(try refused(() => savePart(avery, 502, 4000, bytesOf(10, 1))), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PART_INVALID" }))
+    try assert(try refused(() => savePart(avery, 502, 0, bytesOf(524289, 1))), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PART_TOO_BIG" }))
+    try call(() => saveParts(avery, 503, [bytesOf(1000, 1), bytesOf(1000, 2)]))
+    try assert(try refused(() => sendDocument(avery, SELF, inputFile(503, 2, "uneven.bin"), "text/plain", [], 9006)), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PART_LENGTH_INVALID" }))
+    try assert(try call(() => savePart(avery, 504, 0, bytesOf(500, 1))), (actual) => expect(actual).toBe(true))
+    try assert(try refused(() => sendPhoto(avery, SELF, inputFile(504, 1, "photo.jpg"), 9007)), (actual) => expect(actual).toMatchObject({ code: 400, text: "IMAGE_PROCESS_FAILED" }))
+
+    try assert(try refused(() => saveBigPart(avery, 505, 0, 0, bytesOf(1024, 1))), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PARTS_INVALID" }))
+    try assert(try refused(() => saveBigPart(avery, 505, 0, 3, bytesOf(1000, 1))), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PART_SIZE_INVALID" }))
+    try call(() => saveBigPart(avery, 506, 0, -1, bytesOf(2048, 1)))
+    try assert(try refused(() => saveBigPart(avery, 506, 1, -1, bytesOf(1024, 2))), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PART_SIZE_CHANGED" }))
+    try call(() => saveBigPart(avery, 506, 1, -1, bytesOf(2048, 2)))
+    try call(() => saveBigPart(avery, 506, 2, 3, bytesOf(10, 3)))
+    try assert(try refused(() => sendDocument(avery, SELF, inputFileBig(506, 4, "stream.bin"), "text/plain", [], 9008)), (actual) => expect(actual).toMatchObject({ code: 400, text: "FILE_PARTS_INVALID" }))
+    const streamed = try call(() => sendDocument(avery, SELF, inputFileBig(506, 3, "stream.bin"), "text/plain", [], 9009))
+    try assert((try call(() => documentBytes(avery, mediaOf(streamed)))).bytes, (actual) => expect(actual).toEqual(concatBytes([bytesOf(2048, 1), bytesOf(2048, 2), bytesOf(10, 3)])))
+  }, effect {
+    try destroy([avery, riley])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("profile photos upload, list in pages, download through the peer location and delete, and the profile name and bio update", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const avery = try tryPromise(() => webClient(server)), riley = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    try call(() => signIn(avery, "9996621234"))
+    try call(() => signIn(riley, "9996620001"))
+    const first = image("png", 96, 96, [200, 40, 40]), second = image("png", 120, 120, [40, 200, 40])
+    try assert(try call(() => avery.setMyProfilePhoto({ type: "photo", media: first })), (actual) => expect([actual.width, actual.height]).toEqual([96, 96]))
+    try call(() => avery.setMyProfilePhoto({ type: "photo", media: second }))
+    const averyUser = try call(() => inputUserOf(riley, "avery_example"))
+    const all = try call(() => profilePhotos(riley, averyUser))
+    try assert([all.kind, all.count], (actual) => expect(actual).toEqual(["photos.photos", 2]))
+    const page = try call(() => profilePhotos(riley, averyUser, 1))
+    try assert([page.kind, page.count, page.photos.length], (actual) => expect(actual).toEqual(["photos.photosSlice", 2, 1]))
+    try assert(try call(() => avatarOf(riley, "avery_example")), (actual) => expect(actual).toEqual(second))
+
+    try assert(try call(() => avery.call({ _: "photos.deletePhotos", id: [inputPhotoOf(all.photos[0])] })), (actual) => expect(actual.map(String)).toEqual([String(all.photos[0]?.id)]))
+    try assert(try call(() => avery.call({ _: "photos.deletePhotos", id: [inputPhotoOf(all.photos[0])] })), (actual) => expect(actual).toEqual([]))
+    try assert((try call(() => profilePhotos(riley, averyUser))).count, (actual) => expect(actual).toBe(1))
+    try assert(try call(() => avatarOf(riley, "avery_example")), (actual) => expect(actual).toEqual(first))
+
+    try assert(try refused(() => avery.call({ _: "photos.uploadProfilePhoto" })), (actual) => expect(actual).toMatchObject({ code: 400, text: "PHOTO_FILE_MISSING" }))
+    const notImage = try call(() => uploaded(avery, bytesOf(400, 9), "notes.jpg"))
+    try assert(try refused(() => avery.call({ _: "photos.uploadProfilePhoto", file: notImage })), (actual) => expect(actual).toMatchObject({ code: 400, text: "IMAGE_PROCESS_FAILED" }))
+    try assert(try refused(() => profilePhotos(riley, { _: "inputUser", userId: 6000000099, accessHash: Long.ZERO })), (actual) => expect(actual).toMatchObject({ code: 400, text: "USER_ID_INVALID" }))
+    try assert(try refused(() => profilePhotos(riley, averyUser, 10, -1)), (actual) => expect(actual).toMatchObject({ code: 400, text: "MAX_ID_INVALID" }))
+
+    try assert(try call(() => avery.updateProfile({ firstName: "Avery J.", bio: "Reads fictional mysteries." })), (actual) => expect(actual.displayName).toBe("Avery J. Example"))
+    try assert((try call(() => riley.getFullUser("avery_example"))).bio, (actual) => expect(actual).toBe("Reads fictional mysteries."))
+    try assert(try refused(() => avery.updateProfile({ bio: "x".repeat(71) })), (actual) => expect(actual).toMatchObject({ code: 400, text: "ABOUT_TOO_LONG" }))
+    try assert(try refused(() => avery.updateProfile({ bio: "é".repeat(71) })), (actual) => expect(actual).toMatchObject({ code: 400, text: "ABOUT_TOO_LONG" }))
+    try assert(try call(() => avery.updateProfile({ bio: "é".repeat(70) })), (actual) => expect(actual.displayName).toBe("Avery J. Example"))
+    try assert((try call(() => riley.getFullUser("avery_example"))).bio, (actual) => expect(actual).toBe("é".repeat(70)))
+    try call(() => avery.updateProfile({ bio: "Reads fictional mysteries." }))
+    try assert(try refused(() => avery.updateProfile({ firstName: "   " })), (actual) => expect(actual).toMatchObject({ code: 400, text: "FIRSTNAME_INVALID" }))
+    try assert((try call(() => riley.getFullUser("avery_example"))).bio, (actual) => expect(actual).toBe("Reads fictional mysteries."))
+  }, effect {
+    try destroy([avery, riley])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("messages forward with their origin, pin with a service message, and folders, basic group info and simple web views return their real shapes", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const avery = try tryPromise(() => webClient(server)), riley = try tryPromise(() => webClient(server)), jordan = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    try call(() => signIn(avery, "9996621234"))
+    try call(() => signIn(riley, "9996620001"))
+    const rileyPeer = try call(() => userPeerOf(avery, "riley_fictional")), averyPeer = try call(() => userPeerOf(riley, "avery_example"))
+    const here = idOf(try call(() => lastMessages(avery, rileyPeer, 10)), "Here it is.")
+
+    const forwarded = try call(() => forward(avery, rileyPeer, BOOK_CLUB, [here], [7001]))
+    try assert(kindsOf(forwarded), (actual) => expect(actual).toEqual(["updateMessageID", "updateNewMessage"]))
+    try assert(summary(messagesOf(forwarded)[0]), (actual) => expect(actual).toMatchObject({ text: "Here it is.", fwdFrom: { from: { _: "peerUser", userId: 6000000001 } }, media: "messageMediaDocument" }))
+    try assert(summary((try call(() => lastMessages(riley, BOOK_CLUB, 1)))[0]), (actual) => expect(actual).toMatchObject({ text: "Here it is.", fwdFrom: { from: { _: "peerUser", userId: 6000000001 } } }))
+    const saved = try call(() => forward(avery, rileyPeer, SELF, [here], [7002]))
+    try assert(summary(messagesOf(saved)[0]), (actual) => expect(actual).toMatchObject({ fwdFrom: { savedFrom: { _: "peerUser", userId: 6000000003 }, savedId: here } }))
+    try assert(summary(messagesOf(try call(() => forward(avery, rileyPeer, SELF, [here], [7003], { dropAuthor: true })))[0]), (actual) => expect(actual).toMatchObject({ text: "Here it is.", fwdFrom: undefined }))
+    try assert(try refused(() => forward(avery, rileyPeer, SELF, [], [])), (actual) => expect(actual).toMatchObject({ code: 400, text: "MESSAGE_IDS_EMPTY" }))
+    try assert(try refused(() => forward(avery, rileyPeer, SELF, [here], [7004, 7005])), (actual) => expect(actual).toMatchObject({ code: 400, text: "RANDOM_ID_INVALID" }))
+    try assert(try refused(() => forward(avery, rileyPeer, SELF, [99999], [7006])), (actual) => expect(actual).toMatchObject({ code: 400, text: "MESSAGE_ID_INVALID" }))
+    try assert(try refused(() => forward(avery, rileyPeer, SELF, [here], [7001])), (actual) => expect(actual).toMatchObject({ code: 400, text: "RANDOM_ID_DUPLICATE" }))
+    const announcements = (try call(() => resolveChannel(riley, "example_announcements"))).channel
+    const news = try Effect.try(() => channelPeer(announcements))
+    try assert(summary(messagesOf(try call(() => forward(riley, news, BOOK_CLUB, [2], [7101])))[0]), (actual) => expect(actual).toMatchObject({ text: "The spring reading list is out.", fwdFrom: { from: { _: "peerChannel", channelId: 1000000101 }, channelPost: 2 } }))
+    try assert(try refused(() => forward(riley, averyPeer, news, [1], [7102])), (actual) => expect(actual).toMatchObject({ code: 403, text: "CHAT_ADMIN_REQUIRED" }))
+
+    const pinned = try call(() => pin(avery, rileyPeer, here))
+    try assert(pinsOf(pinned), (actual) => expect(actual).toEqual([{ kind: "updatePinnedMessages", pinned: true, messages: [here] }]))
+    try assert(summary(messagesOf(pinned)[0]), (actual) => expect(actual).toEqual({ service: "messageActionPinMessage", replyTo: here }))
+    const seen = try call(() => lastMessages(riley, averyPeer, 10))
+    try assert(summary(seen[0]), (actual) => expect(actual).toMatchObject({ service: "messageActionPinMessage" }))
+    try assert(summary(seen.find((m) => m._ === "message" && m.message === "Here it is.")), (actual) => expect(actual).toMatchObject({ pinned: true }))
+    try assert(try refused(() => pin(avery, rileyPeer, here)), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHAT_NOT_MODIFIED" }))
+    try assert(pinsOf(try call(() => pin(avery, rileyPeer, here, { unpin: true }))), (actual) => expect(actual).toEqual([{ kind: "updatePinnedMessages", pinned: false, messages: [here] }]))
+    try assert(try refused(() => pin(avery, rileyPeer, 99999)), (actual) => expect(actual).toMatchObject({ code: 400, text: "MESSAGE_ID_INVALID" }))
+    try assert(try refused(() => pin(riley, news, 1)), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHAT_ADMIN_REQUIRED" }))
+    const readers = (try call(() => resolveChannel(riley, "example_readers"))).channel
+    const pinnedInReaders = () => call(() => riley.call({ _: "channels.getMessages", channel: readers, id: [{ _: "inputMessagePinned" }] }))
+    try assert(textsOf(try pinnedInReaders()), (actual) => expect(actual).toEqual(["messageEmpty"]))
+    try call(() => jordan.start({ phone: "9996625678", code: () => "22222", password: PASSWORD, codeSentCallback: () => {} }))
+    const jordanReaders = (try call(() => resolveChannel(jordan, "example_readers"))).channel
+    const readersForJordan = try Effect.try(() => channelPeer(jordanReaders))
+    try call(() => pin(jordan, readersForJordan, 1))
+    try assert(textsOf(try pinnedInReaders()), (actual) => expect(actual).toEqual(["Introduce yourselves here."]))
+
+    const welcome = idOf(try call(() => lastMessages(avery, BOOK_CLUB, 10)), "Welcome to the Example Book Club.")
+    try call(() => pin(avery, BOOK_CLUB, welcome, { silent: true }))
+    try assert(try call(() => fullChat(avery, 4000001)), (actual) => expect(actual).toEqual({ pinned: welcome, participants: ["chatParticipant:6000000001", "chatParticipant:6000000002", "chatParticipantCreator:6000000003"], users: 3 }))
+    try assert(try refused(() => fullChat(avery, 4000999)), (actual) => expect(actual).toMatchObject({ code: 400, text: "CHAT_ID_INVALID" }))
+
+    try assert(try call(() => avery.call({ _: "messages.getDialogFilters" })), (actual) => expect(actual).toMatchObject({
+      _: "messages.dialogFilters",
+      filters: [{ _: "dialogFilterDefault" }, { _: "dialogFilter", id: 2, title: { text: "Book club" }, emoticon: "📚", includePeers: [{ _: "inputPeerChat", chatId: 4000001 }, { _: "inputPeerUser", userId: 6000000003 }], excludePeers: [], pinnedPeers: [] }],
+    }))
+    try assert((try call(() => riley.call({ _: "messages.getDialogFilters" }))).filters, (actual) => expect(actual).toEqual([{ _: "dialogFilterDefault" }]))
+
+    const bot = try call(() => inputUserOf(avery, "sim_relay_bot")), notBot = try call(() => inputUserOf(avery, "riley_fictional"))
+    const view = try call(() => avery.call({ _: "messages.requestSimpleWebView", bot, url: "https://planner.example.com/app", startParam: "chapter-3", platform: "web" }))
+    try assert(view, (actual) => expect(actual).toMatchObject({ _: "webViewResultUrl", queryId: undefined }))
+    const fragment = fragmentOf(view.url)
+    try Effect.try(() => {
+      expect(fragment.data.get("hash")).toBe(webAppHash(BOT_TOKEN, fragment.check))
+      expect([fragment.data.get("query_id"), fragment.data.get("start_param"), fragment.platform]).toEqual([null, "chapter-3", "web"])
+      expect(JSON.parse(fragment.data.get("user") ?? "{}")).toMatchObject({ id: 6000000001, username: "avery_example" })
+    })
+    try assert(try refused(() => avery.call({ _: "messages.requestSimpleWebView", bot: notBot, url: "https://planner.example.com/app", platform: "web" })), (actual) => expect(actual).toMatchObject({ code: 400, text: "BOT_INVALID" }))
+    try assert(try refused(() => avery.call({ _: "messages.requestSimpleWebView", bot, url: "javascript:alert(1)", platform: "web" })), (actual) => expect(actual).toMatchObject({ code: 400, text: "URL_INVALID" }))
+  }, effect {
+    try destroy([avery, riley, jordan])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("a client on an older layer receives that layer's basic group participant constructor", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const old = try tryPromise(() => tcpClient(server, 216))
+  try ensuring(effect {
+    const sent = try call(() => sendCode(old, "9996621234"))
+    try refused(() => old.call({ _: "auth.signIn", phoneNumber: "9996621234", phoneCodeHash: sent.phoneCodeHash, phoneCode: "22222" }))
+    try assert(unknownObject(try refused(() => old.call({ _: "messages.getFullChat", chatId: 4000001 }))), (actual) => expect(actual).toBe("c02d4007"))
+  }, effect {
+    try destroy([old])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)

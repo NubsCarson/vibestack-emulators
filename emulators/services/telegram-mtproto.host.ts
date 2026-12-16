@@ -30,12 +30,14 @@ export const random = (size: number): Uint8Array => randomBytes(size);
 /** @throws {never} */
 export const randomHex = (size: number) => randomBytes(size).toString("hex");
 /** @throws {never} */
+export const md5Hex = (bytes: Uint8Array) => createHash("md5").update(bytes).digest("hex");
+/** @throws {never} */
 export const randomLong = () => randomBytes(8).readBigInt64LE(0);
 
 /** @throws {never} */
-export function webAppData(token: string, fields: Readonly<Record<string, string>>) {
+export function webAppData(token: string, fields: Readonly<Record<string, string>>, query = true) {
   const queryId = randomBytes(8);
-  const data = new URLSearchParams({ query_id: queryId.toString("base64url"), ...fields });
+  const data = new URLSearchParams({ ...(query ? { query_id: queryId.toString("base64url") } : {}), ...fields });
   const check = [...data].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("\n");
   data.set("hash", createHmac("sha256", createHmac("sha256", "WebAppData").update(token).digest()).update(check).digest("hex"));
   return { queryId: queryId.readBigInt64LE(0), data };
@@ -73,3 +75,9 @@ export function srpCheck(password: string, salt1: string, salt2: string, srp: { 
   const expected = sha256(xor(sha256(bytesOf(DH_PRIME)), sha256(bytesOf(3n, 256))), sha256(s1), sha256(s2), pA, pB, sha256(bytesOf(S, 256)));
   return expected.equals(m1) ? undefined : "PASSWORD_HASH_INVALID";
 }
+
+const DH_SAFETY = 2n ** 1984n;
+/** @throws {never} */
+export const dhPrimeBytes = () => bytesOf(DH_PRIME);
+/** @throws {never} */
+export const dhValueValid = (value: unknown) => value instanceof Uint8Array && value.length > 0 && value.length <= 256 && ((x) => x > DH_SAFETY && x < DH_PRIME - DH_SAFETY)(big(Buffer.from(value)));

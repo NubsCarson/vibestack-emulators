@@ -16,21 +16,21 @@ const wasmInput = new WebAssembly.Module(readFileSync(nested.resolve("@mtcute/wa
 
 type Server = { readonly origin: string, readonly port: number }
 
-async function cryptoFor(server: Server) {
+export async function cryptoFor(server: Server) {
   const crypto = new WebCryptoProvider({ wasmInput })
   await crypto.initialize()
   addPublicKey(crypto, await (await fetch(server.origin + "/mtproto/server-key.pem")).text())
   return crypto
 }
 
-export async function webClient(server: Server, apiHash = API_HASH) {
+export async function webClient(server: Server, apiHash = API_HASH, usePfs = false) {
   const origin = server.origin.replace("http", "ws")
   class LoopbackSocket extends WebSocket {
     constructor(url: string | URL, protocols?: string | string[]) {
       super(String(url).replace(/^wss:\/\/[^/]+/, origin), protocols)
     }
   }
-  return new TelegramClient({ apiId: API_ID, apiHash, storage: new MemoryStorage(), crypto: await cryptoFor(server), transport: new WebSocketTransport({ ws: LoopbackSocket }), testMode: true, logLevel: 0 })
+  return new TelegramClient({ apiId: API_ID, apiHash, storage: new MemoryStorage(), crypto: await cryptoFor(server), transport: new WebSocketTransport({ ws: LoopbackSocket }), testMode: true, logLevel: 0, network: { usePfs } })
 }
 
 function tcpTransport(port: number): TelegramTransport {

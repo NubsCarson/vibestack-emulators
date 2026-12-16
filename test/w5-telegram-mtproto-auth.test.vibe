@@ -1,0 +1,163 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { Long } from "@mtcute/core"
+import type { TelegramClient } from "@mtcute/web"
+import { assert, http, readJson } from "./journeys.vibe"
+import { API_HASH, API_ID, rejection, signIn, webClient } from "./w4-telegram-mtproto-wave4.host.ts"
+import { fingerprintLong, keyIdOf, nowSeconds, randomLong, RawClient, sameBytes, sealedData, SecretParty, userOf, type RawSession } from "./w5-telegram-mtproto-auth.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+const BOT_TOKEN = "7000000001:AAEsimTelegramBotToken-Example12345"
+const SELF = [{ _: "inputUserSelf" }]
+
+const refused = (run: () => Promise<unknown>) => tryPromise(() => rejection(run))
+const call = <A>(run: () => Promise<A>) => tryPromise(run)
+const destroy = (clients: readonly TelegramClient[]) => orDie(effect {
+  for (const client of clients) try tryPromise(() => client.destroy())
+})
+const importBot = (session: RawSession, token: string, apiHash = API_HASH) => call(() => session.invoke({ _: "auth.importBotAuthorization", flags: 0, apiId: API_ID, apiHash, botAuthToken: token }))
+effect function control(origin: string, path: string, body: object) {
+  const response = try http(origin + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  return { status: response.status, body: (try readJson(response)) as Record<string, unknown> }
+}
+effect function keysOf(origin: string) {
+  const state = (try readJson(try http(origin + "/__control/state"))) as { state?: { keys?: Record<string, { user?: number, perm?: string, expires?: number }> }, keys?: Record<string, { user?: number, perm?: string, expires?: number }> }
+  return state.keys ?? state.state?.keys ?? {}
+}
+
+it.live("a client with perfect forward secrecy binds a temporary key to its permanent key, signs in and chats through it", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const avery = try tryPromise(() => webClient(server, API_HASH, true))
+  try ensuring(effect {
+    try assert(try call(() => signIn(avery, "9996621234")), (actual) => expect(actual.id).toBe(6000000001))
+    try assert(try call(() => avery.sendText("me", "Sent over a bound temporary key")), (actual) => expect(actual.text).toBe("Sent over a bound temporary key"))
+    const keys = try keysOf(server.origin)
+    const bound = Object.values(keys).filter((k) => k.perm !== undefined)
+    try Effect.try(() => {
+      expect(bound.length).toBeGreaterThan(0)
+      expect(bound.every((k) => typeof k.expires === "number" && keys[k.perm ?? ""]?.expires === undefined)).toBe(true)
+      expect(bound.map((k) => keys[k.perm ?? ""]?.user)).toContain(6000000001)
+    })
+  }, effect {
+    try destroy([avery])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("an unbound temporary key reaches only binding and config, a forged binding is refused and an expired temporary key gets transport error 404", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const raw = try call(() => RawClient.open(server)), other = try call(() => RawClient.open(server))
+  try ensuring(effect {
+    const permKey = try call(() => raw.handshake()), perm = raw.session(permKey)
+    try assert(try importBot(perm, "7000000001:AAEwrongTokenForTheRelayBot-00000"), (actual) => expect(actual).toEqual({ error: { code: 400, text: "ACCESS_TOKEN_INVALID" } }))
+    try assert(try importBot(perm, BOT_TOKEN, "0".repeat(32)), (actual) => expect(actual).toEqual({ error: { code: 400, text: "API_ID_INVALID" } }))
+    try assert(userOf(try importBot(perm, BOT_TOKEN)), (actual) => expect(actual).toEqual({ kind: "auth.authorization", id: 7000000001, bot: true, self: true, username: "sim_relay_bot" }))
+
+    const temp = raw.session(try call(() => raw.handshake(60)))
+    try assert(try call(() => temp.invoke({ _: "users.getUsers", id: SELF })), (actual) => expect(actual).toEqual({ error: { code: 401, text: "AUTH_KEY_PERM_EMPTY" } }))
+    try assert((try call(() => temp.invoke({ _: "help.getConfig" }))).value, (actual) => expect(actual).toMatchObject({ _: "config", thisDc: 2 }))
+    try assert((try call(() => temp.invoke({ _: "help.getNearestDc" }))).value, (actual) => expect(actual).toMatchObject({ _: "nearestDc", nearestDc: 2 }))
+    try assert(try call(() => perm.bind(permKey, nowSeconds() + 60)), (actual) => expect(actual).toEqual({ error: { code: 400, text: "TEMP_AUTH_KEY_EMPTY" } }))
+    try assert(try call(() => temp.bind(permKey, nowSeconds() + 60, "session")), (actual) => expect(actual).toEqual({ error: { code: 400, text: "ENCRYPTED_MESSAGE_INVALID" } }))
+    try assert(try call(() => temp.bind(permKey, nowSeconds() + 60, "nonce")), (actual) => expect(actual).toEqual({ error: { code: 400, text: "ENCRYPTED_MESSAGE_INVALID" } }))
+    try assert(try call(() => temp.bind(temp.key, nowSeconds() + 60)), (actual) => expect(actual).toEqual({ error: { code: 400, text: "ENCRYPTED_MESSAGE_INVALID" } }))
+    try assert(try call(() => temp.bind(permKey, nowSeconds() - 10)), (actual) => expect(actual).toEqual({ error: { code: 400, text: "EXPIRES_AT_INVALID" } }))
+    try assert(try call(() => temp.invoke({ _: "users.getUsers", id: SELF })), (actual) => expect(actual).toEqual({ error: { code: 401, text: "AUTH_KEY_PERM_EMPTY" } }))
+    try assert(try call(() => temp.bind(permKey, nowSeconds() + 60)), (actual) => expect(actual).toEqual({ value: true }))
+    try assert(userOf(try call(() => temp.invoke({ _: "users.getUsers", id: SELF }))), (actual) => expect(actual).toEqual({ kind: "vector", id: 7000000001, bot: true, self: true, username: "sim_relay_bot" }))
+    try assert((try keysOf(server.origin))[keyIdOf(temp.key)], (actual) => expect(actual).toMatchObject({ perm: keyIdOf(permKey) }))
+
+    const otherPerm = try call(() => other.handshake())
+    try assert(try call(() => temp.bind(otherPerm, nowSeconds() + 60)), (actual) => expect(actual).toEqual({ error: { code: 400, text: "TEMP_AUTH_KEY_ALREADY_BOUND" } }))
+
+    try assert(try control(server.origin, "/__control/clock", { advance_ms: 61000 }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+    try assert(try call(() => temp.invoke({ _: "users.getUsers", id: SELF })), (actual) => expect(actual).toEqual({ transport: -404 }))
+    try assert((try keysOf(server.origin))[keyIdOf(temp.key)], (actual) => expect(actual).toBeUndefined())
+    try assert(userOf(try call(() => perm.invoke({ _: "users.getUsers", id: SELF }))), (actual) => expect(actual).toMatchObject({ id: 7000000001, bot: true }))
+  }, effect {
+    try sync(() => { raw.close(); other.close() })
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("a bot signs in with the relay bot's token through auth.importBotAuthorization, and a wrong token is refused", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const bot = try tryPromise(() => webClient(server)), stranger = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    try assert(try refused(() => stranger.start({ botToken: "7000000001:AAEwrongTokenForTheRelayBot-00000" })), (actual) => expect(actual).toMatchObject({ code: 400, text: "ACCESS_TOKEN_INVALID" }))
+    const me = try call(() => bot.start({ botToken: BOT_TOKEN }))
+    try assert([me.id, me.isBot, me.username], (actual) => expect(actual).toEqual([7000000001, true, "sim_relay_bot"]))
+    try assert(try call(() => bot.sendText("avery_example", "Reminder set.")), (actual) => expect(actual.text).toBe("Reminder set."))
+    for (const request of [
+      { _: "messages.getDialogs", offsetDate: 0, offsetId: 0, offsetPeer: { _: "inputPeerEmpty" }, limit: 5, hash: Long.ZERO },
+      { _: "contacts.getContacts", hash: Long.ZERO },
+      { _: "account.getPassword" },
+      { _: "messages.getDhConfig", version: 0, randomLength: 0 },
+      { _: "messages.getDialogFilters" },
+    ] as const) try assert(try refused(() => bot.call(request)), (actual) => expect(actual).toMatchObject({ code: 400, text: "BOT_METHOD_INVALID" }))
+    const seenByBot = { _: "inputUserFromMessage", peer: { _: "inputPeerSelf" }, msgId: 1, userId: 6000000001 } as const
+    try assert(try refused(() => bot.call({ _: "users.getUsers", id: [seenByBot] })), (actual) => expect(actual).toMatchObject({ code: 400, text: "FROM_MESSAGE_BOT_DISABLED" }))
+    try assert((try call(() => bot.call({ _: "users.getUsers", id: [{ _: "inputUserSelf" }] })))[0], (actual) => expect(actual).toMatchObject({ _: "user", id: 7000000001, bot: true }))
+  }, effect {
+    try destroy([bot, stranger])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("two signed-in devices open a secret chat, exchange an end-to-end encrypted message by qts and discard it", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const averyWire = try call(() => RawClient.open(server)), rileyWire = try call(() => RawClient.open(server))
+  try ensuring(effect {
+    const avery = averyWire.session(try call(() => averyWire.handshake())), riley = rileyWire.session(try call(() => rileyWire.handshake()))
+    try assert(userOf(try call(() => avery.signIn("9996621234"))), (actual) => expect(actual).toMatchObject({ id: 6000000001 }))
+    try assert(userOf(try call(() => riley.signIn("9996620001"))), (actual) => expect(actual).toMatchObject({ id: 6000000003 }))
+    const a = new SecretParty(avery), b = new SecretParty(riley)
+    try assert(try call(() => a.config()), (actual) => expect(actual).toEqual({ kind: "messages.dhConfig", g: 3, bits: 2048, version: 1, random: 256 }))
+    try call(() => b.config())
+    try assert(try call(() => avery.invoke({ _: "messages.getDhConfig", version: 1, randomLength: 16 })), (actual) => expect(actual.value).toMatchObject({ _: "messages.dhConfigNotModified" }))
+    try assert(try call(() => avery.invoke({ _: "messages.getDhConfig", version: 0, randomLength: -1 })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "RANDOM_LENGTH_INVALID" } }))
+
+    const rileyUser = try call(() => avery.inputUser("riley_fictional")), relay = try call(() => avery.inputUser("sim_relay_bot"))
+    try assert(try call(() => avery.invoke({ _: "messages.requestEncryption", userId: relay, randomId: 1, gA: a.publicValue() })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "USER_ID_INVALID" } }))
+    try assert(try call(() => avery.invoke({ _: "messages.requestEncryption", userId: rileyUser, randomId: 1, gA: new Uint8Array([1]) })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "DH_G_A_INVALID" } }))
+    const waiting = (try call(() => avery.invoke({ _: "messages.requestEncryption", userId: rileyUser, randomId: 1, gA: a.publicValue() }))).value as { _: string, id: number }
+    try assert(waiting, (actual) => expect(actual).toMatchObject({ _: "encryptedChatWaiting", adminId: 6000000001, participantId: 6000000003 }))
+    try assert(try call(() => avery.invoke({ _: "messages.requestEncryption", userId: rileyUser, randomId: 1, gA: a.publicValue() })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "RANDOM_ID_DUPLICATE" } }))
+
+    const requested = (try call(() => riley.nextUpdate("updateEncryption"))).chat as { _: string, id: number, accessHash: unknown, gA: Uint8Array }
+    try assert([requested._, requested.id, sameBytes(requested.gA, a.publicValue())], (actual) => expect(actual).toEqual(["encryptedChatRequested", waiting.id, true]))
+    const rileyPeer = { _: "inputEncryptedChat", chatId: requested.id, accessHash: requested.accessHash }
+    const fingerprint = b.fingerprint(requested.gA)
+    try assert(try call(() => riley.invoke({ _: "messages.acceptEncryption", peer: { ...rileyPeer, accessHash: randomLong(5) }, gB: b.publicValue(), keyFingerprint: fingerprintLong(fingerprint) })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "CHAT_ID_INVALID" } }))
+    try assert((try call(() => riley.invoke({ _: "messages.acceptEncryption", peer: rileyPeer, gB: b.publicValue(), keyFingerprint: fingerprintLong(fingerprint) }))).value, (actual) => expect(actual).toMatchObject({ _: "encryptedChat", id: waiting.id }))
+    try assert(try call(() => riley.invoke({ _: "messages.acceptEncryption", peer: rileyPeer, gB: b.publicValue(), keyFingerprint: fingerprintLong(fingerprint) })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "ENCRYPTION_ALREADY_ACCEPTED" } }))
+
+    const accepted = (try call(() => avery.nextUpdate("updateEncryption"))).chat as { _: string, accessHash: unknown, gAOrB: Uint8Array, keyFingerprint: unknown }
+    try assert([accepted._, sameBytes(a.fingerprint(accepted.gAOrB), fingerprint), String(accepted.keyFingerprint) === String(fingerprintLong(fingerprint))], (actual) => expect(actual).toEqual(["encryptedChat", true, true]))
+    const averyPeer = { _: "inputEncryptedChat", chatId: waiting.id, accessHash: accepted.accessHash }
+    try assert(try call(() => avery.invoke({ _: "messages.acceptEncryption", peer: averyPeer, gB: b.publicValue(), keyFingerprint: fingerprintLong(fingerprint) })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "CHAT_ID_INVALID" } }))
+
+    const data = sealedData(fingerprint, 32)
+    try assert(try call(() => avery.invoke({ _: "messages.sendEncrypted", peer: averyPeer, randomId: randomLong(77), data: sealedData(new Uint8Array(8), 32) })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "DATA_INVALID" } }))
+    try assert(try call(() => avery.invoke({ _: "messages.sendEncrypted", peer: averyPeer, randomId: randomLong(77), data: sealedData(fingerprint, 65536) })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "DATA_TOO_LONG" } }))
+    try assert((try call(() => avery.invoke({ _: "messages.sendEncrypted", peer: averyPeer, randomId: randomLong(77), data }))).value, (actual) => expect(actual).toMatchObject({ _: "messages.sentEncryptedMessage" }))
+    const received = try call(() => riley.nextUpdate("updateNewEncryptedMessage"))
+    const message = received.message as { _: string, chatId: number, randomId: unknown, bytes: Uint8Array }
+    try assert([received.qts, message._, message.chatId, String(message.randomId), sameBytes(message.bytes, data)], (actual) => expect(actual).toEqual([1, "encryptedMessage", waiting.id, "77", true]))
+    try assert((try call(() => riley.invoke({ _: "updates.getState" }))).value, (actual) => expect(actual).toMatchObject({ qts: 1 }))
+    const state = (try call(() => riley.invoke({ _: "updates.getState" }))).value as { pts: number, date: number }
+    const difference = (try call(() => riley.invoke({ _: "updates.getDifference", pts: state.pts, date: state.date, qts: 0 }))).value as { _: string, newEncryptedMessages: { bytes: Uint8Array }[], state: { qts: number } }
+    try assert([difference._, difference.newEncryptedMessages.length, difference.state.qts], (actual) => expect(actual).toEqual(["updates.difference", 1, 1]))
+    try assert(try call(() => riley.invoke({ _: "messages.receivedQueue", maxQts: 5 })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "MAX_QTS_INVALID" } }))
+    try assert((try call(() => riley.invoke({ _: "messages.receivedQueue", maxQts: 1 }))).value, (actual) => expect((actual as unknown[]).map(String)).toEqual(["77"]))
+    try assert((try call(() => riley.invoke({ _: "updates.getDifference", pts: state.pts, date: state.date, qts: 0 }))).value, (actual) => expect(actual).toMatchObject({ _: "updates.differenceEmpty" }))
+
+    try assert(try call(() => riley.invoke({ _: "messages.discardEncryption", chatId: waiting.id, deleteHistory: true })), (actual) => expect(actual).toEqual({ value: true }))
+    try assert((try call(() => avery.nextUpdate("updateEncryption"))).chat, (actual) => expect(actual).toMatchObject({ _: "encryptedChatDiscarded", id: waiting.id, historyDeleted: true }))
+    try assert(try call(() => avery.invoke({ _: "messages.sendEncrypted", peer: averyPeer, randomId: randomLong(78), data })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "ENCRYPTION_DECLINED" } }))
+    try assert(try call(() => avery.invoke({ _: "messages.discardEncryption", chatId: waiting.id })), (actual) => expect(actual).toEqual({ error: { code: 400, text: "ENCRYPTION_ALREADY_DECLINED" } }))
+  }, effect {
+    try sync(() => { averyWire.close(); rileyWire.close() })
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
