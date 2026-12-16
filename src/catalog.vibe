@@ -17,6 +17,19 @@ export type Site = {
 }
 
 export const headlines: Record<string,string> = { "Maya Chen":"Design lead at Lantern Labs", "Sam Rivera":"Product engineer", "Alex Morgan":"Community builder", "Riley Park":"Product designer" }
+// spec/index.md, "Story: Exchange messages"
+export const accounts: Record<string,{id:string,bio:string}> = {
+  "Riley Park":{id:"1550000000000000101",bio:"Product designer in Harbor City."},
+  "Maya Chen":{id:"1550000000000000102",bio:"Building Lantern, a map of the night sky. Here for the stars."},
+  "Sam Rivera":{id:"1550000000000000103",bio:"Book club organizer. Send me your next read."},
+  "Alex Morgan":{id:"1550000000000000104",bio:"Farmers markets, city walks and community gardens."},
+  "Jordan Ellis":{id:"1550000000000000105",bio:"Bike commuter. Bridges, bus lanes and good coffee."},
+  "Noah Bennett":{id:"1550000000000000106",bio:"Baker at a corner shop on 8th Street. Rye is a lifestyle."},
+  "Avery Brooks":{id:"1550000000000000107",bio:"Film photographer. Harbor fog is my favorite weather."},
+  "Lena Ortiz":{id:"1550000000000000108",bio:"Harbor City Run Club captain. Slow miles count too."},
+  "Theo Grant":{id:"1550000000000000109",bio:"Home cook writing down the recipes my family never did."},
+  "Harbor Library":{id:"1550000000000000110",bio:"Your public library in Harbor City. Events, new arrivals and study rooms."}
+}
 
 const row = (id: string, title: string, author: string, body: string, cents = 0): Item =>
   ({ id, title, author, body, cents })
@@ -150,7 +163,38 @@ export const sites: Site[] = [
     row("market", "Saturday market", "Alex Morgan", "First strawberries of the season spotted on 8th Street."),
     row("club", "Book club", "Sam Rivera", "Our vote for next month is open. Send me your pick."),
     row("star-party", "Night at the observatory", "Maya Chen", "Bring a warm jacket and your binoculars. The east lawn opens at dusk."),
-    row("polaris", "How to find Polaris", "Maya Chen", "Watch the two pointer stars on the edge of the Big Dipper. Trace their line to the North Star.")
+    row("polaris", "How to find Polaris", "Maya Chen", "Watch the two pointer stars on the edge of the Big Dipper. Trace their line to the North Star."),
+    row("reading-list", "Winter reading list", "Sam Rivera", "Five novels for long evenings, all under 300 pages. Reply with the one you would cut."),
+    row("used-books", "Used book haul", "Sam Rivera", "Found a first printing of a poetry collection for two dollars at the harbor book fair."),
+    row("club-notes", "Book club notes", "Sam Rivera", "Thursday’s discussion ran long. We never got to chapter twelve, so it carries over."),
+    row("cider", "Cider pressing", "Alex Morgan", "The orchard stand on Pier Road is pressing cider until noon. Bring your own jug."),
+    row("walk", "Morning city walk", "Alex Morgan", "Six of us walked the waterfront loop before work. Same time next Tuesday."),
+    row("compost", "Compost drop-off", "Alex Morgan", "The community compost bins moved behind the rec center. Signs are up."),
+    row("bridge-lane", "New bike lane", "Jordan Ellis", "The protected lane on the Harbor Bridge is finally open. Smooth ride this morning."),
+    row("flat-tire", "Flat tire report", "Jordan Ellis", "Glass on the Elm Street path again. Ride the road side until it is swept."),
+    row("bus-pass", "Bike and bus", "Jordan Ellis", "Route 12 racks fit three bikes now. Tested it with a cargo bike and it worked."),
+    row("commute-stats", "Commute numbers", "Jordan Ellis", "Rode 214 miles to work last month. Rain days included."),
+    row("coffee-map", "Coffee by bike", "Jordan Ellis", "Ranked every cafe with a bike rack within a mile of downtown. Thread below."),
+    row("rye", "Rye loaves", "Noah Bennett", "Dark rye is back on the shelf from 7 am. Limited to two loaves per person."),
+    row("starter", "Starter giveaway", "Noah Bennett", "We split our sourdough starter. Bring a clean jar and take some home."),
+    row("croissant", "Croissant timing", "Noah Bennett", "Croissants sell out by 9. We are adding a second bake at 11."),
+    row("bakery-hours", "Holiday hours", "Noah Bennett", "Closed on the 25th and the 1st. Open early on the 24th for pickup orders."),
+    row("fog", "Harbor fog", "Avery Brooks", "Shot a roll at the lighthouse this morning. Fog rolled out right at the last frame."),
+    row("darkroom", "Darkroom night", "Avery Brooks", "The shared darkroom on Mill Street has open hours Wednesday evenings."),
+    row("film-swap", "Film swap", "Avery Brooks", "Trading expired slide film for black and white. Drop a reply if you have extra."),
+    row("portraits", "Free portraits", "Avery Brooks", "Taking free portraits at the library steps on Saturday afternoon."),
+    row("long-run", "Long run route", "Lena Ortiz", "Ten miles along the river trail at a conversational pace. All speeds welcome."),
+    row("track", "Track night", "Lena Ortiz", "Intervals at the high school track, Wednesdays 6 pm. Bring a headlamp."),
+    row("race-day", "Race day", "Lena Ortiz", "The harbor 10K route is posted. Water stations at miles 2, 4 and 5."),
+    row("shoes", "Shoe drive", "Lena Ortiz", "Collecting gently used running shoes for the youth team through the end of the month."),
+    row("soup", "Bean soup", "Theo Grant", "My grandmother’s white bean soup, finally written down with real measurements."),
+    row("dumplings", "Dumpling night", "Theo Grant", "Folded 120 dumplings with friends. The pleats got better around number 80."),
+    row("pantry", "Pantry pasta", "Theo Grant", "Garlic, lemon, chili flakes and whatever greens are left. Ten minutes."),
+    row("knife", "Knife skills", "Theo Grant", "Free knife skills class at the community kitchen next month. Sign-up link at the library."),
+    row("study-rooms", "Study rooms", "Harbor Library", "Study rooms can now be booked online up to two weeks ahead."),
+    row("new-arrivals", "New arrivals", "Harbor Library", "This week’s new arrivals include cookbooks, field guides and three new mysteries."),
+    row("story-time", "Story time", "Harbor Library", "Toddler story time moves to the big room on Mondays at 10 am."),
+    row("seed-library", "Seed library", "Harbor Library", "The seed library is restocked with tomatoes, beans and sunflowers.")
   ]),
   site("tiktok", "TikTok", "Social", "For You", "Search videos and creators", `${social} ${media}`, [
     row("sky", "Night sky in 15 seconds", "Maya Chen", "A quick guide to finding the North Star. #stargazing #Education"),

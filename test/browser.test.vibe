@@ -5520,6 +5520,10 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       const social = ["x","instagram","linkedin","facebook"].includes(id)
       const inbox = try step(id === "gmail" ? "All mail" : "Messages","messages")
       const message = inbox.messages[0]
+      if (id === "x") {
+        try Effect.try(() => expect(message.links.thread).toBe("/sites/x/messages/1550000000000000101-1550000000000000102?run=" + run))
+        try assert(try tryPromise(() => page.$$eval(".chat-list > li[data-testid=conversation] button[data-action=readMessage]",rows => rows.length)), (actual) => expect(actual).toBe(3))
+      }
       try Effect.try(() => expect(message.links.list).toContain("/sites/" + id + "/"))
       try Effect.try(() => expect(message.links.thread).toContain("?run=" + run))
       try assert(try tryPromise(() => page.goto(server.origin + message.links.list)), (actual) => expect(actual?.status()).toBe(200))
@@ -5540,6 +5544,10 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         try tryPromise(() => page.keyboard.press("Enter"))
         try assert(try tryPromise(() => page.$eval(reply,(el,win = el.ownerDocument.defaultView!) => el instanceof win.HTMLTextAreaElement && el.validity.valueMissing && el === win.document.activeElement)), (actual) => expect(actual).toBe(true))
         try assert(try state(), (actual) => expect(actual.history.at(-1)).toMatchObject({kind:"readMessage",target:message.id}))
+        if (id === "x") {
+          try Effect.try(() => expect(page.url()).toBe(server.origin + message.links.thread))
+          try assert(try tryPromise(() => page.$('.chat-thread textarea[data-testid=dmComposerTextInput] ~ button[data-testid=dmComposerSendButton][data-action=reply]')), (actual) => expect(actual).toBeTruthy())
+        }
       }
       try fill("text","Friday works for me.")
       const sent = try step("Reply","reply")

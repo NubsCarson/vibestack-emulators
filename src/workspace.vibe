@@ -1,5 +1,5 @@
 import { apply, committed, decodeEvent, initial, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
-import { assemblyTasks, headlines, type Item, type Site } from "./catalog.vibe"
+import { accounts, assemblyTasks, headlines, type Item, type Site } from "./catalog.vibe"
 import { stockLabels } from "./stores.vibe"
 import { city, listing, listingEntry } from "./classifieds.vibe"
 import { uuid } from "./platform.host.ts"
@@ -79,19 +79,29 @@ function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
 }
 
 // spec/index.md, "Story: Exchange messages"
-function messagePath(site: Site, id = "") {
+export const userId = (author: string) => accounts[author === "You" ? "Riley Park" : author]?.id ?? ""
+export const conversationId = (author: string) =>
+  [userId("You"),userId(author)].sort((a,b) => a.length - b.length || a.localeCompare(b)).join("-")
+function messagePath(site: Site, row?: Item) {
+  const id = row?.id ?? ""
   switch (site.id) {
     case "linkedin": return id ? `messaging/thread/${id}/` : "messaging/"
     case "instagram": return id ? `direct/t/${id}/` : "direct/inbox/"
     case "facebook": return id ? `messages/t/${id}` : "messages/"
     case "gmail": return id ? `mail/u/0/inbox/${id}` : "mail/u/0/all"
+    case "x": return row ? `messages/${conversationId(row.author)}` : "messages"
     default: return id ? `messages/${id}` : "messages"
   }
 }
+function conversationPath(site: Site, s: Session) {
+  if (s.phase !== "Active") return ""
+  const open = site.messages.find(row => row.id === s.selected)
+  return s.view === "thread" && open ? messagePath(site,open) : s.view === "messages" ? messagePath(site) : s.view === "compose" ? "messages/compose" : ""
+}
 
 function linkedMessage(site: Site, row: Item, run: string) {
-  const url = (id?: string) => site.path + messagePath(site,id) + "?run=" + run
-  return {...row,links:{list:url(),thread:url(row.id)}}
+  const url = (open?: Item) => site.path + messagePath(site,open) + "?run=" + run
+  return {...row,links:{list:url(),thread:url(row)}}
 }
 
 function linkedResult(site: Site, row: Item, run: string) {
@@ -112,8 +122,10 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
     if (same(messagePath(site)) || (site.id === "x" && same("i/chat"))) {
       return {sub:"", ...(active && s.view !== "messages" ? {event:{type:"messages"}} : {})}
     }
-    const message = site.messages.find(row => same(messagePath(site,row.id)) ||
-      (site.id === "x" && same("i/chat/" + row.id)))
+    if (site.id === "x" && same("messages/compose"))
+      return {sub:"", ...(active && s.view !== "compose" && site.actions.includes("compose") ? {event:{type:"compose"}} : {})}
+    const message = site.messages.find(row => same(messagePath(site,row)) ||
+      (site.id === "x" && same("i/chat/" + conversationId(row.author))))
     if (message) {
       return {sub:"", ...(active && !shows(s,message.id,"thread") ? {event:{type:"readMessage",refId:message.id}} : {})}
     }
@@ -153,6 +165,7 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
   return { sub: `in/${slug(person.author)}/`, ...(active && !(open && shows(s,open.id,"profile")) ? { event: { type: "profile", refId: person.id } } : {}) }
 }
 export function location(site: Site, before: Session, after: Session, sub: string, f: Fields) {
+  if (site.id === "x") return conversationPath(site,after)
   if (!jobs(site).length) return ""
   if (before.phase !== "Active" && after.phase !== "Active") return sub
   const person = after.view === "profile" ? records(site,after).find(row => row.id === after.selected) : undefined
@@ -427,5 +440,6 @@ export function snapshot(site: Site, run: string, w: Workspace, place = "sfbay")
     ...(site.id === "chase" ? { balanceCents: balance(s) } : {}),
     ...(jobs(site).length ? { jobs: s.phase === "Active" ? jobResults(site, s).map(job => ({ ...job, path: `${site.path}jobs/view/${job.id}/`, applied: committed(s, job.id) })) : [],
       people: people(site), address: site.path + location(site, s, s, "", {}) } : {}),
+    ...(site.id === "x" ? { address: site.path + conversationPath(site, s) } : {}),
     ...(site.id === "craigslist" ? { city: place } : {}) }
 }
