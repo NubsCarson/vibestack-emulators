@@ -75,3 +75,9 @@ export function srpCheck(password: string, salt1: string, salt2: string, srp: { 
   const expected = sha256(xor(sha256(bytesOf(DH_PRIME)), sha256(bytesOf(3n, 256))), sha256(s1), sha256(s2), pA, pB, sha256(bytesOf(S, 256)));
   return expected.equals(m1) ? undefined : "PASSWORD_HASH_INVALID";
 }
+
+const DH_SAFETY = 2n ** 1984n;
+/** @throws {never} */
+export const dhPrimeBytes = () => bytesOf(DH_PRIME);
+/** @throws {never} */
+export const dhValueValid = (value: unknown) => value instanceof Uint8Array && value.length > 0 && value.length <= 256 && ((x) => x > DH_SAFETY && x < DH_PRIME - DH_SAFETY)(big(Buffer.from(value)));

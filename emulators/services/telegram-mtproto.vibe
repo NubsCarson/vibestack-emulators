@@ -4,9 +4,9 @@ import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker, markerValue } from "../data/markers.vibe";
 import { colorOf, image } from "./media.vibe";
 import { fixtureTime, handleClockControl, type FixtureClock } from "./shared.vibe";
-import { openConnection, RpcError, rpcError, serveMtproto, serverKey, type AuthKeyRecord, type MtConnection, type MtprotoHost, type TlObject } from "./mtproto.host.ts";
+import { longHex, openBinding, openConnection, RpcError, rpcError, serveMtproto, serverKey, type AuthKeyRecord, type MtConnection, type MtprotoHost, type TlObject } from "./mtproto.host.ts";
 import { layeredSchemas } from "./telegram-mtproto-tl.vibe";
-import { digestHex, fromBase64, fromBase64Url, fromHex, fromUtf8, hashOf, isBytes, long, md5Hex, passwordAlgo, random, randomHex, randomLong, sameBytes, srpChallenge, srpCheck, toBase64, toHex, utf8, webAppData } from "./telegram-mtproto.host.ts";
+import { dhPrimeBytes, dhValueValid, digestHex, fromBase64, fromBase64Url, fromHex, fromUtf8, hashOf, isBytes, long, md5Hex, passwordAlgo, random, randomHex, randomLong, sameBytes, srpChallenge, srpCheck, toBase64, toHex, utf8, webAppData } from "./telegram-mtproto.host.ts";
 import { imageSize } from "./telegram.host.ts";
 
 const SCHEMA = `
@@ -273,6 +273,8 @@ auth.importLoginToken#95ac5ce4 token:bytes = auth.LoginToken
 auth.acceptLoginToken#e894ad4d token:bytes = Authorization
 auth.exportAuthorization#e5bfffcd dc_id:int = auth.ExportedAuthorization
 auth.importAuthorization#a57a7dad id:long bytes:bytes = auth.Authorization
+auth.importBotAuthorization#67a3ff2c flags:int api_id:int api_hash:string bot_auth_token:string = auth.Authorization
+auth.bindTempAuthKey#cdd42a05 perm_auth_key_id:long nonce:long expires_at:int encrypted_message:bytes = Bool
 users.getUsers#0d91a548 id:Vector<InputUser> = Vector<User>
 users.getFullUser#b60f5918 id:InputUser = users.UserFull
 contacts.resolveUsername#725afbbc flags:# username:string referer:flags.0?string = contacts.ResolvedPeer
@@ -318,6 +320,27 @@ messages.forwardMessages#13704a7c flags:# silent:flags.5?true background:flags.6
 messages.updatePinnedMessage#d2aaf7ec flags:# silent:flags.0?true unpin:flags.1?true pm_oneside:flags.2?true peer:InputPeer id:int = Updates
 messages.getDialogFilters#efd48c89 = messages.DialogFilters
 messages.getFullChat#aeb00b34 chat_id:int53 = messages.ChatFull
+encryptedChatEmpty#ab7ec0a0 id:int = EncryptedChat
+encryptedChatWaiting#66b25953 id:int access_hash:long date:int admin_id:int53 participant_id:int53 = EncryptedChat
+encryptedChatRequested#48f1d94c flags:# folder_id:flags.0?int id:int access_hash:long date:int admin_id:int53 participant_id:int53 g_a:bytes = EncryptedChat
+encryptedChat#61f0d4c7 id:int access_hash:long date:int admin_id:int53 participant_id:int53 g_a_or_b:bytes key_fingerprint:long = EncryptedChat
+encryptedChatDiscarded#1e1c7c45 flags:# history_deleted:flags.0?true id:int = EncryptedChat
+inputEncryptedChat#f141b5e1 chat_id:int access_hash:long = InputEncryptedChat
+encryptedFileEmpty#c21f497e = EncryptedFile
+encryptedMessage#ed18c118 random_id:long chat_id:int date:int bytes:bytes file:EncryptedFile = EncryptedMessage
+encryptedMessageService#23734b06 random_id:long chat_id:int date:int bytes:bytes = EncryptedMessage
+updateEncryption#b4a2e88d chat:EncryptedChat date:int = Update
+updateNewEncryptedMessage#12bcbd9a message:EncryptedMessage qts:int = Update
+messages.dhConfigNotModified#c0e24635 random:bytes = messages.DhConfig
+messages.dhConfig#2c221edd g:int p:bytes version:int random:bytes = messages.DhConfig
+messages.sentEncryptedMessage#560f8935 date:int = messages.SentEncryptedMessage
+messages.getDhConfig#26cf8950 version:int random_length:int = messages.DhConfig
+messages.requestEncryption#f64daf43 user_id:InputUser random_id:int g_a:bytes = EncryptedChat
+messages.acceptEncryption#3dbc0415 peer:InputEncryptedChat g_b:bytes key_fingerprint:long = EncryptedChat
+messages.discardEncryption#f393aea0 flags:# delete_history:flags.0?true chat_id:int = Bool
+messages.sendEncrypted#44fa7a15 flags:# silent:flags.0?true peer:InputEncryptedChat random_id:long data:bytes = messages.SentEncryptedMessage
+messages.sendEncryptedService#32d439a4 peer:InputEncryptedChat random_id:long data:bytes = messages.SentEncryptedMessage
+messages.receivedQueue#55a5bb66 max_qts:int = Vector<long>
 messages.requestSimpleWebView#413a3e73 flags:# from_switch_webview:flags.1?true from_side_menu:flags.2?true compact:flags.7?true fullscreen:flags.8?true bot:InputUser url:flags.3?string start_param:flags.4?string theme_params:flags.0?DataJSON platform:string = WebViewResult
 `;
 
@@ -338,7 +361,9 @@ interface Video { round?: boolean; streaming?: boolean; duration: number; w: num
 interface StoredFile { id: string; hash: string; reference: string; kind: "document" | "photo"; name: string; mime: string; date: number; data: string; w?: number; h?: number; owner?: number; audio?: Audio; video?: Video; animated?: boolean }
 interface Folder { id: number; title: string; emoticon?: string; include: string[] }
 interface Upload { parts: Map<number, Uint8Array>; total?: number; size?: number; bytes: number }
-interface Key extends AuthKeyRecord { user?: number; pending?: number; login?: { token: string; expires: number; accepted?: number }; device?: { model: string; system: string; app: string; api_id: number } }
+interface Sealed { qts: number; chat: number; random: string; date: number; data: string; service?: boolean }
+interface Secret { id: number; date: number; admin: number; participant: number; random: number; adminKey: string; participantKey?: string; g_a: string; g_b?: string; fingerprint?: string; discarded?: boolean; deleted?: boolean }
+interface Key extends AuthKeyRecord { perm?: string; qts?: number; sealed?: Sealed[]; user?: number; pending?: number; login?: { token: string; expires: number; accepted?: number }; device?: { model: string; system: string; app: string; api_id: number } }
 
 export interface TelegramMtprotoState extends FixtureClock {
   nextUser: number;
@@ -355,6 +380,8 @@ export interface TelegramMtprotoState extends FixtureClock {
   reactions: Record<string, Record<string, number[]>>;
   callbacks: { user: number; bot: number; msg_id: number; data: string; date: number }[];
   exported: Record<string, string>;
+  secrets: Record<string, Secret>;
+  nextSecret: number;
 }
 
 type State = TelegramMtprotoState;
@@ -365,7 +392,9 @@ const localOrigin = (origin: string | undefined) => origin === undefined || (URL
 const schemas = layeredSchemas(SCHEMA);
 export const telegramServerKey = () => serverKey(SEED);
 const REACTIONS = ["👍", "👎", "❤", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🎉", "🤩", "🙏", "👌", "😢", "💯"];
-const OPEN = new Set(["help.getConfig", "help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "auth.checkPassword", "account.getPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.importAuthorization"]);
+const OPEN = new Set(["help.getConfig", "help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "auth.checkPassword", "account.getPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.importAuthorization", "auth.importBotAuthorization", "auth.bindTempAuthKey"]);
+const UNBOUND = new Set(["auth.bindTempAuthKey", "help.getConfig", "help.getNearestDc"]);
+const boundKey = (s: State, id: string | undefined) => (id === undefined ? undefined : s.keys[id]?.perm ?? id);
 
 const fail = (text: string, code = 400) => rpcError(code, text);
 const sec = (s: State) => Math.floor(fixtureTime(s) / 1000);
@@ -420,7 +449,7 @@ function post(s: State, from: number, peer: string, fields: Fields, replyTo?: nu
 }
 
 function seed(): State {
-  const s: State = { clockOffsetMs: 0, nextUser: 6000000101, nextGid: 1, accounts: {}, chats: {}, channels: {}, boxes: {}, keys: {}, codes: {}, files: {}, nextFile: 1, folders: {}, reactions: {}, callbacks: [], exported: {} };
+  const s: State = { clockOffsetMs: 0, nextUser: 6000000101, nextGid: 1, accounts: {}, chats: {}, channels: {}, boxes: {}, keys: {}, codes: {}, files: {}, nextFile: 1, folders: {}, reactions: {}, callbacks: [], exported: {}, secrets: {}, nextSecret: 1 };
   const humans = [
     person(6000000001, "9996621234", "Avery", "Example", "avery_example"),
     { ...person(6000000002, "9996625678", "Jordan", "Sample", "jordan_sample"), password: markerValue("telegram-mtproto", "password") ?? "", hint: "book club" },
@@ -587,7 +616,25 @@ effect function ownMessage(s: State, c: Call, peer: string, id: unknown): Msg!Rp
 }
 const copiesOf = (s: State, gid: number) => Object.entries(s.boxes).flatMap(([user, b]) => Object.values(b.messages).filter((m) => m.gid === gid).map((m) => [Number(user), b, m] as const));
 const unread = (b: Box, peer?: string) => Object.values(b.messages).filter((m) => !m.out && (peer === undefined || m.peer === peer) && m.id > (b.read_in[m.peer] ?? 0)).length;
-const stateTl = (s: State, b: Box) => ({ _: "updates.state", pts: b.pts, qts: 0, date: sec(s), seq: 0, unread_count: unread(b) });
+const stateTl = (s: State, b: Box, qts = 0) => ({ _: "updates.state", pts: b.pts, qts, date: sec(s), seq: 0, unread_count: unread(b) });
+const SECRET_DATA_MAX = 65536, SECRETS_MAX = 1000, SEALED_MAX = 100, DH_VERSION = 1, DH_RANDOM_MAX = 1024;
+const secretHash = (c: Secret, user: number) => long(hashOf("secret " + String(c.id) + " " + String(user)));
+const secretTl = (c: Secret, viewer: number): TlObject => {
+  if (c.discarded) return { _: "encryptedChatDiscarded", history_deleted: c.deleted, id: c.id };
+  const common = { id: c.id, access_hash: secretHash(c, viewer), date: c.date, admin_id: c.admin, participant_id: c.participant };
+  if (c.fingerprint === undefined) return viewer === c.admin ? { _: "encryptedChatWaiting", ...common } : { _: "encryptedChatRequested", ...common, g_a: fromHex(c.g_a) };
+  return { _: "encryptedChat", ...common, g_a_or_b: fromHex(viewer === c.admin ? c.g_b ?? "" : c.g_a), key_fingerprint: long(c.fingerprint) };
+};
+const sealedTl = (e: Sealed): TlObject => e.service
+  ? { _: "encryptedMessageService", random_id: long(e.random), chat_id: e.chat, date: e.date, bytes: fromHex(e.data) }
+  : { _: "encryptedMessage", random_id: long(e.random), chat_id: e.chat, date: e.date, bytes: fromHex(e.data), file: { _: "encryptedFileEmpty" } };
+
+effect function secretOf(s: State, viewer: number, input: unknown): Secret!RpcError {
+  const peer = input as TlObject, c = s.secrets[String(peer.chat_id)];
+  if (!c || (c.admin !== viewer && c.participant !== viewer) || secretHash(c, viewer) !== peer.access_hash) throw fail("CHAT_ID_INVALID");
+  return c;
+}
+
 const notifyTl = (n?: Notify) => ({ _: "peerNotifySettings", show_previews: n?.show_previews, silent: n?.silent, mute_until: n?.mute_until });
 const NOTIFY_SCOPES: Readonly<Record<string, string>> = { inputNotifyUsers: "users", inputNotifyChats: "chats", inputNotifyBroadcasts: "broadcasts" };
 const notifyPeerTl = (key: string) => ({ users: { _: "notifyUsers" }, chats: { _: "notifyChats" }, broadcasts: { _: "notifyBroadcasts" } } as Record<string, TlObject>)[key] ?? { _: "notifyPeer", peer: peerTl(key) };
@@ -778,7 +825,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
   const hosts = new Map<string, MtprotoHost>();
   const srps = new Map<string, { b: bigint; B: bigint; user: number }>();
   let port = 0;
-  const userOf = (s: State, conn: MtConnection) => (conn.keyId ? s.keys[conn.keyId]?.user : undefined);
+  const userOf = (s: State, conn: MtConnection) => s.keys[boundKey(s, conn.keyId) ?? ""]?.user;
   const push = (ns: string, s: State, user: number, update: TlObject, except?: MtConnection) => {
     for (const conn of live.get(ns) ?? []) if (conn !== except && userOf(s, conn) === user) conn.post(update, false);
   };
@@ -787,6 +834,33 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
   };
   const toMembers = (ctx: { s: State; ns: string; conn?: MtConnection }, c: Channel, update: (user: number) => TlObject, keys: string[]) => {
     for (const user of c.members) push(ctx.ns, ctx.s, user, updatesOf(ctx.s, user, [update(user)], ["h" + String(c.id), ...keys]), ctx.conn);
+  };
+  const pushKey = (ns: string, s: State, keyId: string | undefined, update: TlObject, except?: MtConnection) => {
+    for (const conn of live.get(ns) ?? []) if (conn !== except && keyId !== undefined && boundKey(s, conn.keyId) === keyId) conn.post(update, false);
+  };
+  const short = (s: State, update: TlObject): TlObject => ({ _: "updateShort", update, date: sec(s) });
+  const encryption = (c: Call, secret: Secret, user: number, device?: string) => {
+    const update = short(c.s, { _: "updateEncryption", chat: secretTl(secret, user), date: sec(c.s) });
+    if (device === undefined) push(c.ns, c.s, user, update, c.conn);
+    else pushKey(c.ns, c.s, device, update, c.conn);
+  };
+  const sendSealed = effect (c: Call, service: boolean) => {
+    const { s, q, viewer, conn } = c;
+    const secret = try secretOf(s, viewer, q.peer);
+    if (secret.discarded) throw fail("ENCRYPTION_DECLINED");
+    const own = viewer === secret.admin ? secret.adminKey : secret.participantKey;
+    if (secret.fingerprint === undefined || own !== boundKey(s, conn.keyId)) throw fail("CHAT_ID_INVALID");
+    const data = q.data as Uint8Array;
+    if (data.length > SECRET_DATA_MAX) throw fail("DATA_TOO_LONG");
+    if (data.length < 24 + 16 || (data.length - 24) % 16 !== 0 || toHex(data.subarray(0, 8)) !== longHex(long(secret.fingerprint))) throw fail("DATA_INVALID");
+    const to = viewer === secret.admin ? secret.participantKey : secret.adminKey, key = s.keys[to ?? ""];
+    if (key) {
+      const qts = (key.qts ?? 0) + 1;
+      const sealed: Sealed = { qts, chat: secret.id, random: String(q.random_id), date: sec(s), data: toHex(data), ...(service ? { service: true } : {}) };
+      [key.qts, key.sealed] = [qts, [...(key.sealed ?? []), sealed].slice(-SEALED_MAX)];
+      pushKey(c.ns, s, to, short(s, { _: "updateNewEncryptedMessage", message: sealedTl(sealed), qts }));
+    }
+    return { _: "messages.sentEncryptedMessage", date: sec(s) };
   };
   const uploads: UploadStore = { files: new Map(), bytes: 0 };
   const keyOf = (c: Call) => (id: unknown) => c.ns + "\n" + String(c.viewer) + "\n" + String(id);
@@ -853,7 +927,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     if (login.accepted !== undefined) throw fail("AUTH_TOKEN_ALREADY_ACCEPTED");
     if (sec(s) > login.expires) throw fail("AUTH_TOKEN_EXPIRED");
     login.accepted = user;
-    for (const conn of live.get(ns) ?? []) if (conn.keyId === id) conn.post({ _: "updateShort", update: { _: "updateLoginToken" }, date: sec(s) }, false);
+    for (const conn of live.get(ns) ?? []) if (boundKey(s, conn.keyId) === id) conn.post({ _: "updateShort", update: { _: "updateLoginToken" }, date: sec(s) }, false);
     const d = key.device;
     return { _: "authorization", hash: long(hashOf(id)), device_model: d?.model ?? "", platform: "", system_version: d?.system ?? "", api_id: d?.api_id ?? 0, app_name: d?.app ?? "", app_version: d?.app ?? "", date_created: key.created, date_active: sec(s), ip: "127.0.0.1", country: "", region: "" };
   };
@@ -963,6 +1037,26 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       const bytes = random(32);
       s.exported[String(viewer)] = toHex(bytes);
       return { _: "auth.exportedAuthorization", id: long(viewer), bytes };
+    },
+    "auth.importBotAuthorization": effect ({ s, q, key }) => {
+      try app(q);
+      const token = String(q.bot_auth_token);
+      const bot = Object.values(s.accounts).find((a) => a.bot === true && a.token !== undefined && a.token !== "" && a.token === token);
+      if (!bot) throw fail("ACCESS_TOKEN_INVALID");
+      return try authorize(s, key, bot);
+    },
+    "auth.bindTempAuthKey": effect ({ s, q, conn }) => {
+      const id = conn.keyId ?? "", temp = s.keys[id];
+      if (temp?.expires === undefined) throw fail("TEMP_AUTH_KEY_EMPTY");
+      const permId = longHex(q.perm_auth_key_id), perm = s.keys[permId];
+      const opened = perm && perm.expires === undefined ? openBinding(permId, perm.key, q.encrypted_message as Uint8Array) : undefined, inner = opened?.inner;
+      const matches = inner !== undefined && opened?.msgId === conn.request && opened.seqno === 0 && inner.nonce === q.nonce && longHex(inner.temp_auth_key_id) === id
+        && longHex(inner.perm_auth_key_id) === permId && longHex(inner.temp_session_id) === (conn.session ? toHex(conn.session) : "") && inner.expires_at === q.expires_at;
+      if (!matches) throw fail("ENCRYPTED_MESSAGE_INVALID");
+      if (Number(q.expires_at) <= sec(s)) throw fail("EXPIRES_AT_INVALID");
+      if (temp.perm !== undefined && temp.perm !== permId) throw fail("TEMP_AUTH_KEY_ALREADY_BOUND");
+      [temp.perm, temp.expires] = [permId, Math.min(temp.expires, Number(q.expires_at))];
+      return true;
     },
     "auth.importAuthorization": effect ({ s, q, key }) => {
       const id = String(q.id);
@@ -1141,6 +1235,57 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
       const sent = deliver(c, peer, { text: "", action: "pin" }, Number(q.id));
       return updatesOf(s, viewer, [...updates, newUpdate(s, viewer, sent)], [peer, ...keysOf([sent[0]])]);
     },
+    "messages.getDhConfig": effect ({ q }) => {
+      const length = Number(q.random_length);
+      if (!(length >= 0 && length <= DH_RANDOM_MAX)) throw fail("RANDOM_LENGTH_INVALID");
+      return Number(q.version) === DH_VERSION ? { _: "messages.dhConfigNotModified", random: random(length) } : { _: "messages.dhConfig", g: 3, p: dhPrimeBytes(), version: DH_VERSION, random: random(length) };
+    },
+    "messages.requestEncryption": effect (c) => {
+      const { s, q, viewer, conn } = c;
+      const peer = peerOf(s, viewer, q.user_id) catch () => "", user = peer.startsWith("u") ? s.accounts[peer.slice(1)] : undefined;
+      if (!user || user.bot === true || user.id === viewer) throw fail("USER_ID_INVALID");
+      if (!dhValueValid(q.g_a)) throw fail("DH_G_A_INVALID");
+      if (Object.values(s.secrets).some((x) => x.admin === viewer && x.random === Number(q.random_id))) throw fail("RANDOM_ID_DUPLICATE");
+      const secret: Secret = { id: s.nextSecret++, date: sec(s), admin: viewer, participant: user.id, random: Number(q.random_id), adminKey: boundKey(s, conn.keyId) ?? "", g_a: toHex(q.g_a as Uint8Array) };
+      s.secrets[String(secret.id)] = secret;
+      for (const id of Object.keys(s.secrets).slice(0, Math.max(0, Object.keys(s.secrets).length - SECRETS_MAX))) delete s.secrets[id];
+      encryption(c, secret, user.id);
+      return secretTl(secret, viewer);
+    },
+    "messages.acceptEncryption": effect (c) => {
+      const { s, q, viewer, conn } = c;
+      const secret = try secretOf(s, viewer, q.peer);
+      if (secret.participant !== viewer) throw fail("CHAT_ID_INVALID");
+      if (secret.discarded) throw fail("ENCRYPTION_ALREADY_DECLINED");
+      if (secret.fingerprint !== undefined) throw fail("ENCRYPTION_ALREADY_ACCEPTED");
+      if (!dhValueValid(q.g_b)) throw fail("DH_G_A_INVALID");
+      [secret.participantKey, secret.g_b, secret.fingerprint] = [boundKey(s, conn.keyId) ?? "", toHex(q.g_b as Uint8Array), String(q.key_fingerprint)];
+      encryption(c, secret, secret.admin, secret.adminKey);
+      const elsewhere = short(s, { _: "updateEncryption", chat: { _: "encryptedChatDiscarded", id: secret.id }, date: sec(s) });
+      for (const other of live.get(c.ns) ?? []) if (userOf(s, other) === viewer && boundKey(s, other.keyId) !== secret.participantKey) other.post(elsewhere, false);
+      return secretTl(secret, viewer);
+    },
+    "messages.discardEncryption": effect (c) => {
+      const { s, q, viewer } = c;
+      if (!Number(q.chat_id)) throw fail("CHAT_ID_EMPTY");
+      const secret = s.secrets[String(q.chat_id)];
+      if (!secret || (secret.admin !== viewer && secret.participant !== viewer)) throw fail("ENCRYPTION_ID_INVALID");
+      if (secret.discarded) throw fail("ENCRYPTION_ALREADY_DECLINED");
+      secret.discarded = true;
+      if (q.delete_history === true) secret.deleted = true;
+      const admin = viewer === secret.admin;
+      encryption(c, secret, admin ? secret.participant : secret.admin, admin ? secret.participantKey : secret.adminKey);
+      return true;
+    },
+    "messages.sendEncrypted": effect (c) => try sendSealed(c, false),
+    "messages.sendEncryptedService": effect (c) => try sendSealed(c, true),
+    "messages.receivedQueue": effect ({ q, key }) => {
+      const max = Number(q.max_qts);
+      if (!(max >= 0 && max <= (key.qts ?? 0))) throw fail("MAX_QTS_INVALID");
+      const acked = (key.sealed ?? []).filter((e) => e.qts <= max);
+      key.sealed = (key.sealed ?? []).filter((e) => e.qts > max);
+      return acked.map((e) => long(e.random));
+    },
     "messages.getFullChat": effect ({ s, q, viewer }) => {
       const chat = s.chats[String(q.chat_id)];
       if (!chat?.members.includes(viewer)) throw fail("CHAT_ID_INVALID");
@@ -1310,10 +1455,10 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     },
     "upload.saveFilePart": effect (c) => try savePart(uploads, keyOf(c)(c.q.file_id), c.q, false),
     "upload.saveBigFilePart": effect (c) => try savePart(uploads, keyOf(c)(c.q.file_id), c.q, true),
-    "updates.getState": effect ({ s, viewer }) => stateTl(s, box(s, viewer)),
-    "updates.getDifference": effect ({ s, q, viewer }) => {
-      const b = box(s, viewer), from = Number(q.pts);
-      if (from >= b.pts) return { _: "updates.differenceEmpty", date: sec(s), seq: 0 };
+    "updates.getState": effect ({ s, viewer, key }) => stateTl(s, box(s, viewer), key.qts ?? 0),
+    "updates.getDifference": effect ({ s, q, viewer, key }) => {
+      const b = box(s, viewer), from = Number(q.pts), sealed = (key.sealed ?? []).filter((e) => e.qts > Number(q.qts));
+      if (from >= b.pts && !sealed.length) return { _: "updates.differenceEmpty", date: sec(s), seq: 0 };
       const changes = b.log.filter((ch) => ch.pts > from);
       const fresh = changes.filter((ch) => ch.kind === "new").flatMap((ch) => (b.messages[String(ch.ids[0])] ? [b.messages[String(ch.ids[0])] as Msg] : []));
       const other = changes.flatMap((ch): TlObject[] => {
@@ -1325,7 +1470,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
         if (ch.kind === "pin" || ch.kind === "unpin") return [{ _: "updatePinnedMessages", pinned: ch.kind === "pin" || undefined, peer: peerTl(ch.peer ?? ""), messages: ch.ids, pts: ch.pts, pts_count: ch.count }];
         return [];
       });
-      return { _: "updates.difference", new_messages: fresh.map((m) => messageTl(s, viewer, m)), new_encrypted_messages: [], other_updates: other, ...refs(s, viewer, [...keysOf(fresh), ...changes.flatMap((ch) => (ch.peer ? [ch.peer] : []))]), state: stateTl(s, b) };
+      return { _: "updates.difference", new_messages: fresh.map((m) => messageTl(s, viewer, m)), new_encrypted_messages: sealed.map(sealedTl), other_updates: other, ...refs(s, viewer, [...keysOf(fresh), ...changes.flatMap((ch) => (ch.peer ? [ch.peer] : []))]), state: stateTl(s, b, key.qts ?? 0) };
     },
     "channels.getChannels": effect ({ s, q, viewer }) => {
       const chats: TlObject[] = [];
@@ -1432,9 +1577,11 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
   };
 
   const dispatch = effect (ns: string, s: State, conn: MtConnection, q: TlObject) => {
-    const key = conn.keyId ? s.keys[conn.keyId] : undefined;
+    const own = conn.keyId ? s.keys[conn.keyId] : undefined;
     const handler = methods[q._];
-    if (!key) throw fail("AUTH_KEY_UNREGISTERED", 401);
+    if (!own) throw fail("AUTH_KEY_UNREGISTERED", 401);
+    if (own.expires !== undefined && !UNBOUND.has(q._) && (own.perm === undefined || s.keys[own.perm] === undefined)) throw fail("AUTH_KEY_PERM_EMPTY", 401);
+    const key = own.perm === undefined || q._ === "auth.bindTempAuthKey" ? own : s.keys[own.perm] ?? own;
     if (conn.client) key.device = { model: String(conn.client.device_model), system: String(conn.client.system_version), app: String(conn.client.app_version), api_id: Number(conn.client.api_id) };
     if (!handler) throw fail("INPUT_METHOD_INVALID");
     if (!OPEN.has(q._) && key.user === undefined) throw fail(key.pending === undefined ? "AUTH_KEY_UNREGISTERED" : "SESSION_PASSWORD_NEEDED", 401);
@@ -1497,7 +1644,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     options: { ...options, host: "127.0.0.1", port: 0 },
     createInitial: seed,
     serializeState: (s) => ({ ...s, keys: Object.fromEntries(Object.entries(s.keys).map(([id, key]) => [id, Object.fromEntries(Object.entries(key).filter(([field]) => !["key", "salt", "login"].includes(field)))])) }),
-    deserializeState: (raw) => ({ ...(raw as State), channels: (raw as Partial<State>).channels ?? {}, nextFile: (raw as Partial<State>).nextFile ?? 1, folders: (raw as Partial<State>).folders ?? {}, keys: {} }),
+    deserializeState: (raw) => ({ ...(raw as State), channels: (raw as Partial<State>).channels ?? {}, nextFile: (raw as Partial<State>).nextFile ?? 1, folders: (raw as Partial<State>).folders ?? {}, secrets: (raw as Partial<State>).secrets ?? {}, nextSecret: (raw as Partial<State>).nextSecret ?? 1, keys: {} }),
     onControl: (req, res, ctx) => control(req, res, ctx.getState(), ctx.namespace),
     onRequest: (req, res) => {
       if (req.method === "GET" && req.pathname === "/mtproto/server-key.pem") return sendBytes(res, 200, utf8(telegramServerKey().pem), "application/x-pem-file");
