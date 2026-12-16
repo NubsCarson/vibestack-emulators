@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, posix, resolve } from "node:path"
-import { writeBundle } from "./archive.mjs"
+import { archiveCommand, writeBundle } from "./archive.mjs"
 import { parseArgs } from "node:util"
 import { computeContractHash } from "vibestack/emulate"
 import { bareImports, closure, compileVibe, href, resolveImport, rewrite, vendor, vendorFile } from "./compile.mjs"
@@ -14,9 +14,8 @@ const name = full ? "vibestack-emulators" : "vibestack-websites"
 const root = resolve(import.meta.dirname, "..")
 const out = join(root,"dist")
 const manifest = JSON.parse(readFileSync(join(root,"emulators/manifest.json"),"utf8"))
-const plain = command => command.replaceAll("node --import vibelang/register ","node ").replace(/(\S+)\.vibe\b/g,"$1.ts")
 const publicPath = path => path.replace(/\.vibe$/,".ts")
-const isGtm = entry => plain(entry.startCommand).startsWith("node emulators/gtm/")
+const isGtm = entry => archiveCommand(entry.startCommand).startsWith("node emulators/gtm/")
 const entries = manifest.entries.filter(entry => full || !isGtm(entry))
 const scratch = mkdtempSync(join(realpathSync(tmpdir()),name+"-"))
 const stage = join(scratch,"source")
@@ -88,7 +87,7 @@ try {
     const shipped = [...own.map(publicPath),...virtual.filter(path => own.some(file => path.startsWith(file + ".")))]
     const imports = shipped.filter(path => code.has(path)).flatMap(path => bareImports(code.get(path).text))
     entry.files = [...new Set([...shipped,...imports.some(id => vendored.includes(id)) ? effect : [],...imports.includes("vibestack/emulate") ? runtime : []])]
-    entry.startCommand = plain(entry.startCommand)
+    entry.startCommand = archiveCommand(entry.startCommand)
     entry.contractHash = computeContractHash(stage,entry.files)
   }
   json("emulators/manifest.json",{...manifest,entries})
@@ -96,7 +95,7 @@ try {
     name,private:true,type:"module",engines:{node:">=26"},
     devDependencies:{"puppeteer-core":devDependencies["puppeteer-core"],vitest:devDependencies.vitest},
     scripts:{
-      ...Object.fromEntries(["test:browser","test:practice","test:embedded","test:android","start","start:device","start:frame"].map(name => [name,plain(scripts[name])])),
+      ...Object.fromEntries(["test:browser","test:practice","test:embedded","test:android","start","start:device","start:frame"].map(name => [name,archiveCommand(scripts[name])])),
       test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
       twins:"node qa/consumer.mjs",evidence:"node qa/evidence.mjs",fidelity:"node qa/fidelity.mjs",gallery:"node qa/gallery.mjs",upstream:"node emulators/catalog.mjs",
       "platform:provider":"node emulators/platform/serve.mjs --service","platform:test":"node qa/platform.mjs",

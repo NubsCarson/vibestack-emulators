@@ -3,6 +3,8 @@ import { readdirSync } from "node:fs"
 import { join, relative, sep } from "node:path"
 import { create } from "tar"
 
+export const archiveCommand = command => command.replaceAll("node --import vibelang/register ","node ").replace(/(\S+)\.vibe\b/g,"$1.ts")
+
 export function writeBundle(cwd, file) {
   const entries = readdirSync(cwd,{recursive:true,withFileTypes:true})
   const paths = []

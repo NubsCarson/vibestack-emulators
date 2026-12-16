@@ -6,6 +6,7 @@ import { join, resolve } from "node:path"
 import { baseUrlNames, baseUrlPaths } from "../emulators/environment.vibe"
 import { sites } from "../src/catalog.vibe"
 import { serviceCatalog } from "../src/registry.vibe"
+import { archiveCommand } from "./archive.mjs"
 import { journeys, report } from "./browser-report.mjs"
 import { renderComparisons } from "./fidelity-report.mjs"
 import { approvals } from "./practice-actions.mjs"
@@ -111,7 +112,8 @@ function touchEvidence(touch) {
 
 function services() {
   return serviceCatalog.services.map(entry=>{
-    const {service,baseUrlEnv,kind,startCommand,port,healthPath} = entry
+    const {service,baseUrlEnv,kind,port,healthPath} = entry
+    const startCommand = archiveCommand(entry.startCommand)
     const origin = "http://127.0.0.1:"+port
     const values = baseUrlNames(entry).map(name=>[name,origin])
     const paths = Object.entries(baseUrlPaths[service] ?? {}).map(([name,path])=>[name,origin+path])
