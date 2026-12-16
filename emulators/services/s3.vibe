@@ -17,9 +17,11 @@ export interface S3EmulatorState {
 
 const NS = "http://s3.amazonaws.com/doc/2006-03-01/";
 const MIN_PART = 5 * 1024 * 1024;
-const MAX_DELETE_BYTES = 2 * 1024 * 1024;
+const MAX_DELETE_KEYS = 1000;
+const MAX_KEY_BYTES = 1024;
+const MAX_DELETE_BYTES = MAX_DELETE_KEYS * (MAX_KEY_BYTES * 6 + 2048) + 1024;
 const OWNER = { id: sha256("s3:owner"), name: "example-owner" };
-const kept = /^(?:content-type|content-encoding|content-disposition|content-language|cache-control|expires|x-amz-meta-[\w.-]+|x-amz-checksum-(?:crc32|crc32c|sha1|sha256)|x-amz-storage-class|x-amz-website-redirect-location)$/;
+const kept = /^(?:content-type|content-encoding|content-disposition|content-language|cache-control|expires|x-amz-meta-[\w.-]+|x-amz-checksum-(?:crc32|crc32c|crc64nvme|sha1|sha256)|x-amz-storage-class|x-amz-website-redirect-location)$/;
 const messages: Readonly<Record<string, [number, string]>> = {
   AccessDenied: [403, "Access Denied"],
   AuthorizationHeaderMalformed: [400, "The authorization header is malformed."],
@@ -123,11 +125,48 @@ effect function decodeChunked(body: Buffer, grant: SigV4Grant): { data: Buffer; 
   return { data: concatBytes(chunks), trailers };
 }
 
+function crc32cRow(n: number) {
+  let c = n;
+  for (let bit = 0; bit < 8; bit++) c = c & 1 ? (c >>> 1) ^ 0x82f63b78 : c >>> 1;
+  return c >>> 0;
+}
+function crc64Row(n: number): [number, number] {
+  let [hi, lo] = [0, n];
+  for (let bit = 0; bit < 8; bit++) {
+    const odd = lo & 1;
+    lo = ((lo >>> 1) | (hi << 31)) ^ (odd ? 0xac4bc9b5 : 0);
+    hi = (hi >>> 1) ^ (odd ? 0x9a6c9329 : 0);
+  }
+  return [hi >>> 0, lo >>> 0];
+}
+const crc32cTable = Uint32Array.from({ length: 256 }, (_, n) => crc32cRow(n));
+const crc64Rows = Array.from({ length: 256 }, (_, n) => crc64Row(n));
+const crc64Hi = Uint32Array.from(crc64Rows, ([hi]) => hi);
+const crc64Lo = Uint32Array.from(crc64Rows, ([, lo]) => lo);
+const bigEndianBase64 = (words: readonly number[]) => bytesOf(Uint8Array.from(words.flatMap((w) => [w >>> 24, w >>> 16, w >>> 8, w]))).toString("base64");
+function crc32cBase64(data: Uint8Array) {
+  let c = 0xffffffff;
+  for (const byte of data) c = (crc32cTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+  return bigEndianBase64([~c >>> 0]);
+}
+function crc64nvmeBase64(data: Uint8Array) {
+  let [hi, lo] = [0xffffffff, 0xffffffff];
+  for (const byte of data) {
+    const row = (lo ^ byte) & 0xff;
+    lo = (((lo >>> 8) | (hi << 24)) ^ (crc64Lo[row] ?? 0)) >>> 0;
+    hi = ((hi >>> 8) ^ (crc64Hi[row] ?? 0)) >>> 0;
+  }
+  return bigEndianBase64([~hi >>> 0, ~lo >>> 0]);
+}
+const echoedChecksums = (headers: Record<string, string>) => Object.fromEntries(Object.entries(headers).filter(([k]) => k.startsWith("x-amz-checksum-")));
+
 effect function checksums(body: Buffer, headers: Record<string, string>) {
   const md = headers["content-md5"];
   if (md !== undefined && md !== md5(body).toString("base64")) throw s3Error("BadDigest", {}, "The Content-MD5 you specified did not match what we received.");
   const computed: Record<string, () => string> = {
     "x-amz-checksum-crc32": () => crc32Base64(body),
+    "x-amz-checksum-crc32c": () => crc32cBase64(body),
+    "x-amz-checksum-crc64nvme": () => crc64nvmeBase64(body),
     "x-amz-checksum-sha1": () => digestBase64("sha1", body),
     "x-amz-checksum-sha256": () => digestBase64("sha256", body),
   };
@@ -192,7 +231,7 @@ effect function deleteObjects(body: Buffer, bucket: Bucket, headers: Record<stri
   }
   if (body.length > MAX_DELETE_BYTES) throw s3Error("MalformedXML");
   const text = body.toString("utf8");
-  const objects = (try elements(text, "Object", 1000)).map((inner) => ({
+  const objects = (try elements(text, "Object", MAX_DELETE_KEYS)).map((inner) => ({
     key: /<Key>([^<]*)<\/Key>/.exec(inner)?.[1], version: /<VersionId>([^<]*)<\/VersionId>/.exec(inner)?.[1],
   }));
   if (!/<Delete[\s>]/.test(text) || objects.length === 0 || objects.some((o) => o.key === undefined)) throw s3Error("MalformedXML");
@@ -318,7 +357,7 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
           }
           const etag = `"${md5(body).toString("hex")}"`;
           upload.parts.set(partNumber, { etag, body });
-          return reply(res, 200, { etag });
+          return reply(res, 200, { etag, ...echoedChecksums(storedHeaders(req.headers, trailers)) });
         }
         if (req.method === "POST" && upload && uploadId !== null) {
           const text = body.toString("utf8");
@@ -373,7 +412,7 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
           const etag = `"${md5(body).toString("hex")}"`;
           const headers = storedHeaders(req.headers, trailers);
           bucket.objects.set(key, { body, etag, lastModified: new Date(), headers });
-          return reply(res, 200, { etag, ...Object.fromEntries(Object.entries(headers).filter(([k]) => k.startsWith("x-amz-checksum-"))) });
+          return reply(res, 200, { etag, ...echoedChecksums(headers) });
         }
         if (req.method === "DELETE") {
           bucket.objects.delete(key);

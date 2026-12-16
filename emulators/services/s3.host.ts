@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { crc32 } from "node:zlib";
 
 /** @throws {never} */
-export const bytesOf = (body?: Buffer | string) => body === undefined ? Buffer.alloc(0) : Buffer.from(body);
+export const bytesOf = (body?: Uint8Array | string) => body === undefined ? Buffer.alloc(0) : Buffer.from(body);
 /** @throws {never} */
 export const concatBytes = (chunks: readonly Buffer[]) => Buffer.concat(chunks);
 /** @throws {never} */
