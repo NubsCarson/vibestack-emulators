@@ -18,6 +18,8 @@ const listOf = (value: unknown, pattern: RegExp) => {
   return list && list.length <= 100 && list.every(item => pattern.test(item)) ? list : undefined
 }
 const appLimit = 32
+const callbackDeadline = 3000
+const redirectLimit = 2
 const socketLimit = 10
 const refuse = (res: ServerResponse, error: string, status = 400) => (sendJson(res, status, { ok: false, error }), true)
 
@@ -49,6 +51,18 @@ function mentions(app: App, channel: SlackChannel, event: Record<string, unknown
   return [{ type: "app_mention", ...Object.fromEntries(fields.flatMap(key => event[key] === undefined ? [] : [[key, event[key]]])), channel: channel.id, event_ts: event.ts }]
 }
 
+async function callback(url: string, body: string, headers: Readonly<Record<string, string>>) {
+  const redirected = (status: number) => status === 301 || status === 302
+  let reply = await deliverLoopback(url, body, headers, callbackDeadline)
+  let target = url
+  for (let hop = 0; hop < redirectLimit && redirected(reply.status) && reply.headers.location; hop += 1) {
+    target = URL.parse(reply.headers.location, target)?.href ?? ""
+    reply = await deliverLoopback(target, body, headers, callbackDeadline)
+  }
+  const reason = reply.timedOut ? "http_timeout" : redirected(reply.status) && reply.headers.location ? "too_many_redirects" : reply.status ? "http_error" : "connection_failed"
+  return { ...reply, reason }
+}
+
 function verified(text: string, challenge: string) {
   return text.trim() === challenge || asRecord(parseJson(text))?.challenge === challenge || new URLSearchParams(text).get("challenge") === challenge
 }
@@ -63,11 +77,21 @@ export function createEvents() {
     retry_attempt: envelope.attempts, retry_reason: envelope.attempts ? "timeout" : "",
   }))
 
+  const inflight = new Map<string, Set<Promise<unknown>>>()
+  const track = (namespace: string, work: Promise<unknown>) => {
+    const set = inflight.get(namespace) ?? new Set<Promise<unknown>>()
+    inflight.set(namespace, set.add(work))
+    const done = () => set.delete(work) && set.size === 0 && inflight.delete(namespace)
+    void work.then(done, done)
+    return work
+  }
+  const settled = (namespace: string) => Promise.allSettled([...inflight.get(namespace) ?? []])
+
   async function post(state: Session, app: App, envelope: Envelope) {
-    if (!app.requestUrl) return null
+    if (!app.requestUrl) return undefined
     const body = JSON.stringify(envelope.payload)
     const timestamp = String(Math.floor(Date.now() / 1000))
-    const reply = await deliverLoopback(app.requestUrl, body, {
+    const reply = await callback(app.requestUrl, body, {
       "x-slack-signature": "v0=" + hmacHex(app.signingSecret, `v0:${timestamp}:${body}`), "x-slack-request-timestamp": timestamp,
       "user-agent": "Slackbot 1.0 (+https://api.slack.com/robots)",
       ...(envelope.attempts ? { "x-slack-retry-num": String(envelope.attempts), "x-slack-retry-reason": envelope.reason ?? "http_error" } : {}),
@@ -75,14 +99,23 @@ export function createEvents() {
     const ok = reply.status >= 200 && reply.status < 300
     state.deliveries.push({ event_id: String(envelope.payload.event_id), app_id: app.id, transport: "http", status: reply.status || null, attempt: envelope.attempts })
     state.deliveries.splice(0, Math.max(0, state.deliveries.length - 100))
-    if (ok) state.failed.delete(envelope.id)
-    else remember(state.failed, envelope.id, { ...envelope, reason: reply.status ? "http_error" : "connection_failed" })
-    return reply.status
+    return { ...envelope, reason: reply.reason, retry: !ok && reply.headers["x-slack-no-retry"] !== "1" }
+  }
+
+  function record(state: Session, { retry, ...envelope }: Envelope & { readonly retry: boolean }) {
+    if (retry) remember(state.failed, envelope.id, envelope)
+    else state.failed.delete(envelope.id)
+  }
+
+  async function deliver(state: Session, app: App, envelope: Envelope) {
+    const first = await post(state, app, envelope)
+    const last = first?.retry ? await post(state, app, { ...envelope, attempts: 1, reason: first.reason }) : first
+    if (last) record(state, last)
   }
 
   function dispatch(namespace: string, state: Session, app: App, event: Record<string, unknown>) {
     const body = payload(state, app, event)
-    if (!app.socketMode) return void post(state, app, { appId: app.id, id: body.event_id, payload: body, attempts: 0 })
+    if (!app.socketMode) return void track(namespace, deliver(state, app, { appId: app.id, id: body.event_id, payload: body, attempts: 0 }))
     const conn = open(namespace, app.id)[0]
     if (!conn) return
     const envelope = { appId: app.id, id: uuid(), payload: body, attempts: 0 }
@@ -183,7 +216,7 @@ export function createEvents() {
       const timestamp = String(Math.floor(Date.now() / 1000))
       const reply = await deliverLoopback(requestUrl, text, {
         "x-slack-signature": "v0=" + hmacHex(app.signingSecret, `v0:${timestamp}:${text}`), "x-slack-request-timestamp": timestamp,
-      })
+      }, callbackDeadline)
       if (reply.status !== 200 || !verified(reply.text, challenge)) return refuse(res, "url_verification_failed")
     }
     state.apps[clientId] = app
@@ -220,6 +253,7 @@ export function createEvents() {
   }
 
   async function redeliver(res: ServerResponse, namespace: string, state: Session) {
+    await settled(namespace)
     let socket = 0
     for (const envelope of state.envelopes.values()) {
       const conn = open(namespace, envelope.appId)[0]
@@ -229,11 +263,13 @@ export function createEvents() {
       socket += 1
     }
     const retries = [...state.failed.values()].filter(envelope => envelope.attempts < 3)
-    const statuses = await Promise.all(retries.map(envelope => {
+    for (const envelope of retries) state.failed.delete(envelope.id)
+    await track(namespace, Promise.all(retries.map(async envelope => {
       const app = Object.values(state.apps).find(item => item.id === envelope.appId)
-      return app ? post(state, app, { ...envelope, attempts: envelope.attempts + 1 }) : null
-    }))
-    sendJson(res, 200, { ok: true, socket, http: statuses.length })
+      const sent = app && await post(state, app, { ...envelope, attempts: envelope.attempts + 1 })
+      record(state, sent ?? { ...envelope, retry: true })
+    })))
+    sendJson(res, 200, { ok: true, socket, http: retries.length })
     return true
   }
 
@@ -258,6 +294,7 @@ export function createEvents() {
       case "POST /__control/events/redeliver":
         return redeliver(res, namespace, state)
       case "GET /__control/events":
+        await settled(namespace)
         return (sendJson(res, 200, {
           ok: true, connections: open(namespace).map(conn => ({ app_id: conn.appId })),
           pending: [...state.envelopes.values()].map(({ id, appId, attempts, payload: body }) => ({ envelope_id: id, app_id: appId, event_id: body.event_id, attempts })),

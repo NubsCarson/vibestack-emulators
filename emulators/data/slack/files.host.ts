@@ -1,4 +1,4 @@
-import { type IncomingMessage, type ServerResponse, createServer } from "node:http"
+import type { IncomingMessage, ServerResponse } from "node:http"
 import { sendBytes } from "vibestack/emulate"
 
 /** @throws {never} */
@@ -27,18 +27,4 @@ export function refuseLarge(req: IncomingMessage, res: ServerResponse) {
 export async function filePart(form: FormData | undefined): Promise<Uint8Array | undefined> {
   const part = form ? [...form.values()].find(value => value instanceof File) : undefined
   return part instanceof File ? Buffer.from(await part.arrayBuffer()) : undefined
-}
-
-/** @throws {never} */
-export async function listenUploads(receive: (req: IncomingMessage, res: ServerResponse) => Promise<void>) {
-  const server = createServer((req, res) => void receive(req, res).catch(() => res.headersSent ? res.destroy() : sendText(res, 400, "Bad Request")))
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve))
-  const address = server.address()
-  return {
-    origin: `http://127.0.0.1:${String(typeof address === "object" && address ? address.port : 0)}`,
-    stop: () => new Promise<void>(resolve => {
-      server.close(() => resolve())
-      server.closeAllConnections()
-    }),
-  }
 }

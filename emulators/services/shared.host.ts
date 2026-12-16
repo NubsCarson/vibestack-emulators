@@ -16,11 +16,12 @@ export const randomBelow = (max: number, min = 0) => randomInt(min, max)
 export const decodeBase64 = (text: string, encoding: "base64" | "base64url"): Uint8Array => Buffer.from(text, encoding)
 export const statusText = (status: number) => STATUS_CODES[status]
 export const formData = (bytes: Uint8Array, contentType: string) => new Response(new Uint8Array(bytes), { headers: { "content-type": contentType } }).formData()
-export async function postJson(url: string, body: string, headers: Readonly<Record<string, string>>) {
+export async function postJson(url: string, body: string, headers: Readonly<Record<string, string>>, deadlineMs?: number) {
   try {
-    const response = await fetch(url, { method: "POST", redirect: "manual", headers: { "content-type": "application/json", ...headers }, body });
-    return { status: response.status, text: await response.text(), error: undefined };
+    const signal = deadlineMs === undefined ? undefined : AbortSignal.timeout(deadlineMs);
+    const response = await fetch(url, { method: "POST", redirect: "manual", headers: { "content-type": "application/json", ...headers }, body, signal });
+    return { status: response.status, text: await response.text(), headers: Object.fromEntries(response.headers) as Readonly<Record<string, string>>, error: undefined, timedOut: false };
   } catch (cause) {
-    return { status: 0, text: "", error: cause instanceof Error ? cause.message : String(cause) };
+    return { status: 0, text: "", headers: {} as Readonly<Record<string, string>>, error: cause instanceof Error ? cause.message : String(cause), timedOut: cause instanceof Error && cause.name === "TimeoutError" };
   }
 }
