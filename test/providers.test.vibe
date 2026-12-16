@@ -800,11 +800,28 @@ it.live("the Slack launch exposes team, history and reply endpoints", () => with
     try assert(try read(), (actual) => expect(actual).toMatchObject({messages:[{reply_count:2},{},{}]}))
   }),60000)
 
-it.live("the Cloudflare AI launch advertises the REST base that Cloudflare clients read", () => withCommand("cloudflare-ai",effect ({origin,environment}) => {
-    try Effect.try(() => expect(environment).toEqual({CLOUDFLARE_AI_BASE_URL:origin,CLOUDFLARE_API_BASE_URL:origin+"/client/v4"}))
-    const run = try http(environment.CLOUDFLARE_API_BASE_URL+"/accounts/acct-1/ai/run/@cf/baai/bge-large-en-v1.5",{
+it.live("the Cloudflare AI launch advertises the Workers AI origin and leaves the REST base to the Cloudflare API", () => withCommand("cloudflare-ai",effect ({origin,environment}) => {
+    try Effect.try(() => expect(environment).toEqual({CLOUDFLARE_AI_BASE_URL:origin}))
+    const run = try http(environment.CLOUDFLARE_AI_BASE_URL+"/client/v4/accounts/acct-1/ai/run/@cf/baai/bge-large-en-v1.5",{
       method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:"alpha"}),redirect:"error"})
     try assert(try readJson(run), (actual) => expect(actual).toMatchObject({success:true,result:{shape:[1,1024],data:[expect.any(Array)]}}))
+    const zones = try http(environment.CLOUDFLARE_AI_BASE_URL+"/client/v4/zones",{redirect:"error"})
+    try assert(try readJson(zones), (actual) => expect([zones.status,actual.errors[0].code]).toEqual([404,7000]))
+  }),60000)
+
+it.live("the Cloudflare launch serves Workers AI and the control plane from the one REST base Cloudflare clients read", () => withCommand("cloudflare",effect ({origin,environment}) => {
+    try Effect.try(() => expect(environment).toMatchObject({CLOUDFLARE_ORIGIN:origin,CLOUDFLARE_BASE_URL:origin+"/client/v4",CLOUDFLARE_API_BASE_URL:origin+"/client/v4"}))
+    const headers = {authorization:"Bearer sim-cloudflare-api-token","content-type":"application/json"}
+    const accounts = try readJson(try http(environment.CLOUDFLARE_API_BASE_URL+"/accounts",{headers,redirect:"error"}))
+    const account = accounts.result[0].id
+    const run = try http(environment.CLOUDFLARE_API_BASE_URL+"/accounts/"+account+"/ai/run/@cf/baai/bge-large-en-v1.5",{
+      method:"POST",headers,body:JSON.stringify({text:"alpha"}),redirect:"error"})
+    try assert(try readJson(run), (actual) => expect(actual).toMatchObject({success:true,result:{shape:[1,1024],data:[expect.any(Array)]}}))
+    const zones = try http(environment.CLOUDFLARE_API_BASE_URL+"/zones",{headers,redirect:"error"})
+    try assert(try readJson(zones), (actual) => expect([zones.status,actual.result.map((z:{name:string}) => z.name)]).toEqual([200,["example.com","example.org"]]))
+    const refused = try http(environment.CLOUDFLARE_API_BASE_URL+"/accounts/"+account+"/ai/run/@cf/baai/bge-large-en-v1.5",{
+      method:"POST",headers:{...headers,authorization:"Bearer wrong"},body:JSON.stringify({text:"alpha"}),redirect:"error"})
+    try assert(try readJson(refused), (actual) => expect([refused.status,actual.errors[0].code]).toEqual([403,9109]))
   }),60000)
 
 it.live("the Anthropic launch serves the Messages API at ANTHROPIC_BASE_URL", () => withCommand("anthropic",effect ({origin,environment}) => {

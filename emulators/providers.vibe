@@ -1,7 +1,7 @@
 import { createDecisionServer } from "./data/decision/index.vibe"
 import { createSlackServer } from "./data/slack/index.vibe"
 import { dataProviders } from "./data/index.vibe"
-import { baseUrlNames, baseUrlPaths } from "./environment.vibe"
+import { baseUrlNames, baseUrlPaths, baseUrlSockets, socketUrl } from "./environment.vibe"
 import { argv, env, manifestText, onStop, print } from "./providers.host.ts"
 import { createGoogleEmulator } from "./services/google.vibe"
 import { createGroceryEmulator } from "./services/grocery.vibe"
@@ -170,8 +170,10 @@ async function main() {
   const { origin } = server
   onStop(() => { void server.stop() })
   const paths = Object.entries(baseUrlPaths[service] ?? {})
+  const sockets = Object.entries(baseUrlSockets[service] ?? {})
   const line = names ? JSON.stringify({service,origin,environment:Object.fromEntries([
-    ...names.map(name => [name,origin]), ...paths.map(([name,path]) => [name,origin+path])
+    ...names.map(name => [name,origin]), ...paths.map(([name,path]) => [name,origin+path]),
+    ...sockets.map(([name,offset]) => [name,socketUrl(origin,offset)])
   ])})
     : `${service} · ${origin}`
   print(line + "\n")

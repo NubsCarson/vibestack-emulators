@@ -1,6 +1,6 @@
 import { repoText } from "./platform.host.ts"
 import { refuseAsset } from "./marks.host.ts"
-import { baseUrlAliases, baseUrlNames, baseUrlPaths } from "../emulators/environment.vibe"
+import { baseUrlAliases, baseUrlNames, baseUrlPaths, baseUrlSockets } from "../emulators/environment.vibe"
 import { apiRoutes } from "./bridge.vibe"
 import { directoryMark } from "./marks.vibe"
 import { documentPage } from "./page.vibe"
@@ -20,7 +20,7 @@ export const upstream = {
 const services = read<{entries: Service[]}>("manifest").entries.filter(s => s.service !== "websites")
 export const serviceCatalog = {
   version:1, services:services.map(({service,kind,baseUrlEnv,port,healthPath,startCommand}) =>
-    ({service,kind,baseUrlEnv,port,healthPath,startCommand})),baseUrlAliases,baseUrlPaths
+    ({service,kind,baseUrlEnv,port,healthPath,startCommand})),baseUrlAliases,baseUrlPaths,baseUrlSockets
 }
 
 export type Tool = readonly [href: string, label: string, name: IconName]
@@ -89,9 +89,10 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     const platform = script.startsWith("emulators/platform/")
     const provider = /^emulators\/providers\.\w+$/.test(script)
     const command = gtm ? "pnpm gtm:provider " : platform ? "pnpm platform:provider " : "pnpm provider "
-    const paths = Object.entries(baseUrlPaths[service.service] ?? {})
-    const clients = paths.length ? `<details><summary>${glyph("external","Client URLs")}<b>${paths.length}</b></summary><dl>${paths.map(([name,path]) =>
-      `<dt><code>${esc(name)}</code></dt><dd><code>{origin}${esc(path)}</code></dd>`).join("")}</dl></details>` : ""
+    const paths = [...Object.entries(baseUrlPaths[service.service] ?? {}).map(([name,path]) => [name,"{origin}" + path]),
+      ...Object.entries(baseUrlSockets[service.service] ?? {}).map(([name,offset]) => [name,`ws://{host}:{port+${String(offset)}}`])]
+    const clients = paths.length ? `<details><summary>${glyph("external","Client URLs")}<b>${paths.length}</b></summary><dl>${paths.map(([name,url]) =>
+      `<dt><code>${esc(name ?? "")}</code></dt><dd><code>${esc(url ?? "")}</code></dd>`).join("")}</dl></details>` : ""
     const markers = [...fixtures[service.service] ?? [],...platform && service.kind === "llm" ? gateways : []]
     const node = provider ? service.startCommand + " --json" : service.startCommand
     return `<tr><th scope="row">${kind(service.kind)}${esc(service.service)}</th>

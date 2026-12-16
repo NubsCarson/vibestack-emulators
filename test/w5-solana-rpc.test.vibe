@@ -1,0 +1,222 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, command, http, readJson } from "./journeys.vibe"
+import { b58, concat, devWallet, filled, freshWallet, rpc, rpcSocket, transferData, u64 } from "./w4-chain-and-misc-wave4.host.ts"
+import { closeTable, createTable, deactivateTable, extendTable, freezeTable, seedsFor, signedMessage, utf8 } from "./w5-solana-rpc.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { ALT_PROGRAM, associatedTokenAddress, createProgramAddress, solanaFaucet } from "../emulators/services/solana.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+
+const call = (url: string, method: string, params: unknown[] = []) => tryPromise(() => rpc(url, method, params))
+const system = "11111111111111111111111111111111"
+const memoProgram = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+const ataProgram = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+const sign = (...args: Parameters<typeof signedMessage>) => Effect.try(() => signedMessage(...args))
+
+it.live("a Solana wallet reads its transactions and address history, and subscribes on the port after RPC", () => Effect.scoped(effect {
+  const { origin, environment } = (try command(["--import", "vibelang/register", "emulators/providers.vibe", "solana", "--json"], { PORT: "0" }, undefined, 30000)) as { origin: string, environment: Record<string, string> }
+  const port = Number(new URL(origin).port)
+  try Effect.try(() => expect(environment).toEqual({ SOLANA_RPC_URL: origin, SOLANA_WS_URL: "ws://127.0.0.1:" + String(port + 1) }))
+  try assert(try http("http://127.0.0.1:" + String(port + 1) + "/", { method: "POST", body: "{}" }), (actual) => expect(actual.status).toBe(400))
+  const subscriptions = try acquireRelease(tryPromise(() => rpcSocket(environment.SOLANA_WS_URL ?? "")), (socket) => sync(() => socket.close()))
+  const url = origin
+  const me = try Effect.try(() => devWallet(0))
+  const friend = try Effect.try(() => freshWallet())
+  const slots = (try tryPromise(() => subscriptions.call(1, "slotSubscribe"))).result as number
+
+  const { blockhash } = (try call(url, "getLatestBlockhash")).result.value
+  const pay = try sign([me.key], [1, 0, 2], [me.address, friend.address, system, memoProgram], blockhash, [
+    { program: 2, accounts: [0, 1], data: transferData(1_000_000_000n) },
+    { program: 3, accounts: [], data: utf8("hello") },
+  ])
+  try assert(try call(url, "sendTransaction", [pay.wire, { encoding: "base64" }]), (actual) => expect(actual.result).toBe(pay.signature))
+  const tick = try tryPromise(() => subscriptions.next((message: Json) => message.method === "slotNotification"))
+  try Effect.try(() => expect(tick.params.subscription).toBe(slots))
+
+  const json = (try call(url, "getTransaction", [pay.signature])).result
+  try Effect.try(() => {
+    expect(json.slot).toBe(tick.params.result.slot)
+    expect(Number.isInteger(json.blockTime)).toBe(true)
+    expect("version" in json).toBe(false)
+    expect(json.meta).toMatchObject({
+      err: null, status: { Ok: null }, fee: 5000, innerInstructions: [], rewards: [], preTokenBalances: [], postTokenBalances: [],
+      preBalances: [100_000_000_000, 0, 1, 1], postBalances: [100_000_000_000 - 1_000_000_000 - 5000, 1_000_000_000, 1, 1],
+      loadedAddresses: { writable: [], readonly: [] },
+      logMessages: [`Program ${system} invoke [1]`, `Program ${system} success`, `Program ${memoProgram} invoke [1]`, 'Program log: Memo (len 5): "hello"', `Program ${memoProgram} success`],
+    })
+    expect(json.transaction.signatures).toEqual([pay.signature])
+    expect(json.transaction.message).toEqual({
+      accountKeys: [me.address, friend.address, system, memoProgram],
+      header: { numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 2, numRequiredSignatures: 1 },
+      instructions: [{ accounts: [0, 1], data: b58(transferData(1_000_000_000n)), programIdIndex: 2, stackHeight: null }, { accounts: [], data: b58(utf8("hello")), programIdIndex: 3, stackHeight: null }],
+      recentBlockhash: blockhash,
+    })
+  })
+  try assert(try call(url, "getSignatureStatuses", [[pay.signature]]), (actual) => expect(actual.result.value[0].confirmationStatus).toBe("finalized"))
+  const parsed = (try call(url, "getTransaction", [pay.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }])).result
+  try Effect.try(() => {
+    expect(parsed.version).toBe("legacy")
+    expect(parsed.meta.loadedAddresses).toBeUndefined()
+    expect(parsed.transaction.message.accountKeys[0]).toEqual({ pubkey: me.address, signer: true, source: "transaction", writable: true })
+    expect(parsed.transaction.message.accountKeys[2]).toEqual({ pubkey: system, signer: false, source: "transaction", writable: false })
+    expect(parsed.transaction.message.instructions).toEqual([
+      { parsed: { info: { destination: friend.address, lamports: 1_000_000_000, source: me.address }, type: "transfer" }, program: "system", programId: system, stackHeight: null },
+      { parsed: "hello", program: "spl-memo", programId: memoProgram, stackHeight: null },
+    ])
+  })
+  try assert(try call(url, "getTransaction", [pay.signature, { encoding: "base64" }]), (actual) => expect(actual.result.transaction).toEqual([pay.wire, "base64"]))
+  try assert(try call(url, "getTransaction", [pay.signature, { commitment: "processed" }]), (actual) => expect(actual.error).toEqual({ code: -32602, message: "Method does not support commitment below `confirmed`" }))
+  try assert(try call(url, "getTransaction", [pay.signature, { encoding: "xml" }]), (actual) => expect(actual.error.code).toBe(-32602))
+  try assert(try call(url, "getTransaction", [b58(filled(64, 9))]), (actual) => expect(actual.result).toBeNull())
+  try assert(try call(url, "getTransaction", ["0OIl"]), (actual) => expect(actual.error).toEqual({ code: -32602, message: "Invalid param: Invalid" }))
+
+  const mint = ((try call(url, "getTokenAccountsByOwner", [me.address, { programId: tokenProgram }, { encoding: "jsonParsed" }])).result.value[0]).account.data.parsed.info.mint as string
+  const source = associatedTokenAddress(me.address, mint)
+  const target = associatedTokenAddress(friend.address, mint)
+  const tokens = try sign([me.key], [1, 0, 5], [me.address, target, source, friend.address, mint, system, tokenProgram, ataProgram], blockhash, [
+    { program: 7, accounts: [0, 1, 3, 4, 5, 6], data: concat([1]) },
+    { program: 6, accounts: [2, 4, 1, 0], data: concat([12], u64(5_000_000n), [6]) },
+  ])
+  try assert(try call(url, "sendTransaction", [tokens.wire, { encoding: "base64" }]), (actual) => expect(actual.result).toBe(tokens.signature))
+  const moved = (try call(url, "getTransaction", [tokens.signature, { encoding: "jsonParsed", commitment: "confirmed" }])).result
+  try Effect.try(() => {
+    expect(moved.meta.preTokenBalances).toEqual([{ accountIndex: 2, mint, owner: me.address, programId: tokenProgram, uiTokenAmount: { amount: "1000000000000", decimals: 6, uiAmount: 1000000, uiAmountString: "1000000" } }])
+    expect(moved.meta.postTokenBalances).toEqual([
+      { accountIndex: 1, mint, owner: friend.address, programId: tokenProgram, uiTokenAmount: { amount: "5000000", decimals: 6, uiAmount: 5, uiAmountString: "5" } },
+      { accountIndex: 2, mint, owner: me.address, programId: tokenProgram, uiTokenAmount: { amount: "999995000000", decimals: 6, uiAmount: 999995, uiAmountString: "999995" } },
+    ])
+    expect(moved.meta.logMessages).toContain("Program log: CreateIdempotent")
+    expect(moved.meta.logMessages).toContain("Program log: Instruction: TransferChecked")
+    expect(moved.transaction.message.instructions[0]).toMatchObject({ program: "spl-associated-token-account", parsed: { type: "createIdempotent", info: { account: target, wallet: friend.address, mint } } })
+    expect(moved.transaction.message.instructions[1].parsed).toEqual({ type: "transferChecked", info: { authority: me.address, destination: target, mint, source,
+      tokenAmount: { amount: "5000000", decimals: 6, uiAmount: 5, uiAmountString: "5" } } })
+  })
+
+  const airdrop = (try call(url, "requestAirdrop", [friend.address, 2_000_000_000])).result as string
+  try assert(try call(url, "getTransaction", [airdrop, { commitment: "confirmed" }]), (actual) => {
+    expect(actual.result.transaction.message.accountKeys).toEqual([solanaFaucet.address, friend.address, system])
+    expect(actual.result.meta.postBalances[1] - actual.result.meta.preBalances[1]).toBe(2_000_000_000)
+  })
+
+  const history = effect (address: string, config: Record<string, unknown> = {}) => (try call(url, "getSignaturesForAddress", [address, config]))
+  const mine = (try history(me.address)).result as Json[]
+  try Effect.try(() => {
+    expect(mine.map((entry) => entry.signature)).toEqual([tokens.signature, pay.signature])
+    expect(mine[1]).toEqual({ signature: pay.signature, slot: json.slot, err: null, memo: "[5] hello", blockTime: json.blockTime, confirmationStatus: "finalized" })
+    expect(mine[0].memo).toBeNull()
+  })
+  try assert(try history(friend.address, { commitment: "confirmed" }), (actual) => expect(actual.result.map((entry: Json) => entry.signature)).toEqual([airdrop, tokens.signature, pay.signature]))
+  try assert(try history(me.address, { limit: 1 }), (actual) => expect(actual.result.map((entry: Json) => entry.signature)).toEqual([tokens.signature]))
+  try assert(try history(friend.address, { before: tokens.signature }), (actual) => expect(actual.result.map((entry: Json) => entry.signature)).toEqual([pay.signature]))
+  try assert(try history(friend.address, { until: pay.signature }), (actual) => expect(actual.result.map((entry: Json) => entry.signature)).toEqual([airdrop, tokens.signature]))
+  try assert(try history(friend.address, { before: b58(filled(64, 3)) }), (actual) => expect(actual.result).toEqual([]))
+  try assert(try history(me.address, { limit: 1000 }), (actual) => expect(actual.result).toHaveLength(2))
+  try assert(try history(me.address, { limit: 1001 }), (actual) => expect(actual.error).toEqual({ code: -32602, message: "Invalid limit; max 1000" }))
+  try assert(try history(me.address, { limit: 0 }), (actual) => expect(actual.error.message).toBe("Invalid limit; max 1000"))
+  try assert(try history(me.address, { commitment: "processed" }), (actual) => expect(actual.error.message).toBe("Method does not support commitment below `confirmed`"))
+  try assert(try history(me.address, { until: "0" }), (actual) => expect(actual.error.message).toBe("Invalid param: Invalid"))
+}), 60000)
+
+it.live("a v0 transaction loads accounts from an address lookup table through its whole life", () => effect {
+  const server = try tryPromise(() => startProvider("solana"))
+  try ensuring(effect {
+    const url = server.origin
+    const me = try Effect.try(() => devWallet(1))
+    const friend = try Effect.try(() => freshWallet())
+    const other = try Effect.try(() => freshWallet())
+    const latest = effect () => (try call(url, "getLatestBlockhash")).result.value.blockhash as string
+    const tableFor = effect () => {
+      const slot = (try call(url, "getSlot")).result as number
+      const bump = Array.from({ length: 256 }, (_, i) => 255 - i).find((b) => createProgramAddress(seedsFor(me.address, slot, b), ALT_PROGRAM) !== undefined) ?? 0
+      return { slot, bump, table: createProgramAddress(seedsFor(me.address, slot, bump), ALT_PROGRAM) ?? "" }
+    }
+    const manage = effect (table: string, data: ReturnType<typeof utf8>, accounts: number[] = [1, 0, 0, 2]) =>
+      try sign([me.key], [1, 0, 2], [me.address, table, system, ALT_PROGRAM], try latest(), [{ program: 3, accounts, data }])
+    const send = effect (wire: string) => try call(url, "sendTransaction", [wire, { encoding: "base64" }])
+    const parsedTable = effect (table: string) => (try call(url, "getAccountInfo", [table, { encoding: "jsonParsed" }])).result.value
+
+    const first = try tableFor()
+    const create = try manage(first.table, createTable(first.slot, first.bump))
+    try assert(try send(create.wire), (actual) => expect(actual.result).toBe(create.signature))
+    try assert(try parsedTable(first.table), (actual) => {
+      expect(actual.owner).toBe(ALT_PROGRAM)
+      expect(actual.lamports).toBe((56 + 128) * 6960)
+      expect(actual.data).toEqual({ program: "address-lookup-table", space: 56, parsed: { type: "lookupTable", info: {
+        addresses: [], authority: me.address, deactivationSlot: "18446744073709551615", lastExtendedSlot: "0", lastExtendedSlotStartIndex: 0 } } })
+    })
+    const future = try manage(createProgramAddress(seedsFor(me.address, first.slot + 50, 255), ALT_PROGRAM) ?? first.table, createTable(first.slot + 50, 255))
+    try assert(try send(future.wire), (actual) => {
+      expect(actual.error.data.err).toEqual({ InstructionError: [0, "InvalidInstructionData"] })
+      expect(actual.error.data.logs).toContain(`Program log: ${String(first.slot + 50)} is not a recent slot`)
+    })
+
+    const extend = try manage(first.table, extendTable([friend.address, other.address]))
+    try assert(try send(extend.wire), (actual) => expect(actual.result).toBe(extend.signature))
+    const extendedAt = (try call(url, "getSlot")).result as number
+    try assert(try parsedTable(first.table), (actual) => {
+      expect(actual.lamports).toBe((56 + 64 + 128) * 6960)
+      expect(actual.data.parsed.info).toMatchObject({ addresses: [friend.address, other.address], lastExtendedSlot: String(extendedAt), lastExtendedSlotStartIndex: 0 })
+    })
+    try assert(try call(url, "getAccountInfo", [first.table, { encoding: "base64" }]), (actual) => expect(actual.result.value.space).toBe(120))
+
+    const blockhash = try latest()
+    const viaTable = (table: string, writable: number[], lamports: bigint) => sign([me.key], [1, 0, 1], [me.address, system], blockhash, [{ program: 1, accounts: [0, 2], data: transferData(lamports) }], [{ table, writable, readonly: [] }])
+    const v0 = try viaTable(first.table, [0], 500_000_000n)
+    try assert(try send(v0.wire), (actual) => expect(actual.result).toBe(v0.signature))
+    try assert(try call(url, "getBalance", [friend.address]), (actual) => expect(actual.result.value).toBe(500_000_000))
+    try assert(try call(url, "getTransaction", [v0.signature]), (actual) => expect(actual.error).toEqual({ code: -32015,
+      message: "Transaction version (0) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": 0" }))
+    try assert(try call(url, "getTransaction", [v0.signature, { maxSupportedTransactionVersion: 0 }]), (actual) => {
+      expect(actual.result.version).toBe(0)
+      expect(actual.result.meta.loadedAddresses).toEqual({ writable: [friend.address], readonly: [] })
+      expect(actual.result.meta.preBalances).toEqual([100_000_000_000 - 2 * 5000 - (56 + 64 + 128) * 6960, 1, 0])
+      expect(actual.result.transaction.message.accountKeys).toEqual([me.address, system])
+      expect(actual.result.transaction.message.addressTableLookups).toEqual([{ accountKey: first.table, writableIndexes: [0], readonlyIndexes: [] }])
+    })
+    try assert(try call(url, "getTransaction", [v0.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }]), (actual) => {
+      expect(actual.result.transaction.message.accountKeys[2]).toEqual({ pubkey: friend.address, signer: false, source: "lookupTable", writable: true })
+      expect(actual.result.transaction.message.instructions[0].parsed.info.destination).toBe(friend.address)
+    })
+    try assert(try call(url, "getSignaturesForAddress", [friend.address]), (actual) => expect(actual.result.map((entry: Json) => entry.signature)).toEqual([v0.signature]))
+    const outOfRange = try viaTable(first.table, [2], 1_000_000n)
+    try assert(try send(outOfRange.wire), (actual) => expect(actual.error).toEqual({ code: -32602, message: "invalid transaction: Transaction address table lookup uses an invalid index" }))
+    const stranger = try viaTable(other.address, [0], 1_000_000n)
+    try assert(try send(stranger.wire), (actual) => expect(actual.error).toEqual({ code: -32602, message: "invalid transaction: Transaction loads an address table account that doesn't exist" }))
+    try assert(try call(url, "simulateTransaction", [outOfRange.wire, { encoding: "base64" }]), (actual) => expect(actual.error.message).toBe("invalid transaction: Transaction address table lookup uses an invalid index"))
+
+    const deactivate = try manage(first.table, deactivateTable(), [1, 0])
+    try assert(try send(deactivate.wire), (actual) => expect(actual.result).toBe(deactivate.signature))
+    const deactivatedAt = (try call(url, "getSlot")).result as number
+    try assert(try parsedTable(first.table), (actual) => expect(actual.data.parsed.info.deactivationSlot).toBe(String(deactivatedAt)))
+    const early = try manage(first.table, closeTable(), [1, 0, 0])
+    try assert(try send(early.wire), (actual) => {
+      expect(actual.error.data.err).toEqual({ InstructionError: [0, "InvalidArgument"] })
+      expect(actual.error.data.logs).toContain("Program log: Table cannot be closed until it's fully deactivated in 512 blocks")
+    })
+    const warp = effect (body: unknown) => try http(url + "/__control/warp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    try assert(try warp({ slots: 0 }), (actual) => expect(actual.status).toBe(400))
+    try assert(try readJson(try warp({ slots: 513 })), (actual) => expect(actual).toEqual({ ok: true, slot: deactivatedAt + 513 }))
+    const before = (try call(url, "getBalance", [me.address])).result.value as number
+    const close = try manage(first.table, closeTable(), [1, 0, 0])
+    try assert(try send(close.wire), (actual) => expect(actual.result).toBe(close.signature))
+    try assert(try call(url, "getAccountInfo", [first.table]), (actual) => expect(actual.result.value).toBeNull())
+    try assert(try call(url, "getBalance", [me.address]), (actual) => expect(actual.result.value).toBe(before - 5000 + (56 + 64 + 128) * 6960))
+    const closed = try sign([me.key], [1, 0, 1], [me.address, system], try latest(), [{ program: 1, accounts: [0, 2], data: transferData(1_000_000n) }], [{ table: first.table, writable: [0], readonly: [] }])
+    try assert(try send(closed.wire), (actual) => expect(actual.error.message).toBe("invalid transaction: Transaction loads an address table account that doesn't exist"))
+
+    const second = try tableFor()
+    try assert(try send((try manage(second.table, createTable(second.slot, second.bump))).wire), (actual) => expect(actual.error).toBeUndefined())
+    try assert(try send((try manage(second.table, extendTable([other.address]))).wire), (actual) => expect(actual.error).toBeUndefined())
+    try assert(try send((try manage(second.table, freezeTable(), [1, 0])).wire), (actual) => expect(actual.error).toBeUndefined())
+    try assert(try parsedTable(second.table), (actual) => {
+      expect(actual.data.parsed.info.addresses).toEqual([other.address])
+      expect("authority" in actual.data.parsed.info).toBe(false)
+    })
+    try assert(try send((try manage(second.table, extendTable([friend.address]))).wire), (actual) => {
+      expect(actual.error.data.err).toEqual({ InstructionError: [0, "Immutable"] })
+      expect(actual.error.data.logs).toEqual([`Program ${ALT_PROGRAM} invoke [1]`, "Program log: Instruction: ExtendLookupTable", "Program log: Lookup table is frozen", `Program ${ALT_PROGRAM} failed: Account is immutable`])
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60000)

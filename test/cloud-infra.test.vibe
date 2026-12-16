@@ -24,7 +24,7 @@ it.live("Each cloud infrastructure base URL variable belongs to one service", ()
   try Effect.try(() => {
     expect(infra.every(service => manifest.entries.some(entry => entry.service === service))).toBe(true)
     expect([...owners].filter(([, services]) => services.length > 1 && services.some(service => infra.includes(service)))).toEqual([])
-    expect(owners.get("CLOUDFLARE_API_BASE_URL")).toEqual(["cloudflare-ai"])
+    expect(owners.get("CLOUDFLARE_API_BASE_URL")).toEqual(["cloudflare"])
   })
 })
 
