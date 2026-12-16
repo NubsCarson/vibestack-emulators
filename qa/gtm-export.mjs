@@ -109,6 +109,7 @@ mkdirSync(out,{recursive:true})
 const scratch = mkdtempSync(resolve(out,"gtm-smoke-"))
 const surface = {
   "service.ts":["gtmServiceNames","startGtmService"],
+  "api/fixture-server.ts":["listenFixture","createLocalFixtureServer"],
   "api/apollo-query.ts":["apolloApiKey","apolloFilters","searchQuery"],
   "api/boards-feed.ts":["decodeFeed","posting"],
   "api/mail-emulator.ts":["emulatorConnection","startMailEmulator"],

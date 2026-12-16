@@ -1,5 +1,30 @@
-import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http"
+import { createServer, request, type IncomingMessage, type RequestListener, type ServerResponse } from "node:http"
 import { sendJson } from "vibestack/emulate"
+
+export async function listenLoopback(listener: RequestListener, port: number, accepts: (req: IncomingMessage) => boolean) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError("Expected a local port")
+  const server = createServer({ requestTimeout:10000, headersTimeout:5000 }, (req,res) => {
+    if (accepts(req)) return listener(req,res)
+    req.resume()
+    sendJson(res,400,{ ok:false, error:"Invalid local request" })
+  })
+  await new Promise<void>((resolve,reject) => {
+    server.once("error",reject)
+    server.listen(port,"127.0.0.1",() => {
+      server.off("error",reject)
+      resolve()
+    })
+  })
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("Expected a loopback port")
+  return {
+    origin:"http://127.0.0.1:" + address.port,
+    close:() => new Promise<void>((resolve,reject) => {
+      server.close(error => error ? reject(error) : resolve())
+      server.closeAllConnections()
+    }),
+  }
+}
 
 export async function listenLocalFront(innerPort: number, host: string, port: number, local: (req: IncomingMessage) => boolean, intercept?: (req: IncomingMessage, res: ServerResponse) => boolean) {
   const front = createServer((req, res) => {

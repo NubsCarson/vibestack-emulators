@@ -1,6 +1,6 @@
-import type { IncomingMessage, ServerResponse } from "node:http"
+import type { IncomingMessage, RequestListener, ServerResponse } from "node:http"
 import { createEmulatorServer, type EmulatorServerConfig, type RunningEmulator } from "vibestack/emulate"
-import { listenLocalFront } from "./fixture-server.host.ts"
+import { listenLocalFront, listenLoopback } from "./fixture-server.host.ts"
 
 const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"]
 
@@ -16,6 +16,19 @@ function local(req: IncomingMessage) {
   const origin = req.headers.origin === undefined ? undefined : URL.parse(req.headers.origin)
   return LOOPBACK.some(host => req.headers.host === `${host}:${String(req.socket.localPort)}`) &&
     (origin === undefined || (origin !== null && ["http:", "https:"].includes(origin.protocol) && LOOPBACK.includes(origin.hostname)))
+}
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+export async function listenFixture(listener: RequestListener, port = 0) {
+  return await listenLoopback(listener, port, req => {
+    const { host, origin } = req.headers
+    const expected = ":" + String(req.socket.localPort)
+    return req.headersDistinct.host?.length === 1 &&
+      (host === "127.0.0.1" + expected || host === "localhost" + expected) &&
+      (origin === undefined || (origin === "http://" + host && req.headersDistinct.origin?.length === 1)) &&
+      req.url !== undefined && req.url.startsWith("/") && !req.url.startsWith("//") &&
+      !req.url.includes("\\") && !req.url.includes("#")
+  })
 }
 
 export async function createLocalFixtureServer<S>(config: EmulatorServerConfig<S>, intercept?: (req: IncomingMessage, res: ServerResponse) => boolean): Promise<RunningEmulator<S>> {

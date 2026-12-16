@@ -7,6 +7,8 @@ import { createLabPages, labStyles } from "../emulators/gtm/web/lab-pages.vibe";
 import { conversationPage } from "../emulators/gtm/web/lab-conversations.vibe";
 import { esc as escapeHtml, icon as sharedIcon } from "../src/ui.vibe";
 import assert from "node:assert/strict";
+import { request as httpRequest } from "node:http";
+import { listenFixture } from "../emulators/data/fixture-server.vibe";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.vibe";
@@ -16,6 +18,50 @@ import { markers } from "../emulators/data/markers.vibe";
 import { decodeFeed } from "../emulators/gtm/api/boards-feed.vibe";
 import { startSocialEmulator } from "../emulators/gtm/api/social-emulator.vibe";
 import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.vibe";
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+async function checkFixtureListener() {
+  const calls = []
+  const service = await listenFixture((req,res) => {
+    calls.push([req.method,req.url])
+    req.pipe(res)
+  })
+  const { origin,close } = service
+  const { port } = new URL(origin)
+  const probe = (path,host,headers = {}) => new Promise((resolve,reject) => {
+    const request = httpRequest(origin,{ path,headers:{ host,...headers },agent:false },res => {
+      res.once("error",reject)
+      res.once("end",() => resolve(res.statusCode))
+      res.resume()
+    })
+    request.once("error",reject)
+    request.end()
+  })
+  try {
+    assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/)
+    const response = await fetch(origin + "/submit",{ method:"POST",headers:{ origin,connection:"close" },body:"example=local" })
+    assert.equal(response.status,200)
+    assert.equal(await response.text(),"example=local")
+    const local = "localhost:" + port
+    assert.equal(await probe("/record?q=one",local,{ origin:"http://" + local }),200)
+    assert.equal(await probe("/record",local),200)
+    assert.equal(await probe("/record","example.test:" + port),400)
+    assert.equal(await probe("/record","localhost:0"),400)
+    assert.equal(await probe("/record",local,{ origin:"https://example.test" }),400)
+    assert.equal(await probe("/record",local,{ origin }),400)
+    assert.equal(await probe("/record",local,{ origin:"null" }),400)
+    assert.equal(await probe("//example.test",local),400)
+    assert.equal(await probe("http://example.test/test",local),400)
+    assert.deepEqual(calls,[["POST","/submit"],["GET","/record?q=one"],["GET","/record"]])
+    await assert.rejects(listenFixture(() => {},Number(port)),{code:"EADDRINUSE"})
+  } finally { await close() }
+  const reopened = await listenFixture((_req,res) => res.end("ready"),Number(port))
+  try {
+    assert.equal(reopened.origin,origin)
+    assert.equal(await (await fetch(origin,{headers:{connection:"close"}})).text(),"ready")
+  } finally { await reopened.close() }
+  for (const port of [-1,65536,1.5,"bad"]) await assert.rejects(listenFixture(() => {},port),RangeError)
+}
 
 const token = name => "Bearer rehearsal-" + name;
 const json = { "content-type": "application/json" };
@@ -824,6 +870,7 @@ function deliveryNotices() {
 const scenarios = { apollo, boards, community, mail, marketing, "page-reels": pageReels, pinterest, professional, social, threads };
 
 export async function runGtmSmoke() {
+  await checkFixtureListener()
   assert.deepEqual(Object.keys(scenarios).sort(), [...gtmServiceNames].sort());
   await assert.rejects(startGtmService("constructor"), /Choose a GTM service/);
   await assert.rejects(startGtmService("boards", 443), /port/);
