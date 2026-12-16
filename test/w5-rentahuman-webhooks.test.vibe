@@ -55,6 +55,19 @@ it.live("RentAHuman webhook deliveries carry a timestamped signature, the docume
       expect(hook.hits.filter(entry => entry.path === "/landed")).toHaveLength(0)
     })
 
+    const tested = (try call("test_webhook_endpoint", { endpointId: made.endpoint.id })).structuredContent as Json
+    try hook.until(() => hook.hits.some(entry => entry.headers["x-rentahuman-event"] === "webhook.test"))
+    const ping = hook.hits.find(entry => entry.headers["x-rentahuman-event"] === "webhook.test")
+    try Effect.try(() => {
+      expect(Object.keys(tested).sort()).toEqual(["deliveryId", "eventId"])
+      expect(tested.deliveryId).toMatch(/^[0-9a-f]{64}$/)
+      expect(tested.eventId).toMatch(new RegExp("^webhook\\.test:" + String(made.endpoint.id) + ":"))
+      expect(ping?.path).toBe("/ok")
+      expect(ping?.headers["x-rentahuman-delivery"]).toBe(tested.deliveryId)
+      expect(JSON.parse(String(ping?.body)).id).toBe(tested.eventId)
+    })
+    try assert(try refusal(try call("test_webhook_endpoint", { endpointId: "Wk000000000000000000" })), (actual) => expect(actual).toMatchObject({ code: "not_found" }))
+
     try send(server.origin + "/__control/webhooks", { url: hook.url("/slow"), events: ["bounty.seat_filled"] })
     const started = Date.now()
     const slow = try send(server.origin + "/__control/bounties/status", { bountyId: target, status: "open", event: "bounty.seat_filled" })
@@ -99,6 +112,29 @@ it.live("RentAHuman create_bounty replays the first reply for a reused idempoten
       (actual) => expect(actual).toMatchObject({ code: "wallet_short", isRetrySafe: true }))
     try assert(try refusal(try call("create_bounty", { ...bounty, idempotencyKey: "k".repeat(256) })),
       (actual) => expect(actual).toMatchObject({ code: "invalid_params", field: "idempotencyKey" }))
+    try assert(try call("create_bounty", { ...bounty, idempotencyKey: idem }, { ...auth, "idempotency-key": "" }), (actual) => expect(actual.structuredContent).toEqual(first))
+
+    try send(server.origin + "/__control/wallet", { balance: 10_000 })
+    const one = { ...bounty, spots: { total: 1 } }
+    const proto = (try call("create_bounty", one, { ...auth, "idempotency-key": "__proto__" })).structuredContent as Json
+    try Effect.try(() => expect(proto.quote).toMatchObject({ total: usd(2360), walletBalance: usd(7640) }))
+    try assert(try call("create_bounty", { ...one, title: "Another listing under the same key", idempotencyKey: "__proto__" }), (actual) => expect(actual.structuredContent).toEqual(proto))
+    try assert(try call("create_bounty", one, { ...auth, "idempotency-key": "__proto__" }), (actual) => expect(actual.structuredContent).toEqual(proto))
+    try assert(try refusal(try call("create_bounty", { ...one, idempotencyKey: 12345 })),
+      (actual) => expect(actual).toMatchObject({ code: "invalid_params", field: "idempotencyKey", isRetrySafe: true }))
+    const fresh = (try call("create_bounty", { ...one, idempotencyKey: "w5-rentahuman-idempotency-0003" })).structuredContent as Json
+    try Effect.try(() => expect(fresh.quote.walletBalance).toEqual(usd(5280)))
+    try assert(try call("list_bounties", {}), (actual) => expect((actual.structuredContent.data as Json[]).map(row => row.id)).toEqual([fresh.bountyId, proto.bountyId, second.bountyId, first.bountyId]))
+
+    const documented = { title: "Photograph the storefront of 5 coffee shops", description: "Walk to each of the 5 listed coffee shops and take one clear photo of the storefront in daylight.",
+      category: "creative-gigs", pay: { type: "fixed", amount: 1999, estimatedHours: 2 }, spots: { total: 3 }, location: { country: "US", isRemoteAllowed: true },
+      proof: { criteria: "Five photos, one per shop, each showing the shop sign.", types: ["photo"] }, idempotencyKey: "5f0c7a2e-8d4b-4e1a-9c3f-2b6d1e8a7f40", dryRun: true }
+    try assert(try call("create_bounty", documented), (actual) => expect(actual.structuredContent.dryRun).toEqual({
+      preview: { status: "draft", title: documented.title, description: documented.description, category: "creative-gigs", location: { country: "US", isRemoteAllowed: true },
+        countries: { allowed: ["US"] }, pay: { type: "fixed", amount: 1999, currency: "usd", estimatedHours: 2 }, spots: { total: 3, filled: 0, open: 0, payLater: 0 },
+        applications: { count: 0, pendingCount: 0 }, proof: documented.proof, payment: { timing: "up_front" }, funding: { status: "unfunded" } },
+      cost: { spots: 3, perSpot: { pay: usd(1999), bonusMax: usd(0), serviceFee: usd(360), total: usd(2359) }, total: usd(7077) } }))
+    try assert(try call("create_bounty", { ...documented, location: undefined }), (actual) => expect(actual.structuredContent.dryRun.preview).not.toHaveProperty("countries"))
     try assert(try call("search_bounties", { limit: 3 }), (actual) => {
       for (const row of actual.structuredContent.data as Json[]) {
         expect(row.spots.payLater).toBe(0)

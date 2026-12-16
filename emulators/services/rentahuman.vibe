@@ -23,7 +23,7 @@ export interface RentAHumanEmulatorState {
   serial: number;
   wallet: number;
   bounties: Bounty[];
-  creates: Record<string, unknown>;
+  creates: Map<string, unknown>;
   endpoints: Endpoint[];
   events: Event[];
   deliveries: Delivery[];
@@ -61,7 +61,7 @@ function seed(): RentAHumanEmulatorState {
     spots: { total: 3, filled: g % 2 }, applications: 2 + g, proof: { criteria: "Submit timestamped photo proof on completion.", types: ["photo"] },
     funding: "funded", escrowId: null, startsAt: at(60 * 24 * (c + 2)), createdAt: at(-60 * (c * 3 + g + 1)),
   })));
-  return { serial: 0, wallet: 1_000_000, bounties, creates: {}, endpoints: [], events: [], deliveries: [], sessions: [] };
+  return { serial: 0, wallet: 1_000_000, bounties, creates: new Map(), endpoints: [], events: [], deliveries: [], sessions: [] };
 }
 
 const refuse = (code: string, message: string, extra: Record<string, unknown> = {}) => rpcError(-32000, message, { error: { code, message, ...extra } });
@@ -89,7 +89,7 @@ function cost(bounty: Bounty) {
 
 const view = (b: Bounty) => ({
   id: b.id, url: "https://rentahuman.ai/bounties/" + b.id, title: b.title, description: b.description, category: b.category, skills: b.skills, status: b.status,
-  location: b.location, pay: b.pay, spots: { total: b.spots.total, filled: b.spots.filled, open: b.spots.total - b.spots.filled, payLater: 0 },
+  location: b.location, pay: b.pay, spots: { total: b.spots.total, filled: b.spots.filled, open: b.funding === "funded" ? b.spots.total - b.spots.filled : 0, payLater: 0 },
   applications: { count: b.applications, pendingCount: Math.max(0, b.applications - b.spots.filled) }, funding: { status: b.funding }, startsAt: b.startsAt, createdAt: b.createdAt,
 });
 const rest = (b: Bounty) => ({
@@ -151,12 +151,18 @@ async function deliver(state: RentAHumanEmulatorState, pending: { endpoint: Endp
 }
 
 effect function createBounty(state: RentAHumanEmulatorState, args: Record<string, unknown>, header: string | undefined, later: (work: () => Promise<unknown>) => void): unknown!RpcError {
-  const key = header ?? asString(args.idempotencyKey);
+  if (args.idempotencyKey !== undefined && typeof args.idempotencyKey !== "string") throw invalid("idempotencyKey", "idempotencyKey must be a string.");
+  const key = header || asString(args.idempotencyKey);
   if (key !== undefined && (key.length < 1 || key.length > 255)) throw invalid("idempotencyKey", "idempotencyKey must be 1 to 255 characters.");
-  if (key !== undefined && Object.hasOwn(state.creates, key)) return state.creates[key];
+  if (key !== undefined && state.creates.has(key)) return state.creates.get(key);
   const bounty = try draft(state, args);
   const quote = cost(bounty);
-  if (args.dryRun === true) return { dryRun: { preview: { ...view(bounty), payment: { timing: "up_front" } }, cost: quote } };
+  if (args.dryRun === true) {
+    const shown = view(bounty);
+    const country = asString(bounty.location?.country);
+    return { dryRun: { preview: { status: shown.status, title: shown.title, description: shown.description, category: shown.category, location: shown.location,
+      ...(country === undefined ? {} : { countries: { allowed: [country] } }), pay: shown.pay, spots: shown.spots, applications: shown.applications, proof: bounty.proof, payment: { timing: "up_front" }, funding: shown.funding }, cost: quote } };
+  }
   if (quote.total.amount > state.wallet) {
     throw refuse("wallet_short", "Your wallet holds less than this bounty costs. Nothing was posted.",
       { fix: "Add funds to your wallet, then post again.", details: { needed: usd(quote.total.amount), balance: usd(state.wallet) }, isRetrySafe: true });
@@ -171,7 +177,7 @@ effect function createBounty(state: RentAHumanEmulatorState, args: Record<string
     quote: { spots: quote.spots, perSpot: quote.perSpot.pay, perSpotBonusMax: quote.perSpot.bonusMax, workerPay: usd(quote.perSpot.pay.amount * quote.spots), serviceFee,
       platformCost: usd(0), total: quote.total, walletBalance: usd(state.wallet) }, cost: quote, charge: quote.total, escrow: { id: bounty.escrowId, status: "funded", amount: quote.total, serviceFee },
     wallet: { balance: usd(state.wallet) }, isChargeUnread: false };
-  if (key !== undefined) state.creates[key] = reply;
+  if (key !== undefined) state.creates.set(key, reply);
   return reply;
 }
 
@@ -201,7 +207,7 @@ effect function webhookTool(state: RentAHumanEmulatorState, name: string, args: 
     data: { endpointId: endpoint.id, message: "This is a test event from RentAHuman", sentAt: at(state.serial) } };
   state.events.push(event);
   later(() => deliver(state, [{ endpoint, event }]));
-  return { endpointId: endpoint.id, eventId: event.id, status: "queued" };
+  return { deliveryId: stableHex(endpoint.id + event.id, 64), eventId: event.id };
 }
 
 const TOOLS = [
