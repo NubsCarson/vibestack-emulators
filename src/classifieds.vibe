@@ -139,7 +139,7 @@ export function postingInfo(id: string, category: string, area: string, contact:
 
 function replyOptions(id: string, category: string, contact: Contact, email: string) {
   const mail = contact.privacy === "A" ? email : contact.privacy === "C" ? relayAddress(id, category) : ""
-  const rows = [mail ? `<li>reply by email: <a href="mailto:${esc(mail)}">${esc(mail)}</a></li>` : "<li>no replies by email</li>",
-    contact.phone ? `<li>call or text: <a href="tel:${esc(contact.phone.replace(/[^\d]/g,""))}">${esc(contact.phone)}</a></li>` : ""]
+  const rows = [mail ? `<li>reply by email: <a href="mailto:${esc(mail)}" aria-label="${esc(mail)}">${esc(mail)}</a></li>` : "<li>no replies by email</li>",
+    contact.phone ? `<li>call or text: <a href="tel:${esc(contact.phone.replace(/[^\d]/g,""))}" aria-label="${esc(contact.phone)}">${esc(contact.phone)}</a></li>` : ""]
   return `<details class="reply-info"><summary data-story='spec/index.md, "Story: Participate on a site"'>reply</summary><ul>${rows.join("")}</ul></details>`
 }

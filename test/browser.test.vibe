@@ -5105,6 +5105,15 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     if (supports("save")) {
       try assert(try step(id === "x" ? "Bookmark" : "Save","save"), (actual) => expect(actual.history.at(-1)?.target).toBe(row.id))
       if (id === "craigslist") {
+        // spec/index.md, "Story: Participate on a site"
+        const relay = try tryPromise(() => page.$eval('details.reply-info:not([open]) a[href^="mailto:"]',el => el.getAttribute("aria-label")))
+        try Effect.try(() => expect(relay).toMatch(/^[a-f0-9]{32}@sale\.craigslist\.example\.test$/))
+        const replyLink = '::-p-aria([role="link"][name="' + relay + '"])'
+        try assert(try tryPromise(() => page.$(replyLink)), (actual) => expect(actual).toBeNull())
+        try tryPromise(() => page.click("details.reply-info > summary"))
+        try assert(try tryPromise(() => page.$eval(replyLink,el => [el.getAttribute("href"),el.textContent])), (actual) => expect(actual).toEqual(["mailto:" + relay,relay]))
+        try tryPromise(() => page.click("details.reply-info > summary"))
+        try assert(try tryPromise(() => page.$(replyLink)), (actual) => expect(actual).toBeNull())
         try home()
         try tryPromise(() => page.click(".cl-goto-favorites"))
         try assert(try tryPromise(() => page.$eval("#cl-saved:target h3",el => el.textContent)), (actual) => expect(actual).toBe("Saved"))
@@ -6331,7 +6340,12 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     try assert(try go((try Effect.try(() => page.click('::-p-aria([role="link"][name="Brass lamp"])')))), (actual) => expect(actual).toBe(200))
     const reply = try tryPromise(() => page.$("details.reply-info > summary"))
     try assert(try tryPromise(() => reply!.evaluate(el => [el.textContent,el.getAttribute("data-story")])), (actual) => expect(actual).toEqual(["reply",'spec/index.md, "Story: Participate on a site"']))
+    try assert(try tryPromise(() => page.$$eval("details.reply-info:not([open]) a",links => links.map(el => [el.getAttribute("aria-label"),el.getAttribute("href")]))), (actual) => expect(actual).toEqual([
+      ["riley.park@example.test","mailto:riley.park@example.test"],["718-555-0130","tel:7185550130"]]))
     try tryPromise(() => reply!.click())
+    for (const name of ["riley.park@example.test","718-555-0130"]) {
+      try assert(try tryPromise(() => page.$eval('details.reply-info[open] ::-p-aria([role="link"][name="' + name + '"])',el => el.textContent)), (actual) => expect(actual).toBe(name))
+    }
     try assert(try tryPromise(() => page.$eval("details.reply-info[open] ul",el => (el as HTMLElement).innerText)), (actual) => expect(actual)
       .toBe("reply by email: riley.park@example.test\ncall or text: 718-555-0130"))
     try assert(try tryPromise(() => page.$eval(".cl-location",el => el.textContent)), (actual) => expect(actual).toBe("Astoria 11102"))
