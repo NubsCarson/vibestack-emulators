@@ -27,6 +27,8 @@ const FIELDS: Record<string, string[]> = {
   conversion_action: ["id", "name", "type", "status", "category", "resource_name"],
 };
 const IDENTIFIER_FIELDS = ["hashedEmail", "hashedPhoneNumber", "mobileId", "thirdPartyUserId", "addressInfo"];
+const SOURCES = ["UNSPECIFIED", "UNKNOWN", "FIRST_PARTY", "THIRD_PARTY"];
+const recorded = new WeakMap<Json[], { size: number; keys: Set<string> }>();
 const METRICS = ["impressions", "clicks", "cost_micros", "conversions", "conversions_value", "ctr", "average_cpc"];
 const SEGMENTED = ["customer", "campaign"];
 const CHANNELS = ["SEARCH", "DISPLAY", "SHOPPING", "VIDEO", "MULTI_CHANNEL", "PERFORMANCE_MAX", "DEMAND_GEN"];
@@ -36,6 +38,40 @@ const BIDDING: Record<string, string> = { manualCpc: "MANUAL_CPC", maximizeConve
 
 const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+const source = (v: unknown) => (typeof v === "string" && SOURCES.includes(v) ? v : typeof v === "number" && Number.isInteger(v) ? SOURCES[v] : undefined);
+
+function identifierViolation(conversions: Json[], version: string) {
+  for (const [i, c] of conversions.entries()) {
+    for (const [j, u] of (Array.isArray(c.userIdentifiers) ? c.userIdentifiers : []).entries()) {
+      const at = `conversions[${String(i)}].user_identifiers[${String(j)}]`;
+      for (const [k, v] of Object.entries(asRecord(u) ?? {})) {
+        const name = camel(k);
+        if (name !== "userIdentifierSource" && !IDENTIFIER_FIELDS.includes(name)) return { field: at, description: `Invalid JSON payload received. Unknown name "${k}" at '${at}': Cannot find field.` };
+        if (name !== "userIdentifierSource" || v === null || source(v) !== undefined) continue;
+        const field = `${at}.user_identifier_source`;
+        return { field, description: Array.isArray(v) ? `Invalid JSON payload received. Proto field is not repeating, cannot start list.`
+          : `Invalid value at '${field}' (type.googleapis.com/google.ads.googleads.${version}.enums.UserIdentifierSourceEnum.UserIdentifierSource), ${JSON.stringify(typeof v === "object" ? {} : v)}` };
+      }
+    }
+  }
+  return undefined;
+}
+
+function eventKeys(e: Json, probing: boolean) {
+  const key = (...rest: unknown[]) => JSON.stringify([e.customer, e.conversionAction, ...rest]);
+  const hashes = Array.isArray(e.hashes) ? e.hashes : [];
+  return [...(e.orderId ? [key("order", e.orderId)] : []), ...(e.click === undefined ? [] : [key("click", e.click, e.conversionDateTime)]),
+    ...(probing && e.click !== undefined ? [] : hashes.map((h) => key("hash", h, e.conversionDateTime)))];
+}
+
+function recordedKeys(conversions: Json[]) {
+  const cached = recorded.get(conversions);
+  const index = cached && cached.size <= conversions.length ? cached : { size: 0, keys: new Set<string>() };
+  for (const e of conversions.slice(index.size)) for (const k of eventKeys(e, false)) index.keys.add(k);
+  index.size = conversions.length;
+  recorded.set(conversions, index);
+  return index.keys;
+}
 
 function errorBody(version: string, status: number, grpc: string, message: string, failures: Failure[], requestId: string) {
   return { error: { code: status, message, status: grpc, details: [{ "@type": `type.googleapis.com/google.ads.googleads.${version}.errors.GoogleAdsFailure`,
@@ -343,14 +379,19 @@ export async function createGoogleAdsEmulator(options: EmulatorOptions = {}): Pr
 
 function upload(res: ServerResponse, state: GoogleAdsEmulatorState, input: Json, customer: string, prefix: string, version: string, requestId: string,
   fail: (status: number, grpc: string, message: string, failures: Failure[]) => void) {
+  const conversions = Array.isArray(input.conversions) ? input.conversions.map((c) => asRecord(c) ?? {}) : [];
+  const violation = identifierViolation(conversions, version);
+  if (violation) return sendJson(res, 400, { error: { code: 400, message: violation.description, status: "INVALID_ARGUMENT",
+    details: [{ "@type": "type.googleapis.com/google.rpc.BadRequest", fieldViolations: [violation] }] } });
   if (input.partialFailure !== true) {
     return fail(400, "INVALID_ARGUMENT", "Request contains an invalid argument.", [{ code: { requestError: "INVALID_INPUT" }, message: "Partial failure must be enabled (partialFailure: true) for click conversion uploads." }]);
   }
-  const conversions = Array.isArray(input.conversions) ? input.conversions.map((c) => asRecord(c) ?? {}) : [];
   if (conversions.length === 0 || conversions.length > 2000) return fail(400, "INVALID_ARGUMENT", "Request contains an invalid argument.", [{ code: { requestError: "REQUIRED_FIELD_MISSING" }, message: "Between 1 and 2000 conversions are required." }]);
   const failures: Failure[] = [];
   const results: Json[] = [];
   const accepted: Json[] = [];
+  const stored = recordedKeys(state.conversions);
+  const pending = new Set<string>();
   for (const [index, c] of conversions.entries()) {
     const failure = (code: string, message: string) => {
       failures.push({ code: { conversionUploadError: code }, message, index, field: "conversions" });
@@ -359,33 +400,34 @@ function upload(res: ServerResponse, state: GoogleAdsEmulatorState, input: Json,
     const click = asString(c.gclid) ?? asString(c.gbraid) ?? asString(c.wbraid);
     const action = asString(c.conversionAction);
     const when = asString(c.conversionDateTime);
-    const braidOnly = c.gclid === undefined && (c.gbraid !== undefined || c.wbraid !== undefined);
-    const listed = braidOnly || c.userIdentifiers === undefined ? [] : Array.isArray(c.userIdentifiers) ? c.userIdentifiers : undefined;
-    if (c.gbraid !== undefined && c.wbraid !== undefined) { failure("GBRAID_WBRAID_BOTH_SET", "Both gbraid and wbraid are set; send only one."); continue; }
+    const braidOnly = c.gclid == null && (c.gbraid != null || c.wbraid != null);
+    const listed = braidOnly || c.userIdentifiers == null ? [] : Array.isArray(c.userIdentifiers) ? c.userIdentifiers : undefined;
+    if (c.gbraid != null && c.wbraid != null) { failure("GBRAID_WBRAID_BOTH_SET", "Both gbraid and wbraid are set; send only one."); continue; }
     if (listed === undefined || listed.length > 5) { failure("INVALID_USER_IDENTIFIER", "userIdentifiers must be a list of at most five user identifiers."); continue; }
-    const identifiers = listed.map((u) => asRecord(u) ?? {});
-    const kinds = identifiers.map((u) => IDENTIFIER_FIELDS.filter((k) => u[k] !== undefined));
+    const sent = listed.map((u) => Object.fromEntries(Object.entries(asRecord(u) ?? {}).filter(([, v]) => v !== null).map(([k, v]) => [camel(k), v])));
+    const kinds = sent.map((u) => IDENTIFIER_FIELDS.filter((k) => u[k] !== undefined));
     if (kinds.some((set) => set.some((k) => k !== "hashedEmail" && k !== "hashedPhoneNumber"))) {
       failure("UNSUPPORTED_USER_IDENTIFIER", "Only hashedEmail and hashedPhoneNumber are supported for conversion uploads."); continue;
     }
-    if (kinds.some((set) => set.length !== 1) || identifiers.some((u) => !/^[0-9a-f]{64}$/.test(String(u.hashedEmail ?? u.hashedPhoneNumber)))) {
+    const picked = sent.map((u, i) => { const kind = kinds[i]?.[0] ?? ""; return { kind, hash: String(u[kind]), from: source(u.userIdentifierSource) }; });
+    if (kinds.some((set) => set.length !== 1) || picked.some((p) => !/^[0-9a-f]{64}$/.test(p.hash))) {
       failure("INVALID_USER_IDENTIFIER", "Each user identifier sets exactly one of hashedEmail or hashedPhoneNumber as a lowercase hex SHA-256 hash of the normalized value."); continue;
     }
-    const hashes = identifiers.map((u) => String(u.hashedEmail ?? u.hashedPhoneNumber));
+    const hashes = picked.map((p) => p.hash);
+    const identifiers = picked.map((p) => ({ [p.kind]: p.hash, ...(p.from && p.from !== "UNSPECIFIED" ? { userIdentifierSource: p.from } : {}) }));
     if (click === undefined && !hashes.length) { failure("UNPARSEABLE_GCLID", "The click ID could not be decoded."); continue; }
     if (click !== undefined && !/^[\w-]{10,}$/.test(click)) { failure("UNPARSEABLE_GCLID", "The click ID could not be decoded."); continue; }
     if (!action || !CONVERSION_ACTIONS.some((a) => `${prefix}/conversionActions/${a.id}` === action)) { failure("NO_CONVERSION_ACTION_FOUND", "The conversion action was not found."); continue; }
     if (!when || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(when)) { failure("INVALID_CONVERSION_ACTION_TYPE", "conversionDateTime must be yyyy-mm-dd hh:mm:ss+|-hh:mm."); continue; }
     if (Date.parse(when.replace(" ", "T")) > Date.now() + 60_000) { failure("CONVERSION_PRECEDES_EVENT", "The conversion time is in the future."); continue; }
-    const order = asString(c.orderId);
-    const prior = [...state.conversions, ...accepted].filter((e) => e.customer === customer && e.conversionAction === action);
-    const sameEvent = (e: Json) => e.conversionDateTime === when && (click !== undefined ? e.click === click : Array.isArray(e.hashes) && e.hashes.some((h) => hashes.includes(String(h))));
-    if (prior.some((e) => (order !== undefined && e.orderId === order) || sameEvent(e))) {
+    const entry: Json = { customer, click, hashes, conversionAction: action, conversionDateTime: when, orderId: asString(c.orderId), conversionValue: c.conversionValue, currencyCode: c.currencyCode,
+      ...(identifiers.length ? { userIdentifiers: identifiers } : {}) };
+    if (eventKeys(entry, true).some((k) => stored.has(k) || pending.has(k))) {
       failure("CLICK_CONVERSION_ALREADY_EXISTS", "A conversion with the same click ID or user identifier, conversion action and time, or the same order ID, already exists.");
       continue;
     }
-    accepted.push({ customer, click, hashes, conversionAction: action, conversionDateTime: when, orderId: order, conversionValue: c.conversionValue, currencyCode: c.currencyCode,
-      ...(identifiers.length ? { userIdentifiers: identifiers } : {}) });
+    for (const k of eventKeys(entry, false)) pending.add(k);
+    accepted.push(entry);
     results.push({ ...(click === undefined ? {} : c.gclid ? { gclid: click } : c.gbraid ? { gbraid: click } : { wbraid: click }), conversionAction: action, conversionDateTime: when,
       ...(identifiers.length ? { userIdentifiers: identifiers } : {}) });
   }
