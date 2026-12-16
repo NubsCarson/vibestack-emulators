@@ -282,14 +282,16 @@ export async function createTwilioEmulator(options: EmulatorOptions = {}): Promi
       }
       return reply(200, { ok: true, call: callJson(call), deliveries: run.made });
     },
-    onRequest: async (req, res, ctx) => {
-      if (foreignHost(req, res)) return;
+    onRequest: async (incoming, res, ctx) => {
+      if (foreignHost(incoming, res)) return;
+      const host = /^\/(lookups(?=\/v2\/PhoneNumbers\/)|verify(?=\/v2\/Services(?:\/|$)))/.exec(incoming.pathname)?.[1];
+      const req = host ? { ...incoming, pathname: incoming.pathname.slice(host.length + 1) } : incoming;
       const login = credential(req.headers.authorization);
       if (!isMarker("twilio", req.method, req.pathname, "basic auth", login)) {
         return fail(res, 401, 20003, "Authenticate", { "www-authenticate": 'Basic realm="Twilio API"' });
       }
       const state = ctx.getState();
-      const origin = `http://${req.headers.host ?? ""}`;
+      const origin = `http://${req.headers.host ?? ""}${host ? `/${host}` : ""}`;
       const form: Form = new URLSearchParams(req.method === "POST" ? req.rawBody : "");
       const field = (name: string) => form.get(name) ?? undefined;
       const run = runner(state, ctx.namespace);

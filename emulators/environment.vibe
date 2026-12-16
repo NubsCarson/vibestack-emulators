@@ -68,5 +68,6 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
     MEETUP_GRAPHQL_URL:"/events/meetup/gql-ext",
     OBSERVATORY_TILE_URL:"/tiles/{z}/{x}/{y}.png",
     THUMBTACK_API_BASE_URL:"/exchange/thumbtack/v1"
-  }
+  },
+  twilio:{ TWILIO_LOOKUPS_BASE_URL:"/lookups", TWILIO_VERIFY_BASE_URL:"/verify" }
 }

@@ -8,6 +8,8 @@ const signingKey = createPrivateKey({
 });
 export const DISCORD_VERIFY_KEY = createPublicKey(signingKey).export({ format: "der", type: "spki" }).subarray(-32).toString("hex");
 
+export const BOT_PERMISSIONS = [0, 1, 2, 4, 6, 10, 11, 13, 14, 15, 16, 28, 34, 35, 36, 38, 40].reduce((all, bit) => all | (1n << BigInt(bit)), 0n);
+
 /** @throws {never} */
 export const signHex = (text: string) => sign(null, Buffer.from(text), signingKey).toString("hex");
 /** @throws {never} */

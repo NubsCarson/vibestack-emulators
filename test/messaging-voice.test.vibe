@@ -344,7 +344,7 @@ it.live("Blooio v4 sends messages, tracks status, lists chats and signs inbound 
 },60000)
 
 it.live.each([
-  ["twilio",{},["TWILIO_BASE_URL"]],
+  ["twilio",{TWILIO_LOOKUPS_BASE_URL:"/lookups",TWILIO_VERIFY_BASE_URL:"/verify"},["TWILIO_BASE_URL"]],
   ["telnyx",{TELNYX_BASE_URL:"/v2"},["TELNYX_API_ORIGIN"]],
   ["blooio",{BLOOIO_BASE_URL:"/v4"},["BLOOIO_API_ORIGIN"]]
 ] as const)("the %s launch advertises the base URLs its clients read", ([service, paths, origins]) => effect {

@@ -12,13 +12,17 @@ import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker } from "../data/markers.vibe";
 import { deliverLoopback, fixtureTime, type FixtureClock, handleClockControl, isLoopbackAuthority, parseJson, readMultipart, redactRequestPaths } from "./shared.vibe";
 import { decodeBase64, digest, randomText } from "./shared.host.ts";
-import { asNumber, asRecord, asString, DISCORD_VERIFY_KEY, fileBase64, isFile, signHex } from "./discord.host.ts";
+import { asNumber, asRecord, asString, BOT_PERMISSIONS, DISCORD_VERIFY_KEY, fileBase64, isFile, signHex } from "./discord.host.ts";
 
 export { DISCORD_VERIFY_KEY };
 
 type Json = Record<string, unknown>;
 interface User { id: string; username: string; global_name: string | null; discriminator: string; avatar: null; public_flags: number; bot?: boolean }
-interface Channel { id: string; type: number; flags: number; last_message_id: string | null; guild_id?: string; name?: string; position?: number; topic?: string | null; nsfw?: boolean; parent_id?: string | null; recipients?: User[] }
+interface Channel { id: string; type: number; flags: number; last_message_id: string | null; guild_id?: string; name?: string; position?: number; topic?: string | null; nsfw?: boolean; parent_id?: string | null; recipients?: User[]; [field: string]: unknown }
+interface RoleColors { primary_color: number; secondary_color: number | null; tertiary_color: number | null }
+interface Role { id: string; name: string; color: number; colors: RoleColors; hoist: boolean; icon: string | null; unicode_emoji: string | null; position: number; permissions: string; managed: boolean; mentionable: boolean; flags: number; tags?: Json }
+interface Membership { roles: string[]; nick: string | null; communication_disabled_until: string | null }
+interface Invite { code: string; channel_id: string; guild_id: string; max_age: number; max_uses: number; temporary: boolean; uses: number; created: number }
 interface Message { id: string; channel_id: string; author: User; content: string; flags: number; [field: string]: unknown }
 interface Interaction { id: string; token: string; type: number; channel_id: string; guild_id?: string; user_id: string; data: Json; message_id?: string; created: number; response?: number; original?: string }
 interface Session { seq: number; intents: number; events: Json[] }
@@ -28,6 +32,10 @@ export interface DiscordEmulatorState extends FixtureClock {
   users: Record<string, User>;
   guilds: Record<string, Json>;
   members: Record<string, string[]>;
+  memberships: Record<string, Membership>;
+  bans: Record<string, Record<string, { reason: string | null }>>;
+  threadMembers: Record<string, string[]>;
+  invites: Record<string, Invite>;
   channels: Record<string, Channel>;
   messages: Record<string, Message[]>;
   ephemeral: Record<string, Message>;
@@ -50,7 +58,11 @@ const RATE = { limit: 50, windowMs: 1000 };
 const LOADING = 128;
 const EPHEMERAL = 64;
 const COMPONENTS_V2 = 1 << 15;
-const INTENT = { guilds: 1, members: 2, guildMessages: 1 << 9, guildReactions: 1 << 10, dms: 1 << 12, dmReactions: 1 << 13, content: 1 << 15 };
+const INTENT = { guilds: 1, members: 2, moderation: 4, invites: 1 << 6, guildMessages: 1 << 9, guildReactions: 1 << 10, dms: 1 << 12, dmReactions: 1 << 13, content: 1 << 15 };
+const OWNER = "1100000000000000010";
+const ROLE = { member: "1100000000000000110", bot: "1100000000000000111", admin: "1100000000000000112" };
+const THREAD_TYPES = [10, 11, 12];
+const ARCHIVE_DURATIONS = [60, 1440, 4320, 10080];
 
 error Refusal { status: number; body: Json }
 
@@ -77,6 +89,10 @@ const unknown = {
   channel: () => refuse(404, "Unknown Channel", 10003),
   guild: () => refuse(404, "Unknown Guild", 10004),
   member: () => refuse(404, "Unknown Member", 10007),
+  invite: () => refuse(404, "Unknown Invite", 10006),
+  overwrite: () => refuse(404, "Unknown Overwrite", 10009),
+  role: () => refuse(404, "Unknown Role", 10011),
+  ban: () => refuse(404, "Unknown Ban", 10026),
   message: () => refuse(404, "Unknown Message", 10008),
   user: () => refuse(404, "Unknown User", 10013),
   emoji: () => refuse(400, "Unknown Emoji", 10014),
@@ -87,6 +103,31 @@ const unknown = {
 
 const person = (id: string, username: string, global_name: string | null, bot = false): User =>
   ({ id, username, global_name, discriminator: "0", avatar: null, public_flags: 0, ...(bot ? { bot: true } : {}) });
+const missingPermissions = () => refuse(403, "Missing Permissions", 50013);
+const wrongChannelType = () => refuse(400, "Cannot execute action on this channel type", 50024);
+const dmOnly = () => refuse(403, "Cannot execute action on a DM channel", 50003);
+const role = (id: string, name: string, position: number, permissions: string, extra: Partial<Role> = {}): Role =>
+  ({ id, name, color: 0, colors: { primary_color: extra.color ?? 0, secondary_color: null, tertiary_color: null }, hoist: false, icon: null, unicode_emoji: null, position, permissions, managed: false, mentionable: false, flags: 0, ...extra });
+effect function intField(path: readonly (string | number)[], value: unknown, min: number, max: number) {
+  const n = typeof value === "number" ? value : typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(n)) throw invalidForm(path, "NUMBER_TYPE_COERCE", `Value "${String(value)}" is not int.`);
+  if (n < min) throw invalidForm(path, "NUMBER_TYPE_MIN", `int value should be greater than or equal to ${String(min)}.`);
+  if (n > max) throw invalidForm(path, "NUMBER_TYPE_MAX", `int value should be less than or equal to ${String(max)}.`);
+  return n;
+}
+effect function boolField(path: readonly (string | number)[], value: unknown) {
+  if (typeof value !== "boolean") throw invalidForm(path, "BASE_TYPE_BOOLEAN", "Must be either true or false.");
+  return value;
+}
+effect function bitsField(path: readonly (string | number)[], value: unknown) {
+  if (value === undefined || value === null) return undefined;
+  if (!/^\d+$/.test(String(value))) throw invalidForm(path, "NUMBER_TYPE_COERCE", `Value "${String(value)}" is not snowflake.`);
+  return String(value);
+}
+effect function nullableString(path: readonly (string | number)[], value: unknown) {
+  if (value !== null && typeof value !== "string") throw invalidForm(path, "BASE_TYPE_STRING", "Must be a string.");
+  return value;
+}
 const iso = (ms: number) => new Date(ms).toISOString().replace("Z", "000+00:00");
 function snowflakeTime(id: string) {
   try {
@@ -119,15 +160,26 @@ function seed(): DiscordEmulatorState {
     users,
     guilds: {
       [GUILD]: {
-        id: GUILD, name: "Example Workshop", icon: null, splash: null, discovery_splash: null, owner_id: "1100000000000000010", afk_channel_id: null, afk_timeout: 300,
+        id: GUILD, name: "Example Workshop", icon: null, splash: null, discovery_splash: null, owner_id: OWNER, afk_channel_id: null, afk_timeout: 300,
         verification_level: 0, default_message_notifications: 0, explicit_content_filter: 0, mfa_level: 0, application_id: null, system_channel_id: GENERAL,
         system_channel_flags: 0, rules_channel_id: null, max_members: 500000, vanity_url_code: null, description: null, banner: null, premium_tier: 0,
         premium_subscription_count: 0, preferred_locale: "en-US", public_updates_channel_id: null, nsfw_level: 0, premium_progress_bar_enabled: false,
         features: [], stickers: [], emojis: [{ ...EMOJI, roles: [], require_colons: true, managed: false, available: true }],
-        roles: [{ id: GUILD, name: "@everyone", color: 0, hoist: false, icon: null, unicode_emoji: null, position: 0, permissions: "2248473465835073", managed: false, mentionable: false, flags: 0 }],
+        roles: [
+          role(GUILD, "@everyone", 0, "2248473465835073"), role(ROLE.member, "Member", 1, "0", { color: 3447003, hoist: true, mentionable: true }),
+          role(ROLE.bot, "Sim Relay", 2, String(BOT_PERMISSIONS), { managed: true, tags: { bot_id: BOT } }), role(ROLE.admin, "Admin", 3, "8", { color: 15158332, hoist: true }),
+        ],
       },
     },
     members: { [GUILD]: [BOT, "1100000000000000010", "1100000000000000011"] },
+    memberships: {
+      [`${GUILD}:${BOT}`]: { roles: [ROLE.bot], nick: null, communication_disabled_until: null },
+      [`${GUILD}:${OWNER}`]: { roles: [ROLE.admin], nick: null, communication_disabled_until: null },
+      [`${GUILD}:1100000000000000011`]: { roles: [ROLE.member], nick: null, communication_disabled_until: null },
+    },
+    bans: {},
+    threadMembers: {},
+    invites: {},
     channels,
     messages: { [GENERAL]: [welcome] },
     ephemeral: {},
@@ -308,26 +360,31 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     }
   }
 
-  const memberOf = (state: DiscordEmulatorState, guild: string, user: string, now: number) => (state.members[guild] ?? []).includes(user)
-    ? { user: state.users[user], nick: null, avatar: null, banner: null, roles: [], joined_at: iso(Math.min(now, snowflakeTime(guild))), premium_since: null, deaf: false, mute: false, flags: 0, pending: false, communication_disabled_until: null }
-    : undefined;
+  const membership = (state: DiscordEmulatorState, guild: string, user: string): Membership =>
+    (state.memberships[`${guild}:${user}`] ??= { roles: [], nick: null, communication_disabled_until: null });
+  const memberOf = (state: DiscordEmulatorState, guild: string, user: string, now: number) => {
+    if (!(state.members[guild] ?? []).includes(user)) return undefined;
+    const { roles, nick, communication_disabled_until } = membership(state, guild, user);
+    return { user: state.users[user], nick, avatar: null, banner: null, roles, joined_at: iso(Math.min(now, snowflakeTime(guild))), premium_since: null, deaf: false, mute: false, flags: 0, pending: false, communication_disabled_until };
+  };
 
   const guildCreate = (state: DiscordEmulatorState, id: string, now: number) => {
     const members = (state.members[id] ?? []).map((user) => memberOf(state, id, user, now));
     return {
       ...state.guilds[id], joined_at: iso(snowflakeTime(id)), large: false, unavailable: false, member_count: members.length, voice_states: [], members,
-      channels: Object.values(state.channels).filter((c) => c.guild_id === id).map((c) => {
+      channels: Object.values(state.channels).filter((c) => c.guild_id === id && !THREAD_TYPES.includes(c.type)).map((c) => {
         const visible = { ...c };
         delete visible.guild_id;
         return visible;
-      }), threads: [], presences: [],
+      }),
+      threads: Object.values(state.channels).filter((c) => c.guild_id === id && THREAD_TYPES.includes(c.type) && !asRecord(c.thread_metadata)?.archived), presences: [],
       stage_instances: [], guild_scheduled_events: [], soundboard_sounds: [],
     };
   };
 
   function messageEvent(c: Call, msg: Message): Json {
     const guild = c.state.channels[msg.channel_id]?.guild_id;
-    return { ...view(c.state, msg), ...(guild ? { guild_id: guild, member: memberOf(c.state, guild, msg.author.id, c.now) } : {}) };
+    return { ...view(c.state, msg), channel_type: c.state.channels[msg.channel_id]?.type ?? 1, ...(guild ? { guild_id: guild, member: memberOf(c.state, guild, msg.author.id, c.now) } : {}) };
   }
   const scope = (c: Call, channel: string, guildIntent: number, dmIntent: number) => (c.state.channels[channel]?.guild_id ? guildIntent : dmIntent);
 
@@ -339,6 +396,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     (c.state.messages[msg.channel_id] ??= []).push(msg);
     const channel = c.state.channels[msg.channel_id];
     if (channel) channel.last_message_id = msg.id;
+    if (channel && THREAD_TYPES.includes(channel.type)) [channel.message_count, channel.total_message_sent] = [Number(channel.message_count ?? 0) + 1, Number(channel.total_message_sent ?? 0) + 1];
     dispatch(c.namespace, c.state, "MESSAGE_CREATE", messageEvent(c, msg), scope(c, msg.channel_id, INTENT.guildMessages, INTENT.dms));
     return msg;
   }
@@ -357,7 +415,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     c.state.messages[msg.channel_id] = (c.state.messages[msg.channel_id] ?? []).filter((m) => m.id !== msg.id);
     delete c.state.reactions[msg.id];
     const guild = c.state.channels[msg.channel_id]?.guild_id;
-    dispatch(c.namespace, c.state, "MESSAGE_DELETE", { id: msg.id, channel_id: msg.channel_id, ...(guild ? { guild_id: guild } : {}) }, scope(c, msg.channel_id, INTENT.guildMessages, INTENT.dms));
+    dispatch(c.namespace, c.state, "MESSAGE_DELETE", { id: msg.id, channel_id: msg.channel_id, channel_type: c.state.channels[msg.channel_id]?.type ?? 1, ...(guild ? { guild_id: guild } : {}) }, scope(c, msg.channel_id, INTENT.guildMessages, INTENT.dms));
   }
 
   effect function attachmentsOf(c: Call, channel: string) {
@@ -602,6 +660,301 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     return true;
   }
 
+  effect function guildOf(c: Call, id: string) {
+    return try found(c.state.guilds[id], unknown.guild);
+  }
+  effect function rolesOf(c: Call, guild: string) {
+    return ((try guildOf(c, guild)).roles ?? []) as Role[];
+  }
+  effect function roleOf(c: Call, guild: string, id: string) {
+    return try found((try rolesOf(c, guild)).find((r) => r.id === id), unknown.role);
+  }
+  effect function topOf(c: Call, guild: string, user: string) {
+    const roles = try rolesOf(c, guild);
+    return Math.max(0, ...membership(c.state, guild, user).roles.map((id) => roles.find((r) => r.id === id)?.position ?? 0));
+  }
+  effect function botPermissions(c: Call, guild: string) {
+    const roles = try rolesOf(c, guild);
+    let all = 0n;
+    for (const id of [GUILD, ...membership(c.state, guild, BOT).roles]) all |= try big(roles.find((r) => r.id === id)?.permissions ?? "0");
+    return all;
+  }
+  effect function grantable(c: Call, guild: string, ...values: unknown[]) {
+    const mine = try botPermissions(c, guild);
+    if (mine & 8n) return;
+    for (const value of values) if (value !== undefined && value !== null && (try big(String(value))) & ~mine) throw missingPermissions();
+  }
+  effect function outranks(c: Call, guild: string, position: number) {
+    if (position >= (try topOf(c, guild, BOT))) throw missingPermissions();
+  }
+  effect function manageable(c: Call, guild: string, user: string) {
+    if (user === asString((try guildOf(c, guild)).owner_id) || (user !== BOT && (try topOf(c, guild, user)) >= (try topOf(c, guild, BOT)))) throw missingPermissions();
+  }
+  effect function memberRefOf(c: Call, guild: string, user: string) {
+    try guildOf(c, guild);
+    return try found(memberOf(c.state, guild, user, c.now), unknown.member);
+  }
+  effect function reason(c: Call) {
+    const raw = c.req.headers["x-audit-log-reason"];
+    if (raw === undefined) return null;
+    return Effect.try({ try: () => decodeURIComponent(raw), catch: () => raw }) catch (fallback) => fallback;
+  }
+  effect function memberUpdate(c: Call, guild: string, user: string) {
+    const member = try memberRefOf(c, guild, user);
+    dispatch(c.namespace, c.state, "GUILD_MEMBER_UPDATE", { guild_id: guild, ...member }, INTENT.members);
+    return member;
+  }
+  const roleEvent = (c: Call, guild: string, t: string, r: Role) => dispatch(c.namespace, c.state, t, t === "GUILD_ROLE_DELETE" ? { guild_id: guild, role_id: r.id } : { guild_id: guild, role: r }, INTENT.guilds);
+  const channelEvent = (c: Call, t: "CREATE" | "UPDATE" | "DELETE", channel: Channel, extra: Json = {}) =>
+    dispatch(c.namespace, c.state, `${THREAD_TYPES.includes(channel.type) ? "THREAD" : "CHANNEL"}_${t}`, { ...channel, ...extra }, INTENT.guilds);
+
+  effect function roleFields(c: Call, guild: string, target: Role) {
+    const body = c.body;
+    if (body.name !== undefined && (typeof body.name !== "string" || body.name.length > 100)) throw invalidForm(["name"], "BASE_TYPE_MAX_LENGTH", "Must be 100 or fewer in length.");
+    const permissions = try bitsField(["permissions"], body.permissions);
+    const color = body.color === undefined || body.color === null ? undefined : try intField(["color"], body.color, 0, 0xffffff);
+    const shades = body.colors === undefined || body.colors === null ? undefined : asRecord(body.colors);
+    if (body.colors !== undefined && body.colors !== null && !shades) throw invalidForm(["colors"], "MODEL_TYPE_CONVERT", "Only dictionaries may be used in a ModelType");
+    const shade = effect (key: keyof RoleColors) => shades?.[key] === undefined || shades[key] === null ? null : try intField(["colors", key], shades[key], 0, 0xffffff);
+    const colors: RoleColors | undefined = shades && { primary_color: (try shade("primary_color")) ?? 0, secondary_color: try shade("secondary_color"), tertiary_color: try shade("tertiary_color") };
+    for (const key of ["hoist", "mentionable"] as const) if (body[key] !== undefined) try boolField([key], body[key]);
+    for (const key of ["icon", "unicode_emoji"] as const) if (body[key] !== undefined) try nullableString([key], body[key]);
+    try grantable(c, guild, permissions);
+    if (body.name !== undefined) target.name = body.name as string;
+    if (color !== undefined) target.colors = { ...target.colors, primary_color: color };
+    if (colors) target.colors = colors;
+    target.color = target.colors.primary_color;
+    for (const key of ["hoist", "mentionable"] as const) if (body[key] !== undefined) target[key] = body[key] === true;
+    for (const key of ["icon", "unicode_emoji"] as const) if (body[key] !== undefined) target[key] = body[key] as string | null;
+    if (permissions !== undefined) target.permissions = permissions;
+    return target;
+  }
+
+  effect function channelFields(c: Call, guild: string, channel: Channel, creating: boolean) {
+    const body = c.body;
+    const thread = THREAD_TYPES.includes(channel.type);
+    if (creating || body.name !== undefined) {
+      const name = asString(body.name) ?? "";
+      if (name.length < 1 || name.length > 100) throw invalidForm(["name"], "BASE_TYPE_BAD_LENGTH", "Must be between 1 and 100 in length.");
+      channel.name = [0, 5, 15].includes(channel.type) ? name.trim().toLowerCase().replace(/\s+/g, "-") : name;
+    }
+    if (body.parent_id !== undefined && !thread) {
+      const parent = body.parent_id === null ? undefined : c.state.channels[String(body.parent_id)];
+      if (body.parent_id !== null && (parent?.type !== 4 || parent.guild_id !== guild || channel.type === 4)) throw invalidForm(["parent_id"], "CHANNEL_PARENT_INVALID_TYPE", "Not a category");
+      channel.parent_id = parent?.id ?? null;
+    }
+    if (body.rate_limit_per_user !== undefined) {
+      const slow = asNumber(body.rate_limit_per_user);
+      if (slow === undefined || slow < 0 || slow > 21600) throw invalidForm(["rate_limit_per_user"], "NUMBER_TYPE_MAX", "int value should be less than or equal to 21600.");
+      channel.rate_limit_per_user = slow;
+    }
+    if (thread) {
+      const meta = asRecord(channel.thread_metadata) ?? {};
+      if (body.auto_archive_duration !== undefined && !ARCHIVE_DURATIONS.includes(Number(body.auto_archive_duration))) throw invalidForm(["auto_archive_duration"], "BASE_TYPE_CHOICES", "Value must be one of {60, 1440, 4320, 10080}.");
+      for (const key of ["archived", "locked", "auto_archive_duration", "invitable"]) if (body[key] !== undefined) meta[key] = body[key];
+      if (body.archived !== undefined) meta.archive_timestamp = iso(c.now);
+      channel.thread_metadata = meta;
+      return channel;
+    }
+    if (body.topic !== undefined) {
+      if (body.topic !== null && (typeof body.topic !== "string" || body.topic.length > 1024)) throw invalidForm(["topic"], "BASE_TYPE_MAX_LENGTH", "Must be 1024 or fewer in length.");
+      channel.topic = body.topic;
+    }
+    if (body.nsfw !== undefined) channel.nsfw = try boolField(["nsfw"], body.nsfw);
+    if (body.position !== undefined && body.position !== null) channel.position = try intField(["position"], body.position, 0, 2 ** 31 - 1);
+    if (body.bitrate !== undefined && body.bitrate !== null) channel.bitrate = try intField(["bitrate"], body.bitrate, 8000, 384000);
+    if (body.user_limit !== undefined && body.user_limit !== null) channel.user_limit = try intField(["user_limit"], body.user_limit, 0, channel.type === 13 ? 10000 : 99);
+    if (body.permission_overwrites !== undefined) {
+      if (!Array.isArray(body.permission_overwrites)) throw invalidForm(["permission_overwrites"], "BASE_TYPE_ARRAY", "Must be an array.");
+      const overwrites: Json[] = [];
+      for (const [i, raw] of (body.permission_overwrites as unknown[]).entries()) overwrites.push(try overwriteOf(c, guild, asString(asRecord(raw)?.id) ?? "", asRecord(raw) ?? {}, ["permission_overwrites", i]));
+      channel.permission_overwrites = overwrites;
+    }
+    return channel;
+  }
+
+  effect function overwriteOf(c: Call, guild: string, target: string, body: Json, at: (string | number)[]) {
+    const type = asNumber(body.type);
+    if (type !== 0 && type !== 1) throw invalidForm([...at, "type"], "BASE_TYPE_REQUIRED", "This field is required");
+    if (type === 0) try roleOf(c, guild, target);
+    else try found(c.state.users[target], unknown.user);
+    const allow = (try bitsField([...at, "allow"], body.allow)) ?? "0";
+    const deny = (try bitsField([...at, "deny"], body.deny)) ?? "0";
+    try grantable(c, guild, allow, deny);
+    return { id: target, type, allow, deny };
+  }
+
+  effect function threadOf(c: Call, parent: Channel, id: string, type: number, starter?: Message): Channel!Refusal {
+    const name = asString(c.body.name) ?? "";
+    if (name.length < 1 || name.length > 100) throw invalidForm(["name"], "BASE_TYPE_BAD_LENGTH", "Must be between 1 and 100 in length.");
+    const archive = c.body.auto_archive_duration === undefined ? 4320 : Number(c.body.auto_archive_duration);
+    if (!ARCHIVE_DURATIONS.includes(archive)) throw invalidForm(["auto_archive_duration"], "BASE_TYPE_CHOICES", "Value must be one of {60, 1440, 4320, 10080}.");
+    const thread: Channel = {
+      id, type, guild_id: parent.guild_id, parent_id: parent.id, owner_id: BOT, name, last_message_id: starter?.id ?? null, message_count: 0, member_count: 1, total_message_sent: 0,
+      rate_limit_per_user: asNumber(c.body.rate_limit_per_user) ?? 0, flags: 0,
+      thread_metadata: { archived: false, auto_archive_duration: archive, archive_timestamp: iso(c.now), locked: false, create_timestamp: iso(c.now), ...(type === 12 ? { invitable: c.body.invitable !== false } : {}) },
+      member: { id, user_id: BOT, join_timestamp: iso(c.now), flags: 0 },
+    };
+    c.state.channels[id] = thread;
+    c.state.threadMembers[id] = [BOT];
+    channelEvent(c, "CREATE", thread, { newly_created: true });
+    return thread;
+  }
+
+  effect function startThread(c: Call, parentId: string, messageId: string | undefined): Reply!Refusal {
+    const parent = try channelOf(c, parentId);
+    if (!parent.guild_id) throw dmOnly();
+    if (![0, 5, 15].includes(parent.type)) throw wrongChannelType();
+    if (messageId !== undefined) {
+      const msg = try messageOf(c, parentId, messageId);
+      if (c.state.channels[msg.id]) throw refuse(400, "A thread has already been created for this message", 160004);
+      const thread = try threadOf(c, parent, msg.id, parent.type === 5 ? 10 : 11, msg);
+      Object.assign(msg, { flags: msg.flags | 32, thread });
+      return ok(thread, 201);
+    }
+    if (parent.type === 15) {
+      const starter = asRecord(c.body.message);
+      if (!starter) throw invalidForm(["message"], "BASE_TYPE_REQUIRED", "This field is required");
+      const draft = try draftOf(starter, [], 4 | 4096, undefined);
+      if (empty(draft)) throw refuse(400, "Cannot send an empty message", 50006);
+      const id = try snowflake(c.state, c.now);
+      const thread = try threadOf(c, parent, id, 11);
+      const msg = store(c, message(c.state.users[BOT] as User, id, id, draft.content, 0, { ...draft }));
+      return ok({ ...thread, message: view(c.state, msg) }, 201);
+    }
+    const type = c.body.type === undefined ? 12 : Number(c.body.type);
+    if (!(parent.type === 5 ? [10] : [11, 12]).includes(type)) throw invalidForm(["type"], "BASE_TYPE_CHOICES", "Value must be one of {11, 12}.");
+    return ok(try threadOf(c, parent, try snowflake(c.state, c.now), type), 201);
+  }
+
+  effect function threadMember(c: Call, id: string, who: string, add: boolean): Reply!Refusal {
+    const thread = try channelOf(c, id);
+    if (!THREAD_TYPES.includes(thread.type)) throw wrongChannelType();
+    const user = who === "@me" ? BOT : who;
+    if (!(c.state.members[thread.guild_id ?? ""] ?? []).includes(user)) throw unknown.member();
+    const members = c.state.threadMembers[id] ?? [];
+    if (!add && !members.includes(user)) throw unknown.member();
+    c.state.threadMembers[id] = add ? [...new Set([...members, user])] : members.filter((m) => m !== user);
+    thread.member_count = c.state.threadMembers[id]?.length ?? 0;
+    dispatch(c.namespace, c.state, "THREAD_MEMBERS_UPDATE", { id, guild_id: thread.guild_id, member_count: thread.member_count,
+      ...(add ? { added_members: [{ id, user_id: user, join_timestamp: iso(c.now), flags: 0 }] } : { removed_member_ids: [user] }) }, INTENT.guilds | INTENT.members);
+    return done;
+  }
+
+  function inviteJson(c: Call, invite: Invite, metadata: boolean): Json {
+    const guild = c.state.guilds[invite.guild_id] ?? {};
+    const channel = c.state.channels[invite.channel_id];
+    return {
+      type: 0, code: invite.code, inviter: c.state.users[BOT], expires_at: invite.max_age ? iso(invite.created + invite.max_age * 1000) : null,
+      guild: { id: guild.id, name: guild.name, splash: null, banner: null, description: null, icon: null, features: [], verification_level: 0, vanity_url_code: null, nsfw_level: 0, premium_subscription_count: 0 },
+      guild_id: invite.guild_id, channel: { id: invite.channel_id, type: channel?.type ?? 0, name: channel?.name ?? null },
+      ...(metadata ? { uses: invite.uses, max_uses: invite.max_uses, max_age: invite.max_age, temporary: invite.temporary, created_at: iso(invite.created) } : {}),
+    };
+  }
+
+  effect function liveInvite(c: Call, code: string) {
+    const invite = c.state.invites[code];
+    if (!invite || (invite.max_age && c.now >= invite.created + invite.max_age * 1000) || (invite.max_uses && invite.uses >= invite.max_uses) || !c.state.channels[invite.channel_id]) throw unknown.invite();
+    return invite;
+  }
+
+  effect function createInvite(c: Call, id: string): Reply!Refusal {
+    const channel = try channelOf(c, id);
+    if (!channel.guild_id) throw dmOnly();
+    if (channel.type === 4 || THREAD_TYPES.includes(channel.type)) throw wrongChannelType();
+    const maxAge = asNumber(c.body.max_age) ?? 86400;
+    const maxUses = asNumber(c.body.max_uses) ?? 0;
+    if (maxAge < 0 || maxAge > 604800) throw invalidForm(["max_age"], "NUMBER_TYPE_MAX", "int value should be less than or equal to 604800.");
+    if (maxUses < 0 || maxUses > 100) throw invalidForm(["max_uses"], "NUMBER_TYPE_MAX", "int value should be less than or equal to 100.");
+    const temporary = c.body.temporary === true;
+    const reuse = c.body.unique === true ? undefined : Object.values(c.state.invites).find((i) => i.channel_id === id && i.max_age === maxAge && i.max_uses === maxUses && i.temporary === temporary && !i.uses);
+    if (reuse) return ok(inviteJson(c, reuse, true));
+    const code = (try big(try snowflake(c.state, c.now))).toString(36).slice(-8);
+    const invite: Invite = { code, channel_id: id, guild_id: channel.guild_id, max_age: maxAge, max_uses: maxUses, temporary, uses: 0, created: c.now };
+    c.state.invites[code] = invite;
+    dispatch(c.namespace, c.state, "INVITE_CREATE", { channel_id: id, guild_id: invite.guild_id, code, created_at: iso(c.now), inviter: c.state.users[BOT], max_age: maxAge, max_uses: maxUses, temporary, uses: 0, type: 0 }, INTENT.invites);
+    return ok(inviteJson(c, invite, true));
+  }
+
+  effect function deleteChannel(c: Call, id: string): Reply!Refusal {
+    const channel = try channelOf(c, id);
+    if (!channel.guild_id) return ok(channel);
+    const doomed = [channel, ...Object.values(c.state.channels).filter((t) => t.parent_id === id && THREAD_TYPES.includes(t.type))];
+    for (const gone of doomed) {
+      delete c.state.channels[gone.id];
+      delete c.state.messages[gone.id];
+      delete c.state.threadMembers[gone.id];
+      channelEvent(c, "DELETE", gone);
+    }
+    for (const child of Object.values(c.state.channels)) if (child.parent_id === id) child.parent_id = null;
+    for (const invite of Object.values(c.state.invites)) if (invite.channel_id === id) delete c.state.invites[invite.code];
+    return ok(channel);
+  }
+
+  effect function editMember(c: Call, guild: string, user: string): Reply!Refusal {
+    try memberRefOf(c, guild, user);
+    const own = user === BOT;
+    const keys = Object.keys(c.body).filter((key) => !(own && key === "nick"));
+    if (keys.length) try manageable(c, guild, user);
+    const state = membership(c.state, guild, user);
+    if (c.body.nick !== undefined) {
+      if (c.body.nick !== null && (typeof c.body.nick !== "string" || c.body.nick.length > 32)) throw invalidForm(["nick"], "BASE_TYPE_MAX_LENGTH", "Must be 32 or fewer in length.");
+      state.nick = c.body.nick || null;
+    }
+    if (c.body.roles !== undefined) {
+      if (!Array.isArray(c.body.roles)) throw invalidForm(["roles"], "BASE_TYPE_ARRAY", "Must be an array.");
+      const next = c.body.roles.map(String);
+      for (const id of [...next.filter((r) => !state.roles.includes(r)), ...state.roles.filter((r) => !next.includes(r))]) try outranks(c, guild, (try roleOf(c, guild, id)).position);
+      state.roles = [...new Set(next)];
+    }
+    if (c.body.communication_disabled_until !== undefined) {
+      const until = c.body.communication_disabled_until;
+      const at = typeof until === "string" ? Date.parse(until) : NaN;
+      if (until !== null && (Number.isNaN(at) || at - c.now > 28 * 86_400_000)) throw invalidForm(["communication_disabled_until"], "BASE_TYPE_BAD_TIME", "Timeouts can be at most 28 days in the future.");
+      state.communication_disabled_until = until === null || at <= c.now ? null : iso(at);
+    }
+    return ok(try memberUpdate(c, guild, user));
+  }
+
+  effect function memberRole(c: Call, guild: string, user: string, id: string, add: boolean): Reply!Refusal {
+    try memberRefOf(c, guild, user);
+    const target = try roleOf(c, guild, id);
+    if (id === guild) throw refuse(400, "Invalid Role", 50028);
+    try outranks(c, guild, target.position);
+    const state = membership(c.state, guild, user);
+    if (state.roles.includes(id) === add) return done;
+    state.roles = add ? [...state.roles, id] : state.roles.filter((r) => r !== id);
+    try memberUpdate(c, guild, user);
+    return done;
+  }
+
+  function leave(c: Call, guild: string, user: string) {
+    c.state.members[guild] = (c.state.members[guild] ?? []).filter((u) => u !== user);
+    delete c.state.memberships[`${guild}:${user}`];
+    dispatch(c.namespace, c.state, "GUILD_MEMBER_REMOVE", { guild_id: guild, user: c.state.users[user] }, INTENT.members);
+  }
+
+  effect function ban(c: Call, guild: string, user: string): Reply!Refusal {
+    try guildOf(c, guild);
+    try found(c.state.users[user], unknown.user);
+    const seconds = asNumber(c.body.delete_message_seconds) ?? 0;
+    if (seconds < 0 || seconds > 604800) throw invalidForm(["delete_message_seconds"], "NUMBER_TYPE_MAX", "int value should be less than or equal to 604800.");
+    if (user === BOT) throw missingPermissions();
+    if ((c.state.members[guild] ?? []).includes(user)) {
+      try manageable(c, guild, user);
+      leave(c, guild, user);
+    }
+    const bans = (c.state.bans[guild] ??= {});
+    if (bans[user]) return done;
+    bans[user] = { reason: try reason(c) };
+    for (const channel of Object.values(c.state.channels).filter((ch) => ch.guild_id === guild)) {
+      const gone = (c.state.messages[channel.id] ?? []).filter((m) => m.author.id === user && c.now - snowflakeTime(m.id) <= seconds * 1000);
+      for (const msg of gone) remove(c, msg);
+    }
+    dispatch(c.namespace, c.state, "GUILD_BAN_ADD", { guild_id: guild, user: c.state.users[user] }, INTENT.moderation);
+    return done;
+  }
+
   const routes: readonly (readonly [RegExp, Readonly<Record<string, (c: Call, ...p: string[]) => Reply!Refusal>>])[] = [
     [/^\/gateway$/, { GET: effect (c: Call) => ok({ url: gatewayUrl(c) }) }],
     [/^\/gateway\/bot$/, { GET: effect (c: Call) => ok({ url: gatewayUrl(c), shards: 1, session_start_limit: { total: 1000, remaining: 999, reset_after: 86_400_000, max_concurrency: 1 } }) }],
@@ -623,9 +976,124 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
       const count = (c.state.members[id] ?? []).length;
       return ok(c.req.query.with_counts === "true" ? { ...guild, approximate_member_count: count, approximate_presence_count: 0 } : guild);
     } }],
-    [/^\/guilds\/(\d{17,20})\/channels$/, { GET: effect (c: Call, id: string) => {
-      if (!c.state.guilds[id]) throw unknown.guild();
-      return ok(Object.values(c.state.channels).filter((ch) => ch.guild_id === id));
+    [/^\/guilds\/(\d{17,20})\/channels$/, {
+      GET: effect (c: Call, id: string) => {
+        if (!c.state.guilds[id]) throw unknown.guild();
+        return ok(Object.values(c.state.channels).filter((ch) => ch.guild_id === id && !THREAD_TYPES.includes(ch.type)));
+      },
+      POST: effect (c: Call, id: string) => {
+        try guildOf(c, id);
+        const type = c.body.type === undefined ? 0 : Number(c.body.type);
+        if (![0, 2, 4, 5, 13, 15].includes(type)) throw invalidForm(["type"], "BASE_TYPE_CHOICES", "Value must be one of {0, 2, 4, 5, 13, 15}.");
+        const siblings = Object.values(c.state.channels).filter((ch) => ch.guild_id === id && !THREAD_TYPES.includes(ch.type));
+        const channel: Channel = {
+          id: try snowflake(c.state, c.now), type, guild_id: id, position: siblings.length, flags: 0, parent_id: null, permission_overwrites: [],
+          ...(type === 2 || type === 13 ? { bitrate: 64000, user_limit: 0, rtc_region: null } : type === 4 ? {} : { last_message_id: null, topic: null, nsfw: false, rate_limit_per_user: 0 }),
+        } as Channel;
+        try channelFields(c, id, channel, true);
+        c.state.channels[channel.id] = channel;
+        channelEvent(c, "CREATE", channel);
+        return ok(channel, 201);
+      },
+      PATCH: effect (c: Call, id: string) => {
+        try guildOf(c, id);
+        if (!Array.isArray(c.req.body)) throw invalidForm([], "BASE_TYPE_ARRAY", "Must be an array.");
+        const moves = (c.req.body as unknown[]).map((raw) => asRecord(raw) ?? {});
+        for (const move of moves) if (c.state.channels[String(move.id)]?.guild_id !== id) throw unknown.channel();
+        for (const move of moves) {
+          const channel = c.state.channels[String(move.id)] as Channel;
+          c.body = { ...(move.position === undefined ? {} : { position: move.position }), ...(move.parent_id === undefined ? {} : { parent_id: move.parent_id }) };
+          channelEvent(c, "UPDATE", try channelFields(c, id, channel, false));
+        }
+        return done;
+      },
+    }],
+    [/^\/guilds\/(\d{17,20})\/members\/@me$/, { PATCH: (c: Call, id: string) => editMember(c, id, BOT) }],
+    [/^\/guilds\/(\d{17,20})\/members\/(\d{17,20})\/roles\/(\d{17,20})$/, {
+      PUT: (c: Call, guild: string, user: string, id: string) => memberRole(c, guild, user, id, true),
+      DELETE: (c: Call, guild: string, user: string, id: string) => memberRole(c, guild, user, id, false),
+    }],
+    [/^\/guilds\/(\d{17,20})\/roles$/, {
+      GET: effect (c: Call, id: string) => ok(try rolesOf(c, id)),
+      POST: effect (c: Call, id: string) => {
+        const roles = try rolesOf(c, id);
+        if (roles.length >= 250) throw refuse(400, "Maximum number of guild roles reached (250)", 30005);
+        const created = try roleFields(c, id, role(try snowflake(c.state, c.now), "new role", 1, "0"));
+        for (const r of roles) if (r.position >= 1) r.position += 1;
+        roles.push(created);
+        roleEvent(c, id, "GUILD_ROLE_CREATE", created);
+        return ok(created);
+      },
+      PATCH: effect (c: Call, id: string) => {
+        const roles = try rolesOf(c, id);
+        if (!Array.isArray(c.req.body)) throw invalidForm([], "BASE_TYPE_ARRAY", "Must be an array.");
+        const moves: { target: Role; position: number }[] = [];
+        for (const [i, raw] of (c.req.body as unknown[]).entries()) {
+          const move = asRecord(raw) ?? {};
+          const target = try roleOf(c, id, String(move.id));
+          const wanted = move.position === undefined || move.position === null ? target.position : try intField([i, "position"], move.position, 0, 2 ** 31 - 1);
+          moves.push({ target, position: Math.min(Math.max(wanted, 1), roles.length - 1) });
+        }
+        for (const { target, position } of moves) {
+          if (target.id === id) throw refuse(400, "Invalid Role", 50028);
+          try outranks(c, id, Math.max(target.position, position));
+        }
+        for (const { target, position } of moves) {
+          if (position === target.position) continue;
+          for (const r of roles) if (r !== target && r.position >= Math.min(position, target.position) && r.position <= Math.max(position, target.position) && r.id !== id) r.position += position > target.position ? -1 : 1;
+          target.position = position;
+        }
+        for (const r of roles) roleEvent(c, id, "GUILD_ROLE_UPDATE", r);
+        return ok([...roles].sort((a, b) => a.position - b.position));
+      },
+    }],
+    [/^\/guilds\/(\d{17,20})\/roles\/(\d{17,20})$/, {
+      GET: effect (c: Call, id: string, r: string) => ok(try roleOf(c, id, r)),
+      PATCH: effect (c: Call, id: string, r: string) => {
+        const target = try roleOf(c, id, r);
+        if (target.id !== id) try outranks(c, id, target.position);
+        roleEvent(c, id, "GUILD_ROLE_UPDATE", try roleFields(c, id, target));
+        return ok(target);
+      },
+      DELETE: effect (c: Call, id: string, r: string) => {
+        const target = try roleOf(c, id, r);
+        if (target.id === id) throw refuse(400, "Invalid Role", 50028);
+        try outranks(c, id, target.position);
+        const guild = try guildOf(c, id);
+        guild.roles = (try rolesOf(c, id)).filter((x) => x !== target).map((x) => (x.position > target.position ? { ...x, position: x.position - 1 } : x));
+        for (const [key, m] of Object.entries(c.state.memberships)) if (key.startsWith(`${id}:`)) m.roles = m.roles.filter((x) => x !== r);
+        for (const ch of Object.values(c.state.channels)) if (ch.guild_id === id && Array.isArray(ch.permission_overwrites)) ch.permission_overwrites = (ch.permission_overwrites as Json[]).filter((o) => o.id !== r);
+        roleEvent(c, id, "GUILD_ROLE_DELETE", target);
+        return done;
+      },
+    }],
+    [/^\/guilds\/(\d{17,20})\/bans$/, { GET: effect (c: Call, id: string) => {
+      try guildOf(c, id);
+      return ok(Object.entries(c.state.bans[id] ?? {}).map(([user, b]) => ({ reason: b.reason, user: c.state.users[user] })));
+    } }],
+    [/^\/guilds\/(\d{17,20})\/bans\/(\d{17,20})$/, {
+      GET: effect (c: Call, id: string, user: string) => {
+        try guildOf(c, id);
+        const entry = try found(c.state.bans[id]?.[user], unknown.ban);
+        return ok({ reason: entry.reason, user: c.state.users[user] });
+      },
+      PUT: (c: Call, id: string, user: string) => ban(c, id, user),
+      DELETE: effect (c: Call, id: string, user: string) => {
+        try guildOf(c, id);
+        try found(c.state.bans[id]?.[user], unknown.ban);
+        delete c.state.bans[id]?.[user];
+        dispatch(c.namespace, c.state, "GUILD_BAN_REMOVE", { guild_id: id, user: c.state.users[user] }, INTENT.moderation);
+        return done;
+      },
+    }],
+    [/^\/guilds\/(\d{17,20})\/invites$/, { GET: effect (c: Call, id: string) => {
+      try guildOf(c, id);
+      return ok(Object.values(c.state.invites).filter((i) => i.guild_id === id).map((i) => inviteJson(c, i, true)));
+    } }],
+    [/^\/guilds\/(\d{17,20})\/threads\/active$/, { GET: effect (c: Call, id: string) => {
+      try guildOf(c, id);
+      const threads = Object.values(c.state.channels).filter((t) => t.guild_id === id && THREAD_TYPES.includes(t.type) && !asRecord(t.thread_metadata)?.archived);
+      return ok({ threads, members: threads.filter((t) => c.state.threadMembers[t.id]?.includes(BOT)).map((t) => ({ id: t.id, user_id: BOT, join_timestamp: iso(snowflakeTime(t.id)), flags: 0 })) });
     } }],
     [/^\/guilds\/(\d{17,20})\/members$/, { GET: effect (c: Call, id: string) => {
       if (!c.state.guilds[id]) throw unknown.guild();
@@ -635,11 +1103,81 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
       const members = try keyed(c.state.members[id] ?? [], (u) => u);
       return ok(members.filter(([n]) => n > after).sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, limit).map(([, u]) => memberOf(c.state, id, u, c.now)));
     } }],
-    [/^\/guilds\/(\d{17,20})\/members\/(\d{17,20})$/, { GET: effect (c: Call, id: string, user: string) => {
-      if (!c.state.guilds[id]) throw unknown.guild();
-      return ok(try found(memberOf(c.state, id, user, c.now), unknown.member));
+    [/^\/guilds\/(\d{17,20})\/members\/(\d{17,20})$/, {
+      GET: effect (c: Call, id: string, user: string) => {
+        if (!c.state.guilds[id]) throw unknown.guild();
+        return ok(try found(memberOf(c.state, id, user, c.now), unknown.member));
+      },
+      PATCH: (c: Call, id: string, user: string) => editMember(c, id, user),
+      DELETE: effect (c: Call, id: string, user: string) => {
+        try memberRefOf(c, id, user);
+        if (user === BOT) throw missingPermissions();
+        try manageable(c, id, user);
+        leave(c, id, user);
+        return done;
+      },
+    }],
+    [/^\/channels\/(\d{17,20})$/, {
+      GET: effect (c: Call, id: string) => ok(try channelOf(c, id)),
+      PATCH: effect (c: Call, id: string) => {
+        const channel = try channelOf(c, id);
+        if (!channel.guild_id) throw dmOnly();
+        channelEvent(c, "UPDATE", try channelFields(c, channel.guild_id, channel, false));
+        return ok(channel);
+      },
+      DELETE: (c: Call, id: string) => deleteChannel(c, id),
+    }],
+    [/^\/channels\/(\d{17,20})\/permissions\/(\d{17,20})$/, {
+      PUT: effect (c: Call, id: string, target: string) => {
+        const channel = try channelOf(c, id);
+        if (!channel.guild_id) throw dmOnly();
+        if (THREAD_TYPES.includes(channel.type)) throw wrongChannelType();
+        const overwrite = try overwriteOf(c, channel.guild_id, target, c.body, []);
+        channel.permission_overwrites = [...((channel.permission_overwrites ?? []) as Json[]).filter((o) => o.id !== target), overwrite];
+        channelEvent(c, "UPDATE", channel);
+        return done;
+      },
+      DELETE: effect (c: Call, id: string, target: string) => {
+        const channel = try channelOf(c, id);
+        if (!channel.guild_id) throw dmOnly();
+        const overwrites = (channel.permission_overwrites ?? []) as Json[];
+        if (!overwrites.some((o) => o.id === target)) throw unknown.overwrite();
+        channel.permission_overwrites = overwrites.filter((o) => o.id !== target);
+        channelEvent(c, "UPDATE", channel);
+        return done;
+      },
+    }],
+    [/^\/channels\/(\d{17,20})\/threads$/, { POST: (c: Call, id: string) => startThread(c, id, undefined) }],
+    [/^\/channels\/(\d{17,20})\/messages\/(\d{17,20})\/threads$/, { POST: (c: Call, id: string, msg: string) => startThread(c, id, msg) }],
+    [/^\/channels\/(\d{17,20})\/thread-members$/, { GET: effect (c: Call, id: string) => {
+      const thread = try channelOf(c, id);
+      if (!THREAD_TYPES.includes(thread.type)) throw wrongChannelType();
+      return ok((c.state.threadMembers[id] ?? []).map((user) => ({ id, user_id: user, join_timestamp: iso(snowflakeTime(id)), flags: 0 })));
     } }],
-    [/^\/channels\/(\d{17,20})$/, { GET: effect (c: Call, id: string) => ok(try channelOf(c, id)) }],
+    [/^\/channels\/(\d{17,20})\/thread-members\/(@me|\d{17,20})$/, {
+      PUT: (c: Call, id: string, who: string) => threadMember(c, id, who, true),
+      DELETE: (c: Call, id: string, who: string) => threadMember(c, id, who, false),
+    }],
+    [/^\/channels\/(\d{17,20})\/invites$/, {
+      GET: effect (c: Call, id: string) => {
+        try channelOf(c, id);
+        return ok(Object.values(c.state.invites).filter((i) => i.channel_id === id).map((i) => inviteJson(c, i, true)));
+      },
+      POST: (c: Call, id: string) => createInvite(c, id),
+    }],
+    [/^\/invites\/([\w-]{2,32})$/, {
+      GET: effect (c: Call, code: string) => {
+        const invite = try liveInvite(c, code);
+        const json = inviteJson(c, invite, false);
+        return ok(c.req.query.with_counts === "true" ? { ...json, approximate_member_count: (c.state.members[invite.guild_id] ?? []).length, approximate_presence_count: 0 } : json);
+      },
+      DELETE: effect (c: Call, code: string) => {
+        const invite = try found(c.state.invites[code], unknown.invite);
+        delete c.state.invites[code];
+        dispatch(c.namespace, c.state, "INVITE_DELETE", { channel_id: invite.channel_id, guild_id: invite.guild_id, code }, INTENT.invites);
+        return ok(inviteJson(c, invite, true));
+      },
+    }],
     [/^\/channels\/(\d{17,20})\/typing$/, { POST: effect (c: Call, id: string) => {
       try channelOf(c, id);
       return done;
