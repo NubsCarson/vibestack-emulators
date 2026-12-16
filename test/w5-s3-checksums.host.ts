@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto"
+import { crc32 as zlibCrc32 } from "node:zlib"
+
 function reflected(data: Uint8Array | string, width: bigint, poly: bigint) {
   const mask = (1n << width) - 1n
   let crc = mask
@@ -23,3 +26,14 @@ export const base64 = (data: Uint8Array) => Buffer.from(data).toString("base64")
 export const hex = (data: Uint8Array) => Buffer.from(data).toString("hex")
 /** @throws {never} */
 export const byteLength = (text: string) => Buffer.byteLength(text)
+/** @throws {never} */
+export const crc32 = (data: Uint8Array | string) => {
+  const out = Buffer.alloc(4)
+  out.writeUInt32BE(zlibCrc32(Buffer.from(data)))
+  return out
+}
+/** @throws {never} */
+export const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest()
+/** @throws {never} */
+export const composite = (parts: readonly string[], digest: (data: Uint8Array | string) => Uint8Array) =>
+  `${base64(digest(Buffer.concat(parts.map(part => digest(part)))))}-${String(parts.length)}`

@@ -4,10 +4,12 @@ import { createFixtureServer } from "../data/fixture-server.vibe";
 import { awsSecret } from "../data/markers.vibe";
 import { isLoopbackHost, sha256, verifySigV4, type SigV4Grant } from "./infra.vibe";
 import { hmacHex } from "./infra.host.ts";
-import { base64urlText, bytesOf, codePoint, compareUtf8, concatBytes, crc32Base64, decodeComponent, digestBase64, md5, randomText, textBase64url } from "./s3.host.ts";
+import { base64Bytes, base64urlText, bytesOf, codePoint, compareUtf8, concatBytes, crc32Base64, decodeComponent, digestBase64, md5, randomText, textBase64url } from "./s3.host.ts";
 
 type Stored = { body: Buffer; etag: string; lastModified: Date; headers: Record<string, string>; parts?: number };
-type Upload = { bucket: string; key: string; initiated: Date; headers: Record<string, string>; parts: Map<number, { etag: string; body: Buffer }> };
+type Algorithm = "crc32" | "crc32c" | "crc64nvme" | "sha1" | "sha256";
+type UploadChecksum = { algorithm: Algorithm; type: "FULL_OBJECT" | "COMPOSITE" };
+type Upload = { bucket: string; key: string; initiated: Date; headers: Record<string, string>; checksum?: UploadChecksum; parts: Map<number, { etag: string; body: Buffer }> };
 type Bucket = { created: Date; region: string; objects: Map<string, Stored> };
 
 export interface S3EmulatorState {
@@ -19,7 +21,8 @@ const NS = "http://s3.amazonaws.com/doc/2006-03-01/";
 const MIN_PART = 5 * 1024 * 1024;
 const MAX_DELETE_KEYS = 1000;
 const MAX_KEY_BYTES = 1024;
-const MAX_DELETE_BYTES = MAX_DELETE_KEYS * (MAX_KEY_BYTES * 6 + 2048) + 1024;
+const LONGEST_REFERENCE = "&#1114111;".length;
+const MAX_DELETE_BYTES = MAX_DELETE_KEYS * (MAX_KEY_BYTES * LONGEST_REFERENCE + 2048) + 1024;
 const OWNER = { id: sha256("s3:owner"), name: "example-owner" };
 const kept = /^(?:content-type|content-encoding|content-disposition|content-language|cache-control|expires|x-amz-meta-[\w.-]+|x-amz-checksum-(?:crc32|crc32c|crc64nvme|sha1|sha256)|x-amz-storage-class|x-amz-website-redirect-location)$/;
 const messages: Readonly<Record<string, [number, string]>> = {
@@ -78,8 +81,9 @@ effect function elements(text: string, name: string, max: number): string[]!S3Er
   const found: string[] = [];
   for (let at = text.indexOf(open); at !== -1; at = text.indexOf(open, at)) {
     const end = text.indexOf(close, at + open.length);
-    if (end === -1 || found.length === max) throw s3Error("MalformedXML");
-    found.push(text.slice(at + open.length, end));
+    const inner = end === -1 ? "" : text.slice(at + open.length, end);
+    if (end === -1 || found.length === max || inner.includes(open)) throw s3Error("MalformedXML");
+    found.push(inner);
     at = end + close.length;
   }
   return found;
@@ -139,42 +143,117 @@ function crc64Row(n: number): [number, number] {
   }
   return [hi >>> 0, lo >>> 0];
 }
-const crc32cTable = Uint32Array.from({ length: 256 }, (_, n) => crc32cRow(n));
-const crc64Rows = Array.from({ length: 256 }, (_, n) => crc64Row(n));
-const crc64Hi = Uint32Array.from(crc64Rows, ([hi]) => hi);
-const crc64Lo = Uint32Array.from(crc64Rows, ([, lo]) => lo);
+const crc32cTable = new Uint32Array(8 * 256);
+const crc64Hi = new Uint32Array(8 * 256);
+const crc64Lo = new Uint32Array(8 * 256);
+for (let n = 0; n < 256; n++) {
+  const [hi, lo] = crc64Row(n);
+  crc32cTable[n] = crc32cRow(n);
+  crc64Hi[n] = hi;
+  crc64Lo[n] = lo;
+}
+for (let n = 256; n < 8 * 256; n++) {
+  const c = crc32cTable[n - 256] ?? 0;
+  crc32cTable[n] = (c >>> 8) ^ (crc32cTable[c & 0xff] ?? 0);
+  const [hi, lo] = [crc64Hi[n - 256] ?? 0, crc64Lo[n - 256] ?? 0];
+  crc64Lo[n] = ((lo >>> 8) | (hi << 24)) ^ (crc64Lo[lo & 0xff] ?? 0);
+  crc64Hi[n] = (hi >>> 8) ^ (crc64Hi[lo & 0xff] ?? 0);
+}
 const bigEndianBase64 = (words: readonly number[]) => bytesOf(Uint8Array.from(words.flatMap((w) => [w >>> 24, w >>> 16, w >>> 8, w]))).toString("base64");
+const word = (data: Uint8Array, at: number) => (data[at] ?? 0) | ((data[at + 1] ?? 0) << 8) | ((data[at + 2] ?? 0) << 16) | ((data[at + 3] ?? 0) << 24);
+const slices = (table: Uint32Array, low: number, high: number) =>
+  (table[1792 + (low & 0xff)] ?? 0) ^ (table[1536 + ((low >>> 8) & 0xff)] ?? 0) ^ (table[1280 + ((low >>> 16) & 0xff)] ?? 0) ^ (table[1024 + (low >>> 24)] ?? 0) ^
+  (table[768 + (high & 0xff)] ?? 0) ^ (table[512 + ((high >>> 8) & 0xff)] ?? 0) ^ (table[256 + ((high >>> 16) & 0xff)] ?? 0) ^ (table[high >>> 24] ?? 0);
 function crc32cBase64(data: Uint8Array) {
+  const whole = data.length - (data.length % 8);
   let c = 0xffffffff;
-  for (const byte of data) c = (crc32cTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+  let at = 0;
+  for (; at < whole; at += 8) c = slices(crc32cTable, c ^ word(data, at), word(data, at + 4));
+  for (; at < data.length; at++) c = (crc32cTable[(c ^ (data[at] ?? 0)) & 0xff] ?? 0) ^ (c >>> 8);
   return bigEndianBase64([~c >>> 0]);
 }
 function crc64nvmeBase64(data: Uint8Array) {
+  const whole = data.length - (data.length % 8);
   let [hi, lo] = [0xffffffff, 0xffffffff];
-  for (const byte of data) {
-    const row = (lo ^ byte) & 0xff;
-    lo = (((lo >>> 8) | (hi << 24)) ^ (crc64Lo[row] ?? 0)) >>> 0;
-    hi = ((hi >>> 8) ^ (crc64Hi[row] ?? 0)) >>> 0;
+  let at = 0;
+  for (; at < whole; at += 8) {
+    const [low, high] = [lo ^ word(data, at), hi ^ word(data, at + 4)];
+    lo = slices(crc64Lo, low, high);
+    hi = slices(crc64Hi, low, high);
+  }
+  for (; at < data.length; at++) {
+    const row = (lo ^ (data[at] ?? 0)) & 0xff;
+    lo = ((lo >>> 8) | (hi << 24)) ^ (crc64Lo[row] ?? 0);
+    hi = (hi >>> 8) ^ (crc64Hi[row] ?? 0);
   }
   return bigEndianBase64([~hi >>> 0, ~lo >>> 0]);
 }
+const digestBytes: Readonly<Record<Algorithm, number>> = { crc32: 4, crc32c: 4, crc64nvme: 8, sha1: 20, sha256: 32 };
+const checksumOf: Readonly<Record<Algorithm, (body: Buffer) => string>> = {
+  crc32: crc32Base64, crc32c: crc32cBase64, crc64nvme: crc64nvmeBase64,
+  sha1: (body) => digestBase64("sha1", body), sha256: (body) => digestBase64("sha256", body),
+};
+const isAlgorithm = (name: string): name is Algorithm => Object.hasOwn(digestBytes, name);
+const providedChecksums = (headers: Record<string, string>) => Object.entries(headers).flatMap(([name, value]): [Algorithm, string][] => {
+  const algorithm = name.startsWith("x-amz-checksum-") ? name.slice("x-amz-checksum-".length) : "";
+  return isAlgorithm(algorithm) ? [[algorithm, value]] : [];
+});
+function encodedDigest(algorithm: Algorithm, composite: boolean) {
+  const pad = (3 - (digestBytes[algorithm] % 3)) % 3;
+  return new RegExp(`^[A-Za-z0-9+/]{${String(Math.ceil(digestBytes[algorithm] / 3) * 4 - pad)}}={${String(pad)}}${composite ? "(?:-\\d+)?" : ""}$`);
+}
 const echoedChecksums = (headers: Record<string, string>) => Object.fromEntries(Object.entries(headers).filter(([k]) => k.startsWith("x-amz-checksum-")));
+const mismatch = (algorithm: Algorithm) => s3Error("BadDigest", {}, `The ${algorithm.toUpperCase()} you specified did not match the calculated checksum.`);
 
-effect function checksums(body: Buffer, headers: Record<string, string>) {
+effect function checksums(body: Buffer, headers: Record<string, string>, wholeObject: boolean) {
+  const given = providedChecksums(headers);
+  if (given.length > 1) throw s3Error("InvalidRequest", {}, "Expecting a single x-amz-checksum- header. Multiple checksum Types are not allowed.");
+  for (const [algorithm, value] of given) {
+    if (!encodedDigest(algorithm, wholeObject).test(value)) throw s3Error("InvalidRequest", {}, `Value for x-amz-checksum-${algorithm} header is invalid.`);
+  }
+  const sdk = headers["x-amz-sdk-checksum-algorithm"];
+  if (sdk !== undefined && headers[`x-amz-checksum-${sdk.toLowerCase()}`] === undefined) {
+    throw s3Error("InvalidRequest", {}, "x-amz-sdk-checksum-algorithm specified, but no corresponding x-amz-checksum-* or x-amz-trailer headers were found.");
+  }
   const md = headers["content-md5"];
   if (md !== undefined && md !== md5(body).toString("base64")) throw s3Error("BadDigest", {}, "The Content-MD5 you specified did not match what we received.");
-  const computed: Record<string, () => string> = {
-    "x-amz-checksum-crc32": () => crc32Base64(body),
-    "x-amz-checksum-crc32c": () => crc32cBase64(body),
-    "x-amz-checksum-crc64nvme": () => crc64nvmeBase64(body),
-    "x-amz-checksum-sha1": () => digestBase64("sha1", body),
-    "x-amz-checksum-sha256": () => digestBase64("sha256", body),
-  };
-  for (const [name, compute] of Object.entries(computed)) {
-    if (headers[name] !== undefined && headers[name] !== compute()) {
-      throw s3Error("BadDigest", {}, `The ${name.slice(15).toUpperCase()} you specified did not match the calculated checksum.`);
-    }
+  if (wholeObject) return;
+  for (const [algorithm, value] of given) if (value !== checksumOf[algorithm](body)) throw mismatch(algorithm);
+}
+
+effect function uploadChecksum(headers: Record<string, string>): (UploadChecksum | undefined)!S3Error {
+  const name = headers["x-amz-checksum-algorithm"];
+  const type = headers["x-amz-checksum-type"];
+  if (name === undefined) {
+    if (type !== undefined) throw s3Error("InvalidRequest", {}, "The x-amz-checksum-type header can only be used with the x-amz-checksum-algorithm header.");
+    return undefined;
   }
+  const algorithm = name.toLowerCase();
+  if (!isAlgorithm(algorithm)) {
+    if (["SHA512", "MD5", "XXHASH64", "XXHASH3", "XXHASH128"].includes(name.toUpperCase())) throw s3Error("NotImplemented");
+    throw s3Error("InvalidRequest", {}, "Checksum algorithm provided is unsupported. Please try again with any of the valid types: [CRC32, CRC32C, CRC64NVME, SHA1, SHA256]");
+  }
+  const chosen = type ?? (algorithm === "crc64nvme" ? "FULL_OBJECT" : "COMPOSITE");
+  if (chosen !== "FULL_OBJECT" && chosen !== "COMPOSITE") throw s3Error("InvalidRequest", {}, "Value for x-amz-checksum-type header is invalid.");
+  const supported = algorithm === "crc64nvme" ? ["FULL_OBJECT"] : algorithm.startsWith("sha") ? ["COMPOSITE"] : ["FULL_OBJECT", "COMPOSITE"];
+  if (!supported.includes(chosen)) {
+    throw s3Error("InvalidRequest", {}, `The ${chosen} checksum type cannot be used with the ${algorithm} checksum algorithm.`);
+  }
+  return { algorithm, type: chosen };
+}
+
+effect function completedChecksum(upload: Upload, parts: readonly Buffer[], object: Buffer, headers: Record<string, string>): Record<string, string>!S3Error {
+  const { checksum } = upload;
+  if (checksum === undefined) return {};
+  const declared = headers["x-amz-checksum-type"];
+  if (declared !== undefined && declared !== checksum.type) throw s3Error("BadDigest", {}, `The ${declared} checksum type you specified did not match the ${checksum.type} checksum type of the multipart upload.`);
+  const digest = checksumOf[checksum.algorithm];
+  const value = checksum.type === "FULL_OBJECT" ? digest(object) : `${digest(concatBytes(parts.map((part) => base64Bytes(digest(part)))))}-${String(parts.length)}`;
+  for (const [algorithm, given] of providedChecksums(headers)) {
+    if (algorithm !== checksum.algorithm) throw s3Error("InvalidRequest", {}, `Checksum Type mismatch occurred, expected checksum Type: ${checksum.algorithm}, actual checksum Type: ${algorithm}`);
+    if (given !== value && given !== value.replace(/-\d+$/, "")) throw mismatch(algorithm);
+  }
+  return { [`x-amz-checksum-${checksum.algorithm}`]: value, "x-amz-checksum-type": checksum.type };
 }
 
 effect function list(req: ParsedRequest, name: string, bucket: Bucket, v2: boolean): string!S3Error {
@@ -226,7 +305,7 @@ effect function list(req: ParsedRequest, name: string, bucket: Bucket, v2: boole
 }
 
 effect function deleteObjects(body: Buffer, bucket: Bucket, headers: Record<string, string>): string!S3Error {
-  if (!Object.keys(headers).some((name) => name === "content-md5" || /^x-amz-checksum-(?:crc32|crc32c|crc64nvme|sha1|sha256)$/.test(name))) {
+  if (headers["content-md5"] === undefined && providedChecksums(headers).length === 0) {
     throw s3Error("InvalidRequest", {}, "Missing required header for this request: Content-MD5 OR x-amz-checksum-*");
   }
   if (body.length > MAX_DELETE_BYTES) throw s3Error("MalformedXML");
@@ -307,7 +386,7 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
           const declared = req.headers["x-amz-decoded-content-length"];
           if (declared !== undefined && Number(declared) !== body.length) throw s3Error("IncompleteBody");
         }
-        try checksums(body, { ...req.headers, ...trailers });
+        try checksums(body, { ...req.headers, ...trailers }, req.method === "POST" && req.url.searchParams.has("uploadId"));
         const state = try sync(() => ctx.getState());
         const q = req.url.searchParams;
         const origin = "http://" + (req.headers.host ?? "");
@@ -345,9 +424,11 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
         const upload = uploadId === null ? undefined : state.uploads.get(uploadId);
         if (uploadId !== null && (!upload || upload.bucket !== bucketName || upload.key !== key)) throw s3Error("NoSuchUpload", { UploadId: uploadId });
         if (req.method === "POST" && q.has("uploads")) {
+          const checksum = try uploadChecksum(req.headers);
           const id = randomText(36, "base64url");
-          state.uploads.set(id, { bucket: bucketName, key, initiated: new Date(), headers: storedHeaders(req.headers), parts: new Map() });
-          return reply(res, 200, {}, xml("InitiateMultipartUploadResult", tag("Bucket", bucketName) + tag("Key", key) + tag("UploadId", id)));
+          state.uploads.set(id, { bucket: bucketName, key, initiated: new Date(), headers: storedHeaders(req.headers), checksum, parts: new Map() });
+          const announced: Record<string, string> = checksum ? { "x-amz-checksum-algorithm": checksum.algorithm.toUpperCase(), "x-amz-checksum-type": checksum.type } : {};
+          return reply(res, 200, announced, xml("InitiateMultipartUploadResult", tag("Bucket", bucketName) + tag("Key", key) + tag("UploadId", id)));
         }
         if (req.method === "PUT" && upload) {
           if (req.headers["x-amz-copy-source"]) throw s3Error("NotImplemented");
@@ -374,10 +455,13 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
           }
           const small = chosen.findIndex((p, i) => i < chosen.length - 1 && p.body.length < MIN_PART);
           if (small >= 0) throw s3Error("EntityTooSmall", { ProposedSize: String(chosen[small]?.body.length), MinSizeAllowed: String(MIN_PART), PartNumber: String(parts[small]?.number) });
+          const object = concatBytes(chosen.map((p) => p.body));
+          const checksum = try completedChecksum(upload, chosen.map((p) => p.body), object, req.headers);
           const etag = `"${md5(concatBytes(chosen.map((p) => md5(p.body)))).toString("hex")}-${String(chosen.length)}"`;
-          bucket.objects.set(key, { body: concatBytes(chosen.map((p) => p.body)), etag, lastModified: new Date(), headers: upload.headers, parts: chosen.length });
+          bucket.objects.set(key, { body: object, etag, lastModified: new Date(), headers: { ...upload.headers, ...checksum }, parts: chosen.length });
           state.uploads.delete(uploadId);
-          return reply(res, 200, {}, xml("CompleteMultipartUploadResult", tag("Location", `${origin}/${bucketName}/${encodeURI(key)}`) + tag("Bucket", bucketName) + tag("Key", key) + tag("ETag", etag)));
+          const summary = Object.entries(checksum).map(([name, value]) => tag(name === "x-amz-checksum-type" ? "ChecksumType" : `Checksum${name.slice("x-amz-checksum-".length).toUpperCase()}`, value)).join("");
+          return reply(res, 200, {}, xml("CompleteMultipartUploadResult", tag("Location", `${origin}/${bucketName}/${encodeURI(key)}`) + tag("Bucket", bucketName) + tag("Key", key) + tag("ETag", etag) + summary));
         }
         if (req.method === "DELETE" && upload && uploadId !== null) {
           state.uploads.delete(uploadId);
@@ -410,7 +494,8 @@ export async function createS3Emulator(options: EmulatorOptions = {}): Promise<R
             return reply(res, 200, {}, `<?xml version="1.0" encoding="UTF-8"?>\n<CopyObjectResult>${tag("LastModified", object.lastModified.toISOString())}${tag("ETag", object.etag)}</CopyObjectResult>`);
           }
           const etag = `"${md5(body).toString("hex")}"`;
-          const headers = storedHeaders(req.headers, trailers);
+          const stored = storedHeaders(req.headers, trailers);
+          const headers = providedChecksums(stored).length > 0 ? { ...stored, "x-amz-checksum-type": "FULL_OBJECT" } : stored;
           bucket.objects.set(key, { body, etag, lastModified: new Date(), headers });
           return reply(res, 200, { etag, ...echoedChecksums(headers) });
         }

@@ -14,6 +14,8 @@ export const digestBase64 = (algorithm: "sha1" | "sha256", data: Buffer) => crea
 /** @throws {never} */
 export const crc32Base64 = (data: Buffer) => { const b = Buffer.alloc(4); b.writeUInt32BE(crc32(data)); return b.toString("base64"); };
 /** @throws {never} */
+export const base64Bytes = (text: string) => Buffer.from(text, "base64");
+/** @throws {never} */
 export const base64urlText = (text: string) => Buffer.from(text, "base64url").toString("utf8");
 /** @throws {never} */
 export const textBase64url = (text: string) => Buffer.from(text).toString("base64url");
