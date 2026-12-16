@@ -11,10 +11,10 @@ export function meeting(sub: string): Meeting | undefined {
   return zoom ? { kind:zoom[1] === "j" ? "launch" : "join", id:zoom[2], ref:"zoom.us/j/" + zoom[2] } : undefined
 }
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
-export function hostServes(host: string, sub: string) {
+export function hostServes(host: string, sub: string, joined: boolean, asset: boolean) {
   const kind = meeting(sub)?.kind
-  const own = Object.hasOwn(joinHosts, host)
-  return kind ? own && joinHosts[host].includes(kind) : !own
+  if (!Object.hasOwn(joinHosts, host)) return !kind
+  return joined ? !!kind && joinHosts[host].includes(kind) : asset
 }
 export const meetingRef = (ref: string) => /^(?:meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}|zoom\.us\/j\/\d{9,11})$/.test(ref)
 export const devices = ["Microphone on · Camera on","Microphone off · Camera on","Microphone on · Camera off","Microphone off · Camera off"]
@@ -23,11 +23,11 @@ export const passcode = (value: string) => /^\S{1,64}$/.test(value)
 
 const meetingId = (id: string) => id.length === 11 ? [id.slice(0,3),id.slice(3,7),id.slice(7)].join(" ") : [id.slice(0,3),id.slice(3,6),id.slice(6)].join(" ")
 
-export function conferenceLink(uri: string, path: string, run: string) {
+export function conferenceLink(uri: string, path: string, run: string, hosted: boolean) {
   const url = new URL(uri)
   url.searchParams.set("run",run)
   const meet = url.hostname === "meet.google.com"
-  return `<li>${icon("video")}<a class="join-conference" href="${esc(path + url.pathname.slice(1) + url.search)}">${meet ? "Join with Google Meet" : "Join Zoom Meeting"}</a><small>${esc(url.hostname + url.pathname)}</small></li>`
+  return `<li>${icon("video")}<a class="join-conference" href="${esc(hosted ? url.href : path + url.pathname.slice(1) + url.search)}">${meet ? "Join with Google Meet" : "Join Zoom Meeting"}</a><small>${esc(url.hostname + url.pathname)}</small></li>`
 }
 
 export function conferenceData(uri: string) {

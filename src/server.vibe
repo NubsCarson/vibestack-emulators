@@ -112,7 +112,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     throw refuse("Local requests only.", 403)
   const path = mapped && (addressed.test(url.pathname) || (mapped.id === "wikipedia" && wikiRoute.test(url.pathname))) ? mapped.path + url.pathname.slice(1) : url.pathname
   const joined = path !== url.pathname && !!mapped?.joinHosts?.includes(name)
-  if (path !== url.pathname && mapped?.joinHosts && !hostServes(name, url.pathname.slice(1))) throw refuse("Unknown page.", 404)
+  if (mapped?.joinHosts && !hostServes(name, path.startsWith(mapped.path) ? path.slice(mapped.path.length) : "", joined,
+    /^\/(?:media\/.+|[\w/.-]*\.[a-z0-9]+)$/i.test(url.pathname))) throw refuse("Unknown page.", 404)
   const scope = req.headers["x-vibestack-namespace"]
   if (scope !== undefined && (typeof scope !== "string" || (url.searchParams.has("run") && url.searchParams.get("run") !== scope)))
     throw refuse("Ambiguous run.")
@@ -230,7 +231,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
   const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key))
-  const place = { city, posting, sub, pwd, root, resume:currentAddress && !call ? url.pathname + url.search : resume,
+  const place = { city, posting, sub, pwd, root, hosted:!!mapped, resume:currentAddress && !call ? url.pathname + url.search : resume,
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
     if (event?.type === "readMessage") try runs.attempt(key,site,{action:event.type,item:event.refId})
@@ -241,6 +242,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   if (!payload) throw refuse("Method not allowed.", 405)
   if (operation === "reset") payload.action = "reset"
   payload.city = city
+  if (call && pwd) payload.passcode = pwd
   const refused = runs.attempt(key, site, payload) catch (error) => error
   if (refused) {
     if (html) return send(res, refused.status, page(site, run, current(), refused.message, place), "text/html")

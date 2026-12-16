@@ -96,9 +96,10 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, pwd?: string, root?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, pwd?: string, root?: string, hosted?: boolean } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
+  const hosted = !!place.hosted
   const here = city(place.city) ?? cities[0]
   const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : cityPath(site.path, here.id, place.posting)) + "?run=" + run
   const landing = !s.query && s.view === "home" && !place.posting
@@ -441,7 +442,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const reply = supports("respond")
       ? `<form method="post" action="${url}" class="rsvp" role="group" aria-label="Going?">${hidden("version",w.version)}${hidden("operation","respond")}${actionId(row.id)}${rsvp}</form>` : ""
     return `<article class="detail event"${going ? ` data-going="${esc(going)}"` : ""}><h2>${esc(row.title)}</h2>
-      <ul class="facts"><li>${icon("clock")}${esc(day)} · ${esc(when.slice(11))}</li><li>${icon("pin")}${esc(place)}</li><li>${icon("user")}${esc(row.author)}</li>${row.conference ? conferenceLink(row.conference,site.path,run) : ""}</ul>
+      <ul class="facts"><li>${icon("clock")}${esc(day)} · ${esc(when.slice(11))}</li><li>${icon("pin")}${esc(place)}</li><li>${icon("user")}${esc(row.author)}</li>${row.conference ? conferenceLink(row.conference,site.path,run,hosted) : ""}</ul>
       ${reply}${iconize(button("deleteEvent","Delete event",row.id),"Delete event","trash")}</article>`
   }
 

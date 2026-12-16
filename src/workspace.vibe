@@ -341,6 +341,7 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
     }
     if (inCall) throw refuse("You are already in this call.", 409)
     if (ref.startsWith("zoom.us/") && !passcode(f.pwd ?? "")) throw refuse("Please enter the meeting passcode.")
+    if (ref.startsWith("zoom.us/") && f.passcode !== undefined && f.pwd !== f.passcode) throw refuse("Passcode wrong. Please try again.", 403)
     return event(ref, try need(f.text, "your name"), try choice(f.detail ?? devices[0], devices))
   }
   if (kind === "deleteRecord") {
