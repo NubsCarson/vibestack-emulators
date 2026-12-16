@@ -195,7 +195,7 @@ effect function inlineKeyboard(markup: unknown): (Json | undefined)!Refusal {
 }
 
 interface Call { state: TelegramEmulatorState; now: number; params: Json; files: Map<string, File>; namespace: string }
-interface Poll { res: ServerResponse; c: Call; deadline: number }
+interface Poll { res: ServerResponse; c: Call; deadline: number; stop: () => void }
 
 export async function createTelegramEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<TelegramEmulatorState>> {
   const polls = new Map<string, Poll>();
@@ -461,7 +461,26 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
     const poll = polls.get(namespace);
     if (!poll) return;
     polls.delete(namespace);
+    poll.stop();
     sendJson(poll.res, outcome.status, outcome.body);
+  }
+
+  async function expire(namespace: string, res: ServerResponse) {
+    const poll = polls.get(namespace);
+    if (poll?.res !== res) return;
+    settle(namespace, await invoke({ ...poll.c, now: fixtureTime(poll.c.state) }, "getUpdates"));
+  }
+
+  function hold(namespace: string, res: ServerResponse, c: Call, timeout: number) {
+    const stop = runCallback(sleep(Duration.seconds(timeout)), { onExit: (exit) => {
+      if (Exit.isSuccess(exit)) void expire(namespace, res);
+    } });
+    polls.set(namespace, { res, c, deadline: c.now + timeout * 1000, stop: () => stop() });
+    res.on("close", () => {
+      if (polls.get(namespace)?.res !== res) return;
+      polls.delete(namespace);
+      stop();
+    });
   }
 
   async function wake(namespace: string, state: TelegramEmulatorState) {
@@ -532,7 +551,8 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
       webhook: state.webhook ? { ...state.webhook, secret_token: state.webhook.secret_token ? "set" : undefined } : undefined,
     }),
     onReset: (params, ctx) => {
-      for (const namespace of [...polls.keys()]) if (params.all === true || params.all === "true" || namespace === ctx.namespace) settle(namespace, new Refusal(200, { ok: true, result: [] }));
+      const target = asString(params.namespace) ?? ctx.namespace;
+      for (const namespace of [...polls.keys()]) if (params.all === true || params.all === "true" || namespace === target) settle(namespace, new Refusal(200, { ok: true, result: [] }));
     },
     onControl: (req, res, ctx) => control(req, res, ctx.namespace, ctx.getState()),
     onRequest: async (req, res, ctx) => {
@@ -575,13 +595,10 @@ export async function createTelegramEmulator(options: EmulatorOptions = {}): Pro
       const c: Call = { state, now: fixtureTime(state), params, files, namespace: ctx.namespace };
       const outcome = await invoke(c, rest);
       if (name === "setwebhook" && outcome.status === 200 && state.webhook) settle(ctx.namespace, bad("Conflict: terminated by setWebhook request", 409));
-      const timeout = asNumber(params.timeout) ?? 0;
+      const timeout = Math.min(50, Math.max(0, Math.trunc(asNumber(params.timeout) ?? 0)));
       const result = outcome.body.result;
       if (name === "getupdates" && outcome.status === 200 && Array.isArray(result) && !result.length && timeout > 0) {
-        polls.set(ctx.namespace, { res, c, deadline: c.now + timeout * 1000 });
-        res.on("close", () => {
-          if (polls.get(ctx.namespace)?.res === res) polls.delete(ctx.namespace);
-        });
+        hold(ctx.namespace, res, c, timeout);
         return;
       }
       reply(outcome);
