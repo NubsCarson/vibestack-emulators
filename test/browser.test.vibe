@@ -436,6 +436,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
           ["A","inline","minerva","15.2px","400","25.08px","rgb(51, 102, 204)"],
           ["A","inline","minerva","13.6px","400","22.44px","rgb(51, 102, 204)"]]))
         try Effect.try(() => expect(measured.slice(4).map((row,i) => Math.abs(Number(row[7]) - [191.97,228.31,228.31,274.81][i]) < 1)).toEqual([true,true,true,true]))
+        try assert(try tryPromise(() => page.$eval("#mp-welcome h1 a",el => el.getBoundingClientRect().width)), (actual) => expect(Math.abs(actual-110.453125)).toBeLessThanOrEqual(1))
         try assert(try tryPromise(() => page.$$eval("#mp-welcome, #mp-free",(els,win = els[0]?.ownerDocument.defaultView as Window & typeof globalThis) => els.map(el => {
           const range = win.document.createRange()
           range.selectNodeContents(el)
@@ -4504,6 +4505,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
             try Effect.try(() => expect([y,height,hit]).toEqual([416,40,true]))
             try Effect.try(() => expect(Number(x)).toBeCloseTo(left,0))
             try Effect.try(() => expect(Number(width)).toBeCloseTo(size,0))
+            try Effect.try(() => expect(Number(width)).toBeGreaterThanOrEqual(65))
             try Effect.try(() => expect(Number(x) + Number(width) / 2).toBeCloseTo(center,0))
             try assert(try tryPromise(() => page.$eval(selector,el => [
               el.matches('header > section > ul > li > div > a.x1i10hfl.x5n08af.x9n4tj2._a6hd[tabindex="0"]'),el.getAttribute("data-ig-open"),el.getAttribute("href")
@@ -4759,6 +4761,11 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
               try Effect.try(() => expect(posts.slice(0,2)).toEqual([16,actionsTop+actionsHeight+17]))
               try Effect.try(() => expect([posts[3],about[3],photos[3]]).toEqual([60,60,60]))
               try Effect.try(() => expect([about[1],photos[1]]).toEqual([posts[1],posts[1]]))
+              if (width === 390) {
+                try Effect.try(() => expect(Math.abs(posts[2]-72.03125)).toBeLessThanOrEqual(1))
+                try Effect.try(() => expect(Math.abs(about[2]-75.390625)).toBeLessThanOrEqual(1))
+                try Effect.try(() => expect(Math.abs(photos[2]-82.21875)).toBeLessThanOrEqual(1))
+              }
               try Effect.try(() => expect(Math.abs(about[0]-posts[0]-posts[2])).toBeLessThanOrEqual(1))
               try Effect.try(() => expect(Math.abs(photos[0]-about[0]-about[2])).toBeLessThanOrEqual(1))
               try Effect.try(() => expect(photos[0]+photos[2]).toBeLessThanOrEqual(width-64))
