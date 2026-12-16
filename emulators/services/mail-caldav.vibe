@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { sendBytes, type ParsedRequest } from "vibestack/emulate";
-import { authenticate, calendarObject, crlf, LIMITS, type Calendar, type CalendarObject, type MailServerState } from "./mail-store.vibe";
+import { calendarObject, crlf, LIMITS, signIn, type Calendar, type CalendarObject, type Namespaces } from "./mail-store.vibe";
 import { byteLength, decode, utf8 } from "./mail.host.ts";
 import { decoded, now } from "./mail.vibe";
 import { icalDate, icalRule, icalUtc, icalWall, ianaZone, occurrences, toInstant } from "./recurrence.vibe";
@@ -325,7 +325,7 @@ function validEvents(text: string): { uid: string } | string {
 const PRIVILEGES = ["read", "write", "write-properties", "write-content", "bind", "unbind", "read-current-user-privilege-set"].map((p) => `<d:privilege><d:${p}/></d:privilege>`).join("");
 const REPORTS = [`<c:calendar-query/>`, `<c:calendar-multiget/>`, `<c:free-busy-query/>`, `<d:sync-collection/>`].map((r) => `<d:supported-report><d:report>${r}</d:report></d:supported-report>`).join("");
 
-export function handleCalDav(req: ParsedRequest, res: ServerResponse, state: MailServerState): boolean {
+export function handleCalDav(req: ParsedRequest, res: ServerResponse, spaces: Namespaces): boolean {
   const send = (status: number, body: string, type = "text/plain; charset=utf-8", extra: Readonly<Record<string, string>> = {}) =>
     sendBytes(res, status, utf8(req.method === "HEAD" ? "" : body), type, { ...DAV_HEADERS, ...extra });
   if (req.pathname === "/.well-known/caldav") {
@@ -335,7 +335,7 @@ export function handleCalDav(req: ParsedRequest, res: ServerResponse, state: Mai
   if (req.pathname !== "/dav" && !req.pathname.startsWith("/dav/")) return false;
   const basic = /^Basic\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
   const credentials = basic ? decode(basic, "base64") : "";
-  const user = basic ? authenticate(state, "CALDAV", credentials.slice(0, Math.max(0, credentials.indexOf(":"))), credentials.slice(credentials.indexOf(":") + 1)) : undefined;
+  const user = basic ? signIn(spaces, "CALDAV", credentials.slice(0, Math.max(0, credentials.indexOf(":"))), credentials.slice(credentials.indexOf(":") + 1))?.account : undefined;
   if (!user) {
     send(401, "Unauthorized\n", "text/plain; charset=utf-8", { "www-authenticate": 'Basic realm="Vibestack CalDAV", charset="UTF-8"' });
     return true;

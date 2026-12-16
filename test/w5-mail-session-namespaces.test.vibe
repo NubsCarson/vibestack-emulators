@@ -1,0 +1,140 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, readText } from "./journeys.vibe"
+import { toText } from "./journeys.host.ts"
+import { lenient, wire } from "./w4-mail-protocols-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+effect function provider(service: string) {
+  return try acquireRelease(tryPromise(() => startProvider(service)), (running) => promise(() => running.stop()))
+}
+
+function link(port: number) {
+  const socket = wire(port)
+  const until = (pattern: RegExp) => tryPromise(() => socket.until(pattern))
+  let n = 0
+  const run = (command: string) => {
+    const tag = "a" + String(++n)
+    socket.send(`${tag} ${command}\r\n`)
+    return until(new RegExp(`^${tag} (?:OK|NO|BAD)[^\\r]*\\r\\n`, "m"))
+  }
+  const say = (text: string) => {
+    socket.send(text + "\r\n")
+    return until(/^\d{3} [^\r]*\r\n/m)
+  }
+  const idle = () => {
+    const tag = "a" + String(++n)
+    socket.send(`${tag} IDLE\r\n`)
+    return { done: () => { socket.send("DONE\r\n"); return until(new RegExp(`^${tag} [^\\r]*\\r\\n`, "m")) }, started: until(/^\+ idling\r\n/m) }
+  }
+  return { until, run, say, idle, close: socket.close }
+}
+
+const b64 = (text: string) => toText(text, "base64")
+const casey = "casey.morgan@example.com"
+const marker = "sim-mail-app-password"
+const event = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Example//Client//EN", "BEGIN:VEVENT", "UID:north-review@example.com", "DTSTAMP:20261214T120000Z",
+  "DTSTART:20270111T150000Z", "DTEND:20270111T160000Z", "SUMMARY:North review", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n")
+
+it.live("an app password carries the namespace it was issued in into IMAP, SMTP and CalDAV, and IDLE wakes only that namespace", () => scoped(effect {
+  const server = try provider("mail-server")
+  const call = effect (path: string, namespace?: string, body?: unknown) => {
+    const response = try http(server.origin + path, { method: body === undefined ? "GET" : "POST",
+      headers: { "content-type": "application/json", ...(namespace === undefined ? {} : { "x-vibestack-namespace": namespace }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+    const text = try readText(response)
+    return { status: response.status, json: lenient(text) }
+  }
+  const { servers } = (try call("/__control/state")).json.state
+  const north = (try call("/__control/app-passwords", "north", { address: casey })).json.password
+  const south = (try call("/__control/app-passwords", "south", { address: casey })).json.password
+  try assert([north, south], (actual) => expect(actual).toEqual([expect.stringMatching(/^[a-z]{4}(?:-[a-z]{4}){3}$/), expect.stringMatching(/^[a-z]{4}(?:-[a-z]{4}){3}$/)]))
+  try assert((try call("/__control/messages", "north", { to: casey, from: "Riley Park <riley.park@example.org>", subject: "North briefing", text: "Only the north namespace holds this." })).json,
+    (actual) => expect(actual).toEqual({ ok: true, uid: 3 }))
+
+  const northBox = link(servers.imap)
+  try northBox.until(/^\* OK [^\r]*\r\n/m)
+  try assert(try northBox.run(`LOGIN ${casey} ${north}`), (actual) => expect(actual).toMatch(/^a1 OK \[CAPABILITY [^\]]*\] casey\.morgan@example\.com authenticated/m))
+  try assert(try northBox.run("SELECT INBOX"), (actual) => expect(actual).toContain("* 3 EXISTS"))
+  try assert(try northBox.run("UID FETCH 3 (BODY.PEEK[HEADER.FIELDS (SUBJECT)])"), (actual) => expect(actual).toContain("Subject: North briefing\r\n"))
+
+  const southBox = link(servers.imap)
+  try southBox.until(/^\* OK [^\r]*\r\n/m)
+  try assert(try southBox.run("AUTHENTICATE PLAIN " + b64(`\0${casey}\0${south}`)), (actual) => expect(actual).toMatch(/^a1 OK /m))
+  try assert(try southBox.run("SELECT INBOX"), (actual) => expect(actual).toContain("* 2 EXISTS"))
+
+  const homeBox = link(servers.imap)
+  try homeBox.until(/^\* OK [^\r]*\r\n/m)
+  try assert(try homeBox.run(`LOGIN jordan.lee@example.org ${north}`), (actual) => expect(actual).toMatch(/^a1 NO \[AUTHENTICATIONFAILED\]/m))
+  try assert(try homeBox.run(`LOGIN ${casey} "${north}x"`), (actual) => expect(actual).toMatch(/^a2 NO \[AUTHENTICATIONFAILED\]/m))
+  try assert(try homeBox.run(`LOGIN ${casey} ${marker}`), (actual) => expect(actual).toMatch(/^a3 OK /m))
+  try assert(try homeBox.run("SELECT INBOX"), (actual) => expect(actual).toContain("* 2 EXISTS"))
+
+  const northIdle = northBox.idle()
+  const southIdle = southBox.idle()
+  const homeIdle = homeBox.idle()
+  try northIdle.started
+  try southIdle.started
+  try homeIdle.started
+  try assert((try call("/__control/messages", "north", { to: casey, from: "riley.park@example.org", subject: "North follow-up" })).json.uid, (actual) => expect(actual).toBe(4))
+  try assert(try northBox.until(/^\* \d+ EXISTS\r\n/m), (actual) => expect(actual).toBe("* 4 EXISTS\r\n"))
+  try assert(try southIdle.done(), (actual) => expect(actual).toBe("a3 OK IDLE terminated\r\n"))
+  try assert(try homeIdle.done(), (actual) => expect(actual).toBe("a5 OK IDLE terminated\r\n"))
+  try assert((try call("/__control/messages", undefined, { to: casey, from: "riley.park@example.org", subject: "Default notice" })).json.uid, (actual) => expect(actual).toBe(3))
+  try assert(try northIdle.done(), (actual) => expect(actual).toBe("a4 OK IDLE terminated\r\n"))
+  try assert(try homeBox.run("NOOP"), (actual) => expect(actual).toBe("* 3 EXISTS\r\na6 OK NOOP completed\r\n"))
+  try assert(try southBox.run("NOOP"), (actual) => expect(actual).toBe("a4 OK NOOP completed\r\n"))
+
+  const resumed = northBox.idle()
+  try resumed.started
+  const mail = link(servers.smtp)
+  try mail.until(/^220 [^\r]*\r\n/m)
+  try mail.say("EHLO client.example.test")
+  try assert(try mail.say("AUTH PLAIN " + b64(`\0jordan.lee@example.org\0${north}`)), (actual) => expect(actual).toMatch(/^535 5\.7\.8 /m))
+  try assert(try mail.say("AUTH PLAIN " + b64(`\0${casey}\0${north}`)), (actual) => expect(actual).toMatch(/^235 /m))
+  try assert(try mail.say(`MAIL FROM:<${casey}>`), (actual) => expect(actual).toMatch(/^250 /m))
+  try assert(try mail.say(`RCPT TO:<${casey}>`), (actual) => expect(actual).toMatch(/^250 /m))
+  try assert(try mail.say("DATA"), (actual) => expect(actual).toMatch(/^354 /m))
+  try assert(try mail.say(`From: ${casey}\r\nTo: ${casey}\r\nSubject: North outbound\r\n\r\nSent from the north session.\r\n.`), (actual) => expect(actual).toMatch(/^250 2\.0\.0 OK: queued as /m))
+  try assert(try northBox.until(/^\* \d+ EXISTS\r\n/m), (actual) => expect(actual).toBe("* 5 EXISTS\r\n"))
+  try assert(try resumed.done(), (actual) => expect(actual).toBe("a5 OK IDLE terminated\r\n"))
+  try assert((try call("/__control/messages", "north")).json, (actual) => expect(actual).toMatchObject({ namespace: "north", messages: [{ from: casey, to: [casey], delivered: [casey] }] }))
+  try assert((try call("/__control/messages", "north")).json.messages[0].raw, (actual) => expect(actual).toContain("Subject: North outbound"))
+  try assert((try call("/__control/messages", "south")).json.messages, (actual) => expect(actual).toEqual([]))
+  try assert((try call("/__control/messages")).json.messages, (actual) => expect(actual).toEqual([]))
+  mail.close()
+
+  const home = link(servers.smtp)
+  try home.until(/^220 [^\r]*\r\n/m)
+  try home.say("EHLO client.example.test")
+  try assert(try home.say("AUTH PLAIN " + b64(`\0${casey}\0${marker}`)), (actual) => expect(actual).toMatch(/^235 /m))
+  try home.say(`MAIL FROM:<${casey}>`)
+  try home.say("RCPT TO:<jordan.lee@example.org>")
+  try home.say("DATA")
+  try assert(try home.say(`From: ${casey}\r\nTo: jordan.lee@example.org\r\nSubject: Default outbound\r\n\r\nHello.\r\n.`), (actual) => expect(actual).toMatch(/^250 /m))
+  home.close()
+  try assert((try call("/__control/messages")).json.messages, (actual) => expect(actual).toMatchObject([{ from: casey, to: ["jordan.lee@example.org"], delivered: ["jordan.lee@example.org"] }]))
+  try assert((try call("/__control/messages", "north")).json.messages.length, (actual) => expect(actual).toBe(1))
+
+  const dav = effect (path: string, password: string, init: { method?: string, body?: string, headers?: Record<string, string> } = {}) => {
+    const response = try http(server.origin + path, { method: init.method ?? "GET", headers: { authorization: "Basic " + b64(`${casey}:${password}`), ...init.headers },
+      ...(init.body === undefined ? {} : { body: init.body }) })
+    return { status: response.status, text: try readText(response) }
+  }
+  const review = "/dav/calendars/casey.morgan@example.com/calendar/north-review.ics"
+  try assert((try dav(review, north, { method: "PUT", body: event, headers: { "content-type": "text/calendar; charset=utf-8" } })).status, (actual) => expect(actual).toBe(201))
+  try assert((try dav(review, north)).text, (actual) => expect(actual).toContain("SUMMARY:North review"))
+  try assert((try dav(review, north, { headers: { "x-vibestack-namespace": "north" } })).status, (actual) => expect(actual).toBe(200))
+  try assert((try dav(review, marker)).status, (actual) => expect(actual).toBe(404))
+  try assert((try dav(review, south)).status, (actual) => expect(actual).toBe(404))
+  try assert((try dav(review, north, { headers: { "x-vibestack-namespace": "south" } })).status, (actual) => expect(actual).toBe(401))
+  try assert((try dav(review, north, { headers: { cookie: "vibestack-ns=south" } })).status, (actual) => expect(actual).toBe(401))
+  try assert((try dav(review, marker, { headers: { "x-vibestack-namespace": "north" } })).status, (actual) => expect(actual).toBe(200))
+
+  try assert((try call("/__control/reset", "north", {})).status, (actual) => expect(actual).toBe(200))
+  try assert((try dav(review, north)).status, (actual) => expect(actual).toBe(401))
+  const after = link(servers.imap)
+  try after.until(/^\* OK [^\r]*\r\n/m)
+  try assert(try after.run(`LOGIN ${casey} ${north}`), (actual) => expect(actual).toMatch(/^a1 NO \[AUTHENTICATIONFAILED\]/m))
+  try assert(try after.run(`LOGIN ${casey} ${south}`), (actual) => expect(actual).toMatch(/^a2 OK /m))
+  for (const box of [northBox, southBox, homeBox, after]) box.close()
+}), 60000)
