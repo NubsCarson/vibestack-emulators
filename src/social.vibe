@@ -1,8 +1,8 @@
 import { base64 } from "./social.host.ts"
-import { headlines, type Item, type Site } from "./catalog.vibe"
-import { icon, iconize, tip, withIcon, type IconName } from "./ui.vibe"
+import { geoAreas, headlines, type Item, type Site } from "./catalog.vibe"
+import { empty, icon, iconize, tip, withIcon, type IconName } from "./ui.vibe"
 import { instagram, linkedinHeader } from "./marks.vibe"
-import { authorHandle, handle, jobOf, jobs, marked, slug, type Workspace } from "./workspace.vibe"
+import { authorHandle, handle, invitations, jobOf, jobs, marked, network, peopleResults, slug, type Workspace } from "./workspace.vibe"
 import { shows } from "../gen/index.ts"
 import { jobList, jobsNav, jobsPage, logo } from "./jobs.vibe"
 
@@ -15,7 +15,7 @@ type SocialControls = {
   person(row: Item): string
   area(): string
   hidden(name: string, value: string): string
-  all: Item[], matches: Item[], query: string, search: string, nav: string, sub: string, run: string
+  all: Item[], matches: Item[], query: string, search: string, nav: string, sub: string, geo: string[], run: string
 }
 
 export function avatar(name: string) {
@@ -38,7 +38,9 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   const ig = site.id === "instagram"
   const linked = site.id === "linkedin"
   const fb = site.id === "facebook"
-  const selected = all.find(row => row.id === s.selected)
+  const selected = all.find(row => row.id === s.selected) ?? (linked ? network(site).find(row => row.id === s.selected) : undefined)
+  const member = (row: Item) => linked && network(site).includes(row)
+  const ownPage = linked && /^(?:search\/results\/people|mynetwork\/invitation-manager)\//.test(c.sub)
   const xProfile = x && s.view === "profile" && site.items.some(row => row.id === s.selected)
   const saved = all.filter(row => marked(s,row.id,"save"))
   const followed = (row: Item) => marked(s,row.author,"follow")
@@ -270,11 +272,12 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
           <section aria-label="${name}’s posts"><h2 class="sr-only">Posts by ${name}</h2><div>${panes.join("")}</div></section>
         </div></div></div></div>`
     }
-    const friend = marked(s,row.author,"friend") ? requested : button("friend",linked ? "Connect" : "Add friend",row.id)
+    const friend = marked(s,row.author,"friend") ? requested : member(row) ? invite(row) : button("friend",linked ? "Connect" : "Add friend",row.id)
     const tools = c.toggle(row,"follow","Follow","Unfollow",row.author) + friend + iconic(form("compose","Message"),"Message","messages")
+    const about = member(row) ? `<p class="ln-location">${icon("pin")}${esc(row.city ?? "")}</p><section class="ln-about" aria-labelledby="about-${esc(row.id)}"><h3 id="about-${esc(row.id)}">About</h3><p>${esc(row.body)}</p></section>` : ""
     return `<article class="social-profile"><div class="cover"></div><div class="identity">${avatar(row.author)}<div><h2>${esc(row.author)}</h2>${small(subline(row.author))}
-      <div class="tools">${tools}</div></div></div></article><h3 class="posts-title">Posts</h3>
-      <section class="timeline profile-posts">${authored.map(item => post(item)).join("")}</section>`
+      ${about}<div class="tools">${tools}</div></div></div></article><h3 class="posts-title">Posts</h3>
+      <section class="timeline profile-posts">${authored.map(item => post(item)).join("") || (member(row) ? empty("No posts yet","comment") : "")}</section>`
   }
 
   function publicProfile(row: Item) {
@@ -548,6 +551,58 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
         ${side("browse-jobs","Browse jobs",browse,3)}</section></main>${peopleDialog}${shareDialog}`
   }
 
+  // spec/index.md, "Story: Participate on a site"
+  function invite(row: Item) {
+    if (marked(s,row.author,"friend")) return `<span role="status" class="requested">${icon("check")}Pending</span>`
+    if (!site.actions.includes("friend")) return ""
+    const key = "invite-" + esc(slug(row.author))
+    const note = `<label for="${key}-note">Add a note</label><textarea id="${key}-note" name="text" maxlength="300" rows="4" placeholder="Ex: We know each other from…" aria-describedby="${key}-limit"></textarea>
+      <p id="${key}-limit" class="custom-message__charcount">Up to 300 characters</p>`
+    return `<button type="button" class="artdeco-button artdeco-button--2 artdeco-button--secondary" aria-label="Invite ${esc(row.author)} to connect" aria-haspopup="dialog" aria-controls="${key}" data-local-dialog="${key}">${icon("plus")}Connect</button>
+      <dialog id="${key}" class="send-invite" aria-labelledby="${key}-title"><button type="button" class="icon-btn" data-close-dialog=""${tip("Dismiss")}>${icon("close")}</button>
+        <h2 id="${key}-title">Add a note to your invitation?</h2><p>Personalize your invitation to ${esc(row.author)} by adding a note. LinkedIn members are more likely to accept invitations that include a note.</p>
+        ${withIcon(form("friend","Send",c.hidden("item",row.id) + note,"stack"),"Send","send")}${button("friend","Send without a note",row.id)}</dialog>`
+  }
+
+  // spec/index.md, "Story: Find and select"
+  function peopleSearch() {
+    const found = peopleResults(site,s,c.geo)
+    const places = geoAreas.map(([id,name]) => `<label><input type="checkbox" name="geoUrn" value="${id}"${c.geo.includes(id) ? " checked" : ""}>${esc(name)}</label>`).join("")
+    const filters = `<form method="get" action="${site.path}search/results/people/" id="search-reusables__filters-bar" class="search-reusables__filters-bar" role="search" aria-label="Search people">
+      <input type="hidden" name="run" value="${esc(c.run)}"><input type="search" name="keywords" maxlength="160" aria-label="Search people" placeholder="Search people" value="${esc(s.query)}">
+      <fieldset class="search-reusables__filter-list"><legend>Locations</legend>${places}</fieldset>
+      <button type="submit" data-story='spec/index.md, "Story: Find and select"' data-quint="search">${icon("filter")}Show results</button></form>`
+    const card = (person: (typeof found)[number]) => {
+      const row: Item = { id:person.id, title:person.headline, author:person.name, body:person.about, cents:0, city:person.location }
+      return `<li class="reusable-search__result-container"><div class="entity-result" data-member="${esc(person.handle)}" data-geo-urn="${person.geoUrn}">
+        <div class="entity-result__universal-image">${avatar(person.name)}</div>
+        <div class="entity-result__content"><span class="entity-result__title-text t-16"><a class="app-aware-link" href="${esc(person.path)}?run=${esc(c.run)}" aria-label="View ${esc(person.name)}’s profile" data-story='spec/index.md, "Story: Find and select"' data-quint="profile">${esc(person.name)}</a></span>
+          <div class="entity-result__primary-subtitle t-14 t-black t-normal">${esc(person.headline)}</div><div class="entity-result__secondary-subtitle t-14 t-normal">${esc(person.location)}</div></div>
+        <div class="entity-result__actions entity-result__divider">${invite(row)}</div></div></li>`
+    }
+    return `<section class="search-results-container ln-people-results" aria-labelledby="people-results">${filters}
+      <h2 id="people-results" class="pb2 t-black--light t-14">People</h2><p role="status" class="count"><b title="Results">${found.length}</b> ${found.length === 1 ? "result" : "results"}</p>
+      ${found.length ? `<ul class="reusable-search__entity-result-list list-style-none" role="list">${found.map(card).join("")}</ul>` : empty("No results found","users")}</section>`
+  }
+
+  // spec/index.md, "Story: Participate on a site"
+  function invitationManager() {
+    const outgoing = c.sub.endsWith("/sent/")
+    const pending = invitations(site,s)
+    const tab = (label: string, path: string, current: boolean) => `<a href="${site.path}${path}?run=${esc(c.run)}"${current ? ' aria-current="page"' : ""} data-story='spec/index.md, "Story: Participate on a site"'>${label}</a>`
+    const card = (person: (typeof pending)[number]) => {
+      const withdraw = button("unfriend","Withdraw",person.id).replace('<button type="submit"',() => `<button type="submit" aria-label="Withdraw invitation sent to ${esc(person.name)}"`)
+      return `<li class="invitation-card">${avatar(person.name)}<div class="invitation-card__details">
+        <a class="invitation-card__link" href="${esc(person.path)}?run=${esc(c.run)}" data-story='spec/index.md, "Story: Find and select"' data-quint="profile"><span class="invitation-card__title">${esc(person.name)}</span></a>
+        <span class="invitation-card__subtitle">${esc(person.headline)}</span><span class="time-badge">Sent today</span>
+        ${person.note ? `<p class="invitation-card__custom-message">${esc(person.note)}</p>` : ""}</div>${withdraw}</li>`
+    }
+    const list = outgoing ? pending.length ? `<h2>People (${pending.length})</h2><ul class="mn-invitation-list">${pending.map(card).join("")}</ul>` : empty("No pending invitations","users")
+      : empty("No pending invitations","users")
+    return `<section class="mn-invitation-manager" aria-labelledby="invitations-title"><h1 id="invitations-title">Manage invitations</h1>
+      <nav aria-label="Invitations">${tab("Received","mynetwork/invitation-manager/",!outgoing)}${tab("Sent","mynetwork/invitation-manager/sent/",outgoing)}</nav>${list}</section>`
+  }
+
   function editor() {
     if (!writable) return ""
     const prompt = x ? "What’s happening?" : linked ? "Start a post" : ig ? "Write a caption…" : "What’s on your mind, Riley?"
@@ -568,20 +623,23 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   }
 
   function body() {
+    if (ownPage) return c.sub.startsWith("mynetwork/") ? invitationManager() : peopleSearch()
     if (s.view === "item" && selected) return post(selected,true)
     if (s.view === "profile" && selected) return profile(selected)
     if (s.view === "home") return timeline()
     return c.area()
   }
 
-  if (linked && (c.sub.startsWith("jobs/") || jobOf(site,s.selected) && shows(s,s.selected,"item")))
+  if (linked && !ownPage && (c.sub.startsWith("jobs/") || jobOf(site,s.selected) && shows(s,s.selected,"item")))
     return jobsPage(site,s,c.sub,{button,form,hidden:c.hidden,contact:row => contact(row),brand,nav,run:c.run})
-  if (!x && s.view === "profile" && selected && site.items.some(item => item.id === selected.id)) return publicProfile(selected)
+  if (!x && !ownPage && s.view === "profile" && selected && site.items.some(item => item.id === selected.id)) return publicProfile(selected)
   const contacts = site.items.filter((row,i) => (s.view !== "profile" || row.author !== selected?.author)
     && (!x || site.items.findIndex(item => item.author === row.author) === i))
   const people = ig ? "Suggested for you" : x ? "Who to follow" : linked ? "People you may know" : "Contacts"
   const open = (row: Item) => button("selectItem","Open " + row.title,row.id).replace(">" + esc("Open " + row.title) + "</button>",() =>
     `${tip("Open " + row.title)}>${icon("bookmark",true)}${esc(row.title)}</button>`)
+  const networkLinks = `<nav class="ln-network" aria-label="My Network"><a href="${site.path}search/results/people/?run=${esc(c.run)}" data-story='spec/index.md, "Story: Find and select"' data-quint="search">${icon("users")}Find people</a>
+    <a href="${site.path}mynetwork/invitation-manager/sent/?run=${esc(c.run)}" data-story='spec/index.md, "Story: Participate on a site"'>${icon("send")}Sent invitations</a></nav>`
   const library = saved.length ? `<section aria-label="Saved"><h3>${x ? "Bookmarks" : "Saved"}</h3>${saved.map(open).join("")}</section>` : ""
   const compose = x && writable ? `<a role="link" href="#social-editor" data-testid="SideNav_NewTweet_Button" aria-label="Post">Post</a>` : ""
   const modal = compose && s.view !== "home" ? `<dialog class="x-composer" aria-label="New post"><button type="button" aria-label="Close">${icon("close")}</button>${editor()}</dialog>` : ""
@@ -598,7 +656,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     <header role="banner">${brand}${x ? "" : search}${nav}${create}${compose}</header>
     <div class="social-grid">
       ${x ? `<div class="social-main" data-testid="primaryColumn">${body()}</div>` : `<section class="social-main" aria-label="${site.heading}">${body()}</section>`}
-      ${linked || fb ? `<div class="social-left"><div class="cover"></div>${account}${library}</div>` : ""}
+      ${linked || fb ? `<div class="social-left"><div class="cover"></div>${account}${linked ? networkLinks : ""}${library}</div>` : ""}
       <aside aria-label="People">${x ? '<div data-testid="sidebarColumn">' + search : ig ? account : ""}<section><h3>${people}</h3>${contacts.map(row => contact(row)).join("")}</section>
         ${x || ig ? library : ""}${x ? account + "</div>" : ""}</aside>
     </div>${modal}${x ? shareDialog : ""}</div>`

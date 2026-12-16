@@ -17,7 +17,7 @@ import { social, socialSite } from "./social.vibe"
 import { conversations } from "./conversations.vibe"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.vibe"
 import { surfaces, type Site, type Item } from "./catalog.vibe"
-import { records, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
+import { records, network, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
 import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.vibe"
 
 const buttons = new Map(buttonsText().trim().split(/\r?\n/)
@@ -95,7 +95,7 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, geo?: string[] } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
@@ -342,7 +342,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     return chat.mailThread(row,person(row),actions,sent,composer)
   }
   function compose() {
-    const author = pick(s.selected)?.author ?? site.messages.find(r => r.id === s.selected)?.author
+    const author = (pick(s.selected) ?? network(site).find(r => r.id === s.selected))?.author ?? site.messages.find(r => r.id === s.selected)?.author
     const options = recipients(site).sort((a,b) => Number(b === author) - Number(a === author))
     return site.id === "gmail" ? chat.draft(options) : chat.newMessage(options)
   }
@@ -605,11 +605,11 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   }
   if (socialSite(site.id)) {
     const body = social(site,s,{
-      esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",hidden,run
+      esc,button,form,toggle,thumbnail,person,area,all,matches,query,search,nav,sub:place.sub ?? "",geo:place.geo ?? [],hidden,run
     })
     if (site.id === "x" && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,`<div id="react-root"><div><div>${controls}<a class="x-skip" href="#profile-column">Skip to content</a>${flash}${body}</div></div></div>`,site.id,task)
-    if (site.id === "linkedin" && s.view === "profile" && site.items.some(row => row.id === s.selected))
+    if (site.id === "linkedin" && s.view === "profile" && site.items.some(row => row.id === s.selected) && !/^(?:search\/results\/people|mynetwork)\//.test(place.sub ?? ""))
       return documentPage(site.title,run,controls+flash+body,"linkedin social viewing-profile ln-public",task)
     if ((site.id === "facebook" || site.id === "instagram") && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,site.id === "instagram" ? siteFirst(flash+body) : flash+body+controls,site.id,task)
