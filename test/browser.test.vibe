@@ -6163,6 +6163,23 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       try Effect.try(() => expect(page.url()).toBe(start + hash))
       try assert(try read(), (actual) => expect(actual).toEqual(inbox))
     }
+    const account = root + "mail/u/1/"
+    try tryPromise(() => page.goto(account + "?run=" + run + "#inbox/m3",{waitUntil:"domcontentloaded"}))
+    try tryPromise(() => page.waitForFunction(atAddress,{},account + "inbox/m3?run=" + run))
+    try tryPromise(() => page.waitForSelector("body.gmail .productivity"))
+    const third = try read()
+    try Effect.try(() => expect(third).toMatchObject({selected:"m3",view:"thread",history:[...open.history,{kind:"readMessage",target:"m3"}]}))
+    try assert(try tryPromise(() => page.$eval('[role=main] h2.hP[data-legacy-thread-id="m3"]',el => el.textContent)), (actual) => expect(actual).toBe("Farmers market"))
+    try assert(try tryPromise(() => page.$eval("[role=main] div.a3s",el => el.textContent)), (actual) => expect(actual).toBe("I can pick up the apples on the way. Anything else?"))
+    try route("inbox",account + "inbox?run=" + run)
+    try assert(try tryPromise(() => page.$$eval("[role=main] tr.zA",rows => rows.map(row => [row.getAttribute("data-legacy-thread-id"),row.getAttribute("data-thread-id"),
+      row.classList.contains("zE") ? "unread" : row.classList.contains("yO") ? "read" : "",row.querySelector("span[email]")?.getAttribute("email")]))), (actual) => expect(actual).toEqual([
+      ["m1","m1","unread","maya.chen@example.test"],["m2","m2","read","sam.rivera@example.test"],["m3","m3","read","alex.morgan@example.test"],
+      ["m4","m4","unread","harbor.market@example.test"],["m5","m5","unread","lantern.labs@example.test"]
+    ]))
+    try route("sent",account + "all?run=" + run + "#sent")
+    try assert(try read(), (actual) => expect(actual).toMatchObject({view:"messages",history:third.history}))
+    try assert(try tryPromise(() => page.$$("[role=main] tr.zA")), (actual) => expect(actual).toHaveLength(5))
     try Effect.try(() => expect(problems).toEqual([]))
   }, {timeout:90000})
 

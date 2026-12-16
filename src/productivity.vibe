@@ -333,6 +333,6 @@ export function productivity({run,site,state,matches,search,home,body,overlay,fl
   const toolbar = `<div class="toolbar" id="toolbar"><div class="toolbar-left">${action}</div></div>`
   const skip = mail ? '<nav class="TemplateHeader_headerNav" aria-label="Skip links"><a class="TemplateHeader_headerSkipDesktop" href="#mainContent">Skip to main content</a></nav>' : ""
   return `<div class="productivity" data-view="${state.view}">${skip}${mast}${sidebar}
-    <main class="main-content" id="mainContent" tabindex="-1" data-testid="main-content">
+    <main class="main-content" id="mainContent"${mail ? ' role="main"' : ""} tabindex="-1" data-testid="main-content">
     ${toolbar}${flash}<div class="content-wrapper workspace" id="contentWrapper"><section>${body}${overlay}</section></div></main>${mail ? mailHelp(run) : ""}</div>`
 }

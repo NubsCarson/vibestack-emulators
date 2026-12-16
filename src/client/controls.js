@@ -807,11 +807,17 @@ if (document.body.classList.contains("gmail")) {
     const fragment = location.hash.slice(1)
     const item = /^(inbox|all|starred)(?:\/(m[1-9][0-9]*))?$/.exec(fragment)
     const search = /^search\/(.+)$/.exec(fragment)
-    if (!item && !search) return
+    const sent = /^sent(?:\/sent-(?:0|[1-9][0-9]*))?$/.test(fragment)
+    if (!item && !search && !sent) return
     const bar = document.querySelector("header.bar > a")
     const url = new URL(bar.href)
-    const route = "/sites/gmail/mail/u/0/"
-    if (item?.[2]) url.pathname = route + "inbox/" + item[2]
+    const account = /\/mail\/u\/(0|[1-9][0-9]*)\//.exec(location.pathname + "/")?.[1] ?? "0"
+    const route = "/sites/gmail/mail/u/" + account + "/"
+    if (sent) {
+      if (document.getElementById(fragment) || location.pathname.replace(/\/$/,"").endsWith("/mail/u/" + account + "/all")) return
+      url.pathname = route + "all"
+      url.hash = fragment
+    } else if (item?.[2]) url.pathname = route + "inbox/" + item[2]
     else if (search || fragment === "starred") {
       let query
       try { query = search ? decodeURIComponent(search[1].replaceAll("+"," ")) : "is:starred" }

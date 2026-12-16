@@ -337,7 +337,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       + iconize(toggle(row,"star","Star","Unstar"),starred ? "Unstar" : "Star","star")
       + (has("archive",row.id) ? glyph("archive","Archived") : iconize(button("archive","Archive",row.id),"Archive","archive"))
     const sent = replies.map(e => `<div class="email-message-card sent"><div class="email-message-header"><span class="avatar" aria-hidden="true">RP</span>
-      <div class="email-message-meta"><div class="email-message-sender">You</div><div class="email-message-body"><p>${esc(e.text)}</p></div></div></div></div>`).join("")
+      <div class="email-message-meta"><div class="email-message-sender">You</div><div class="a3s aiL email-message-body"><p>${esc(e.text)}</p></div></div></div></div>`).join("")
     const composer = withIcon(form("reply","Reply",`<label><span class="sr-only">Your reply</span><textarea name="text" required maxlength="1500" rows="3"></textarea></label>`,"stack"),"Reply","send")
     return chat.mailThread(row,person(row),actions,sent,composer)
   }
