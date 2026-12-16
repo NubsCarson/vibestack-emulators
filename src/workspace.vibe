@@ -1,4 +1,4 @@
-import { apply, committed, decodeEvent, initial, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
+import { apply, committed, decodeEvent, inCategorySearch, initial, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
 import { assemblyTasks, headlines, type Item, type Site } from "./catalog.vibe"
 import { stockLabels } from "./stores.vibe"
 import { city, listing, listingEntry } from "./classifieds.vibe"
@@ -202,14 +202,14 @@ export function matching(query: string, fields: string[]) {
   return query.toLowerCase().split(/\s+/).every(term => text.includes(term))
 }
 
-export function results(site: Site, state: Session, place = "sfbay", category = "") {
+export function results(site: Site, state: Session, place = "sfbay", code = "") {
   const mail = site.id === "gmail" ? mailFilter(state.query) : undefined
   const exactTask = site.id === "taskrabbit" && state.query ? site.items.find(row => row.title.toLowerCase() === state.query.toLowerCase()) : undefined
   if (exactTask) return [exactTask]
   return records(site, state).filter(r => {
     if (site.id === "taskrabbit" && r.category && !state.query) return false
     if (site.id === "gmail" && !state.query && latest(state, r.id, "archive")) return false
-    if (site.id === "craigslist" && (r.city !== place || category && r.category !== category)) return false
+    if (site.id === "craigslist" && (r.city !== place || !inCategorySearch(code, r.category ?? ""))) return false
     const detail = state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)
     if (mail) return mail({from:mailAddress(r.author),subject:r.title,text:[r.body,...detail].join(" "),labels:mailLabels(state,r.id)})
     const stock = site.id === "instacart" ? stockLabels(r.id) : ""

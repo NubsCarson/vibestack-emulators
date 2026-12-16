@@ -248,7 +248,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
     : `<section class="mast">${portal ? "" : heading + (site.id === "craigslist" ? `<div class="cl-city">${citySwitcher(site.path,here,run)}${supports("post") ? postLink(site.path,here,run) : ""}</div>` : "") + search}${nav}</section>${portal}`
-  const matches = results(site,s,here.id,place.category ?? "")
+  const matches = results(site,s,here.id,place.code ?? "")
   const query = s.query ? count(s.query,matches.length) : ""
   const has = (kind: string, id: string) => marked(s, id, kind)
   const all = records(site,s)

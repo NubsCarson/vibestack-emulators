@@ -100,6 +100,57 @@ pure def showsList(s: Session): bool = s.phase == Active and s.view == "home"
 pure def showsSearch(s: Session, q: str): bool = showsList(s) and s.query == q
 ```
 
+### A category search lists only that category
+
+On the classifieds, `/search/{code}` takes the real site's category codes
+(`sss` for sale, `jjj` jobs, `hhh` housing, `apa` apartments, `zip` free stuff,
+`cta` cars and trucks, `fua` furniture, `sof` software jobs and the other codes
+the directory links to). Each code stands for one of the posting categories,
+an unknown code names nothing, and a code's search lists only the listings of
+its category. A listing opened from a category page stays at that page's
+address, and an empty search there lists the whole category again.
+
+```quint
+pure val listingCodes: str -> str = Map(
+  "sss" -> "for sale", "foa" -> "for sale", "ata" -> "for sale", "ppa" -> "for sale", "ara" -> "for sale",
+  "baa" -> "for sale", "bar" -> "for sale", "haa" -> "for sale", "bip" -> "for sale", "bia" -> "for sale",
+  "bka" -> "for sale", "bfa" -> "for sale", "ema" -> "for sale", "moa" -> "for sale", "cla" -> "for sale",
+  "cba" -> "for sale", "syp" -> "for sale", "sya" -> "for sale", "ela" -> "for sale", "gra" -> "for sale",
+  "zip" -> "for sale", "fua" -> "for sale", "gms" -> "for sale", "hsa" -> "for sale", "jwa" -> "for sale",
+  "maa" -> "for sale", "msa" -> "for sale", "pha" -> "for sale", "sga" -> "for sale", "tia" -> "for sale",
+  "tla" -> "for sale", "taa" -> "for sale", "vga" -> "for sale", "waa" -> "for sale",
+  "cta" -> "autos", "cto" -> "autos", "ctd" -> "autos", "sna" -> "autos", "snw" -> "autos", "pta" -> "autos",
+  "ava" -> "autos", "avo" -> "autos",
+  "bpa" -> "autos", "boo" -> "autos", "hva" -> "autos", "mpa" -> "autos", "mca" -> "autos", "rva" -> "autos",
+  "tra" -> "autos", "wta" -> "autos",
+  "hhh" -> "housing", "apa" -> "housing", "swp" -> "housing", "off" -> "housing", "prk" -> "housing",
+  "rea" -> "housing", "roo" -> "housing", "sha" -> "housing", "sub" -> "housing", "vac" -> "housing",
+  "hou" -> "housing", "rew" -> "housing", "sbw" -> "housing",
+  "jjj" -> "jobs", "acc" -> "jobs", "ofc" -> "jobs", "egr" -> "jobs", "med" -> "jobs", "sci" -> "jobs",
+  "bus" -> "jobs", "csr" -> "jobs", "edu" -> "jobs", "etc" -> "jobs", "fbh" -> "jobs", "lab" -> "jobs",
+  "gov" -> "jobs", "hum" -> "jobs", "lgl" -> "jobs", "mnu" -> "jobs", "mar" -> "jobs", "hea" -> "jobs",
+  "npo" -> "jobs", "rej" -> "jobs", "ret" -> "jobs", "sls" -> "jobs", "spa" -> "jobs", "sec" -> "jobs",
+  "trd" -> "jobs", "sof" -> "jobs", "sad" -> "jobs", "tch" -> "jobs", "trp" -> "jobs", "tfr" -> "jobs",
+  "web" -> "jobs", "wri" -> "jobs",
+  "ggg" -> "gigs", "cpg" -> "gigs", "crg" -> "gigs", "cwg" -> "gigs", "dmg" -> "gigs", "evg" -> "gigs",
+  "lbg" -> "gigs", "tlg" -> "gigs", "wrg" -> "gigs",
+  "bbb" -> "services", "aos" -> "services", "bts" -> "services", "cms" -> "services", "cps" -> "services",
+  "crs" -> "services", "cys" -> "services", "evs" -> "services", "fgs" -> "services", "fns" -> "services",
+  "hws" -> "services", "hss" -> "services", "lbs" -> "services", "lgs" -> "services", "lss" -> "services",
+  "mas" -> "services", "pas" -> "services", "rts" -> "services", "sks" -> "services", "biz" -> "services",
+  "trv" -> "services", "wet" -> "services",
+  "ccc" -> "community", "eee" -> "community", "act" -> "community", "ats" -> "community", "kid" -> "community",
+  "cls" -> "community", "eve" -> "community", "com" -> "community", "grp" -> "community", "vnn" -> "community",
+  "laf" -> "community", "mis" -> "community", "muc" -> "community", "pet" -> "community", "pol" -> "community",
+  "rnr" -> "community", "rid" -> "community", "vol" -> "community",
+  "rrr" -> "resumes"
+)
+pure def isListingCode(code: str): bool = listingCodes.keys().contains(code)
+pure def codeCategory(code: str): str = if (isListingCode(code)) listingCodes.get(code) else ""
+pure def inCategorySearch(code: str, category: str): bool = code == "" or codeCategory(code) == category
+pure def showsCategory(s: Session, q: str): bool = showsSearch(s, q) or (s.phase == Active and s.query == q and s.view == "item")
+```
+
 ### A read-only site offers only browsing actions
 
 ```quint

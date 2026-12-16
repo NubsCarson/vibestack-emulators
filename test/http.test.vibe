@@ -230,10 +230,31 @@ it.live("classified cities serve their own listings and posts carry a validated 
     try assert(try page(path), (actual) => expect(actual.status,path).toBe(200))
   for (const path of ["atlantis/","post","seattle/post/more","seattle/posts","search","search/xyz","seattle/search/sss/more","post/search/sss","atlantis/search/sss"])
     try assert(try page(path), (actual) => expect(actual.status,path).toBe(404))
-  for (const [host,path] of [["seattle.craigslist.org","/"],["denver.craigslist.org:" + new URL(server.origin).port,"/post"],["newyork.craigslist.org","/search/apa"]])
-    try assert(try visit(host,path + "?run=" + run), (actual) => expect(actual.text).toContain(`action="/sites/craigslist/${host.split(".")[0]}${path}?run=${run}"`))
+  for (const [host,path,local] of [["seattle.craigslist.org","/","seattle/"],["denver.craigslist.org:" + new URL(server.origin).port,"/post","denver/post"],
+    ["newyork.craigslist.org","/search/apa","newyork/search/apa"],["sfbay.craigslist.org","/post","sfbay/post"],["craigslist.org","/post/","sfbay/post"],["www.craigslist.org","/search/fua","search/fua"]])
+    try assert(try visit(host,path + "?run=" + run), (actual) => expect(actual.text,host + path).toContain(`action="/sites/craigslist/${local}?run=${run}"`))
   try assert(try http(server.origin + "/sites/gmail/seattle/?run=" + run), (actual) => expect(actual.status).toBe(404))
   try assert(try http(server.origin + "/api/craigslist/state?city=atlantis&run=" + run), (actual) => expect(actual.status).toBe(404))
+  const resume = "/sites/craigslist/chicago/search/sss?query=cargo&run=" + run
+  const gate = try visit("chicago.craigslist.org","/search/sss?query=cargo&run=" + run)
+  try Effect.try(() => {
+    expect(gate.status).toBe(200)
+    expect(gate.text).toContain(`action="${resume.replace("&","&amp;")}"`)
+    expect(gate.text).toContain('data-action="signIn"')
+    expect(gate.text).not.toContain("Cargo bike with front basket")
+  })
+  for (const fields of [{operation:"signIn"},{operation:"verify",approved:"true"}] as Record<string,string>[]) {
+    const step = try http(server.origin + resume,{method:"POST",redirect:"manual",body:new URLSearchParams({version:(try read("craigslist",run)).version,...fields})})
+    try Effect.try(() => expect([step.status,step.headers.get("location")]).toEqual([303,resume]))
+  }
+  const resumed = try readText(try http(server.origin + resume))
+  try Effect.try(() => {
+    expect(resumed).toContain("<h2>chicago for sale</h2>")
+    expect(resumed).toContain('<div class="title">Cargo bike with front basket</div>')
+    expect(resumed).not.toContain("Bakery counter associate")
+  })
+  try assert(try read("craigslist",run), (actual) => expect(actual).toMatchObject({phase:"active",query:"cargo",view:"home"}))
+  try assert(try post("craigslist",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
   try login("craigslist",run)
   type Listing = {
     city:string, results:{id:string,title:string,city:string,category:string,cents:number,body:string,contact?:{postal:string,privacy:string,phone:string}}[]
@@ -262,14 +283,19 @@ it.live("classified cities serve their own listings and posts carry a validated 
   try Effect.try(() => expect(typed.headers.get("location")).toBe("/sites/craigslist/chicago/search/jjj?query=weekend+shifts&run=" + run))
   try assert(try readText(try http(server.origin + typed.headers.get("location"))), (actual) => expect(actual).toContain("Bakery counter associate"))
   const picked = try http(server.origin + "/sites/craigslist/chicago/search/jjj?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({operation:"selectItem",item:"baker"})})
-  try Effect.try(() => expect(picked.headers.get("location")).toBe("/sites/craigslist/chicago/?run=" + run))
-  try assert(try read("craigslist",run), (actual) => expect(actual).toMatchObject({selected:"baker",view:"item"}))
-  try post("craigslist",run,{action:"search",q:""})
+  try Effect.try(() => expect(picked.headers.get("location")).toBe("/sites/craigslist/chicago/search/jjj?query=weekend+shifts&run=" + run))
+  try assert(try readText(try http(server.origin + picked.headers.get("location"))), (actual) => expect(actual).toContain('<article class="detail">'))
+  try assert(try read("craigslist",run), (actual) => expect(actual).toMatchObject({selected:"baker",view:"item",query:"weekend shifts"}))
+  const cleared = try http(server.origin + "/sites/craigslist/chicago/search/jjj?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({operation:"search",q:""})})
+  try Effect.try(() => expect(cleared.headers.get("location")).toBe("/sites/craigslist/chicago/search/jjj?run=" + run))
+  try assert(try readText(try http(server.origin + cleared.headers.get("location"))), (actual) => expect(actual).toMatch(/<h2>chicago jobs<\/h2>.*Bakery counter associate/s))
+  try assert(try read("craigslist",run), (actual) => expect(actual).toMatchObject({selected:"",view:"home",query:""}))
   try assert(try listed("sfbay"), (actual) => expect(actual.results.every(row => row.city === "sfbay")).toBe(true))
   const listing = {action:"post",detail:"Bike rack",text:"Fits two bikes.",category:"for sale",compensation:40}
   const before = try read("craigslist",run)
   for (const change of [{category:"free stuff"},{category:""},{compensation:-1},{compensation:"1.5"},{compensation:1000000},{compensation:"forty"},{compensation:""},{detail:""},
-    {postal:"9720"},{postal:"97202-1"},{geographic_area:"x".repeat(41)},{geographic_area:"Sellwood · Moreland"},{Privacy:"X"},{Privacy:""},{show_phone_ok:true},{show_phone_ok:"on",contact_phone:"12"}])
+    {postal:"9720"},{postal:"97202-1"},{geographic_area:"x".repeat(41)},{geographic_area:"Sellwood · Moreland"},{Privacy:"X"},{Privacy:""},{show_phone_ok:true},{show_phone_ok:"on",contact_phone:"12"},
+    {show_phone_ok:"yes",contact_phone:"718-555-0130"},{show_phone_ok:"yes",contact_phone:""},{contact_phone:"abc"},{show_phone_ok:false,contact_phone:"12"}])
     try assert(try post("craigslist",run + "&city=portland",{...listing,...change}), (actual) => expect(actual.status).toBe(400))
   try assert(try post("craigslist",run,{...listing,city:"portland"}), (actual) => expect(actual.status).toBe(400))
   try assert(try post("craigslist",run + "&city=atlantis",listing), (actual) => expect(actual.status).toBe(404))

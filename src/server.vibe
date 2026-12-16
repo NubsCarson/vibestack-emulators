@@ -11,8 +11,8 @@ import { taskFor } from "./tasks.vibe"
 import { directory, documentPage, page } from "./page.vibe"
 import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
-import { cityPath, classifiedArea, hostCity, searchCategory, searchPath } from "./classifieds.vibe"
-import { listingCities, servesHost, showsSearch } from "../gen/index.effect.vibe"
+import { cityPath, classifiedArea, hostCity, searchPath } from "./classifieds.vibe"
+import { codeCategory, listingCities, servesHost, showsCategory } from "../gen/index.effect.vibe"
 import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location } from "./workspace.vibe"
 import { listen, requestBody, sourceBytes, sourceText, type Tls } from "./server.host.ts"
 
@@ -200,10 +200,10 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const city = area?.[1] ?? (classified && !html ? url.searchParams.get("city") : null) ?? "sfbay"
   const posting = !!area?.[2]
   if (!listingCities.includes(city) || (classified && !area)) throw refuse("Unknown city.", 404)
-  // spec/index.md, "Story: Find and select"
+  // spec/index.md, "Story: Find and select / A category search lists only that category"
   const code = area?.[3] ?? ""
-  const category = code ? searchCategory(code) : ""
-  if (category === undefined) throw refuse("Unknown category.", 404)
+  const category = codeCategory(code)
+  if (code && !category) throw refuse("Unknown category.", 404)
   if (code && url.searchParams.getAll("query").length > 1) throw refuse("Ambiguous address.")
   const typed = code ? (url.searchParams.get("query") ?? "").trim() : null
   if (typed !== null && (typed.length > 1600 || typed.includes("\u0000"))) throw refuse("Invalid field length.")
@@ -225,11 +225,12 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     url.searchParams.has("title") && url.searchParams.get("title") !== "Special:Search"))
     throw refuse("Expected Special:Search.")
   const {sub,event} = html && !classified ? try locate(site, before, part, q)
-    : typed !== null && before.phase === "Active" && !showsSearch(before, typed) ? {sub:"",event:{type:"search" as const,q:typed}} : {sub:""}
+    : typed !== null && before.phase === "Active" && !showsCategory(before, typed) ? {sub:"",event:{type:"search" as const,q:typed}} : {sub:""}
   const resume = (!classified && part && !sub || typed !== null) && before.phase !== "Active"
     ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : typed ? {query:typed,run} : {run}) : undefined
-  const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
+  const currentAddress = before.phase === "Active" && html && url.searchParams.has("run") && (!classified && part &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key))
+    || typed !== null && [...url.searchParams.keys()].every(key => key === "run" || key === "query"))
   const place = { city, posting, sub, code, category, resume:currentAddress ? url.pathname + url.search : resume,
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
@@ -247,9 +248,9 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     throw refused
   }
   if (!html) return send(res, 200, snapshot(site, run, current(), city))
-  const listed = code && payload.action === "search"
-  const destination = classified ? listed ? searchPath(site.path, city, code) : cityPath(site.path, city, posting && payload.action !== "post") : site.path + location(site, before, current().state, sub, payload)
-  const searched = listed && payload.q?.trim() ? new URLSearchParams({query:payload.q.trim()}) + "&" : ""
+  const listed = code ? current().state.query : ""
+  const destination = classified ? code ? searchPath(site.path, city, code) : cityPath(site.path, city, posting && payload.action !== "post") : site.path + location(site, before, current().state, sub, payload)
+  const searched = listed ? new URLSearchParams({query:listed}) + "&" : ""
   return redirect(res, resume ?? destination + "?" + searched + "run=" + run)
 }
 
