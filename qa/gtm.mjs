@@ -104,6 +104,12 @@ async function apollo({ api, state }) {
   const required = await api(match.replace("phone=false", "phone=true"), post, 400);
   assert.equal(required.error_details.code, "SEARCH.VALIDATION.WEBHOOK_URL_REQUIRED");
   assert.equal((await state()).credits, 0);
+  const before = await state();
+  for (const id of [people[0].id,"000000000000000000000002"]) {
+    await api(match,{ ...post,body:JSON.stringify({id}) },422);
+  }
+  await api("/api/v1/people/match?email=avery%40orbit.example",{ ...post,body:JSON.stringify({email:"sam@orbit.example"}) },422);
+  assert.deepEqual(await state(),before);
   const { person, request_id_str } = await api(match, post);
   assert.equal(person.id, people[0].id);
   assert.equal(person.email, "avery@orbit.example");

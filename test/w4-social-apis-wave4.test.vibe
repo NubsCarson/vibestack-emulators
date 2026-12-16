@@ -290,6 +290,9 @@ it.live("Apollo matches on the strongest identifier, merges query and body flags
   const row = search.body.people[0]
   try Effect.try(() => expect(row.last_name_obfuscated).toBe("R***"))
   const flags = { reveal_personal_emails: false, reveal_phone_number: false, run_waterfall_email: false, run_waterfall_phone: false }
+  try assert(try apollo("POST", "/api/v1/people/match?id=" + row.id, { id: row.id }), (actual) => expect(actual.status).toBe(422))
+  try assert(try apollo("POST", "/api/v1/people/match?id=" + row.id + "&reveal_phone_number=false", { ...flags }),
+    (actual) => expect(actual.body.person.id).toBe(row.id))
   try assert(try apollo("POST", "/api/v1/people/match", { id: row.id, first_name: row.first_name, last_name: row.last_name_obfuscated, organization_name: "Orbit Tools", ...flags }),
     (actual) => expect(actual.body.person).toMatchObject({ id: row.id, email: "avery@orbit.example" }))
   try assert(try apollo("POST", "/api/v1/people/match", { first_name: "Avery", last_name: "R***", domain: "orbit.example" }), (actual) => expect(actual.body.person.id).toBe(row.id))

@@ -15323,7 +15323,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "apollo",
@@ -15405,7 +15405,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state. Test credential x-api-key: sim-apollo-api-key. POST /api/v1/mixed_people/search serves the legacy people search shape. people/match resolves by id, then email or hashed_email, then linkedin_url; names are hints and obfuscated last names match their initial.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "social",
@@ -15487,7 +15487,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state. Test credential authorization: Bearer rehearsal-x or Bearer rehearsal-facebook or Bearer rehearsal-instagram or Bearer rehearsal-mastodon or Bearer rehearsal-bluesky or Bearer rehearsal-tiktok or Bearer rehearsal-youtube (one per network, for example Bearer rehearsal-x for every X API v2 route). Instagram and Facebook Graph routes accept any version from v2.0 to v27.0 and resolve me to the token's account; graph.instagram.com content publishing (/{ig-user-id|me}/media, /media_publish, ?fields=status_code) and messaging (/{id|me}/messages, /conversations) share this origin. Graph calls take their parameters from the query string, a form body or JSON and access_token from the Authorization header or a parameter. POST /__control/seed {channel: instagram, sender} with Bearer rehearsal-instagram opens a 24-hour messaging window for that sender.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "boards",
@@ -15569,7 +15569,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "community",
@@ -15651,7 +15651,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "mail",
@@ -15733,7 +15733,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "page-reels",
@@ -15815,7 +15815,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "professional",
@@ -15897,7 +15897,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state. LinkedIn v2 also serves GET /v2/people/(id:{id}) and ?ids=List((id:...)), POST and GET /v2/invitations (GET /v2/invitations/{urn}; POST /__control/invitations/{urn} {status: ACCEPTED, IGNORED or WITHDRAWN} answers one) and POST /v2/messages to first-degree connections.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "threads",
@@ -15979,7 +15979,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "pinterest",
@@ -16061,7 +16061,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8fb63be16b7256a91f7537144ba5888f8bf14b8cc9ffddf98e8360fe3851416f"
+      "contractHash": "4002307a810d931073840d49d1d8ec5176b0d00b882ab5a32c75bb4f45f7b500"
     },
     {
       "service": "x",
