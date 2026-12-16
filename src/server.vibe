@@ -13,8 +13,9 @@ import { directory, documentPage, page } from "./page.vibe"
 import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
 import { cityPath, classifiedArea, hostCity, searchPath } from "./classifieds.vibe"
-import { codeCategory, listingCities, servesHost, showsCategory } from "../gen/index.effect.vibe"
-import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location, mailbox, videoId, geoFilter, staysOnPage } from "./workspace.vibe"
+import { redirectNotice } from "./search.vibe"
+import { codeCategory, listingCities, redirectsTo, servesHost, showsCategory } from "../gen/index.effect.vibe"
+import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location, mailbox, videoId, geoFilter, staysOnPage, resultAddress } from "./workspace.vibe"
 import { listen, requestBody, sourceBytes, sourceText, type Tls } from "./server.host.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.vibe"
@@ -75,8 +76,8 @@ function send(res: ServerResponse, status: number, data: unknown, type = "applic
   res.writeHead(status, { "Content-Type": type + "; charset=utf-8" })
   res.end(type === "application/json" ? JSON.stringify(data) : data)
 }
-function redirect(res: ServerResponse, location: string) {
-  res.writeHead(303, { location })
+function redirect(res: ServerResponse, location: string, status = 303) {
+  res.writeHead(status, { location })
   res.end()
 }
 function header(res: ServerResponse, name: string, value: string) {
@@ -159,6 +160,21 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
       if (runs.read("cloudflare:"+run).state.phase !== "Active") return redirect(res,"/sites/cloudflare/?run="+run)
       return send(res,200,documentPage("Cloudflare DNS · Cloudflare DNS docs",run,dnsOverview(run),"cloudflare"),"text/html")
     }
+    // spec/index.md, "Story: Find and select"
+    // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+    if (path === "/sites/google/url") {
+      const links = [...url.searchParams.getAll("q"), ...url.searchParams.getAll("url")]
+      const link = links.length === 1 ? URL.parse(links[0]) : null
+      if (!link || !["http:","https:"].includes(link.protocol) || link.username || link.password) throw refuse("Unknown link.")
+      const named = url.searchParams.has("q") && sites.some(site => site.id === "google" && site.items.some(row => resultAddress(row) === links[0]))
+      if (!named) {
+        if (link.protocol === protocol && redirectsTo(link.hostname, link.port, String(req.socket.localPort), mapped ? name : ""))
+          return redirect(res, link.href, 302)
+        const referer = URL.parse(req.headers.referer ?? "")
+        const back = referer?.origin === base ? referer.pathname + referer.search : "/sites/google/?run=" + run
+        return send(res, 200, documentPage("Redirect Notice", run, redirectNotice(link.href, back), "google"), "text/html")
+      }
+    }
     if (path === "/api/emulators") return send(res, 200, serviceCatalog)
     if (path === "/api/upstream") return send(res, 200, upstream)
     if (path === "/api/providers") return send(res, 200, {version:1,routes:routes()})
@@ -230,7 +246,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const field = site.id === "wikipedia" && /^(?:w\/index\.php|wiki\/Special:Search)\/?$/.test(part) ? "search" :
     site.id === "youtube" && /^watch\/?$/.test(part) ? "v" :
     site.id === "youtube" && /^results\/?$/.test(part) ? "search_query" :
-    site.id === "linkedin" && /^search\/results\/people\/?$/.test(part) ? "keywords" : /^search\/?$/.test(part) ? "q" : ""
+    site.id === "linkedin" && /^search\/results\/people\/?$/.test(part) ? "keywords" : /^search\/?$/.test(part) ||
+    site.id === "google" && /^url\/?$/.test(part) ? "q" : ""
   if (field && url.searchParams.getAll(field).length > 1) throw refuse("Ambiguous address.")
   const q = field ? url.searchParams.get(field) ?? "" : ""
   if (field === "search" && (url.searchParams.getAll("title").length > 1 ||
@@ -245,7 +262,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const currentAddress = before.phase === "Active" && html && url.searchParams.has("run") && (!classified && part &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key) || field === "keywords")
     || typed !== null && [...url.searchParams.keys()].every(key => key === "run" || key === "query"))
-  const place = { city, posting, sub, origin:base, code, category, geo, resume:currentAddress ? url.pathname + url.search : resume,
+  const place = { city, posting, sub, origin:base, code, category, geo, resume:currentAddress ? url.pathname + url.search : resume, home:mapped === target ? "/" : site.path,
+    ...(/^search\/?$/.test(part) && before.phase === "Guest" ? {query:q.trim()} : {}),
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
     for (const event of events) {

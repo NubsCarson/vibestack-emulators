@@ -46,11 +46,16 @@ pure def sometimesSignedIn(s: Session): bool = s.phase == Active
 ### Only this machine reaches a site, by a loopback name or a hostname the catalog lists
 
 A loopback name needs the simulator's port; a listed hostname may omit it.
-This keeps pages on other hostnames from reaching a run.
+This keeps pages on other hostnames from reaching a run. The same test decides
+whether a search result's `/url?q=` link may redirect to its target, counting
+as listed only the hostname the page was reached on, so a link stays on that
+host or this simulator's loopback address.
 
 ```quint
 pure def servesHost(name: str, port: str, own: str, listed: bool, local: bool): bool =
   local and (if (listed) port == "" or port == own else (name == "127.0.0.1" or name == "localhost") and port == own)
+pure def redirectsTo(name: str, port: str, own: str, arrival: str): bool =
+  servesHost(name, port, own, arrival != "" and name == arrival, true)
 pure def lawOnlyLocalPeersAreServed(name: str, port: str, own: str, listed: bool): bool =
   not(servesHost(name, port, own, listed, false))
 ```
@@ -64,15 +69,23 @@ pure def lawOnlyLocalPeersAreServed(name: str, port: str, own: str, listed: bool
 > profile or a job by its own address, and search people by keywords narrowed
 > to the locations I pick. Outside
 > the classifieds, `/search?q=` searches and an X post opens at
-> `/{handle}/status/{id}`; before sign-in an address shows the sign-in page. A run
+> `/{handle}/status/{id}`; before sign-in an address shows the sign-in page,
+> except that a search engine still lists its results for `/search?q=` beside
+> it. A search result's `/url?q=` link opens the result it names or leads to
+> the same host or this simulator's loopback address; any other target, even
+> another site's hostname, shows a redirect notice instead. A run
 > can make a site read-only: then I can still sign in, search, open results
 > and read messages, every other action is refused, and the practice task is
 > a search.
 
 ### Search and navigation require an active account and clear any pending review
 
+A signed-out search engine page lists matching results without recording the
+search, so the run stays as it was until sign-in.
+
 ```quint
 pure def canSearch(s: Session): bool = s.phase == Active
+pure def listsSignedOut(s: Session, engine: bool, q: str): bool = s.phase == Guest and engine and q != ""
 pure def search(s: Session, q: str): Session =
   { ...s, query: q, selected: "", view: "home", pending: "" }
 pure def canSelectItem(s: Session, refId: str): bool = s.phase == Active and refId != ""
@@ -88,8 +101,9 @@ pure def sometimesSelected(s: Session): bool = s.selected != ""
 
 Opening `/in/{handle}/` opens that person's profile, `/jobs/view/{job}/` that
 job, `/jobs/` the job openings for the current search, `/search?q=` the results
-for `q` and an X post's `/{handle}/status/{id}` that post, as the matching
-navigation would. An address already on screen changes nothing, so reloading
+for `q`, an X post's `/{handle}/status/{id}` that post and a search engine's
+`/url?q=` with a result's own address that result, as the matching navigation
+would. An address already on screen changes nothing, so reloading
 it keeps an open review. A job stays on screen while it is reviewed and
 after its receipt.
 

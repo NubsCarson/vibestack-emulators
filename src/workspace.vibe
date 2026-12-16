@@ -95,6 +95,12 @@ export function token(seed: string, bits: number) {
 export const videoId = (id: string) => token("video:" + id,64)
 export const channelIdFor = (author: string) => "UC" + token("channel:" + authorHandle(author),128)
 export const plays = (s: Session, id: string) => s.history.filter(e => e.target === id && e.kind === "play").length
+export const resultAddress = (row: Item) => "https://" + row.author + "/"
+export const runAddress = (base: string, path: string, run: string) => base + path + (path.includes("?") ? "&" : "?") + "run=" + run
+export const itemAddress = (site: Site, row: Item, base: string, run: string) => {
+  const {item} = rowPaths(site,row)
+  return item ? runAddress(base,item,run) : ""
+}
 function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
   const user = authorHandle(row.author)
   switch (site.id) {
@@ -105,6 +111,7 @@ function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
     case "youtube": return {item:"watch?v="+row.id,profile:"@"+user}
     case "spotify": return {item:"track/"+row.id,profile:"artist/"+user}
     case "wikipedia": return {item:wikiPath(row)}
+    case "google": return {item:"url?q=" + resultAddress(row)}
     case "taskrabbit": {
       const task = assemblyTasks.find(([name]) => name === row.title)
       return task ? {item:`book/${task[1]}/details`} : {}
@@ -161,7 +168,7 @@ function linkedMessage(site: Site, row: Item, run: string) {
 
 function linkedResult(site: Site, row: Item, run: string) {
   const {item,profile} = rowPaths(site,row)
-  const url = (path:string) => site.path + path + (path.includes("?") ? "&" : "?") + "run=" + run
+  const url = (path:string) => runAddress(site.path,path,run)
   return item ? {...row,links:{item:url(item),...(profile ? {profile:url(profile)} : {})}} : row
 }
 
@@ -211,9 +218,10 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
     if (q.length > 1600 || q.includes("\u0000")) throw refuse("Invalid field length.")
     return { sub: directory && active ? canonical : "", ...(active && !showsSearch(s,q) ? { events: [{ type: "search", q }] } : {}) }
   }
-  const target = site.id === "youtube" && canonical === "watch/" ? "watch?v=" + query : parts.join("/")
+  const target = site.id === "youtube" && canonical === "watch/" ? "watch?v=" + query
+    : site.id === "google" && canonical === "url/" ? "url?q=" + query : parts.join("/")
   const rows = records(site,s)
-  const matches = (path?: string) => path?.replace(/\/$/,"") === target
+  const matches = (path?: string) => path === target || path?.replace(/\/$/,"") === target
   const post = rows.find(row => matches(rowPaths(site,row).item) || site.id === "youtube" && target === "watch?v=" + videoId(row.id))
   if (post) return { sub: "", ...(active && !shows(s,post.id,"item") ? { events: [{ type: "selectItem", refId: post.id }] } : {}) }
   const creator = rows.find(row => matches(rowPaths(site,row).profile))

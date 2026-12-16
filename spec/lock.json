@@ -18,19 +18,19 @@
         "a6f408368cd3"
       ],
       "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists": [
-        "8c85d8b0311d",
-        "7bb7047b62f3"
+        "5a53d79b9d1a",
+        "d5c7de56184f"
       ],
       "## Story: Find and select": [
         "c754e8426d6b"
       ],
       "Story: Find and select / Search and navigation require an active account and clear any pending review": [
-        "e3b0c44298fc",
-        "418d79dba589",
+        "caba3a45b78a",
+        "db20800e2131",
         "a6f408368cd3"
       ],
       "Story: Find and select / An address opens what it names unless it is already open": [
-        "97e5490b5ac7",
+        "d9e858b4f9fc",
         "8adfb572d158",
         "a6f408368cd3"
       ],
@@ -49,7 +49,7 @@
       "Story: Exchange messages / Replies belong to the open thread and outgoing messages have a recipient and body": [
         "e3b0c44298fc",
         "77a646f0afcf",
-        "57cd084b9a2b"
+        "b24cb94193e5"
       ],
       "## Story: Participate on a site": [
         "6f485755256b"
@@ -57,7 +57,7 @@
       "Story: Participate on a site / Only supported actions on valid local targets can be recorded": [
         "2c977617ae9b",
         "a8422036d476",
-        "f52dad94dc64"
+        "5ad98fa17ed4"
       ],
       "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation": [
         "0bbc7ce73472",
@@ -73,12 +73,12 @@
       "Story: Review and confirm / Cart edits invalidate a previous review": [
         "46632c94cb29",
         "be4de33de991",
-        "57cd084b9a2b"
+        "b24cb94193e5"
       ],
       "Story: Review and confirm / Only the reviewed order can be confirmed and it can be committed once": [
         "f5e242211312",
         "244179b0c4b9",
-        "f52dad94dc64"
+        "5ad98fa17ed4"
       ],
       "Story: Review and confirm / A bill or a job application is committed once": [
         "160bf84ac1ae",
