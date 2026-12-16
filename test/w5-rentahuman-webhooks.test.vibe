@@ -1,0 +1,109 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, listen, parse, readJson } from "./journeys.vibe"
+import { hmac } from "./journeys.host.ts"
+import { post } from "./w4-chain-and-misc-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+
+const key = "rah_sim_rentahuman_api_key"
+const auth = { accept: "application/json, text/event-stream", "x-api-key": key }
+const send = (url: string, body: unknown, headers: Record<string, string> = {}) => tryPromise(() => post(url, body, headers))
+const usd = (amount: number) => ({ amount, currency: "usd" })
+const now = () => Math.floor(Date.now() / 1000)
+const bounty = { title: "Count shoppers at a corner bakery", description: "Stand outside the bakery for one hour and count every shopper who walks in.",
+  category: "labor-gigs", pay: { type: "fixed", amount: 2000, estimatedHours: 1 }, spots: { total: 2 },
+  proof: { criteria: "Submit a timestamped tally sheet photo.", types: ["photo"] } }
+
+const json = effect (url: string) => (try readJson(try http(url))) as Json
+const refusal = effect (result: Json) => (try parse(String(result.content[0].text))).error as Json
+const tools = (origin: string) => effect (name: string, args: unknown, headers: Record<string, string> = auth) => {
+  const reply = try send(origin + "/api/mcp", { jsonrpc: "2.0", id: name, method: "tools/call", params: { name, arguments: args } }, headers)
+  return reply.json.result as Json
+}
+
+it.live("RentAHuman webhook deliveries carry a timestamped signature, the documented headers and the stored payload, and never follow redirects", () => effect {
+  const server = try tryPromise(() => startProvider("rentahuman"))
+  try ensuring(Effect.scoped(effect {
+    const hook = try listen(hit => hit.path === "/redirect" ? { status: 302, headers: { location: "/landed" } } : hit.path === "/slow" ? undefined : { status: 200, body: "ok" })
+    const call = tools(server.origin)
+    const made = (try call("create_webhook_endpoint", { url: hook.url("/ok"), events: ["bounty.completed"] })).structuredContent as Json
+    try send(server.origin + "/__control/webhooks", { url: hook.url("/redirect"), events: ["bounty.completed"] })
+    const target = ((try json(server.origin + "/api/bounties?limit=1")).bounties as Json[])[0].id as string
+    const before = now()
+    const completed = try send(server.origin + "/__control/bounties/status", { bountyId: target, status: "completed" })
+    const after = now()
+    const hit = hook.hits.find(entry => entry.path === "/ok")
+    const events = ((try call("list_events", { types: ["bounty.completed"] })).structuredContent as Json).data as Json[]
+    try Effect.try(() => {
+      const [ok, redirected] = completed.json.deliveries as Json[]
+      expect(ok).toMatchObject({ endpointId: made.endpoint.id, eventType: "bounty.completed", status: "delivered", responseStatus: 200 })
+      expect(ok.id).toMatch(/^[0-9a-f]{64}$/)
+      const headers = hit?.headers ?? {}
+      const [t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(String(headers["x-rentahuman-signature"]))?.slice(1) ?? []
+      expect(Number(t)).toBeGreaterThanOrEqual(before)
+      expect(Number(t)).toBeLessThanOrEqual(after)
+      expect(v1).toBe(hmac("sha256", made.secret, String(t) + "." + String(hit?.body)))
+      expect(v1).not.toBe(hmac("sha256", made.secret, String(hit?.body)))
+      expect(v1).not.toBe(hmac("sha256", "whsec_" + "0".repeat(64), String(t) + "." + String(hit?.body)))
+      expect(headers).toMatchObject({ "x-rentahuman-timestamp": t, "x-rentahuman-event": "bounty.completed", "x-rentahuman-delivery": ok.id,
+        "user-agent": "RentAHuman-Webhooks/2.0", "content-type": "application/json" })
+      expect(hit?.body).toBe(JSON.stringify(events[events.length - 1]))
+      expect(redirected).toMatchObject({ eventType: "bounty.completed", status: "retry", responseStatus: 302 })
+      expect(hook.hits.filter(entry => entry.path === "/redirect")).toHaveLength(1)
+      expect(hook.hits.filter(entry => entry.path === "/landed")).toHaveLength(0)
+    })
+
+    try send(server.origin + "/__control/webhooks", { url: hook.url("/slow"), events: ["bounty.seat_filled"] })
+    const started = Date.now()
+    const slow = try send(server.origin + "/__control/bounties/status", { bountyId: target, status: "open", event: "bounty.seat_filled" })
+    const waited = Date.now() - started
+    try Effect.try(() => {
+      expect(slow.json.deliveries).toEqual([expect.objectContaining({ eventType: "bounty.seat_filled", status: "retry", responseStatus: null })])
+      expect(hook.hits.filter(entry => entry.path === "/slow")).toHaveLength(1)
+      expect(waited).toBeGreaterThanOrEqual(9_500)
+      expect(waited).toBeLessThan(20_000)
+    })
+  }), orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60_000)
+
+it.live("RentAHuman create_bounty replays the first reply for a reused idempotencyKey and returns a fund_bounty receipt", () => effect {
+  const server = try tryPromise(() => startProvider("rentahuman"))
+  try ensuring(effect {
+    const call = tools(server.origin)
+    try send(server.origin + "/__control/wallet", { balance: 10_000 })
+    const idem = "w5-rentahuman-idempotency-0001"
+    const first = (try call("create_bounty", { ...bounty, idempotencyKey: idem })).structuredContent as Json
+    try Effect.try(() => {
+      expect(first.bounty).toMatchObject({ id: first.bountyId, status: "open", spots: { total: 2, filled: 0, open: 2, payLater: 0 }, applications: { count: 0, pendingCount: 0 } })
+      expect(first.funding).toEqual({ status: "funded" })
+      expect(first.quote).toEqual({ spots: 2, perSpot: usd(2000), perSpotBonusMax: usd(0), workerPay: usd(4000), serviceFee: usd(720), platformCost: usd(0), total: usd(4720), walletBalance: usd(5280) })
+      expect(first).toMatchObject({ status: "open", charge: usd(4720), escrow: { status: "funded", serviceFee: usd(720) }, wallet: { balance: usd(5280) } })
+    })
+    try assert(try call("create_bounty", { ...bounty, title: "A completely different listing", pay: { type: "hourly", amount: 5000, estimatedHours: 2 }, idempotencyKey: idem }),
+      (actual) => expect(actual.structuredContent).toEqual(first))
+    try assert(try call("create_bounty", { ...bounty, description: "Different words entirely, sent through the Idempotency-Key header." }, { ...auth, "idempotency-key": idem }),
+      (actual) => expect(actual.structuredContent).toEqual(first))
+    try assert(try call("list_bounties", {}), (actual) => expect((actual.structuredContent.data as Json[]).map(row => row.id)).toEqual([first.bountyId]))
+
+    const previewKey = "w5-rentahuman-idempotency-0002"
+    try assert(try call("create_bounty", { ...bounty, spots: { total: 1 }, dryRun: true, idempotencyKey: previewKey }),
+      (actual) => expect(actual.structuredContent.dryRun.preview).toMatchObject({ status: "draft", spots: { payLater: 0 }, applications: { count: 0, pendingCount: 0 } }))
+    const second = (try call("create_bounty", { ...bounty, spots: { total: 1 }, idempotencyKey: previewKey })).structuredContent as Json
+    try Effect.try(() => {
+      expect(second.bountyId).not.toBe(first.bountyId)
+      expect(second.quote).toMatchObject({ spots: 1, total: usd(2360), walletBalance: usd(2920) })
+    })
+    try assert(try refusal(try call("create_bounty", { ...bounty, idempotencyKey: "constructor" })),
+      (actual) => expect(actual).toMatchObject({ code: "wallet_short", isRetrySafe: true }))
+    try assert(try refusal(try call("create_bounty", { ...bounty, idempotencyKey: "k".repeat(256) })),
+      (actual) => expect(actual).toMatchObject({ code: "invalid_params", field: "idempotencyKey" }))
+    try assert(try call("search_bounties", { limit: 3 }), (actual) => {
+      for (const row of actual.structuredContent.data as Json[]) {
+        expect(row.spots.payLater).toBe(0)
+        expect(row.applications.pendingCount).toBe(row.applications.count - row.spots.filled)
+      }
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
