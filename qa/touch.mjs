@@ -83,7 +83,7 @@ if (import.meta.main) {
 async function inspect(page,controls) {
   return page.evaluate(controls => {
     const bar = document.querySelector(".bar")?.getBoundingClientRect().height
-    if (bar !== 40 || document.querySelector(".bar strong")?.innerText !== "Local simulation") throw Error("Missing local simulation notice")
+    if (bar !== 40 || document.querySelector(".bar strong")?.innerText !== "Simulation") throw Error("Missing simulation notice")
     if (innerWidth !== 390 || innerHeight !== 844 || !navigator.maxTouchPoints) throw Error("Unexpected touch viewport")
     if (document.querySelector('input[type=password],input[autocomplete=one-time-code]')) throw Error("Unexpected credential field")
     const label = el => {

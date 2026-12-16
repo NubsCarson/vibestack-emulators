@@ -139,7 +139,7 @@ export function billDesk(site: Site, state: Workspace["state"], c: BillControls)
     </header>
     <nav id="bill-drawer" popover aria-label="Bill shortcuts">
       <button type="button" popovertarget="bill-drawer" popovertargetaction="hide" autofocus>${icon("close")}Close side menu</button>
-      <h2>Local simulation</h2><p>Synthetic bills · No real payments</p>
+      <h2>Simulation</h2><p>Synthetic bills · No real payments</p>
       <a href="${destination("bill-main")}">Go to bills</a>
       <a href="${destination("payee-search-input-box")}">${icon("search")}Search payees</a>
       <a href="${destination("bill-balance")}">Available balance</a>

@@ -153,7 +153,7 @@ export function sharePage({ instant,sites,services,archives,tests,actions,frames
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data:; style-src 'sha256-${hash(css)}'; script-src 'sha256-${hash(script)}'; base-uri 'none'; form-action 'none'">
   <title>Website and API emulators · Vibestack</title><style>${css}</style></head>
   <body><header><div>
-  <div class="brandline"><b>V</b> Vibestack · Local simulations <time datetime="${instant}">${instant.slice(0,16).replace("T"," ")} UTC</time></div>
+  <div class="brandline"><b>V</b> Vibestack · Simulation <time datetime="${instant}">${instant.slice(0,16).replace("T"," ")} UTC</time></div>
   <h1>Website and API emulators</h1>
   <p>Explore the offline screenshots and test results, or run the interactive websites on your computer. All accounts, verification prompts, purchases and messages use local test data.</p>
   <nav><a href="#start">Get started</a><a href="#checks">Test reports</a><a href="#explore">Find a website or API</a><a href="#api-list">API commands</a></nav>

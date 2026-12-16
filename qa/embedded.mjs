@@ -51,7 +51,7 @@ export async function testEmbeddedBrowser(app) {
       assert.equal(result?.status(),200)
       assert.equal(frame.url(),url)
       assert.equal(page.url(),app+"/")
-      assert.equal(await frame.$eval(".bar strong",el => el.innerText),"Local simulation")
+      assert.equal(await frame.$eval(".bar strong",el => el.innerText),"Simulation")
     }
     const verified = []
     for (const site of catalog.sites) {

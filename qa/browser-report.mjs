@@ -127,7 +127,7 @@ export function report(buffer) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-${hash(style)}'; script-src 'sha256-${hash(filters)}'; base-uri 'none'; form-action 'none'">
 <title>Browser journeys · Vibestack</title><style>${style}</style></head>
 <body><header><div>
-<div class="brandline"><b>V</b> Vibestack · Local simulations <time datetime="${when}">${when.slice(0,16).replace("T"," ")} UTC</time></div>
+<div class="brandline"><b>V</b> Vibestack · Simulation <time datetime="${when}">${when.slice(0,16).replace("T"," ")} UTC</time></div>
 <h1>Browser journeys</h1>
 <p>${results.numPassedTests} tests passed in ${versions}. Each advertised action succeeded at least once.
 Expected refusals include a denied two-step prompt. These checks cover the local sites. They do not establish equivalence to production.</p>

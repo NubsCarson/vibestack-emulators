@@ -106,7 +106,7 @@ test("an embedded browser can use just its named local run, with other apps and 
         .toEqual(['spec/index.md, "Story: '+(action === "search" ? "Find and select" : "Enter a simulation")+'"',action]);
       const [response] = await Promise.all([website.waitForNavigation({waitUntil:"load"}),control.click()]);
       expect(response.status()).toBe(status);
-      expect(await website.$eval(".bar strong",el=>el.innerText)).toBe("Local simulation");
+      expect(await website.$eval(".bar strong",el=>el.innerText)).toBe("Simulation");
       expect(page.url()).toBe(parent+"/");
     };
     await navigate("link","Gmail");
@@ -407,7 +407,7 @@ test("agent handoffs include named prompts and enforce read-only research in bot
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
         await Promise.all([page.waitForNavigation(),page.click(link)]);
         expect(page.url()).toBe(url);
-        expect(await page.$eval(".bar strong",e => e.innerText)).toBe("Local simulation");
+        expect(await page.$eval(".bar strong",e => e.innerText)).toBe("Simulation");
         await page.goto(server.origin + "/guide?run=training#websites");
       }
       await page.goto(server.origin + "/?run=training");

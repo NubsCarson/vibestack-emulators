@@ -15,6 +15,7 @@ type ChannelAction = keyof typeof channelActions;
 export type Site<Action extends string = string> = {
   id: string; label: string; home: string; title: string; prompt: string; section: string;
   operations: Action[]; deliverables: readonly string[]; metrics: readonly string[];
+  descriptions?: Readonly<Record<string, string>>;
 };
 const words = Schema.NonEmptyString;
 const feed = Schema.Struct({
@@ -58,7 +59,7 @@ export function referenceFor(site: Site) {
   return publicElements.sites.find(row => row.id === key);
 }
 
-type Assignment = Pick<Site, "title" | "deliverables" | "metrics">;
+type Assignment = Pick<Site, "title" | "deliverables" | "metrics" | "descriptions">;
 export function channelSites(briefs: ReadonlyMap<string, Assignment> = new Map()) {
   const sites = new Map<string, Site<ChannelAction>>();
   function add(section: string, id: string, home: string, prompt: string, ...operations: ChannelAction[]) {
@@ -72,7 +73,8 @@ export function channelSites(briefs: ReadonlyMap<string, Assignment> = new Map()
     if (feeds.has(id)) operations.push("like", "save");
     if (id === "events" || id === "community") operations.push("rsvp");
     sites.set(id, { id, label, home, prompt, section, operations,
-      title: brief?.title ?? prompt, deliverables: brief?.deliverables ?? [], metrics: brief?.metrics ?? [] });
+      title: brief?.title ?? prompt, deliverables: brief?.deliverables ?? [], metrics: brief?.metrics ?? [],
+      ...(brief?.descriptions ? { descriptions: brief.descriptions } : {}) });
   }
 
   add("Mail", "email", "mail/u/0", "Subject", "draft", "message", "reply", "send");

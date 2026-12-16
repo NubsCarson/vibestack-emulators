@@ -211,7 +211,7 @@ async function marketing({ html, state }) {
   };
   await assert.rejects(html("https://outside.invalid/"), assert.AssertionError);
   const desk = await html("/");
-  assert.match(desk, /<title>Channel lab<\/title>[\s\S]*Channel lab<\/strong>[\s\S]*<h1>Channel lab<\/h1>/);
+  assert.match(desk, /<title>Campaign lab<\/title>[\s\S]*Campaign lab<\/strong>[\s\S]*<h1>Campaign lab<\/h1>/);
   for (const kind of ["Send message", "Search", "Run test ad"]) assert.match(desk, new RegExp(`<nav class="tiles" aria-label="${kind}">`));
   assert.match(await html(path, { ...form(action), headers: { origin: "https://outside.invalid" } }, 403), /Local requests only/);
   assert.equal((await state()).deliveries, 0);
@@ -734,7 +734,7 @@ function labPages() {
     paid: () => false, billing: () => true, outcome: () => "", pinAlt: "Pin",
   });
   const packet = { id: "first", productId: "demo", accountId: "operator", channel: "email", kind: "message", target: "maya@example.test", subject: "Workshop", body: "Saturday at 10." };
-  const entry = { packet, result: { state: "confirmed", text: "Accepted", receipt: "sim-1", reply: "STOP", metrics: { impressions: 5, clicks: 1 } }, refunded: false };
+  const entry = { packet, result: { state: "confirmed", text: "Accepted", receipt: "sim-1", reply: "STOP", metrics: { impressions: 12500, clicks: 1, spentCents: 1650 } }, refunded: false };
   const email = sites.get("email");
   const linkedin = sites.get("linkedin");
   const x = sites.get("x");
@@ -759,14 +759,30 @@ function labPages() {
   const workspace = rendered[3];
   for (const name of ["Home", "Inbox", "Activity", "Billing", "Sign out"]) assert.match(workspace, new RegExp(`aria-label="${name}" title="${name}"`));
   assert.match(workspace, /<button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out" data-story="[^"]+" data-quint="signOut">/);
-  assert.match(workspace, /<span class="stat" title="Recorded attempts">.*1<span class="sr-only"> attempts<\/span>/);
+  assert.match(workspace, /<span class="stat" title="Recorded attempts">.*1 attempt<\/span>/);
+  assert.match(workspace, /title="Net test spend">.*\$0\.00 net spend<\/output>/);
+  assert.match(workspace, /<aside class="brief"><h2>.*Brief<\/h2>\s*<p class="row">/);
+  const briefed = channelSites(new Map([["email", { title: "Reach editors", deliverables: ["stage-evidence"], metrics: ["replyRate"],
+    descriptions: { replyRate: "Replies divided by messages sent" } }]])).get("email");
+  const assigned = pages.workspacePage(briefed, [], "");
+  assert.match(assigned, /<h2>.*Brief<\/h2><p>Reach editors<\/p>/);
+  assert.match(assigned, /<ul><li>Stage evidence<\/li><\/ul><ul class="metrics" aria-label="Measures"><li title="Replies divided by messages sent">.*Reply rate<\/li>/);
+  const asset = { hash: "a".repeat(64), type: "image/jpeg", bytes: 1234, name: "pin.jpg", poster: "" };
+  const pin = pages.composePage(sites.get("pinterest"), "post", "", asset);
+  assert.match(pin, /<h2>.*New post<\/h2>/);
+  assert.match(pin, /<span>1\.2 KB<\/span><code title="SHA-256 a{64}">a{12}<\/code>/);
+  assert.match(pin, /title="Board">.*Board 501 · Field Notes<\/p>/);
+  assert.match(rendered[4], /<h2>.*New message<\/h2>/);
+  assert.match(rendered[5], /<h2>.*Review message<\/h2>/);
+  assert.match(rendered[6], /<h2>.*Message<\/h2>/);
+  for (const html of [rendered[4], rendered[5], rendered[6]]) assert.doesNotMatch(html, /<h2>.*Send message<\/h2>/);
   assert.match(rendered[1], /role="alert">.*Access denied or expired<\/p>/);
   assert.match(rendered[1], /Deny<\/button><\/form><form [^>]+><button type="submit" data-story="[^"]+Enter a simulation[^"]+" data-quint="verify">/);
   assert.match(rendered[0], /data-quint="signIn">.*Use fixture account<\/button>/);
   assert.match(rendered[5], /action="\/email\/cancel">.*data-quint="search">.*action="\/email\/commit">.*data-quint="checkout">/s);
   assert.match(rendered[5], /class="stat warn" title="Test balance">.*\$3\.00/);
-  assert.match(rendered[6], /class="state confirmed">.*confirmed · Accepted/);
-  assert.match(rendered[6], /<dl class="metric" data-metrics="[^"]+"><div><dt>impressions<\/dt><dd>5<\/dd>/);
+  assert.match(rendered[6], /class="state confirmed"><span class="glyph" role="img" aria-label="Confirmed" title="Confirmed"><svg [^>]+><path [^>]+\/><\/svg><\/span>Accepted<\/p>/);
+  assert.match(rendered[6], /<dl class="metric" data-metrics="\{&quot;impressions&quot;:12500,&quot;clicks&quot;:1,&quot;spentCents&quot;:1650\}"><div><dt>Impressions<\/dt><dd>12,500<\/dd><\/div><div><dt>Clicks<\/dt><dd>1<\/dd><\/div><div><dt>Spent<\/dt><dd>\$16\.50<\/dd>/);
   assert.match(rendered[7], /class="stat bad">.*Replies closed/);
 }
 

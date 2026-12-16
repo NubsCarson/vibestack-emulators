@@ -258,7 +258,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       })))
       try Effect.try(() => expect(dims).toEqual([[1416,56],[1416,768],[1416,76]]))
       try tryPromise(() => page.click('button[aria-label="Send feedback to Google"]'))
-      try assert(try tryPromise(() => page.$eval("#calendar-feedback[open]",el => el.textContent)), (actual) => expect(actual).toContain("Nothing is sent"))
+      try assert(try tryPromise(() => page.$eval("#calendar-feedback[open] p [role=img]",el => [el.getAttribute("aria-label"),el.getAttribute("title"),el.textContent])), (actual) => expect(actual).toEqual(["Simulation. Nothing is sent to Google.","Simulation. Nothing is sent to Google.",""]))
       try tryPromise(() => page.click("#calendar-feedback button"))
       try assert(try tryPromise(() => page.$("#calendar-feedback[open]")), (actual) => expect(actual).toBeNull())
       const localTab = effect (name:string,hash:string,marker:string) => {
@@ -267,7 +267,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         const opened = try tryPromise(async () => (await tab).page())
         try ensuring(effect {
           try tryPromise(() => opened!.waitForSelector(marker,{visible:true}))
-          try assert(try tryPromise(() => opened!.$eval(".bar strong",el=>el.textContent)), (actual) => expect(actual).toBe("Local simulation"))
+          try assert(try tryPromise(() => opened!.$eval(".bar strong",el=>el.textContent)), (actual) => expect(actual).toBe("Simulation"))
           try assert(try tryPromise(() => opened!.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.opener === null)), (actual) => expect(actual).toBe(true))
         }, effect { try promise(async () => opened?.close()) })
       }
