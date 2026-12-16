@@ -1,0 +1,568 @@
+import type { ServerResponse } from "node:http";
+import { asBoolean, asRecord, asString, bearerToken, sendJson, type ParsedRequest } from "vibestack/emulate";
+import { digestId, encodeJwt, hmacSha256 } from "./infra.vibe";
+import { parseJson, readMultipart } from "./shared.vibe";
+import { decodeBase64, randomText, uuid } from "./shared.host.ts";
+import { base64Of, latin1Of, moduleForm, partBytes, utf8Of } from "./cloudflare-workers.host.ts";
+
+export type Problem = { code: number; message: string };
+type Module = { name: string; type: string; base64: string };
+type Binding = Record<string, unknown> & { name: string; type: string };
+type Assets = { manifest: Record<string, string>; config: Record<string, unknown> };
+type Version = {
+  id: string; number: number; created_on: string; source: string; main_module: string | null; modules: Module[]; bindings: Binding[];
+  compatibility_date: string | null; compatibility_flags: string[]; usage_model: string; limits: Record<string, unknown> | null;
+  placement: Record<string, unknown> | null; assets: Assets | null; annotations: Record<string, unknown>; etag: string; handlers: string[];
+};
+type Deployment = { id: string; created_on: string; source: string; strategy: string; versions: { version_id: string; percentage: number }[]; annotations: Record<string, unknown>; author_email: string };
+export type WorkerScript = {
+  account_id: string; name: string; tag: string; created_on: string; modified_on: string;
+  settings: { logpush: boolean; observability: Record<string, unknown> | null; tags: string[]; tail_consumers: unknown[] | null };
+  subdomain: { enabled: boolean; previews_enabled: boolean }; schedules: { cron: string; created_on: string; modified_on: string }[];
+  versions: Version[]; deployments: Deployment[];
+};
+type UploadSession = { account_id: string; script: string; manifest: Record<string, { hash: string; size: number }>; pending: string[]; upload_jwt: string; completion_jwt: string | null; redeemed: boolean };
+type WorkerRoute = { id: string; zone_id: string; pattern: string; script: string | null };
+type SentEmail = { id: string; account_id: string; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; text: string | null; html: string | null; mime_message: string | null; created_on: string };
+
+export interface WorkersState {
+  zones: { id: string; name: string; account_id: string }[];
+  domains: { zone_id: string; service: string }[];
+  subdomains: Record<string, string>;
+  accountSettings: Record<string, { default_usage_model: string; green_compute: boolean }>;
+  workerScripts: WorkerScript[];
+  workerAssets: Record<string, { base64: string; type: string; size: number }>;
+  uploadSessions: UploadSession[];
+  workerRoutes: WorkerRoute[];
+  emails: SentEmail[];
+}
+
+export function envelope(res: ServerResponse, status: number, result: unknown, info?: Record<string, number | string | boolean | string[]>) {
+  sendJson(res, status, { success: true, errors: [], messages: [], result, ...(info ? { result_info: info } : {}) });
+}
+export function failure(res: ServerResponse, status: number, ...errors: Problem[]) {
+  sendJson(res, status, { success: false, errors, messages: [], result: null });
+}
+export function page<T>(req: ParsedRequest, items: T[], perPageDefault: number, perPageMax: number): { items: T[]; info: Record<string, number> } | Problem {
+  const pageNo = req.query.page === undefined ? 1 : Number(req.query.page);
+  const per = req.query.per_page === undefined ? perPageDefault : Number(req.query.per_page);
+  if (!Number.isInteger(pageNo) || pageNo < 1 || !Number.isInteger(per) || per < 1 || per > perPageMax) return { code: 1001, message: "Invalid pagination parameters" };
+  const slice = items.slice((pageNo - 1) * per, pageNo * per);
+  return { items: slice, info: { page: pageNo, per_page: per, count: slice.length, total_count: items.length, total_pages: Math.max(1, Math.ceil(items.length / per)) } };
+}
+
+export const subdomainLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const scriptName = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/;
+const email = /^[^@\s<>]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i;
+const handlerNames = ["fetch", "scheduled", "queue", "email", "tail", "trace", "alarm"];
+const contentTypes: Readonly<Record<string, string>> = {
+  html: "text/html", css: "text/css", js: "text/javascript", mjs: "text/javascript", json: "application/json", map: "application/json", txt: "text/plain",
+  svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", ico: "image/x-icon",
+  woff: "font/woff", woff2: "font/woff2", wasm: "application/wasm", xml: "application/xml", webmanifest: "application/manifest+json",
+};
+const stamp = () => new Date().toISOString();
+const invalid = (message: string): Problem => ({ code: 10021, message });
+const notFound: Problem = { code: 10007, message: "workers.api.error.script_not_found" };
+const uploadKey = randomText(32, "hex");
+const token = (claims: Record<string, unknown>) => encodeJwt({ alg: "HS256", typ: "JWT" }, { ...claims, jti: uuid() }, (input) => hmacSha256(uploadKey, input));
+export const decoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return undefined;
+  }
+};
+const strings = (value: unknown) => Array.isArray(value) && value.every((item): item is string => typeof item === "string") ? value : undefined;
+const typeOf = (path: string) => contentTypes[path.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+
+export const without = <T extends object>(value: T, ...keys: string[]) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
+const bindingView = (binding: Binding) => binding.type.startsWith("secret_") ? without(binding, "text", "keyBase64", "keyJwk") : binding;
+const deployed = (script: WorkerScript) => {
+  const [latest] = script.deployments;
+  const id = latest ? [...latest.versions].sort((a, b) => b.percentage - a.percentage)[0]?.version_id : undefined;
+  return script.versions.find((v) => v.id === id);
+};
+const current = (script: WorkerScript) => deployed(script) ?? script.versions[0];
+function scriptView(script: WorkerScript) {
+  const version = current(script);
+  return {
+    id: script.name, tag: script.tag, etag: version?.etag ?? null, handlers: version?.handlers ?? [], named_handlers: [], created_on: script.created_on, modified_on: script.modified_on,
+    compatibility_date: version?.compatibility_date ?? null, compatibility_flags: version?.compatibility_flags ?? [], usage_model: version?.usage_model ?? "standard",
+    has_assets: Boolean(version?.assets), has_modules: (version?.modules.length ?? 0) > 0, last_deployed_from: version?.source ?? "api", migration_tag: null,
+    placement: version?.placement ?? null, ...script.settings,
+  };
+}
+const versionSummary = (v: Version) => ({ id: v.id, number: v.number, metadata: { author_email: "", author_id: "", created_on: v.created_on, modified_on: v.created_on, source: v.source, has_preview: true } });
+const versionView = (script: WorkerScript, v: Version) => ({
+  ...versionSummary(v), annotations: v.annotations,
+  resources: {
+    bindings: v.bindings.map(bindingView),
+    script: { etag: v.etag, handlers: v.handlers, named_handlers: [], last_deployed_from: v.source, placement_mode: v.placement?.mode ?? null },
+    script_runtime: { compatibility_date: v.compatibility_date, compatibility_flags: v.compatibility_flags, usage_model: v.usage_model, limits: v.limits },
+  },
+  startup_time_ms: 0, script_name: script.name,
+});
+const settingsView = (script: WorkerScript) => {
+  const v = current(script);
+  return {
+    ...script.settings, bindings: v?.bindings.map(bindingView) ?? [], compatibility_date: v?.compatibility_date ?? null, compatibility_flags: v?.compatibility_flags ?? [],
+    usage_model: v?.usage_model ?? "standard", limits: v?.limits ?? null, placement: v?.placement ?? null, annotations: v?.annotations ?? {},
+  };
+};
+
+function bindingsProblem(raw: unknown): Problem | Binding[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return invalid("metadata.bindings must be an array");
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const binding = asRecord(item);
+    const [name, type] = [asString(binding?.name), asString(binding?.type)];
+    if (!binding || !name || !type) return invalid("Each binding needs a name and a type");
+    if (seen.has(name)) return invalid(`Binding name '${name}' is already in use`);
+    if (type === "secret_text" && typeof binding.text !== "string") return invalid(`Secret binding '${name}' needs a text value`);
+    seen.add(name);
+  }
+  return raw as Binding[];
+}
+
+function settingsPatch(script: WorkerScript, input: Record<string, unknown>) {
+  if (input.logpush !== undefined) script.settings.logpush = asBoolean(input.logpush) ?? script.settings.logpush;
+  if (input.observability !== undefined) script.settings.observability = asRecord(input.observability) ?? null;
+  if (input.tags !== undefined) script.settings.tags = strings(input.tags) ?? script.settings.tags;
+  if (input.tail_consumers !== undefined) script.settings.tail_consumers = Array.isArray(input.tail_consumers) ? input.tail_consumers : null;
+}
+
+function deploy(script: WorkerScript, version: Version, annotations: Record<string, unknown> = {}) {
+  const deployment = { id: uuid(), created_on: version.created_on, source: "api", strategy: "percentage", versions: [{ version_id: version.id, percentage: 100 }], annotations, author_email: "" };
+  script.deployments.unshift(deployment);
+  return deployment;
+}
+
+async function upload(req: ParsedRequest, state: WorkersState, account: string, name: string, previous: Version | undefined): Promise<Problem | { version: Version; settings: Record<string, unknown> }> {
+  const form = await readMultipart(req);
+  if (!form) return invalid("Send the Worker as multipart/form-data with a metadata part");
+  const part = form.get("metadata");
+  const metadata = asRecord(parseJson(typeof part === "string" ? part : part ? await part.text() : ""));
+  if (!metadata) return invalid("The metadata part must be a JSON object");
+  const modules: Module[] = [];
+  for (const [field, value] of form.entries()) {
+    if (field === "metadata") continue;
+    const bytes = await partBytes(value);
+    modules.push({ name: typeof value === "string" ? field : value.name || field, type: typeof value === "string" ? "text/plain" : value.type, base64: base64Of(bytes) });
+  }
+  const main = asString(metadata.main_module) ?? asString(metadata.body_part) ?? null;
+  if (main !== null && !modules.some((m) => m.name === main)) return invalid(`No such module "${main}" in the upload`);
+  const date = metadata.compatibility_date;
+  if (date !== undefined && !(typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date))) return invalid("compatibility_date must be YYYY-MM-DD");
+  const flags = metadata.compatibility_flags === undefined ? [] : strings(metadata.compatibility_flags);
+  if (!flags) return invalid("compatibility_flags must be an array of strings");
+  const declared = bindingsProblem(metadata.bindings);
+  if ("code" in declared) return declared;
+  const keep = strings(metadata.keep_bindings) ?? [];
+  const names = new Set(declared.map((b) => b.name));
+  const bindings = [...declared, ...(previous?.bindings ?? []).filter((b) => (keep.includes(b.type) || b.type.startsWith("secret_")) && !names.has(b.name))];
+  const jwt = asString(asRecord(metadata.assets)?.jwt);
+  const session = jwt ? state.uploadSessions.find((s) => s.completion_jwt === jwt && s.account_id === account && s.script === name && !s.redeemed) : undefined;
+  if (jwt && !session) return invalid("The assets completion token is invalid, already used or for another Worker");
+  if (session) session.redeemed = true;
+  const config = asRecord(asRecord(metadata.assets)?.config) ?? previous?.assets?.config ?? {};
+  const assets = session ? { manifest: Object.fromEntries(Object.entries(session.manifest).map(([path, entry]) => [path, entry.hash])), config }
+    : metadata.keep_assets === true && previous?.assets ? { ...previous.assets, config } : null;
+  if (main === null && !assets) return invalid("Upload a main_module or body_part, or static assets");
+  const text = main === null ? "" : utf8Of(decodeBase64(modules.find((m) => m.name === main)?.base64 ?? "", "base64"));
+  const script = state.workerScripts.find((s) => s.account_id === account && s.name === name);
+  const version: Version = {
+    id: uuid(), number: (script?.versions[0]?.number ?? 0) + 1, created_on: stamp(), source: /wrangler/i.test(req.headers["user-agent"] ?? "") ? "wrangler" : "api", main_module: main, modules, bindings,
+    compatibility_date: (date as string | undefined) ?? null, compatibility_flags: flags, usage_model: asString(metadata.usage_model) ?? "standard",
+    limits: asRecord(metadata.limits) ?? null, placement: asRecord(metadata.placement) ?? null, assets, annotations: asRecord(metadata.annotations) ?? {},
+    etag: digestId(JSON.stringify([modules, bindings.map(bindingView), assets]), 64), handlers: handlerNames.filter((h) => new RegExp(`\\b${h}\\s*[(:]`).test(text)),
+  };
+  return { version, settings: metadata };
+}
+
+function scriptFor(state: WorkersState, account: string, name: string): WorkerScript {
+  const found = state.workerScripts.find((s) => s.account_id === account && s.name === name);
+  if (found) return found;
+  const now = stamp();
+  const created: WorkerScript = {
+    account_id: account, name, tag: randomText(16, "hex"), created_on: now, modified_on: now,
+    settings: { logpush: false, observability: null, tags: [], tail_consumers: null }, subdomain: { enabled: false, previews_enabled: false }, schedules: [], versions: [], deployments: [],
+  };
+  state.workerScripts.push(created);
+  return created;
+}
+
+async function sendModules(res: ServerResponse, version: Version) {
+  const body = await moduleForm(version.modules);
+  res.writeHead(200, { "content-type": body.type, ...(version.main_module ? { "cf-entrypoint": version.main_module } : {}) });
+  res.end(body.bytes);
+}
+
+export async function assetUpload(req: ParsedRequest, res: ServerResponse, state: WorkersState, account: string) {
+  const bearer = bearerToken(req.headers);
+  const session = state.uploadSessions.find((s) => s.upload_jwt === bearer && s.account_id === account);
+  if (!session) return failure(res, 401, { code: 10001, message: "Unauthorized: send the upload token from the assets upload session" });
+  if (req.method !== "POST") return failure(res, 405, { code: 10405, message: "Method not allowed" });
+  const form = await readMultipart(req);
+  if (!form) return failure(res, 400, invalid("Send the assets as multipart/form-data keyed by hash"));
+  const encoded = req.query.base64 === "true";
+  const received: [string, { base64: string; type: string; size: number }][] = [];
+  for (const [hash, value] of form.entries()) {
+    const expected = Object.entries(session.manifest).find(([, entry]) => entry.hash === hash);
+    if (!expected || !session.pending.includes(hash)) return failure(res, 400, invalid(`Asset ${hash} is not pending in this upload session`));
+    const raw = await partBytes(value);
+    const text = latin1Of(raw);
+    if (encoded && (text.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text))) return failure(res, 400, invalid(`Asset ${hash} is not valid base64`));
+    const bytes = encoded ? decodeBase64(text, "base64") : raw;
+    if (bytes.length !== expected[1].size) return failure(res, 400, invalid(`Asset ${hash} is ${String(bytes.length)} bytes but the manifest says ${String(expected[1].size)}`));
+    const type = typeof value === "string" || !value.type || value.type === "application/octet-stream" ? typeOf(expected[0]) : value.type;
+    received.push([hash, { base64: base64Of(bytes), type, size: bytes.length }]);
+  }
+  for (const [hash, asset] of received) state.workerAssets[`${account}:${hash}`] = asset;
+  session.pending = session.pending.filter((hash) => !received.some(([done]) => done === hash));
+  if (session.pending.length > 0) return envelope(res, 202, { jwt: null });
+  session.completion_jwt ??= token({ account_id: account, script: session.script, kind: "assets-completion" });
+  return envelope(res, 201, { jwt: session.completion_jwt });
+}
+
+function sessionCreate(state: WorkersState, account: string, name: string, body: Record<string, unknown>): Problem | { jwt: string; buckets: string[][] } {
+  const manifest = asRecord(body.manifest);
+  const entries = Object.entries(manifest ?? {});
+  if (!manifest || entries.length === 0) return invalid("manifest must map each asset path to { hash, size }");
+  for (const [path, raw] of entries) {
+    const entry = asRecord(raw);
+    if (!path.startsWith("/") || typeof entry?.hash !== "string" || !/^[0-9a-f]{32}$/.test(entry.hash) || !Number.isInteger(entry.size) || (entry.size as number) < 0 || (entry.size as number) > 25 * 1024 * 1024) {
+      return invalid(`Manifest entry ${path} needs a 32 hex character hash and a size up to 25 MiB`);
+    }
+  }
+  const missing = [...new Set(entries.map(([, entry]) => String(asRecord(entry)?.hash)))].filter((hash) => !state.workerAssets[`${account}:${hash}`]);
+  const session: UploadSession = {
+    account_id: account, script: name, manifest: manifest as UploadSession["manifest"], pending: missing,
+    upload_jwt: token({ account_id: account, script: name, kind: "assets-upload" }), completion_jwt: null, redeemed: false,
+  };
+  if (missing.length === 0) session.completion_jwt = token({ account_id: account, script: name, kind: "assets-completion" });
+  state.uploadSessions.push(session);
+  const buckets = Array.from({ length: Math.ceil(missing.length / 10) }, (_, index) => missing.slice(index * 10, index * 10 + 10));
+  return { jwt: session.completion_jwt ?? session.upload_jwt, buckets };
+}
+
+function sendEmail(state: WorkersState, account: string, body: Record<string, unknown>, raw: boolean): Problem | SentEmail {
+  const address = (value: unknown) => typeof value === "string" ? value : asString(asRecord(value)?.address) ?? asString(asRecord(value)?.email);
+  const list = (value: unknown) => (value === undefined ? [] : Array.isArray(value) ? value : [value]).map(address);
+  const from = address(body.from);
+  const to = list(raw ? body.recipients : body.to);
+  const [cc, bcc] = raw ? [[], []] : [list(body.cc), list(body.bcc)];
+  const everyone = [...to, ...cc, ...bcc];
+  if (!from || !email.test(from)) return { code: 10001, message: "from must be an email address" };
+  if (to.length === 0 || everyone.length > 50 || !everyone.every((a): a is string => a !== undefined && email.test(a))) return { code: 10001, message: "Send 1 to 50 valid recipient addresses" };
+  const domain = from.split("@")[1]?.toLowerCase() ?? "";
+  if (!state.zones.some((z) => z.account_id === account && (domain === z.name || domain.endsWith("." + z.name)))) {
+    return { code: 10203, message: `${domain} is not a sending domain on this account` };
+  }
+  const mime = raw ? asString(body.mime_message) : undefined;
+  if (raw && !mime) return { code: 10001, message: "mime_message is required" };
+  const subject = raw ? /^Subject:[ \t]*(.*)$/im.exec(mime ?? "")?.[1]?.trim() ?? "" : asString(body.subject);
+  const [text, html] = [asString(body.text) ?? null, asString(body.html) ?? null];
+  if (!raw && (!subject || (text === null && html === null))) return { code: 10001, message: "subject and text or html are required" };
+  const sent = { id: `<${uuid()}@${domain}>`, account_id: account, from, to: to as string[], cc: cc as string[], bcc: bcc as string[], subject: subject ?? "", text, html, mime_message: mime ?? null, created_on: stamp() };
+  state.emails.push(sent);
+  return sent;
+}
+
+export async function accountRoute(req: ParsedRequest, res: ServerResponse, state: WorkersState, account: string, rest: string): Promise<boolean> {
+  const body = asRecord(req.body) ?? {};
+  const mail = /^\/email\/sending\/(send|send_raw)$/.exec(rest);
+  if (mail && req.method === "POST") {
+    const sent = sendEmail(state, account, body, mail[1] === "send_raw");
+    if ("code" in sent) failure(res, sent.code === 10203 ? 403 : 400, sent);
+    else envelope(res, 200, { delivered: [...sent.to, ...sent.cc, ...sent.bcc], message_id: sent.id, permanent_bounces: [], queued: [], suppressed_recipients: [] });
+    return true;
+  }
+  if (rest === "/workers/subdomain") {
+    const mine = state.subdomains[account];
+    if (req.method === "GET" && mine) envelope(res, 200, { subdomain: mine });
+    else if (req.method === "GET") failure(res, 404, { code: 10007, message: "workers.api.error.subdomain_not_found" });
+    else if (req.method === "PUT") {
+      const wanted = asString(body.subdomain)?.toLowerCase();
+      if (!wanted || !subdomainLabel.test(wanted)) failure(res, 400, { code: 10032, message: "Subdomain must be a DNS label of lowercase letters, digits and hyphens" });
+      else if (Object.entries(state.subdomains).some(([owner, taken]) => taken === wanted && owner !== account)) failure(res, 409, { code: 10032, message: "Subdomain unavailable" });
+      else {
+        state.subdomains[account] = wanted;
+        envelope(res, 200, { subdomain: wanted });
+      }
+    } else failure(res, 405, { code: 10405, message: "Method not allowed" });
+    return true;
+  }
+  if (rest === "/workers/account-settings" && (req.method === "GET" || req.method === "PUT")) {
+    const settings = state.accountSettings[account] ?? { default_usage_model: "standard", green_compute: false };
+    const usage = body.default_usage_model ?? settings.default_usage_model;
+    const green = body.green_compute ?? settings.green_compute;
+    if (req.method === "PUT" && (!["standard", "bundled", "unbound"].includes(String(usage)) || typeof green !== "boolean")) failure(res, 400, invalid("default_usage_model must be standard, bundled or unbound and green_compute a boolean"));
+    else {
+      if (req.method === "PUT") state.accountSettings[account] = { default_usage_model: String(usage), green_compute: green as boolean };
+      envelope(res, 200, state.accountSettings[account] ?? settings);
+    }
+    return true;
+  }
+  if (rest === "/workers/scripts" && req.method === "GET") {
+    envelope(res, 200, state.workerScripts.filter((s) => s.account_id === account).map(scriptView));
+    return true;
+  }
+  if (rest === "/workers/assets/upload") {
+    await assetUpload(req, res, state, account);
+    return true;
+  }
+  const service = /^\/workers\/services\/([^/]+)$/.exec(rest);
+  const match = service ?? /^\/workers\/scripts\/([^/]+)(\/.*)?$/.exec(rest);
+  if (!match) return false;
+  const name = decoded(match[1] ?? "") ?? "";
+  const sub = service ? "/service" : match[2] ?? "";
+  const existing = state.workerScripts.find((s) => s.account_id === account && s.name === name);
+  if (!scriptName.test(name)) {
+    failure(res, 400, { code: 10016, message: "Worker names may use lowercase letters, digits, '-' and '_' (at most 63)" });
+    return true;
+  }
+  const createsScript = req.method === "PUT" && sub === "" || req.method === "POST" && ["/versions", "/assets-upload-session"].includes(sub);
+  if (!existing && !createsScript) {
+    if (sub === "/service") failure(res, 404, { code: 10090, message: "workers.api.error.service_not_found" });
+    else failure(res, 404, notFound);
+    return true;
+  }
+  if (sub === "/assets-upload-session" && req.method === "POST") {
+    const created = sessionCreate(state, account, name, body);
+    if ("code" in created) failure(res, 400, created);
+    else envelope(res, 200, created);
+    return true;
+  }
+  if ((sub === "" && req.method === "PUT") || (sub === "/versions" && req.method === "POST")) {
+    const uploaded = await upload(req, state, account, name, existing && current(existing));
+    if ("code" in uploaded) {
+      failure(res, 400, uploaded);
+      return true;
+    }
+    const script = scriptFor(state, account, name);
+    script.versions.unshift(uploaded.version);
+    script.modified_on = uploaded.version.created_on;
+    if (sub === "") {
+      settingsPatch(script, uploaded.settings);
+      deploy(script, uploaded.version);
+      envelope(res, 200, { ...scriptView(script), startup_time_ms: 0, deployment_id: uploaded.version.id });
+    } else envelope(res, 200, versionView(script, uploaded.version));
+    return true;
+  }
+  const script = existing as WorkerScript;
+  const version = current(script);
+  if (sub === "/service" && req.method === "GET") {
+    envelope(res, 200, {
+      id: name, created_on: script.created_on, modified_on: script.modified_on,
+      default_environment: { environment: "production", created_on: script.created_on, modified_on: script.modified_on, script: scriptView(script) },
+      environments: [{ environment: "production", created_on: script.created_on, modified_on: script.modified_on }],
+    });
+  } else if (sub === "" && req.method === "GET" || sub === "/content/v2" && req.method === "GET") {
+    if (version) await sendModules(res, script.versions.find((v) => v.id === req.query.version) ?? version);
+    else failure(res, 404, notFound);
+  } else if ((sub === "" || sub === "/service") && req.method === "DELETE") {
+    state.workerScripts = state.workerScripts.filter((s) => s !== script);
+    state.domains = state.domains.filter((d) => d.service !== name);
+    state.workerRoutes = state.workerRoutes.map((r) => r.script === name ? { ...r, script: null } : r);
+    envelope(res, 200, null);
+  } else if (sub === "/settings" || sub === "/script-settings") {
+    if (req.method === "PATCH") {
+      const form = await readMultipart(req);
+      const part = form?.get("settings");
+      const input = form ? asRecord(parseJson(typeof part === "string" ? part : part ? await part.text() : "")) ?? {} : body;
+      const bindings = sub === "/settings" && input.bindings !== undefined ? bindingsProblem(input.bindings) : undefined;
+      if (bindings && "code" in bindings) {
+        failure(res, 400, bindings);
+        return true;
+      }
+      const runtime = ["compatibility_date", "compatibility_flags", "usage_model", "limits", "placement"].filter((k) => sub === "/settings" && input[k] !== undefined);
+      if (version && (bindings || runtime.length > 0)) {
+        const next: Version = {
+          ...version, id: uuid(), number: (script.versions[0]?.number ?? 0) + 1, created_on: stamp(), bindings: bindings ?? version.bindings,
+          ...Object.fromEntries(runtime.map((k) => [k, input[k]])),
+        };
+        script.versions.unshift(next);
+        deploy(script, next);
+      }
+      settingsPatch(script, input);
+      script.modified_on = stamp();
+    } else if (req.method !== "GET") {
+      failure(res, 405, { code: 10405, message: "Method not allowed" });
+      return true;
+    }
+    envelope(res, 200, sub === "/settings" ? settingsView(script) : script.settings);
+  } else if (sub === "/subdomain") {
+    if (req.method === "POST") {
+      const enabled = asBoolean(body.enabled);
+      if (enabled === undefined) {
+        failure(res, 400, invalid("enabled must be a boolean"));
+        return true;
+      }
+      script.subdomain = { enabled, previews_enabled: asBoolean(body.previews_enabled) ?? enabled };
+    } else if (req.method === "DELETE") script.subdomain = { enabled: false, previews_enabled: false };
+    envelope(res, 200, req.method === "DELETE" ? null : script.subdomain);
+  } else if (sub === "/routes" && (req.method === "GET" || req.method === "PUT")) {
+    scriptRoutes(req, res, state, account, name);
+  } else if (sub === "/versions" && req.method === "GET") {
+    envelope(res, 200, { items: script.versions.map(versionSummary) });
+  } else if (sub.startsWith("/versions/") && req.method === "GET") {
+    const found = script.versions.find((v) => v.id === sub.slice("/versions/".length));
+    if (found) envelope(res, 200, versionView(script, found));
+    else failure(res, 404, { code: 10007, message: "workers.api.error.version_not_found" });
+  } else if (sub === "/deployments") {
+    if (req.method === "POST") {
+      const versions = Array.isArray(body.versions) ? body.versions.map(asRecord) : [];
+      const picked = versions.map((v) => ({ version_id: asString(v?.version_id) ?? "", percentage: Number(v?.percentage) }));
+      if ((body.strategy ?? "percentage") !== "percentage" || picked.length < 1 || picked.length > 2 || picked.some((v) => !script.versions.some((known) => known.id === v.version_id) || !(v.percentage >= 0 && v.percentage <= 100))
+        || Math.abs(picked.reduce((sum, v) => sum + v.percentage, 0) - 100) > 1e-9) {
+        failure(res, 400, invalid("Deploy one or two known versions whose percentages add up to 100"));
+        return true;
+      }
+      const deployment = { id: uuid(), created_on: stamp(), source: "api", strategy: "percentage", versions: picked, annotations: asRecord(body.annotations) ?? {}, author_email: "" };
+      script.deployments.unshift(deployment);
+      envelope(res, 200, deployment);
+    } else envelope(res, 200, { deployments: script.deployments });
+  } else if (sub === "/schedules") {
+    if (req.method === "PUT") {
+      const crons = (Array.isArray(req.body) ? req.body : []).map((item) => asString(asRecord(item)?.cron));
+      if (!Array.isArray(req.body) || !crons.every((cron): cron is string => cron !== undefined && cron.trim().split(/\s+/).length === 5)) {
+        failure(res, 400, invalid("Send an array of { cron } with five-field cron expressions"));
+        return true;
+      }
+      const now = stamp();
+      script.schedules = crons.map((cron) => ({ cron, created_on: script.schedules.find((s) => s.cron === cron)?.created_on ?? now, modified_on: now }));
+    }
+    envelope(res, 200, { schedules: script.schedules });
+  } else if (sub === "/secrets" || sub.startsWith("/secrets/")) {
+    const secrets = version?.bindings.filter((b) => b.type.startsWith("secret_")) ?? [];
+    const named = decoded(sub.slice("/secrets/".length)) ?? "";
+    if (sub === "/secrets" && req.method === "GET") envelope(res, 200, secrets.map((b) => ({ name: b.name, type: b.type })));
+    else if (sub === "/secrets" && req.method === "PUT" || sub !== "/secrets" && req.method === "DELETE") {
+      const secretName = sub === "/secrets" ? asString(body.name) : named;
+      const type = asString(body.type) ?? "secret_text";
+      if (!version || !secretName || (req.method === "PUT" && (type !== "secret_text" || typeof body.text !== "string"))) {
+        failure(res, version ? 400 : 404, version ? invalid("Send name, text and type secret_text") : notFound);
+        return true;
+      }
+      if (req.method === "DELETE" && !secrets.some((b) => b.name === secretName)) {
+        failure(res, 404, { code: 10056, message: "workers.api.error.secret_not_found" });
+        return true;
+      }
+      const kept = version.bindings.filter((b) => b.name !== secretName);
+      const next: Version = { ...version, id: uuid(), number: (script.versions[0]?.number ?? 0) + 1, created_on: stamp(), bindings: req.method === "PUT" ? [...kept, { name: secretName, type, text: body.text }] : kept };
+      script.versions.unshift(next);
+      deploy(script, next, { "workers/triggered_by": req.method === "PUT" ? "secret" : "secret_delete" });
+      envelope(res, 200, req.method === "PUT" ? { name: secretName, type } : null);
+    } else if (req.method === "GET") {
+      const secret = secrets.find((b) => b.name === named);
+      if (secret) envelope(res, 200, { name: secret.name, type: secret.type });
+      else failure(res, 404, { code: 10056, message: "workers.api.error.secret_not_found" });
+    } else failure(res, 405, { code: 10405, message: "Method not allowed" });
+  } else failure(res, sub === "" || ["/settings", "/subdomain", "/deployments", "/schedules"].includes(sub) ? 405 : 404, { code: sub ? 7000 : 10405, message: sub ? "No route for that URI" : "Method not allowed" });
+  return true;
+}
+
+const hostOf = (pattern: string | undefined) => pattern?.replace(/^https?:\/\//, "").split("/")[0]?.replace(/^\*\.?/, "").toLowerCase() ?? "";
+export function zoneFor(state: WorkersState, account: string, input: Record<string, unknown>, host: string) {
+  const [id, name] = [asString(input.zone_id), asString(input.zone_name)?.toLowerCase()];
+  const owned = state.zones.filter((z) => z.account_id === account);
+  if (id || name) return owned.find((z) => id ? z.id === id : z.name === name);
+  return owned.filter((z) => host === z.name || host.endsWith("." + z.name)).sort((a, b) => b.name.length - a.name.length)[0];
+}
+function routeFor(routes: WorkerRoute[], zone: { id: string; name: string }, pattern: string | undefined, script: string | null, id?: string): Problem | WorkerRoute {
+  const host = hostOf(pattern);
+  if (!pattern || !pattern.includes("/") || (host !== zone.name && !host.endsWith("." + zone.name))) return { code: 10022, message: "The route pattern must be a host in this zone followed by a path, like app.example.com/*" };
+  if (routes.some((r) => r.pattern === pattern && r.id !== id)) return { code: 10020, message: "A route with the same pattern already exists" };
+  return { id: id ?? randomText(16, "hex"), zone_id: zone.id, pattern, script };
+}
+function scriptRoutes(req: ParsedRequest, res: ServerResponse, state: WorkersState, account: string, name: string) {
+  const owned = new Set(state.zones.filter((z) => z.account_id === account).map((z) => z.id));
+  const view = (r: WorkerRoute) => ({ id: r.id, pattern: r.pattern, script: r.script, zone_id: r.zone_id, zone_name: state.zones.find((z) => z.id === r.zone_id)?.name ?? "" });
+  const mine = (r: WorkerRoute) => r.script === name && owned.has(r.zone_id);
+  if (req.method === "GET") return envelope(res, 200, state.workerRoutes.filter(mine).map(view));
+  const items = Array.isArray(req.body) ? req.body.map((item) => typeof item === "string" ? { pattern: item } : asRecord(item)) : [undefined];
+  if (items.some((item) => !item || typeof item.pattern !== "string")) return failure(res, 400, invalid("Send an array of { pattern } with an optional zone_id or zone_name"));
+  const kept = state.workerRoutes.filter((r) => !mine(r));
+  const next: WorkerRoute[] = [];
+  for (const item of items as Record<string, unknown>[]) {
+    const pattern = item.pattern as string;
+    const zone = zoneFor(state, account, item, hostOf(pattern));
+    if (!zone) return failure(res, 400, { code: 10022, message: `No zone on this account holds the route pattern ${pattern}` });
+    const route = routeFor([...kept, ...next], zone, pattern, name, state.workerRoutes.find((r) => mine(r) && r.pattern === pattern)?.id);
+    if ("code" in route) return failure(res, route.code === 10020 ? 409 : 400, route);
+    next.push(route);
+  }
+  state.workerRoutes = [...kept, ...next];
+  return envelope(res, 200, next.map(view));
+}
+
+export function zoneRoutes(req: ParsedRequest, res: ServerResponse, state: WorkersState, zone: { id: string; name: string }, id: string | undefined) {
+  const body = asRecord(req.body) ?? {};
+  const routeProblem = (current?: WorkerRoute) => routeFor(state.workerRoutes, zone, asString(body.pattern) ?? current?.pattern, body.script === undefined ? current?.script ?? null : asString(body.script) ?? null, current?.id);
+  const view = (route: WorkerRoute) => without(route, "zone_id");
+  if (!id && req.method === "GET") return envelope(res, 200, state.workerRoutes.filter((r) => r.zone_id === zone.id).map(view));
+  if (!id && req.method === "POST") {
+    const created = routeProblem();
+    if ("code" in created) return failure(res, created.code === 10020 ? 409 : 400, created);
+    state.workerRoutes.push(created);
+    return envelope(res, 200, view(created));
+  }
+  const found = state.workerRoutes.find((r) => r.id === id && r.zone_id === zone.id);
+  if (!found) return failure(res, 404, { code: 10019, message: "Route not found" });
+  if (req.method === "GET") return envelope(res, 200, view(found));
+  if (req.method === "DELETE") {
+    state.workerRoutes = state.workerRoutes.filter((r) => r !== found);
+    return envelope(res, 200, { id: found.id });
+  }
+  if (req.method !== "PUT") return failure(res, 405, { code: 10405, message: "Method not allowed" });
+  const updated = routeProblem(found);
+  if ("code" in updated) return failure(res, updated.code === 10020 ? 409 : 400, updated);
+  state.workerRoutes = state.workerRoutes.map((r) => r === found ? updated : r);
+  return envelope(res, 200, view(updated));
+}
+
+export function serveWorker(req: ParsedRequest, res: ServerResponse, state: WorkersState, host: string): boolean {
+  const site = /^([a-z0-9_-]+)\.([a-z0-9-]+)\.workers\.(?:dev|localhost)$/.exec(host);
+  const account = site && Object.entries(state.subdomains).find(([, sub]) => sub === site[2])?.[0];
+  if (!site || !account) return false;
+  const label = site[1] ?? "";
+  const preview = /^([0-9a-f]{8})-(.+)$/.exec(label);
+  const byName = state.workerScripts.find((s) => s.account_id === account && s.name === label && s.subdomain.enabled);
+  const previewScript = preview ? state.workerScripts.find((s) => s.account_id === account && s.name === preview[2] && s.subdomain.previews_enabled) : undefined;
+  const version = byName ? deployed(byName) : previewScript?.versions.find((v) => v.id.startsWith(preview?.[1] ?? "-"));
+  if (!version) {
+    sendJson(res, 404, { error: "There is nothing here yet: deploy a Worker and enable its workers.dev subdomain" });
+    return true;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    sendJson(res, 405, { error: "The emulator serves a Worker's static assets; it does not run Worker code" });
+    return true;
+  }
+  const manifest = version.assets?.manifest ?? {};
+  const config = version.assets?.config ?? {};
+  const path = decoded(req.pathname) ?? req.pathname;
+  const send = (assetPath: string, status: number) => {
+    const asset = state.workerAssets[`${account}:${manifest[assetPath] ?? ""}`];
+    if (!asset) return false;
+    res.writeHead(status, { "content-type": asset.type, "content-length": String(asset.size), etag: `"${manifest[assetPath] ?? ""}"`, "cache-control": "public, max-age=0, must-revalidate" });
+    res.end(req.method === "HEAD" ? undefined : decodeBase64(asset.base64, "base64"));
+    return true;
+  };
+  const html = config.html_handling ?? "auto-trailing-slash";
+  const indexed = path.endsWith("/") ? path + "index.html" : undefined;
+  if (html !== "none" && !path.endsWith("/") && manifest[path + "/index.html"] && !manifest[path]) {
+    res.writeHead(307, { location: path + "/" + req.url.search });
+    res.end();
+    return true;
+  }
+  if (send(path, 200) || (html !== "none" && ((indexed !== undefined && send(indexed, 200)) || send(path + ".html", 200)))) return true;
+  if (config.not_found_handling === "single-page-application" && send("/index.html", 200)) return true;
+  if (config.not_found_handling === "404-page") {
+    const parts = path.split("/").slice(0, -1);
+    for (let depth = parts.length; depth >= 1; depth -= 1) if (send(parts.slice(0, depth).join("/") + "/404.html", 404)) return true;
+  }
+  res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+  res.end(req.method === "HEAD" ? undefined : "Not Found");
+  return true;
+}

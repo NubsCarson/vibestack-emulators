@@ -1,9 +1,18 @@
 import { asRecord, createCannedMatcher, sendJson } from "vibestack/emulate"
 import { createFixtureServer } from "../fixture-server.vibe"
-import { sha256 } from "./index.host.ts"
+import { base64Bytes, sha256 } from "./index.host.ts"
 
 const jev = "/v1/systemone"
-const clef = "/client/v4/accounts/acct-1/ai/run/@cf/cloudflare/"
+const clefPath = /^\/client\/v4\/accounts\/[^/]+\/ai\/run\/@cf\/cloudflare\/(clef(?:-[a-z0-9]+)?)$/
+const clefMarkers = ["Bearer cf-tok", "Bearer sim-cloudflare-api-token"]
+const ascii = (text:string) => [...text].map(letter => letter.charCodeAt(0))
+const starts = (bytes:Uint8Array, prefix:readonly number[], offset = 0) => prefix.every((byte,index) => bytes[offset + index] === byte)
+const magic:Readonly<Record<string,(bytes:Uint8Array) => boolean>> = {
+  "image/png":bytes => starts(bytes,[0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),
+  "image/jpeg":bytes => starts(bytes,[0xff,0xd8,0xff]),
+  "image/webp":bytes => starts(bytes,ascii("RIFF")) && starts(bytes,ascii("WEBP"),8),
+  "image/gif":bytes => starts(bytes,ascii("GIF8")) && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61
+}
 const images = new Set([
   "iVBORw0KGgo=",
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -32,14 +41,24 @@ const SAMPLE_USAGE = {
   output_tokens: 18,
 }
 
-function imageFixture(value:unknown) {
+function clefImage(value:unknown) {
   const image = asRecord(value)
-  return image?.content_type === "image/png" && typeof image.base64 === "string" && images.has(image.base64)
+  const url = typeof value === "string" ? /^data:(image\/[a-z]+);base64,(.*)$/s.exec(value) : null
+  const [type,data] = url ? [url[1],url[2]] : [image?.content_type,image?.base64]
+  const check = typeof type === "string" && Object.hasOwn(magic,type) ? magic[type] : undefined
+  return check !== undefined && typeof data === "string" && data.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(data) && check(base64Bytes(data))
+}
+
+export function clefAnswers(body:Record<string,unknown>|undefined) {
+  const state = typeof body?.state === "string" && body.state.trim() ? body.state : asRecord(body?.state)
+  const questions = asRecord(body?.questions)
+  const pictures = body?.images
+  if (!state || !questions || (pictures !== undefined && !(Array.isArray(pictures) && pictures.length >= 1 && pictures.every(clefImage)))) return undefined
+  return (typeof state === "string" ? undefined : fixture(state,questions)) ?? decisionAnswers(state,questions)
 }
 
 function validImages(isJev:boolean, body:Record<string,unknown>, beta:string|undefined) {
-  if (!isJev) return body.assets === undefined && beta === undefined && (body.images === undefined ||
-    (Array.isArray(body.images) && body.images.length >= 1 && body.images.length <= 2 && body.images.every(imageFixture)))
+  if (!isJev) return body.assets === undefined && beta === undefined
   if (body.images !== undefined) return false
   if (body.assets === undefined) return beta === undefined
   const assets = asRecord(body.assets)
@@ -101,7 +120,7 @@ function ranked(options:[string,string][], said:ReadonlySet<string>, seed:number
   return {key:options[winner][0],probabilities,confidence}
 }
 
-export function decisionAnswers(state:Record<string,unknown>, questions:Record<string,unknown>) {
+export function decisionAnswers(state:Record<string,unknown>|string, questions:Record<string,unknown>) {
   const said = new Set(words(state))
   const answers:Record<string,unknown> = {}
   for (const [name,raw] of Object.entries(questions)) {
@@ -123,7 +142,7 @@ export function decisionAnswers(state:Record<string,unknown>, questions:Record<s
 
 export function createDecisionServer({port}:{port:number}) {
   return createFixtureServer({
-    options:{host:"127.0.0.1",port,maxBodyBytes:16384},
+    options:{host:"127.0.0.1",port,maxBodyBytes:10 * 1024 * 1024},
     createInitial:()=>({accepted:0}),
     onRequest(req,res,ctx) {
       const {pathname,method,headers} = req
@@ -134,21 +153,20 @@ export function createDecisionServer({port}:{port:number}) {
         return sendJson(res,403,{error:"Local fixtures only"})
       if (pathname === "/health" && method === "GET") return sendJson(res,200,{ok:true,service:"jev"})
       const isJev = pathname === jev
-      const selector = pathname.slice(clef.length)
-      if (!isJev && !(pathname.startsWith(clef) && /^clef-(?:2|flash|omni)$/.test(selector)))
-        return sendJson(res,404,{error:"unknown endpoint"})
+      const selector = clefPath.exec(pathname)?.[1]
+      if (!isJev && !selector) return sendJson(res,404,{error:"unknown endpoint"})
       if (method !== "POST") return sendJson(res,405,{error:"expected POST"})
-      if (headers.authorization !== (isJev ? "Bearer jev-key" : "Bearer cf-tok"))
+      if (isJev ? headers.authorization !== "Bearer jev-key" : !clefMarkers.includes(headers.authorization ?? ""))
         return sendJson(res,401,{error:"Use the simulation marker"})
       const body = asRecord(req.body)
       const state = asRecord(body?.state)
       const questions = asRecord(body?.questions)
       const model = body?.model
-      if (headers["content-type"] !== "application/json" || !body || !state || !questions || typeof model !== "string" ||
-          (isJev ? !/^jev-(?:2|latest)$/.test(model) : model !== selector) ||
+      if (!/^application\/json(?:;|$)/.test(headers["content-type"] ?? "") || !body || typeof model !== "string" ||
+          (isJev ? !state || !questions || !/^jev-(?:2|latest)$/.test(model) : model !== selector && model !== "@cf/cloudflare/" + selector) ||
           !validImages(isJev,body,headers["typesafe-danger-zone-images"]))
         return sendJson(res,400,{error:"invalid decision request"})
-      const answer = fixture(state,questions) ?? decisionAnswers(state,questions)
+      const answer = isJev && state && questions ? fixture(state,questions) ?? decisionAnswers(state,questions) : clefAnswers(body)
       if (!answer) return sendJson(res,400,{error:"invalid decision request"})
       const result = {model,...answer}
       ctx.getState().accepted += 1

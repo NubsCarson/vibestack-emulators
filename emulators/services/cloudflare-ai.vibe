@@ -1,5 +1,5 @@
 import { createFixtureServer } from "../data/fixture-server.vibe";
-import { decisionAnswers } from "../data/decision/index.vibe";
+import { clefAnswers } from "../data/decision/index.vibe";
 import {
   asRecord,
   asString,
@@ -98,7 +98,7 @@ export async function createCloudflareAiEmulator(
   const defaultAccountId = options.accountId ?? "cf-emu-account-001";
 
   return createFixtureServer<CloudflareAiEmulatorState>({
-    options,
+    options: { ...options, maxBodyBytes: options.maxBodyBytes ?? 10 * 1024 * 1024 },
     createInitial: () => ({
       runs: 0,
       scriptedReplies: [],
@@ -170,10 +170,8 @@ export async function createCloudflareAiEmulator(
           });
           return;
         }
-        if (/^@cf\/cloudflare\/clef-/.test(modelId)) {
-          const decisionState = asRecord(body?.state);
-          const questions = asRecord(body?.questions);
-          const decided = decisionState && questions ? decisionAnswers(decisionState, questions) : undefined;
+        if (/^@cf\/cloudflare\/clef(?:-[a-z0-9]+)?$/.test(modelId)) {
+          const decided = clefAnswers(body);
           if (!decided) {
             sendJson(res, 400, workersAiError(5006, "Error: required properties at '/' are 'state', 'questions'"));
             return;
@@ -194,6 +192,10 @@ export async function createCloudflareAiEmulator(
           messages: [],
           result: { response: reply },
         });
+        return;
+      }
+      if (req.pathname.startsWith("/client/v4/")) {
+        sendJson(res, 404, { success: false, errors: [{ code: 7000, message: `No route for that URI: the Workers AI emulator serves /accounts/{account}/ai only. Point CLOUDFLARE_API_BASE_URL at the cloudflare emulator's CLOUDFLARE_BASE_URL for ${req.method} ${req.pathname.slice("/client/v4".length)}` }], messages: [], result: null });
         return;
       }
       sendJson(res, 404, { success: false, errors: [{ code: 404, message: `Unhandled Cloudflare AI route: ${req.method} ${req.pathname}` }] });
