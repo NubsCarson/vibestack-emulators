@@ -1,0 +1,424 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { http, listen, parse, readText } from "./journeys.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+type Init = { body?: unknown, headers?: Record<string, string>, ns?: string }
+
+effect function provider(service: string) {
+  return try acquireRelease(tryPromise(() => startProvider(service)), (running) => promise(() => running.stop()))
+}
+
+function client(origin: string, ns: string) {
+  return effect (path: string, init: Init = {}) => {
+    const response = try http(origin + path, {
+      method: init.body === undefined ? "GET" : "POST",
+      headers: { "x-vibestack-namespace": init.ns ?? ns, ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    })
+    const text = try readText(response)
+    return { status: response.status, body: (text && /json/.test(response.headers.get("content-type") ?? "") ? try parse(text) : text) as Json }
+  }
+}
+
+const bearer = { authorization: "Bearer sim-meetup-token" }
+const poll = "query Poll($eventId: ID!) { event(id: $eventId) { id title status rsvps { totalCount yesCount noCount waitlistCount edges { node { status } } } } }"
+const create = "mutation Make($input: CreateEventInput!) { createEvent(input: $input) { event { id status } errors { message code field } } }"
+const edit = "mutation Edit($input: EditEventInput!) { editEvent(input: $input) { event { id title status } errors { message code field } } }"
+const remove = "mutation Remove($input: DeleteEventInput!) { deleteEvent(input: $input) { success errors { message code field } } }"
+const webhookEventKeys = ["calendar_id", "can_register_for_multiple_tickets", "coordinate", "cover_url", "created_at", "created_by_api_key_id", "description",
+  "description_md", "display_price", "duration_interval", "end_at", "feedback_email", "geo_address_json", "geo_latitude", "geo_longitude", "id",
+  "location_type", "location_visibility", "max_capacity", "meeting_url", "name", "name_requirement", "phone_number_requirement", "platform",
+  "registration_open", "reminders_disabled", "require_approval", "show_guest_list", "spots_remaining", "start_at", "tags", "timezone", "url",
+  "user_id", "visibility", "waitlist_status"]
+const addressKeys = ["address", "apple_maps_place_id", "city", "city_state", "country", "description", "full_address", "google_maps_place_id", "region"]
+const base = { groupUrlname: "nyc-builders", title: "Demo lightning talks", description: "Five minutes each.", startDateTime: "2027-03-02T23:00:00Z", duration: "PT2H" }
+
+it.live("Meetup gql-ext reports the real EventStatus, edits and deletes events and refuses fields outside the schema", () => scoped(effect {
+  const call = client((try provider("discovery")).origin, "w5-status")
+  const gql = (query: string, variables: Record<string, unknown> = {}, headers: Record<string, string> = bearer, ns?: string) =>
+    call("/events/meetup/gql-ext", { body: { query, variables }, headers, ns })
+  const seeded = try gql(poll, { eventId: "meetup-nyc-1" })
+  const draft = (try gql(create, { input: { ...base, publishStatus: "DRAFT" } })).body.data.createEvent.event
+  const live = (try gql(create, { input: { ...base, publishStatus: "PUBLISHED" } })).body.data.createEvent.event
+  const enumAsStatus = try gql(create, { input: { ...base, publishStatus: "ACTIVE" } })
+  const inlineEnum = try gql("mutation { editEvent(input: {eventId: \"" + String(draft.id) + "\", publishStatus: ACTIVE}) { event { id } } }")
+  try Effect.try(() => {
+    expect(seeded.body.data.event.status).toBe("ACTIVE")
+    expect(draft.status).toBe("DRAFT")
+    expect(live.status).toBe("ACTIVE")
+    expect(enumAsStatus.status).toBe(200)
+    expect(enumAsStatus.body).toEqual({ errors: [{ message: "Variable 'input' has an invalid value: Invalid input for enum 'PublishStatus'. No value found for name 'ACTIVE'",
+      locations: [{ line: 1, column: 15 }], extensions: { classification: "ValidationError" } }] })
+    expect(inlineEnum.body.errors[0].message).toBe("Validation error (WrongType@[editEvent]) : argument 'input.publishStatus' with value 'EnumValue{name='ACTIVE'}' is not a valid 'PublishStatus' - Literal value not in allowable values for enum 'PublishStatus' - 'EnumValue{name='ACTIVE'}'")
+    expect(inlineEnum.body.data).toBeUndefined()
+  })
+
+  const polledDraft = try gql(poll, { eventId: draft.id })
+  const published = (try gql(edit, { input: { eventId: draft.id, title: "Demo lightning talks, round two", publishStatus: "PUBLISHED" } })).body.data.editEvent
+  const unpublish = (try gql(edit, { input: { eventId: live.id, publishStatus: "DRAFT" } })).body.data.editEvent
+  const pastStart = (try gql(edit, { input: { eventId: live.id, startDateTime: "2020-01-01T00:00:00Z" } })).body.data.editEvent
+  const editMissing = (try gql(edit, { input: { eventId: "999", title: "Nothing" } })).body.data.editEvent
+  try Effect.try(() => {
+    expect(polledDraft.body.data.event.status).toBe("DRAFT")
+    expect(published).toMatchObject({ event: { id: draft.id, title: "Demo lightning talks, round two", status: "ACTIVE" }, errors: [] })
+    expect(unpublish).toEqual({ event: null, errors: [{ message: "A published event cannot return to draft", code: "INVALID_ARGUMENT", field: "publishStatus" }] })
+    expect(pastStart.errors[0]).toMatchObject({ code: "INVALID_ARGUMENT", field: "startDateTime" })
+    expect(editMissing).toEqual({ event: null, errors: [{ message: "Event not found", code: "NOT_FOUND", field: "eventId" }] })
+  })
+
+  const cancelEvent = "mutation { cancelEvent(input: {eventId: \"" + String(live.id) + "\"}) { event { id status } } }"
+  const undefinedField = try gql(cancelEvent)
+  const anonymousUndefined = try gql(cancelEvent, {}, {})
+  const anonymousDelete = try gql(remove, { input: { eventId: live.id } }, {})
+  const searchAsMutation = try gql("mutation {\n  eventSearch { count }\n}")
+  try Effect.try(() => {
+    expect(undefinedField.status).toBe(200)
+    expect(undefinedField.body).toEqual({ errors: [{ message: "Validation error (FieldUndefined@[cancelEvent]) : Field 'cancelEvent' in type 'Mutation' is undefined",
+      locations: [{ line: 1, column: 12 }], extensions: { classification: "ValidationError" } }] })
+    expect(anonymousUndefined.body).toEqual(undefinedField.body)
+    expect(anonymousDelete.status).toBe(401)
+    expect(searchAsMutation.status).toBe(200)
+    expect(searchAsMutation.body.errors[0]).toMatchObject({ message: "Validation error (FieldUndefined@[eventSearch]) : Field 'eventSearch' in type 'Mutation' is undefined",
+      locations: [{ line: 2, column: 3 }] })
+  })
+
+  const validation = (message: string, column: number) => ({ errors: [{ message, locations: [{ line: 1, column }], extensions: { classification: "ValidationError" } }] })
+  const deleteThenCancel = try gql("mutation { deleteEvent(input: {eventId: \"meetup-la-1\"}) { success } cancelEvent(input: {eventId: \"meetup-la-1\"}) { event { id } } }")
+  const extraSelection = try gql("mutation { deleteEvent(input: {eventId: \"meetup-la-2\"}) { success bogusField } }")
+  const stringBoolean = try gql(remove, { input: { eventId: "meetup-la-3", removeFromCalendar: "maybe" } })
+  const noInput = try gql("mutation { deleteEvent { success } }")
+  const noEventId = try gql("mutation { deleteEvent(input: {}) { success } }")
+  const literalBoolean = try gql("mutation { deleteEvent(input: {eventId: \"meetup-la-3\", removeFromCalendar: \"false\"}) { success } }")
+  const noVariables = try gql(create, {})
+  const missingDescription = try gql(create, { input: { ...base, description: undefined } })
+  const strayField = try gql(remove, { input: { eventId: "meetup-la-3", bogus: true } })
+  const unclosed = try gql("mutation { deleteEvent(input: {eventId: \"meetup-la-3\"}) { success }")
+  const untouched = (try gql(poll, { eventId: "meetup-la-1" })).body.data.event.status
+  const untouchedToo = (try gql(poll, { eventId: "meetup-la-2" })).body.data.event.status
+  const untouchedThree = (try gql(poll, { eventId: "meetup-la-3" })).body.data.event.status
+  try Effect.try(() => {
+    expect(deleteThenCancel.body).toEqual(validation("Validation error (FieldUndefined@[cancelEvent]) : Field 'cancelEvent' in type 'Mutation' is undefined", 69))
+    expect(extraSelection.body).toEqual(validation("Validation error (FieldUndefined@[deleteEvent/bogusField]) : Field 'bogusField' in type 'DeleteEventPayload' is undefined", 67))
+    expect(stringBoolean.body).toEqual({ errors: [{ message: "Variable 'input' has an invalid value: Expected a Boolean input, but it was a 'String'",
+      locations: [{ line: 1, column: 17 }], extensions: { classification: "ValidationError" } }] })
+    expect(noInput.body).toEqual(validation("Validation error (MissingFieldArgument@[deleteEvent]) : Missing field argument 'input'", 12))
+    expect(noEventId.body).toEqual(validation("Validation error (WrongType@[deleteEvent]) : argument 'input' with value 'ObjectValue{objectFields=[]}' is missing required fields '[eventId]'", 24))
+    expect(literalBoolean.body).toEqual(validation("Validation error (WrongType@[deleteEvent]) : argument 'input.removeFromCalendar' with value 'StringValue{value='false'}' is not a valid 'Boolean' - Expected an AST type of 'BooleanValue' but it was a 'StringValue'", 24))
+    expect(noVariables.body).toEqual(validation("Variable 'input' has an invalid value: Variable 'input' has coerced Null value for NonNull type 'CreateEventInput!'", 15))
+    expect(missingDescription.body).toEqual(validation("Variable 'input' has an invalid value: Field 'description' has coerced Null value for NonNull type 'String!'", 15))
+    expect(strayField.body).toEqual({ errors: [{ message: "The variables input contains a field name 'bogus' that is not defined for input object type 'DeleteEventInput' ",
+      extensions: { classification: "ValidationError" } }] })
+    expect(unclosed.body).toEqual({ errors: [{ message: "Invalid syntax with offending token '<EOF>' at line 1 column 68", locations: [{ line: 1, column: 68 }],
+      extensions: { classification: "InvalidSyntax" } }] })
+    expect([untouched, untouchedToo, untouchedThree]).toEqual(["ACTIVE", "ACTIVE", "ACTIVE"])
+  })
+
+  const aliased = try gql("# delete it\nmutation Del($input: DeleteEventInput!) { d: deleteEvent(input: $input) { success errors { message } } }", { input: { eventId: "meetup-la-1" } })
+  const onlyComments = try gql("#".repeat(4000))
+  const lenientBoolean = try gql(remove, { input: { eventId: "meetup-la-2", removeFromCalendar: "false" } })
+  const both = try gql("mutation { __typename first: deleteEvent(input: {eventId: \"meetup-la-3\", removeFromCalendar: false}) { success } second: deleteEvent(input: {eventId: \"meetup-la-3\"}) { success } }")
+  const quoted = (try gql("mutation { createEvent(input: {groupUrlname: \"la-builders\", title: \"Say \\\"hi\\\"\", description: \"Line one\\nline two\", startDateTime: \"2027-07-01T10:00\"}) { event { id title } } }")).body.data.createEvent.event
+  const quotedEvent = (try gql(poll, { eventId: quoted.id })).body.data.event
+  const numericId = (try gql(remove, { input: { eventId: Number(quoted.id) } })).body.data.deleteEvent
+  const numericGone = try gql(poll, { eventId: quoted.id })
+  const notIso = (try gql(create, { input: { ...base, startDateTime: "Dec 20 2027" } })).body.data.createEvent
+  const laStatuses = try Effect.forEach(["meetup-la-1", "meetup-la-2", "meetup-la-3"], id => gql(poll, { eventId: id }))
+  try Effect.try(() => {
+    expect(onlyComments).toEqual({ status: 400, body: { error: "unsupported_query" } })
+    expect(aliased.body).toEqual({ data: { d: { success: true, errors: [] } } })
+    expect(lenientBoolean.body.data.deleteEvent).toEqual({ success: true, errors: [] })
+    expect(both.body.data).toEqual({ __typename: "Mutation", first: { success: true, errors: [] }, second: { success: true, errors: [] } })
+    expect(quoted.title).toBe("Say \"hi\"")
+    expect(quotedEvent).toMatchObject({ title: "Say \"hi\"", description: "Line one\nline two", dateTime: "2027-07-01T17:00:00.000Z" })
+    expect(numericId).toEqual({ success: true, errors: [] })
+    expect(numericGone.body.data.event).toBeNull()
+    expect(notIso).toEqual({ event: null, errors: [{ message: "Start time must be an ISO 8601 date-time", code: "INVALID_ARGUMENT", field: "startDateTime" }] })
+    expect(laStatuses.map(r => r.body.data.event?.status ?? null)).toEqual([null, "CANCELLED", null])
+  })
+
+  const series = (try gql(remove, { input: { eventId: live.id, updateSeries: true } })).body.data.deleteEvent
+  const cancelled = (try gql(remove, { input: { eventId: live.id, removeFromCalendar: false } })).body.data.deleteEvent
+  const afterCancel = try gql(poll, { eventId: live.id })
+  const cancelledAgain = (try gql(remove, { input: { eventId: live.id, removeFromCalendar: false } })).body.data.deleteEvent
+  const search = "query Find($query: String!) { keywordSearch(filter: { query: $query, lat: 40.71, lon: -74.0 }) { count } }"
+  const hidden = try gql(search, { query: "Demo lightning talks" })
+  const deleted = (try gql("mutation { deleteEvent(input: {eventId: \"" + String(draft.id) + "\"}) { success errors { message code field } } }")).body.data.deleteEvent
+  const afterDelete = try gql(poll, { eventId: draft.id })
+  const deletedAgain = (try gql(remove, { input: { eventId: draft.id } })).body.data.deleteEvent
+  const seededDelete = (try gql(remove, { input: { eventId: "meetup-nyc-2" } })).body.data.deleteEvent
+  const seededGone = try gql(poll, { eventId: "meetup-nyc-2" })
+  const otherRun = try gql(poll, { eventId: "meetup-nyc-2" }, bearer, "w5-elsewhere")
+  try Effect.try(() => {
+    expect(series).toEqual({ success: false, errors: [{ message: "Event does not belong to an active series", code: "INVALID_ARGUMENT", field: "updateSeries" }] })
+    expect(cancelled).toEqual({ success: true, errors: [] })
+    expect(afterCancel.body.data.event.status).toBe("CANCELLED")
+    expect(cancelledAgain.errors[0].code).toBe("INVALID_ARGUMENT")
+    expect(hidden.body.data.keywordSearch.count).toBe(1)
+    expect(deleted).toEqual({ success: true, errors: [] })
+    expect(afterDelete.body).toEqual({ data: { event: null }, errors: [{ message: "Event not found", path: ["event"], extensions: { code: "NOT_FOUND" } }] })
+    expect(deletedAgain).toEqual({ success: false, errors: [{ message: "Event not found", code: "NOT_FOUND", field: "eventId" }] })
+    expect(seededDelete.success).toBe(true)
+    expect(seededGone.body.data.event).toBeNull()
+    expect(otherRun.body.data.event.status).toBe("ACTIVE")
+  })
+}))
+
+it.live("a Meetup event reads PAST once the clock passes its end, and its RSVP connection counts every RsvpStatus", () => scoped(effect {
+  const call = client((try provider("discovery")).origin, "w5-clock")
+  const gql = (query: string, variables: Record<string, unknown> = {}) => call("/events/meetup/gql-ext", { body: { query, variables }, headers: bearer })
+  const soon = (try gql(create, { input: { ...base, startDateTime: "2026-12-15T00:00:00Z", duration: "PT1H" } })).body.data.createEvent.event
+  const before = try gql(poll, { eventId: soon.id })
+  const listed = "query Find($query: String!, $lat: Float!, $lon: Float!) { keywordSearch(filter: { query: $query, lat: $lat, lon: $lon }) { count edges { node { result { id } } } } }"
+  const upcoming = "query Upcoming($filter: SearchConnectionFilter!) { eventSearch(filter: $filter) { count } }"
+  const newYork = { lat: 40.71, lon: -74.0 }
+  const searchedBefore = try gql(listed, { query: "Demo lightning talks", ...newYork })
+  const eventSearchBefore = try gql(upcoming, { filter: { query: "Demo lightning talks", ...newYork } })
+  for (const body of [{}, { advance_ms: 0 }, { advance_ms: 1.5 }, { advance_ms: "86400000" }, { advance_ms: 31_536_000_001 }]) {
+    const refused = try call("/__control/clock", { body })
+    try Effect.try(() => expect(refused.status).toBe(400))
+  }
+  const moved = try call("/__control/clock", { body: { advance_ms: 86_400_000 } })
+  const after = try gql(poll, { eventId: soon.id })
+  const seeded = try gql(poll, { eventId: "meetup-nyc-1" })
+  const searchedAfter = try gql(listed, { query: "Demo lightning talks", ...newYork })
+  const eventSearchAfter = try gql(upcoming, { filter: { query: "Demo lightning talks", ...newYork } })
+  const seededListed = try gql(listed, { query: "Builders coffee", ...newYork })
+  const otherRun = try call("/events/meetup/gql-ext", { body: { query: create, variables: { input: { ...base, startDateTime: "2026-12-15T00:00:00Z" } } }, headers: bearer, ns: "w5-unmoved" })
+  const tooEarly = try gql(create, { input: { ...base, startDateTime: "2026-12-15T06:00:00Z" } })
+  try Effect.try(() => {
+    expect(before.body.data.event.status).toBe("ACTIVE")
+    expect(moved.body).toMatchObject({ now: "2026-12-15T17:00:00.000Z" })
+    expect(after.body.data.event.status).toBe("PAST")
+    expect(seeded.body.data.event.status).toBe("ACTIVE")
+    expect(searchedBefore.body.data.keywordSearch.edges.map((e: Json) => e.node.result.id)).toEqual([soon.id])
+    expect(eventSearchBefore.body.data.eventSearch.count).toBe(1)
+    expect(searchedAfter.body.data.keywordSearch.count).toBe(0)
+    expect(eventSearchAfter.body.data.eventSearch.count).toBe(0)
+    expect(seededListed.body.data.keywordSearch.edges.map((e: Json) => e.node.result.id)).toEqual(["meetup-nyc-1"])
+    expect(otherRun.body.data.createEvent.errors).toEqual([])
+    expect(tooEarly.body.data.createEvent.errors[0]).toMatchObject({ code: "INVALID_ARGUMENT", field: "startDateTime" })
+  })
+
+  const statuses = ["ATTENDED", "EXCUSED_ABSENCE", "HAVENT", "MAYBE", "NO", "NO_SHOW", "WAITLIST", "YES", "YES_PENDING_PAYMENT"]
+  for (const [n, status] of [...statuses, "YES", "WAITLIST"].entries()) {
+    const rsvp = try call("/__control/meetup/rsvps", { body: { eventId: soon.id, name: "Demo Attendee " + n, status } })
+    try Effect.try(() => expect(rsvp.body.rsvp.status).toBe(status))
+  }
+  for (const status of ["PERHAPS", "PUBLISHED", "ACTIVE"]) {
+    const refused = try call("/__control/meetup/rsvps", { body: { eventId: soon.id, name: "Demo Attendee", status } })
+    try Effect.try(() => expect(refused.status).toBe(400))
+  }
+  const rsvps = (try gql(poll, { eventId: soon.id })).body.data.event.rsvps
+  const seededRsvps = (try gql(poll, { eventId: "meetup-nyc-1" })).body.data.event.rsvps
+  try Effect.try(() => {
+    expect(rsvps).toMatchObject({ totalCount: 11, yesCount: 2, noCount: 1, waitlistCount: 2 })
+    expect(rsvps.edges.map((e: Json) => e.node.status)).toEqual([...statuses, "YES", "WAITLIST"])
+    expect(seededRsvps).toMatchObject({ totalCount: 3, yesCount: 2, noCount: 1, waitlistCount: 0 })
+  })
+}))
+
+it.live("Luma adds guests, updates events and sends calendar.event.added beside event.created", () => scoped(effect {
+  const hook = try listen(() => ({ status: 200, body: "ok" }))
+  const origin = (try provider("discovery")).origin
+  const call = client(origin, "w5-luma")
+  const key = { "x-luma-api-key": "sim-luma-api-key" }
+  const luma = (path: string, body?: unknown, headers: Record<string, string> = key) => call("/events/luma" + path, { body, headers })
+  try luma("/v2/webhooks/create", { url: hook.url("/luma"), event_types: ["*"] })
+  const bodies = effect (from = 0) => (try Effect.try(() => hook.hits.slice(from).map(h => JSON.parse(h.body) as Json))) as Json[]
+  const types = effect (from = 0) => (try bodies(from)).map(b => b.type)
+  const made = (try luma("/v1/events/create", { name: "Demo garden social", start_at: "2027-04-01T18:00:00.000Z", timezone: "America/Chicago",
+    geo_address_json: { type: "manual", address: "1 Example Plaza, Chicago, IL" } })).body
+  const added = (try parse(hook.hits[1]!.body)) as Json
+  const created = try types()
+  try Effect.try(() => {
+    expect(created).toEqual(["event.created", "calendar.event.added"])
+    expect(added.data).toMatchObject({ platform: "luma", id: made.id, name: "Demo garden social", start_at: "2027-04-01T18:00:00.000Z",
+      timezone: "America/Chicago", calendar: { id: "calendar-chicago", name: "Chicago Builders Club" }, hosts: [] })
+  })
+
+  const keyless = try luma("/v1/events/update", { event_id: made.id, name: "Renamed" }, {})
+  const missing = try luma("/v1/events/update", { event_id: "evt-missing", name: "Renamed" })
+  const badZone = try luma("/v1/events/update", { event_id: made.id, timezone: "Mars/Base" })
+  const backwards = try luma("/v1/events/update", { event_id: made.id, end_at: "2027-04-01T17:00:00.000Z" })
+  const blankName = try luma("/v1/events/update", { event_id: made.id, name: "  " })
+  const updated = try luma("/v1/events/update", { event_id: made.id, name: "Demo garden social, moved", start_at: "2027-04-02T18:00:00.000Z",
+    end_at: "2027-04-02T20:00:00.000Z", timezone: "America/New_York", description_md: "Bring a **chair**.", geo_address_json: { type: "manual", address: "2 Example Plaza, Brooklyn, NY" } })
+  const changed = (try parse(hook.hits[2]!.body)) as Json
+  const chicago = (try luma("/v1/calendars/events/list?calendar_api_id=calendar-chicago")).body.entries as Json[]
+  const listed = chicago.filter(e => e.api_id === made.id)[0]?.event
+  const seededUpdate = try luma("/v1/events/update", { event_id: "luma-sf-1", name: "Builders coffee, renamed" })
+  const sf = (try luma("/v1/events/list?city=sf")).body.entries as Json[]
+  const seeded = sf.filter(e => e.api_id === "luma-sf-1")[0]?.event
+  const afterUpdates = try types(3)
+  try Effect.try(() => {
+    expect(keyless.status).toBe(401)
+    expect(missing.status).toBe(404)
+    expect(badZone.status).toBe(400)
+    expect(backwards.status).toBe(400)
+    expect(blankName.status).toBe(400)
+    expect(updated).toEqual({ status: 200, body: {} })
+    expect(changed).toMatchObject({ type: "event.updated", data: { id: made.id, name: "Demo garden social, moved", start_at: "2027-04-02T18:00:00.000Z",
+      timezone: "America/New_York", description_md: "Bring a **chair**.", calendar_id: "calendar-chicago", duration_interval: "PT2H",
+      created_by_api_key_id: "key-sim-luma", location_type: "offline", hosts: [] } })
+    expect(Object.keys(changed.data).sort()).toEqual([...webhookEventKeys, "hosts"].sort())
+    expect(Object.keys(changed.data.geo_address_json).sort()).toEqual(addressKeys)
+    expect(changed.data.geo_address_json).toMatchObject({ address: "2 Example Plaza, Brooklyn, NY", full_address: "2 Example Plaza, Brooklyn, NY", city: "New York",
+      google_maps_place_id: null, description: null })
+    expect(listed).toMatchObject({ name: "Demo garden social, moved", end_at: "2027-04-02T20:00:00.000Z", timezone: "America/New_York",
+      description: "Bring a **chair**.", geo_address_info: { address: "2 Example Plaza, Brooklyn, NY" } })
+    expect(seededUpdate.body).toEqual({})
+    expect(seeded.name).toBe("Builders coffee, renamed")
+    expect(afterUpdates).toEqual(["event.updated"])
+  })
+
+  const guest = (email: string, extra: Record<string, unknown> = {}) => ({ email, name: "Demo Guest", ...extra })
+  for (const body of [{ event_id: made.id, guests: [] }, { event_id: made.id, guests: [guest("not-an-email")] },
+      { event_id: made.id, guests: [guest("ok@example.com")], approval_status: "declined" },
+      { event_id: made.id, guests: [guest("ok@example.com", { registration_answers: [{ value: "no question" }] })] },
+      { event_id: made.id, guests: Array.from({ length: 101 }, (_, n) => guest("g" + n + "@example.com")) }]) {
+    const refused = try luma("/v1/events/guests/add", body)
+    try Effect.try(() => expect(refused).toEqual({ status: 400, body: { message: expect.stringMatching(/^(?:guests|approval_status)/) } }))
+  }
+  const addKeyless = try luma("/v1/events/guests/add", { event_id: made.id, guests: [guest("ok@example.com")] }, {})
+  const addMissing = try luma("/v1/events/guests/add", { event_id: "evt-missing", guests: [guest("ok@example.com")] })
+  const batch = try luma("/v1/events/guests/add", { event_id: made.id, approval_status: "waitlist", guests: [
+    { email: "Riley.Example@example.com", name: "Riley Example", registration_answers: [{ question_id: "q-company", value: { company: "Example Labs", job_title: "Engineer" } }] },
+    { email: "anon@example.com", name: null }] })
+  const registered = try bodies(4)
+  const again = try luma("/v1/events/guests/add", { event_id: made.id, guests: [{ email: "riley.example@example.com", name: "Someone Else" }] })
+  const reupdate = (try parse(hook.hits[6]!.body)) as Json
+  const waitlisted = (try luma("/v1/events/guests/list?event_id=" + String(made.id) + "&approval_status=waitlist")).body.entries
+  const riley = (try luma("/v1/events/guests/get?event_id=" + String(made.id) + "&id=riley.example@example.com")).body
+  try Effect.try(() => {
+    expect(addKeyless.status).toBe(401)
+    expect(addMissing.status).toBe(404)
+    expect(batch).toEqual({ status: 200, body: { skipped: [] } })
+    expect(registered.map(r => r.type)).toEqual(["guest.registered", "guest.registered"])
+    expect(registered[0].data).toMatchObject({ user_email: "riley.example@example.com", user_name: "Riley Example", approval_status: "waitlist",
+      registration_answers: [{ label: "q-company", question_id: "q-company", question_type: "company", value: { company: "Example Labs", job_title: "Engineer" } }],
+      event: { id: made.id } })
+    expect(Object.keys(registered[0].data.event).sort()).toEqual(webhookEventKeys)
+    expect(registered[1].data).toMatchObject({ user_email: "anon@example.com", user_name: null, user_first_name: null })
+    expect(again.body).toEqual({ skipped: [] })
+    expect(reupdate).toMatchObject({ type: "guest.updated", data: { user_email: "riley.example@example.com", user_name: "Riley Example", approval_status: "approved" } })
+    expect(hook.hits).toHaveLength(7)
+    expect(waitlisted.map((g: Json) => g.user_email)).toEqual(["anon@example.com"])
+    expect(riley.approval_status).toBe("approved")
+  })
+
+  const control = try call("/__control/luma/guests", { body: { event_id: made.id, email: "sam@example.com", name: "Sam Example" } })
+  const controlAgain = try call("/__control/luma/guests", { body: { event_id: made.id, email: "sam@example.com", name: "Sam Example", approval_status: "declined" } })
+  try Effect.try(() => {
+    expect(control.status).toBe(201)
+    expect(control.body.deliveries.map((d: Json) => d.event)).toEqual(["guest.registered"])
+    expect(controlAgain.status).toBe(200)
+    expect(controlAgain.body.deliveries.map((d: Json) => d.event)).toEqual(["guest.updated"])
+    expect(controlAgain.body.guest.approval_status).toBe("declined")
+  })
+
+  const geoFrom = hook.hits.length
+  const google = try luma("/v1/events/update", { event_id: made.id, geo_address_json: { type: "google", place_id: "gp_nyc_bleecker_roasters", description: "Use the side door" } })
+  const lookup = try luma("/v1/events/update", { event_id: "luma-sf-2", geo_address_json: { type: "lookup", query: "Unlisted Hall, Oakland", description: "Second floor" } })
+  const manual = try luma("/v1/events/update", { event_id: made.id, geo_address_json: { type: "manual", address: "500 Market St, San Francisco" } })
+  const located = (try bodies(geoFrom)).map(b => b.data.geo_address_json)
+  const calendar = (try luma("/v1/calendars/events/list?calendar_api_id=calendar-chicago")).body.entries as Json[]
+  try Effect.try(() => {
+    expect([google, lookup, manual]).toEqual([{ status: 200, body: {} }, { status: 200, body: {} }, { status: 200, body: {} }])
+    expect(located[0]).toMatchObject({ address: "1 Example Plaza, New York, NY 10012", full_address: "Demo Bleecker Roasters, 1 Example Plaza, New York, NY 10012",
+      google_maps_place_id: "gp_nyc_bleecker_roasters", description: "Use the side door" })
+    expect(located[1]).toMatchObject({ address: "Unlisted Hall, Oakland", full_address: "Unlisted Hall, Oakland", google_maps_place_id: null, description: "Second floor" })
+    expect(located[2]).toMatchObject({ address: "500 Market St, San Francisco", full_address: "500 Market St, San Francisco", city: "San Francisco", description: null })
+    expect(calendar.filter(e => e.api_id === made.id)[0]?.event.geo_address_info).toEqual({ city: "San Francisco", full_address: "500 Market St, San Francisco",
+      address: "500 Market St, San Francisco" })
+  })
+  for (const geo of [{ address: "1 Example Plaza" }, { type: "venue", address: "1 Example Plaza" }, { type: "google", description: "Use the side door" },
+      { type: "google", place_id: "ChIJ-unknown-place" }, { type: "manual" }, { type: "lookup", query: "" }, { type: "lookup", query: "Hall", description: 7 }]) {
+    const refused = try luma("/v1/events/update", { event_id: made.id, geo_address_json: geo })
+    try Effect.try(() => expect(refused).toEqual({ status: 400, body: { message: expect.stringMatching(/^geo_address_json/) } }))
+  }
+  for (const times of [{ start_at: "2027-04-02T18:00:00", end_at: "2027-04-02T20:00:00" }, { start_at: "Sunday, December 20, 2026", end_at: "12/21/2026" },
+      { start_at: "Dec 20 2026" }, { start_at: "2027-02-30T18:00:00Z" }]) {
+    const refused = try luma("/v1/events/update", { event_id: made.id, ...times })
+    try Effect.try(() => expect(refused).toEqual({ status: 400, body: { message: "start_at and end_at must be ISO 8601 date-times with an offset, start before end" } }))
+  }
+  const offset = try luma("/v1/events/update", { event_id: made.id, start_at: "2027-04-02T13:00-05:00", end_at: "2027-04-02T20:00:00.000+00:00" })
+  const shiftedList = (try luma("/v1/calendars/events/list?calendar_api_id=calendar-chicago")).body.entries as Json[]
+  const shifted = shiftedList.filter(e => e.api_id === made.id)[0]?.event
+  try Effect.try(() => {
+    expect(offset).toEqual({ status: 200, body: {} })
+    expect(shifted).toMatchObject({ start_at: "2027-04-02T18:00:00.000Z", end_at: "2027-04-02T20:00:00.000Z" })
+  })
+
+  const answered = try luma("/v1/events/guests/add", { event_id: made.id, guests: [{ email: "casey@example.com", registration_answers: [
+    { question_id: "q-role", value: { company: null, job_title: null } }, { question_id: "q-topics", value: ["agents", "tools"] },
+    { question_id: "q-terms", value: true }, { question_id: "q-note", value: "See you there" }] }] })
+  const casey = (try luma("/v1/events/guests/get?event_id=" + String(made.id) + "&id=casey@example.com")).body
+  const guestList = (try luma("/v1/events/guests/list?event_id=" + String(made.id))).body.entries as Json[]
+  const listedCasey = guestList.filter(g => g.user_email === "casey@example.com")[0]
+  const typedAnswers = [{ label: "q-role", question_id: "q-role", question_type: "company", value: { company: null, job_title: null } },
+    { label: "q-topics", question_id: "q-topics", question_type: "select", multiple: true, value: ["agents", "tools"] },
+    { label: "q-terms", question_id: "q-terms", question_type: "agree-check", value: true },
+    { label: "q-note", question_id: "q-note", question_type: "text", value: "See you there" }]
+  const bothTickets = try luma("/v1/events/guests/add", { event_id: made.id, guests: [{ email: "e@example.com" }], ticket: { event_ticket_type_id: "x" },
+    tickets: [{ event_ticket_type_id: "y" }] })
+  const numberAnswer = try luma("/v1/events/guests/add", { event_id: made.id, guests: [{ email: "e@example.com", registration_answers: [{ question_id: "q", value: 5 }] }] })
+  const notAdded = try luma("/v1/events/guests/get?event_id=" + String(made.id) + "&id=e@example.com")
+  try Effect.try(() => {
+    expect(answered).toEqual({ status: 200, body: { skipped: [] } })
+    expect(casey.registration_answers).toEqual(typedAnswers)
+    expect(listedCasey.registration_answers).toEqual(typedAnswers)
+    expect(bothTickets).toEqual({ status: 400, body: { message: "ticket and tickets cannot be used together" } })
+    expect(numberAnswer.status).toBe(400)
+    expect(notAdded.status).toBe(404)
+  })
+
+  const send = (body: string) => effect {
+    const response = try http(origin + "/events/luma/v1/events/guests/add", { method: "POST", body,
+      headers: { "x-vibestack-namespace": "w5-luma", "content-type": "application/json", ...key } })
+    return { status: response.status, body: (try parse(try readText(response))) as Json }
+  }
+  const limit = 4_194_304
+  const answers = Array.from({ length: 20 }, (_, n) => ({ question_id: "q-" + n, value: "x".repeat(1000) }))
+  const heavy = JSON.stringify({ event_id: made.id, guests: Array.from({ length: 100 }, (_, n) => ({ email: "attendee.number" + n + "@example.com",
+    name: "Attendee Number " + n, registration_answers: answers })) })
+  const edge = JSON.stringify({ event_id: made.id, guests: [{ email: "edge@example.com" }] })
+  const heavyAdded = try send(heavy)
+  const atLimit = try send(edge + " ".repeat(limit - edge.length))
+  const overLimit = try send(edge + " ".repeat(limit - edge.length + 1))
+  try Effect.try(() => {
+    expect(heavy.length).toBeGreaterThan(2_000_000)
+    expect(heavyAdded).toEqual({ status: 200, body: { skipped: [] } })
+    expect(atLimit).toEqual({ status: 200, body: { skipped: [] } })
+    expect(overLimit).toEqual({ status: 413, body: { message: "Request body is larger than 4194304 bytes" } })
+  })
+}))
+
+it.live("Luma guests/add refuses a batch that does not fit whole, and writes and sends nothing for it", () => scoped(effect {
+  const hook = try listen(() => ({ status: 200, body: "ok" }))
+  const call = client((try provider("discovery")).origin, "w5-luma-room")
+  const key = { "x-luma-api-key": "sim-luma-api-key" }
+  const luma = (path: string, body?: unknown) => call("/events/luma" + path, { body, headers: key })
+  try luma("/v2/webhooks/create", { url: hook.url("/room"), event_types: ["guest.registered"] })
+  const event = (try luma("/v1/events/create", { name: "Demo full house", start_at: "2027-05-01T18:00:00Z", timezone: "America/Chicago" })).body.id
+  const batch = (prefix: string, size: number) => ({ event_id: event, guests: Array.from({ length: size }, (_, n) => ({ email: prefix + n + "@example.com" })) })
+  const first = try luma("/v1/events/guests/add", batch("fill-a", 100))
+  const second = try luma("/v1/events/guests/add", batch("fill-b", 100))
+  const sent = hook.hits.length
+  const refused = try luma("/v1/events/guests/add", batch("late-", 50))
+  const lateGuest = try luma("/v1/events/guests/get?event_id=" + String(event) + "&id=late-0@example.com")
+  const sentAfterRefusal = hook.hits.length
+  const fits = try luma("/v1/events/guests/add", batch("late-", 49))
+  const full = try luma("/v1/events/guests/add", batch("later-", 1))
+  try Effect.try(() => {
+    expect([first.status, second.status]).toEqual([200, 200])
+    expect(sent).toBe(200)
+    expect(refused).toEqual({ status: 429, body: { message: "Too many requests" } })
+    expect(lateGuest.status).toBe(404)
+    expect(sentAfterRefusal).toBe(200)
+    expect(fits).toEqual({ status: 200, body: { skipped: [] } })
+    expect(hook.hits).toHaveLength(249)
+    expect(full.status).toBe(429)
+  })
+}))

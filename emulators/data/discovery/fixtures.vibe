@@ -51,6 +51,9 @@ export interface SeedEvent {
   readonly tags: readonly string[];
   readonly guests: readonly never[];
   readonly timezone?: string;
+  readonly placeId?: string | null;
+  readonly directions?: string | null;
+  readonly createdAtMs?: number;
 }
 
 export interface SeedHnComment {
@@ -135,7 +138,7 @@ export function seedCity(raw: string): SeedCity | "" {
 }
 
 export const discoveryWrites = () => ({
-  seq: 0, events: new Map<string,SeedEvent>(), drafts: new Map<string,SeedEvent>(), cancelled: new Set<string>(),
+  seq: 0, advanceMs: 0, events: new Map<string,SeedEvent>(), drafts: new Map<string,SeedEvent>(), cancelled: new Set<string>(),
   statuses: new Map<string,string>(), tokens: new Map<string,string>(),
   intros: new Map<string,Record<string,unknown>>(), proposals: new Map<string,Record<string,unknown>>(),
   rsvps: new Map<string,MeetupRsvp>(), halted: new Set<string>(), guests: new Map<string,LumaGuest>(),
@@ -144,13 +147,15 @@ export const discoveryWrites = () => ({
 export interface MeetupRsvp { readonly eventId: string; readonly id: string; readonly status: string; readonly updated: string;
   readonly member: { readonly id: string; readonly name: string }; readonly answer: { readonly text: string } | null }
 export interface LumaGuest { readonly eventId: string; readonly id: string; readonly user_email: string; readonly user_name: string;
-  readonly registered_at: string; readonly registration_answers: readonly { label: string; answer: string }[] | null }
+  readonly registered_at: string; readonly registration_answers: readonly LumaAnswer[] | null }
+export interface LumaAnswer { readonly label: string; readonly question_id: string; readonly question_type: string; readonly value: unknown; readonly multiple?: true }
 export interface LumaWebhook { readonly id: string; readonly url: string; event_types: string[]; status: "active" | "paused";
   readonly secret: string; readonly created_at: string }
 export type DiscoveryWrites = ReturnType<typeof discoveryWrites>
-export const roomFor = (w: DiscoveryWrites) =>
-  w.events.size + w.drafts.size + w.cancelled.size + w.statuses.size + w.tokens.size + w.intros.size + w.proposals.size +
-    w.rsvps.size + w.halted.size + w.guests.size + w.webhooks.size < 500
+export const roomLeft = (w: DiscoveryWrites) =>
+  500 - (w.events.size + w.drafts.size + w.cancelled.size + w.statuses.size + w.tokens.size + w.intros.size + w.proposals.size +
+    w.rsvps.size + w.halted.size + w.guests.size + w.webhooks.size)
+export const roomFor = (w: DiscoveryWrites) => roomLeft(w) > 0
 
 export const nowMs = Date.UTC(2026,11,14,17)
 export const seed = 7

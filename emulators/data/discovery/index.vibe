@@ -1,6 +1,6 @@
 import type { IncomingHttpHeaders, ServerResponse } from "node:http"
 import { deliver, logged, stableHex } from "../../services/webhooks.vibe"
-import { eventsRequest, lumaRegister, meetupRsvp } from "./events.vibe"
+import { eventsRequest, lumaRegister, meetupClock, meetupRsvp } from "./events.vibe"
 import { hmacSha256Hex } from "./http.host.ts"
 import { type DiscoveryWrites, fixtures } from "./fixtures.vibe"
 import { jobRequest } from "./jobs.vibe"
@@ -13,6 +13,7 @@ import { hnDiscovery } from "./hn.vibe"
 import { freelanceRequest } from "./freelance.vibe"
 import { research } from "./research.vibe"
 import { jsonResponse } from "./http.vibe"
+import { meetupMutationDocument } from "./meetup-graphql.vibe"
 import { baseUrlPaths } from "../../environment.vibe"
 
 const examples = [
@@ -38,16 +39,16 @@ const examples = [
   "/discovery/propublica/nonprofits/api/v2/search.json?q=demo", "/jobs/yc/v1/cofounders?city=nyc"
 ]
 
+const meetupGraph = new RegExp(meetupMutationDocument.source + /|\b(?:(?:keywordSearch|eventSearch)\b|event\s*\()/.source)
 const graph = new Map([
   ["/jobs/wellfound/graphql",/\bjobs\b/i],
   ["/exchange/upwork/graphql",/\bmarketplaceJobPostings(?:Search)?\b/i],
-  ["/events/meetup/gql",/\b(?:(?:keywordSearch|eventSearch|createEvent|cancelEvent)\b|event\s*\()/],
-  ["/events/meetup/gql-ext",/\b(?:(?:keywordSearch|eventSearch|createEvent|cancelEvent)\b|event\s*\()/],
+  ["/events/meetup/gql",meetupGraph],
+  ["/events/meetup/gql-ext",meetupGraph],
   ["/discovery/meetup",/\b(?:keywordSearch|eventSearch)\b/]
 ])
 
-const writable = /^\/(?:events\/luma\/(?:v1\/events\/(?:create|guests\/update-status|cancel(?:\/request)?)|v2\/webhooks\/(?:create|update)|v1\/webhooks\/delete)|jobs\/yc\/(?:v1\/)?intros|exchange\/upwork\/(?:v1\/)?proposals)$/
-const mutation = /^\s*mutation\b[^{]*\{\s*(?:createEvent|cancelEvent)\b/
+const writable = /^\/(?:events\/luma\/(?:v1\/events\/(?:create|update|guests\/(?:add|update-status)|cancel(?:\/request)?)|v2\/webhooks\/(?:create|update)|v1\/webhooks\/delete)|jobs\/yc\/(?:v1\/)?intros|exchange\/upwork\/(?:v1\/)?proposals)$/
 
 const forbidden = /^(?:__proto__|constructor|prototype|authorization|api[_-]?key|app[_-]?(?:id|key)|access[_-]?token|private[_-]?key|token|bearer|cookie|password|secret|credentials?|email|phone|resume|candidate(?:Name|Summary))$/i
 
@@ -56,11 +57,16 @@ export function invalidDiscoveryInput(url:URL, headers:IncomingHttpHeaders) {
     [...url.searchParams.keys()].some(key=>forbidden.test(key))
 }
 
-function supported(value:unknown, depth=0):boolean {
+export const discoveryBodyLimit = (path:string) => path === "/events/luma/v1/events/guests/add" ? 4_194_304 : 16_384
+export const discoveryTooLarge = (path:string) => path.startsWith("/events/luma/") ? {status:413,body:{message:"Request body is larger than "+discoveryBodyLimit(path)+" bytes"}} : undefined
+
+const guestFields = new Map([["/events/luma/v1/events/guests/add",["email"]]])
+
+function supported(value:unknown, allowed:readonly string[]=[], depth=0):boolean {
   if (depth>8) return false
   if (typeof value==="string") return value.length<=4096
   if (value===null || typeof value!=="object") return true
-  return Object.entries(value).every(([key,item])=>!forbidden.test(key) && supported(item,depth+1))
+  return Object.entries(value).every(([key,item])=>(!forbidden.test(key) || allowed.includes(key)) && supported(item,allowed,depth+1))
 }
 
 effect function dispatch(method:string,url:URL,payload:unknown,headers:IncomingHttpHeaders,writes:DiscoveryWrites) {
@@ -87,11 +93,11 @@ effect function dispatch(method:string,url:URL,payload:unknown,headers:IncomingH
   if (method === "POST") {
     const name = graph.get(path)
     if (path!=="/mcp/jobs" && !name && !venueQuery(path) && !writable.test(path)) return jsonResponse({error:"read_only"},405)
-    if (!payload || typeof payload!=="object" || Array.isArray(payload) || !supported(payload))
+    if (!payload || typeof payload!=="object" || Array.isArray(payload) || !supported(payload,guestFields.get(path)))
       return jsonResponse({error:"invalid_fixture_query"},400)
     body = payload as Record<string,unknown>
     if (name && (typeof body.query!=="string" || !name.test(body.query) ||
-        (/\b(?:mutation|subscription)\b/i.test(body.query) && !(path.startsWith("/events/meetup/") && mutation.test(body.query)))))
+        (/\b(?:mutation|subscription)\b/i.test(body.query) && !(path.startsWith("/events/meetup/") && meetupMutationDocument.test(body.query)))))
       return jsonResponse({error:"unsupported_query"},400)
   }
   const venue = try venueRequest(method,url,body,headers)
@@ -123,7 +129,7 @@ async function flush(writes:DiscoveryWrites) {
   return sent
 }
 
-const controls = {"/__control/luma/guests":lumaRegister,"/__control/meetup/rsvps":meetupRsvp} as const
+const controls = {"/__control/luma/guests":lumaRegister,"/__control/meetup/rsvps":meetupRsvp,"/__control/clock":meetupClock} as const
 
 export async function discoveryControl(method:string,path:string,payload:unknown,origin:string,writes:DiscoveryWrites) {
   const control = method === "POST" && Object.hasOwn(controls,path) ? controls[path as keyof typeof controls] : undefined
