@@ -49,7 +49,77 @@ function github(url: URL) {
   return jsonResponse({ total_count: matched.length, incomplete_results: false, items: matched.slice((page - 1) * size, page * size) })
 }
 
+const people = ["Avery", "Blake", "Casey", "Devon"] as const
+const crafts = [["Frontend engineer", "TypeScript"], ["Data engineer", "Python"], ["Systems engineer", "Rust"], ["Product designer", "TypeScript"]] as const
+
+function githubAccounts(origin: string) {
+  const base = origin + "/discovery/github"
+  const shape = (login: string, id: number, type: string) => ({ login, id, node_id: (type === "User" ? "U_demo" : "O_demo") + id,
+    avatar_url: "https://avatars.githubusercontent.com/u/" + id + "?v=4", gravatar_id: "", url: base + "/users/" + login,
+    html_url: base + "/" + login, repos_url: base + "/users/" + login + "/repos", type, site_admin: false })
+  return DISCOVERY_CITIES.flatMap((city, i) => [
+    { ...shape("demo-" + city.code + "-lab", 770_000 + i, "Organization"), name: "Demo " + city.label + " Lab", company: null, blog: "",
+      location: city.locationLabel, email: null, hireable: null, bio: "Community lab in " + city.label + ".", twitter_username: null,
+      public_repos: topics.length, public_gists: 0, followers: 120 + i * 15, following: 0, languages: topics.map(([, language]) => language as string),
+      created_at: iso(nowMs - (2000 + i) * day), updated_at: iso(nowMs - i * day) },
+    ...people.map((first, j) => {
+      const n = i * people.length + j + 1
+      const [craft, language] = crafts[j]!
+      const login = "demo-" + first.toLowerCase() + "-" + city.code
+      return { ...shape(login, 660_000 + n, "User"), name: first + " Example", company: j % 2 ? "@demo-" + city.code + "-lab" : null,
+        blog: "https://" + login + ".example.com", location: [city.locationLabel, city.code.toUpperCase(), city.neighborhoods[0] + ", " + city.label, city.label][j]!,
+        email: j === 3 ? null : login + "@example.com", hireable: j === 2 ? null : true, bio: craft + " in " + city.label + ".", twitter_username: null,
+        public_repos: 2 + ((n * 7 + seed) % 30), public_gists: n % 5, followers: (n * 29 + seed) % 180, following: (n * 13) % 70, languages: [language as string],
+        created_at: iso(nowMs - (365 * (1 + (n % 10)) + n) * day), updated_at: iso(nowMs - n * day) }
+    })
+  ])
+}
+
+function githubUsers(url: URL) {
+  const q = url.searchParams.get("q")
+  if (!q?.trim()) return jsonResponse({ message: "Validation Failed", errors: [{ resource: "Search", field: "q", code: "missing" }],
+    documentation_url: "https://docs.github.com/v3/search", status: "422" }, 422)
+  const perPage = Math.min(int(url.searchParams.get("per_page"), 30), 100)
+  const page = int(url.searchParams.get("page"), 1)
+  if (!Number.isInteger(perPage) || perPage < 1 || !Number.isInteger(page) || page < 1)
+    return jsonResponse({ message: "Validation Failed", errors: [{ resource: "Search", field: "per_page", code: "invalid" }],
+      documentation_url: "https://docs.github.com/v3/search", status: "422" }, 422)
+  const qualifiers = [...q.matchAll(/(\w+):("[^"]+"|\S+)/g)].map(([, key, value]) => [key!.toLowerCase(), value!.replaceAll('"', "").toLowerCase()] as const)
+  const tokens = words(q.replace(/\w+:("[^"]+"|\S+)/g, " "))
+  const fields = qualifiers.find(([key]) => key === "in")?.[1].split(",") ?? ["login", "name", "email"]
+  const matched = githubAccounts(url.origin).filter(user => hits(fields.map(field => field === "login" ? user.login : field === "name" ? user.name : field === "email" ? user.email ?? "" : "").join(" "), tokens) &&
+    qualifiers.every(([key, value]) => key === "location" ? user.location.toLowerCase().includes(value)
+      : key === "followers" ? matchesRange(user.followers, value) : key === "repos" ? matchesRange(user.public_repos, value)
+      : key === "language" ? user.languages.some(language => language.toLowerCase() === value)
+      : key === "type" ? user.type.toLowerCase() === (value === "org" ? "organization" : value)
+      : key === "created" ? matchesDate(user.created_at, value) : key === "user" ? user.login === value : true))
+  const sort = url.searchParams.get("sort")
+  const sign = url.searchParams.get("order") === "asc" ? -1 : 1
+  if (sort === "followers") matched.sort((a, b) => sign * (b.followers - a.followers))
+  if (sort === "repositories") matched.sort((a, b) => sign * (b.public_repos - a.public_repos))
+  if (sort === "joined") matched.sort((a, b) => sign * (Date.parse(b.created_at) - Date.parse(a.created_at)))
+  const items = matched.slice((page - 1) * perPage, page * perPage).map(({ login, id, node_id, avatar_url, gravatar_id, url: link, html_url, repos_url, type, site_admin }) =>
+    ({ login, id, node_id, avatar_url, gravatar_id, url: link, html_url, repos_url, type, site_admin, score: 1 }))
+  return jsonResponse({ total_count: matched.length, incomplete_results: false, items })
+}
+
+function githubUser(url: URL, login: string) {
+  const found = githubAccounts(url.origin).find(user => user.login === login.toLowerCase())
+  if (found === undefined) return jsonResponse({ message: "Not Found", documentation_url: "https://docs.github.com/rest", status: "404" }, 404)
+  return jsonResponse(Object.fromEntries(Object.entries(found).filter(([key]) => key !== "languages")))
+}
+
+function matchesDate(value: string, range: string) {
+  const [low, high] = range.includes("..") ? range.toUpperCase().split("..") : []
+  if (low !== undefined && high !== undefined) return (low === "*" || value.slice(0, low.length) >= low) && (high === "*" || value.slice(0, high.length) <= high)
+  const [, op = "", bound = ""] = /^(>=|<=|>|<)?(.*)$/.exec(range.toUpperCase()) ?? []
+  const part = value.slice(0, bound.length)
+  return op === ">=" ? part >= bound : op === "<=" ? part <= bound : op === ">" ? part > bound : op === "<" ? part < bound : part === bound
+}
+
 function matchesRange(value: number, range: string) {
+  const [, low, high] = /^(\*|\d+)\.\.(\*|\d+)$/.exec(range) ?? []
+  if (low !== undefined && high !== undefined) return (low === "*" || value >= Number(low)) && (high === "*" || value <= Number(high))
   const [, op, num] = /^(>=|<=|>|<)?(\d+)$/.exec(range) ?? []
   if (num === undefined) return true
   const n = Number(num)
@@ -250,6 +320,8 @@ export function research(url: URL): Response | null {
   const path = url.pathname.replace(/\/+$/, "") || "/"
   const [, source, rest = ""] = /^\/discovery\/(github|sec|propublica|clinicaltrials|nys_sla_pending|nys_sla|reddit)(\/.*)?$/.exec(path) ?? []
   if (source === "github" && ["", "/search/repositories"].includes(rest)) return github(url)
+  if (source === "github" && rest === "/search/users") return githubUsers(url)
+  if (source === "github" && /^\/users\/[\w-]+$/.test(rest)) return githubUser(url, rest.slice(7))
   if (source === "sec" && ["", "/LATEST/search-index"].includes(rest)) return sec(url)
   if (source === "propublica" && /^(?:|\/api\/v2\/search\.json|\/api\/v2\/organizations\/\d+\.json)$/.test(rest)) return propublica(url, path)
   if (source === "clinicaltrials" && /^(?:|\/api\/v2\/studies(?:\/NCT\d{8})?)$/.test(rest)) return clinicalTrials(url, path)

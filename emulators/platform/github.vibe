@@ -1,12 +1,12 @@
 import { graphql } from "./github/graphql.vibe";
 import { Credentials, type Credential, type TokenScope, label, signAppJwt } from "./github/oauth.vibe";
-import { MalformedPath, failure, installationJson, issueJson, pullJson, raw, repositoryJson, reply, rest, userJson, visibleTo } from "./github/rest.vibe";
+import { MalformedPath, failure, installationJson, issueJson, pullJson, raw, releaseAsset, repositoryJson, reply, rest, userJson, visibleTo, web as webPage } from "./github/rest.vibe";
 import { type App, GitHubWorld } from "./github/world.vibe";
 import { randomHex, refuse } from "./github/world.host.ts";
 import { headers, request, respond } from "./platform.host.ts";
 
 export { GitHubWorld } from "./github/world.vibe";
-export type { Access, Account, Advisory, App, Artifact, ChangedFile, CheckRun, CommitStatus, Deployment, DeploymentStatus, ForcePushInput, Installation, Item, MergePullInput, Permission, Permissions, Pull, PushCommitInput, Repository, Thread, WorkflowRun } from "./github/world.vibe";
+export type { Access, Account, Advisory, App, Artifact, ChangedFile, CheckRun, CommitStatus, Deployment, DeploymentStatus, ForcePushInput, Installation, Item, MergePullInput, Permission, Permissions, Pull, PushCommitInput, Release, ReleaseAsset, Repository, Thread, WorkflowRun } from "./github/world.vibe";
 export { reply } from "./github/rest.vibe";
 
 export interface GitHubFakeOptions {
@@ -14,6 +14,7 @@ export interface GitHubFakeOptions {
   readonly webAuthority?: string;
   readonly deviceVerificationUri?: string;
   readonly rawAuthority?: string;
+  readonly releaseAssetsAuthority?: string;
   readonly appId?: string;
   readonly appSlug?: string;
   readonly appBotId?: number;
@@ -53,6 +54,8 @@ export interface GitHubFake {
     pull(fullName: string, number: number): unknown;
     installation(id: number): unknown;
   };
+  pendingDevice(userCode: string): boolean;
+  signedAsset(token: string): boolean;
   failNext(match: string | RegExp, failure: ScriptedFailure): void;
   alterNext(match: string | RegExp, alter: (response: Response) => Response | Promise<Response>): void;
 }
@@ -86,11 +89,11 @@ function parsedBody(bytes: Uint8Array): unknown {
   }
 }
 
-function requestId(): string {
+export function requestId(): string {
   return [2, 2, 3, 4, 4].map((size) => randomHex(size).toUpperCase()).join(":");
 }
 
-async function decodedPath(program: Response!MalformedPath): Promise<Response> {
+async function decodedPath<A>(program: A!MalformedPath): Promise<A> {
   const outcome = await runPromise(exit(program));
   if (Exit.isSuccess(outcome)) return outcome.value;
   const reason = Cause.squash(outcome.cause);
@@ -106,7 +109,8 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
   const authority = trimmed(options.authority ?? "https://api.github.com");
   const webAuthority = trimmed(options.webAuthority ?? "https://github.com");
   const rawAuthority = trimmed(options.rawAuthority ?? "https://raw.githubusercontent.com");
-  const api = new URL(authority), web = new URL(webAuthority), rawHost = new URL(rawAuthority);
+  const assetsAuthority = trimmed(options.releaseAssetsAuthority ?? "https://release-assets.githubusercontent.com");
+  const api = new URL(authority), web = new URL(webAuthority), rawHost = new URL(rawAuthority), assets = new URL(`${assetsAuthority}/`);
   const prefix = api.pathname.replace(/\/+$/u, "");
   const world = new GitHubWorld(now);
   const app = world.addApp({
@@ -184,7 +188,7 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
         visible: visibleTo(world, credential),
         rateLimit: { cost: 1, limit: state.limit, remaining: state.limit - state.used, used: state.used, resetAt: new Date(state.resetAt).toISOString().replace(/\.\d{3}Z$/u, "Z") },
       }))
-      : await decodedPath(rest({ world, credentials, credential, method: incoming.method, url, accept: incoming.headers.get("accept") ?? "", authority, body: parsedBody(incoming.bytes) }));
+      : await decodedPath(rest({ world, credentials, credential, method: incoming.method, url, accept: incoming.headers.get("accept") ?? "", authority, webAuthority, assetsAuthority, body: parsedBody(incoming.bytes) }));
     for (const [name, value] of Object.entries(headers)) answer.headers.set(name, value);
     return answer;
   };
@@ -200,6 +204,13 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
       if (method === "POST" && url.pathname === "/login/device/code") return { response: credentials.deviceCode(form, wantsJson, options.deviceVerificationUri ?? `${webAuthority}/login/device`), credential: "oauth-client" };
       if ((method === "GET" || method === "POST") && url.pathname === "/login/device") return { response: credentials.activation(method, method === "GET" ? url.searchParams : form), credential: "browser" };
       return { response: failure(404, "Not Found"), credential: "browser" };
+    }
+    if (method === "GET" && url.origin === assets.origin && url.pathname.startsWith(assets.pathname)) return { response: releaseAsset(world, url.pathname.slice(assets.pathname.length)), credential: "anonymous" };
+    if (url.origin === web.origin) {
+      const visitor = credentials.authenticate(incoming.headers.get("authorization"));
+      const credential: Credential = "credential" in visitor ? visitor.credential : { kind: "anonymous" };
+      const page = await decodedPath(webPage({ world, credentials, credential, method, url, accept: incoming.headers.get("accept") ?? "", authority, webAuthority, assetsAuthority, body: undefined }));
+      if (page !== undefined) return { response: page, credential: label(credential) };
     }
     if (url.origin === rawHost.origin && url.origin !== api.origin) return { response: await decodedPath(raw(world, url)), credential: "anonymous" };
     if (url.origin !== api.origin || !url.pathname.startsWith(prefix)) return { response: respond(`the GitHub fake does not answer ${url.origin}`, { status: 599 }), credential: "anonymous" };
@@ -271,12 +282,14 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
       app: (claims = {}) => signAppJwt(app, { issuedAt: claims.issuedAt ?? nowSeconds() - 60, expiresAt: claims.expiresAt ?? nowSeconds() + 540, ...(claims.issuer === undefined ? {} : { issuer: claims.issuer }) }),
     },
     represent: {
-      user: (login) => userJson(authority, world.account(login), true),
+      user: (login) => userJson(authority, world.account(login), world),
       repository: (fullName) => repositoryJson(authority, world.repo(fullName)),
       issue: (fullName, number) => issueJson(authority, world.item(fullName, number)),
       pull: (fullName, number) => pullJson(authority, world.pull(fullName, number)),
       installation: (id) => installationJson(authority, required(world.installation(id), `installation ${id}`)),
     },
+    pendingDevice: (userCode) => credentials.pending(userCode),
+    signedAsset: (token) => world.signedAsset(token) !== undefined,
     failNext: (match, scriptedFailure) => {
       failures.push({ match, failure: scriptedFailure });
     },

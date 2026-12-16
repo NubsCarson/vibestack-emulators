@@ -1,0 +1,419 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { http, parse, readBuffer, readJson, readText } from "./journeys.vibe"
+import { digest, env, launch, toBytes, toText } from "./journeys.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { githubFake } from "../emulators/platform/github.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+type Call = { method?: string, headers?: Record<string, string>, json?: unknown, form?: Record<string, string> }
+
+function client(origin: string) {
+  return effect (path: string, { method, headers = {}, json, form }: Call = {}) => {
+    const target = new URL(path, origin)
+    try Effect.try(() => expect(target.origin).toBe(origin))
+    const body = form === undefined ? json === undefined ? undefined : JSON.stringify(json) : new URLSearchParams(form).toString()
+    const response = try http(target, {
+      method: method ?? (body === undefined ? "GET" : "POST"), redirect: "manual", body,
+      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
+        ...(form === undefined ? json === undefined ? {} : { "content-type": "application/json" } : { "content-type": "application/x-www-form-urlencoded" }), ...headers }
+    })
+    const bytes = new Uint8Array(try readBuffer(response))
+    const text = toText(bytes)
+    const parsed: Json = bytes.length ? try (parse(text) catch () => ({})) : {}
+    return { status: response.status, headers: response.headers, json: parsed, text, bytes }
+  }
+}
+
+type Client = ReturnType<typeof client>
+
+effect function withPlatform<E>(exercise: (call: Client, origin: string) => void!E) {
+  try scoped(effect {
+    const child = try acquireRelease(Effect.try(() => launch(["--import", "vibelang/register", "emulators/platform/serve.mjs", "--service", "github", "--port", "0"], { SystemRoot: env("SystemRoot") }, 45000)), (child) => promise(() => child.stop()))
+    const line = try tryPromise(() => child.line(30000))
+    const origin = line.split(" · ")[1] ?? ""
+    try exercise(client(origin), origin)
+  })
+}
+
+const sha256 = (bytes: Uint8Array) => digest("sha256", bytes)
+
+it.live("GitHub device flow names github.com, activates locally by user code and echoes the granted scopes", () =>
+  withPlatform(effect (call) => {
+    const run = { "x-vibestack-namespace": "device-scopes" }
+    const seeded = (try call("/__control/seed", { json: { users: [{ id: 501, login: "dana-example" }] }, headers: run })).json
+    const start = try call("/login/device/code", { form: { client_id: seeded.app.clientId, scope: "repo read:user notifications" }, headers: { accept: "application/json", ...run } })
+    try Effect.try(() => {
+      expect(start.status).toBe(200)
+      expect(start.json).toMatchObject({ verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 })
+      expect(start.headers.get("x-github-request-id")).toMatch(/^[0-9A-F]{4}:/)
+    })
+    const poll = effect () => (try call("/login/oauth/access_token", {
+      form: { client_id: seeded.app.clientId, device_code: start.json.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }, headers: { accept: "application/json", ...run }
+    })).json
+    const pending = try poll()
+    try Effect.try(() => expect(pending.error).toBe("authorization_pending"))
+    const wrong = try call("/login/device", { form: { user_code: "BBBB-BBBB", login: "dana-example", decision: "authorize" } })
+    try Effect.try(() => expect(wrong.status).toBe(422))
+    const page = try call("/login/device?user_code=" + start.json.user_code)
+    try Effect.try(() => expect(page.text).toContain("Device Activation"))
+    const approved = try call("/login/device", { form: { user_code: start.json.user_code, login: "dana-example", decision: "authorize" } })
+    try Effect.try(() => {
+      expect(approved.status).toBe(200)
+      expect(approved.text).toContain("all set")
+    })
+    try call("/__control/clock", { json: { advanceSeconds: 10 }, headers: run })
+    const issued = try poll()
+    try Effect.try(() => expect(issued).toMatchObject({ token_type: "bearer", scope: "repo,read:user,notifications" }))
+    const viewer = try call("/user", { headers: { authorization: "Bearer " + issued.access_token, ...run } })
+    try Effect.try(() => expect(viewer.json.login).toBe("dana-example"))
+    const unknown = try call("/login/device/code", { form: { client_id: "Iv1.unknown" }, headers: { accept: "application/json", ...run } })
+    try Effect.try(() => expect(unknown.json.error).toBe("incorrect_client_credentials"))
+  }), 60000)
+
+it.live("GitHub gate refusals use GitHub's error shape and carry a request id", () =>
+  withPlatform(effect (call) => {
+    const bad = try call("/user", { headers: { authorization: "Bearer ghp_exampleNotIssuedByTheEmulator" } })
+    try Effect.try(() => {
+      expect(bad.status).toBe(401)
+      expect(bad.json).toEqual({ message: "Bad credentials", documentation_url: "https://docs.github.com/rest" })
+      expect(bad.headers.get("x-github-request-id")).toMatch(/^[0-9A-F]{4}:[0-9A-F]{4}:[0-9A-F]{6}:[0-9A-F]{8}:[0-9A-F]{8}$/)
+      expect(bad.text).not.toContain("ghp_example")
+    })
+    const unknown = try call("/login/session")
+    try Effect.try(() => {
+      expect([unknown.status, unknown.json.message, unknown.json.documentation_url]).toEqual([404, "Not Found", "https://docs.github.com/rest"])
+      expect(unknown.headers.get("x-github-request-id")).toMatch(/:/)
+    })
+    const named = try call("/user?run=bad.name")
+    try Effect.try(() => expect(named.json.message).toBe("Invalid namespace"))
+    const control = try call("/__control/state?run=bad.name")
+    try Effect.try(() => expect(control.json).toEqual({ ok: false, error: "Invalid namespace" }))
+  }), 60000)
+
+it.live("GitHub user search filters on location, followers, repos, language and created, and users carry full profiles", () =>
+  withPlatform(effect (call) => {
+    const population = try call("/search/users?q=example&per_page=5")
+    try Effect.try(() => {
+      expect(population.json.total_count).toBeGreaterThan(5)
+      expect(population.headers.get("link")).toContain('rel="next"')
+      expect(population.json.items[0]).toMatchObject({ type: "User", site_admin: false, score: 1 })
+    })
+    const nearby = try call("/search/users?q=" + encodeURIComponent('location:"New York" followers:>25') + "&per_page=10")
+    try Effect.try(() => {
+      expect(nearby.status).toBe(200)
+      expect(nearby.json.total_count).toBeGreaterThan(0)
+    })
+    for (const item of nearby.json.items) {
+      const profile = (try call(new URL(item.url).pathname)).json
+      try Effect.try(() => {
+        expect(profile.location).toContain("New York")
+        expect(profile.followers).toBeGreaterThan(25)
+      })
+    }
+    const seeded = try call("/__control/seed", { json: {
+      users: [{ id: 601, login: "lena-sample", name: "Lena Sample", bio: "Compiler engineer", company: "@example-labs", location: "Lisbon, Portugal",
+        blog: "https://lena.example.com", email: "lena@example.com", hireable: true, followers: 42, following: 3, createdAt: "2016-05-01T00:00:00Z" },
+      { id: 602, login: "omar-sample", location: "Lisbon, Portugal", followers: 7, createdAt: "2021-01-01T00:00:00Z" }],
+      repos: [{ id: 611, owner: "lena-sample", name: "parser", language: "Elixir" }, { id: 612, owner: "omar-sample", name: "notes", language: "Go" }]
+    } })
+    try Effect.try(() => expect(seeded.json.seeded.users).toBe(2))
+    const query = 'location:Lisbon followers:>=10 repos:1..5 language:elixir created:2015-01-01..2017-12-31 type:user'
+    const found = try call("/search/users?q=" + encodeURIComponent(query))
+    try Effect.try(() => expect(found.json).toMatchObject({ total_count: 1, incomplete_results: false, items: [{ login: "lena-sample", id: 601 }] }))
+    const fewer = try call("/search/users?q=" + encodeURIComponent("location:Lisbon followers:<10"))
+    try Effect.try(() => expect(fewer.json.items.map((user: Json) => user.login)).toEqual(["omar-sample"]))
+    const recent = try call("/search/users?q=" + encodeURIComponent("location:Lisbon created:>2020-06-01"))
+    try Effect.try(() => expect(recent.json.items.map((user: Json) => user.login)).toEqual(["omar-sample"]))
+    const sorted = try call("/search/users?q=location:Lisbon&sort=followers&order=asc")
+    try Effect.try(() => expect(sorted.json.items.map((user: Json) => user.login)).toEqual(["omar-sample", "lena-sample"]))
+    const byEmail = try call("/search/users?q=lena@example.com")
+    try Effect.try(() => expect(byEmail.json.total_count).toBe(1))
+    const lena = try call("/users/lena-sample")
+    try Effect.try(() => expect(lena.json).toMatchObject({
+      login: "lena-sample", name: "Lena Sample", bio: "Compiler engineer", company: "@example-labs", location: "Lisbon, Portugal",
+      blog: "https://lena.example.com", email: "lena@example.com", hireable: true, followers: 42, following: 3, public_repos: 1, created_at: "2016-05-01T00:00:00Z"
+    }))
+    const omar = try call("/users/omar-sample")
+    try Effect.try(() => expect(omar.json).toMatchObject({ hireable: null, bio: null, public_repos: 1 }))
+    const many = try call("/search/users?q=followers:many")
+    try Effect.try(() => expect(many.status).toBe(422))
+    const sponsorable = try call("/search/users?q=is:sponsorable")
+    try Effect.try(() => expect(sponsorable.status).toBe(422))
+    const empty = try call("/search/users?q=")
+    try Effect.try(() => expect(empty.json.errors).toEqual([{ resource: "Search", field: "q", code: "missing" }]))
+  }), 60000)
+
+it.live("GitHub releases redirect asset downloads to a release-assets host and expose the Releases API", () =>
+  withPlatform(effect (call, origin) => {
+    const manifest = { versionCode: 42, url: "https://example.com/app.bin", sha256: "0".repeat(64) }
+    const payload = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5])
+    const seeded = try call("/__control/seed", { json: {
+      users: [{ id: 701, login: "rel-owner" }],
+      repos: [{ id: 711, owner: "rel-owner", name: "device" }, { id: 712, owner: "rel-owner", name: "hidden", private: true }],
+      releases: [
+        { repo: "rel-owner/device", tag: "v1.0.0", author: "rel-owner", createdAt: "2026-01-01T00:00:00Z", assets: [{ name: "update.json", json: manifest, contentType: "application/json" }] },
+        { repo: "rel-owner/device", tag: "stable", author: "rel-owner", createdAt: "2026-02-01T00:00:00Z",
+          assets: [{ name: "update.json", json: { ...manifest, versionCode: 43 } }, { name: "app.bin", base64: toText(payload, "base64") }] },
+        { repo: "rel-owner/device", tag: "v2.0.0-rc.1", prerelease: true, createdAt: "2026-03-01T00:00:00Z", assets: [{ name: "app.bin", content: "candidate" }] },
+        { repo: "rel-owner/device", tag: "next", draft: true, assets: [{ name: "app.bin", content: "draft" }] },
+        { repo: "rel-owner/hidden", tag: "v1", assets: [{ name: "secret.bin", content: "private" }] }
+      ]
+    } })
+    try Effect.try(() => expect(seeded.json.releases[1]).toMatchObject({ tag: "stable", assets: [{ name: "update.json" }, { name: "app.bin", size: payload.length }] }))
+    const download = try call("/rel-owner/device/releases/download/stable/app.bin", { headers: { accept: "*/*" } })
+    try Effect.try(() => expect(download.status).toBe(302))
+    const location = new URL(download.headers.get("location") ?? "")
+    try Effect.try(() => {
+      expect(location.origin).toBe(origin)
+      expect(location.pathname).toMatch(/^\/__release-assets\/[0-9a-f]{48}$/)
+    })
+    const asset = try http(location, { redirect: "manual" })
+    const bytes = new Uint8Array(try readBuffer(asset))
+    try Effect.try(() => {
+      expect([asset.status, asset.headers.get("content-type"), asset.headers.get("content-length")]).toEqual([200, "application/octet-stream", String(payload.length)])
+      expect(asset.headers.get("content-disposition")).toContain("filename=app.bin")
+      expect(sha256(bytes)).toBe(sha256(payload))
+    })
+    const followed = try readJson(try http(new URL("/rel-owner/device/releases/download/stable/update.json", origin)))
+    try Effect.try(() => expect(followed).toEqual({ ...manifest, versionCode: 43 }))
+    const latest = new Uint8Array(try readBuffer(try http(new URL("/rel-owner/device/releases/latest/download/app.bin", origin))))
+    try Effect.try(() => expect(latest).toEqual(payload))
+    const missing = try call("/rel-owner/device/releases/download/stable/missing.bin")
+    try Effect.try(() => expect(missing.status).toBe(404))
+    const draft = try call("/rel-owner/device/releases/download/next/app.bin")
+    try Effect.try(() => expect(draft.status).toBe(404))
+    const hidden = try call("/rel-owner/hidden/releases/download/v1/secret.bin")
+    try Effect.try(() => expect(hidden.status).toBe(404))
+
+    const owner = { authorization: "Bearer " + seeded.json.tokens["rel-owner"] }
+    const listed = try call("/repos/rel-owner/device/releases")
+    try Effect.try(() => expect(listed.json.map((release: Json) => release.tag_name)).toEqual(["v2.0.0-rc.1", "stable", "v1.0.0"]))
+    const drafts = try call("/repos/rel-owner/device/releases", { headers: owner })
+    try Effect.try(() => expect(drafts.json.map((release: Json) => release.tag_name)).toContain("next"))
+    const stable = (try call("/repos/rel-owner/device/releases/latest")).json
+    const binary = try Effect.try(() => stable.assets.find((item: Json) => item.name === "app.bin"))
+    try Effect.try(() => {
+      expect(stable).toMatchObject({ tag_name: "stable", draft: false, prerelease: false, author: { login: "rel-owner" } })
+      expect(binary).toMatchObject({ state: "uploaded", size: payload.length, content_type: "application/octet-stream", digest: "sha256:" + sha256(payload), download_count: 2 })
+      expect(binary.browser_download_url).toBe(origin + "/rel-owner/device/releases/download/stable/app.bin")
+    })
+    const tagged = try call("/repos/rel-owner/device/releases/tags/v1.0.0")
+    try Effect.try(() => expect(tagged.json.assets[0]).toMatchObject({ name: "update.json", content_type: "application/json" }))
+    const assets = try call("/repos/rel-owner/device/releases/" + stable.id + "/assets")
+    try Effect.try(() => expect(assets.json).toHaveLength(2))
+    const api = try call("/repos/rel-owner/device/releases/assets/" + binary.id, { headers: { accept: "application/octet-stream" } })
+    try Effect.try(() => expect(api.status).toBe(302))
+    const linked = try call(new URL(api.headers.get("location") ?? "").pathname)
+    try Effect.try(() => expect(linked.bytes).toEqual(payload))
+    const counted = try call("/repos/rel-owner/device/releases/assets/" + binary.id)
+    try Effect.try(() => expect(counted.json.download_count).toBe(3))
+    const nope = try call("/repos/rel-owner/device/releases/tags/nope")
+    try Effect.try(() => expect(nope.status).toBe(404))
+    const closed = try call("/repos/rel-owner/hidden/releases")
+    try Effect.try(() => expect(closed.status).toBe(404))
+
+    const signed = (try call("/rel-owner/device/releases/download/stable/app.bin")).headers.get("location") ?? ""
+    try call("/__control/clock", { json: { advanceSeconds: 301 } })
+    const expired = try call(new URL(signed).pathname)
+    try Effect.try(() => expect(expired.status).toBe(403))
+    try call("/__control/seed", { json: { releases: [{ repo: "rel-owner/device", tag: "stable", assets: [{ name: "app.bin", content: "patched" }, { name: "notes.txt", content: "Release notes" }] }] } })
+    const patched = try readText(try http(new URL("/rel-owner/device/releases/download/stable/app.bin", origin)))
+    try Effect.try(() => expect(patched).toBe("patched"))
+    const relisted = try call("/repos/rel-owner/device/releases/latest")
+    try Effect.try(() => expect(relisted.json.assets.map((item: Json) => item.name)).toEqual(["update.json", "app.bin", "notes.txt"]))
+  }), 60000)
+
+it.live("GitHub commits Atom feed lists recent commits whose raw files resolve by sha", () =>
+  withPlatform(effect (call) => {
+    try call("/__control/seed", { json: {
+      users: [{ id: 801, login: "feed-owner" }],
+      repos: [{ id: 811, owner: "feed-owner", name: "lists", files: { "domains.txt": "one.example\n" } }, { id: 812, owner: "feed-owner", name: "closed", private: true }],
+      commits: [{ repo: "feed-owner/lists", branch: "main", author: "feed-owner", message: "Add <two> & three", files: { "domains.txt": "one.example\ntwo.example\n" } }]
+    } })
+    const feed = try call("/feed-owner/lists/commits/main.atom", { headers: { accept: "application/atom+xml" } })
+    const shas = [...feed.text.matchAll(/Grit::Commit\/([0-9a-f]{40})/g)].map(([, sha]) => sha)
+    try Effect.try(() => {
+      expect(feed.status).toBe(200)
+      expect(feed.headers.get("content-type")).toBe("application/atom+xml; charset=utf-8")
+      expect(feed.text).toContain('<feed xmlns="http://www.w3.org/2005/Atom"')
+      expect(feed.text).toContain("<title>Add &#60;two&#62; &#38; three</title>")
+      expect(shas).toHaveLength(2)
+    })
+    const newest = try call("/__raw/feed-owner/lists/" + shas[0] + "/domains.txt")
+    try Effect.try(() => expect(newest.text).toBe("one.example\ntwo.example\n"))
+    const oldest = try call("/__raw/feed-owner/lists/" + shas[1] + "/domains.txt")
+    try Effect.try(() => expect(oldest.text).toBe("one.example\n"))
+    const fallback = try call("/feed-owner/lists/commits.atom")
+    try Effect.try(() => expect(fallback.text).toContain(shas[0]))
+    const unknown = try call("/feed-owner/lists/commits/nope.atom")
+    try Effect.try(() => expect(unknown.status).toBe(404))
+    const hidden = try call("/feed-owner/closed/commits/main.atom")
+    try Effect.try(() => expect(hidden.status).toBe(404))
+  }), 60000)
+
+it.live("GitHub workflow runs carry the full run shape, attempts and seeded identities", () =>
+  withPlatform(effect (call) => {
+    const seeded = try call("/__control/seed", { json: {
+      users: [{ id: 901, login: "ci-owner" }],
+      repos: [{ id: 911, owner: "ci-owner", name: "service" }],
+      runs: [
+        { repo: "ci-owner/service", id: 4_400_001, headSha: "a".repeat(40), headBranch: "release", event: "workflow_dispatch", path: ".github/workflows/build.yml",
+          name: "Build", conclusion: "success", runNumber: 77, runAttempt: 2, actor: "ci-owner" },
+        { repo: "ci-owner/service", path: ".github/workflows/build.yml", status: "in_progress" }
+      ],
+      artifacts: [{ repo: "ci-owner/service", name: "bundle", runId: 4_400_001, files: { "bundle.txt": "built" } }]
+    } })
+    try Effect.try(() => {
+      expect(seeded.json.runs[0]).toEqual({ id: 4_400_001, runNumber: 77, runAttempt: 2, workflowId: seeded.json.runs[1].workflowId })
+      expect(seeded.json.runs[1]).toMatchObject({ runNumber: 2, runAttempt: 1 })
+      expect(seeded.json.artifacts[0].runId).toBe(4_400_001)
+    })
+    const run = (try call("/repositories/911/actions/runs/4400001")).json
+    try Effect.try(() => {
+      expect(run).toMatchObject({
+        id: 4_400_001, name: "Build", head_sha: "a".repeat(40), head_branch: "release", event: "workflow_dispatch", path: ".github/workflows/build.yml",
+        status: "completed", conclusion: "success", run_number: 77, run_attempt: 2, workflow_id: seeded.json.runs[0].workflowId,
+        actor: { login: "ci-owner" }, repository: { id: 911, full_name: "ci-owner/service" }, head_repository: { id: 911, full_name: "ci-owner/service" }
+      })
+      expect(run.previous_attempt_url).toMatch(/\/actions\/runs\/4400001\/attempts\/1$/)
+    })
+    const first = (try call("/repos/ci-owner/service/actions/runs/4400001/attempts/1")).json
+    try Effect.try(() => expect([first.run_attempt, first.previous_attempt_url, first.head_sha]).toEqual([1, null, "a".repeat(40)]))
+    const second = try call("/repositories/911/actions/runs/4400001/attempts/2")
+    try Effect.try(() => expect(second.json.run_attempt).toBe(2))
+    const third = try call("/repos/ci-owner/service/actions/runs/4400001/attempts/3")
+    try Effect.try(() => expect(third.status).toBe(404))
+    const zeroth = try call("/repos/ci-owner/service/actions/runs/4400001/attempts/0")
+    try Effect.try(() => expect(zeroth.status).toBe(404))
+    const pending = (try call("/repos/ci-owner/service/actions/runs/" + seeded.json.runs[1].id)).json
+    try Effect.try(() => expect([pending.status, pending.conclusion, pending.head_branch]).toEqual(["in_progress", null, "main"]))
+    const bySha = try call("/repos/ci-owner/service/actions/runs?head_sha=" + "a".repeat(40))
+    try Effect.try(() => expect(bySha.json).toMatchObject({ total_count: 1, workflow_runs: [{ id: 4_400_001 }] }))
+    const byStatus = try call("/repos/ci-owner/service/actions/runs?status=in_progress")
+    try Effect.try(() => expect(byStatus.json.total_count).toBe(1))
+    const artifact = try call("/repositories/911/actions/artifacts/" + seeded.json.artifacts[0].id)
+    try Effect.try(() => expect(artifact.json.workflow_run).toMatchObject({ id: 4_400_001, head_sha: "a".repeat(40), head_branch: "release" }))
+    const orphan = try call("/__control/seed", { json: { artifacts: [{ repo: "ci-owner/service", name: "orphan", runId: 404, files: { "x.txt": "x" } }] } })
+    try Effect.try(() => expect(orphan.status).toBe(400))
+  }), 60000)
+
+it.live("GitHub workflow runs seeded with explicit ids survive later runs the emulator allocates", () =>
+  withPlatform(effect (call) => {
+    const run = { "x-vibestack-namespace": "run-serials" }
+    try call("/__control/seed", { headers: run, json: { users: [{ id: 921, login: "serial-owner" }], repos: [{ id: 922, owner: "serial-owner", name: "svc" }],
+      runs: [{ repo: "serial-owner/svc", id: 1_000_004, headSha: "b".repeat(40) }] } })
+    const seeded = try call("/__control/seed", { headers: run, json: { artifacts: ["one", "two", "three"].map(name => ({ repo: "serial-owner/svc", name, files: { "out.txt": name } })) } })
+    try Effect.try(() => expect(seeded.json.artifacts.map((artifact: Json) => artifact.runId)).not.toContain(1_000_004))
+    const kept = try call("/repos/serial-owner/svc/actions/runs/1000004", { headers: run })
+    try Effect.try(() => expect(kept.json.head_sha).toBe("b".repeat(40)))
+    const listed = try call("/repos/serial-owner/svc/actions/runs", { headers: run })
+    try Effect.try(() => expect(listed.json.total_count).toBe(4))
+    const again = try call("/__control/seed", { headers: run, json: { runs: [{ repo: "serial-owner/svc", id: 1_000_004, headSha: "c".repeat(40) }] } })
+    try Effect.try(() => expect(again.json.runs[0].id).toBe(1_000_004))
+    const unchanged = try call("/repos/serial-owner/svc/actions/runs/1000004", { headers: run })
+    try Effect.try(() => expect(unchanged.json.head_sha).toBe("b".repeat(40)))
+  }), 60000)
+
+it.live("GitHub release downloads keep a ?run= namespace through the browser link and the signed redirect", () =>
+  withPlatform(effect (call, origin) => {
+    try call("/__control/seed?run=rel-query", { json: { users: [{ id: 931, login: "query-owner" }], repos: [{ id: 932, owner: "query-owner", name: "app" }],
+      releases: [{ repo: "query-owner/app", tag: "t", assets: [{ name: "a.bin", base64: toText(toBytes("query bytes"), "base64") }] }] } })
+    const followed = try http(new URL("/query-owner/app/releases/download/t/a.bin?run=rel-query", origin))
+    const followedText = try readText(followed)
+    try Effect.try(() => expect([followed.status, followedText]).toEqual([200, "query bytes"]))
+    const asset = (try call("/repos/query-owner/app/releases/latest?run=rel-query")).json.assets[0]
+    try Effect.try(() => expect(asset.browser_download_url).toBe(origin + "/query-owner/app/releases/download/t/a.bin?run=rel-query"))
+    const browser = try readText(try http(asset.browser_download_url))
+    try Effect.try(() => expect(browser).toBe("query bytes"))
+    const signed = (try call("/query-owner/app/releases/download/t/a.bin?run=rel-query")).headers.get("location") ?? ""
+    try Effect.try(() => expect(new URL(signed).searchParams.has("run")).toBe(false))
+    const redeemed = try call(signed)
+    try Effect.try(() => expect(redeemed.text).toBe("query bytes"))
+    const forged = try call("/__release-assets/" + "0".repeat(48))
+    try Effect.try(() => expect(forged.status).toBe(403))
+    const elsewhere = try call("/query-owner/app/releases/download/t/a.bin")
+    try Effect.try(() => expect(elsewhere.status).toBe(404))
+    const headed = try call("/repos/query-owner/app/releases/latest", { headers: { "x-vibestack-namespace": "rel-query" } })
+    try Effect.try(() => expect(headed.json.assets[0].browser_download_url).toBe(origin + "/query-owner/app/releases/download/t/a.bin?run=rel-query"))
+  }), 60000)
+
+it.live("GitHub placeholder users give way to a seeded user or org with the same login or id", () =>
+  withPlatform(effect (call) => {
+    const run = { "x-vibestack-namespace": "population-yield" }
+    const avery = try call("/users/avery-example", { headers: run })
+    try Effect.try(() => expect(avery.json.id).toBe(9_100_001))
+    const tools = try call("/repos/avery-example/tools-1", { headers: run })
+    try Effect.try(() => expect(tools.status).toBe(200))
+    const seeded = try call("/__control/seed", { headers: run, json: { users: [{ id: 5, login: "avery-example", name: "Avery Seeded" }, { id: 9_100_002, login: "kai-sample" }],
+      orgs: [{ id: 6, login: "casey-fixture" }], repos: [{ id: 9_200_005, owner: "kai-sample", name: "kept" }] } })
+    try Effect.try(() => expect(seeded.json.seeded.users).toBe(3))
+    const viewer = try call("/user", { headers: { ...run, authorization: "Bearer " + seeded.json.tokens["avery-example"] } })
+    try Effect.try(() => expect(viewer.json).toMatchObject({ id: 5, login: "avery-example", name: "Avery Seeded" }))
+    const retired = try call("/repos/avery-example/tools-1", { headers: run })
+    try Effect.try(() => expect(retired.status).toBe(404))
+    const blake = try call("/users/blake-sample", { headers: run })
+    try Effect.try(() => expect(blake.status).toBe(404))
+    const kai = try call("/users/kai-sample", { headers: run })
+    try Effect.try(() => expect(kai.json.id).toBe(9_100_002))
+    const casey = try call("/users/casey-fixture", { headers: run })
+    try Effect.try(() => expect(casey.json).toMatchObject({ id: 6, type: "Organization" }))
+    const kept = try call("/repos/kai-sample/kept", { headers: run })
+    try Effect.try(() => expect(kept.json.id).toBe(9_200_005))
+    const searched = try call("/search/users?q=avery", { headers: run })
+    try Effect.try(() => expect(searched.json.items.map((user: Json) => user.id)).toEqual([5]))
+    const again = try call("/__control/seed", { headers: run, json: { users: [{ id: 7, login: "avery-example" }] } })
+    try Effect.try(() => expect(again.json.seeded.users).toBe(0))
+    const still = try call("/users/avery-example", { headers: run })
+    try Effect.try(() => expect(still.json.id).toBe(5))
+    const devon = try call("/users/devon-placeholder", { headers: run })
+    try Effect.try(() => expect(devon.json.id).toBe(9_100_004))
+  }), 60000)
+
+it.live("the discovery GitHub alias serves user search with profile qualifiers and user profiles", () => effect {
+  const provider = try tryPromise(() => startProvider("discovery"))
+  try ensuring(effect {
+    const call = client(provider.origin)
+    const found = try call("/discovery/github/search/users?q=" + encodeURIComponent("location:NYC followers:>25") + "&per_page=10")
+    try Effect.try(() => {
+      expect(found.status).toBe(200)
+      expect(found.json.total_count).toBeGreaterThan(0)
+    })
+    for (const item of found.json.items) {
+      const profile = (try call(new URL(item.url).pathname)).json
+      try Effect.try(() => {
+        expect(profile.location).toContain("NYC")
+        expect(profile.followers).toBeGreaterThan(25)
+        expect(profile).toHaveProperty("hireable")
+      })
+    }
+    const orgs = try call("/discovery/github/search/users?q=type:org+language:Rust")
+    try Effect.try(() => {
+      expect(orgs.json.items.every((item: Json) => item.type === "Organization")).toBe(true)
+      expect(orgs.json.total_count).toBeGreaterThan(0)
+    })
+    const crowd = try call("/discovery/github/search/users?q=followers:1000..*")
+    try Effect.try(() => expect(crowd.json.total_count).toBe(0))
+    const bare = try call("/discovery/github/search/users")
+    try Effect.try(() => expect(bare.status).toBe(422))
+    const nobody = try call("/discovery/github/users/nobody-here")
+    try Effect.try(() => expect(nobody.status).toBe(404))
+  }, orDie(effect { try tryPromise(() => provider.stop()) }))
+}, 60000)
+
+it.live("the in-process GitHub fake answers github.com release downloads through release-assets.githubusercontent.com", () => effect {
+  const fake = githubFake()
+  fake.world.addUser({ id: 1001, login: "pkg-owner" })
+  fake.world.addRepo({ id: 1011, owner: "pkg-owner", name: "tool" })
+  fake.world.addRelease("pkg-owner/tool", { tag: "v1", assets: [{ name: "tool.tar.gz", content: "archive" }] })
+  const start = try tryPromise(() => fake.fetch("https://github.com/login/device/code", { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, body: "client_id=" + fake.app.clientId }))
+  const started = try readJson(start)
+  try Effect.try(() => expect(started.verification_uri).toBe("https://github.com/login/device"))
+  const redirect = try tryPromise(() => fake.fetch("https://github.com/pkg-owner/tool/releases/download/v1/tool.tar.gz"))
+  const location = redirect.headers.get("location") ?? ""
+  try Effect.try(() => expect([redirect.status, new URL(location).origin]).toEqual([302, "https://release-assets.githubusercontent.com"]))
+  const archive = try readText(try tryPromise(() => fake.fetch(location)))
+  try Effect.try(() => expect(archive).toBe("archive"))
+  const absent = try tryPromise(() => fake.fetch("https://github.com/pkg-owner/tool/releases/download/v2/tool.tar.gz"))
+  try Effect.try(() => expect(absent.status).toBe(404))
+})
