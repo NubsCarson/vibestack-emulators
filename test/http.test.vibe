@@ -1011,6 +1011,8 @@ it.live("LinkedIn people search narrows by keywords and location, an invitation 
   try assert(try people("keywords=engineer&geoUrn=1"), (actual) => expect(actual).toEqual([200,[]]))
   for (const address of ["keywords=engineer&geoUrn=nowhere","keywords=engineer&geoUrn=%5B90010002%5D","keywords=a&keywords=b"])
     try assert(try people(address), (actual) => expect(actual[0],address).toBe(400))
+  for (const fields of [{operation:"like",item:"owen-brooks"} as Record<string,string>,{operation:"save",item:"jordan-ellis"},{operation:"comment",item:"jordan-ellis",text:"hi"},{operation:"selectItem",item:"owen-brooks"}])
+    try assert(try submit(narrowed.slice(16),fields), (actual) => expect(actual.status,fields.operation).toBe(404))
   try assert(try submit(narrowed.slice(16),{operation:"friend",item:"owen-brooks",text:"x".repeat(301)}), (actual) => expect(actual.status).toBe(400))
   try assert(try state(), (actual) => expect(actual.history).toEqual([]))
   try assert(try submit(narrowed.slice(16),{operation:"friend",item:"owen-brooks",text:"y".repeat(300)}), (actual) => expect(where(actual)).toBe(narrowed))

@@ -135,7 +135,9 @@ main:has(.social) { margin:0; max-width:none; padding:0; }
 .linkedin .invitation-card__details { display:grid; flex:1; gap:2px; }
 .linkedin .invitation-card__link { font-weight:600; color:var(--ink); }
 .linkedin .invitation-card__custom-message { margin:6px 0 0; padding:8px 12px; background:#f4f2ee; border-radius:8px; font-size:14px; }
-.linkedin .invitation-card form button { color:var(--muted); background:none; }
+.linkedin .invitation-card>button { color:var(--muted); background:none; font-weight:600; }
+.linkedin .withdraw-invite .artdeco-modal__actionbar { display:flex; justify-content:end; gap:8px; margin-top:16px; }
+.linkedin .withdraw-invite .artdeco-modal__actionbar form button { color:white; }
 .linkedin .ln-about { margin-top:12px; padding:0; border:0; }
 
 .facebook .social { --center:610px; --rail:244px; --right:264px; --gap:38px; }

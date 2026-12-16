@@ -1,4 +1,4 @@
-import { apply, committed, decodeEvent, initial, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
+import { apply, committed, decodeEvent, initial, isInvitationNote, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
 import { assemblyTasks, geoAreas, headlines, type Item, type Site } from "./catalog.vibe"
 import { stockLabels } from "./stores.vibe"
 import { city, listing, listingEntry } from "./classifieds.vibe"
@@ -145,16 +145,12 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
     const q = "Furniture Assembly"
     return {sub:"", ...(active && !showsSearch(s,q) ? {event:{type:"search",q}} : {})}
   }
-  if (site.id === "linkedin" && canonical === "search/results/people/") {
-    const q = query.trim()
-    if (q.length > 1600 || q.includes("\u0000")) throw refuse("Invalid field length.")
-    return { sub: active ? canonical : "", ...(active && !showsSearch(s,q) ? { event: { type: "search", q } } : {}) }
-  }
-  if (canonical === "search/" || site.id === "youtube" && canonical === "results/" ||
+  const directory = site.id === "linkedin" && canonical === "search/results/people/"
+  if (directory || canonical === "search/" || site.id === "youtube" && canonical === "results/" ||
     site.id === "wikipedia" && (canonical === "w/index.php/" || canonical === "wiki/Special:Search/")) {
     const q = query.trim()
     if (q.length > 1600 || q.includes("\u0000")) throw refuse("Invalid field length.")
-    return { sub: "", ...(active && !showsSearch(s,q) ? { event: { type: "search", q } } : {}) }
+    return { sub: directory && active ? canonical : "", ...(active && !showsSearch(s,q) ? { event: { type: "search", q } } : {}) }
   }
   const target = site.id === "youtube" && canonical === "watch/" ? "watch?v=" + query : parts.join("/")
   const rows = records(site,s)
@@ -364,7 +360,8 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
     try choice(f.item, dnsRecords(s, f.zone ?? s.selected).map(r => r.id))
     return event(f.item)
   }
-  const row = try pick([...records(site, s), ...network(site)], f.item)
+  const connecting = ["follow", "unfollow", "friend", "unfriend"].includes(kind)
+  const row = try pick([...records(site, s), ...(connecting ? network(site) : [])], f.item)
   if (kind === "addRecord") {
     const name = (try need(f.text, "a DNS label")).toLowerCase()
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) || !/^192\.0\.2\.([1-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(f.detail))
@@ -374,14 +371,14 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
   }
   if (kind === "respond") return event(row.id, try choice(f.text, ["Yes", "No", "Maybe"]))
   if (["comment", "playlist", "editArticle"].includes(kind)) return event(row.id, try need(f.text, "text"))
-  const target = ["follow", "unfollow", "friend", "unfriend"].includes(kind) ? row.author : row.id
+  const target = connecting ? row.author : row.id
   for (const base of ["follow", "like", "save", "star", "friend", "archive"]) {
     if ((kind === base && marked(s, target, base)) || (kind === "un" + base && !marked(s, target, base)))
       throw refuse("This action has already been applied.", 409)
   }
   if (kind === "pause" && playing(s) !== row.id) throw refuse("Playback is stopped.", 409)
   const note = kind === "friend" && site.id === "linkedin" ? f.text?.trim() ?? "" : ""
-  if (note.length > 300) throw refuse("A note can be up to 300 characters.")
+  if (!isInvitationNote(note.length)) throw refuse("A note can be up to 300 characters.")
   return event(target, note)
 }
 export function playing(s: Session) {
