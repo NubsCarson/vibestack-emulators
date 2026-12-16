@@ -6163,6 +6163,62 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       try Effect.try(() => expect(page.url()).toBe(start + hash))
       try assert(try read(), (actual) => expect(actual).toEqual(inbox))
     }
+    const account = root + "mail/u/1/"
+    try tryPromise(() => page.goto(account + "?run=" + run + "#inbox/m3",{waitUntil:"domcontentloaded"}))
+    try tryPromise(() => page.waitForFunction(atAddress,{},account + "inbox/m3?run=" + run))
+    try tryPromise(() => page.waitForSelector("body.gmail .productivity"))
+    const third = try read()
+    try Effect.try(() => expect(third).toMatchObject({selected:"m3",view:"thread",history:[...open.history,{kind:"readMessage",target:"m3"}]}))
+    try assert(try tryPromise(() => page.$eval('[role=main] h2.hP[data-legacy-thread-id="m3"]',el => el.textContent)), (actual) => expect(actual).toBe("Farmers market"))
+    try assert(try tryPromise(() => page.$eval("[role=main] div.a3s",el => el.textContent)), (actual) => expect(actual).toBe("I can pick up the apples on the way. Anything else?"))
+    try route("inbox",account + "inbox?run=" + run)
+    try assert(try tryPromise(() => page.$$eval("[role=main] tr.zA",rows => rows.map(row => [row.getAttribute("data-legacy-thread-id"),row.getAttribute("data-thread-id"),
+      row.classList.contains("zE") ? "unread" : row.classList.contains("yO") ? "read" : "",row.querySelector("span[email]")?.getAttribute("email")]))), (actual) => expect(actual).toEqual([
+      ["m1","m1","unread","maya.chen@example.test"],["m2","m2","read","sam.rivera@example.test"],["m3","m3","read","alex.morgan@example.test"],
+      ["m4","m4","unread","harbor.market@example.test"],["m5","m5","unread","lantern.labs@example.test"]
+    ]))
+    try route("sent",account + "all?run=" + run + "#sent")
+    try assert(try read(), (actual) => expect(actual).toMatchObject({view:"messages",history:third.history}))
+    try assert(try tryPromise(() => page.$$("[role=main] tr.zA")), (actual) => expect(actual).toHaveLength(5))
+    const listed = try read()
+    const mailbox = account + "?run=" + run
+    const stay = effect (hash:string) => try tryPromise(() => page.$eval(":root",(html,hash,win = html.ownerDocument.defaultView!) => {
+      const seen: string[] = []
+      win.navigation.addEventListener("navigate",event => { seen.push(event.destination.url) })
+      const changed = new Promise(resolve => { win.addEventListener("hashchange",resolve,{once:true}) })
+      win.location.hash = hash
+      return changed.then(() => seen)
+    },hash))
+    for (const [loaded,changed] of [["sent/x","sent/sent-01"],["sent/sent-01","sent/x"]]) {
+      try tryPromise(() => page.goto(mailbox + "#" + loaded,{waitUntil:"load"}))
+      try Effect.try(() => expect(page.url()).toBe(mailbox + "#" + loaded))
+      try assert(try stay(changed), (actual) => expect(actual).toEqual([mailbox + "#" + changed]))
+      try assert(try read(), (actual) => expect(actual).toEqual(listed))
+    }
+    try tryPromise(() => page.goto(mailbox,{waitUntil:"load"}))
+    try enter("Compose","compose")
+    try Effect.try(() => expect(page.url()).toBe(mailbox))
+    try assert(try read(), (actual) => expect(actual).toMatchObject({view:"compose",history:listed.history}))
+    try tryPromise(() => page.locator("#composeSubject").fill("Plans"))
+    try tryPromise(() => page.locator('[contenteditable=true][role=textbox][aria-label="Message Body"]').fill("Meet at the garden."))
+    try enter("Send (Ctrl-Enter)","writeMessage")
+    try Effect.try(() => expect(page.url()).toBe(mailbox))
+    const sent = try read()
+    try Effect.try(() => expect(sent).toMatchObject({view:"messages",history:[...listed.history,{kind:"writeMessage",detail:"Plans",text:"Meet at the garden."}]}))
+    const receipt = "sent/sent-" + (sent.history.length - 1)
+    try assert(try tryPromise(() => page.$eval("#link_vsm",el => el.getAttribute("href"))), (actual) => expect(actual).toBe("#" + receipt))
+    for (const hash of ["sent",receipt]) {
+      try assert(try stay(hash), (actual) => expect(actual).toEqual([mailbox + "#" + hash]))
+      try assert(try read(), (actual) => expect(actual).toEqual(sent))
+    }
+    try enter("Star Revised itinerary","participate")
+    try Effect.try(() => expect(page.url()).toBe(mailbox + "#" + receipt))
+    const starred = try read()
+    try Effect.try(() => expect(starred).toMatchObject({view:"messages",history:[...sent.history,{kind:"star",target:"m2"}]}))
+    try assert(try tryPromise(() => page.$eval(`[id="${receipt}"] p`,el => el.textContent)), (actual) => expect(actual).toBe("Meet at the garden."))
+    try enter("Farmers market","readMessage")
+    try tryPromise(() => page.waitForFunction(atAddress,{},mailbox))
+    try assert(try read(), (actual) => expect(actual).toMatchObject({selected:"m3",view:"thread",history:[...starred.history,{kind:"readMessage",target:"m3"}]}))
     try Effect.try(() => expect(problems).toEqual([]))
   }, {timeout:90000})
 

@@ -803,15 +803,23 @@ if (document.querySelector(".google .mast")) {
 // spec/index.md, "Story: Exchange messages"
 // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"
 if (document.body.classList.contains("gmail")) {
-  const openMailAddress = () => {
+  const sentRoute = /^sent(?:\/sent-(?:0|[1-9][0-9]*))?$/
+  const openMailAddress = event => {
     const fragment = location.hash.slice(1)
     const item = /^(inbox|all|starred)(?:\/(m[1-9][0-9]*))?$/.exec(fragment)
     const search = /^search\/(.+)$/.exec(fragment)
-    if (!item && !search) return
+    const sent = sentRoute.test(fragment)
+    if (!item && !search && !sent) return
     const bar = document.querySelector("header.bar > a")
     const url = new URL(bar.href)
-    const route = "/sites/gmail/mail/u/0/"
-    if (item?.[2]) url.pathname = route + "inbox/" + item[2]
+    const account = /\/mail\/u\/(0|[1-9][0-9]{0,8})\//.exec(location.pathname + "/")?.[1] ?? "0"
+    const route = "/sites/gmail/mail/u/" + account + "/"
+    if (sent) {
+      if (document.getElementById(fragment) || location.pathname.replace(/\/$/,"").endsWith("/mail/u/" + account + "/all")) return
+      if (!event && performance.getEntriesByType("navigation")[0]?.redirectCount) return history.replaceState(history.state,"",location.pathname + location.search)
+      url.pathname = route + "all"
+      url.hash = fragment
+    } else if (item?.[2]) url.pathname = route + "inbox/" + item[2]
     else if (search || fragment === "starred") {
       let query
       try { query = search ? decodeURIComponent(search[1].replaceAll("+"," ")) : "is:starred" }
@@ -823,5 +831,10 @@ if (document.body.classList.contains("gmail")) {
     location.replace(url)
   }
   window.addEventListener("hashchange",openMailAddress)
+  window.addEventListener("submit",event => {
+    const form = event.target
+    if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.action !== location.href.split("#")[0] || !sentRoute.test(location.hash.slice(1))) return
+    form.action = location.href
+  })
   openMailAddress()
 }

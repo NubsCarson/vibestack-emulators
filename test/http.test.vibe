@@ -962,7 +962,18 @@ it.live("shared inbox and message addresses preserve run, unread status, and rep
   try assert(try visit("x.com","/i/chat?run="+run), (actual) => expect(actual.status).toBe(200))
   try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"messages",history:after.history}))
   try assert(try visit("www.youtube.com","/messages/m2?run="+run), (actual) => expect(actual.status).toBe(404))
-  try assert(try visit("mail.google.com","/mail/u/1/inbox/m2?run="+run), (actual) => expect(actual.status).toBe(404))
+  const mail = try read("gmail",run)
+  for (const path of ["/mail/u/1/inbox/m2","/mail/u/12/inbox/m2/","/mail/u/123456789/","/mail/u/1/","/mail/"]) {
+    const other = try visit("mail.google.com",path+"?run="+run)
+    try Effect.try(() => {
+      expect(other.status,path).toBe(200)
+      expect(other.text,path).toContain("Revised itinerary")
+    })
+    try assert(try read("gmail",run), (actual) => expect(actual).toEqual(mail))
+  }
+  for (const path of ["/mail/u/01/inbox/m2","/mail/u/x/inbox/m2","/mail/u/-1/","/mail/u/1234567890/","/mail/u/1/inbox/missing"])
+    try assert(try visit("mail.google.com",path+"?run="+run), (actual) => expect(actual.status,path).toBe(404))
+  try assert(try read("gmail",run), (actual) => expect(actual).toEqual(mail))
   try assert(try http(server.origin+"/api/policy?run="+run,{method:"POST",headers:{"content-type":"application/json"},
     body:JSON.stringify({readOnlySites:["instagram"]})}), (actual) => expect(actual.status).toBe(200))
   try assert(try visit("www.instagram.com","/direct/t/m1/?run="+run), (actual) => expect(actual.status).toBe(200))
