@@ -65,7 +65,7 @@ function periodDays(day0: number, rule: Rule, period: number): number[] {
   return monthDays(origin.getUTCFullYear() + step, (rule.month ?? origin.getUTCMonth() + 1) - 1, rule, origin.getUTCDate());
 }
 
-export function occurrences(startWall: number, durationMs: number, zone: string, rule: Rule, from: number, to: number): number[] {
+export function occurrences(startWall: number, durationMs: number, zone: string, rule: Rule, from: number, to: number, max = Infinity): number[] {
   const time = ((startWall % DAY) + DAY) % DAY;
   const day0 = startWall - time;
   const span = { daily: 1, weekly: 7, monthly: 31, yearly: 366 }[rule.freq] * rule.interval * DAY;
@@ -78,7 +78,7 @@ export function occurrences(startWall: number, durationMs: number, zone: string,
       if ((rule.until !== undefined && wall > rule.until) || (rule.count !== undefined && seen >= rule.count)) return out;
       seen++;
       const at = toInstant(wall, zone);
-      if (at >= to) return out;
+      if (at >= to || out.length >= max) return out;
       if (at + durationMs > from) out.push(wall);
     }
   }
@@ -118,6 +118,9 @@ export const icalWall = (value: string) => {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?$/.exec(value);
   return m ? { wall: Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0)), utc: m[7] === "Z", date: m[4] === undefined } : undefined;
 };
+
+export const icalUtc = (instant: number) => new Date(instant).toISOString().replace(/[-:]|\.\d{3}/g, "");
+export const icalDate = (instant: number) => icalUtc(instant).slice(0, 8);
 
 export function icalRule(text: string, zone: string): Rule | undefined {
   const parts = new Map(text.split(";").map((p) => [p.split("=")[0]?.toUpperCase() ?? "", p.slice(p.indexOf("=") + 1)]));
