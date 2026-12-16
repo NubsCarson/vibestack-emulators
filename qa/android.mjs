@@ -199,8 +199,8 @@ async function page(port, expected, signal, visit = {}) {
     active.throwIfAborted();
     throw new Error("WebView disconnected");
   };
-  const evaluate = async expression => {
-    const { result, exceptionDetails } = await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
+  const evaluate = async (expression, options = {}) => {
+    const { result, exceptionDetails } = await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true,...options});
     assert.equal(exceptionDetails,undefined);
     return result.value;
   };
@@ -301,18 +301,20 @@ async function verifyMedia(tab, kind) {
     const info = await tab.evaluate(`(async () => {
       const el = document.querySelector(${JSON.stringify(kind)});
       if (!el) return { found: false };
-      if (el.paused) { try { await el.play(); } catch {} }
+      let playError = null;
+      if (el.paused) { try { await el.play(); } catch (err) { playError = err?.name || String(err); } }
       return {
         found: true,
         src: el.currentSrc || el.getAttribute("src") || "",
         readyState: el.readyState,
         paused: el.paused,
         error: el.error ? el.error.code : null,
+        playError,
         currentTime: el.currentTime,
         videoWidth: ${kind === "video" ? "el.videoWidth" : "1"},
         videoHeight: ${kind === "video" ? "el.videoHeight" : "1"}
       };
-    })()`);
+    })()`, { userGesture: true });
     observed = JSON.stringify(info);
     return info.found && info.error === null && info.readyState >= 2 && !info.paused &&
       info.currentTime > 0 && info.videoWidth > 0 && info.videoHeight > 0;
