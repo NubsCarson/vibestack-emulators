@@ -1,7 +1,7 @@
 // spec/index.md, "Story: Find and select"
 import { repoText } from "./platform.host.ts"
 import { refuseAsset } from "./marks.host.ts"
-import { isBrowsing } from "../gen/index.ts"
+import { isBrowsing, listingCities } from "../gen/index.ts"
 
 type Attributes = Record<string,string>
 type Surface = { tag:"input" | "textarea",attrs:Attributes,wrappers:Attributes[],form:Attributes,evidence:string }
@@ -10,7 +10,7 @@ function parseSurfaces(text: string): Record<string,Surface> {
 }
 export const surfaces = parseSurfaces(repoText("src/surfaces.json"))
 
-export type Item = { id: string, title: string, author: string, body: string, cents: number, city?: string, category?: string }
+export type Item = { id: string, title: string, author: string, body: string, cents: number, city?: string, category?: string, contact?: { postal: string, privacy: string, phone: string } }
 export type Site = {
   id: string, title: string, category: string, heading: string, prompt: string,
   search: {label:string,field:string}, actions: string[], items: Item[], messages: Item[], path: string, apiPath: string, hosts: string[], readOnly?: true, jobs?: Item[]
@@ -21,7 +21,7 @@ export const headlines: Record<string,string> = { "Maya Chen":"Design lead at La
 const row = (id: string, title: string, author: string, body: string, cents = 0): Item =>
   ({ id, title, author, body, cents })
 // spec/index.md, "Story: Participate on a site"
-const ad = (category: string, item: Item, city = "sfbay"): Item => ({ ...item, city, category })
+const ad = (category: string, item: Item, city = "sfbay", postal = "", privacy = "C", phone = ""): Item => ({ ...item, city, category, contact:{ postal, privacy, phone } })
 
 const inbox = [
   row("m1", "Observatory open night", "Maya Chen", "Would you like to meet at the Lantern Observatory on Friday at 6 pm?"),
@@ -34,7 +34,7 @@ const mail = [
 ]
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
 const hostnames: Record<string,string> = {
-  craigslist:"craigslist.org www.craigslist.org sfbay.craigslist.org", linkedin:"linkedin.com www.linkedin.com",
+  craigslist:["craigslist.org","www.craigslist.org",...listingCities.filter(id => id !== "sfbay"),"sfbay"].map(name => name.includes(".") ? name : name + ".craigslist.org").join(" "), linkedin:"linkedin.com www.linkedin.com",
   x:"x.com www.x.com twitter.com www.twitter.com mobile.x.com", tiktok:"tiktok.com www.tiktok.com",
   instagram:"instagram.com www.instagram.com", facebook:"facebook.com www.facebook.com m.facebook.com",
   chase:"chase.com www.chase.com secure.chase.com", youtube:"youtube.com www.youtube.com m.youtube.com",
@@ -112,8 +112,8 @@ for (const {label,author,rate,links} of taskFamilies) {
 
 export const sites: Site[] = [
   site("craigslist", "craigslist", "Marketplace", "San Francisco · for sale", "search craigslist", `${messaging} post save unsave`, [
-    ad("for sale", row("bike", "City bicycle, 54 cm", "Sam Rivera", "Mission District · steel frame with lights and a rear rack. Pickup only. · sfc · for sale", 14500)),
-    ad("for sale", row("desk", "Oak writing desk", "Alex Morgan", "Richmond · 42 inches wide. Two drawers, minor scuffs. · sfc · for sale · furniture", 6500)),
+    ad("for sale", row("bike", "City bicycle, 54 cm", "Sam Rivera", "Mission District · steel frame with lights and a rear rack. Pickup only. · sfc · for sale", 14500), "sfbay", "94110"),
+    ad("for sale", row("desk", "Oak writing desk", "Alex Morgan", "Richmond · 42 inches wide. Two drawers, minor scuffs. · sfc · for sale · furniture", 6500), "sfbay", "94118", "A"),
     ad("for sale", row("chair", "Folding camp chair", "Maya Chen", "Sunset · used once. Canvas seat with a carrying case. · sfc · for sale · sporting", 1800)),
     ad("community", row("picnic", "Picnic at the neighborhood park", "Jules Santos", "Oakland · Dec 18 · Community events and activities. Volunteers meet by the fountain. · eby")),
     ad("for sale", row("garden", "Free herb starts", "Jamie Lee", "Palo Alto · For sale · Farm and garden plants, including basil and mint. · pen")),
@@ -127,12 +127,22 @@ export const sites: Site[] = [
     ad("community", row("solar", "Planetarium volunteer shifts", "Parker Lane", "San Francisco · Community · Events on Dec 16 and Dec 17. · sfc")),
     ad("autos", row("sedan", "Blue hatchback with roof rack", "River Davis", "Sunnyvale · Autos · 2012 compact, service records included. · sby", 470000)),
     ad("resumes", row("bread", "Baker looking for early shifts", "Skylar Miles", "Bakersfield · Resumes · Seven years of bread and pastry experience.")),
-    ad("for sale", row("kayak", "Touring kayak with paddle", "Morgan Ellis", "Ballard · Fourteen feet, two dry bags included. · see · for sale", 52000), "seattle"),
+    ad("for sale", row("kayak", "Touring kayak with paddle", "Morgan Ellis", "Ballard · Fourteen feet, two dry bags included. · see · for sale", 52000), "seattle", "98107", "C", "206-555-0142"),
     ad("jobs", row("roaster", "Coffee roaster apprentice", "Quinn Harper", "Capitol Hill · Jobs · Weekday mornings with paid training. · see"), "seattle"),
-    ad("for sale", row("loom", "Table loom, 24 inch", "Emery Stone", "Sellwood · Wooden frame with two shuttles. · mlt · for sale", 18000), "portland"),
+    ad("for sale", row("loom", "Table loom, 24 inch", "Emery Stone", "Sellwood · Wooden frame with two shuttles. · mlt · for sale", 18000), "portland", "97202"),
     ad("gigs", row("mural", "Help paint a community mural", "Harper Lane", "Alberta · Gigs · One Saturday shift, paint supplied. · mlt", 12000), "portland"),
-    ad("for sale", row("amp", "Practice guitar amp", "Rowan Blake", "East Austin · Twenty watts with a headphone jack. · for sale", 9000), "austin"),
-    ad("services", row("tuneup", "Mobile bicycle tune-ups", "Dakota Reyes", "Hyde Park · Services · Repairs at your door on weekends."), "austin")
+    ad("for sale", row("amp", "Practice guitar amp", "Rowan Blake", "East Austin · Twenty watts with a headphone jack. · for sale", 9000), "austin", "78702", "P", "512-555-0187"),
+    ad("services", row("tuneup", "Mobile bicycle tune-ups", "Dakota Reyes", "Hyde Park · Services · Repairs at your door on weekends."), "austin"),
+    ad("for sale", row("bookcase", "Walnut bookcase, five shelves", "Noa Fischer", "Park Slope · Solid wood, pickup from a third floor walk-up. · brk · for sale · furniture", 12000), "newyork", "11215"),
+    ad("housing", row("sublet", "Summer sublet near the park", "Imani Brooks", "Upper West Side · Housing · Furnished studio from June to August. · mnh", 210000), "newyork", "10024"),
+    ad("gigs", row("extras", "Background extras for a short film", "Luis Ortega", "Silver Lake · Gigs · One evening shoot, meals provided. · lac", 15000), "losangeles", "90026"),
+    ad("for sale", row("surfboard", "Longboard surfboard, 9 ft", "Mara Kent", "Venice · Soft top with fins and a leash. · wst · for sale · sporting", 26000), "losangeles", "90291", "A"),
+    ad("jobs", row("baker", "Bakery counter associate", "Ines Novak", "Logan Square · Jobs · Early weekend shifts with paid training. · chc"), "chicago", "60647"),
+    ad("for sale", row("cargo", "Cargo bike with front basket", "Theo Grant", "Pilsen · Steel frame, three speeds. · chc · for sale · bikes", 48000), "chicago", "60608", "C", "312-555-0164"),
+    ad("services", row("tutor", "Algebra and geometry tutoring", "Wren Abbott", "Cambridge · Services · Lessons at the library on weekday evenings. · gbs", 4000), "boston", "02139"),
+    ad("community", row("choir", "Community choir open rehearsal", "Ada Morris", "Jamaica Plain · Community · Tuesday nights, all voices welcome. · gbs"), "boston", "02130"),
+    ad("autos", row("pickup", "Compact pickup with camper shell", "Cole Bennett", "Highlands · Autos · 2009, new tires, clean title.", 690000), "denver", "80211", "C", "303-555-0119"),
+    ad("resumes", row("ski", "Ski technician seeking winter work", "Lena Ward", "Capitol Hill · Resumes · Five seasons tuning and mounting bindings."), "denver", "80206")
   ], [row("m1", "City bicycle, 54 cm", "Sam Rivera", "Yes, it is still available. Would Saturday work?"), ...inbox.slice(1)]),
   {...site("linkedin", "LinkedIn", "Social", "Professional feed", "Search people and posts", `${social} friend ${order}`, [
     row("lantern", "Hiring a product designer", "Maya Chen", "We are growing the design team at Lantern Labs. The role is remote."),

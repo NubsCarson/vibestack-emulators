@@ -202,6 +202,11 @@ form[hidden] { display:none; }
 .cl-static-search-result .category { color:#777; }
 .craigslist #post-ad { max-width:40rem; }
 .craigslist #post-ad select { width:100%; }
+.craigslist #post-ad label.check { display:flex; align-items:center; gap:var(--space-2); font-size:var(--text-sm); }
+.craigslist .cl-posting-info { display:grid; justify-items:start; gap:var(--space-2); margin-block:var(--space-3); }
+.craigslist .cl-location { display:flex; align-items:center; gap:var(--space-1); margin:0; color:#555; }
+.craigslist .reply-info summary { list-style:none; cursor:pointer; padding:4px 14px; border:1px solid #ccc; border-radius:4px; background:#eee; font:14px Arial,sans-serif; }
+.craigslist .reply-info ul { margin:var(--space-2) 0 0; padding:var(--space-2) var(--space-3); list-style:none; border:1px solid #ccc; background:white; overflow-wrap:anywhere; }
 .cl-desktop-homepage .logo-post-group > .glyph { margin:16px 0 21px; width:44px; height:44px; border-radius:50%; background:white; }
 .craigslist .cl-static-search-results { grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr)); }
 .cl-desktop-homepage .cl-link-expando-group > button { width:100%; font:bold 14px/16px "Open Sans",Helvetica,Arial,sans-serif; height:24px; border-block:1px solid #ccc; padding:0; background:white; }

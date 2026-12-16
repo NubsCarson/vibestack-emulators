@@ -3,7 +3,7 @@ import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { music } from "./music.vibe"
 import { directoryMark } from "./marks.vibe"
 import { illustration } from "./illustrations.vibe"
-import { cities, city, cityPath, citySwitcher, postLink, postingFields } from "./classifieds.vibe"
+import { cities, city, cityPath, citySwitcher, postingInfo, postLink, postingFields, searchPath } from "./classifieds.vibe"
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.vibe"
 import { taskMarket, assemblyServices, rides, groceries, groceryDirectory, groceryImage, retailerResults } from "./market.vibe"
 import { stores } from "./stores.vibe"
@@ -17,7 +17,7 @@ import { social, socialSite } from "./social.vibe"
 import { conversations } from "./conversations.vibe"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.vibe"
 import { surfaces, type Site, type Item } from "./catalog.vibe"
-import { records, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
+import { records, byId, wikiPath, results, recipients, mailAddress, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
 import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.vibe"
 
 const buttons = new Map(buttonsText().trim().split(/\r?\n/)
@@ -95,12 +95,12 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, code?: string, category?: string } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
-  const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : cityPath(site.path, here.id, place.posting)) + "?run=" + run
-  const landing = !s.query && s.view === "home" && !place.posting
+  const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : place.code ? searchPath(site.path, here.id, place.code) : cityPath(site.path, here.id, place.posting)) + "?run=" + run
+  const landing = !s.query && s.view === "home" && !place.posting && !place.code
   const searchOwner = !landing ? "" : site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" : ""
   function localControl(action: string, label: string) {
     const template = buttons.get(action) ?? buttons.get("participate")!
@@ -248,7 +248,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
     : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
     : `<section class="mast">${portal ? "" : heading + (site.id === "craigslist" ? `<div class="cl-city">${citySwitcher(site.path,here,run)}${supports("post") ? postLink(site.path,here,run) : ""}</div>` : "") + search}${nav}</section>${portal}`
-  const matches = results(site,s,here.id)
+  const matches = results(site,s,here.id,place.category ?? "")
   const query = s.query ? count(s.query,matches.length) : ""
   const has = (kind: string, id: string) => marked(s, id, kind)
   const all = records(site,s)
@@ -492,8 +492,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
         <div class="ic-buy"><section class="ic-store" aria-label="${esc(site.heading)}"><h2>${esc(site.heading)}</h2>
           <p class="ic-price"><strong>${money(row.cents)}</strong><span class="ic-unit">${unit ? "/ " + esc(unit.toLowerCase()) : "each"}</span></p></section>${booking(row)}</div></div>`
     }
+    const posting = site.id === "craigslist" && row.contact ? postingInfo(row.id,row.category ?? "",row.body.split(" · ")[0],row.contact,mailAddress(row.author === "You" ? "Riley Park" : row.author)) : ""
     return `<article class="detail">${playing(s) === row.id ? "" : thumbnail(row)}${stamp(row)}<h2>${esc(row.title)}</h2>${media(row)}<p>${blurb(row)}</p>
-      ${booking(row)}${socialTools(row)}</article>`
+      ${posting}${booking(row)}${socialTools(row)}</article>`
   }
   // spec/index.md, "Story: Find and select"
   function listings() {
@@ -553,7 +554,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       : site.id === "craigslist" ? ""
       : form("post","Post",input("Title","detail") + textArea("What's on your mind?"),"stack panel")
     const store = site.id === "instacart" ? stores.find(row => row.name === s.query) : undefined
-    const heading = store ? esc(store.name) : site.id === "craigslist" ? esc(here.name) : site.heading
+    const heading = store ? esc(store.name) : site.id === "craigslist" ? esc(place.category ? here.name + " " + place.category : here.name) : site.heading
     const basketView = site.id === "instacart" && s.cart.length ? cart() : ""
     if (site.id === "instacart" && s.view === "home" && s.query && matches.length) {
       const shelves = !store && retailerResults(matches,card)

@@ -35,7 +35,8 @@ export function records(site: Site, state: Session): Item[] {
     const cents = 0
     if (e.kind === "post" && site.id === "craigslist") {
       const ad = listing(e)
-      return [{ id, title: ad.title, author, body: [city(ad.city)?.name ?? ad.city, e.text, ad.category].join(" · "), cents: ad.dollars * 100, city: ad.city, category: ad.category }]
+      return [{ id, title: ad.title, author, body: [ad.area || (city(ad.city)?.name ?? ad.city), e.text, ad.category].join(" · "), cents: ad.dollars * 100, city: ad.city, category: ad.category,
+        contact: { postal: ad.postal, privacy: ad.privacy, phone: ad.phone } }]
     }
     if (e.kind === "post") return [{ id, title: e.detail || e.text.slice(0, 48), author, body: e.text, cents }]
     if (e.kind === "createEvent") return [{ id, title: e.text, author, body: e.detail, cents }]
@@ -201,14 +202,14 @@ export function matching(query: string, fields: string[]) {
   return query.toLowerCase().split(/\s+/).every(term => text.includes(term))
 }
 
-export function results(site: Site, state: Session, place = "sfbay") {
+export function results(site: Site, state: Session, place = "sfbay", category = "") {
   const mail = site.id === "gmail" ? mailFilter(state.query) : undefined
   const exactTask = site.id === "taskrabbit" && state.query ? site.items.find(row => row.title.toLowerCase() === state.query.toLowerCase()) : undefined
   if (exactTask) return [exactTask]
   return records(site, state).filter(r => {
     if (site.id === "taskrabbit" && r.category && !state.query) return false
     if (site.id === "gmail" && !state.query && latest(state, r.id, "archive")) return false
-    if (site.id === "craigslist" && r.city !== place) return false
+    if (site.id === "craigslist" && (r.city !== place || category && r.category !== category)) return false
     const detail = state.history.filter(e => e.target === r.id).map(e => e.text + " " + e.detail)
     if (mail) return mail({from:mailAddress(r.author),subject:r.title,text:[r.body,...detail].join(" "),labels:mailLabels(state,r.id)})
     const stock = site.id === "instacart" ? stockLabels(r.id) : ""
@@ -313,8 +314,8 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
   const kind = f.action
   const event = (refId: string, text = "", detail = ""): Event => ({ type: "participate", kind, refId, text, detail })
   if (kind === "post" && site.id === "craigslist") {
-    const ad = listingEntry(try need(f.text, "a posting body"), try need(f.detail, "a posting title"), f.city ?? "", f.category ?? "", f.compensation ?? "")
-    if (!ad) throw refuse("Choose a category and a compensation in whole dollars up to 999999.")
+    const ad = listingEntry(try need(f.text, "a posting body"), try need(f.detail, "a posting title"), f.city ?? "", f.category ?? "", f.compensation ?? "", f)
+    if (typeof ad === "string") throw refuse(ad)
     return event(ad.refId, ad.text, ad.detail)
   }
   if (kind === "post") return event("feed", try need(f.text, "post content"), f.detail?.trim() ?? "")

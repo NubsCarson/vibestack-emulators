@@ -58,9 +58,10 @@ pure def lawOnlyLocalPeersAreServed(name: str, port: str, own: str, listed: bool
 ## Story: Find and select
 
 > I search a site's own data, open a result or a profile, and go home to the
-> full list. On a classifieds site I switch cities, and each city lists only
-> its own listings. On a professional network I also search job openings,
-> open one, and open a person's profile or a job by its own address. Outside
+> full list. On a classifieds site I switch cities, each city lists only its
+> own listings, and a category search lists only that category. On a
+> professional network I also search job openings, open one, and open a
+> person's profile or a job by its own address. Outside
 > the classifieds, `/search?q=` searches and an X post opens at
 > `/{handle}/status/{id}`; before sign-in an address shows the sign-in page. A run
 > can make a site read-only: then I can still sign in, search, open results
@@ -137,9 +138,10 @@ pure def sometimesInThread(s: Session): bool = s.view == "thread"
 ## Story: Participate on a site
 
 > Where a site offers it, I follow or connect with people, post, publish a
-> classified listing in a city with a category and compensation, comment,
-> like, save, play media, build a playlist, edit an article, star or archive
-> mail, answer an invitation, and manage calendar events or DNS records. I can
+> classified listing in a city with a category, compensation, location and
+> reply options, comment, like, save, play media, build a playlist, edit an
+> article, star or archive mail, answer an invitation, and manage calendar
+> events or DNS records. I can
 > undo a follow, like, save or star, and cancel a booking.
 
 ### Only supported actions on valid local targets can be recorded
@@ -161,16 +163,21 @@ pure def sometimesRecorded(s: Session): bool = s.history.length() > 0
 
 ### A classified listing names a local city, a category and a bounded compensation
 
-The classifieds site serves San Francisco and three other cities, each at its
-own address with its own posting page. A listing names one of those cities,
-one of the directory's posting categories and a compensation in whole dollars
-from 0 to 999,999; the server refuses anything else.
+The classifieds site serves San Francisco and eight other metros, each at its
+own address and hostname with its own posting page. A listing names one of
+those cities, one of the directory's posting categories and a compensation in
+whole dollars from 0 to 999,999. It says how replies reach the poster: through
+the mail relay, at the poster's own address, or not by email; showing a phone
+number needs one. The server refuses anything else.
 
 ```quint
-pure val listingCities = Set("sfbay", "seattle", "portland", "austin")
+pure val listingCities = Set("sfbay", "seattle", "portland", "austin", "newyork", "losangeles", "chicago", "boston", "denver")
 pure val listingCategories = Set("community", "services", "housing", "autos", "for sale", "jobs", "gigs", "resumes")
 pure def isListing(city: str, category: str, dollars: int): bool =
   listingCities.contains(city) and listingCategories.contains(category) and dollars >= 0 and dollars <= 999999
+pure val listingReplies = Set("C", "A", "P")
+pure def isListingReply(privacy: str, showPhone: bool, phone: str): bool =
+  listingReplies.contains(privacy) and (showPhone implies phone != "")
 ```
 
 ## Story: Review and confirm

@@ -223,23 +223,53 @@ it.live("read-only runs keep browsing and reject writes from forms, JSON and pro
 },30000)
 
 // spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
-it.live("classified cities serve their own listings and posts carry a validated category and compensation", () => effect {
+it.live("classified cities serve their own listings and posts carry a validated category, compensation, location and reply options", () => effect {
   const run = "cities"
   const page = (path:string) => http(server.origin + "/sites/craigslist/" + path + "?run=" + run)
-  for (const path of ["seattle/","portland","austin/post","sfbay/post",""]) try assert(try page(path), (actual) => expect(actual.status).toBe(200))
-  for (const path of ["atlantis/","post","seattle/post/more","seattle/posts"]) try assert(try page(path), (actual) => expect(actual.status).toBe(404))
+  for (const path of ["seattle/","portland","austin/post","sfbay/post","","newyork/","losangeles/post","chicago/search/jjj","boston/search/ccc/","search/sss","denver/search/cta"])
+    try assert(try page(path), (actual) => expect(actual.status,path).toBe(200))
+  for (const path of ["atlantis/","post","seattle/post/more","seattle/posts","search","search/xyz","seattle/search/sss/more","post/search/sss","atlantis/search/sss"])
+    try assert(try page(path), (actual) => expect(actual.status,path).toBe(404))
+  for (const [host,path] of [["seattle.craigslist.org","/"],["denver.craigslist.org:" + new URL(server.origin).port,"/post"],["newyork.craigslist.org","/search/apa"]])
+    try assert(try visit(host,path + "?run=" + run), (actual) => expect(actual.text).toContain(`action="/sites/craigslist/${host.split(".")[0]}${path}?run=${run}"`))
   try assert(try http(server.origin + "/sites/gmail/seattle/?run=" + run), (actual) => expect(actual.status).toBe(404))
   try assert(try http(server.origin + "/api/craigslist/state?city=atlantis&run=" + run), (actual) => expect(actual.status).toBe(404))
   try login("craigslist",run)
   type Listing = {
-    city:string, results:{id:string,title:string,city:string,category:string,cents:number,body:string}[]
+    city:string, results:{id:string,title:string,city:string,category:string,cents:number,body:string,contact?:{postal:string,privacy:string,phone:string}}[]
   }
   const listed = effect (city:string) => ((try readJson(try http(server.origin + "/api/craigslist/state?city=" + city + "&run=" + run))) as Listing)
   try assert(try listed("seattle"), (actual) => expect(actual.results.map(row => row.id)).toEqual(["kayak","roaster"]))
+  for (const [city,ids] of [["newyork","bookcase sublet"],["losangeles","extras surfboard"],["chicago","baker cargo"],["boston","tutor choir"],["denver","pickup ski"]])
+    try assert(try listed(city), (actual) => expect(actual.results.map(row => row.id)).toEqual(ids.split(" ")))
+  const chicago = try visit("chicago.craigslist.org","/search/sss?query=cargo&run=" + run)
+  try Effect.try(() => {
+    expect(chicago.status).toBe(200)
+    expect(chicago.text).toContain("<h2>chicago for sale</h2>")
+    expect(chicago.text).toContain('<div class="title">Cargo bike with front basket</div>')
+    expect(chicago.text).not.toContain("Bakery counter associate")
+  })
+  try assert(try read("craigslist",run), (actual) => expect(actual).toMatchObject({query:"cargo",view:"home",history:[]}))
+  const jobs = try visit("chicago.craigslist.org","/search/jjj?run=" + run)
+  try Effect.try(() => {
+    expect(jobs.text).toContain('<div class="title">Bakery counter associate</div>')
+    expect(jobs.text).not.toContain("Cargo bike with front basket")
+  })
+  try assert(try read("craigslist",run), (actual) => expect(actual.query).toBe(""))
+  try assert(try visit("chicago.craigslist.org","/search/zzz?run=" + run), (actual) => expect(actual.status).toBe(404))
+  try assert(try visit("chicago.craigslist.org","/search/sss?query=a&query=b&run=" + run), (actual) => expect(actual.status).toBe(400))
+  const typed = try http(server.origin + "/sites/craigslist/chicago/search/jjj?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({operation:"search",q:"weekend shifts"})})
+  try Effect.try(() => expect(typed.headers.get("location")).toBe("/sites/craigslist/chicago/search/jjj?query=weekend+shifts&run=" + run))
+  try assert(try readText(try http(server.origin + typed.headers.get("location"))), (actual) => expect(actual).toContain("Bakery counter associate"))
+  const picked = try http(server.origin + "/sites/craigslist/chicago/search/jjj?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({operation:"selectItem",item:"baker"})})
+  try Effect.try(() => expect(picked.headers.get("location")).toBe("/sites/craigslist/chicago/?run=" + run))
+  try assert(try read("craigslist",run), (actual) => expect(actual).toMatchObject({selected:"baker",view:"item"}))
+  try post("craigslist",run,{action:"search",q:""})
   try assert(try listed("sfbay"), (actual) => expect(actual.results.every(row => row.city === "sfbay")).toBe(true))
   const listing = {action:"post",detail:"Bike rack",text:"Fits two bikes.",category:"for sale",compensation:40}
   const before = try read("craigslist",run)
-  for (const change of [{category:"free stuff"},{category:""},{compensation:-1},{compensation:"1.5"},{compensation:1000000},{compensation:"forty"},{compensation:""},{detail:""}])
+  for (const change of [{category:"free stuff"},{category:""},{compensation:-1},{compensation:"1.5"},{compensation:1000000},{compensation:"forty"},{compensation:""},{detail:""},
+    {postal:"9720"},{postal:"97202-1"},{geographic_area:"x".repeat(41)},{geographic_area:"Sellwood · Moreland"},{Privacy:"X"},{Privacy:""},{show_phone_ok:true},{show_phone_ok:"on",contact_phone:"12"}])
     try assert(try post("craigslist",run + "&city=portland",{...listing,...change}), (actual) => expect(actual.status).toBe(400))
   try assert(try post("craigslist",run,{...listing,city:"portland"}), (actual) => expect(actual.status).toBe(400))
   try assert(try post("craigslist",run + "&city=atlantis",listing), (actual) => expect(actual.status).toBe(404))
@@ -250,7 +280,8 @@ it.live("classified cities serve their own listings and posts carry a validated 
   try Effect.try(() => {
     expect(portland.city).toBe("portland")
     expect(portland.results[0]).toMatchObject({title:"Bike rack",city:"portland",category:"for sale",cents:4000,body:"portland · Fits two bikes. · for sale"})
-    expect(portland.history.at(-1)).toEqual({kind:"post",target:"portland",text:"Fits two bikes.",detail:"Bike rack · for sale · 40"})
+    expect(portland.history.at(-1)).toEqual({kind:"post",target:"portland",text:"Fits two bikes.",
+      detail:JSON.stringify({title:"Bike rack",category:"for sale",dollars:40,area:"",postal:"",privacy:"C",phone:""})})
   })
   try assert(try listed("sfbay"), (actual) => expect(actual.results.map(row => row.title)).not.toContain("Bike rack"))
   const form = try http(server.origin + "/sites/craigslist/austin/post?run=" + run,{method:"POST",redirect:"manual",
@@ -262,6 +293,24 @@ it.live("classified cities serve their own listings and posts carry a validated 
     body:new URLSearchParams({operation:"post",detail:"Weekend gig",text:"Load a van.",category:"gigs",compensation:"sixty"})})
   try Effect.try(() => expect(refused.status).toBe(400))
   try assert(try readText(refused), (actual) => expect(actual).toContain('name="compensation"'))
+  const contact = try http(server.origin + "/sites/craigslist/newyork/post?run=" + run,{method:"POST",redirect:"manual",
+    body:new URLSearchParams({operation:"post",detail:"Brass lamp",text:"Works with any bulb.",category:"for sale",compensation:"20",
+      geographic_area:"Astoria",postal:"11102",Privacy:"A",show_phone_ok:"on",contact_phone:"718-555-0130"})})
+  try Effect.try(() => expect([contact.status,contact.headers.get("location")]).toEqual([303,"/sites/craigslist/newyork/?run=" + run]))
+  const newyork = try listed("newyork")
+  try Effect.try(() => expect(newyork.results[0]).toMatchObject({title:"Brass lamp",body:"Astoria · Works with any bulb. · for sale",contact:{postal:"11102",privacy:"A",phone:"718-555-0130"}}))
+  try assert(try readText(try page("newyork/")), (actual) => expect(actual).toMatch(/<div class="title">Brass lamp<\/div><div class="details"><div class="price">\$20\.00<\/div><div class="location">Astoria<\/div>/))
+  try post("craigslist",run,{action:"selectItem",item:newyork.results[0].id})
+  const shown = try readText(try page("newyork/"))
+  try Effect.try(() => {
+    expect(shown).toContain('Astoria <span class="postal">11102</span>')
+    expect(shown).toContain('reply by email: <a href="mailto:riley.park@example.test">riley.park@example.test</a>')
+    expect(shown).toContain('call or text: <a href="tel:7185550130">718-555-0130</a>')
+  })
+  try post("craigslist",run,{action:"selectItem",item:"amp"})
+  try assert(try readText(try page("austin/")), (actual) => expect(actual).toMatch(/East Austin <span class="postal">78702<\/span>.*<li>no replies by email<\/li><li>call or text: <a href="tel:5125550187">512-555-0187<\/a><\/li>/s))
+  try post("craigslist",run,{action:"selectItem",item:"kayak"})
+  try assert(try readText(try page("seattle/")), (actual) => expect(actual).toMatch(/reply by email: <a href="mailto:[0-9a-f]{32}@sale\.craigslist\.example\.test">/))
   const searched = try http(server.origin + "/sites/craigslist/seattle/post?run=" + run,{method:"POST",redirect:"manual",body:new URLSearchParams({operation:"search",q:""})})
   try Effect.try(() => expect(searched.headers.get("location")).toBe("/sites/craigslist/seattle/post?run=" + run))
   try assert(try post("craigslist",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
@@ -490,7 +539,7 @@ it.live("provider requests and browser forms operate on the same scoped data",()
     try assert(try read(id,run), (actual) => expect(actual).toEqual(before))
   }
   const zip = (code:string) => "/bulkpost/v1/posting/zip/" + code + "/area"
-  for (const [code,abbreviation] of [["94103","sfbay"],["78701","austin"],["97205","portland"],["98101","seattle"]])
+  for (const [code,abbreviation] of [["94103","sfbay"],["78701","austin"],["97205","portland"],["98101","seattle"],["10001","newyork"],["90012","losangeles"],["60601","chicago"],["02108","boston"],["80202","denver"]])
     try assert(try send(zip(code)), (actual) => expect(actual).toMatchObject({apiVersion:1,data:{abbreviation},errors:[]}))
   try send(zip("00000"),undefined,404)
   try send(zip("94"),undefined,400)

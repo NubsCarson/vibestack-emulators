@@ -6042,7 +6042,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
 
   // spec/index.md, "Story: Find and select"
   // spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
-  it.effect("switch classified cities and post a listing with a category and compensation", () => effect {
+  it.effect("switch classified cities, browse a category code and post a listing with a category, compensation, location and reply options", () => effect {
     const { server, browser } = try Twins
     const { bindings } = try published()
     const context = try acquireRelease(tryPromise(() => browser.createBrowserContext()), (context) => promise(() => context.close()))
@@ -6050,7 +6050,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     const problems = try instrument(page,server.origin)
     const run = "browser-cities"
     const address = (path: string) => server.origin + "/sites/craigslist/" + path + "?run=" + run
-    type Listed = State & { city: string, results: (State["results"][number] & { city: string, category: string, cents: number })[] }
+    type Listed = State & { city: string, results: (State["results"][number] & { city: string, category: string, cents: number, contact?: { postal: string, privacy: string, phone: string } })[] }
     const listed = effect (city: string) => try tryPromise(async () => (await fetchUrl(server.origin + "/api/craigslist/state?city=" + city + "&run=" + run)).json() as Promise<Listed>)
     const go = effect (action: Promise<unknown>) => {
       const [navigation] = try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),action]))
@@ -6081,7 +6081,8 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     const seattle = try listed("seattle")
     try Effect.try(() => expect(seattle.city).toBe("seattle"))
     try Effect.try(() => expect(seattle.results[0]).toMatchObject({title:"Dock helper",city:"seattle",category:"jobs",cents:2500}))
-    try Effect.try(() => expect(seattle.history.at(-1)).toEqual({kind:"post",target:"seattle",text:"Two morning shifts a week.",detail:"Dock helper · jobs · 25"}))
+    try Effect.try(() => expect(seattle.history.at(-1)).toEqual({kind:"post",target:"seattle",text:"Two morning shifts a week.",
+      detail:JSON.stringify({title:"Dock helper",category:"jobs",dollars:25,area:"",postal:"",privacy:"C",phone:""})}))
     try assert(try listed("sfbay"), (actual) => expect(actual.results.map(row => row.title)).not.toContain("Dock helper"))
     try assert(try tryPromise(() => page.$eval("button.cl-goto-location-picker",el => el.textContent?.trim())), (actual) => expect(actual).toBe("seattle-tacoma"))
     try choose("portland")
@@ -6102,6 +6103,38 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     try assert(try go((try Effect.try(() => page.click('::-p-aria([role="button"][name="Post listing"])')))), (actual) => expect(actual).toBe(400))
     try assert(try tryPromise(() => page.$eval("[role=alert]",el => el.textContent)), (actual) => expect(actual).toContain("whole dollars"))
     try assert(try listed("portland"), (actual) => expect(actual.history).toHaveLength(1))
+    try choose("new york")
+    try Effect.try(() => expect(page.url()).toBe(address("newyork/")))
+    try assert(try tryPromise(() => page.$$eval(".cl-static-search-result .title",rows => rows.map(row => row.textContent))), (actual) => expect(actual)
+      .toEqual(["Walnut bookcase, five shelves","Summer sublet near the park"]))
+    try assert(try go((try Effect.try(() => page.click(".cl-goto-post")))), (actual) => expect(actual).toBe(200))
+    try Effect.try(() => expect(page.url()).toBe(address("newyork/post")))
+    try tryPromise(() => page.select('select[name="category"]',"for sale"))
+    try tryPromise(() => page.locator('[name="detail"]').fill("Brass lamp"))
+    try tryPromise(() => page.locator('[name="compensation"]').fill("20"))
+    try tryPromise(() => page.locator('::-p-aria([name="city or neighborhood"])').fill("Astoria"))
+    try tryPromise(() => page.locator('::-p-aria([name="ZIP code"])').fill("11102"))
+    try tryPromise(() => page.locator('[name="text"]').fill("Works with any bulb."))
+    try tryPromise(() => page.click('::-p-aria([role="radio"][name="show my real email address"])'))
+    try tryPromise(() => page.click('::-p-aria([role="checkbox"][name="show my phone number"])'))
+    try tryPromise(() => page.locator('::-p-aria([name="phone number"])').fill("718-555-0130"))
+    try assert(try go((try Effect.try(() => page.click('#post-ad ::-p-aria([role="button"][name="Post listing"])')))), (actual) => expect(actual).toBe(200))
+    try Effect.try(() => expect(page.url()).toBe(address("newyork/")))
+    try assert(try tryPromise(() => page.$eval('.cl-static-search-result[title="Brass lamp"] .details',el => [...el.children].map(c => c.textContent))), (actual) => expect(actual)
+      .toEqual(["$20.00","Astoria","for sale"]))
+    const lamp = (try listed("newyork")).results[0]
+    try Effect.try(() => expect(lamp).toMatchObject({title:"Brass lamp",city:"newyork",contact:{postal:"11102",privacy:"A",phone:"718-555-0130"}}))
+    try assert(try go((try Effect.try(() => page.click('::-p-aria([role="link"][name="Brass lamp"])')))), (actual) => expect(actual).toBe(200))
+    const reply = try tryPromise(() => page.$("details.reply-info > summary"))
+    try assert(try tryPromise(() => reply!.evaluate(el => [el.textContent,el.getAttribute("data-story")])), (actual) => expect(actual).toEqual(["reply",'spec/index.md, "Story: Exchange messages"']))
+    try tryPromise(() => reply!.click())
+    try assert(try tryPromise(() => page.$eval("details.reply-info[open] ul",el => (el as HTMLElement).innerText)), (actual) => expect(actual)
+      .toBe("reply by email: riley.park@example.test\ncall or text: 718-555-0130"))
+    try assert(try tryPromise(() => page.$eval(".cl-location",el => el.textContent)), (actual) => expect(actual).toBe("Astoria 11102"))
+    try tryPromise(() => page.goto(server.origin + "/sites/craigslist/newyork/search/hhh?query=studio&run=" + run))
+    try assert(try tryPromise(() => page.$eval(".workspace h2",el => el.textContent)), (actual) => expect(actual).toBe("new york housing"))
+    try assert(try tryPromise(() => page.$$eval(".cl-static-search-result .title",rows => rows.map(row => row.textContent))), (actual) => expect(actual).toEqual(["Summer sublet near the park"]))
+    try assert(try listed("newyork"), (actual) => expect(actual).toMatchObject({query:"studio",view:"home"}))
     try choose("SF bay area")
     try Effect.try(() => expect(page.url()).toBe(server.origin + "/sites/craigslist/?run=" + run))
     try assert(try tryPromise(() => page.$eval("button.cl-goto-location-picker",el => el.textContent?.trim())), (actual) => expect(actual).toBe("SF bay area"))

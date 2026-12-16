@@ -22,7 +22,7 @@
         "7bb7047b62f3"
       ],
       "## Story: Find and select": [
-        "45eac9f4ee60"
+        "47dc16ebac0e"
       ],
       "Story: Find and select / Search and navigation require an active account and clear any pending review": [
         "e3b0c44298fc",
@@ -47,7 +47,7 @@
         "57cd084b9a2b"
       ],
       "## Story: Participate on a site": [
-        "2522a816c348"
+        "3e26bbb175a7"
       ],
       "Story: Participate on a site / Only supported actions on valid local targets can be recorded": [
         "2c977617ae9b",
@@ -55,8 +55,8 @@
         "f52dad94dc64"
       ],
       "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation": [
-        "17dc688c09ef",
-        "4d287297a4f1"
+        "0bbc7ce73472",
+        "a191bcbf6e21"
       ],
       "## Story: Review and confirm": [
         "3aa5521d0965"
