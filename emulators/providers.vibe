@@ -66,6 +66,8 @@ import { createHuggingFaceEmulator } from "./services/huggingface.vibe"
 import { createThreatFeedsEmulator } from "./services/threat-feeds.vibe"
 import { createVercelEmulator } from "./services/vercel.vibe"
 import { createRentAHumanEmulator } from "./services/rentahuman.vibe"
+import { createTlsFront } from "./services/tls-front.vibe"
+import { createBeaconDbEmulator } from "./services/beacondb.vibe"
 
 export const providers = {
   ...dataProviders,
@@ -137,7 +139,9 @@ export const providers = {
   huggingface: createHuggingFaceEmulator,
   "threat-feeds": createThreatFeedsEmulator,
   vercel: createVercelEmulator,
-  rentahuman: createRentAHumanEmulator
+  rentahuman: createRentAHumanEmulator,
+  "tls-front": createTlsFront,
+  beacondb: createBeaconDbEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

@@ -50,18 +50,25 @@ async function readBody(req) {
   return Buffer.concat(chunks)
 }
 
-function localGithubJson(bytes, origin, namespace) {
+function localGithubJson(bytes, origin, namespace, fronted) {
   return JSON.stringify(JSON.parse(bytes), (key, value) => {
     if (typeof value !== "string" || key !== "url" && !key.endsWith("_url")) return value
-    if (key === "browser_download_url" && namespace !== "default" && value.startsWith(origin + "/")) return value + "?run=" + namespace
+    const web = fronted && (key === "html_url" || key === "browser_download_url") && value.startsWith(origin + "/")
+      ? "https://github.com" + value.slice(origin.length) : value
+    if (key === "browser_download_url" && namespace !== "default" && value.startsWith(origin + "/")) return web + "?run=" + namespace
+    if (web !== value) return web
     if (value.startsWith(rawBase + "/")) return origin + "/__raw/" + value.slice(rawBase.length + 1)
+    if (fronted) return value
     if (value.startsWith("https://api.github.com/")) return origin + value.slice("https://api.github.com".length)
     if (value.startsWith("https://github.com/")) return origin + "/repos/" + value.slice("https://github.com/".length)
     return value
   })
 }
 
-async function answer(res, response, origin, localize, namespace) {
+const behindFront = req => req.headers["x-forwarded-proto"] === "https" &&
+  /^(?:api\.)?github\.com$|\.githubusercontent\.com$/.test(req.headers["x-forwarded-host"] ?? "")
+
+async function answer(res, response, origin, localize, namespace, fronted) {
   const headers = {}
   for (const [key, value] of response.headers) {
     if (/^(?:x-ratelimit-\w+|x-request-id|x-si-[a-z-]+|x-github-[a-z-]+|retry-after|etag|last-modified|link|content-type|content-disposition|content-security-policy)$/.test(key)) headers[key] = value
@@ -69,7 +76,7 @@ async function answer(res, response, origin, localize, namespace) {
   }
   const raw = Buffer.from(await response.arrayBuffer())
   const body = localize && raw.length && headers["content-type"]?.startsWith("application/json")
-    ? localGithubJson(raw,origin,namespace) : raw
+    ? localGithubJson(raw,origin,namespace,fronted) : raw
   if (body.length) headers["content-length"] = Buffer.byteLength(body)
   res.writeHead(response.status,headers)
   res.end(body)
@@ -116,7 +123,7 @@ export async function startPlatform(service, port = 0) {
     res.setHeader("cross-origin-resource-policy","same-origin")
     res.setHeader("x-content-type-options","nosniff")
     let namespace = "default"
-    const send = (response,localize = false) => answer(res,response,origin,localize,namespace)
+    const send = (response,localize = false) => answer(res,response,origin,localize,namespace,behindFront(req))
     let path = ""
     try {
       const url = requestTarget(req,origin)

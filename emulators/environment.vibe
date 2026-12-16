@@ -83,5 +83,7 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
     PHISHING_DATABASE_COMMITS_URL:"/github.com/Phishing-Database/Phishing.Database/commits/master.atom",
     PHISHING_DATABASE_RAW_URL:"/raw.githubusercontent.com/Phishing-Database/Phishing.Database"
   },
-  rentahuman:{ RENTAHUMAN_API_URL:"/api", RENTAHUMAN_MCP_URL:"/api/mcp" }
+  rentahuman:{ RENTAHUMAN_API_URL:"/api", RENTAHUMAN_MCP_URL:"/api/mcp" },
+  "tls-front":{ TLS_FRONT_CA_URL:"/__control/ca.pem", TLS_FRONT_PAC_URL:"/__control/proxy.pac" },
+  beacondb:{ BEACONDB_GEOLOCATE_URL:"/v1/geolocate", BEACONDB_GEOSUBMIT_URL:"/v2/geosubmit" }
 }

@@ -1,0 +1,173 @@
+import type { KeyObject } from "node:crypto"
+import type { IncomingHttpHeaders } from "node:http"
+import { sendBytes, sendJson, type RunningEmulator } from "vibestack/emulate"
+import { createFixtureServer } from "../data/fixture-server.vibe"
+import { sites } from "../../src/catalog.vibe"
+import { certificate, dnsNames, extension, oid, seq, spki, tlv } from "./x509.vibe"
+import { ecKeyPair, env, manifestText, privatePem, serveFront, sha1 } from "./tls-front.host.ts"
+
+export const frontHosts: Readonly<Record<string, string>> = {
+  google: "accounts.google.com oauth2.googleapis.com openidconnect.googleapis.com www.googleapis.com gmail.googleapis.com people.googleapis.com meet.googleapis.com",
+  "google-places": "places.googleapis.com",
+  "google-maps": "maps.googleapis.com/maps.googleapis.com routes.googleapis.com/routes.googleapis.com tile.googleapis.com/tile.googleapis.com",
+  "google-ads": "googleads.googleapis.com", fcm: "fcm.googleapis.com", "google-dns": "dns.google",
+  github: "api.github.com github.com raw.githubusercontent.com/__raw release-assets.githubusercontent.com/__release-assets objects.githubusercontent.com/__release-assets",
+  openai: "api.openai.com", anthropic: "api.anthropic.com", cerebras: "api.cerebras.ai", cartesia: "api.cartesia.ai", elevenlabs: "api.elevenlabs.io",
+  stripe: "api.stripe.com", plaid: "sandbox.plaid.com", twilio: "api.twilio.com lookups.twilio.com verify.twilio.com", telnyx: "api.telnyx.com",
+  resend: "api.resend.com", sendgrid: "api.sendgrid.com", postmark: "api.postmarkapp.com", agentmail: "api.agentmail.to",
+  "microsoft-graph": "graph.microsoft.com login.microsoftonline.com", "mail-autoconfig": "autoconfig.thunderbird.net",
+  slack: "slack.com", discord: "discord.com", telegram: "api.telegram.org", reddit: "www.reddit.com oauth.reddit.com",
+  cloudflare: "api.cloudflare.com", turnstile: "challenges.cloudflare.com", daily: "api.daily.co",
+  dub: "api.dub.co dub.sh/dub.sh go.example.com/go.example.com", printful: "api.printful.com", lob: "api.lob.com", "4over": "api.4over.com", grocery: "connect.instacart.com",
+  "tiktok-ads": "business-api.tiktok.com", "reddit-ads": "ads-api.reddit.com", "x-ads": "ads-api.x.com ads-api.twitter.com",
+  "uber-health": "api.uber.com auth.uber.com", rxnav: "rxnav.nlm.nih.gov", openfda: "api.fda.gov", openfreemap: "tiles.openfreemap.org",
+  "open-meteo": "api.open-meteo.com geocoding-api.open-meteo.com", nominatim: "nominatim.openstreetmap.org", met: "api.met.no",
+  video: "api.dev.runwayml.com api.klingai.com api.heygen.com api.hedra.com", apollo: "api.apollo.io",
+  websites: sites.flatMap(site => site.hosts).join(" "),
+  beacondb: "api.beacondb.net"
+}
+
+export type Route = { readonly host: string, readonly service: string, readonly prefix: string, readonly upstream: URL, readonly inner: string }
+type Entry = { readonly service: string, readonly baseUrlEnv: string, readonly port: number }
+export type TlsFrontOptions = { readonly host?: string, readonly port?: number, readonly upstreams?: Readonly<Record<string, string>> }
+
+const day = 86_400_000
+const hopByHop = new Set(["connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade"])
+const hex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
+
+const keyId = (key: KeyObject) => sha1(spki(key).subarray(-65))
+const issue = (subject: string, issuer: string, key: KeyObject, signer: KeyObject, extensions: Uint8Array[], now: number) =>
+  certificate(subject, issuer, key, signer, extensions, now - day, now + 397 * day)
+
+export function issueAuthority(hosts: readonly string[], now = Date.now()) {
+  const ca = ecKeyPair()
+  const leaf = ecKeyPair()
+  const caName = "Vibestack Emulators Local CA " + hex(keyId(ca.publicKey)).slice(0, 8)
+  const caPem = issue(caName, caName, ca.publicKey, ca.privateKey, [
+    extension("2.5.29.19", true, seq(tlv(1, Uint8Array.of(255)))),
+    extension("2.5.29.15", true, tlv(3, Uint8Array.of(1, 0x86))),
+    extension("2.5.29.14", false, tlv(4, keyId(ca.publicKey))),
+    extension("2.5.29.30", true, seq(tlv(0xa0, ...dnsNames(hosts).map(dns => seq(dns)))))
+  ], now)
+  const leafKey = privatePem(leaf.privateKey)
+  const leafPem = (host: string) => issue(host, caName, leaf.publicKey, ca.privateKey, [
+    extension("2.5.29.19", true, seq()),
+    extension("2.5.29.15", true, tlv(3, Uint8Array.of(7, 0x80))),
+    extension("2.5.29.37", false, seq(oid("1.3.6.1.5.5.7.3.1"))),
+    extension("2.5.29.17", false, seq(...dnsNames([host]))),
+    extension("2.5.29.35", false, seq(tlv(0x80, keyId(ca.publicKey))))
+  ], now)
+  return { caPem, leafKey, leafPem }
+}
+
+const loopback = (value: string | undefined) => {
+  const url = value === undefined ? null : URL.parse(value)
+  return url?.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ? url.origin : undefined
+}
+
+function routeTable(entries: readonly Entry[], upstreams: Readonly<Record<string, string>>) {
+  const table = new Map<string, Route>()
+  for (const [service, hosts] of Object.entries(frontHosts)) {
+    const entry = entries.find(row => row.service === service)
+    const origin = loopback(upstreams[service]) ?? loopback(entry && env(entry.baseUrlEnv)) ?? (entry && `http://127.0.0.1:${String(entry.port)}`)
+    const upstream = origin === undefined ? null : URL.parse(origin)
+    if (!upstream) continue
+    for (const spec of hosts.split(" ").filter(Boolean)) {
+      const [host = "", ...path] = spec.split("/")
+      if (!table.has(host)) table.set(host, { host, service, prefix: path.length ? "/" + path.join("/") : "", upstream,
+        inner: service === "websites" ? "http://" + host : upstream.origin })
+    }
+  }
+  return table
+}
+
+function outward(table: ReadonlyMap<string, Route>, current: Route, host: string) {
+  const targets = new Map<string, string>()
+  for (const route of table.values()) {
+    const own = route.service === current.service && route.prefix === current.prefix
+    if (route.service === "websites") continue
+    for (const origin of [route.upstream.origin, route.upstream.origin.replace("127.0.0.1", "localhost")]) {
+      if (own || !targets.has(origin + route.prefix)) {
+        const target = "https://" + (own ? host : route.host)
+        targets.set(origin + route.prefix, target)
+        targets.set(encodeURIComponent(origin + route.prefix), encodeURIComponent(target))
+      }
+    }
+  }
+  if (current.service === "websites") targets.set(current.inner, "https://" + host)
+  const keys = [...targets.keys()].sort((a, b) => b.length - a.length).map(key => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  const pattern = new RegExp(`(?:${keys.join("|")})(?![0-9])`, "g")
+  return (text: string) => text.replace(pattern, match => targets.get(match) ?? match)
+}
+
+function inward(table: ReadonlyMap<string, Route>, value: string, path: boolean) {
+  const url = URL.parse(value)
+  const route = url?.protocol === "https:" && url.port === "" ? table.get(url.hostname) : undefined
+  return route && url ? route.inner + (path ? route.prefix + url.pathname + url.search : "") : value
+}
+
+const hostOf = (header: string | undefined) => (/^([a-z0-9.-]+)(?::443)?$/i.exec(header ?? "")?.[1] ?? "").toLowerCase()
+
+function forwardHeaders(table: ReadonlyMap<string, Route>, route: Route, host: string, headers: IncomingHttpHeaders, keep: boolean) {
+  const out: Record<string, string | string[]> = {}
+  for (const [key, value] of Object.entries(headers)) {
+    if (value === undefined || (!keep && hopByHop.has(key))) continue
+    out[key] = key === "origin" && typeof value === "string" ? inward(table, value, false)
+      : key === "referer" && typeof value === "string" ? inward(table, value, true) : value
+  }
+  return { ...out, host: URL.parse(route.inner)?.host ?? "", "x-forwarded-proto": "https", "x-forwarded-host": host }
+}
+
+function pac(hosts: readonly string[], proxy: string) {
+  return `function FindProxyForURL(url, host) {\n  var hosts = ${JSON.stringify(hosts)};\n` +
+    `  return url.substring(0, 6) === "https:" && hosts.indexOf(host.toLowerCase()) >= 0 ? "PROXY ${proxy}" : "DIRECT";\n}\n`
+}
+
+const manifestEntries = (): Entry[] => {
+  try {
+    const parsed: { entries: Entry[] } = JSON.parse(manifestText())
+    return parsed.entries
+  } catch {
+    return []
+  }
+}
+
+export async function createTlsFront(options: TlsFrontOptions = {}): Promise<RunningEmulator<{ hosts: string[] }>> {
+  const table = routeTable(manifestEntries(), options.upstreams ?? {})
+  const hosts = [...table.keys()]
+  const authority = issueAuthority(hosts)
+  const text = new TextEncoder()
+  let port = 0
+  const control = await createFixtureServer({
+    options: { host: "127.0.0.1", port: 0 },
+    createInitial: () => ({ hosts }),
+    onControl: (req, res) => {
+      if (req.method === "GET" && req.pathname === "/__control/ca.pem") {
+        sendBytes(res, 200, text.encode(authority.caPem), "application/x-pem-file")
+        return true
+      }
+      if (req.method === "GET" && req.pathname === "/__control/proxy.pac") {
+        sendBytes(res, 200, text.encode(pac(hosts, req.headers.host ?? "127.0.0.1:" + String(port))), "application/x-ns-proxy-autoconfig")
+        return true
+      }
+      return false
+    },
+    onRequest: (_req, res) => sendJson(res, 400, { ok: false, error: "Send CONNECT host:443 for a routed host, or TLS with its SNI" })
+  })
+  const host = options.host ?? "127.0.0.1"
+  const front = await serveFront({
+    table, leafKey: authority.leafKey, leafPem: authority.leafPem, controlPort: control.port, host, port: options.port ?? 0, hostOf,
+    outward: (current, name) => outward(table, current, name),
+    forwardHeaders: (route, name, headers, keep) => forwardHeaders(table, route, name, headers, keep)
+  })
+  port = front.port
+  return {
+    ...control,
+    origin: `http://${host}:${String(port)}`,
+    port,
+    stop: async () => {
+      await front.stop()
+      await control.stop()
+    }
+  }
+}

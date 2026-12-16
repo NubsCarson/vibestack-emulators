@@ -208,7 +208,7 @@ it.live("the directory and API identify public sources and keep owner checkout l
     try Effect.try(() => {
       expect(registry).toContain("POST /v1/reviewSubmissionItems")
       expect(registry).toContain("PUT /androidpublisher/v3/applications/test.example.orbit/edits/{editId}/tracks/internal")
-      expect(new Set(launch.services.map(s => s.service)).size).toBe(95)
+      expect(new Set(launch.services.map(s => s.service)).size).toBe(97)
     })
     const examples = entries.filter(e => e.key.startsWith("vibestack/"))
     try Effect.try(() => expect(examples).toHaveLength(6))
