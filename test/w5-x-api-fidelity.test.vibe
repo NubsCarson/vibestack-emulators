@@ -106,6 +106,32 @@ it.live("X seeds engagement edges that match public_metrics and lets fixture use
   const aside = try act({ actor_id: "2001", action: "dm", target: "2002", text: "Private note." })
   try Effect.try(() => expect(aside.status).toBe(201))
   try assert(try x("GET", "/2/dm_events"), (actual) => expect(actual.body.data.map((event: { text: string }) => event.text)).not.toContain("Private note."))
+  try assert(try x("GET", "/2/dm_conversations/101-2001/dm_events"), (actual) => expect(actual.body.data[0]).toMatchObject({ text: "Can I bring a friend?" }))
+  const overheard = try x("GET", "/2/dm_conversations/" + aside.body.data.dm_conversation_id + "/dm_events")
+  try Effect.try(() => expect([overheard.status, overheard.body.detail, JSON.stringify(overheard.body)]).toEqual([403, "You are not a participant in this conversation.", expect.not.stringContaining("Private note.")]))
+
+  const longest = "a".repeat(10_000)
+  const roomy = try act({ actor_id: "2001", action: "dm", target: "101", text: longest })
+  try Effect.try(() => expect(roomy.status).toBe(201))
+  try assert(try x("GET", "/2/dm_conversations/with/2001/dm_events?max_results=1"), (actual) => expect(actual.body.data[0].text).toBe(longest))
+  for (const sent of [try act({ actor_id: "2001", action: "dm", target: "101", text: longest + "a" }),
+    try x("POST", "/2/dm_conversations/with/2002/messages", { text: longest + "b" })]) {
+    try Effect.try(() => expect(sent).toMatchObject({ status: 400, body: { type: "https://api.twitter.com/2/problems/dm-text-too-long" } }))
+  }
+  try assert(try x("POST", "/2/dm_conversations/with/2002/messages", { text: "c".repeat(8_000_001) }), (actual) => expect(actual.status).toBe(413))
+  try assert(try act({ actor_id: "2001", action: "dm", target: "101", text: "d".repeat(8_000_001) }), (actual) => expect(actual.status).toBe(413))
+
+  const guarded = (try x("POST", "/2/tweets", { text: "Only @riverside_books may reply here.", reply_settings: "mentionedUsers" })).body.data.id as string
+  const circle = (try x("POST", "/2/tweets", { text: "Replies open to accounts we follow.", reply_settings: "following" })).body.data.id as string
+  const barred = try act({ actor_id: "2001", action: "reply", target: guarded, text: "I was not mentioned." })
+  try Effect.try(() => expect([barred.status, barred.body.detail]).toEqual([403,
+    "Reply to this conversation is not allowed because you have not been mentioned or otherwise engaged by the author of the post you are replying to."]))
+  try assert(try act({ actor_id: "2002", action: "reply", target: guarded, text: "Mentioned, so replying." }), (actual) => expect(actual.status).toBe(201))
+  try assert(try act({ actor_id: "2001", action: "reply", target: circle, text: "You follow us." }), (actual) => expect(actual.status).toBe(201))
+  try assert(try act({ actor_id: "2003", action: "reply", target: circle, text: "You do not follow us." }), (actual) => expect(actual.status).toBe(403))
+  try assert(try x("GET", "/2/tweets/" + guarded + "?tweet.fields=public_metrics"), (actual) => expect(actual.body.data.public_metrics.reply_count).toBe(1))
+
+  try assert(try act({ actor_id: "2002", action: "like", target: "1860000000000000104" }), (actual) => expect(actual).toEqual({ status: 200, body: { data: { liked: true } } }))
 
   for (const [input, status] of [
     [{ actor_id: "101", action: "like", target: mine }, 400], [{ actor_id: "9999", action: "like", target: mine }, 400],
@@ -113,6 +139,7 @@ it.live("X seeds engagement edges that match public_metrics and lets fixture use
     [{ actor_id: "2001", action: "reply", target: mine }, 400], [{ actor_id: "2001", action: "follow", target: "2001" }, 403],
     [{ actor_id: "2001", action: "mention", target: "9999" }, 400], [{ actor_id: "2001", action: "dm", target: "2001", text: "Hi" }, 403],
     [{ actor_id: "2001", action: "mention", target: "101", text: "Thanks for hosting!" }, 403], [{ actor_id: "2001", action: "like", target: "abc" }, 400],
+    [{ actor_id: "2001", action: "like", target: "1860000000000000104" }, 403], [{ actor_id: "2001", action: "retweet", target: "1860000000000000104" }, 403],
   ] as const) {
     const actual = try act(input)
     try Effect.try(() => expect([input.actor_id, input.action, input.target, actual.status]).toEqual([input.actor_id, input.action, input.target, status]))
@@ -165,6 +192,15 @@ it.live("X chunked upload keeps segment lengths, checks totals at FINALIZE and b
   try assert(try append(id, 1, video.subarray(4_194_304)), (actual) => expect(actual.status).toBe(200))
   const done = try x("POST", "/2/media/upload/" + id + "/finalize")
   try Effect.try(() => expect(done).toMatchObject({ status: 200, body: { data: { id, size: total, video: { video_type: "video/mp4" } } } }))
+
+  const reversed = (try init({ media_category: "tweet_video", media_type: "video/mp4", total_bytes: 71_000 })).body.data.id as string
+  try assert(try append(reversed, 1, new Uint8Array(70_000)), (actual) => expect(actual.status).toBe(200))
+  try assert(try append(reversed, 0, mp4(1000)), (actual) => expect(actual.status).toBe(200))
+  try assert(try x("POST", "/2/media/upload/" + reversed + "/finalize"), (actual) => expect(actual).toMatchObject({ status: 200, body: { data: { size: 71_000, video: { video_type: "video/mp4" } } } }))
+  const shuffled = (try init({ media_category: "tweet_video", media_type: "video/mp4", total_bytes: 71_000 })).body.data.id as string
+  try assert(try append(shuffled, 1, mp4(70_000)), (actual) => expect(actual.status).toBe(200))
+  try assert(try append(shuffled, 0, new Uint8Array(1000)), (actual) => expect(actual.status).toBe(200))
+  try assert(try x("POST", "/2/media/upload/" + shuffled + "/finalize"), (actual) => expect(actual.body.errors[0].message).toBe("$.media: media type unrecognized."))
 
   const photo = (try init({ media_category: "tweet_image", media_type: "image/png", total_bytes: png.length + 1 })).body.data.id as string
   try assert(try append(photo, 10_000, new Uint8Array(1)), (actual) => expect(actual.status).toBe(400))

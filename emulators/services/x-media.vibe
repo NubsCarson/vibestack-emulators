@@ -135,12 +135,15 @@ export function xMediaStore({ mint, now, invalid }: Options) {
   };
   const keep = (item: XMedia, index: number, bytes: Uint8Array) => {
     item.received += bytes.length - (item.segments.get(index) ?? 0);
-    item.kept -= item.heads.get(index)?.length ?? 0;
     item.segments.set(index, bytes.length);
-    const head = bytes.slice(0, Math.max(0, Math.min(bytes.length, headBytes - item.kept)));
-    item.kept += head.length;
-    if (head.length) item.heads.set(index, head);
-    else item.heads.delete(index);
+    item.heads.set(index, bytes.slice(0, headBytes));
+    item.kept = 0;
+    for (const at of [...item.heads.keys()].sort((a, b) => a - b)) {
+      const head = item.heads.get(at)?.slice(0, headBytes - item.kept) ?? new Uint8Array();
+      item.kept += head.length;
+      if (head.length) item.heads.set(at, head);
+      else item.heads.delete(at);
+    }
   };
   const find = effect (id: string) => {
     const item = items.get(id);
@@ -151,11 +154,10 @@ export function xMediaStore({ mint, now, invalid }: Options) {
     if (item.done) throw invalid("$.media_id: Media id " + item.id + " was already finalized.", { media_id: [item.id] });
     if (item.received !== item.total) throw invalid("Segments do not add up to provided total file size.", { total_bytes: [item.total] });
     const parts: Uint8Array[] = [];
-    for (let index = 0, size = 0; size < headBytes && item.heads.has(index); index++) {
-      const part = item.heads.get(index) ?? new Uint8Array();
-      parts.push(part);
-      size += part.length;
-      if (part.length < (item.segments.get(index) ?? 0)) break;
+    for (const index of [...item.segments.keys()].sort((a, b) => a - b)) {
+      const part = item.heads.get(index);
+      if (part) parts.push(part);
+      if (!part || part.length < (item.segments.get(index) ?? 0)) break;
     }
     const head = xConcat(parts);
     if (head.length < 12 || !xSniff(item.mime, head)) throw invalid("$.media: media type unrecognized.", { media: [] });

@@ -7,6 +7,7 @@ export { XProblem, xTooMany };
 const problems = "https://api.twitter.com/2/problems/";
 const digits = /^[0-9]{1,19}$/;
 const handleName = /^[A-Za-z0-9_]{1,15}$/;
+const dmText = 10_000;
 export const xUnauthorized = { title: "Unauthorized", type: "about:blank", status: 401, detail: "Unauthorized" };
 const invalid = (...errors: object[]) => new XProblem(400, { errors, title: "Invalid Request",
   detail: "One or more parameters to your request was invalid.", type: problems + "invalid-request" });
@@ -214,8 +215,12 @@ export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText 
   }
   const from = (set: Set<string>, user: string) => [...set].filter(key => key.startsWith(user + ">")).map(key => key.slice(user.length + 1));
   const into = (set: Set<string>, target: string) => [...set].filter(key => key.endsWith(">" + target)).map(key => key.slice(0, -target.length - 1));
-  const visible = (tweet?: Tweet): tweet is Tweet =>
-    !!tweet && !tweet.deleted && (!users.get(tweet.author_id)?.protected || owned(tweet.author_id));
+  const seen = (viewer: string, tweet?: Tweet): tweet is Tweet => !!tweet && !tweet.deleted &&
+    (!users.get(tweet.author_id)?.protected || tweet.author_id === viewer || graph.has(edge(viewer, tweet.author_id)));
+  const visible = (tweet?: Tweet): tweet is Tweet => seen(xOwner.id, tweet);
+  const mentions = (value: string) => [...value.matchAll(/(?<![\w@])@(\w{1,15})/g)].flatMap(([, name]) => named(name)?.id ?? []);
+  const repliable = (parent: Tweet, replier: string) => parent.author_id === replier || parent.reply_settings === "everyone" ||
+    mentions(parent.text ?? "").includes(replier) || (parent.reply_settings === "following" && graph.has(edge(parent.author_id, replier)));
   const live = () => [...tweets.values()].filter(visible);
   const references = (tweet: Tweet, type: Reference["type"]) =>
     live().filter(item => item.referenced_tweets?.some(ref => ref.type === type && ref.id === tweet.id)).length;
@@ -290,7 +295,7 @@ export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText 
     for (const item of found.tweets ?? []) {
       if (has("author_id")) person(item.author_id);
       if (has("in_reply_to_user_id")) person(item.in_reply_to_user_id);
-      if (has("entities.mentions.username")) for (const [, name] of (item.text ?? "").matchAll(/(?<![\w@])@(\w{1,15})/g)) person(named(name)?.id);
+      if (has("entities.mentions.username")) for (const userId of mentions(item.text ?? "")) person(userId);
       for (const ref of has("referenced_tweets.id") ? item.referenced_tweets ?? [] : []) {
         const target = tweet(ref.id);
         if (has("referenced_tweets.id.author_id")) person(target?.author_id);
@@ -477,9 +482,11 @@ export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText 
       throw forbidden("Your Tweet text is too long. For more information on how X determines text length see https://github.com/twitter/twitter-text.");
     }
     const parent = post.reply ? tweets.get(post.reply.in_reply_to_tweet_id) : undefined;
-    if (post.reply && !visible(parent)) throw forbidden("You attempted to reply to a Tweet that is deleted or not visible to you.");
+    if (post.reply && !seen(author, parent)) throw forbidden("You attempted to reply to a Tweet that is deleted or not visible to you.");
+    if (parent && !repliable(parent, author)) throw forbidden("Reply to this conversation is not allowed because you have not been mentioned " +
+      "or otherwise engaged by the author of the post you are replying to.");
     const quoted = post.quote_tweet_id ? tweets.get(post.quote_tweet_id) : undefined;
-    if (post.quote_tweet_id && !visible(quoted)) throw forbidden("You attempted to quote a Tweet that is deleted or not visible to you.");
+    if (post.quote_tweet_id && !seen(author, quoted)) throw forbidden("You attempted to quote a Tweet that is deleted or not visible to you.");
     const copy = retainText(value) ? { text: value } : { textHash: xSha256(value) };
     const duplicate = (item: Tweet) => copy.textHash ? item.textHash === copy.textHash : item.text === value;
     if (value.trim() && live().some(item => item.author_id === author && duplicate(item))) {
@@ -536,7 +543,7 @@ export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText 
       return { data: { following: graph.has(link), pending_follow: pending.has(link) } };
     }
     const tweet = tweets.get(subject);
-    if (!removing && !visible(tweet)) throw forbidden("You attempted to " + (kind === "likes" ? "like" : "Retweet") + " a Tweet that is deleted or not visible to you.");
+    if (!removing && !seen(actor, tweet)) throw forbidden("You attempted to " + (kind === "likes" ? "like" : "Retweet") + " a Tweet that is deleted or not visible to you.");
     if (kind === "likes") {
       if (removing) likes.delete(link);
       else likes.add(link);
@@ -560,6 +567,8 @@ export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText 
   const send = effect (conversationId: string, input: unknown, hooks: XHooks, sender: string = xOwner.id) => {
     const message = try body(messageBody, input);
     if (!message.text && !message.attachments?.length) throw invalid({ message: "$: one of text or attachments is required" });
+    if (Array.from(message.text ?? "").length > dmText) throw new XProblem(400, { type: problems + "dm-text-too-long", status: 400,
+      title: "Direct Message text too long", detail: "The text of your direct message is over the max character limit of " + dmText + "." });
     const ids = (message.attachments ?? []).map(item => item.media_id);
     if (ids.length > 1 || ids.some(media => !digits.test(media) || !(hooks.media(media) || store.usable(media, true)))) {
       throw invalid({ parameters: { "attachments.media_id": ids }, message: "Your media IDs are invalid." });
@@ -579,6 +588,7 @@ export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText 
   };
   const events = effect (url: URL, conversationId?: string) => {
     const o = try options(url, "dm", ["event_types"], [1, 100, 100]);
+    if (conversationId && !members(conversationId).includes(xOwner.id)) throw forbidden("You are not a participant in this conversation.");
     const types = o.fields("event_types");
     const { slice, meta } = try page(o, messages.filter(item => (conversationId ? item.dm_conversation_id === conversationId
       : members(item.dm_conversation_id).includes(xOwner.id)) &&
