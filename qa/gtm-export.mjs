@@ -61,10 +61,10 @@ for (const [source,{ code }] of compileVibe(root,paths.filter(path => path.endsW
 for (const path of [...paths.filter(path => path.endsWith(".ts")).map(path => unstub("emulators/gtm/" + path)),"emulators/data/fixture-server.host.ts"]) modules.set(path,stripTypes(git("show","HEAD:" + path).toString()))
 const types = declarations(root,[...modules.keys()])
 const known = new Set([...modules.keys(),...stubbed].map(base))
-const runtime = [...new Set([...modules.values()].flatMap(bareImports))].filter(id => /^vibelang-runtime(?:\/|$)/.test(id)).sort()
+const runtime = [...new Set([...modules.values()].flatMap(bareImports))].filter(id => /^(?:effect|vibelang-runtime)(?:\/|$)/.test(id)).sort()
 const vendored = mkdtempSync(resolve(tmpdir(),"gtm-runtime-"))
 try {
-  for (const path of await vendor(runtime,vendored,{external:["effect"]})) include("runtime/" + path,readFileSync(resolve(vendored,path)))
+  for (const path of await vendor(runtime,vendored)) include("runtime/" + path,readFileSync(resolve(vendored,path)))
 } finally {
   rmSync(vendored,{recursive:true,force:true})
 }
@@ -79,7 +79,7 @@ const shims = []
 for (const [source,code] of modules) {
   const path = target(source)
   include(path,Buffer.from(rewrite(code,id => local(source,id))))
-  include(path.replace(/\.mjs$/,".d.mts"),Buffer.from(rewrite(types.get(source),id => local(source,id))))
+  include(path.replace(/\.mjs$/,".d.mts"),Buffer.from(rewrite(types.get(source),id => id.startsWith(".") ? local(source,id) : id)))
   if (!source.endsWith(".vibe")) continue
   shims.push(path.replace(/\.mjs$/,".ts"))
   include(shims.at(-1),Buffer.from('export * from "./' + posix.basename(path) + '"\n'))
@@ -87,6 +87,10 @@ for (const [source,code] of modules) {
 for (const path of paths) if (!/\.(?:vibe|ts)$/.test(path)) include(path,git("show","HEAD:emulators/gtm/" + path))
 for (const file of ["service.ts","service.mjs","service.d.mts","web/lab.css","api/apollo-emulator.ts","fixtures/traffic.json"]) {
   if (!hashes[file]) throw new Error("Missing GTM asset " + file)
+}
+for (const [path,encoded] of Object.entries(files)) {
+  if (path.endsWith(".mjs")) assert.deepEqual(bareImports(Buffer.from(encoded,"base64").toString())
+    .filter(id => /^(?:effect|vibelang-runtime)(?:\/|$)/.test(id)),[],path)
 }
 const shipped = Object.keys(files).filter(path => /\.(?:mjs|d\.mts)$/.test(path))
   .flatMap(path => bareImports(Buffer.from(files[path],"base64").toString()))
@@ -97,7 +101,7 @@ const lock = {
   version:1, repository:"SlopDotCash/vibestack-emulators", directory:"emulators/gtm",
   revision:git("rev-parse","HEAD").toString().trim(), tree,
   dependencies:Object.fromEntries(packages.map(name => [name,version(name)])),
-  vendored:{"vibelang-runtime":version("vibelang-runtime")},
+  vendored:{effect:version("effect"),"vibelang-runtime":version("vibelang-runtime")},
   sha256:sha(archive), files:hashes
 }
 const out = resolve(root,"dist")
