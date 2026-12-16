@@ -1,0 +1,248 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, listen, readJson, readText } from "./journeys.vibe"
+import { digest, publicKey, toBytes, toText, verified } from "./journeys.host.ts"
+import { note } from "./messaging-voice.host.ts"
+import { all, enc, fromBase64url, hmac, jwt, now, num, signal, str, sub, upgrade } from "./w4-realtime-voice-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type RpcReply = { status:number, rooms?:unknown[], participants?:{ identity:string, is_publisher:boolean, tracks:{ source:string }[] }[] } & Record<string, unknown>
+type LiveKitEvent = { event:string, id:string, createdAt:string, room:{ name:string, sid:string }, participant?:Record<string, unknown>, track?:Record<string, unknown> }
+
+const KEY = "APIsimLiveKitKey"
+const provider = (id:Parameters<typeof startProvider>[0]) => acquireRelease(tryPromise(() => startProvider(id)), (started) => promise(() => started.stop()))
+
+effect function receiver() {
+  const hooks = try listen(() => ({status:200}))
+  const until = effect (count:number) => {
+    try hooks.until(() => hooks.hits.length >= count)
+    return hooks.hits.slice(0,count)
+  }
+  return {...hooks,until}
+}
+
+effect function socket(url:string) {
+  const peer = try tryPromise(() => signal(url))
+  return {
+    response: (field:number) => tryPromise(() => peer.response(field)),
+    json: (key:string) => tryPromise(() => peer.json(key)),
+    closing: tryPromise(() => peer.closing),
+    send: (data:string | Uint8Array<ArrayBuffer>) => Effect.try(() => peer.send(data))
+  }
+}
+
+it.live("LiveKit clients join rooms over /rtc signalling and the server posts signed webhooks", () => effect {
+  const livekit = try provider("livekit")
+  const hooks = try receiver()
+  const ws = livekit.origin.replace(/^http/,"ws")
+  const admin = jwt({ video:{ roomCreate:true, roomList:true, roomAdmin:true } })
+  const rpc = effect (method:string, body:object) => {
+    const reply = try http(livekit.origin + "/twirp/livekit.RoomService/" + method,{ method:"POST", headers:{ "content-type":"application/json", authorization:"Bearer " + admin }, body:JSON.stringify(body) })
+    return { status:reply.status, ...(try readJson(reply)) as Record<string, unknown> } as RpcReply
+  }
+  const control = (path:string, body:object) => http(livekit.origin + path,{ method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify(body) })
+  const joinToken = (identity:string, room:string, video:object = {}) => jwt({ sub:identity, name:identity.toUpperCase(), video:{ roomJoin:true, room, ...video } })
+  const events = effect (count:number) => {
+    const hits = try hooks.until(count)
+    return try Effect.try(() => hits.map(hit => {
+      expect(hit.headers["content-type"]).toBe("application/webhook+json")
+      const [header = "",claims = "",signature = ""] = String(hit.headers.authorization).split(".")
+      expect(hmac(header + "." + claims)).toBe(signature)
+      const decoded = JSON.parse(fromBase64url(claims)) as { nbf:number, exp:number }
+      expect(decoded).toMatchObject({ iss:KEY, sha256:digest("sha256",hit.body,"base64") })
+      expect([decoded.nbf <= now(),decoded.exp > now()]).toEqual([true,true])
+      return JSON.parse(hit.body) as LiveKitEvent
+    }))
+  }
+  const validate = effect (token?:string) => {
+    const reply = try http(livekit.origin + "/rtc/validate" + (token ? "?access_token=" + token : ""))
+    return [reply.status,try readText(reply)]
+  }
+  const raise = (path:string) => tryPromise(() => upgrade(livekit.origin,path))
+
+  try assert(try control("/__control/webhooks",{ urls:["https://hooks.example.com/livekit"] }), (actual) => expect(actual.status).toBe(400))
+  try assert(try readJson(try control("/__control/webhooks",{ urls:[hooks.url("/livekit")] })), (actual) => expect(actual).toMatchObject({ ok:true, api_key:KEY }))
+
+  try assert(try validate(), (actual) => expect(actual).toEqual([401,"permissions denied"]))
+  try assert(try validate(jwt({ sub:"ada", video:{ roomJoin:true, room:"standup" } },"wrong-secret")), (actual) => expect(actual).toEqual([401,"invalid token signature"]))
+  try assert(try validate(jwt({ sub:"ada", video:{ room:"standup" } })), (actual) => expect(actual).toEqual([401,"permissions denied"]))
+  try assert(try validate(jwt({ video:{ roomJoin:true, room:"standup" } })), (actual) => expect(actual).toEqual([400,"identity cannot be empty"]))
+  try assert(try validate(joinToken("ada","standup")), (actual) => expect(actual).toEqual([200,"success"]))
+  try assert(try raise("/rtc?access_token=" + jwt({ sub:"ada", video:{ room:"standup" } })), (actual) => expect(actual).toEqual({ status:401, text:"permissions denied" }))
+  try assert(try raise("/rtc"), (actual) => expect(actual.status).toBe(401))
+  try assert(try raise("/elsewhere"), (actual) => expect(actual.status).toBe(404))
+
+  const ada = try socket(`${ws}/rtc?access_token=${joinToken("ada","standup",{ canUpdateOwnMetadata:true })}&protocol=15&auto_subscribe=1&sdk=js`)
+  const joinReply = try ada.response(1)
+  try Effect.try(() => {
+    expect([str(sub(joinReply,1),2),str(sub(joinReply,2),2),str(sub(joinReply,2),9),num(sub(joinReply,2),3),all(joinReply,3).length]).toEqual(["standup","ada","ADA",2,0])
+    expect(str(sub(joinReply,1),1)).toMatch(/^RM_/)
+    expect(str(sub(joinReply,2),1)).toMatch(/^PA_/)
+  })
+  const [started,joined] = try events(2)
+  try Effect.try(() => {
+    expect(started).toMatchObject({ event:"room_started", room:{ name:"standup", sid:str(sub(joinReply,1),1) }, createdAt:expect.stringMatching(/^\d+$/) })
+    expect(joined).toMatchObject({ event:"participant_joined", participant:{ identity:"ada", name:"ADA", state:"ACTIVE", sid:str(sub(joinReply,2),1) } })
+  })
+
+  const offer = ["v=0","o=- 1 2 IN IP4 127.0.0.1","s=-","t=0 0","a=group:BUNDLE 0 1","m=audio 9 UDP/TLS/RTP/SAVPF 111","c=IN IP4 0.0.0.0","a=mid:0","a=sendonly","a=rtpmap:111 opus/48000/2",
+    "m=application 9 UDP/DTLS/SCTP webrtc-datachannel","c=IN IP4 0.0.0.0","a=mid:1","a=sctp-port:5000",""].join("\r\n")
+  try ada.send(enc([1,enc([1,"offer"],[2,offer],[3,7])]))
+  try assert(try ada.response(2), (answer) => {
+    expect([str(answer,1),num(answer,3)]).toEqual(["answer",7])
+    expect(str(answer,2)).toMatch(/^v=0\r\n[\s\S]*a=group:BUNDLE 0 1[\s\S]*m=audio 9 UDP\/TLS\/RTP\/SAVPF 111[\s\S]*a=recvonly[\s\S]*a=rtpmap:111 opus\/48000\/2[\s\S]*m=application 9 UDP\/DTLS\/SCTP webrtc-datachannel/)
+  })
+
+  const ben = try socket(`${ws}/rtc?access_token=${joinToken("ben","standup")}`)
+  try assert(try ben.response(1), (benJoin) => expect(all(benJoin,3).map(p => str(p,2))).toEqual(["ada"]))
+  try assert(try ada.response(5), (update) => expect(all(update,1).map(p => [str(p,2),num(p,3)])).toEqual([["ben",2]]))
+
+  try ada.send(enc([4,enc([1,"mic-1"],[2,"microphone"],[3,0],[8,2])]))
+  try assert(try ada.response(6), (published) => {
+    expect(str(published,1)).toBe("mic-1")
+    expect([str(sub(published,2),1).startsWith("TR_"),str(sub(published,2),3),num(sub(published,2),2),num(sub(published,2),9)]).toEqual([true,"microphone",0,2])
+  })
+  try assert(try ben.response(5), (update) => expect(all(all(update,1)[0] ?? new Map(),4).map(t => str(t,3))).toEqual(["microphone"]))
+  try assert(try events(4), (actual) => expect(actual[3]).toMatchObject({ event:"track_published", participant:{ identity:"ada" }, track:{ name:"microphone", source:"MICROPHONE" } }))
+  try assert(try rpc("ListParticipants",{ room:"standup" }), (listed) =>
+    expect((listed.participants ?? []).map(p => [p.identity,p.is_publisher,p.tracks.map(t => t.source)])).toEqual([["ada",true,["MICROPHONE"]],["ben",false,[]]]))
+  try assert(try rpc("ListRooms",{ names:["standup"] }), (actual) => expect(actual.rooms).toMatchObject([{ num_participants:2, num_publishers:1 }]))
+
+  try ben.send(JSON.stringify({ pingReq:{ timestamp:"1700000000123" } }))
+  try assert(try ben.json("pongResp"), (actual) => expect(actual.pongResp).toMatchObject({ lastPingTimestamp:"1700000000123", timestamp:expect.stringMatching(/^\d+$/) }))
+  try ben.send(JSON.stringify({ updateMetadata:{ metadata:"{\"hand\":true}", requestId:4 } }))
+  try assert(try ben.json("requestResponse"), (actual) => expect(actual.requestResponse).toMatchObject({ requestId:4, reason:"NOT_ALLOWED" }))
+  try ada.send(enc([15,enc([1,"{\"hand\":true}"],[4,9])]))
+  try assert(try ada.response(5), (update) => expect(str(all(update,1)[0] ?? new Map(),5)).toBe("{\"hand\":true}"))
+  try assert(try ada.response(22), (actual) => expect(num(actual,2)).toBe(0))
+  try assert(try ben.json("update"), (actual) => expect(actual.update).toMatchObject({ participants:[{ identity:"ada", metadata:"{\"hand\":true}", state:"ACTIVE", joinedAt:expect.stringMatching(/^\d+$/) }] }))
+
+  try assert(try rpc("RemoveParticipant",{ room:"standup", identity:"ben" }), (actual) => expect(actual).toMatchObject({ status:200 }))
+  try assert(try ben.json("leave"), (actual) => expect(actual.leave).toMatchObject({ reason:"PARTICIPANT_REMOVED" }))
+  try assert(try ben.closing, (actual) => expect(actual).toBe(1000))
+  try assert(try ada.response(5), (update) => expect(all(update,1).map(p => [str(p,2),num(p,3)])).toEqual([["ben",3]]))
+  try assert(try events(5), (actual) => expect(actual[4]).toMatchObject({ event:"participant_left", participant:{ identity:"ben", state:"DISCONNECTED", disconnectReason:"PARTICIPANT_REMOVED" } }))
+
+  try assert(try rpc("CreateRoom",{ name:"solo", max_participants:1 }), (actual) => expect(actual).toMatchObject({ status:200, max_participants:1 }))
+  try assert(try events(6), (actual) => expect(actual[5]).toMatchObject({ event:"room_started", room:{ name:"solo" } }))
+  const solo = try socket(`${ws}/rtc?access_token=${joinToken("cy","solo")}`)
+  try solo.response(1)
+  try assert(try validate(joinToken("dee","solo")), (actual) => expect(actual).toEqual([429,"room has exceeded its max participants"]))
+  try assert(try raise("/rtc?access_token=" + joinToken("dee","solo")), (actual) => expect(actual).toEqual({ status:429, text:"room has exceeded its max participants" }))
+  try assert(try rpc("DeleteRoom",{ room:"solo" }), (actual) => expect(actual).toMatchObject({ status:200 }))
+  try assert(try solo.response(8), (leave) => expect(num(leave,2)).toBe(5))
+  try solo.closing
+  try assert(try events(9), (actual) => expect(actual.slice(6).map(e => [e.event,e.room.name,e.participant?.disconnectReason ?? null]))
+    .toEqual([["participant_joined","solo",null],["participant_left","solo","ROOM_DELETED"],["room_finished","solo",null]]))
+
+  try ada.send(enc([8,enc([2,1])]))
+  try assert(try ada.closing, (actual) => expect(actual).toBe(1000))
+  try assert(try events(10), (actual) => expect(actual[9]).toMatchObject({ event:"participant_left", participant:{ identity:"ada", disconnectReason:"CLIENT_INITIATED" } }))
+  try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toMatchObject([{ name:"standup", num_participants:0 }]))
+  try assert(try control("/__control/clock",{ advance_ms:19000 }), (actual) => expect(actual.status).toBe(200))
+  try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toHaveLength(1))
+  try assert(try control("/__control/clock",{ advance_ms:1000 }), (actual) => expect(actual.status).toBe(200))
+  try assert(try events(11), (actual) => expect(actual[10]).toMatchObject({ event:"room_finished", room:{ name:"standup" } }))
+  try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toEqual([]))
+},60000)
+
+it.live("Telnyx Call Control transcribes and bridges calls with signed call.transcription and call.bridged webhooks", () => effect {
+  const telnyx = try provider("telnyx")
+  const hooks = try receiver()
+  const key = try Effect.try(() => publicKey({ key:{ kty:"OKP", crv:"Ed25519", x:toText(toBytes(note("telnyx",/public key ([\w+/=]+)\./),"base64"),"base64url") }, format:"jwk" }))
+  const bearer = "Bearer " + note("telnyx",/authorization: Bearer ([\w-]+)/)
+  const api = effect (path:string, payload:object) => {
+    const response = try http(telnyx.origin + "/v2" + path,{ method:"POST", headers:{ authorization:bearer, "content-type":"application/json" }, body:JSON.stringify(payload) })
+    return { status:response.status, body:(try readJson(response)) as { data?:Record<string, unknown>, errors?:{ code:string }[] } }
+  }
+  const control = effect (payload:object) => {
+    const response = try http(telnyx.origin + "/__control/advance",{ method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify(payload) })
+    return { status:response.status, body:(try readJson(response)) as Record<string, unknown> }
+  }
+  const refused = (result:{ status:number, body:{ errors?:{ code:string }[] } }, code:string) => Effect.try(() => {
+    expect(result.status,JSON.stringify(result.body)).toBe(422)
+    expect(result.body.errors?.[0]).toMatchObject({ code })
+  })
+  let seen = 0
+  const next = effect (count:number) => {
+    const hits = (try hooks.until(seen + count)).slice(seen)
+    seen += count
+    return try Effect.try(() => hits.map(hit => {
+      expect(verified(null,`${String(hit.headers["telnyx-timestamp"])}|${hit.body}`,key,toBytes(String(hit.headers["telnyx-signature-ed25519"]),"base64"))).toBe(true)
+      return (JSON.parse(hit.body) as { data:{ event_type:string, payload:Record<string, unknown> } }).data
+    }))
+  }
+  const dial = effect (to:string) => {
+    const placed = try api("/calls",{ connection_id:"2000000000000000001", to, from:"+12065550100", from_display_name:"Front Desk", webhook_url:hooks.url("/telnyx") })
+    try next(1)
+    return String(placed.body.data?.call_control_id)
+  }
+  const action = (id:string, name:string, payload:object = {}) => api(`/calls/${encodeURIComponent(id)}/actions/${name}`,payload)
+  const ok = { status:200, body:{ data:{ result:"ok" } } }
+  const monitor = toText("monitor","base64")
+
+  const first = try dial("+15555550123")
+  try refused(try action(first,"transcription_start",{ transcription_engine:"Google" }),"90034")
+  try refused(try action(first,"transcription_stop"),"90034")
+  try assert(try control({ call_control_id:first, event:"answered" }), (actual) => expect(actual.status).toBe(200))
+  try next(1)
+  try refused(try action(first,"transcription_start",{ transcription_tracks:"sideways" }),"10032")
+  try refused(try action(first,"transcription_start",{ transcription_engine:"Parrot" }),"10032")
+  try refused(try action(first,"transcription_start",{ transcription_engine:"google" }),"10032")
+  try refused(try action(first,"transcription_start",{ transcription_engine:"parrot-stt" }),"10004")
+  try assert(try control({ call_control_id:first, event:"transcription", transcript:"hello" }), (actual) => expect(actual).toMatchObject({ status:409 }))
+  try assert(try action(first,"transcription_start",{ transcription_engine:"Telnyx", transcription_tracks:"both", language:"en", client_state:monitor }), (actual) => expect(actual).toEqual(ok))
+  try refused(try action(first,"transcription_start",{ transcription_engine:"Deepgram" }),"90054")
+  try assert(try control({ call_control_id:first, event:"transcription", transcript:"Is anyone there?", confidence:0.91 }), (actual) =>
+    expect(actual).toMatchObject({ status:200, body:{ deliveries:[{ event:"call.transcription", status:200 }] } }))
+  try assert(try next(1), (actual) => expect(actual[0]).toMatchObject({ event_type:"call.transcription", payload:{ call_control_id:first, client_state:monitor,
+    transcription_data:{ transcript:"Is anyone there?", confidence:0.91, is_final:true } } }))
+  try assert(try action(first,"speak",{ payload:"<speak>Please hold</speak>", payload_type:"ssml", voice:"female", language:"en-US" }), (actual) => expect(actual.status).toBe(200))
+  try assert(try next(3), (actual) => expect(actual.map(e => [e.event_type,(e.payload.transcription_data as { transcript?:string } | undefined)?.transcript ?? null]))
+    .toEqual([["call.speak.started",null],["call.transcription","Please hold"],["call.speak.ended",null]]))
+  try assert(try action(first,"transcription_stop",{ command_id:"stop-1" }), (actual) => expect(actual).toEqual(ok))
+  try assert(try control({ call_control_id:first, event:"transcription", transcript:"still here" }), (actual) => expect(actual).toMatchObject({ status:409 }))
+  for (const engine of ["AssemblyAI","Speechmatics"]) {
+    try assert(try action(first,"transcription_start",{ transcription_engine:engine }), (actual) => expect(actual).toEqual(ok))
+    try assert(try action(first,"transcription_stop"), (actual) => expect(actual.status).toBe(200))
+  }
+  try assert(try action(first,"transcription_start",{ transcription_engine:"parrot-stt", transcription_engine_config:{ api_key_ref:"parrot-key", language:"auto" } }), (actual) => expect(actual).toEqual(ok))
+  try assert(try action(first,"transcription_stop"), (actual) => expect(actual.status).toBe(200))
+
+  const second = try dial("+15555550188")
+  try refused(try action(first,"bridge",{}),"10004")
+  try refused(try action(first,"bridge",{ call_control_id:"v3:missing" }),"90015")
+  try refused(try action(first,"bridge",{ call_control_id:first }),"10015")
+  try refused(try action(first,"bridge",{ call_control_id:second, video_room_id:"00000000-0000-4000-a000-000000000000" }),"10015")
+  try refused(try action(first,"bridge",{ call_control_id:second, park_after_unbridge:"never" }),"10032")
+  try assert(try action(first,"bridge",{ call_control_id:second, play_ringtone:true, ringtone:"us" }), (actual) => expect(actual).toEqual(ok))
+  try assert(try control({ call_control_id:second, event:"answered" }), (actual) => expect(actual.status).toBe(200))
+  try assert(try next(3), (actual) => expect(actual.map(e => [e.event_type,e.payload.call_control_id])).toEqual([["call.answered",second],["call.bridged",first],["call.bridged",second]]))
+  try assert(try action(second,"hangup"), (actual) => expect(actual.status).toBe(200))
+  try assert(try next(2), (actual) => expect(actual.map(e => [e.event_type,e.payload.call_control_id])).toEqual([["call.hangup",second],["call.hangup",first]]))
+  try refused(try action(first,"transcription_start",{}),"90018")
+
+  const third = try dial("+15555550199")
+  const fourth = try dial("+15555550111")
+  for (const id of [third,fourth]) {
+    try control({ call_control_id:id, event:"answered" })
+    try next(1)
+  }
+  try refused(try action(third,"bridge",{ call_control_id:second }),"90018")
+  try assert(try action(third,"bridge",{ call_control_id:fourth, park_after_unbridge:"self" }), (actual) => expect(actual.status).toBe(200))
+  try next(2)
+  const fifth = try dial("+15555550122")
+  try control({ call_control_id:fifth, event:"answered" })
+  try next(1)
+  try refused(try action(fifth,"bridge",{ call_control_id:fourth, prevent_double_bridge:true }),"10015")
+  try assert(try control({ call_control_id:fourth, event:"hangup" }), (actual) => expect(actual.status).toBe(200))
+  try assert(try next(1), (actual) => expect(actual.map(e => e.event_type)).toEqual(["call.hangup"]))
+  const alive = effect (id:string) => ((try readJson(try http(telnyx.origin + "/v2/calls/" + encodeURIComponent(id),{ headers:{ authorization:bearer } }))) as { data:{ is_alive:boolean } }).data.is_alive
+  try assert(try alive(third), (actual) => expect(actual).toBe(true))
+
+  try assert(try action(fifth,"bridge",{ call_control_id:third, park_after_unbridge:"both" }), (actual) => expect(actual.status).toBe(200))
+  try assert(try next(2), (actual) => expect(actual.map(e => [e.event_type,e.payload.call_control_id])).toEqual([["call.bridged",fifth],["call.bridged",third]]))
+  try assert(try control({ call_control_id:fifth, event:"hangup" }), (actual) => expect(actual.status).toBe(200))
+  try assert(try next(1), (actual) => expect(actual.map(e => [e.event_type,e.payload.call_control_id])).toEqual([["call.hangup",fifth]]))
+  try assert(try alive(third), (actual) => expect(actual).toBe(true))
+},60000)

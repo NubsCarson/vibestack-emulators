@@ -1,0 +1,90 @@
+import { defaulted, isEnum, isSchema } from "./livekit-signal.host.ts";
+
+export { answerSdp, decode, encode, refuseUpgrade } from "./livekit-signal.host.ts";
+
+type Scalar = "string" | "bytes" | "bool" | "uint32" | "int32" | "int64" | "map";
+export type Kind = Scalar | readonly string[] | Schema;
+type Field = readonly [number: number, name: string, kind: Kind, repeated?: true];
+export type Schema = readonly Field[];
+export type Message = Record<string, unknown>;
+
+const enumOf = (names: string) => names.split(" ");
+const TrackType = enumOf("AUDIO VIDEO DATA");
+const TrackSource = enumOf("UNKNOWN CAMERA MICROPHONE SCREEN_SHARE SCREEN_SHARE_AUDIO");
+const DisconnectReason = enumOf("UNKNOWN_REASON CLIENT_INITIATED DUPLICATE_IDENTITY SERVER_SHUTDOWN PARTICIPANT_REMOVED ROOM_DELETED STATE_MISMATCH JOIN_FAILURE MIGRATION SIGNAL_CLOSE ROOM_CLOSED");
+
+const Codec: Schema = [[1, "mime", "string"], [2, "fmtp_line", "string"]];
+export const Room: Schema = [
+  [1, "sid", "string"], [2, "name", "string"], [3, "empty_timeout", "uint32"], [14, "departure_timeout", "uint32"], [4, "max_participants", "uint32"],
+  [5, "creation_time", "int64"], [15, "creation_time_ms", "int64"], [6, "turn_password", "string"], [7, "enabled_codecs", Codec, true], [8, "metadata", "string"],
+  [9, "num_participants", "uint32"], [11, "num_publishers", "uint32"], [10, "active_recording", "bool"],
+];
+const Permission: Schema = [
+  [1, "can_subscribe", "bool"], [2, "can_publish", "bool"], [3, "can_publish_data", "bool"], [9, "can_publish_sources", TrackSource, true], [7, "hidden", "bool"],
+  [8, "recorder", "bool"], [10, "can_update_metadata", "bool"], [11, "agent", "bool"], [12, "can_subscribe_metrics", "bool"],
+];
+export const TrackInfo: Schema = [
+  [1, "sid", "string"], [2, "type", TrackType], [3, "name", "string"], [4, "muted", "bool"], [5, "width", "uint32"], [6, "height", "uint32"], [7, "simulcast", "bool"],
+  [8, "disable_dtx", "bool"], [9, "source", TrackSource], [11, "mime_type", "string"], [12, "mid", "string"], [14, "stereo", "bool"], [15, "disable_red", "bool"], [17, "stream", "string"],
+];
+export const ParticipantInfo: Schema = [
+  [1, "sid", "string"], [2, "identity", "string"], [3, "state", enumOf("JOINING JOINED ACTIVE DISCONNECTED")], [4, "tracks", TrackInfo, true], [5, "metadata", "string"],
+  [6, "joined_at", "int64"], [17, "joined_at_ms", "int64"], [9, "name", "string"], [10, "version", "uint32"], [11, "permission", Permission], [12, "region", "string"],
+  [13, "is_publisher", "bool"], [14, "kind", enumOf("STANDARD INGRESS EGRESS SIP AGENT")], [15, "attributes", "map"], [16, "disconnect_reason", DisconnectReason],
+];
+const SessionDescription: Schema = [[1, "type", "string"], [2, "sdp", "string"], [3, "id", "uint32"]];
+const Trickle: Schema = [[1, "candidateInit", "string"], [2, "target", enumOf("PUBLISHER SUBSCRIBER")], [3, "final", "bool"]];
+const Mute: Schema = [[1, "sid", "string"], [2, "muted", "bool"]];
+const Leave: Schema = [[1, "can_reconnect", "bool"], [2, "reason", DisconnectReason], [3, "action", enumOf("DISCONNECT RESUME RECONNECT")]];
+const Metadata: Schema = [[1, "metadata", "string"], [2, "name", "string"], [3, "attributes", "map"], [4, "request_id", "uint32"]];
+
+export const SignalRequest: Schema = [
+  [1, "offer", SessionDescription], [2, "answer", SessionDescription], [3, "trickle", Trickle],
+  [4, "add_track", [[1, "cid", "string"], [2, "name", "string"], [3, "type", TrackType], [4, "width", "uint32"], [5, "height", "uint32"], [6, "muted", "bool"],
+    [7, "disable_dtx", "bool"], [8, "source", TrackSource], [11, "sid", "string"], [12, "stereo", "bool"], [13, "disable_red", "bool"], [15, "stream", "string"]]],
+  [5, "mute", Mute], [8, "leave", Leave], [14, "ping", "int64"], [15, "update_metadata", Metadata], [16, "ping_req", [[1, "timestamp", "int64"], [2, "rtt", "int64"]]],
+];
+export const SignalResponse: Schema = [
+  [1, "join", [
+    [1, "room", Room], [2, "participant", ParticipantInfo], [3, "other_participants", ParticipantInfo, true], [4, "server_version", "string"],
+    [5, "ice_servers", [[1, "urls", "string", true], [2, "username", "string"], [3, "credential", "string"]], true], [6, "subscriber_primary", "bool"],
+    [9, "server_region", "string"], [10, "ping_timeout", "int32"], [11, "ping_interval", "int32"],
+    [12, "server_info", [[1, "edition", enumOf("Standard Cloud")], [2, "version", "string"], [3, "protocol", "int32"], [4, "region", "string"], [5, "node_id", "string"]]],
+    [14, "enabled_publish_codecs", Codec, true],
+  ]],
+  [2, "answer", SessionDescription], [3, "offer", SessionDescription], [4, "trickle", Trickle], [5, "update", [[1, "participants", ParticipantInfo, true]]],
+  [6, "track_published", [[1, "cid", "string"], [2, "track", TrackInfo]]], [8, "leave", Leave], [9, "mute", Mute], [11, "room_update", [[1, "room", Room]]],
+  [17, "track_unpublished", [[1, "track_sid", "string"]]], [18, "pong", "int64"], [20, "pong_resp", [[1, "last_ping_timestamp", "int64"], [2, "timestamp", "int64"]]],
+  [22, "request_response", [[1, "request_id", "uint32"], [2, "reason", enumOf("OK NOT_FOUND NOT_ALLOWED LIMIT_EXCEEDED")], [3, "message", "string"]]],
+];
+export const WebhookEvent: Schema = [[1, "event", "string"], [2, "room", Room], [3, "participant", ParticipantInfo], [8, "track", TrackInfo], [6, "id", "string"], [7, "created_at", "int64"]];
+
+const camel = (name: string) => name.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
+const firstEnum = (kind: readonly string[], value: unknown) => (typeof value === "number" ? value : Math.max(0, kind.indexOf(String(value)))) === 0;
+
+export function toJson(schema: Schema, message: Message): Message {
+  const out: Message = {};
+  for (const [, name, kind, repeated] of schema) {
+    const raw = message[name];
+    const one = (value: unknown) => isSchema(kind) ? toJson(kind, value as Message)
+      : isEnum(kind) ? (typeof value === "number" ? kind[value] ?? value : value)
+      : kind === "int64" ? String(value)
+      : kind === "uint32" || kind === "int32" ? Number(value) : value;
+    if (kind === "map" ? Object.keys((raw ?? {}) as object).length === 0 : repeated ? !Array.isArray(raw) || raw.length === 0 : isSchema(kind) ? raw === undefined || raw === null : defaulted(raw) || (isEnum(kind) && firstEnum(kind, raw))) continue;
+    out[camel(name)] = kind === "map" ? raw : repeated ? (raw as unknown[]).map(one) : one(raw);
+  }
+  return out;
+}
+
+export function fromJson(schema: Schema, json: Message): Message {
+  const out: Message = {};
+  for (const [, name, kind, repeated] of schema) {
+    const raw = json[camel(name)] ?? json[name];
+    if (raw === undefined || raw === null) continue;
+    const one = (value: unknown) => isSchema(kind) ? fromJson(kind, (value ?? {}) as Message)
+      : isEnum(kind) ? (typeof value === "number" ? kind[value] ?? value : value)
+      : kind === "int64" ? String(value) : value;
+    out[name] = kind === "map" ? raw : repeated ? (Array.isArray(raw) ? raw.map(one) : []) : one(raw);
+  }
+  return out;
+}

@@ -1,14 +1,17 @@
 import type { ServerResponse } from "node:http";
-import { asBoolean, asNumber, asRecord, asString, bearerToken, sendJson, type EmulatorOptions, type RunningEmulator } from "vibestack/emulate";
+import { acceptWebSocket, asBoolean, asNumber, asRecord, asString, bearerToken, sendJson, type EmulatorOptions, type EmulatorWebSocket, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker, markerValue } from "../data/markers.vibe";
-import { decodeJwt, isLoopbackHost, nowSeconds, verifyJwt } from "./infra.vibe";
-import { randomText } from "./shared.host.ts";
+import { decodeJwt, encodeJwt, hmacSha256, isLoopbackHost, verifyJwt } from "./infra.vibe";
+import { answerSdp, decode, encode, fromJson, refuseUpgrade, SignalRequest, SignalResponse, toJson, WebhookEvent, type Message } from "./livekit-signal.vibe";
+import { fixtureTime, handleClockControl, isLoopbackAuthority, parseJson } from "./shared.vibe";
+import { digest, randomText } from "./shared.host.ts";
+import { deliver, logged, loopbackUrl, type Delivery } from "./webhooks.vibe";
 
 type Track = { sid: string; type: string; name: string; muted: boolean; source: string; mime_type: string; simulcast: boolean; width: number; height: number };
 type Participant = {
   sid: string; identity: string; name: string; state: string; metadata: string; joined_at: string; joined_at_ms: string; version: number;
-  tracks: Track[]; permission: Record<string, unknown>; region: string; is_publisher: boolean; kind: string; attributes: Record<string, string>;
+  tracks: Track[]; permission: Record<string, unknown>; region: string; is_publisher: boolean; kind: string; attributes: Record<string, string>; disconnect_reason?: string;
 };
 type Room = {
   sid: string; name: string; empty_timeout: number; departure_timeout: number; max_participants: number; creation_time: string; creation_time_ms: string;
@@ -19,9 +22,19 @@ export interface LiveKitEmulatorState {
   rooms: Room[];
   participants: Record<string, Participant[]>;
   data: { room: string; topic: string; kind: string; bytes: string; destination_identities: string[] }[];
+  webhooks: string[];
+  deliveries: Delivery[];
+  vacated: Record<string, number>;
+  clockOffsetMs: number;
+  frozenAtMs?: number;
 }
 
+type Peer = { ws: EmulatorWebSocket; json: boolean };
+type Grants = Record<string, unknown> & { video: Record<string, unknown> };
+
+const API_KEY = markerValue("livekit", "api_key") ?? "";
 const API_SECRET = markerValue("livekit", "api_secret") ?? "";
+const SERVER_VERSION = "1.8.4";
 const CODECS = ["audio/opus", "audio/red", "video/VP8", "video/H264", "video/VP9", "video/AV1"].map((mime) => ({ mime, fmtp_line: "" }));
 const sid = (prefix: string) => prefix + randomText(9, "base64url").replace(/[-_]/g, "x");
 const field = (body: Record<string, unknown>, snake: string) => body[snake] ?? body[snake.replace(/_(\w)/g, (_, c: string) => c.toUpperCase())];
@@ -30,15 +43,28 @@ function twirp(res: ServerResponse, status: number, code: string, msg: string) {
   sendJson(res, status, { code, msg, meta: {} });
 }
 
-function grants(authorization: string | undefined): Record<string, unknown> | string {
+function grants(authorization: string | undefined, now: number): Grants | string {
   const jwt = decodeJwt(authorization);
   if (!jwt || jwt.header.alg !== "HS256") return "invalid token";
   if (!isMarker("livekit", "POST", "/twirp/", "api_key", jwt.claims.iss)) return "invalid API key";
   if (!verifyJwt(jwt, API_SECRET)) return "invalid token signature";
-  const now = nowSeconds();
-  if ((asNumber(jwt.claims.exp) ?? 0) < now) return "token is expired";
-  if ((asNumber(jwt.claims.nbf) ?? 0) > now + 60) return "token is not valid yet";
+  const seconds = Math.floor(now / 1000);
+  if ((asNumber(jwt.claims.exp) ?? 0) < seconds) return "token is expired";
+  if ((asNumber(jwt.claims.nbf) ?? 0) > seconds + 60) return "token is not valid yet";
   return { ...jwt.claims, video: asRecord(jwt.claims.video) ?? {} };
+}
+
+type Join = { claims: Grants; identity: string; room: string; status?: undefined } | { status: number; error: string };
+
+function joinGrant(token: string | undefined, now: number): Join {
+  if (!token) return { status: 401, error: "permissions denied" };
+  const claims = grants(token, now);
+  if (typeof claims === "string") return { status: 401, error: claims };
+  const [identity, room] = [asString(claims.sub) ?? "", asString(claims.video.room) ?? ""];
+  if (claims.video.roomJoin !== true) return { status: 401, error: "permissions denied" };
+  if (!room) return { status: 400, error: "room name cannot be empty" };
+  if (!identity) return { status: 400, error: "identity cannot be empty" };
+  return { claims, identity, room };
 }
 
 const recount = (room: Room, list: Participant[]) => {
@@ -46,11 +72,43 @@ const recount = (room: Room, list: Participant[]) => {
   room.num_publishers = list.filter((p) => p.tracks.length > 0).length;
 };
 
+function trackOf(t: Record<string, unknown>): Track {
+  const type = asString(t.type) === "VIDEO" ? "VIDEO" : "AUDIO";
+  const video = type === "VIDEO";
+  return {
+    sid: sid("TR_"), type, name: asString(t.name) ?? "", muted: t.muted === true, source: asString(t.source) && t.source !== "UNKNOWN" ? String(t.source) : video ? "CAMERA" : "MICROPHONE",
+    mime_type: video ? "video/VP8" : "audio/opus", simulcast: false, width: video ? (asNumber(t.width) || 1280) : 0, height: video ? (asNumber(t.height) || 720) : 0,
+  };
+}
+
 export async function createLiveKitEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<LiveKitEmulatorState>> {
-  const createRoom = (state: LiveKitEmulatorState, name: string, body: Record<string, unknown> = {}) => {
+  const hub = new Map<string, Map<string, Peer>>();
+  const peers = (namespace: string, room: string) => hub.get(`${namespace}\n${room}`) ?? new Map<string, Peer>();
+  const send = (peer: Peer | undefined, response: Message) => {
+    if (!peer?.ws.isOpen) return;
+    if (peer.json) peer.ws.sendText(JSON.stringify(toJson(SignalResponse, response)));
+    else peer.ws.sendBinary(encode(SignalResponse, response));
+  };
+  const broadcast = (namespace: string, room: string, response: Message, except?: string) => {
+    for (const [identity, peer] of peers(namespace, room)) if (identity !== except) send(peer, response);
+  };
+
+  const notify = async (state: LiveKitEmulatorState, event: string, room: Room, extra: { participant?: Participant; track?: Track } = {}) => {
+    const now = fixtureTime(state);
+    const body = JSON.stringify(toJson(WebhookEvent, { event, room, ...extra, id: sid("EV_"), created_at: String(Math.floor(now / 1000)) }));
+    const sha256 = digest("sha256", body, "base64");
+    const seconds = Math.floor(Date.now() / 1000);
+    for (const url of state.webhooks) {
+      const authorization = encodeJwt({ alg: "HS256", typ: "JWT" }, { iss: API_KEY, nbf: seconds, exp: seconds + 300, sha256 }, (input) => hmacSha256(API_SECRET, input));
+      const delivery = logged(await deliver(event, url, { method: "POST", headers: { "content-type": "application/webhook+json", authorization }, body }));
+      state.deliveries = [...state.deliveries, delivery].slice(-200);
+    }
+  };
+
+  const createRoom = (state: LiveKitEmulatorState, name: string, body: Record<string, unknown> = {}): [Room, boolean] => {
     const existing = state.rooms.find((r) => r.name === name);
-    if (existing) return existing;
-    const now = Date.now();
+    if (existing) return [existing, false];
+    const now = fixtureTime(state);
     const room: Room = {
       sid: sid("RM_"), name, empty_timeout: asNumber(field(body, "empty_timeout")) ?? 300, departure_timeout: asNumber(field(body, "departure_timeout")) ?? 20,
       max_participants: asNumber(field(body, "max_participants")) ?? 0, creation_time: String(Math.floor(now / 1000)), creation_time_ms: String(now),
@@ -58,47 +116,167 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
     };
     state.rooms.push(room);
     state.participants[name] = [];
-    return room;
+    return [room, true];
   };
+
+  const depart = async (namespace: string, state: LiveKitEmulatorState, room: Room, participant: Participant, reason: string, leave: boolean) => {
+    const peer = peers(namespace, room.name).get(participant.identity);
+    peers(namespace, room.name).delete(participant.identity);
+    if (peer && leave) {
+      send(peer, { leave: { can_reconnect: false, reason, action: "DISCONNECT" } });
+      peer.ws.close(1000, reason);
+    }
+    const list = (state.participants[room.name] ?? []).filter((p) => p !== participant);
+    state.participants[room.name] = list;
+    if (list.length === 0) state.vacated[room.name] = fixtureTime(state);
+    recount(room, list);
+    Object.assign(participant, { state: "DISCONNECTED", disconnect_reason: reason });
+    broadcast(namespace, room.name, { update: { participants: [participant] } });
+    await notify(state, "participant_left", room, { participant });
+  };
+
+  const finish = async (namespace: string, state: LiveKitEmulatorState, room: Room, reason: string) => {
+    for (const participant of [...(state.participants[room.name] ?? [])]) await depart(namespace, state, room, participant, reason, true);
+    hub.delete(`${namespace}\n${room.name}`);
+    state.rooms = state.rooms.filter((r) => r !== room);
+    delete state.participants[room.name];
+    delete state.vacated[room.name];
+    await notify(state, "room_finished", room);
+  };
+
+  const sweep = async (namespace: string, state: LiveKitEmulatorState) => {
+    const now = fixtureTime(state);
+    for (const room of state.rooms) {
+      if ((state.participants[room.name] ?? []).length > 0) continue;
+      const left = state.vacated[room.name];
+      const due = left === undefined ? Number(room.creation_time_ms) + room.empty_timeout * 1000 : left + room.departure_timeout * 1000;
+      if (now >= due) await finish(namespace, state, room, "ROOM_CLOSED");
+    }
+  };
+
+  const admit = (state: LiveKitEmulatorState, roomName: string, identity: string, claims: Grants, tracks: Track[]) => {
+    const [room, created] = createRoom(state, roomName);
+    const list = (state.participants[roomName] ?? []).filter((p) => p.identity !== identity);
+    if (room.max_participants > 0 && list.length >= room.max_participants) return undefined;
+    const now = fixtureTime(state);
+    const video = claims.video;
+    const participant: Participant = {
+      sid: sid("PA_"), identity, name: asString(claims.name) ?? "", state: "ACTIVE", metadata: asString(claims.metadata) ?? "", joined_at: String(Math.floor(now / 1000)),
+      joined_at_ms: String(now), version: 1, tracks, region: "local", is_publisher: tracks.length > 0, kind: "STANDARD", attributes: { ...(asRecord(claims.attributes) as Record<string, string> | undefined) },
+      permission: { can_subscribe: video.canSubscribe !== false, can_publish: video.canPublish !== false, can_publish_data: video.canPublishData !== false, can_publish_sources: Array.isArray(video.canPublishSources) ? video.canPublishSources.map((s) => String(s).toUpperCase()) : [], hidden: video.hidden === true, recorder: false, can_update_metadata: video.canUpdateOwnMetadata === true, agent: video.agent === true },
+    };
+    state.participants[roomName] = [...list, participant];
+    delete state.vacated[roomName];
+    recount(room, state.participants[roomName] ?? []);
+    return { room, created, participant };
+  };
+
+  const signal = async (namespace: string, state: LiveKitEmulatorState, roomName: string, identity: string, peer: Peer, request: Message) => {
+    const room = state.rooms.find((r) => r.name === roomName);
+    const me = (state.participants[roomName] ?? []).find((p) => p.identity === identity);
+    if (!room || !me || peers(namespace, roomName).get(identity) !== peer) return;
+    const changed = (self: boolean) => {
+      me.version += 1;
+      broadcast(namespace, roomName, { update: { participants: [me] } }, self ? undefined : identity);
+    };
+    const offer = asRecord(request.offer);
+    const addTrack = asRecord(request.add_track);
+    const mute = asRecord(request.mute);
+    const metadata = asRecord(request.update_metadata);
+    const pingReq = asRecord(request.ping_req);
+    if (offer) {
+      const sdp = answerSdp(asString(offer.sdp) ?? "", `${me.sid}:${String(offer.id ?? 0)}`);
+      if (sdp) send(peer, { answer: { type: "answer", sdp, id: offer.id } });
+    } else if (addTrack) {
+      const source = asString(addTrack.source) ?? "UNKNOWN";
+      const allowed = me.permission.can_publish === true && (!Array.isArray(me.permission.can_publish_sources) || me.permission.can_publish_sources.length === 0 || me.permission.can_publish_sources.includes(source));
+      if (!allowed) return send(peer, { request_response: { reason: "NOT_ALLOWED", message: "does not have permission to publish" } });
+      const track = { ...trackOf(addTrack), muted: addTrack.muted === true };
+      me.tracks.push(track);
+      me.is_publisher = true;
+      recount(room, state.participants[roomName] ?? []);
+      send(peer, { track_published: { cid: addTrack.cid, track } });
+      changed(false);
+      await notify(state, "track_published", room, { participant: me, track });
+    } else if (mute) {
+      const track = me.tracks.find((t) => t.sid === asString(mute.sid));
+      if (!track) return;
+      track.muted = mute.muted === true;
+      changed(false);
+    } else if (asRecord(request.leave)) {
+      await depart(namespace, state, room, me, "CLIENT_INITIATED", false);
+      peer.ws.close(1000, "CLIENT_INITIATED");
+    } else if (request.ping !== undefined) {
+      send(peer, { pong: String(fixtureTime(state)) });
+    } else if (pingReq) {
+      send(peer, { pong_resp: { last_ping_timestamp: pingReq.timestamp, timestamp: String(fixtureTime(state)) } });
+    } else if (metadata) {
+      if (me.permission.can_update_metadata !== true) return send(peer, { request_response: { request_id: metadata.request_id, reason: "NOT_ALLOWED", message: "does not have permission to update own metadata" } });
+      if (metadata.metadata !== undefined) me.metadata = asString(metadata.metadata) ?? "";
+      if (metadata.name !== undefined) me.name = asString(metadata.name) ?? "";
+      for (const [k, v] of Object.entries(asRecord(metadata.attributes) ?? {})) {
+        if (v === "") delete me.attributes[k];
+        else me.attributes[k] = String(v);
+      }
+      changed(true);
+      if (metadata.request_id) send(peer, { request_response: { request_id: metadata.request_id, reason: "OK" } });
+    }
+  };
+
   return createFixtureServer<LiveKitEmulatorState>({
     options,
-    createInitial: () => ({ rooms: [], participants: {}, data: [] }),
-    onControl: (req, res, ctx) => {
-      if (req.method !== "POST" || req.pathname !== "/__control/join") return false;
-      const body = asRecord(req.body) ?? {};
-      const claims = grants(asString(body.token));
-      const video = typeof claims === "string" ? {} : (claims.video as Record<string, unknown>);
-      const [identity, roomName] = [typeof claims === "string" ? undefined : asString(claims.sub), asString(video.room)];
-      if (typeof claims === "string" || video.roomJoin !== true || !identity || !roomName) {
-        sendJson(res, 401, { ok: false, error: typeof claims === "string" ? claims : "token needs a roomJoin grant, a room and an identity (sub)" });
+    createInitial: () => ({ rooms: [], participants: {}, data: [], webhooks: [], deliveries: [], vacated: {}, clockOffsetMs: 0 }),
+    onControl: async (req, res, ctx) => {
+      const state = ctx.getState();
+      if (handleClockControl(req, res, state)) {
+        await sweep(ctx.namespace, state);
         return true;
       }
-      const state = ctx.getState();
-      const room = createRoom(state, roomName);
-      const list = state.participants[roomName] ?? [];
-      if (room.max_participants > 0 && list.length >= room.max_participants) {
+      if (req.method === "POST" && req.pathname === "/__control/webhooks") {
+        const urls = asRecord(req.body)?.urls;
+        const list = Array.isArray(urls) ? urls.map(loopbackUrl) : [undefined];
+        if (list.some((u) => u === undefined)) {
+          sendJson(res, 400, { ok: false, error: "urls must be a list of loopback http(s) URLs" });
+          return true;
+        }
+        state.webhooks = list.filter((u): u is string => u !== undefined);
+        sendJson(res, 200, { ok: true, urls: state.webhooks, api_key: API_KEY });
+        return true;
+      }
+      if (req.method !== "POST" || req.pathname !== "/__control/join") return false;
+      await sweep(ctx.namespace, state);
+      const body = asRecord(req.body) ?? {};
+      const grant = joinGrant(asString(body.token), fixtureTime(state));
+      if (grant.status !== undefined) {
+        sendJson(res, 401, { ok: false, error: grant.status === 401 && grant.error !== "permissions denied" ? grant.error : "token needs a roomJoin grant, a room and an identity (sub)" });
+        return true;
+      }
+      const { claims, identity, room: roomName } = grant;
+      const tracks = (Array.isArray(body.tracks) ? body.tracks : []).map((raw) => trackOf(asRecord(raw) ?? {}));
+      const joined = admit(state, roomName, identity, claims, tracks);
+      if (!joined) {
         sendJson(res, 409, { ok: false, error: "room is full" });
         return true;
       }
-      const tracks = (Array.isArray(body.tracks) ? body.tracks : []).map((raw) => {
-        const t = asRecord(raw) ?? {};
-        const type = asString(t.type) === "VIDEO" ? "VIDEO" : "AUDIO";
-        return { sid: sid("TR_"), type, name: asString(t.name) ?? "", muted: false, source: asString(t.source) ?? (type === "VIDEO" ? "CAMERA" : "MICROPHONE"),
-          mime_type: type === "VIDEO" ? "video/VP8" : "audio/opus", simulcast: false, width: type === "VIDEO" ? 1280 : 0, height: type === "VIDEO" ? 720 : 0 };
-      });
-      const now = Date.now();
-      const participant: Participant = {
-        sid: sid("PA_"), identity, name: asString(claims.name) ?? "", state: "ACTIVE", metadata: asString(claims.metadata) ?? "", joined_at: String(Math.floor(now / 1000)),
-        joined_at_ms: String(now), version: 1, tracks, region: "local", is_publisher: tracks.length > 0, kind: "STANDARD", attributes: {},
-        permission: { can_subscribe: video.canSubscribe !== false, can_publish: video.canPublish !== false, can_publish_data: video.canPublishData !== false, can_publish_sources: [], hidden: video.hidden === true, recorder: false, can_update_metadata: video.canUpdateOwnMetadata === true, agent: false },
-      };
-      state.participants[roomName] = [...list.filter((p) => p.identity !== identity), participant];
-      recount(room, state.participants[roomName] ?? []);
-      sendJson(res, 200, { ok: true, room, participant });
+      sendJson(res, 200, { ok: true, room: joined.room, participant: joined.participant });
+      broadcast(ctx.namespace, roomName, { update: { participants: [joined.participant] } });
+      if (joined.created) await notify(state, "room_started", joined.room);
+      await notify(state, "participant_joined", joined.room, { participant: joined.participant });
       return true;
     },
-    onRequest: (req, res, ctx) => {
+    onRequest: async (req, res, ctx) => {
       if (!isLoopbackHost(req, res)) return twirp(res, 403, "permission_denied", "local requests only");
+      const state = ctx.getState();
+      await sweep(ctx.namespace, state);
+      if (/^\/rtc(?:\/v1)?\/validate\/?$/.test(req.pathname)) {
+        const grant = joinGrant(req.query.access_token ?? bearerToken(req.headers), fixtureTime(state));
+        const found = grant.status === undefined ? state.rooms.find((r) => r.name === grant.room) : undefined;
+        const full = grant.status === undefined && !!found && found.max_participants > 0 &&
+          (state.participants[grant.room] ?? []).filter((p) => p.identity !== grant.identity).length >= found.max_participants;
+        const [status, text] = grant.status !== undefined ? [grant.status, grant.error] : full ? [429, "room has exceeded its max participants"] : [200, "success"];
+        res.writeHead(status, { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" }).end(text);
+        return;
+      }
       const method = /^\/twirp\/livekit\.RoomService\/(\w+)$/.exec(req.pathname)?.[1];
       if (!method) return twirp(res, 404, "bad_route", `no handler for path "${req.pathname}"`);
       if (req.method !== "POST") return twirp(res, 404, "bad_route", `unsupported method "${req.method}" (only POST is allowed)`);
@@ -107,12 +285,11 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
       }
       const token = bearerToken(req.headers);
       if (!token) return twirp(res, 401, "unauthenticated", "no authorization header");
-      const claims = grants(token);
+      const claims = grants(token, fixtureTime(state));
       if (typeof claims === "string") return twirp(res, 401, "unauthenticated", claims);
-      const video = claims.video as Record<string, unknown>;
+      const video = claims.video;
       const body = asRecord(req.body);
       if (!body) return twirp(res, 400, "malformed", "the json request could not be decoded");
-      const state = ctx.getState();
       const roomName = asString(body.room) ?? "";
       const denied = () => twirp(res, 403, "permission_denied", "permissions denied");
       const admin = () => video.roomAdmin === true && (video.room === undefined || video.room === "" || video.room === roomName);
@@ -124,7 +301,9 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
           const name = asString(body.name);
           if (!name) return twirp(res, 400, "invalid_argument", "room name cannot be empty");
           if (name.length > 256) return twirp(res, 400, "invalid_argument", "room name is too long");
-          return sendJson(res, 200, createRoom(state, name, body));
+          const [room, created] = createRoom(state, name, body);
+          sendJson(res, 200, room);
+          return created ? notify(state, "room_started", room) : undefined;
         }
         case "ListRooms": {
           if (video.roomList !== true) return denied();
@@ -133,10 +312,10 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
         }
         case "DeleteRoom": {
           if (video.roomCreate !== true) return denied();
-          if (!find()) return twirp(res, 404, "not_found", "requested room does not exist");
-          state.rooms = state.rooms.filter((r) => r.name !== roomName);
-          delete state.participants[roomName];
-          return sendJson(res, 200, {});
+          const room = find();
+          if (!room) return twirp(res, 404, "not_found", "requested room does not exist");
+          sendJson(res, 200, {});
+          return finish(ctx.namespace, state, room, "ROOM_DELETED");
         }
         case "ListParticipants":
         case "RemoveParticipant":
@@ -161,9 +340,8 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
           const participant = participantIn(list);
           if (!participant) return twirp(res, 404, "not_found", "participant does not exist");
           if (method === "RemoveParticipant") {
-            state.participants[roomName] = list.filter((p) => p !== participant);
-            recount(room, state.participants[roomName] ?? []);
-            return sendJson(res, 200, {});
+            sendJson(res, 200, {});
+            return depart(ctx.namespace, state, room, participant, "PARTICIPANT_REMOVED", true);
           }
           if (method === "MutePublishedTrack") {
             const track = participant.tracks.find((t) => t.sid === asString(field(body, "track_sid")));
@@ -171,6 +349,8 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
             const muted = asBoolean(body.muted) ?? false;
             track.muted = muted;
             participant.version += 1;
+            send(peers(ctx.namespace, roomName).get(participant.identity), { mute: { sid: track.sid, muted } });
+            broadcast(ctx.namespace, roomName, { update: { participants: [participant] } }, participant.identity);
             return sendJson(res, 200, { track });
           }
           const permission = asRecord(body.permission);
@@ -188,11 +368,73 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
             }
           }
           participant.version += 1;
+          broadcast(ctx.namespace, roomName, { update: { participants: [participant] } });
           return sendJson(res, 200, participant);
         }
         default:
           return twirp(res, 404, "bad_route", `no handler for path "${req.pathname}"`);
       }
+    },
+    onUpgrade: async (req, socket, head, ctx) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (!/^\/rtc(?:\/v1)?\/?$/.test(url.pathname)) return refuseUpgrade(socket, 404, "404 page not found");
+      if (!isLoopbackAuthority(req.headers.host, req.socket.localPort)) return refuseUpgrade(socket, 403, "local requests only");
+      const state = ctx.getState();
+      await sweep(ctx.namespace, state);
+      const authorization = req.headers.authorization;
+      const grant = joinGrant(url.searchParams.get("access_token") ?? (authorization?.startsWith("Bearer ") ? authorization.slice(7) : undefined), fixtureTime(state));
+      if (grant.status !== undefined) return refuseUpgrade(socket, grant.status, grant.error);
+      const { claims, identity, room: roomName } = grant;
+      const joined = admit(state, roomName, identity, claims, []);
+      if (!joined) return refuseUpgrade(socket, 429, "room has exceeded its max participants");
+      const previous = peers(ctx.namespace, roomName).get(identity);
+      if (previous) {
+        peers(ctx.namespace, roomName).delete(identity);
+        send(previous, { leave: { can_reconnect: false, reason: "DUPLICATE_IDENTITY", action: "DISCONNECT" } });
+        previous.ws.close(1000, "DUPLICATE_IDENTITY");
+      }
+      const peer: Peer = { ws: undefined as unknown as EmulatorWebSocket, json: false };
+      const receive = (request: Message | undefined, json: boolean) => {
+        if (!request) return peer.ws.close(1003, "unreadable signal request");
+        peer.json = json;
+        return signal(ctx.namespace, ctx.getState(), roomName, identity, peer, request);
+      };
+      peer.ws = acceptWebSocket(req, socket, {
+        head,
+        onBinary: (data) => {
+          let request: Message | undefined;
+          try {
+            request = decode(SignalRequest, data);
+          } catch {
+            request = undefined;
+          }
+          return receive(request, false);
+        },
+        onText: (text) => {
+          const json = asRecord(parseJson(text));
+          return receive(json ? fromJson(SignalRequest, json) : undefined, true);
+        },
+        onClose: () => {
+          if (peers(ctx.namespace, roomName).get(identity) !== peer) return;
+          const current = ctx.getState();
+          const room = current.rooms.find((r) => r.name === roomName);
+          const me = (current.participants[roomName] ?? []).find((p) => p.identity === identity);
+          if (room && me) void depart(ctx.namespace, current, room, me, "CLIENT_INITIATED", false);
+          else peers(ctx.namespace, roomName).delete(identity);
+        },
+      });
+      hub.set(`${ctx.namespace}\n${roomName}`, peers(ctx.namespace, roomName).set(identity, peer));
+      const others = (state.participants[roomName] ?? []).filter((p) => p !== joined.participant);
+      send(peer, {
+        join: {
+          room: joined.room, participant: joined.participant, other_participants: others, server_version: SERVER_VERSION, ice_servers: [], subscriber_primary: false,
+          server_region: "local", ping_timeout: 15, ping_interval: 5, server_info: { edition: "Standard", version: SERVER_VERSION, protocol: 15, region: "local", node_id: "ND_local" },
+          enabled_publish_codecs: CODECS,
+        },
+      });
+      broadcast(ctx.namespace, roomName, { update: { participants: [joined.participant] } }, identity);
+      if (joined.created) await notify(state, "room_started", joined.room);
+      await notify(state, "participant_joined", joined.room, { participant: joined.participant });
     },
   });
 }
