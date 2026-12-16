@@ -486,6 +486,17 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     if (threadMeta(channel)?.archived === true) throw archivedThread();
     return channel;
   }
+  effect function sendGate(c: Call, channel: Channel, author: string) {
+    const meta = threadMeta(channel);
+    if (meta?.locked === true && channel.guild_id && !((try permissionsOf(c.state, channel.guild_id, author, channel)) & PERM.manageThreads)) throw meta.archived === true ? archivedThread() : lockedThread();
+    return meta;
+  }
+  function reopen(c: Call, channel: Channel) {
+    const meta = threadMeta(channel);
+    if (meta?.archived !== true) return;
+    Object.assign(meta, { archived: false, archive_timestamp: iso(c.now) });
+    channelEvent(c, "UPDATE", channel);
+  }
   effect function messageOf(c: Call, channel: string, id: string) {
     try channelOf(c, channel);
     const msg = c.state.messages[channel]?.find((m) => m.id === id);
@@ -496,9 +507,8 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
   effect function postMessage(c: Call, channelId: string): Reply!Refusal {
     const channel = try channelOf(c, channelId);
     if (channel.type === 4) throw refuse(400, "Cannot send messages in a non-text channel", 50008);
-    const meta = threadMeta(channel);
-    const mine = try botMay(c, channel, meta ? PERM.sendInThreads : PERM.send);
-    if (meta?.locked === true && !(mine & PERM.manageThreads)) throw meta.archived === true ? archivedThread() : lockedThread();
+    try botMay(c, channel, threadMeta(channel) ? PERM.sendInThreads : PERM.send);
+    try sendGate(c, channel, BOT);
     const nonce = c.body.nonce;
     if (nonce !== undefined && (typeof nonce !== "string" && typeof nonce !== "number" || String(nonce).length > 25)) throw invalidForm(["nonce"], "BASE_TYPE_MAX_LENGTH", "Must be 25 or fewer in length.");
     if (nonce !== undefined && c.body.enforce_nonce === true) {
@@ -516,10 +526,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
       if (target) type = 19;
     }
     try saveFiles(c, attachments);
-    if (meta?.archived === true) {
-      Object.assign(meta, { archived: false, archive_timestamp: iso(c.now) });
-      channelEvent(c, "UPDATE", channel);
-    }
+    reopen(c, channel);
     const msg = message(c.state.users[BOT] as User, channelId, try snowflake(c.state, c.now), draft.content, type, {
       ...draft, ...(nonce !== undefined ? { nonce } : {}),
       ...(type === 19 && reference ? { message_reference: { type: 0, channel_id: asString(reference.channel_id) ?? channelId, message_id: String(reference.message_id), ...(channel.guild_id ? { guild_id: channel.guild_id } : {}) } } : {}),
@@ -791,9 +798,21 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     return target;
   }
 
+  effect function threadEdit(c: Call, thread: Channel) {
+    const body = c.body;
+    const meta = asRecord(thread.thread_metadata) ?? {};
+    for (const key of ["archived", "locked", "invitable"]) if (body[key] !== undefined) try boolField([key], body[key]);
+    if (body.auto_archive_duration !== undefined && !ARCHIVE_DURATIONS.includes(try intField(["auto_archive_duration"], body.auto_archive_duration, 60, 10080))) throw invalidForm(["auto_archive_duration"], "BASE_TYPE_CHOICES", "Value must be one of {60, 1440, 4320, 10080}.");
+    if (meta.archived === true && body.archived !== false) throw archivedThread();
+    const activity = ["name", "archived", "auto_archive_duration"].some((key) => body[key] !== undefined);
+    const moderated = meta.locked === true || body.locked !== undefined || body.rate_limit_per_user !== undefined || (activity && thread.owner_id !== BOT);
+    try botMay(c, thread, ...(activity ? [PERM.sendInThreads] : []), ...(moderated ? [PERM.manageThreads] : []));
+  }
+
   effect function channelFields(c: Call, guild: string, channel: Channel, creating: boolean) {
     const body = c.body;
     const thread = THREAD_TYPES.includes(channel.type);
+    if (thread) try threadEdit(c, channel);
     if (creating || body.name !== undefined) {
       const name = asString(body.name) ?? "";
       if (name.length < 1 || name.length > 100) throw invalidForm(["name"], "BASE_TYPE_BAD_LENGTH", "Must be between 1 and 100 in length.");
@@ -811,9 +830,10 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
     }
     if (thread) {
       const meta = asRecord(channel.thread_metadata) ?? {};
-      if (body.auto_archive_duration !== undefined && !ARCHIVE_DURATIONS.includes(Number(body.auto_archive_duration))) throw invalidForm(["auto_archive_duration"], "BASE_TYPE_CHOICES", "Value must be one of {60, 1440, 4320, 10080}.");
-      for (const key of ["archived", "locked", "auto_archive_duration", "invitable"]) if (body[key] !== undefined) meta[key] = body[key];
-      if (body.archived !== undefined || body.auto_archive_duration !== undefined) meta.archive_timestamp = iso(c.now);
+      const was = meta.archived;
+      for (const key of ["archived", "locked", "invitable"]) if (body[key] !== undefined) meta[key] = body[key];
+      if (body.auto_archive_duration !== undefined) meta.auto_archive_duration = Number(body.auto_archive_duration);
+      if (meta.archived !== was) meta.archive_timestamp = iso(c.now);
       channel.thread_metadata = meta;
       return channel;
     }
@@ -1377,10 +1397,12 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
       return { ok: false, error: "features must be at most 64 upper-case feature names" };
     }
     const assigned = body.member_roles === undefined ? {} : asRecord(body.member_roles);
-    const roles = ((guild.roles ?? []) as Role[]).map((r) => r.id).filter((r) => r !== id);
+    const all = ((guild.roles ?? []) as Role[]).filter((r) => r.id !== id);
+    const managed = all.filter((r) => r.managed).map((r) => r.id);
+    const held = (user: string) => (state.memberships[`${id}:${user}`]?.roles ?? []).filter((r) => managed.includes(r));
     const entries = Object.entries(assigned ?? {});
-    if (!assigned || entries.length > 100 || !entries.every(([user, list]) => (state.members[id] ?? []).includes(user) && Array.isArray(list) && list.length <= 250 && list.every((r) => roles.includes(String(r))))) {
-      return { ok: false, error: "member_roles must map guild members to lists of the guild's role ids" };
+    if (!assigned || entries.length > 100 || !entries.every(([user, list]) => (state.members[id] ?? []).includes(user) && Array.isArray(list) && list.length <= 250 && list.every((r) => all.some((x) => x.id === String(r)) && (!managed.includes(String(r)) || held(user).includes(String(r)))))) {
+      return { ok: false, error: "member_roles must map guild members to lists of the guild's role ids; integration-managed roles stay with the member they belong to" };
     }
     const now = fixtureTime(state);
     if (features !== undefined) {
@@ -1388,7 +1410,7 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
       dispatch(namespace, state, "GUILD_UPDATE", guild, INTENT.guilds);
     }
     for (const [user, list] of entries) {
-      membership(state, id, user).roles = [...new Set((list as unknown[]).map(String))];
+      membership(state, id, user).roles = [...new Set([...(list as unknown[]).map(String), ...held(user)])];
       dispatch(namespace, state, "GUILD_MEMBER_UPDATE", { guild_id: id, ...memberOf(state, id, user, now) }, INTENT.members);
     }
     return { ok: true, guild: { id, features: guild.features ?? [] }, members: entries.map(([user]) => memberOf(state, id, user, now)) };
@@ -1399,7 +1421,8 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
   effect function control(req: ParsedRequest, res: ServerResponse, namespace: string, state: DiscordEmulatorState) {
     if (handleClockControl(req, res, state)) return true;
     if (req.method === "POST" && req.pathname === "/__control/guild") {
-      const seeded = seedGuild(namespace, state, asRecord(req.body) ?? {});
+      const parsed = asRecord(req.body);
+      const seeded = parsed ? seedGuild(namespace, state, parsed) : { ok: false, error: "the request body must be a JSON object" };
       try send(res, "error" in seeded ? 400 : 200, seeded);
       return true;
     }
@@ -1430,6 +1453,8 @@ export async function createDiscordEmulator(options: EmulatorOptions = {}): Prom
       effect {
         const draft = try draftOf(body, [], 0, undefined);
         if (empty(draft)) return try send(res, 400, { ok: false, error: "content or embeds required" });
+        try sendGate(c, channel, author.id);
+        reopen(c, channel);
         const msg = store(c, message(author, target, try snowflake(state, now), draft.content, 0, { ...draft }));
         try send(res, 200, { ok: true, message: messageEvent(c, msg) });
       } catch effect (cause) => try send(res, 400, { ok: false, error: cause.body });
