@@ -4,7 +4,8 @@ import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker, markerValue } from "../data/markers.vibe";
 import { colorOf, image } from "./media.vibe";
 import { fixtureTime, handleClockControl, type FixtureClock } from "./shared.vibe";
-import { mtprotoSchema, openConnection, RpcError, rpcError, serveMtproto, serverKey, type AuthKeyRecord, type MtConnection, type MtprotoHost, type TlObject } from "./mtproto.host.ts";
+import { openConnection, RpcError, rpcError, serveMtproto, serverKey, type AuthKeyRecord, type MtConnection, type MtprotoHost, type TlObject } from "./mtproto.host.ts";
+import { layeredSchemas } from "./telegram-mtproto-tl.vibe";
 import { digestHex, fromBase64, fromBase64Url, fromHex, fromUtf8, hashOf, isBytes, long, passwordAlgo, random, randomHex, randomLong, sameBytes, srpChallenge, srpCheck, toBase64, toHex, utf8, webAppData } from "./telegram-mtproto.host.ts";
 
 const SCHEMA = `
@@ -263,9 +264,8 @@ type State = TelegramMtprotoState;
 interface Call { s: State; ns: string; conn: MtConnection; key: Key; q: TlObject; viewer: number }
 
 const SEED = "vibestack-emulators telegram-mtproto rsa";
-const LAYER = 236;
 const localOrigin = (origin: string | undefined) => origin === undefined || (URL.canParse(origin) && /^(?:127\.0\.0\.1|localhost|\[::1\]|.+\.localhost)$/.test(new URL(origin).hostname));
-const schema = mtprotoSchema(SCHEMA);
+const schemas = layeredSchemas(SCHEMA);
 export const telegramServerKey = () => serverKey(SEED);
 const REACTIONS = ["👍", "👎", "❤", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🎉", "🤩", "🙏", "👌", "😢", "💯"];
 const OPEN = new Set(["help.getConfig", "help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "auth.checkPassword", "account.getPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.importAuthorization"]);
@@ -520,7 +520,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
     "auth.sendCode": effect ({ s, q }) => {
       try app(q);
       const phone = digits(q.phone_number);
-      if (!/^99966[1-5]\d{4}$/.test(phone)) throw fail("PHONE_NUMBER_INVALID");
+      if (!/^99966[1-3]\d{4}$/.test(phone)) throw fail("PHONE_NUMBER_INVALID");
       const hash = randomHex(9);
       s.codes[hash] = { phone, code: (phone[5] ?? "").repeat(5) };
       return { _: "auth.sentCode", type: { _: lookup(s, phone) ? "auth.sentCodeTypeApp" : "auth.sentCodeTypeSms", length: 5 }, phone_code_hash: hash };
@@ -866,7 +866,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
 
   const hostFor = (ns: string, state: () => State): MtprotoHost => hosts.get(ns) ?? hosts.set(ns, {
     seed: SEED,
-    layer: LAYER,
+    schema: schemas.at,
     now: () => fixtureTime(state()),
     key: (id) => state().keys[id],
     saveKey: (id, record) => { state().keys[id] = record; },
@@ -875,7 +875,7 @@ export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {
   }).get(ns) as MtprotoHost;
   const open = (ns: string, state: () => State, write: (bytes: Uint8Array) => void, close: () => void) => {
     const conns = live.get(ns) ?? live.set(ns, new Set()).get(ns) ?? new Set<MtConnection>();
-    const conn: MtConnection = openConnection(hostFor(ns, state), schema, write, () => {
+    const conn: MtConnection = openConnection(hostFor(ns, state), schemas.current, write, () => {
       conns.delete(conn);
       close();
     });

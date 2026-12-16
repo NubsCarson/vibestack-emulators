@@ -209,10 +209,10 @@ it.live("a WebSocket upgrade from a loopback page is accepted and one from a for
   }, orDie(tryPromise(() => server.stop())))
 }, 60000)
 
-it.live("a client on another API layer is refused with CONNECTION_LAYER_INVALID and gzip_packed bodies unpack within a bound", () => effect {
+it.live("a client on an unsupported API layer is refused with CONNECTION_LAYER_INVALID and gzip_packed bodies unpack within a bound", () => effect {
   const server = try tryPromise(() => startProvider("telegram-mtproto"))
   const { client, wrap } = try tryPromise(() => wrappingClient(server))
-  const older = try tryPromise(() => tcpClient(server, 214))
+  const older = try tryPromise(() => tcpClient(server, 199))
   try ensuring(effect {
     try assert(try refused(() => older.call({ _: "help.getConfig" })), (actual) => expect(actual).toMatchObject({ text: "CONNECTION_LAYER_INVALID" }))
     try call(() => signIn(client, "9996620001"))

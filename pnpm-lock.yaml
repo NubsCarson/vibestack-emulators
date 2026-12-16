@@ -6,6 +6,8 @@ settings:
 
 overrides:
   '@effect/platform-node-shared': 4.1.1
+  '@mtcute/web@0.32.8>@mtcute/core': 0.32.8
+  '@mtcute/web@0.32.8>@mtcute/wasm': 0.32.8
 
 importers:
 
@@ -36,6 +38,12 @@ importers:
       eslint:
         specifier: ^10.17.0
         version: 10.17.0
+      mtcute-core-layer233:
+        specifier: npm:@mtcute/core@0.32.8
+        version: '@mtcute/core@0.32.8'
+      mtcute-web-layer233:
+        specifier: npm:@mtcute/web@0.32.8
+        version: '@mtcute/web@0.32.8'
       puppeteer-core:
         specifier: ^26.1.0
         version: 26.1.0
@@ -350,11 +358,20 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
+  '@fuman/io@0.0.23':
+    resolution: {integrity: sha512-ln1hhwaX357gMK5GPjur2H8y/l2EM98VZXj/BweMwQJHqPSyL8GUIMZaom9dSfNf+n9ujSgqoHF0J5vkhSPMhQ==}
+
   '@fuman/io@0.0.24':
     resolution: {integrity: sha512-z+k7lzQ2XSuAY4kRqpzXRE3SLeRwo+1FQK5S0hKxs44aULFndjOJDdzco3I9dmf1KqMuma+LdWRgJs9TqGothg==}
 
+  '@fuman/net@0.0.23':
+    resolution: {integrity: sha512-qBLUeq6iC+bfIUeP1HPZ4Bqu9LECdKcZ8WsXtEpeXOl6B0tOAwg0gxWuh8/tV/vClUUnVBRoTxx/uMXZ9Hcfvg==}
+
   '@fuman/net@0.0.24':
     resolution: {integrity: sha512-g9rUP43+tfT/wiQYFd8IMGjUUZjWg9slGtvcsnT1scmJKIyRGPcDGVqQw8ziFYFSO7CqpIPd2YUqYdbTbKNu1g==}
+
+  '@fuman/utils@0.0.23':
+    resolution: {integrity: sha512-dTpiCi5CLkqfpf2PvsvEyX4WP3dj3r8j/ffm0/H/Xi3atCI4O4wNWhN+nn8th6k24zC1+8ooJJdiSKylepJnag==}
 
   '@fuman/utils@0.0.24':
     resolution: {integrity: sha512-sQxT4Eeg5BjXTEAF7TTynWjpewAZhg/xJRq1w2CvZL7jMFhEaqp+EfGcWQs11gQrvwEG7DnikJjEh/tkMKnA7g==}
@@ -433,6 +450,9 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
+  '@mtcute/core@0.32.8':
+    resolution: {integrity: sha512-X/CLzn1ageA8pXsFa5E/AuIq4svba4PYUeoamy9vSU569wvNBjWKMyQ8ehV04DJ2pymyYfYXgh52rsJDWqRNUQ==}
+
   '@mtcute/core@0.32.9':
     resolution: {integrity: sha512-YY2YwfFasY6paVtuNP8U9l41+qB9cZgr6EVbjun+CQEzN72qUkrQNKJJVWkpm5o8U75onypUP1XYRaTOI1fkKw==}
 
@@ -442,8 +462,14 @@ packages:
   '@mtcute/tl-runtime@0.32.9':
     resolution: {integrity: sha512-rJDKjYUwT2gH5ats9ckqjb7bTOGMAbrhRPc6IQMkcfx+87lnqFactyobGuDmFvCxC383/OxM+DCrCncd95ffvg==}
 
+  '@mtcute/wasm@0.32.8':
+    resolution: {integrity: sha512-nT988eIWH0qQLNDXTTpLQkqx6TRc70dS1QR51zyocr6b4uPOpJ0c1SbZPrWhAoKvxT+wZjZP39oHDaoldiKlIg==}
+
   '@mtcute/wasm@0.32.9':
     resolution: {integrity: sha512-LD1V7Y1H96/S9L8R2sZMUrxhRDPbxFgSZahVszYS817nI/KcXCw//z+mT5wU8dDWcEVpunWlKaSeEct/9LWfKw==}
+
+  '@mtcute/web@0.32.8':
+    resolution: {integrity: sha512-rg72qF7bf5fbhDJSs2HB7S1OSpem+8EX88DHR94j46RkGl8B83DURNfEGPKCFJi6q0Gjjluhg0q5J3klJ3kvYg==}
 
   '@mtcute/web@0.32.9':
     resolution: {integrity: sha512-9Fzilfq2QS9CM5Iw6msdtfUSHEZ7zPInjZPSo/Q0pp9rPVh4ulmHy3wUVeEJj0mbr3yG8+5Io031J8AooYaP0g==}
@@ -2413,14 +2439,25 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
+  '@fuman/io@0.0.23':
+    dependencies:
+      '@fuman/utils': 0.0.23
+
   '@fuman/io@0.0.24':
     dependencies:
       '@fuman/utils': 0.0.24
+
+  '@fuman/net@0.0.23':
+    dependencies:
+      '@fuman/io': 0.0.23
+      '@fuman/utils': 0.0.23
 
   '@fuman/net@0.0.24':
     dependencies:
       '@fuman/io': 0.0.24
       '@fuman/utils': 0.0.24
+
+  '@fuman/utils@0.0.23': {}
 
   '@fuman/utils@0.0.24': {}
 
@@ -2520,6 +2557,16 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
+  '@mtcute/core@0.32.8':
+    dependencies:
+      '@fuman/io': 0.0.23
+      '@fuman/net': 0.0.23
+      '@fuman/utils': 0.0.23
+      '@mtcute/file-id': 0.32.9
+      '@mtcute/tl-runtime': 0.32.9
+      '@types/events': 3.0.0
+      long: 5.3.2
+
   '@mtcute/core@0.32.9':
     dependencies:
       '@fuman/io': 0.0.24
@@ -2541,7 +2588,16 @@ snapshots:
       '@fuman/utils': 0.0.24
       long: 5.3.2
 
+  '@mtcute/wasm@0.32.8': {}
+
   '@mtcute/wasm@0.32.9': {}
+
+  '@mtcute/web@0.32.8':
+    dependencies:
+      '@fuman/net': 0.0.23
+      '@fuman/utils': 0.0.23
+      '@mtcute/core': 0.32.8
+      '@mtcute/wasm': 0.32.8
 
   '@mtcute/web@0.32.9':
     dependencies:

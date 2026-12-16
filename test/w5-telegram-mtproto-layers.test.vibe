@@ -1,0 +1,106 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { Long, type tl } from "@mtcute/core"
+import type { TelegramClient } from "@mtcute/web"
+import { assert, http, readJson } from "./journeys.vibe"
+import { rejection, sendCode, tcpClient, webClient } from "./w4-telegram-mtproto-wave4.host.ts"
+import { LAYERS, dialogNames, legacyClient, manifestNotes, signInAs, unknownObject, type Reader } from "./w5-telegram-mtproto-layers.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+const PASSWORD = "sim-telegram-cloud-password"
+
+const refused = (run: () => Promise<unknown>) => tryPromise(() => rejection(run))
+const call = <A>(run: () => Promise<A>) => tryPromise(run)
+const destroy = (clients: readonly Reader[]) => orDie(effect {
+  for (const client of clients) try tryPromise(() => client.destroy())
+})
+
+effect function signsInAndReads(origin: string, avery: Reader, riley: Reader, jordan: Reader) {
+  try assert(try refused(() => avery.sendCode({ phone: "9996641234" })), (actual) => expect(actual).toMatchObject({ text: "PHONE_NUMBER_INVALID" }))
+  try assert(try call(() => signInAs(avery, "9996621234")), (actual) => expect(actual.id).toBe(6000000001))
+  try assert(try call(() => dialogNames(avery)), (actual) => expect(actual).toEqual(["Sim Relay", "Example Book Club", "Riley Fictional"]))
+  try assert((try call(() => avery.getHistory("riley_fictional"))).map((m) => m.text), (actual) => expect(actual).toEqual(["Here it is.", "Yes! I'll bring the reading list.", "Are we still on for the book club on Thursday?"]))
+  try assert((try call(() => avery.getHistory("sim_relay_bot")))[0]?.text, (actual) => expect(actual).toBe("Choose a reminder time:"))
+  try assert(try call(() => avery.getFullUser("sim_relay_bot")), (actual) => expect(actual.bio).toBe("A fictional relay bot for local testing."))
+  try assert(try call(() => signInAs(riley, "9996620001")), (actual) => expect(actual.username).toBe("riley_fictional"))
+  try assert(try call(() => avery.sendText("riley_fictional", "See you Thursday")), (actual) => expect(actual.text).toBe("See you Thursday"))
+  try assert((try call(() => riley.getHistory("avery_example")))[0]?.text, (actual) => expect(actual).toBe("See you Thursday"))
+  const pushed = try http(origin + "/__control/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "jordan_sample", to: "avery_example", text: "Bring the cover proofs" }) })
+  try assert(pushed.status, (actual) => expect(actual).toBe(200))
+  try readJson(pushed)
+  try assert((try call(() => avery.getHistory("jordan_sample")))[0]?.text, (actual) => expect(actual).toBe("Bring the cover proofs"))
+  try assert(try call(() => signInAs(jordan, "9996625678", PASSWORD)), (actual) => expect(actual.username).toBe("jordan_sample"))
+}
+
+it.live("an unmodified mtcute 0.32.8 client on layer 233 signs in by test-DC code, passes two-step verification and reads dialogs and history", () => effect {
+  try assert(LAYERS.legacy, (actual) => expect(actual).toBe(233))
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const avery = try tryPromise(() => legacyClient(server)), riley = try tryPromise(() => legacyClient(server)), jordan = try tryPromise(() => legacyClient(server))
+  try ensuring(signsInAndReads(server.origin, avery, riley, jordan), effect {
+    try destroy([avery, riley, jordan])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("an unmodified mtcute 0.32.9 client on layer 236 signs in by test-DC code, passes two-step verification and reads dialogs and history", () => effect {
+  try assert(LAYERS.current, (actual) => expect(actual).toBe(236))
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const avery = try tryPromise(() => webClient(server)), riley = try tryPromise(() => webClient(server)), jordan = try tryPromise(() => webClient(server))
+  try ensuring(signsInAndReads(server.origin, avery, riley, jordan), effect {
+    try destroy([avery, riley, jordan])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+effect function signInAt(client: TelegramClient, phone: string) {
+  const sent = try tryPromise(() => sendCode(client, phone))
+  return try refused(() => client.call({ _: "auth.signIn", phoneNumber: phone, phoneCodeHash: sent.phoneCodeHash, phoneCode: phone.charAt(5).repeat(5) }))
+}
+
+const history = (client: TelegramClient, peer: tl.TypeInputPeer) => client.call({ _: "messages.getHistory", peer, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 10, maxId: 0, minId: 0, hash: Long.ZERO })
+
+it.live("each connection keeps its layer from 200 through 236 and receives that layer's constructors, and layers outside the range are refused", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const clients = try tryPromise(() => Promise.all([199, 237, 200, 216, 228, 230].map((layer) => tcpClient(server, layer))))
+  const [below, above, l200, l216, l228, l230] = clients as [TelegramClient, TelegramClient, TelegramClient, TelegramClient, TelegramClient, TelegramClient]
+  try ensuring(effect {
+    try assert(try refused(() => below.call({ _: "help.getNearestDc" })), (actual) => expect(actual).toMatchObject({ code: 400, text: "CONNECTION_LAYER_INVALID" }))
+    try assert(try refused(() => above.call({ _: "help.getNearestDc" })), (actual) => expect(actual).toMatchObject({ code: 400, text: "CONNECTION_LAYER_INVALID" }))
+    try assert(try call(() => signInAs(l230, "9996621234")), (actual) => expect(actual.id).toBe(6000000001))
+    try assert(try call(() => l230.getHistory("sim_relay_bot")), (actual) => expect(actual[0]?.markup?.type).toBe("inline"))
+    const riley = try call(() => l230.resolvePeer("riley_fictional")), bot = try call(() => l230.resolvePeer("sim_relay_bot"))
+    try assert(try call(() => l200.call({ _: "help.getNearestDc" })), (actual) => expect(actual).toMatchObject({ _: "nearestDc", thisDc: 2 }))
+    try assert(unknownObject(try signInAt(l200, "9996621234")), (actual) => expect(actual).toBe("020b1422"))
+    try assert(unknownObject(try refused(() => history(l200, riley))), (actual) => expect(actual).toBe("8c718e87"))
+    try assert(unknownObject(try signInAt(l216, "9996621234")), (actual) => expect(actual).toBe("020b1422"))
+    try assert(unknownObject(try refused(() => history(l216, riley))), (actual) => expect(actual).toBe("9815cec8"))
+    try assert(try call(() => signInAs(l228, "9996621234")), (actual) => expect(actual.id).toBe(6000000001))
+    try assert(unknownObject(try refused(() => history(l228, bot))), (actual) => expect(actual).toBe("48a30254"))
+    try assert(try call(() => l200.call({ _: "help.getNearestDc" })), (actual) => expect(actual).toMatchObject({ _: "nearestDc" }))
+  }, effect {
+    try destroy(clients)
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)
+
+it.live("a test-DC number 99966XYYYY gets the DC digit five times as its code, and the manifest documents the test credentials", () => effect {
+  const server = try tryPromise(() => startProvider("telegram-mtproto"))
+  const client = try tryPromise(() => webClient(server))
+  try ensuring(effect {
+    const sent = try tryPromise(() => sendCode(client, "9996631234"))
+    try assert(sent.length, (actual) => expect(actual).toBe(5))
+    const signIn = (phoneCode: string) => client.call({ _: "auth.signIn", phoneNumber: "9996631234", phoneCodeHash: sent.phoneCodeHash, phoneCode })
+    try assert(try refused(() => signIn("22222")), (actual) => expect(actual).toMatchObject({ text: "PHONE_CODE_INVALID" }))
+    try assert(try call(() => signIn("33333")), (actual) => expect(actual._).toBe("auth.authorizationSignUpRequired"))
+    const notes = try Effect.try(() => manifestNotes("telegram-mtproto"))
+    try Effect.try(() => {
+      expect(notes).toContain("API layers 200 through 236")
+      expect(notes).toContain("99966XYYYY")
+      expect(notes).toContain("phone code XXXXX")
+      expect(notes).toContain("Test credential password: " + PASSWORD)
+    })
+  }, effect {
+    try destroy([client])
+    try orDie(tryPromise(() => server.stop()))
+  })
+}, 60000)

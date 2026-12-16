@@ -55,6 +55,7 @@ function ige(data: Buffer, key: Buffer, iv: Buffer, encrypt: boolean): Buffer {
 export class TlSchema {
   readonly byId = new Map<number, Ctor>();
   readonly byName = new Map<string, Ctor>();
+  adapt?: (value: TlObject) => TlObject | undefined;
   constructor(text: string) {
     for (const line of text.split("\n")) {
       const match = /^([\w.]+)#([0-9a-f]{8}) (.*?)\s*= (.+)$/.exec(line.trim());
@@ -177,6 +178,8 @@ export class TlWriter {
   }
   object(value: TlObject): this {
     const ctor = this.schema.byName.get(value._);
+    const adapted = ctor ? undefined : this.schema.adapt?.(value);
+    if (adapted) return this.object(adapted);
     if (!ctor) throw new Error("No TL constructor " + value._);
     this.uint(ctor.id);
     for (const p of ctor.params) {
@@ -222,6 +225,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes
 destroy_auth_key#d1435160 = DestroyAuthKeyRes
 `;
 const mtp = new TlSchema(MTP);
+/** @throws {never} */
 export const mtprotoSchema = (api: string) => new TlSchema(MTP + api);
 
 function prime(seed: string): bigint {
@@ -354,7 +358,7 @@ export interface AuthKeyRecord { key: string; salt: string; test: boolean; creat
 
 export interface MtprotoHost {
   readonly seed: string;
-  readonly layer: number;
+  schema(layer: number): TlSchema | undefined;
   now(): number;
   key(id: string): AuthKeyRecord | undefined;
   saveKey(id: string, record: AuthKeyRecord): void;
@@ -370,7 +374,7 @@ export const openConnection = (host: MtprotoHost, schema: TlSchema, write: (byte
 
 export class MtConnection {
   readonly host: MtprotoHost;
-  readonly schema: TlSchema;
+  schema: TlSchema;
   readonly write: (bytes: Uint8Array) => void;
   readonly close: () => void;
   readonly framer = new Framer();
@@ -565,8 +569,9 @@ export class MtConnection {
     }
     for (;;) {
       if (query._ === "invokeWithLayer") {
-        if (Number(query.layer) !== this.host.layer) return this.result(msgId, new RpcError(400, "CONNECTION_LAYER_INVALID"));
-        this.layer = Number(query.layer);
+        const schema = this.host.schema(Number(query.layer));
+        if (!schema) return this.result(msgId, new RpcError(400, "CONNECTION_LAYER_INVALID"));
+        [this.layer, this.schema] = [Number(query.layer), schema];
       }
       else if (query._ === "initConnection") this.client = query;
       else if (!["invokeAfterMsg", "invokeAfterMsgs", "invokeWithoutUpdates"].includes(query._)) break;
