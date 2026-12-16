@@ -52,10 +52,14 @@ it.live("Stripe schedules store billing_mode and default_settings, and trial, ad
     try assert(try refused(400, "POST", "/v1/coupons", { duration: "once" }), (actual) => expect(actual).toMatchObject({ param: "percent_off" }))
     try assert(try refused(400, "POST", "/v1/coupons", { percent_off: "150" }), (actual) => expect(actual).toMatchObject({ param: "percent_off" }))
     try assert(try refused(400, "POST", "/v1/coupons", { amount_off: "300" }), (actual) => expect(actual).toMatchObject({ param: "currency", code: "parameter_missing" }))
+    try assert(try refused(400, "POST", "/v1/coupons", { amount_off: "99999999999999999999999", currency: "usd" }), (actual) =>
+      expect(actual).toMatchObject({ param: "amount_off", message: "Invalid integer: 99999999999999999999999" }))
+    try assert(try refused(400, "POST", "/v1/coupons", { percent_off: "10", max_redemptions: "9007199254740993" }), (actual) => expect(actual).toMatchObject({ param: "max_redemptions" }))
     try assert(try refused(400, "POST", "/v1/coupons", { percent_off: "10", duration: "repeating" }), (actual) => expect(actual).toMatchObject({ param: "duration_in_months" }))
     try assert(try refused(400, "POST", "/v1/coupons", { percent_off: "10", "applies_to[products][0]": "prod_x" }), (actual) => expect(actual).toMatchObject({ param: "applies_to", code: "parameter_unknown" }))
     try assert(try ok("POST", "/v1/coupons/" + quarter.id, { name: "Quarter", "metadata[source]": "spring" }), (actual) => expect(actual).toMatchObject({ name: "Quarter", metadata: { source: "spring" } }))
     try assert(try ok("GET", "/v1/coupons"), (actual) => expect(actual.data.map((o: Parsed) => o.id)).toEqual(["FLAT3", quarter.id]))
+    try assert(try ok("POST", "/v1/coupons", { id: "HUGE", amount_off: String(Number.MAX_SAFE_INTEGER), currency: "usd" }), (actual) => expect(actual.amount_off).toBe(Number.MAX_SAFE_INTEGER))
 
     const plain = try ok("POST", "/v1/customers", { email: "mo@example.test" })
     const later = String(START + 400 * DAY)

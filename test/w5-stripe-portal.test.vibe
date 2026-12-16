@@ -145,6 +145,19 @@ it.live("Stripe portal sessions store flow_data as flow, open on that flow and h
     try assert(try deny({ "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": theirs.id }), (actual) => expect(actual).toMatchObject({ param: "flow_data[subscription_cancel][subscription]" }))
     try assert(try deny({ "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": plan.id, "flow_data[subscription_cancel][retention][type]": "coupon_offer",
       "flow_data[subscription_cancel][retention][coupon_offer][coupon]": "missing" }), (actual) => expect(actual).toMatchObject({ code: "resource_missing", param: "flow_data[subscription_cancel][retention][coupon_offer][coupon]" }))
+    try assert(try deny({ "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": plan.id, "flow_data[subscription_cancel][retention][type]": "coupon_offer" }),
+      (actual) => expect(actual).toMatchObject({ code: "parameter_missing", param: "flow_data[subscription_cancel][retention][coupon_offer]" }))
+    try assert(try deny({ "flow_data[type]": "payment_method_update", "flow_data[bogus]": "1" }), (actual) => expect(actual).toMatchObject({ code: "parameter_unknown", param: "flow_data[bogus]" }))
+    try assert(try deny({ "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscripton]": plan.id }), (actual) =>
+      expect(actual).toMatchObject({ code: "parameter_unknown", param: "flow_data[subscription_cancel][subscripton]" }))
+    try assert(try deny({ "flow_data[type]": "payment_method_update", "flow_data[after_completion][type]": "redirect", "flow_data[after_completion][redirect][return_url]": "http://127.0.0.1:9/x",
+      "flow_data[after_completion][redirect][bogus]": "1" }), (actual) => expect(actual).toMatchObject({ code: "parameter_unknown", param: "flow_data[after_completion][redirect][bogus]" }))
+    try assert(try deny({ "flow_data[type]": "subscription_update_confirm", "flow_data[subscription_update_confirm][subscription]": plan.id,
+      "flow_data[subscription_update_confirm][items][0][id]": plan.items.data[0].id, "flow_data[subscription_update_confirm][items][0][prices]": large.id }), (actual) =>
+      expect(actual).toMatchObject({ code: "parameter_unknown", param: "flow_data[subscription_update_confirm][items][0][prices]" }))
+    try assert(try deny({ "flow_data[type]": "subscription_pause", "flow_data[subscription_pause][subscription]": plan.id }), (actual) =>
+      expect(actual).toMatchObject({ param: "flow_data[subscription_pause]", message: expect.stringContaining("does not model") }))
+    try assert(try deny({ "flow_data[type]": "customer_update" }), (actual) => expect(actual).toMatchObject({ param: "flow_data[type]", message: expect.stringContaining("does not model") }))
     try assert(try deny({ "flow_data[type]": "payment_method_update", "flow_data[after_completion][type]": "redirect" }), (actual) => expect(actual).toMatchObject({ param: "flow_data[after_completion][redirect][return_url]" }))
     try assert(try deny({ "flow_data[type]": "payment_method_update", "flow_data[after_completion][type]": "redirect", "flow_data[after_completion][redirect][return_url]": "https://example.com/done" }),
       (actual) => expect(actual).toMatchObject({ code: "url_invalid" }))
@@ -180,6 +193,16 @@ it.live("Stripe portal sessions store flow_data as flow, open on that flow and h
     try assert(try page(absolute(stripe.origin, moved.location)), (actual) => expect(String(actual.body)).toContain("Current plans"))
     try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect(actual.items.data[0].price.id).toBe(team.id))
 
+    const half = try ok("POST", "/v1/coupons", { percent_off: "50", duration: "once" })
+    const retain = try open({ "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": plan.id,
+      "flow_data[subscription_cancel][retention][type]": "coupon_offer", "flow_data[subscription_cancel][retention][coupon_offer][coupon]": half.id })
+    try Effect.try(() => expect(retain.flow.subscription_cancel).toEqual({ subscription: plan.id, retention: { type: "coupon_offer", coupon_offer: { coupon: half.id } } }))
+    try assert(try page(retain.url), (actual) => expect([String(actual.body).includes("50% off your next invoice"), String(actual.body).includes('value="retain"')]).toEqual([true, true]))
+    try assert(try page(retain.url, { action: "retain", subscription: plan.id }), (actual) => expect([actual.status, String(actual.body).includes("Your offer has been applied.")]).toEqual([200, true]))
+    try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect([actual.status, actual.cancel_at_period_end, actual.discounts.length]).toEqual(["active", false, 1]))
+    try assert(try ok("GET", "/v1/coupons/" + half.id), (actual) => expect(actual.times_redeemed).toBe(1))
+    try assert(try page(retain.url, { action: "retain", subscription: plan.id }), (actual) => expect(actual.status).toBe(400))
+    try assert(try page(retain.url), (actual) => expect(String(actual.body).includes('value="retain"')).toBe(false))
     const cancel = try open({ "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": plan.id,
       "flow_data[after_completion][type]": "hosted_confirmation", "flow_data[after_completion][hosted_confirmation][custom_message]": "Sorry to see you go." })
     try assert(try page(cancel.url, { action: "cancel", subscription: theirs.id }), (actual) => expect(actual.status).toBe(400))

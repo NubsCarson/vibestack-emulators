@@ -74,6 +74,8 @@ it.live("Stripe test clocks freeze customers, subscriptions, schedules and invoi
       latest_invoice: { test_clock: clock.id, created: START, status: "paid", status_transitions: { finalized_at: START, paid_at: START } } }))
     const end = plan.current_period_end
     try assert(try ok("GET", "/v1/subscriptions"), (actual) => expect(ids(actual)).not.toContain(plan.id))
+    try assert(try ok("GET", "/v1/invoices"), (actual) => expect(ids(actual)).not.toContain(plan.latest_invoice.id))
+    try assert(try ok("GET", "/v1/invoices", { customer: customer.id }), (actual) => expect(ids(actual)).toEqual([plan.latest_invoice.id]))
     try assert(try ok("GET", "/v1/subscriptions", { test_clock: clock.id }), (actual) => expect(ids(actual)).toEqual([plan.id]))
     try assert(try ok("GET", "/v1/subscriptions", { customer: customer.id }), (actual) => expect(ids(actual)).toEqual([plan.id]))
     try assert(try ok("GET", "/v1/subscriptions/" + plan.id, { "expand[0]": "test_clock" }), (actual) => expect(actual.test_clock).toMatchObject({ id: clock.id, frozen_time: START }))
@@ -187,6 +189,7 @@ it.live("Stripe settles what falls due on every request: schedule phases roll at
     try assert(try ok("GET", "/v1/subscriptions/" + schedule.subscription), (actual) => expect(actual).toMatchObject({ current_period_start: START, items: { data: [{ price: { id: pro.id } }] } }))
     try assert(try ok("GET", "/v1/subscription_schedules/" + schedule.id), (actual) => expect(actual.current_phase.start_date).toBe(shift))
     try assert(try ok("GET", "/v1/invoiceitems", { customer: customer.id, pending: "true" }), (actual) => expect([amounts(actual), actual.data[0].period.start]).toEqual([[-677, 2032], shift]))
+    try assert(try ok("GET", "/v1/invoiceitems"), (actual) => expect(actual.data).toEqual([]))
 
     const owner = try ok("POST", "/v1/customers", { email: "lee@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
     const plan = try ok("POST", "/v1/subscriptions", { customer: owner.id, "items[0][price]": basic.id })
@@ -197,5 +200,73 @@ it.live("Stripe settles what falls due on every request: schedule phases roll at
     try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect(actual).toMatchObject({ test_clock: moved.id, current_period_start: plan.current_period_end }))
     try assert(try ok("GET", "/v1/invoices", { subscription: plan.id }), (actual) => expect(actual.data.map((i: Parsed) => i.billing_reason)).toEqual(["subscription_cycle", "subscription_create"]))
     try assert(try control({ subscription: plan.id }), (actual) => expect(actual.status).toBe(409))
+
+    const crowded = try ok("POST", "/v1/customers", { email: "max@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const full = try ok("POST", "/v1/customers", { email: "ned@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const enrol = (id: string) => ok("POST", "/v1/subscriptions", { customer: id, "items[0][price]": basic.id })
+    try all([enrol(crowded.id), enrol(crowded.id), enrol(crowded.id), enrol(crowded.id), enrol(full.id), enrol(full.id), enrol(full.id)])
+    const clocks = ids(try ok("GET", "/v1/test_helpers/test_clocks"))
+    const announced = (try ok("GET", "/v1/events", { type: "test_helpers.test_clock.created" })).data.length
+    const soon = String(Math.floor(Date.now() / 1000) + 3600)
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks", { frozen_time: soon, customer: crowded.id, name: "leak" }), (actual) =>
+      expect(actual).toMatchObject({ param: "customer", message: expect.not.stringContaining("is on a test clock") }))
+    try assert(try ok("GET", "/v1/test_helpers/test_clocks"), (actual) => expect(ids(actual)).toEqual(clocks))
+    try assert(try ok("GET", "/v1/events", { type: "test_helpers.test_clock.created" }), (actual) => expect(actual.data.length).toBe(announced))
+    try assert(try ok("GET", "/v1/customers/" + crowded.id), (actual) => expect(actual.test_clock).toBeNull())
+    const roomy = try ok("POST", "/v1/test_helpers/test_clocks", { frozen_time: soon, customer: full.id })
+    try assert(try ok("GET", "/v1/customers/" + full.id), (actual) => expect(actual.test_clock).toBe(roomy.id))
+  }, orDie(tryPromise(() => stripe.stop())))
+}, 30000)
+
+const months = (at: number, count: number) => {
+  const date = new Date(at * 1000)
+  date.setUTCMonth(date.getUTCMonth() + count)
+  return Math.floor(date.getTime() / 1000)
+}
+
+it.live("Stripe bills a backdated schedule once, with one classic proration or one line per elapsed flexible period, and later requests replay nothing", () => effect {
+  const stripe = try tryPromise(() => startProvider("stripe"))
+  try ensuring(effect {
+    const { ok, refused } = client(stripe.origin, "backdate")
+    const customer = try ok("POST", "/v1/customers", { email: "ann@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const daily = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "100", "recurring[interval]": "day", "product_data[name]": "Daily" })
+    const monthly = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "1000", "recurring[interval]": "month", "product_data[name]": "Monthly" })
+    const ancient = { customer: customer.id, start_date: "946684800", "phases[0][items][0][price]": daily.id, end_behavior: "release" }
+    const created = effect (type: string) => (try ok("GET", "/v1/events", { type, limit: "100" })).data.length
+
+    try assert(try refused(400, "POST", "/v1/subscription_schedules", ancient), (actual) => expect(actual).toMatchObject({ param: "start_date", message: expect.stringContaining("250 line items") }))
+    try assert(try ok("GET", "/v1/subscription_schedules", { customer: customer.id }), (actual) => expect(actual.data).toEqual([]))
+    try assert(try ok("GET", "/v1/subscriptions", { customer: customer.id }), (actual) => expect(actual.data).toEqual([]))
+
+    const classic = try ok("POST", "/v1/subscription_schedules", { ...ancient, "billing_mode[type]": "classic" })
+    const plan = try ok("GET", "/v1/subscriptions/" + classic.subscription, { "expand[0]": "latest_invoice" })
+    const now = Math.floor(Date.now() / 1000)
+    try Effect.try(() => {
+      expect(plan).toMatchObject({ status: "active", start_date: 946684800, billing_cycle_anchor: plan.current_period_start, current_period_end: plan.current_period_start + DAY })
+      expect(Math.abs(plan.current_period_start - now)).toBeLessThan(60)
+      expect(plan.latest_invoice.lines.data.map((l: Parsed) => [l.proration, l.amount, l.period.start, l.period.end])).toEqual([
+        [true, Math.round((100 * (plan.current_period_start - 946684800)) / DAY), 946684800, plan.current_period_start],
+        [false, 100, plan.current_period_start, plan.current_period_start + DAY]])
+    })
+    try all([ok("GET", "/v1/customers/" + customer.id), ok("GET", "/v1/customers/" + customer.id), ok("GET", "/v1/customers/" + customer.id)])
+    try assert(try ok("GET", "/v1/invoices", { subscription: plan.id }), (actual) => expect(actual.data.map((i: Parsed) => i.billing_reason)).toEqual(["subscription_create"]))
+    try assert(try created("invoice.created"), (actual) => expect(actual).toBe(1))
+    try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect(actual).toMatchObject({ status: "active", current_period_start: plan.current_period_start, schedule: null }))
+    try assert(try ok("GET", "/v1/subscription_schedules/" + classic.id), (actual) => expect(actual).toMatchObject({ status: "released", released_subscription: plan.id }))
+
+    const begun = now - 45 * DAY
+    const flexible = try ok("POST", "/v1/subscription_schedules", { customer: customer.id, start_date: String(begun), "phases[0][items][0][price]": monthly.id, "phases[0][iterations]": "12" })
+    const natural = try ok("GET", "/v1/subscriptions/" + flexible.subscription, { "expand[0]": "latest_invoice" })
+    try Effect.try(() => {
+      expect(natural).toMatchObject({ start_date: begun, billing_cycle_anchor: begun, current_period_start: months(begun, 1), current_period_end: months(begun, 2) })
+      expect(natural.latest_invoice.lines.data.map((l: Parsed) => [l.proration, l.amount, l.period.start])).toEqual([[false, 1000, begun], [false, 1000, months(begun, 1)]])
+    })
+    try assert(try ok("GET", "/v1/subscription_schedules/" + flexible.id), (actual) => expect(actual).toMatchObject({ status: "active", current_phase: { start_date: begun, end_date: months(begun, 12) } }))
+
+    const most = try ok("POST", "/v1/subscription_schedules", { customer: customer.id, start_date: String(now - 249 * DAY - 3600), "phases[0][items][0][price]": daily.id })
+    try assert(try ok("GET", "/v1/subscriptions/" + most.subscription, { "expand[0]": "latest_invoice" }), (actual) => expect(actual.latest_invoice.lines.total_count).toBe(250))
+    try assert(try refused(400, "POST", "/v1/subscription_schedules", { customer: customer.id, start_date: String(now - 250 * DAY - 3600), "phases[0][items][0][price]": daily.id }), (actual) =>
+      expect(actual).toMatchObject({ param: "start_date" }))
+    try assert(try created("invoice.created"), (actual) => expect(actual).toBe(3))
   }, orDie(tryPromise(() => stripe.stop())))
 }, 30000)
