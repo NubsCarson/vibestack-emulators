@@ -92,17 +92,33 @@ const reader = /^\/rest\/posts\/(urn%3Ali%3A(?:share|ugcPost)%3A[1-9]\d{0,18})\?
 const analytics = /^\/rest\/memberCreatorPostAnalytics\?q=entity&entity=\((share|ugc):(urn%3Ali%3A(share|ugcPost)%3A[1-9]\d{0,18})\)&queryType=(COMMENT|RESHARE)&aggregation=TOTAL$/;
 
 type Item = typeof item.Type;
-type Invitation = { id: string; invitee: string; message?: string; status: "PENDING" | "ACCEPTED" | "IGNORED" | "WITHDRAWN"; createdAt: number };
+const invitationStates = S.Literals(["UNSENT", "ABORTED", "PENDING", "BOUNCED", "ACCEPTED", "IGNORED", "REJECTED", "WITHDRAWN", "EXPIRED", "BLOCKED"]);
+const invitationSources = S.Literals(["ABI", "PYMK", "PROFILE", "OTHER"]);
+type Invitation = {
+  id: string; inviter: string; invitee: string; message?: string; state: typeof invitationStates.Type; source: typeof invitationSources.Type;
+  created: number; sentAt: number; lastModified: number; validationToken: string;
+};
 const people = [
   ["k3TzP0aXbN", "Jordan", "Kale", "Community lead at Harbor Bakery", "jordan-kale", true],
   ["q8LmR2vYcT", "Morgan", "Ash", "Program organizer at Riverside Library", "morgan-ash", false],
   ["w5NdE7hGsU", "Casey", "Lind", "Studio manager at Field Notes Workshop", "casey-lind", false],
 ] as const;
 const personUrn = S.String.check(S.isPattern(/^urn:li:person:[\w-]{1,100}$/));
-const invitationBody = S.Struct({
-  invitee: S.String.check(S.isPattern(/^urn:li:(?:person:[\w-]{1,100}|email:[^\s@]+@[^\s@]+\.[a-z]{2,63})$/i)),
-  message: S.optionalKey(S.Struct({ "com.linkedin.invitations.InvitationMessage": S.Struct({ body: S.String.check(S.isMaxLength(300)) }) })),
+const inviteeUrn = S.String.check(S.isPattern(/^urn:li:(?:person:[\w-]{1,100}|email:[^\s@]+@[^\s@]+\.[a-z]{2,63})$/i));
+const invitationUrn = S.String.check(S.isPattern(/^urn:li:invitation:[1-9]\d{0,18}$/));
+const invitationMessage = S.optionalKey(S.Struct({ "com.linkedin.invitations.InvitationMessage": S.Struct({ body: S.String.check(S.isMaxLength(300)) }) }));
+const invitationBody = S.Struct({ invitee: inviteeUrn, message: invitationMessage });
+const receivedBody = S.Struct({ inviter: personUrn, message: invitationMessage });
+const actionData = <F extends S.Struct.Fields>(fields: F) => S.Array(S.Struct({ invitationId: invitationUrn, ...fields })).check(S.isMinLength(1), S.isMaxLength(100));
+const inviterAction = S.Struct({
+  inviteActionData: actionData({ validationToken: S.optionalKey(S.String.check(S.isMaxLength(64))) }),
+  inviterActionType: S.Literals(["WITHDRAW", "ABORT"]),
 });
+const inviteeAction = S.Struct({
+  inviteActionData: actionData({ validationToken: S.String.check(S.isMinLength(1), S.isMaxLength(64)) }),
+  inviteeActionType: S.Literals(["ACCEPT", "IGNORE", "REJECT", "REPORT_SPAM"]),
+});
+const closing = { WITHDRAW: "WITHDRAWN", ABORT: "ABORTED", ACCEPT: "ACCEPTED", IGNORE: "IGNORED", REJECT: "REJECTED", REPORT_SPAM: "REJECTED" } as const;
 const messageBody = S.Struct({
   recipients: S.Array(personUrn).check(S.isMinLength(1), S.isMaxLength(50)), subject: S.optionalKey(S.String.check(S.isMaxLength(200))),
   body: S.NonEmptyString.check(S.isMaxLength(8000)), messageType: S.optionalKey(S.Literals(["MEMBER_TO_MEMBER", "INMAIL"])),
@@ -161,7 +177,8 @@ function log(state: State, step: string) {
 
 effect function readJson(req: IncomingMessage) {
   const size = Number(req.headers["content-length"]);
-  if (req.headers["content-type"] !== "application/json" || !Number.isInteger(size) || size < 2 || size > 16384) {
+  const media = (req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  if (media !== "application/json" || !Number.isInteger(size) || size < 2 || size > 16384) {
     throw refuse(400, "ILLEGAL_ARGUMENT", "Request body could not be converted to data map");
   }
   const bytes = try tryPromise({ try: () => readBody(req, size), catch: () => new InvalidRequest() });
@@ -304,16 +321,138 @@ effect function handle(state: State, origin: string, req: IncomingMessage) {
   return answer(404);
 }
 
+const other = (row: Invitation) => row.inviter === owner ? row.invitee : row.inviter;
 const connected = (state: State, id: string) => people.some(row => row[0] === id && row[5]) ||
-  [...state.invitations.values()].some(row => row.invitee === "urn:li:person:" + id && row.status === "ACCEPTED");
-const invitationView = (row: Invitation) => ({ id: row.id, inviter: owner, invitee: row.invitee,
-  ...(row.message === undefined ? {} : { message: { "com.linkedin.invitations.InvitationMessage": { body: row.message } } }),
-  status: row.status, createdAt: row.createdAt });
+  [...state.invitations.values()].some(row => other(row) === "urn:li:person:" + id && row.state === "ACCEPTED");
+const invitationView = (row: Invitation) => ({ id: row.id, inviter: row.inviter, invitee: row.invitee,
+  message: row.message === undefined ? { string: row.invitee.startsWith("urn:li:person:") ? "invite_member_28" : "invite_guest" } :
+    { "com.linkedin.invitations.InvitationMessage": { body: row.message } },
+  state: row.state, created: row.created, sentAt: row.sentAt, lastModified: row.lastModified, validationToken: row.validationToken });
+const illegal = (message: string) => refuse(400, "ILLEGAL_ARGUMENT", message);
+
+const unescape = (raw: string) => new URLSearchParams("v=" + raw).get("v") ?? "";
+const rawParameter = (url: URL, name: string) => url.search.slice(1).split("&").flatMap(pair => {
+  const at = pair.indexOf("=");
+  return unescape(at < 0 ? pair : pair.slice(0, at)) === name ? [at < 0 ? "" : pair.slice(at + 1)] : [];
+});
+
+effect function listParameter<T>(url: URL, name: string, schema: S.Decoder<T>) {
+  const raw = rawParameter(url, name);
+  const listed = raw.length === 1 ? /^List\((.*)\)$/.exec(raw[0]) : null;
+  const values = (listed ? listed[1].split(",").filter(value => value !== "") : raw).map(unescape);
+  if (values.length > 100) throw illegal(name + " accepts at most 100 values");
+  const decoded = S.decodeUnknownOption(S.Array(schema))(values);
+  if (decoded._tag === "None") throw illegal(name + " has an invalid value");
+  return decoded.value;
+}
+
+effect function timeFrame(url: URL) {
+  const records = rawParameter(url, "timeFrame");
+  const dotted = new Map((["start", "end"] as const).map(key => [key, url.searchParams.getAll("timeFrame." + key)]));
+  const bounds = new Map<string, string>();
+  for (const [key, values] of dotted) {
+    if (values.length > 1 || (values.length === 1 && records.length > 0)) throw illegal("timeFrame." + key + " is set more than once");
+    if (values.length === 1) bounds.set(key, values[0]);
+  }
+  if (records.length > 1) throw illegal("timeFrame is set more than once");
+  const record = records.length === 1 ? /^\((.*)\)$/.exec(records[0]) : null;
+  if (records.length === 1 && !record) throw illegal("timeFrame must be (start:{epoch ms},end:{epoch ms})");
+  for (const field of record && record[1] !== "" ? record[1].split(",") : []) {
+    const pair = /^([^:]*):(.*)$/.exec(field);
+    const key = pair ? unescape(pair[1]) : "";
+    if (!pair || (key !== "start" && key !== "end")) throw illegal("timeFrame must be (start:{epoch ms},end:{epoch ms})");
+    if (bounds.has(key)) throw illegal("timeFrame." + key + " is set more than once");
+    bounds.set(key, unescape(pair[2]));
+  }
+  const start = bounds.get("start") ?? "0";
+  const end = bounds.get("end") ?? String(Number.MAX_SAFE_INTEGER);
+  if (!/^\d{1,16}$/.test(start) || !/^\d{1,16}$/.test(end)) throw illegal("timeFrame bounds must be epoch milliseconds");
+  return { start: Number(start), end: Number(end) };
+}
+
+effect function findInvitations(state: State, url: URL) {
+  const finder = url.searchParams.get("q");
+  if (finder !== "inviter" && finder !== "invitee") throw illegal("GET /v2/invitations requires the finder q=inviter or q=invitee");
+  if (url.searchParams.has("state") && url.searchParams.has("states")) throw illegal("Send states or state, not both");
+  const states = try listParameter(url, url.searchParams.has("state") ? "state" : "states", invitationStates);
+  const sources = finder === "inviter" ? try listParameter(url, "sources", invitationSources) : [];
+  const invitees = finder === "inviter" ? try listParameter(url, "invitees", inviteeUrn) : [];
+  const invitations = finder === "inviter" ? try listParameter(url, "invitations", invitationUrn) : [];
+  const inviters = finder === "invitee" ? try listParameter(url, "inviters", personUrn) : [];
+  const customized = finder === "invitee" ? url.searchParams.get("hasCustomizedMessage") : null;
+  if (customized !== null && customized !== "true" && customized !== "false") throw illegal("hasCustomizedMessage must be true or false");
+  const { start: from, end: until } = try timeFrame(url);
+  const start = Number(url.searchParams.get("start") ?? 0);
+  const count = Number(url.searchParams.get("count") ?? 10);
+  if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(count) || count < 1 || count > 100) {
+    throw illegal("start and count must be non-negative integers and count at most 100");
+  }
+  const rows = [...state.invitations.values()].toReversed().filter(row => row[finder] === owner &&
+    (states.length === 0 || states.includes(row.state)) && (sources.length === 0 || sources.includes(row.source)) && (invitees.length === 0 || invitees.includes(row.invitee)) &&
+    (invitations.length === 0 || invitations.includes(row.id)) && (inviters.length === 0 || inviters.includes(row.inviter)) &&
+    (customized === null || String(row.message !== undefined) === customized) && row.created >= from && row.created < until).map(invitationView);
+  return answer(200, { elements: rows.slice(start, start + count), paging: { start, count, total: rows.length, links: [] } });
+}
+
+effect function closeInvitations(state: State, side: "inviter" | "invitee", action: keyof typeof closing,
+  data: readonly { invitationId: string; validationToken?: string }[]) {
+  const from = action === "ABORT" ? "UNSENT" : "PENDING";
+  if (new Set(data.map(entry => entry.invitationId)).size !== data.length) throw illegal("inviteActionData names an invitation more than once");
+  const rows = Array<Invitation>();
+  for (const { invitationId, validationToken } of data) {
+    const row = state.invitations.get(invitationId);
+    if (!row || row[side] !== owner) {
+      throw new Refusal({ status: 404, body: { status: 404, serviceErrorCode: 0, message: "Invitation " + invitationId + " not found" } });
+    }
+    if (side === "invitee" && validationToken !== row.validationToken) throw illegal("validationToken does not match " + invitationId);
+    if (row.state !== from) throw refuse(422, "UNPROCESSABLE_ENTITY", invitationId + " is " + row.state + ", not " + from);
+    rows.push(row);
+  }
+  const now = Date.now();
+  for (const row of rows) Object.assign(row, { state: closing[action], lastModified: now });
+  log(state, side === "inviter" ? "withdraw" : "respond");
+  return { status: 200, headers: { "Cache-Control": "no-store" } } satisfies Answer;
+}
+
+effect function invitationAction(state: State, req: IncomingMessage, action: string) {
+  if (action === "inviterClosingInvitation") {
+    const input = try decodeWith(inviterAction, try readJson(req));
+    return try closeInvitations(state, "inviter", input.inviterActionType, input.inviteActionData);
+  }
+  if (action === "inviteeClosingInvitation") {
+    const input = try decodeWith(inviteeAction, try readJson(req));
+    return try closeInvitations(state, "invitee", input.inviteeActionType, input.inviteActionData);
+  }
+  throw illegal("Action " + action + " is not supported by invitations");
+}
+
+function addInvitation(state: State, inviter: string, invitee: string, message: string | undefined) {
+  const id = "urn:li:invitation:" + String(7_100_000_000 + state.invitations.size + 1);
+  const now = Date.now();
+  state.invitations.set(id, { id, inviter, invitee, message, state: "PENDING", source: "OTHER", created: now, sentAt: now, lastModified: now,
+    validationToken: randomText(6, "base64url") });
+  log(state, "invitation");
+  return id;
+}
+
+function invitable(state: State, member: string) {
+  const personId = member.startsWith("urn:li:person:") ? member.slice(14) : undefined;
+  if (personId !== undefined && !people.some(row => row[0] === personId)) {
+    return answer(404, { status: 404, serviceErrorCode: 0, message: "Member " + member + " does not exist" });
+  }
+  if (personId !== undefined && connected(state, personId)) {
+    return answer(422, { status: 422, serviceErrorCode: 100, code: "UNPROCESSABLE_ENTITY", message: "Member is already a connection" });
+  }
+  if ([...state.invitations.values()].some(row => other(row) === member && row.state === "PENDING")) {
+    return answer(409, { status: 409, serviceErrorCode: 100, code: "DUPLICATE_INVITATION", message: "A pending invitation with this member already exists" });
+  }
+  return state.invitations.size >= 1000 ? answer(429) : undefined;
+}
 
 effect function network(state: State, req: IncomingMessage) {
   const url = try Effect.try(() => new URL(req.url ?? "/", "http://local"));
   const path = url.pathname;
-  const created = (id: string): Answer => ({ status: 201, headers: { "x-restli-id": id, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  const created = (id: string): Answer => ({ status: 201, headers: { "x-restli-id": id, "x-linkedin-id": id, "Content-Type": "application/json", "Cache-Control": "no-store" } });
   if (req.method === "GET" && path === "/v2/me") {
     return answer(200, { id: state.mode === "account-mismatch" ? "another-member" : linkedinExample.accountId,
       localizedFirstName: "Field", localizedLastName: "Notes", localizedHeadline: "Workshops and studio notes", vanityName: "field-notes" });
@@ -334,42 +473,29 @@ effect function network(state: State, req: IncomingMessage) {
     return row ? answer(200, member(row)) : answer(404, { status: 404, serviceErrorCode: 0, message: "Member " + single[1] + " does not exist" });
   }
   if (req.method === "POST" && path === "/v2/invitations") {
+    const action = url.searchParams.get("action");
+    if (action !== null) return try invitationAction(state, req, action);
     const input = try decodeWith(invitationBody, try readJson(req));
-    const personId = input.invitee.startsWith("urn:li:person:") ? input.invitee.slice(14) : undefined;
-    if (personId !== undefined && !people.some(row => row[0] === personId)) {
-      return answer(404, { status: 404, serviceErrorCode: 0, message: "Invitee " + input.invitee + " does not exist" });
-    }
-    if (personId !== undefined && connected(state, personId)) {
-      return answer(422, { status: 422, serviceErrorCode: 100, code: "UNPROCESSABLE_ENTITY", message: "Invitee is already a connection" });
-    }
-    if ([...state.invitations.values()].some(row => row.invitee === input.invitee && row.status === "PENDING")) {
-      return answer(409, { status: 409, serviceErrorCode: 100, code: "DUPLICATE_INVITATION", message: "A pending invitation to this invitee already exists" });
-    }
-    if (state.invitations.size >= 1000) return answer(429);
-    const id = "urn:li:invitation:" + String(7_100_000_000 + state.invitations.size + 1);
-    state.invitations.set(id, { id, invitee: input.invitee, message: input.message?.["com.linkedin.invitations.InvitationMessage"].body,
-      status: "PENDING", createdAt: Date.now() });
-    log(state, "invitation");
-    return created(id);
+    const refused = invitable(state, input.invitee);
+    if (refused) return refused;
+    return created(addInvitation(state, owner, input.invitee, input.message?.["com.linkedin.invitations.InvitationMessage"].body));
   }
-  if (req.method === "GET" && path === "/v2/invitations") {
-    const rows = [...state.invitations.values()].toReversed().map(invitationView);
-    const start = Number(url.searchParams.get("start") ?? 0);
-    const count = Number(url.searchParams.get("count") ?? 10);
-    if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(count) || count < 1 || count > 100) {
-      throw refuse(400, "ILLEGAL_ARGUMENT", "start and count must be non-negative integers and count at most 100");
-    }
-    return answer(200, { elements: rows.slice(start, start + count), paging: { start, count, total: rows.length, links: [] } });
+  if (req.method === "GET" && path === "/v2/invitations") return try findInvitations(state, url);
+  if (req.method === "POST" && path === "/__control/invitations") {
+    const input = try decodeWith(receivedBody, try readJson(req));
+    const refused = invitable(state, input.inviter);
+    if (refused) return refused;
+    return created(addInvitation(state, input.inviter, owner, input.message?.["com.linkedin.invitations.InvitationMessage"].body));
   }
-  const invitation = /^\/(?:v2|__control)\/invitations\/([^/]+)$/.exec(path);
-  const row = invitation ? state.invitations.get(try uriComponent(invitation[1])) : undefined;
-  if (invitation && path.startsWith("/v2/") && req.method === "GET") {
+  const invitation = /^\/(v2|__control)\/invitations\/([^/]+)$/.exec(path);
+  const row = invitation ? state.invitations.get(try uriComponent(invitation[2])) : undefined;
+  if (invitation?.[1] === "v2" && req.method === "GET") {
     return row ? answer(200, invitationView(row)) : answer(404, { status: 404, serviceErrorCode: 0, message: "Invitation not found" });
   }
-  if (invitation && req.method === "POST") {
-    const { status } = try decodeWith(S.Struct({ status: S.Literals(["ACCEPTED", "IGNORED", "WITHDRAWN"]) }), try readJson(req));
-    if (!row || row.status !== "PENDING") return answer(404, { status: 404, serviceErrorCode: 0, message: "Pending invitation not found" });
-    row.status = status;
+  if (invitation?.[1] === "__control" && req.method === "POST") {
+    const { status } = try decodeWith(S.Struct({ status: S.Literals(["ACCEPTED", "IGNORED", "REJECTED", "WITHDRAWN"]) }), try readJson(req));
+    if (!row || row.state !== "PENDING") return answer(404, { status: 404, serviceErrorCode: 0, message: "Pending invitation not found" });
+    Object.assign(row, { state: status, lastModified: Date.now() });
     return answer(200, invitationView(row));
   }
   if (req.method === "POST" && path === "/v2/messages") {
