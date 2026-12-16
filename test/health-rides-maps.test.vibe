@@ -284,7 +284,7 @@ it.live("the vector map serves a MapLibre style, TileJSON, Mapbox Vector Tiles, 
     const tilejson = try readJson(try get("/planet"))
     try Effect.try(() => {
       expect(tilejson).toMatchObject({ tilejson:"3.0.0", tiles:[origin + "/tiles/{z}/{x}/{y}.pbf"], minzoom:0, maxzoom:14 })
-      expect(tilejson.vector_layers.map((l: Json) => l.id)).toEqual(["water","water_name","park","transportation","building","place","poi"])
+      expect(tilejson.vector_layers.map((l: Json) => l.id)).toEqual(["water","water_name","park","transportation","transportation_name","building","place","poi"])
     })
 
     const z = 14
@@ -341,7 +341,7 @@ it.live("the vector map serves a MapLibre style, TileJSON, Mapbox Vector Tiles, 
     const png = new Uint8Array(try readBuffer(try get("/sprites/ofm@2x.png")))
     try Effect.try(() => {
       expect(toText(png.subarray(1,4))).toBe("PNG")
-      expect([new DataView(png.buffer).getUint32(16),new DataView(png.buffer).getUint32(20)]).toEqual([150,30])
+      expect([new DataView(png.buffer).getUint32(16),new DataView(png.buffer).getUint32(20)]).toEqual([480,30])
     })
 
     try assert(try http(origin + "/planet",{ method:"POST" }), (actual) => expect(actual.status).toBe(405))
