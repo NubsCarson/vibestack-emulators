@@ -211,8 +211,10 @@ test("HTTPS device sessions use one transient loopback issuer and reject provide
         {caFileSha256:"0".repeat(64)},{caSha256:"0".repeat(64)},{origin:origin.replace("https","http")},
         {origin:origin.replace("127.0.0.1","0.0.0.0")},{origin:origin+"/path"},{origin:origin.replace("//","//user@")},
       ]) await expect(issue(invalid)).rejects.toThrow();
-      await expect(androidCommand(["alpha",record,"browser.apk","--serial","emulator-5554"])).rejects.toThrow("Usage");
-      await expect(androidCommand(["__proto__",record,"browser.apk"])).rejects.toThrow("Usage");
+      await expect(androidCommand(["link",record,"browser.apk","--serial","emulator-5554"])).rejects.toThrow("Usage");
+      await expect(androidCommand(["link",record,"browser.apk"])).rejects.toThrow("Usage");
+      await expect(androidCommand(["browser",record,"browser.apk","com.example.app/.MainActivity","--serial"])).rejects.toThrow("Usage");
+      await expect(androidCommand(["__proto__",record,"browser.apk","com.example.app/.MainActivity"])).rejects.toThrow("Usage");
     } finally { rmSync(folder,{recursive:true,force:true}); }
     await expect(local("/health",{ca:undefined})).rejects.toThrow();
     const guide = (await local("/guide")).body;
@@ -220,11 +222,11 @@ test("HTTPS device sessions use one transient loopback issuer and reject provide
     expect(guide).toContain("export VIBESTACK_TWINS_URL=http://127.0.0.1:4319");
     expect(guide).toContain("caFileSha256");
     expect(guide).toContain("node qa/android.mjs --certificate session.json");
-    expect(guide).toContain("pnpm test:android alpha session.json");
-    expect(guide).toContain("pnpm test:android grace session.json");
+    expect(guide).toContain("pnpm test:android link session.json /path/to/app-debug.apk com.example.app/.MainActivity");
+    expect(guide).toContain("pnpm test:android browser session.json /path/to/app-debug.apk com.example.app/.MainActivity");
     expect(guide).toContain("checks the selected result in the WebView and in saved state");
     expect(guide).toContain("--hold to explore a fresh directory with all sites signed out");
-    expect(guide).toContain("pnpm test:grace http://127.0.0.1:5196");
+    expect(guide).toContain("pnpm test:embedded http://127.0.0.1:5196");
     const response = await local("/api/catalog");
     expect(response.status).toBe(200);
     expect(JSON.parse(response.body).sites).toHaveLength(17);
@@ -377,20 +379,17 @@ test("agent handoffs include named prompts and enforce read-only research in bot
       expect(instructions).toContain("a10781f");
       expect(instructions).toContain("The attached run stays unchanged.");
       expect(instructions).toContain("data.practice.results");
-      expect(instructions).toContain("practice.results in Eliza, AutoGTM, The Network and Billworld");
-      expect(instructions).toContain("Craigslist stays read-only.");
-      expect(instructions).toContain("Billworld defaults to Chase, Gmail, Google and Spotify.");
+      expect(instructions).toContain("Read practice.results from the command’s JSON, or data.practice.results from the returned value");
+      expect(instructions).toContain("Restricted sites stay read-only.");
+      expect(instructions).toContain("VIBESTACK_TWINS_PRACTICE=approve-local");
       expect(instructions).toContain("run --tasks separately with the practice variable unset");
       expect(await page.$$eval("#practice article h3", headings => headings.map(el => el.textContent))).toEqual([
-        "Alpha, Grace and SlopDotCash", "Eliza", "AutoGTM", "The Network", "Slop.tech", "Billworld",
+        "Command line", "Node or TypeScript", "Your app’s browser",
       ]);
       expect(await page.$$eval("#practice pre code", blocks => blocks.map(el => el.textContent))).toEqual([
-        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli emulate twins gmail --run app-demo --browse --json",
-        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s --filter @elizaos/os qa:twins gmail --run app-demo --browse --json",
-        'VIBESTACK_TWINS_PRACTICE=read-only pnpm -s gtm twins \'{"sites":["gmail"],"run":"app-demo","browse":true}\'',
-        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s run test:browser-agents --websites --browse --run app-demo gmail",
-        "VIBESTACK_TWINS_PRACTICE=read-only pnpm -s cli twin websites gmail --run app-demo --browse --json",
-        "VIBESTACK_TWINS_PRACTICE=read-only npm run --silent twins -- gmail --run app-demo --browse --json",
+        'VIBESTACK_TWINS_PRACTICE=read-only node "$VIBESTACK_EMULATORS_DIR/qa/consumer.mjs" gmail --run app-demo --browse --json',
+        'const { data } = await websiteCommand({ baseUrl: process.env.VIBESTACK_TWINS_URL, run: "app-demo", sites: ["gmail"], browse: true })',
+        'const { data } = await websiteAgentCommand({ baseUrl: process.env.VIBESTACK_TWINS_URL, run: "app-demo", sites: ["gmail"], driver })',
       ]);
       expect(await page.$eval("#practice", panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
       for (const [id,title,route] of [["gmail","Gmail","products/gmail/"],["gcal","Google Calendar","products/calendar/"],["cloudflare","Cloudflare","about/"]]) {

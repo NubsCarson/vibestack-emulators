@@ -18,7 +18,7 @@
     "gallery": "node --import vibelang/register qa/gallery.mjs",
     "share": "node --import vibelang/register qa/share.mjs",
     "twins": "node --import vibelang/register qa/consumer.mjs",
-    "test:grace": "node --import vibelang/register qa/grace.mjs",
+    "test:embedded": "node --import vibelang/register qa/embedded.mjs",
     "test:android": "node --import vibelang/register qa/android.mjs",
     "test:practice": "node --import vibelang/register qa/practice.mjs",
     "test:browser": "vitest run --no-file-parallelism --reporter=default --reporter=json --outputFile.json=dist/browser.json test/browser.test.vibe test/compatibility.test.vibe test/music.test.vibe test/http.test.vibe test/agent.test.mjs && node --import vibelang/register qa/browser-report.mjs",
